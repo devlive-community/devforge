@@ -246,6 +246,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-tasks"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-ext",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "devforge-text"
 version = "0.1.0"
 dependencies = [

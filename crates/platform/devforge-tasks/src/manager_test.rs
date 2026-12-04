@@ -1,0 +1,160 @@
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use devforge_base::{Error, PluginId};
+use devforge_ext::{MessageBus, Scope};
+use serde_json::json;
+
+use super::{LogLevel, TASK_EVENTS, TaskEvent, TaskManager, TaskSpec, TaskState};
+
+fn spec(title: &str) -> TaskSpec {
+    TaskSpec::new(title, PluginId::platform())
+}
+
+#[test]
+fn runs_work_with_progress_logs_and_events() {
+    let bus = MessageBus::new("app");
+    let scope = Scope::root("app");
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&events);
+    bus.subscribe(&TASK_EVENTS, &scope, move |event| {
+        sink.lock().expect("lock").push(event.clone());
+    })
+    .expect("subscribe");
+    let manager = TaskManager::new(Arc::clone(&bus), 2);
+
+    let id = manager
+        .spawn(
+            spec("task.import-project").param("name", "shop"),
+            &scope,
+            |ctx| {
+                ctx.progress(Some(0.5), Some("task.step.resolve"));
+                ctx.info("resolved 12 dependencies");
+                ctx.log(LogLevel::Warn, "missing sources for slf4j");
+                Ok(json!({ "modules": 3 }))
+            },
+        )
+        .expect("spawn");
+    let info = manager.wait(id).expect("finished");
+    assert_eq!(
+        info.state,
+        TaskState::Succeeded {
+            result: json!({ "modules": 3 })
+        }
+    );
+    assert_eq!(info.progress, Some(1.0));
+    assert_eq!(info.step.as_deref(), Some("task.step.resolve"));
+    assert_eq!(manager.logs(id, 1).len(), 1);
+    assert_eq!(manager.logs(id, 0)[0].text, "resolved 12 dependencies");
+
+    let events = events.lock().expect("lock");
+    let states: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            TaskEvent::Changed { task } => Some(task.state.clone()),
+            TaskEvent::Log { .. } => None,
+        })
+        .collect();
+    assert_eq!(states.first(), Some(&TaskState::Queued));
+    assert!(states.contains(&TaskState::Running));
+    assert!(events.iter().any(|e| matches!(e, TaskEvent::Log { .. })));
+}
+
+#[test]
+fn cancels_cooperatively_and_on_scope_disposal() {
+    let manager = TaskManager::new(MessageBus::new("app"), 4);
+    let scope = Scope::root("app");
+    let (started_tx, started_rx) = mpsc::channel();
+    let id = manager
+        .spawn(spec("task.index"), &scope, move |ctx| {
+            started_tx.send(()).expect("signal");
+            loop {
+                ctx.check_cancelled()?;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        })
+        .expect("spawn");
+    started_rx.recv().expect("started");
+    manager.cancel(id).expect("cancel");
+    assert_eq!(manager.wait(id).expect("done").state, TaskState::Cancelled);
+
+    let project = scope.child("project");
+    let (started_tx, started_rx) = mpsc::channel();
+    let id = manager
+        .spawn(spec("task.index"), &project, move |ctx| {
+            started_tx.send(()).expect("signal");
+            while !ctx.token().is_cancelled() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(Error::cancelled())
+        })
+        .expect("spawn");
+    started_rx.recv().expect("started");
+    project.dispose();
+    assert_eq!(manager.wait(id).expect("done").state, TaskState::Cancelled);
+    assert_eq!(
+        manager
+            .spawn(spec("late"), &project, |_| Ok(json!(null)))
+            .expect_err("disposed")
+            .code(),
+        "task.scope.disposed"
+    );
+}
+
+#[test]
+fn reports_failures_and_panics() {
+    let manager = TaskManager::new(MessageBus::new("app"), 1);
+    let scope = Scope::root("app");
+    let failed = manager
+        .spawn(spec("a"), &scope, |_| {
+            Err(Error::new("jdk.download.checksum-mismatch"))
+        })
+        .expect("spawn");
+    let panicked = manager
+        .spawn(spec("b"), &scope, |_| panic!("bug"))
+        .expect("spawn");
+    match manager.wait(failed).expect("done").state {
+        TaskState::Failed { error } => assert_eq!(error.code(), "jdk.download.checksum-mismatch"),
+        other => panic!("unexpected {other:?}"),
+    }
+    match manager.wait(panicked).expect("done").state {
+        TaskState::Failed { error } => assert_eq!(error.code(), "task.panicked"),
+        other => panic!("unexpected {other:?}"),
+    }
+    assert_eq!(manager.take_finished().len(), 2);
+    assert!(manager.list().is_empty());
+}
+
+#[test]
+fn limits_parallelism_and_respects_non_cancellable_tasks() {
+    let manager = TaskManager::new(MessageBus::new("app"), 1);
+    let scope = Scope::root("app");
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (started_tx, started_rx) = mpsc::channel();
+    let mut blocking = spec("first");
+    blocking.cancellable = false;
+    let first = manager
+        .spawn(blocking, &scope, move |_| {
+            started_tx.send(()).expect("signal");
+            release_rx.recv().expect("release");
+            Ok(json!(1))
+        })
+        .expect("spawn");
+    started_rx.recv().expect("started");
+    let second = manager
+        .spawn(spec("second"), &scope, |_| Ok(json!(2)))
+        .expect("spawn");
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(manager.info(second).expect("info").state, TaskState::Queued);
+    assert_eq!(
+        manager.cancel(first).expect_err("pinned").code(),
+        "task.not-cancellable"
+    );
+
+    release_tx.send(()).expect("release");
+    assert!(matches!(
+        manager.wait(second).expect("done").state,
+        TaskState::Succeeded { .. }
+    ));
+}
