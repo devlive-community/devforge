@@ -6,11 +6,13 @@
 //! Readers take an immutable, already-ordered snapshot (`Arc<[Extension]>`) and never block
 //! writers for longer than an `Arc` clone; a write publishes a new snapshot (read-copy-update).
 
+mod bus;
 mod order;
 mod registry;
 mod scope;
 mod services;
 
+pub use bus::{MessageBus, PublishReport, Topic};
 pub use order::Order;
 pub use registry::{
     Extension, ExtensionPointDescriptor, ExtensionRegistry, ExtensionValue, RegistryChange,
