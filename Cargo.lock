@@ -212,6 +212,7 @@ dependencies = [
  "devforge-base",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
