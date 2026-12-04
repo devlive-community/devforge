@@ -1,0 +1,18 @@
+[package]
+name = "devforge-text"
+description = "Text primitives: sizes, ranges, line index and the document text buffer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+ropey.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
