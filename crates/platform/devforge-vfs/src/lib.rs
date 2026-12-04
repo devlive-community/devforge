@@ -5,8 +5,14 @@
 //! Plugins never touch the real file system directly; they go through the VFS.
 
 mod file_table;
+mod local;
 mod path;
+mod provider;
+mod vfs;
 
 pub use devforge_base::FileId;
 pub use file_table::FileTable;
+pub use local::LocalFileSystem;
 pub use path::{Scheme, VfsPath};
+pub use provider::{DirEntry, FileKind, FileSystemProvider, Metadata};
+pub use vfs::Vfs;
