@@ -5,8 +5,10 @@
 //! SDK they compile against. The model knows nothing about any particular build tool or
 //! language: kinds and properties are plain strings and JSON values owned by plugins.
 
+mod builder;
 mod model;
 
+pub use builder::{ProjectBuilder, ProjectDiff};
 pub use model::{
     ContentRoot, Dependency, DependencyScope, DependencyTarget, EntitySource, Library, Module,
     Project, SdkRef, SourceRoot, SourceRootKind,
