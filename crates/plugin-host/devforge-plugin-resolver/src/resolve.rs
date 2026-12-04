@@ -7,6 +7,8 @@ use devforge_plugin_manifest::Manifest;
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
+use crate::explain::Conflict;
+
 /// Search steps before giving up; real plugin graphs need a few hundred at most.
 const STEP_BUDGET: usize = 200_000;
 
@@ -314,14 +316,43 @@ impl<'a> Search<'a> {
     }
 }
 
-/// Resolves `request` against `universe`. On failure the error is `resolver.no-solution` with
-/// the plugin that could not be satisfied, the requirements on it and why each version was
-/// rejected, or `resolver.cycle` when the chosen plugins depend on each other in a loop.
+/// Why resolution failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResolveError {
+    /// No combination works; the conflict explains the deepest dead end.
+    NoSolution(Box<Conflict>),
+    /// The chosen plugins depend on each other in a loop.
+    Cycle(Vec<PluginId>),
+    TooComplex,
+}
+
+impl From<ResolveError> for Error {
+    fn from(error: ResolveError) -> Self {
+        match error {
+            ResolveError::NoSolution(conflict) => {
+                let mut error =
+                    Error::new("resolver.no-solution").with("plugin", conflict.plugin.as_str());
+                // The explanation travels as a chain of translatable causes.
+                for line in conflict.lines().into_iter().rev() {
+                    error = line.caused_by(error);
+                }
+                error
+            }
+            ResolveError::Cycle(plugins) => Error::new("resolver.cycle").with(
+                "plugins",
+                plugins.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            ),
+            ResolveError::TooComplex => Error::new("resolver.too-complex"),
+        }
+    }
+}
+
+/// Resolves `request` against `universe`.
 pub fn resolve(
     universe: &Universe,
     environment: &Environment,
     request: &Request,
-) -> Result<Resolution> {
+) -> std::result::Result<Resolution, ResolveError> {
     let mut state = State {
         chosen: BTreeMap::new(),
         requirements: BTreeMap::new(),
@@ -349,30 +380,21 @@ pub fn resolve(
         steps: 0,
         failure: Failure::default(),
     };
-    let Some(solution) = search.search(state, 0)? else {
-        let failure = search.failure;
-        let id = failure.id.map(|id| id.to_string()).unwrap_or_default();
-        let requirements: Vec<String> = failure
-            .requirements
-            .iter()
-            .map(|requirement| {
-                format!(
-                    "{} {} ({})",
-                    requirement.id,
-                    requirement.range,
-                    describe(&requirement.source)
-                )
-            })
-            .collect();
-        let rejected: Vec<String> = failure
-            .rejections
-            .iter()
-            .map(|(version, rejection)| format!("{version}: {}", rejection_code(rejection)))
-            .collect();
-        return Err(Error::new("resolver.no-solution")
-            .with("plugin", id)
-            .with("requirements", requirements)
-            .with("rejected", rejected));
+    let solution = match search.search(state, 0) {
+        Ok(Some(solution)) => solution,
+        Ok(None) => {
+            let failure = search.failure;
+            let plugin = failure.id.unwrap_or_else(PluginId::platform);
+            let conflict = Conflict::new(
+                plugin,
+                failure.requirements,
+                failure.rejections,
+                universe,
+                environment,
+            );
+            return Err(ResolveError::NoSolution(Box::new(conflict)));
+        }
+        Err(_) => return Err(ResolveError::TooComplex),
     };
     let versions: BTreeMap<PluginId, Version> = solution
         .chosen
@@ -395,27 +417,10 @@ fn exactly(version: &Version) -> VersionReq {
     }
 }
 
-fn describe(source: &RequirementSource) -> String {
-    match source {
-        RequirementSource::User => "user".into(),
-        RequirementSource::Pin => "pin".into(),
-        RequirementSource::Plugin { id, version } => format!("{id} {version}"),
-    }
-}
-
-fn rejection_code(rejection: &Rejection) -> &'static str {
-    match rejection {
-        Rejection::OutsideRange { .. } => "outside-range",
-        Rejection::Platform { .. } => "platform",
-        Rejection::ApiMissing { .. } => "api-missing",
-        Rejection::ApiVersion { .. } => "api-version",
-        Rejection::IncompatibleWith { .. } => "incompatible-with",
-        Rejection::DeclaredIncompatibleBy { .. } => "declared-incompatible-by",
-    }
-}
-
 /// Dependencies before dependents; ties broken by id for stable plans.
-fn topological(chosen: &BTreeMap<PluginId, Candidate>) -> Result<Vec<PluginId>> {
+fn topological(
+    chosen: &BTreeMap<PluginId, Candidate>,
+) -> std::result::Result<Vec<PluginId>, ResolveError> {
     let mut remaining: BTreeMap<&PluginId, BTreeSet<&PluginId>> = chosen
         .iter()
         .map(|(id, candidate)| {
@@ -435,8 +440,9 @@ fn topological(chosen: &BTreeMap<PluginId, Candidate>) -> Result<Vec<PluginId>> 
             .map(|(id, _)| *id)
             .collect();
         if ready.is_empty() {
-            let cycle: Vec<String> = remaining.keys().map(|id| id.to_string()).collect();
-            return Err(Error::new("resolver.cycle").with("plugins", cycle));
+            return Err(ResolveError::Cycle(
+                remaining.keys().map(|id| (*id).clone()).collect(),
+            ));
         }
         for id in ready {
             remaining.remove(id);

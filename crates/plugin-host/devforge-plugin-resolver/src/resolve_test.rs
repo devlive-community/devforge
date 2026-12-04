@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use devforge_base::PluginId;
+use devforge_base::{Error, PluginId};
 use semver::{Version, VersionReq};
 
-use super::{Candidate, Environment, Request, Universe, resolve};
+use super::{Candidate, Environment, Request, ResolveError, Universe, resolve};
 
 fn id(name: &str) -> PluginId {
     PluginId::parse(&format!("org.devlive.devforge.{name}")).expect("id")
@@ -114,10 +114,8 @@ fn respects_platform_api_incompatibility_and_installed_preferences() {
     request.pinned.insert(id("lombok"));
     request.roots[0].1 = req(">=1.8");
     assert_eq!(
-        resolve(&universe, &env(), &request)
-            .expect_err("pinned")
-            .code(),
-        "resolver.no-solution"
+        Error::from(resolve(&universe, &env(), &request).expect_err("pinned")).code(),
+        "resolver.explain.required-by-user"
     );
 
     let mut helper = candidate("old-helper", "1.0.0", &[]);
@@ -126,25 +124,23 @@ fn respects_platform_api_incompatibility_and_installed_preferences() {
     let mut both = root("lombok", "*");
     both.roots.push((id("old-helper"), req("*")));
     let error = resolve(&universe, &env(), &both).expect_err("incompatible");
-    assert_eq!(error.code(), "resolver.no-solution");
+    assert!(matches!(error, ResolveError::NoSolution(_)));
 }
 
 #[test]
 fn reports_missing_plugins_and_cycles() {
     let mut universe = Universe::new();
     universe.add(candidate("maven", "1.0.0", &[("jvm", "^1.0")]));
-    let error = resolve(&universe, &env(), &root("maven", "*")).expect_err("missing");
-    assert_eq!(error.code(), "resolver.no-solution");
-    let json = serde_json::to_value(&error).expect("json");
-    assert_eq!(json["params"]["plugin"], "org.devlive.devforge.jvm");
+    match resolve(&universe, &env(), &root("maven", "*")).expect_err("missing") {
+        ResolveError::NoSolution(conflict) => assert_eq!(conflict.plugin, id("jvm")),
+        other => panic!("unexpected {other:?}"),
+    }
 
     let mut cyclic = Universe::new();
     cyclic.add(candidate("a", "1.0.0", &[("b", "*")]));
     cyclic.add(candidate("b", "1.0.0", &[("a", "*")]));
     assert_eq!(
-        resolve(&cyclic, &env(), &root("a", "*"))
-            .expect_err("cycle")
-            .code(),
+        Error::from(resolve(&cyclic, &env(), &root("a", "*")).expect_err("cycle")).code(),
         "resolver.cycle"
     );
 }

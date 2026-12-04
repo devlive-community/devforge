@@ -7,9 +7,11 @@
 //! dependencies first. Plugin graphs are small, so a backtracking search that prefers the
 //! installed version, then the newest, is both fast and predictable.
 
+mod explain;
 mod resolve;
 
+pub use explain::{Conflict, Suggestion};
 pub use resolve::{
     Candidate, Environment, Rejection, Request, Requirement, RequirementSource, Resolution,
-    Universe, resolve,
+    ResolveError, Universe, resolve,
 };
