@@ -552,6 +552,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-plugin-api"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-core",
+ "devforge-ext",
+ "devforge-plugin-manifest",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-plugin-manager"
 version = "0.1.0"
 dependencies = [
