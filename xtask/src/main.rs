@@ -1,6 +1,7 @@
 //! Repository automation for DevForge. Run with `cargo xtask <command>`.
 
 mod check;
+mod rules;
 mod shell;
 
 use std::process::ExitCode;
@@ -15,6 +16,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Some("check") => check::run(&rest),
+        Some("rules") => rules::run(&rest),
         Some(other) => Err(format!("unknown command: {other}")),
     };
     match result {
@@ -31,5 +33,6 @@ fn print_usage() {
     println!();
     println!("commands:");
     println!("  check [--rust-only]   run every pre-commit check in order");
+    println!("  rules [--file <path>]   run the convention scanner (or scan the given files)");
     println!("  help                  show this message");
 }

@@ -1,6 +1,6 @@
 //! `cargo xtask check`: the full gate every commit must pass.
 
-use crate::shell;
+use crate::{rules, shell};
 
 struct Step {
     name: &'static str,
@@ -10,6 +10,10 @@ struct Step {
 pub fn run(args: &[String]) -> Result<(), String> {
     let rust_only = args.iter().any(|arg| arg == "--rust-only");
     let mut steps = vec![
+        Step {
+            name: "convention rules",
+            run: convention_rules,
+        },
         Step {
             name: "rustfmt",
             run: rustfmt,
@@ -40,6 +44,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     println!("\nall checks passed");
     Ok(())
+}
+
+fn convention_rules() -> Result<(), String> {
+    rules::report(&rules::scan_repository()?)
 }
 
 fn rustfmt() -> Result<(), String> {
