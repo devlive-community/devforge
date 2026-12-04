@@ -93,3 +93,62 @@ fn rejects_foreign_schemes() {
     let error = LocalFileSystem::new().read(&path).expect_err("scheme");
     assert_eq!(error.code(), "vfs.scheme.mismatch");
 }
+
+#[test]
+fn writes_atomically_and_leaves_no_temp_files() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let fs_provider = LocalFileSystem::new();
+    let file = path_of(&dir, "Main.java");
+    fs_provider.write(&file, b"v1").expect("create");
+    fs_provider.write(&file, b"version two").expect("overwrite");
+    assert_eq!(
+        fs::read(dir.path().join("Main.java")).expect("read"),
+        b"version two"
+    );
+    let leftovers: Vec<_> = fs::read_dir(dir.path())
+        .expect("list")
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".devforge-save-")
+        })
+        .collect();
+    assert!(leftovers.is_empty());
+}
+
+#[test]
+fn write_fails_cleanly_when_the_directory_is_missing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let error = LocalFileSystem::new()
+        .write(&path_of(&dir, "missing/dir/a.txt"), b"x")
+        .expect_err("missing dir");
+    assert_eq!(error.code(), "vfs.io.not-found");
+}
+
+#[cfg(unix)]
+#[test]
+fn write_preserves_permissions_and_symlinks() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let script = dir.path().join("run.sh");
+    fs::write(&script, "#!/bin/sh\n").expect("write");
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("chmod");
+    std::os::unix::fs::symlink(&script, dir.path().join("link.sh")).expect("symlink");
+
+    let fs_provider = LocalFileSystem::new();
+    fs_provider
+        .write(&path_of(&dir, "link.sh"), b"#!/bin/sh\necho hi\n")
+        .expect("write through link");
+
+    let link_meta = fs::symlink_metadata(dir.path().join("link.sh")).expect("meta");
+    assert!(
+        link_meta.file_type().is_symlink(),
+        "the link itself is kept"
+    );
+    assert_eq!(fs::read(&script).expect("read"), b"#!/bin/sh\necho hi\n");
+    let mode = fs::metadata(&script).expect("meta").permissions().mode() & 0o777;
+    assert_eq!(mode, 0o755);
+}

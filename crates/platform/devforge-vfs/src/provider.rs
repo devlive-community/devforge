@@ -46,6 +46,13 @@ pub trait FileSystemProvider: Send + Sync + std::fmt::Debug {
     /// Children of a directory, sorted by path.
     fn read_dir(&self, path: &VfsPath) -> Result<Vec<DirEntry>>;
 
+    /// Replaces the content of a file atomically: readers see either the old or the new
+    /// content, never a partial write.
+    fn write(&self, path: &VfsPath, bytes: &[u8]) -> Result<()> {
+        let _ = bytes;
+        Err(read_only(path))
+    }
+
     fn create_dir_all(&self, path: &VfsPath) -> Result<()> {
         Err(read_only(path))
     }

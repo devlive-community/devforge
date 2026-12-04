@@ -82,3 +82,21 @@ fn refuses_cross_scheme_rename() {
         "vfs.rename.cross-scheme"
     );
 }
+
+#[test]
+fn saves_text_in_the_original_format() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = dir.path().join("a.properties");
+    fs::write(&file, b"\xEF\xBB\xBFa=1\r\n").expect("write");
+    let vfs = Vfs::new();
+    let path = VfsPath::from_local(&file).expect("absolute");
+
+    let decoded = crate::decode_text(&vfs.read(&path).expect("read"), "utf-8");
+    let edited = format!("{}b=2\n", decoded.text);
+    vfs.save_text(&path, &edited, &decoded.format)
+        .expect("save");
+    assert_eq!(
+        fs::read(&file).expect("read"),
+        b"\xEF\xBB\xBFa=1\r\nb=2\r\n"
+    );
+}

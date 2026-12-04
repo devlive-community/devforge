@@ -116,6 +116,10 @@ impl FileSystemProvider for LocalFileSystem {
         Ok(children)
     }
 
+    fn write(&self, path: &VfsPath, bytes: &[u8]) -> Result<()> {
+        atomic_write(&Self::local(path)?, bytes)
+    }
+
     fn create_dir_all(&self, path: &VfsPath) -> Result<()> {
         let local = Self::local(path)?;
         fs::create_dir_all(&local).map_err(|err| io_error(&err, &local))
@@ -137,6 +141,37 @@ impl FileSystemProvider for LocalFileSystem {
         let target = Self::local(to)?;
         fs::rename(&source, &target).map_err(|err| io_error(&err, &source))
     }
+}
+
+/// Writes through a temporary file in the target directory, then renames it over the target.
+/// Symlinks are kept: the file they point to is replaced. Existing permissions are preserved.
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+
+    let target = match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            fs::canonicalize(path).map_err(|err| io_error(&err, path))?
+        }
+        _ => path.to_path_buf(),
+    };
+    let directory = target
+        .parent()
+        .ok_or_else(|| Error::new("vfs.path.invalid").with("path", path.display().to_string()))?;
+    let existing_permissions = fs::metadata(&target).ok().map(|meta| meta.permissions());
+
+    let mut temp = tempfile::Builder::new()
+        .prefix(".devforge-save-")
+        .tempfile_in(directory)
+        .map_err(|err| io_error(&err, directory))?;
+    temp.write_all(bytes)
+        .and_then(|()| temp.as_file().sync_all())
+        .map_err(|err| io_error(&err, &target))?;
+    if let Some(permissions) = existing_permissions {
+        fs::set_permissions(temp.path(), permissions).map_err(|err| io_error(&err, &target))?;
+    }
+    temp.persist(&target)
+        .map_err(|err| io_error(&err.error, &target))?;
+    Ok(())
 }
 
 #[cfg(test)]

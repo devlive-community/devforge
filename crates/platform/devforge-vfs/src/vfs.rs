@@ -5,6 +5,7 @@ use std::sync::{Arc, RwLock};
 
 use devforge_base::{Error, FileId, Result};
 
+use crate::encoding::{TextFormat, encode_text};
 use crate::file_table::FileTable;
 use crate::local::LocalFileSystem;
 use crate::path::VfsPath;
@@ -88,6 +89,15 @@ impl Vfs {
 
     pub fn read_dir(&self, path: &VfsPath) -> Result<Vec<DirEntry>> {
         self.provider(path)?.read_dir(path)
+    }
+
+    pub fn write(&self, path: &VfsPath, bytes: &[u8]) -> Result<()> {
+        self.provider(path)?.write(path, bytes)
+    }
+
+    /// Encodes normalized document text in its original format and writes it atomically.
+    pub fn save_text(&self, path: &VfsPath, text: &str, format: &TextFormat) -> Result<()> {
+        self.write(path, &encode_text(text, format)?)
     }
 
     pub fn create_dir_all(&self, path: &VfsPath) -> Result<()> {
