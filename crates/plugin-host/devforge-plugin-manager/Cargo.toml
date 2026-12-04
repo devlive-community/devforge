@@ -1,0 +1,19 @@
+[package]
+name = "devforge-plugin-manager"
+description = "Plugin registry, lifecycle state machine, contributions and activation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+devforge-ext.workspace = true
+devforge-plugin-manifest.workspace = true
+devforge-plugin-resolver.workspace = true
+semver.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

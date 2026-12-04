@@ -30,6 +30,7 @@ devforge-settings = { path = "crates/platform/devforge-settings" }
 devforge-protocol = { path = "crates/platform/devforge-protocol" }
 devforge-plugin-manifest = { path = "crates/plugin-host/devforge-plugin-manifest" }
 devforge-plugin-resolver = { path = "crates/plugin-host/devforge-plugin-resolver" }
+devforge-plugin-manager = { path = "crates/plugin-host/devforge-plugin-manager" }
 ropey = "1.6"
 tempfile = "3"
 toml = "1.2"
