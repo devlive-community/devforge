@@ -1,0 +1,475 @@
+//! Semantic checks the parser cannot express. Problems are error codes with parameters, so the
+//! CLI and the plugin manager can translate them; warnings do not block installation.
+
+use std::collections::BTreeSet;
+
+use devforge_base::Error;
+use devforge_core::WhenExpr;
+use serde::{Deserialize, Serialize};
+
+use crate::model::{Manifest, PluginKind, Runtime};
+
+/// First-party id prefix; only first-party plugins may use the native runtime.
+const FIRST_PARTY_PREFIX: &str = "org.devlive.devforge.";
+
+const OS: &[&str] = &["macos", "windows", "linux"];
+const ARCH: &[&str] = &["x86_64", "aarch64"];
+const WORKSPACE_PERMISSIONS: &[&str] = &[
+    "model:read",
+    "model:write",
+    "documents:read",
+    "documents:write",
+    "index:read",
+    "vcs:read",
+];
+const UI_PERMISSIONS: &[&str] = &[
+    "toolwindow",
+    "notifications",
+    "editor",
+    "statusbar",
+    "dialogs",
+    "settings",
+    "ui-module",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Severity {
+    Warning,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Diagnostic {
+    pub severity: Severity,
+    pub problem: Error,
+}
+
+/// A parsed activation event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind", content = "value")]
+pub enum ActivationEvent {
+    /// Activate as soon as the plugin loads.
+    Startup,
+    /// A file matching the glob exists in an open project.
+    WorkspaceContains(String),
+    /// A command with this id, or with this prefix when it ends in `*`, is invoked.
+    Command(String),
+    View(String),
+    Language(String),
+    FileType(String),
+    /// Another plugin activates (used by companions of a plugin).
+    Plugin(String),
+}
+
+impl ActivationEvent {
+    pub fn parse(text: &str) -> Option<Self> {
+        if text == "*" || text == "onStartup" {
+            return Some(Self::Startup);
+        }
+        let (kind, value) = text.split_once(':')?;
+        if value.is_empty() {
+            return None;
+        }
+        let value = value.to_string();
+        Some(match kind {
+            "workspaceContains" => Self::WorkspaceContains(value),
+            "command" => Self::Command(value),
+            "onView" => Self::View(value),
+            "onLanguage" => Self::Language(value),
+            "onFileType" => Self::FileType(value),
+            "onPlugin" => Self::Plugin(value),
+            _ => return None,
+        })
+    }
+}
+
+struct Report {
+    diagnostics: Vec<Diagnostic>,
+    plugin: String,
+}
+
+impl Report {
+    fn error(&mut self, code: &'static str) -> &mut Error {
+        self.push(Severity::Error, code)
+    }
+
+    fn warning(&mut self, code: &'static str) -> &mut Error {
+        self.push(Severity::Warning, code)
+    }
+
+    fn push(&mut self, severity: Severity, code: &'static str) -> &mut Error {
+        self.diagnostics.push(Diagnostic {
+            severity,
+            problem: Error::new(code).with("plugin", &*self.plugin),
+        });
+        let last = self.diagnostics.len() - 1;
+        &mut self.diagnostics[last].problem
+    }
+}
+
+/// Adds a parameter in place (the error builder consumes `self`).
+fn with(error: &mut Error, key: &str, value: impl Into<devforge_base::ParamValue>) {
+    let taken = std::mem::replace(error, Error::new("x.x"));
+    *error = taken.with(key, value);
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        && !name.ends_with('.')
+        && !name.contains("..")
+}
+
+/// Checks a manifest on its own. Errors make the plugin uninstallable.
+pub fn validate(manifest: &Manifest) -> Vec<Diagnostic> {
+    let mut report = Report {
+        diagnostics: Vec::new(),
+        plugin: manifest.id().to_string(),
+    };
+    check_kind(manifest, &mut report);
+    check_dependencies(manifest, &mut report);
+    check_compatibility(manifest, &mut report);
+    check_permissions(manifest, &mut report);
+    check_activation(manifest, &mut report);
+    check_contributions(manifest, &mut report);
+    report
+        .diagnostics
+        .sort_by_key(|diagnostic| std::cmp::Reverse(diagnostic.severity));
+    report.diagnostics
+}
+
+fn check_kind(manifest: &Manifest, report: &mut Report) {
+    let info = &manifest.plugin;
+    match info.kind {
+        PluginKind::Pack => {
+            match &manifest.pack {
+                None => {
+                    report.error("manifest.pack.missing-members");
+                }
+                Some(pack) if pack.members.is_empty() => {
+                    report.error("manifest.pack.missing-members");
+                }
+                Some(pack) => {
+                    let mut seen = BTreeSet::new();
+                    for member in &pack.members {
+                        if !seen.insert(&member.id) {
+                            with(
+                                report.error("manifest.pack.duplicate-member"),
+                                "member",
+                                member.id.as_str(),
+                            );
+                        }
+                        if &member.id == manifest.id() {
+                            report.error("manifest.pack.contains-itself");
+                        }
+                    }
+                }
+            }
+            let has_code = info.runtime.is_some()
+                || info.entry.is_some()
+                || !manifest.extensions.is_empty()
+                || !manifest.services.is_empty()
+                || !manifest.extension_points.is_empty()
+                || !manifest.permissions.is_empty();
+            if has_code {
+                report.error("manifest.pack.has-contributions");
+            }
+        }
+        PluginKind::Plugin => {
+            if manifest.pack.is_some() {
+                report.error("manifest.pack.not-a-pack");
+            }
+            match (info.runtime, &info.entry) {
+                (Some(Runtime::Wasm | Runtime::Process), None) => {
+                    report.error("manifest.entry.missing");
+                }
+                (None, Some(_)) => {
+                    report.error("manifest.runtime.missing");
+                }
+                (None, None) if !manifest.services.is_empty() => {
+                    report.error("manifest.runtime.missing");
+                }
+                _ => {}
+            }
+            if info.runtime == Some(Runtime::Native)
+                && !info.id.as_str().starts_with(FIRST_PARTY_PREFIX)
+            {
+                report.error("manifest.runtime.native-forbidden");
+            }
+        }
+    }
+    if !info.name.contains('.') {
+        with(
+            report.warning("manifest.name.not-translated"),
+            "name",
+            &*info.name,
+        );
+    }
+}
+
+fn check_dependencies(manifest: &Manifest, report: &mut Report) {
+    let me = manifest.id();
+    for id in manifest
+        .dependencies
+        .keys()
+        .chain(manifest.optional_dependencies.keys())
+        .chain(manifest.incompatible.keys())
+    {
+        if id == me {
+            report.error("manifest.dependency.self");
+        }
+    }
+    for id in manifest.dependencies.keys() {
+        if manifest.optional_dependencies.contains_key(id) {
+            with(
+                report.error("manifest.dependency.required-and-optional"),
+                "dependency",
+                id.as_str(),
+            );
+        }
+        if manifest.incompatible.contains_key(id) {
+            with(
+                report.error("manifest.dependency.required-and-incompatible"),
+                "dependency",
+                id.as_str(),
+            );
+        }
+    }
+}
+
+fn check_compatibility(manifest: &Manifest, report: &mut Report) {
+    let compatibility = &manifest.compatibility;
+    if compatibility.platform.is_none() {
+        report.warning("manifest.compatibility.platform-missing");
+    }
+    for os in &compatibility.os {
+        if !OS.contains(&os.as_str()) {
+            with(
+                report.error("manifest.compatibility.unknown-os"),
+                "os",
+                &**os,
+            );
+        }
+    }
+    for arch in &compatibility.arch {
+        if !ARCH.contains(&arch.as_str()) {
+            with(
+                report.error("manifest.compatibility.unknown-arch"),
+                "arch",
+                &**arch,
+            );
+        }
+    }
+}
+
+fn check_permissions(manifest: &Manifest, report: &mut Report) {
+    let permissions = &manifest.permissions;
+    let mut bad = |category: &str, entry: &str| {
+        let error = report.error("manifest.permission.invalid");
+        with(error, "category", category);
+        with(error, "entry", entry);
+    };
+    for entry in &permissions.fs {
+        let ok = match entry.split(':').collect::<Vec<_>>().as_slice() {
+            ["project" | "temp" | "plugin-data", mode] => matches!(*mode, "r" | "rw"),
+            ["user", path, mode] => path.starts_with('~') && matches!(*mode, "r" | "rw"),
+            _ => false,
+        };
+        if !ok {
+            bad("fs", entry);
+        }
+    }
+    for entry in &permissions.process {
+        let ok = entry
+            .strip_prefix("@toolchain:")
+            .or_else(|| entry.strip_prefix("@plugin:"))
+            .is_some_and(|rest| !rest.is_empty() && !rest.contains(".."));
+        if !ok {
+            bad("process", entry);
+        }
+    }
+    for entry in &permissions.network {
+        let ok = if let Some(key) = entry.strip_prefix("@settings:") {
+            !key.is_empty()
+        } else {
+            let host = entry.strip_prefix("*.").unwrap_or(entry);
+            !host.is_empty()
+                && host.contains('.')
+                && host
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+        };
+        if !ok {
+            bad("network", entry);
+        }
+    }
+    for entry in &permissions.workspace {
+        if !WORKSPACE_PERMISSIONS.contains(&entry.as_str()) {
+            bad("workspace", entry);
+        }
+    }
+    for entry in &permissions.ui {
+        if !UI_PERMISSIONS.contains(&entry.as_str()) {
+            bad("ui", entry);
+        }
+    }
+    for entry in &permissions.secrets {
+        if entry != "own" {
+            bad("secrets", entry);
+        }
+    }
+}
+
+fn check_activation(manifest: &Manifest, report: &mut Report) {
+    for event in &manifest.activation.on {
+        if ActivationEvent::parse(event).is_none() {
+            with(
+                report.error("manifest.activation.invalid"),
+                "event",
+                &**event,
+            );
+        }
+    }
+    let has_code = manifest.plugin.runtime.is_some();
+    if has_code && manifest.activation.on.is_empty() {
+        report.warning("manifest.activation.none");
+    }
+}
+
+fn check_contributions(manifest: &Manifest, report: &mut Report) {
+    let mut names = BTreeSet::new();
+    for point in &manifest.extension_points {
+        if !valid_name(&point.name) {
+            with(
+                report.error("manifest.extension-point.invalid-name"),
+                "name",
+                &*point.name,
+            );
+        }
+        if !names.insert(&point.name) {
+            with(
+                report.error("manifest.extension-point.duplicate"),
+                "name",
+                &*point.name,
+            );
+        }
+    }
+    let declared: BTreeSet<_> = manifest
+        .dependencies
+        .keys()
+        .chain(manifest.optional_dependencies.keys())
+        .map(|id| id.as_str())
+        .collect();
+    for (point, payloads) in &manifest.extensions {
+        // `<plugin id>.<name>`: at least the id's dots plus one.
+        if !valid_name(point) || point.split('.').count() < 3 {
+            with(
+                report.error("manifest.extension.invalid-point"),
+                "point",
+                &**point,
+            );
+        }
+        let owner_declared = point.starts_with("org.devlive.devforge.platform.")
+            || point.starts_with("org.devlive.devforge.lang.")
+            || point.starts_with(&format!("{}.", manifest.id()))
+            || declared
+                .iter()
+                .any(|dep| point.starts_with(&format!("{dep}.")));
+        if !owner_declared {
+            with(
+                report.warning("manifest.extension.owner-not-a-dependency"),
+                "point",
+                &**point,
+            );
+        }
+        let mut ids = BTreeSet::new();
+        for payload in payloads {
+            let Some(table) = payload.as_object() else {
+                with(
+                    report.error("manifest.extension.not-a-table"),
+                    "point",
+                    &**point,
+                );
+                continue;
+            };
+            if let Some(id) = table.get("id").and_then(|v| v.as_str())
+                && !ids.insert(id.to_string())
+            {
+                let error = report.error("manifest.extension.duplicate-id");
+                with(error, "point", &**point);
+                with(error, "id", id);
+            }
+            for required in table
+                .get("requires")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str())
+            {
+                if !declared.contains(required) {
+                    let error = report.error("manifest.extension.requires-undeclared");
+                    with(error, "point", &**point);
+                    with(error, "requires", required);
+                }
+            }
+        }
+    }
+    let mut action_ids = BTreeSet::new();
+    for action in &manifest.actions {
+        if !action_ids.insert(&action.id) {
+            with(
+                report.error("manifest.action.duplicate"),
+                "action",
+                &*action.id,
+            );
+        }
+        if let Some(when) = &action.when
+            && let Err(cause) = WhenExpr::parse(when)
+        {
+            let error = report.error("manifest.action.invalid-when");
+            with(error, "action", &*action.id);
+            *error = std::mem::replace(error, Error::new("x.x")).caused_by(cause);
+        }
+    }
+}
+
+/// Checks that the files the manifest refers to exist in the package.
+pub fn validate_files(manifest: &Manifest, exists: &dyn Fn(&str) -> bool) -> Vec<Diagnostic> {
+    let mut report = Report {
+        diagnostics: Vec::new(),
+        plugin: manifest.id().to_string(),
+    };
+    let mut referenced: Vec<&str> = Vec::new();
+    if let Some(entry) = &manifest.plugin.entry {
+        referenced.push(entry);
+    }
+    if let Some(settings) = &manifest.settings {
+        referenced.push(&settings.schema);
+    }
+    referenced.extend(manifest.actions.iter().filter_map(|a| a.icon.as_deref()));
+    for payloads in manifest.extensions.values() {
+        for payload in payloads {
+            for key in ["icon", "view", "grammar", "schema"] {
+                if let Some(path) = payload.get(key).and_then(|v| v.as_str()) {
+                    referenced.push(path);
+                }
+            }
+        }
+    }
+    for path in referenced {
+        if path.starts_with('/') || path.contains("..") {
+            with(report.error("manifest.file.outside-package"), "path", path);
+        } else if !exists(path) {
+            with(report.error("manifest.file.missing"), "path", path);
+        }
+    }
+    report.diagnostics
+}
+
+#[cfg(test)]
+#[path = "validate_test.rs"]
+mod tests;

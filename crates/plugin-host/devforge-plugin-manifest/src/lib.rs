@@ -6,6 +6,7 @@
 
 mod model;
 mod parse;
+mod validate;
 
 pub use model::{
     ActionDecl, Activation, Compatibility, DynamicMode, Edition, ExtensionPointDecl, Level,
@@ -13,3 +14,4 @@ pub use model::{
     SettingsDecl, Vendor,
 };
 pub use parse::SCHEMA_VERSION;
+pub use validate::{ActivationEvent, Diagnostic, Severity, validate, validate_files};

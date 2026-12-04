@@ -556,6 +556,7 @@ name = "devforge-plugin-manifest"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-core",
  "semver",
  "serde",
  "serde_json",
