@@ -1,0 +1,20 @@
+# Assistant memory (never commit)
+.claude/
+.Codex/
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Frontend
+node_modules/
+dist/
+.vite/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local DevForge state
+.devforge/local.toml
