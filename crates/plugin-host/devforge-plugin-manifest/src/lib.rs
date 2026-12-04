@@ -1,0 +1,15 @@
+//! The plugin manifest (`plugin.toml`).
+//!
+//! A manifest says who a plugin is, what it runs on, what it needs and what it contributes.
+//! Everything declarative in it (extensions, actions, settings, views) takes effect without
+//! running plugin code, so the IDE can show and lazily activate plugins cheaply.
+
+mod model;
+mod parse;
+
+pub use model::{
+    ActionDecl, Activation, Compatibility, DynamicMode, Edition, ExtensionPointDecl, Level,
+    Manifest, PackDecl, PackMember, Permissions, PluginInfo, PluginKind, Runtime, ServiceDecl,
+    SettingsDecl, Vendor,
+};
+pub use parse::SCHEMA_VERSION;

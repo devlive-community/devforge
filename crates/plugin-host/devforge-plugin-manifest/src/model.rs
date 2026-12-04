@@ -1,0 +1,296 @@
+//! Manifest data types. Field names follow `plugin.toml` (kebab-case tables, snake/camel keys
+//! as documented); unknown fields are rejected so typos surface at build time.
+
+use std::collections::BTreeMap;
+
+use devforge_base::PluginId;
+use semver::{Version, VersionReq};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    pub schema: u32,
+    pub plugin: PluginInfo,
+    #[serde(default)]
+    pub compatibility: Compatibility,
+    #[serde(default)]
+    pub dependencies: BTreeMap<PluginId, VersionReq>,
+    #[serde(default, rename = "optional-dependencies")]
+    pub optional_dependencies: BTreeMap<PluginId, VersionReq>,
+    #[serde(default)]
+    pub incompatible: BTreeMap<PluginId, VersionReq>,
+    #[serde(default)]
+    pub permissions: Permissions,
+    #[serde(default)]
+    pub activation: Activation,
+    #[serde(default, rename = "extension-points")]
+    pub extension_points: Vec<ExtensionPointDecl>,
+    /// Contributions keyed by the full extension point id. The payload belongs to the point's
+    /// owner and is kept as data.
+    #[serde(default)]
+    pub extensions: BTreeMap<String, Vec<Value>>,
+    #[serde(default)]
+    pub services: Vec<ServiceDecl>,
+    #[serde(default)]
+    pub actions: Vec<ActionDecl>,
+    #[serde(default)]
+    pub settings: Option<SettingsDecl>,
+    #[serde(default)]
+    pub pack: Option<PackDecl>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginInfo {
+    pub id: PluginId,
+    /// Translation key of the display name.
+    pub name: String,
+    pub version: Version,
+    #[serde(default)]
+    pub kind: PluginKind,
+    #[serde(default)]
+    pub vendor: Option<Vendor>,
+    /// SPDX expression or `Commercial`.
+    #[serde(default)]
+    pub license: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub edition: Edition,
+    /// Finer-grained entitlements required in addition to the edition.
+    #[serde(default)]
+    pub entitlements: Vec<String>,
+    #[serde(default)]
+    pub runtime: Option<Runtime>,
+    /// Entry file inside the package (component, executable or library).
+    #[serde(default)]
+    pub entry: Option<String>,
+    #[serde(default)]
+    pub dynamic: DynamicMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Vendor {
+    pub name: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PluginKind {
+    #[default]
+    Plugin,
+    /// No code; installs a set of member plugins.
+    Pack,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Edition {
+    #[default]
+    Community,
+    Ultimate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Runtime {
+    /// Linked into the IDE; first-party language engines only.
+    Native,
+    Wasm,
+    Process,
+}
+
+/// Whether the plugin may be loaded and unloaded without a restart.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DynamicMode {
+    /// Decided by the platform from the runtime and the extension points used.
+    #[default]
+    Auto,
+    /// Every change needs a restart.
+    RestartRequired,
+}
+
+impl Serialize for DynamicMode {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Auto => serializer.serialize_str("auto"),
+            Self::RestartRequired => serializer.serialize_bool(false),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for DynamicMode {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Flag(bool),
+            Text(String),
+        }
+        match Raw::deserialize(deserializer)? {
+            Raw::Flag(false) => Ok(Self::RestartRequired),
+            Raw::Flag(true) => Ok(Self::Auto),
+            Raw::Text(text) if text == "auto" => Ok(Self::Auto),
+            Raw::Text(other) => Err(serde::de::Error::custom(format!(
+                "dynamic must be \"auto\" or false, found \"{other}\""
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Compatibility {
+    /// Platform version range, e.g. `>=1.0.0, <2.0.0`.
+    #[serde(default)]
+    pub platform: Option<VersionReq>,
+    /// API package versions, e.g. `devforge:platform = "^1.2"`.
+    #[serde(default)]
+    pub api: BTreeMap<String, VersionReq>,
+    /// Empty means every operating system.
+    #[serde(default)]
+    pub os: Vec<String>,
+    /// Empty means every architecture.
+    #[serde(default)]
+    pub arch: Vec<String>,
+}
+
+/// Requested capabilities per category. Grammar of each entry is checked by the validator.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Permissions {
+    #[serde(default)]
+    pub fs: Vec<String>,
+    #[serde(default)]
+    pub process: Vec<String>,
+    #[serde(default)]
+    pub network: Vec<String>,
+    #[serde(default)]
+    pub workspace: Vec<String>,
+    #[serde(default)]
+    pub ui: Vec<String>,
+    #[serde(default)]
+    pub secrets: Vec<String>,
+}
+
+impl Permissions {
+    pub fn is_empty(&self) -> bool {
+        self.fs.is_empty()
+            && self.process.is_empty()
+            && self.network.is_empty()
+            && self.workspace.is_empty()
+            && self.ui.is_empty()
+            && self.secrets.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Activation {
+    /// Events that instantiate the plugin's code, e.g. `workspaceContains:**/pom.xml`.
+    #[serde(default)]
+    pub on: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Level {
+    #[default]
+    App,
+    Project,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtensionPointDecl {
+    /// Short name; the full id is `<plugin id>.<name>`.
+    pub name: String,
+    /// WIT interface implemented by extensions, when they carry code.
+    #[serde(default)]
+    pub interface: Option<String>,
+    #[serde(default)]
+    pub area: Level,
+    #[serde(default)]
+    pub dynamic: bool,
+    #[serde(default)]
+    pub declarative: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceDecl {
+    pub interface: String,
+    #[serde(rename = "impl")]
+    pub implementation: String,
+    #[serde(default)]
+    pub level: Level,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionDecl {
+    pub id: String,
+    pub command: String,
+    /// Translation key.
+    pub text: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub when: Option<String>,
+    #[serde(default)]
+    pub groups: Vec<String>,
+    #[serde(default)]
+    pub keybinding: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsDecl {
+    /// JSON Schema file inside the package.
+    pub schema: String,
+    #[serde(default)]
+    pub page: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackDecl {
+    pub members: Vec<PackMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackMember {
+    pub id: PluginId,
+    pub version: VersionReq,
+    /// The user may untick it when installing the pack.
+    #[serde(default)]
+    pub optional: bool,
+    /// Bridges a feature until its native replacement ships; removed by later pack versions.
+    #[serde(default)]
+    pub transitional: bool,
+}
+
+impl Manifest {
+    pub fn id(&self) -> &PluginId {
+        &self.plugin.id
+    }
+
+    pub fn is_pack(&self) -> bool {
+        self.plugin.kind == PluginKind::Pack
+    }
+
+    /// Full id of a point this plugin declares.
+    pub fn extension_point_id(&self, decl: &ExtensionPointDecl) -> String {
+        format!("{}.{}", self.plugin.id, decl.name)
+    }
+}

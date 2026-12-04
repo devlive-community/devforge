@@ -28,8 +28,11 @@ devforge-core = { path = "crates/platform/devforge-core" }
 devforge-tasks = { path = "crates/platform/devforge-tasks" }
 devforge-settings = { path = "crates/platform/devforge-settings" }
 devforge-protocol = { path = "crates/platform/devforge-protocol" }
+devforge-plugin-manifest = { path = "crates/plugin-host/devforge-plugin-manifest" }
 ropey = "1.6"
 tempfile = "3"
+toml = "1.2"
+semver = { version = "1", features = ["serde"] }
 ts-rs = { version = "12", default-features = false, features = ["serde-compat", "no-serde-warnings"] }
 keyring = { version = "3.6", default-features = false }
 rusqlite = { version = "0.43", features = ["bundled"] }
