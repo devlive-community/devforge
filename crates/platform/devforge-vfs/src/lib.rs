@@ -5,6 +5,7 @@
 //! Plugins never touch the real file system directly; they go through the VFS.
 
 mod archive;
+mod encoding;
 mod file_table;
 mod local;
 mod path;
@@ -14,6 +15,7 @@ mod watch;
 
 pub use archive::ArchiveFileSystem;
 pub use devforge_base::FileId;
+pub use encoding::{DecodedText, LineSeparator, TextFormat, decode_text, encode_text};
 pub use file_table::FileTable;
 pub use local::LocalFileSystem;
 pub use path::{Scheme, VfsPath};
