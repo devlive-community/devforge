@@ -7,8 +7,12 @@
 
 mod handshake;
 mod message;
+mod rpc;
+mod transport;
 
 pub use handshake::{
-    ClientHello, PROTOCOL_VERSION, ProtocolVersion, ServerHello, Session, SessionState,
+    ClientHello, INITIALIZE, PROTOCOL_VERSION, ProtocolVersion, ServerHello, Session, SessionState,
 };
 pub use message::{Message, RequestId, decode, encode, validate_method};
+pub use rpc::{Client, NotificationSink, RequestContext, Router, serve};
+pub use transport::{Endpoint, Frame, in_proc_pair};
