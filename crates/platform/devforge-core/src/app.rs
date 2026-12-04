@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandRegistry;
 use crate::documents::DocumentManager;
+use crate::trust::{TrustState, TrustStore};
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
@@ -62,6 +63,7 @@ pub struct ProjectHandle {
     pub bus: Arc<MessageBus>,
     pub services: Arc<ServiceContainer>,
     model: RwLock<Arc<Project>>,
+    trust: RwLock<TrustState>,
 }
 
 impl fmt::Debug for ProjectHandle {
@@ -74,6 +76,25 @@ impl fmt::Debug for ProjectHandle {
 }
 
 impl ProjectHandle {
+    pub fn trust(&self) -> TrustState {
+        self.trust.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    pub fn is_trusted(&self) -> bool {
+        self.trust().is_trusted()
+    }
+
+    /// Fails with `trust.required` in restricted mode; call before running project code.
+    pub fn require_trust(&self, feature: &str) -> Result<()> {
+        if self.is_trusted() {
+            Ok(())
+        } else {
+            Err(Error::new("trust.required")
+                .with("feature", feature)
+                .with("project", self.root.to_string()))
+        }
+    }
+
     /// The current model snapshot.
     pub fn model(&self) -> Arc<Project> {
         Arc::clone(&self.model.read().unwrap_or_else(|p| p.into_inner()))
@@ -117,6 +138,7 @@ pub struct Application {
     pub vfs: Arc<Vfs>,
     pub store: Arc<Store>,
     pub documents: Arc<DocumentManager>,
+    pub trust: Arc<TrustStore>,
     projects: Mutex<BTreeMap<ProjectId, Arc<ProjectHandle>>>,
     next_project: Mutex<u32>,
 }
@@ -138,7 +160,9 @@ impl Application {
         let scope = Scope::root("app");
         let bus = MessageBus::new("app");
         let vfs = Arc::new(Vfs::new());
+        let trust = Arc::new(TrustStore::new(Arc::clone(&store), Arc::clone(&bus))?);
         let app = Arc::new(Self {
+            trust,
             version: config.version.clone(),
             services: ServiceContainer::new("app", Arc::clone(&scope), None),
             extensions: Arc::new(ExtensionRegistry::new()),
@@ -180,6 +204,7 @@ impl Application {
         expose!(TaskManager, self.tasks.clone());
         expose!(Arc<Vfs>, Arc::clone(&self.vfs));
         expose!(Arc<DocumentManager>, Arc::clone(&self.documents));
+        expose!(Arc<TrustStore>, Arc::clone(&self.trust));
         Ok(())
     }
 
@@ -232,6 +257,7 @@ impl Application {
             bus: self.bus.child(&format!("project-{}", id.raw())),
             scope,
             model: RwLock::new(Arc::new(model)),
+            trust: RwLock::new(self.trust.state_of(root)?),
         });
         self.projects().insert(id, Arc::clone(&handle));
         let _ = self.bus.publish(
@@ -242,6 +268,21 @@ impl Application {
             },
         );
         Ok(handle)
+    }
+
+    /// Re-evaluates the trust of every open project (after a decision changed) and returns the
+    /// projects whose state changed.
+    pub fn refresh_trust(&self) -> Result<Vec<ProjectId>> {
+        let mut changed = Vec::new();
+        for project in self.open_projects() {
+            let state = self.trust.state_of(&project.root)?;
+            let mut current = project.trust.write().unwrap_or_else(|p| p.into_inner());
+            if *current != state {
+                *current = state;
+                changed.push(project.id);
+            }
+        }
+        Ok(changed)
     }
 
     /// Saves the project model to the cache and disposes everything the project owns.

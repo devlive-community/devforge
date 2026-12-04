@@ -137,3 +137,27 @@ fn rejects_files_as_project_roots() {
         "project.not-open"
     );
 }
+
+#[test]
+fn untrusted_projects_run_in_restricted_mode() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root_dir = dir.path().join("downloaded");
+    std::fs::create_dir(&root_dir).expect("mkdir");
+    let root = VfsPath::from_local(&root_dir).expect("absolute");
+    let app = Application::start(config(dir.path())).expect("start");
+    let project = app.open_project(&root).expect("open");
+
+    assert!(!project.is_trusted());
+    assert_eq!(
+        project
+            .require_trust("maven.import")
+            .expect_err("restricted")
+            .code(),
+        "trust.required"
+    );
+    app.trust
+        .trust(&VfsPath::from_local(dir.path()).expect("absolute"))
+        .expect("trust parent");
+    assert_eq!(app.refresh_trust().expect("refresh"), [project.id]);
+    project.require_trust("maven.import").expect("trusted now");
+}
