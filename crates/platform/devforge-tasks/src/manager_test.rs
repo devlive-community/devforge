@@ -158,3 +158,31 @@ fn limits_parallelism_and_respects_non_cancellable_tasks() {
         TaskState::Succeeded { .. }
     ));
 }
+
+#[test]
+fn queued_tasks_end_when_their_scope_is_disposed() {
+    let manager = TaskManager::new(MessageBus::new("app"), 1);
+    let app = Scope::root("app");
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (started_tx, started_rx) = mpsc::channel();
+    let busy = manager
+        .spawn(spec("busy"), &app, move |_| {
+            started_tx.send(()).expect("signal");
+            release_rx.recv().expect("release");
+            Ok(json!(null))
+        })
+        .expect("spawn");
+    started_rx.recv().expect("started");
+
+    let project = app.child("project");
+    let queued = manager
+        .spawn(spec("queued"), &project, |_| Ok(json!(null)))
+        .expect("spawn");
+    project.dispose();
+    assert_eq!(
+        manager.wait(queued).expect("done").state,
+        TaskState::Cancelled
+    );
+    release_tx.send(()).expect("release");
+    manager.wait(busy).expect("done");
+}

@@ -377,10 +377,11 @@ fn run(context: TaskContext, work: impl FnOnce(&TaskContext) -> Result<Value>) {
     {
         let mut state = shared.lock();
         while state.running >= shared.max_parallel && !context.token.is_cancelled() {
+            // Timed: scope disposal cancels the token without signalling the condvar.
             state = shared
                 .changed
-                .wait(state)
-                .unwrap_or_else(|p| p.into_inner());
+                .wait_timeout(state, std::time::Duration::from_millis(100))
+                .map_or_else(|p| p.into_inner().0, |(guard, _)| guard);
         }
         if context.token.is_cancelled() {
             drop(state);
