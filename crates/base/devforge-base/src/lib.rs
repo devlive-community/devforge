@@ -5,6 +5,8 @@
 
 pub mod cancel;
 pub mod error;
+pub mod id;
 
 pub use cancel::CancellationToken;
 pub use error::{Error, ParamValue, Result};
+pub use id::{FileId, ModuleId, PluginId, ProjectId};
