@@ -28,6 +28,7 @@ devforge-core = { path = "crates/platform/devforge-core" }
 devforge-tasks = { path = "crates/platform/devforge-tasks" }
 devforge-settings = { path = "crates/platform/devforge-settings" }
 devforge-protocol = { path = "crates/platform/devforge-protocol" }
+devforge-i18n = { path = "crates/platform/devforge-i18n" }
 devforge-plugin-manifest = { path = "crates/plugin-host/devforge-plugin-manifest" }
 devforge-plugin-resolver = { path = "crates/plugin-host/devforge-plugin-resolver" }
 devforge-plugin-manager = { path = "crates/plugin-host/devforge-plugin-manager" }

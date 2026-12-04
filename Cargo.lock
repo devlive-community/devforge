@@ -548,6 +548,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-i18n"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "semver",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-log"
 version = "0.1.0"
 dependencies = [
