@@ -1,0 +1,20 @@
+# Test plugin built for wasm32-wasip2 by the host's tests. Not part of the main workspace.
+[package]
+name = "hello-plugin"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.46"
+
+[profile.release]
+opt-level = "s"
+debug = false
+strip = true
