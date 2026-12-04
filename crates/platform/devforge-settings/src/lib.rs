@@ -7,7 +7,9 @@
 //! resolving, so a bad file never breaks the IDE.
 
 mod schema;
+mod secrets;
 mod settings;
 
 pub use schema::validate;
+pub use secrets::{KeyringSecretStore, MemorySecretStore, SecretKey, SecretStore};
 pub use settings::{Inspection, Layer, SETTINGS_CHANGED, Settings, SettingsChanged};
