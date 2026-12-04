@@ -5,8 +5,10 @@
 //! cooperatively, and ends in a final state the UI can show. Every change is published on
 //! [`TASK_EVENTS`] so views update live.
 
+mod history;
 mod manager;
 
+pub use history::{HistoryEntry, TaskHistory};
 pub use manager::{
     LogLevel, LogLine, TASK_EVENTS, TaskContext, TaskEvent, TaskId, TaskInfo, TaskManager,
     TaskSpec, TaskState,

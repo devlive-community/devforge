@@ -251,6 +251,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-ext",
+ "devforge-store",
  "serde",
  "serde_json",
  "tracing",

@@ -355,8 +355,8 @@ impl TaskManager {
         }
     }
 
-    /// Drops finished tasks from memory and returns them (for the history store).
-    pub fn take_finished(&self) -> Vec<TaskInfo> {
+    /// Drops finished tasks from memory and returns them with their retained logs.
+    pub fn take_finished(&self) -> Vec<(TaskInfo, Vec<LogLine>)> {
         let mut state = self.shared.lock();
         let finished: Vec<TaskId> = state
             .tasks
@@ -366,7 +366,8 @@ impl TaskManager {
             .collect();
         finished
             .into_iter()
-            .filter_map(|id| state.tasks.remove(&id).map(|r| r.info))
+            .filter_map(|id| state.tasks.remove(&id))
+            .map(|record| (record.info, record.logs.into_iter().collect()))
             .collect()
     }
 }
