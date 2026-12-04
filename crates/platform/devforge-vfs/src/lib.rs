@@ -10,6 +10,7 @@ mod local;
 mod path;
 mod provider;
 mod vfs;
+mod watch;
 
 pub use archive::ArchiveFileSystem;
 pub use devforge_base::FileId;
@@ -18,3 +19,4 @@ pub use local::LocalFileSystem;
 pub use path::{Scheme, VfsPath};
 pub use provider::{DirEntry, FileKind, FileSystemProvider, Metadata};
 pub use vfs::Vfs;
+pub use watch::{ChangeCoalescer, ChangeKind, FileWatcher, VfsChangeSet, WatchConfig};

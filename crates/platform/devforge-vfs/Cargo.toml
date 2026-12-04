@@ -9,7 +9,9 @@ publish.workspace = true
 
 [dependencies]
 devforge-base.workspace = true
+notify.workspace = true
 serde.workspace = true
+tracing.workspace = true
 zip.workspace = true
 
 [dev-dependencies]

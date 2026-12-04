@@ -23,6 +23,7 @@ devforge-log = { path = "crates/base/devforge-log" }
 devforge-vfs = { path = "crates/platform/devforge-vfs" }
 ropey = "1.6"
 tempfile = "3"
+notify = "9"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
