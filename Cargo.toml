@@ -12,7 +12,7 @@ rust-version = "1.90"
 license = "Apache-2.0"
 authors = ["qianmoQ"]
 publish = false
-homepage = "https://devlive.org"
+homepage = "https://devforge.devlive.org"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive", "rc"] }

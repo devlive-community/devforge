@@ -12,5 +12,6 @@
     "check": "cargo xtask check",
     "typecheck": "pnpm -r --if-present typecheck",
     "build": "pnpm -r --if-present build"
-  }
+  },
+  "homepage": "https://devforge.devlive.org"
 }

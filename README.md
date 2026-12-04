@@ -1,6 +1,6 @@
 # DevForge
 
-English | [简体中文](README.zh-CN.md)
+English | [简体中文](README.zh-CN.md) | [Website](https://devforge.devlive.org)
 
 DevForge is a cross-platform IDE with a Rust core in which every capability is a plugin. Java is
 the first complete language ecosystem; the platform is designed so that any language can reach

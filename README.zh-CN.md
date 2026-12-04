@@ -1,6 +1,6 @@
 # DevForge
 
-[English](README.md) | 简体中文
+[English](README.md) | 简体中文 | [官网](https://devforge.devlive.org)
 
 DevForge 是一款跨平台 IDE，内核使用 Rust 构建，所有能力都以插件形式提供。Java 是第一个完整的语言生态；平台的设计目标是让任何语言都能获得同等深度的代码智能。
 
