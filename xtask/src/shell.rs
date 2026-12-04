@@ -26,3 +26,12 @@ pub fn run(program: &str, args: &[&str]) -> Result<(), String> {
         Err(format!("{program} {} exited with {status}", args.join(" ")))
     }
 }
+
+/// Returns true when `program probe_arg` runs successfully (used for optional tools).
+pub fn has_tool(program: &str, probe_arg: &str) -> bool {
+    Command::new(program)
+        .arg(probe_arg)
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}

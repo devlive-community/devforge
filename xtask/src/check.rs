@@ -26,6 +26,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
             name: "rust tests",
             run: rust_tests,
         },
+        Step {
+            name: "dependency policy",
+            run: dependency_policy,
+        },
     ];
     if !rust_only && frontend_present() {
         steps.push(Step {
@@ -70,6 +74,16 @@ fn clippy() -> Result<(), String> {
 
 fn rust_tests() -> Result<(), String> {
     shell::run("cargo", &["test", "--workspace", "--quiet"])
+}
+
+/// License, advisory, ban and source policy from `deny.toml`. CI always runs it; locally it
+/// is skipped with a notice when cargo-deny is not installed.
+fn dependency_policy() -> Result<(), String> {
+    if !shell::has_tool("cargo-deny", "--version") {
+        println!("cargo-deny not installed; skipped (install: cargo install cargo-deny --locked)");
+        return Ok(());
+    }
+    shell::run("cargo", &["deny", "--log-level", "error", "check"])
 }
 
 /// The frontend gate only runs once a pnpm workspace with packages exists.
