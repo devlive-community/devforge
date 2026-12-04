@@ -286,6 +286,32 @@ impl ExtensionRegistry {
         change
     }
 
+    /// Removes the extensions `plugin` contributed to `point` with this `id` (or without an id
+    /// when `id` is `None`). Returns whether anything was removed.
+    pub fn unregister_extension(&self, point: &str, plugin: &PluginId, id: Option<&str>) -> bool {
+        let matches = |ext: &Extension| &ext.plugin == plugin && ext.id.as_deref() == id;
+        let mut state = self.write();
+        if let Some(target) = state.points.get_mut(point) {
+            let before = target.registered.len();
+            target.registered.retain(|ext| !matches(ext));
+            if target.registered.len() != before {
+                target.republish();
+                return true;
+            }
+            return false;
+        }
+        let Some(waiting) = state.pending.get_mut(point) else {
+            return false;
+        };
+        let before = waiting.len();
+        waiting.retain(|ext| !matches(ext));
+        let removed = waiting.len() != before;
+        if waiting.is_empty() {
+            state.pending.remove(point);
+        }
+        removed
+    }
+
     pub fn descriptor(&self, point: &str) -> Option<ExtensionPointDescriptor> {
         self.read()
             .points

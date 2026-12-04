@@ -193,3 +193,42 @@ fn validates_declarations_and_ids() {
         "ext.extension.duplicate-id"
     );
 }
+
+#[test]
+fn removes_single_extensions() {
+    let registry = ExtensionRegistry::new();
+    let owner = PluginId::platform();
+    let plugin = PluginId::parse("org.devlive.devforge.maven").expect("id");
+    registry
+        .declare(ExtensionPointDescriptor {
+            id: "org.devlive.devforge.platform.things".into(),
+            owner,
+            dynamic: true,
+            declarative: false,
+        })
+        .expect("declare");
+    let point = "org.devlive.devforge.platform.things";
+    registry
+        .register(
+            point,
+            Extension::instance(plugin.clone(), 1_u32).with_id("a"),
+        )
+        .expect("a");
+    registry
+        .register(
+            point,
+            Extension::instance(plugin.clone(), 2_u32).with_id("b"),
+        )
+        .expect("b");
+    registry
+        .register(
+            "org.devlive.devforge.later.point",
+            Extension::instance(plugin.clone(), 3_u32),
+        )
+        .expect("pending");
+
+    assert!(registry.unregister_extension(point, &plugin, Some("a")));
+    assert!(!registry.unregister_extension(point, &plugin, Some("a")));
+    assert_eq!(*registry.instances::<u32>(point)[0], 2);
+    assert!(registry.unregister_extension("org.devlive.devforge.later.point", &plugin, None));
+}
