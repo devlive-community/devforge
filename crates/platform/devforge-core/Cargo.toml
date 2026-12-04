@@ -10,8 +10,12 @@ publish.workspace = true
 [dependencies]
 devforge-base.workspace = true
 devforge-ext.workspace = true
+devforge-settings.workspace = true
+devforge-store.workspace = true
+devforge-tasks.workspace = true
 devforge-text.workspace = true
 devforge-vfs.workspace = true
+devforge-workspace.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

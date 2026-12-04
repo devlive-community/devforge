@@ -1,10 +1,15 @@
 //! Application core services built on the extension infrastructure.
 
+mod app;
 mod commands;
 mod documents;
 mod undo;
 mod when;
 
+pub use app::{
+    AppConfig, Application, LIFECYCLE, LifecycleEvent, PROJECT_MODEL_CHANGED, ProjectHandle,
+    ProjectModelChanged,
+};
 pub use commands::{CommandHandler, CommandInfo, CommandRegistry};
 pub use documents::{
     DOCUMENT_CHANGED, DocumentChange, DocumentId, DocumentManager, DocumentSnapshot, EditOrigin,

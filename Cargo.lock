@@ -516,8 +516,12 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-ext",
+ "devforge-settings",
+ "devforge-store",
+ "devforge-tasks",
  "devforge-text",
  "devforge-vfs",
+ "devforge-workspace",
  "serde",
  "serde_json",
  "tempfile",
