@@ -564,6 +564,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-plugin-resolver"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-plugin-manifest",
+ "semver",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-protocol"
 version = "0.1.0"
 dependencies = [
