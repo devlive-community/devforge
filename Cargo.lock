@@ -206,6 +206,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-ext"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-log"
 version = "0.1.0"
 dependencies = [
