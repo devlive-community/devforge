@@ -1,0 +1,10 @@
+package devforge:platform@1.0.0;
+
+/// Progress of the call currently running in the plugin, shown as a cancellable task.
+interface tasks {
+  /// Fraction in 0..=1, or none for indeterminate.
+  progress: func(fraction: option<f32>, message: option<string>);
+  log: func(line: string);
+  /// True once the user or the host cancelled; the plugin should return soon after.
+  is-cancelled: func() -> bool;
+}

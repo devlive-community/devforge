@@ -1,0 +1,17 @@
+package devforge:platform@1.0.0;
+
+/// Shared types.
+interface types {
+  /// A failure: a stable code for translation plus named parameters.
+  record error {
+    code: string,
+    params: list<tuple<string, string>>,
+  }
+
+  /// JSON text, used where the shape belongs to the receiver (settings values, command
+  /// arguments, extension payloads).
+  type json = string;
+
+  /// An absolute path in the virtual file system, `/`-separated.
+  type vfs-path = string;
+}

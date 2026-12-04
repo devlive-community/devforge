@@ -1,0 +1,8 @@
+package devforge:platform@1.0.0;
+
+interface logging {
+  enum level { trace, debug, info, warn, error }
+
+  /// Writes to the plugin's log; the host adds the plugin id and time.
+  log: func(level: level, message: string);
+}

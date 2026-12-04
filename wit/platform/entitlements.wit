@@ -1,0 +1,16 @@
+package devforge:platform@1.0.0;
+
+/// Read-only view of the active license.
+interface entitlements {
+  enum edition { community, ultimate }
+
+  record license-info {
+    edition: edition,
+    licensee: option<string>,
+    expires-ms: option<u64>,
+  }
+
+  current-edition: func() -> edition;
+  is-entitled: func(feature: string) -> bool;
+  current-license: func() -> license-info;
+}

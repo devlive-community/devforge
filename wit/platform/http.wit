@@ -1,0 +1,23 @@
+package devforge:platform@1.0.0;
+
+/// Outgoing HTTP, limited to hosts granted by the `network` permission. Proxy, mirrors and
+/// certificates follow the IDE's network settings.
+interface http {
+  use types.{error};
+
+  record request {
+    method: string,
+    url: string,
+    headers: list<tuple<string, string>>,
+    body: option<list<u8>>,
+    timeout-ms: option<u32>,
+  }
+
+  record response {
+    status: u16,
+    headers: list<tuple<string, string>>,
+    body: list<u8>,
+  }
+
+  send: func(request: request) -> result<response, error>;
+}

@@ -1,0 +1,10 @@
+package devforge:platform@1.0.0;
+
+/// Settings declared in the manifest's schema. Reads see the effective value; writes go to
+/// the user layer unless a project is given.
+interface settings {
+  use types.{error, json};
+
+  get: func(key: string) -> option<json>;
+  set: func(key: string, value: option<json>, project: option<u32>) -> result<_, error>;
+}

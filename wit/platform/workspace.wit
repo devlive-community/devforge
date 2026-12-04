@@ -1,0 +1,19 @@
+package devforge:platform@1.0.0;
+
+/// Open projects and their model. Reading needs `workspace = ["model:read"]`, changes need
+/// `model:write`.
+interface workspace {
+  use types.{error, json, vfs-path};
+
+  record project {
+    id: u32,
+    root: vfs-path,
+    trusted: bool,
+  }
+
+  projects: func() -> list<project>;
+  /// The project model as JSON (modules, roots, dependencies, SDKs).
+  model: func(project: u32) -> result<json, error>;
+  /// Applies a model change set; returns the new model.
+  update-model: func(project: u32, changes: json) -> result<json, error>;
+}

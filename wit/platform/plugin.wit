@@ -1,0 +1,39 @@
+package devforge:platform@1.0.0;
+
+/// What a plugin component exports.
+interface plugin {
+  use types.{error, json};
+
+  /// Called when an activation event fires.
+  activate: func() -> result<_, error>;
+  /// Called before the plugin is unloaded.
+  deactivate: func();
+  /// Runs one of the plugin's commands.
+  handle-command: func(id: string, args: json) -> result<json, error>;
+  /// Delivers an event of a subscribed topic.
+  handle-event: func(topic: string, event: json);
+  /// Calls `method` on the implementation a manifest entry names in `impl`.
+  call-extension: func(implementation: string, method: string, args: json) -> result<json, error>;
+  /// Optional state hand-over during a hot update; the new version receives what the old one
+  /// returned.
+  export-state: func() -> option<json>;
+  import-state: func(state: json) -> result<_, error>;
+}
+
+/// The world every plugin component targets.
+world plugin-world {
+  import logging;
+  import settings;
+  import commands;
+  import notifications;
+  import tasks;
+  import vfs;
+  import workspace;
+  import bus;
+  import process;
+  import http;
+  import secrets;
+  import entitlements;
+
+  export plugin;
+}

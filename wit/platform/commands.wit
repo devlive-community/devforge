@@ -1,0 +1,9 @@
+package devforge:platform@1.0.0;
+
+interface commands {
+  use types.{error, json};
+
+  /// Runs any command the user could run; handlers of the plugin's own commands are exported
+  /// through `plugin.handle-command`.
+  execute: func(id: string, args: json) -> result<json, error>;
+}

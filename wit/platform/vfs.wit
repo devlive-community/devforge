@@ -1,0 +1,21 @@
+package devforge:platform@1.0.0;
+
+/// Files, limited to the paths granted by the `fs` permission.
+interface vfs {
+  use types.{error, vfs-path};
+
+  enum file-kind { file, directory, symlink }
+
+  record metadata {
+    kind: file-kind,
+    len: u64,
+    modified-ms: u64,
+  }
+
+  read: func(path: vfs-path) -> result<list<u8>, error>;
+  read-text: func(path: vfs-path) -> result<string, error>;
+  stat: func(path: vfs-path) -> result<metadata, error>;
+  list-dir: func(path: vfs-path) -> result<list<string>, error>;
+  /// Atomic replace; needs `rw` on the path.
+  write: func(path: vfs-path, bytes: list<u8>) -> result<_, error>;
+}

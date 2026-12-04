@@ -1,0 +1,11 @@
+package devforge:platform@1.0.0;
+
+/// Message bus. Plugins publish only on topics under their own id and receive events for
+/// topics they subscribed to through `plugin.handle-event`.
+interface bus {
+  use types.{error, json};
+
+  subscribe: func(topic: string) -> result<_, error>;
+  unsubscribe: func(topic: string);
+  publish: func(topic: string, event: json) -> result<_, error>;
+}

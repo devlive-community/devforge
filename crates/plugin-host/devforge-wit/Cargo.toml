@@ -1,0 +1,14 @@
+[package]
+name = "devforge-wit"
+description = "Location and identity of the WIT packages offered to WASM plugins"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+wit-parser.workspace = true
+
+[lints]
+workspace = true

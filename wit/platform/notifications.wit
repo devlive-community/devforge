@@ -1,0 +1,19 @@
+package devforge:platform@1.0.0;
+
+/// Requires the `ui = ["notifications"]` permission.
+interface notifications {
+  enum severity { info, warning, error }
+
+  record notification {
+    severity: severity,
+    /// Translation key from the plugin's locales.
+    title: string,
+    body: option<string>,
+    /// Parameters substituted into title and body.
+    params: list<tuple<string, string>>,
+    /// Command ids offered as buttons.
+    actions: list<string>,
+  }
+
+  notify: func(notification: notification);
+}

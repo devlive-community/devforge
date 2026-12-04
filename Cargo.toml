@@ -32,9 +32,11 @@ devforge-plugin-manifest = { path = "crates/plugin-host/devforge-plugin-manifest
 devforge-plugin-resolver = { path = "crates/plugin-host/devforge-plugin-resolver" }
 devforge-plugin-manager = { path = "crates/plugin-host/devforge-plugin-manager" }
 devforge-plugin-api = { path = "crates/plugin-host/devforge-plugin-api" }
+devforge-wit = { path = "crates/plugin-host/devforge-wit" }
 ropey = "1.6"
 tempfile = "3"
 toml = "1.2"
+wit-parser = "0.243"
 semver = { version = "1", features = ["serde"] }
 ts-rs = { version = "12", default-features = false, features = ["serde-compat", "no-serde-warnings"] }
 keyring = { version = "3.6", default-features = false }
