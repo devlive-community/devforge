@@ -9,9 +9,11 @@
 mod order;
 mod registry;
 mod scope;
+mod services;
 
 pub use order::Order;
 pub use registry::{
     Extension, ExtensionPointDescriptor, ExtensionRegistry, ExtensionValue, RegistryChange,
 };
 pub use scope::{DisposeReport, Scope};
+pub use services::{ServiceContainer, ServiceDescriptor};
