@@ -561,6 +561,7 @@ dependencies = [
  "devforge-plugin-resolver",
  "semver",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
