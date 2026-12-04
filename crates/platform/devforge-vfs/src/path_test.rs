@@ -102,3 +102,16 @@ fn serializes_as_text() {
         path
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn verbatim_and_plain_drive_paths_are_the_same() {
+    let plain = VfsPath::from_local(Path::new(r"C:\work\shop")).expect("plain");
+    let verbatim = VfsPath::from_local(Path::new(r"\\?\C:\work\shop")).expect("verbatim");
+    assert_eq!(plain, verbatim);
+    assert_eq!(plain.to_string(), "file:///C:/work/shop");
+    assert_eq!(
+        verbatim.to_local().expect("local"),
+        Path::new(r"C:/work/shop")
+    );
+}

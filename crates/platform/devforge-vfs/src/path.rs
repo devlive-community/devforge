@@ -8,7 +8,7 @@
 //! nest (`jar:///a.zip!/lib/b.jar!/C.class`).
 
 use std::fmt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Arc;
 
 use devforge_base::{Error, Result};
@@ -81,10 +81,25 @@ impl VfsPath {
         let mut text = String::new();
         for component in path.components() {
             match component {
-                Component::Prefix(prefix) => {
-                    text.push('/');
-                    text.push_str(&prefix.as_os_str().to_string_lossy().replace('\\', "/"));
-                }
+                Component::Prefix(prefix) => match prefix.kind() {
+                    // `C:` and the verbatim `\\?\C:` that `canonicalize` returns on Windows
+                    // name the same drive.
+                    Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
+                        text.push('/');
+                        text.push(char::from(letter).to_ascii_uppercase());
+                        text.push(':');
+                    }
+                    Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+                        text.push_str("//");
+                        text.push_str(&server.to_string_lossy());
+                        text.push('/');
+                        text.push_str(&share.to_string_lossy());
+                    }
+                    _ => {
+                        text.push('/');
+                        text.push_str(&prefix.as_os_str().to_string_lossy().replace('\\', "/"));
+                    }
+                },
                 Component::RootDir => {}
                 Component::CurDir => {}
                 Component::ParentDir => text.push_str("/.."),
