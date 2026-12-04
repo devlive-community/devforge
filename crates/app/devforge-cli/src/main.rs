@@ -1,7 +1,9 @@
 //! `devforge-cli`: the headless entry point to the DevForge core.
 
+mod open_project;
 mod version;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -26,6 +28,17 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Start the core headless, open a project directory and print what it knows about it.
+    OpenProject {
+        /// Project root directory.
+        path: PathBuf,
+        /// Application data directory (defaults to the per-user location).
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -44,6 +57,11 @@ fn main() -> ExitCode {
 
     let result = match cli.command {
         Command::Version { json } => version::run(json),
+        Command::OpenProject {
+            path,
+            data_dir,
+            json,
+        } => open_project::run(&path, data_dir.as_deref(), json),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
