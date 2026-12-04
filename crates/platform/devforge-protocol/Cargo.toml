@@ -1,0 +1,16 @@
+[package]
+name = "devforge-protocol"
+description = "DevForge Protocol: messages, handshake and transports between core and frontends"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -542,6 +542,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-protocol"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-settings"
 version = "0.1.0"
 dependencies = [

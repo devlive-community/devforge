@@ -27,6 +27,7 @@ devforge-ext = { path = "crates/platform/devforge-ext" }
 devforge-core = { path = "crates/platform/devforge-core" }
 devforge-tasks = { path = "crates/platform/devforge-tasks" }
 devforge-settings = { path = "crates/platform/devforge-settings" }
+devforge-protocol = { path = "crates/platform/devforge-protocol" }
 ropey = "1.6"
 tempfile = "3"
 keyring = { version = "3.6", default-features = false }
