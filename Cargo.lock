@@ -230,6 +230,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-workspace"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-vfs",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "encoding_rs"
 version = "0.8.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,17 @@
+[package]
+name = "devforge-workspace"
+description = "Project model: projects, modules, roots, dependencies, libraries and SDK references"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+devforge-vfs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
