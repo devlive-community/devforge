@@ -1,17 +1,26 @@
 //! Repository automation for DevForge. Run with `cargo xtask <command>`.
 
+mod check;
+mod shell;
+
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let command = std::env::args().nth(1);
-    match command.as_deref() {
+    let mut args = std::env::args().skip(1);
+    let command = args.next();
+    let rest: Vec<String> = args.collect();
+    let result = match command.as_deref() {
         None | Some("help" | "-h" | "--help") => {
             print_usage();
-            ExitCode::SUCCESS
+            Ok(())
         }
-        Some(other) => {
-            eprintln!("unknown command: {other}");
-            print_usage();
+        Some("check") => check::run(&rest),
+        Some(other) => Err(format!("unknown command: {other}")),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("error: {message}");
             ExitCode::FAILURE
         }
     }
@@ -21,5 +30,6 @@ fn print_usage() {
     println!("usage: cargo xtask <command>");
     println!();
     println!("commands:");
-    println!("  help    show this message");
+    println!("  check [--rust-only]   run every pre-commit check in order");
+    println!("  help                  show this message");
 }

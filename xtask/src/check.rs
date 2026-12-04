@@ -1,0 +1,79 @@
+//! `cargo xtask check`: the full gate every commit must pass.
+
+use crate::shell;
+
+struct Step {
+    name: &'static str,
+    run: fn() -> Result<(), String>,
+}
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let rust_only = args.iter().any(|arg| arg == "--rust-only");
+    let mut steps = vec![
+        Step {
+            name: "rustfmt",
+            run: rustfmt,
+        },
+        Step {
+            name: "clippy",
+            run: clippy,
+        },
+        Step {
+            name: "rust tests",
+            run: rust_tests,
+        },
+    ];
+    if !rust_only && frontend_present() {
+        steps.push(Step {
+            name: "frontend typecheck",
+            run: frontend_typecheck,
+        });
+        steps.push(Step {
+            name: "frontend build",
+            run: frontend_build,
+        });
+    }
+
+    for (index, step) in steps.iter().enumerate() {
+        println!("\n==> [{}/{}] {}", index + 1, steps.len(), step.name);
+        (step.run)().map_err(|err| format!("check step `{}` failed: {err}", step.name))?;
+    }
+    println!("\nall checks passed");
+    Ok(())
+}
+
+fn rustfmt() -> Result<(), String> {
+    shell::run("cargo", &["fmt", "--all", "--check"])
+}
+
+fn clippy() -> Result<(), String> {
+    shell::run(
+        "cargo",
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )
+}
+
+fn rust_tests() -> Result<(), String> {
+    shell::run("cargo", &["test", "--workspace", "--quiet"])
+}
+
+/// The frontend gate only runs once a pnpm workspace with packages exists.
+fn frontend_present() -> bool {
+    let root = shell::repo_root();
+    root.join("pnpm-workspace.yaml").is_file() && root.join("node_modules").is_dir()
+}
+
+fn frontend_typecheck() -> Result<(), String> {
+    shell::run("pnpm", &["-r", "--if-present", "typecheck"])
+}
+
+fn frontend_build() -> Result<(), String> {
+    shell::run("pnpm", &["-r", "--if-present", "build"])
+}

@@ -1,0 +1,28 @@
+//! Small helpers for running external tools from xtask.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Absolute path of the repository root (the parent of the `xtask` crate).
+pub fn repo_root() -> PathBuf {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    manifest_dir
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| manifest_dir.to_path_buf())
+}
+
+/// Runs `program args...` in the repository root and fails when it exits non-zero.
+pub fn run(program: &str, args: &[&str]) -> Result<(), String> {
+    println!("$ {program} {}", args.join(" "));
+    let status = Command::new(program)
+        .args(args)
+        .current_dir(repo_root())
+        .status()
+        .map_err(|err| format!("failed to start {program}: {err}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{program} {} exited with {status}", args.join(" ")))
+    }
+}
