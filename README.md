@@ -1,0 +1,56 @@
+# DevForge
+
+English | [简体中文](README.zh-CN.md)
+
+DevForge is a cross-platform IDE with a Rust core in which every capability is a plugin. Java is
+the first complete language ecosystem; the platform is designed so that any language can reach
+the same depth of code intelligence.
+
+> **Status: early development.** The repository currently contains the engineering foundation
+> (base crates, tooling and CI). There is no usable IDE build yet.
+
+## Goals
+
+- **Everything is a plugin.** Language support, build tools, frameworks, VCS and even the JDK
+  manager are independent plugins that can be installed, updated, disabled and removed.
+  Plugin Packs such as the Java Development Pack install a complete environment in one step.
+- **Safe, declarative plugins.** Plugins declare their contributions, dependencies and
+  permissions in a manifest. They run in a WebAssembly sandbox or a separate process, are
+  signed, and update without a restart whenever they can be unloaded safely.
+- **Deep code intelligence.** Fault-tolerant incremental parsers, persistent indexes and a
+  semantic model built in Rust power completion, navigation, inspections and refactorings.
+- **Ready to code.** Missing JDKs, Maven or Gradle distributions can be downloaded from the
+  vendor of your choice, with mirror support for restricted networks.
+
+## Editions
+
+| Edition | Contents | License |
+|---------|----------|---------|
+| Community | Platform, plugin system, Java, Maven, Gradle, testing, debugging, Git, terminal, toolchain manager | Apache-2.0 (this repository) |
+| Ultimate | Framework support (Spring, JPA, MyBatis), database tools, HTTP client, profiler and more | Commercial |
+
+## Building from source
+
+Requirements: Rust (the stable toolchain pinned in `rust-toolchain.toml`), Node.js 22+ and
+pnpm 10.
+
+```bash
+cargo xtask check          # the full gate every commit must pass
+cargo run -p devforge-cli -- version
+```
+
+`cargo xtask check` runs the convention scanner, rustfmt, clippy, the test suite and the
+dependency policy (when `cargo-deny` is installed), followed by the frontend checks once the
+frontend workspace exists.
+
+## Contributing
+
+- One logical change per commit, written as an English
+  [Conventional Commit](https://www.conventionalcommits.org/).
+- Every commit passes `cargo xtask check` on its own.
+- Rust tests live in separate `*_test.rs` files next to the code they test.
+- Feature branches start from `dev`, the default branch.
+
+## License
+
+The Community edition is licensed under the [Apache License 2.0](LICENSE).
