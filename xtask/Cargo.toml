@@ -7,7 +7,9 @@ license.workspace = true
 publish = false
 
 [dependencies]
+devforge-protocol = { workspace = true, features = ["ts"] }
 serde_json.workspace = true
+ts-rs.workspace = true
 
 [lints]
 workspace = true

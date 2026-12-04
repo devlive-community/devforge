@@ -27,6 +27,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
             run: rust_tests,
         },
         Step {
+            name: "protocol bindings",
+            run: protocol_bindings,
+        },
+        Step {
             name: "dependency policy",
             run: dependency_policy,
         },
@@ -52,6 +56,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
 fn convention_rules() -> Result<(), String> {
     rules::report(&rules::scan_repository()?)
+}
+
+fn protocol_bindings() -> Result<(), String> {
+    crate::codegen::run(&["--check".to_string()])
 }
 
 fn rustfmt() -> Result<(), String> {

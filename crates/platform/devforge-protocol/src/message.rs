@@ -6,35 +6,42 @@ use serde_json::Value;
 
 /// Request id, unique per direction within a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(transparent)]
 pub struct RequestId(pub u64);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum Message {
     Request {
         id: RequestId,
         method: String,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(type = "unknown"))]
         params: Value,
     },
     /// Exactly one of `result` and `error` is meaningful; `error` wins when present.
     Response {
         id: RequestId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional, type = "unknown"))]
         result: Option<Value>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional, type = "DfpError"))]
         error: Option<Error>,
     },
     Notification {
         method: String,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(type = "unknown"))]
         params: Value,
     },
     /// A chunk of a streamed response to request `id`; `seq` starts at 0.
     Stream {
         id: RequestId,
         seq: u64,
+        #[cfg_attr(feature = "ts", ts(type = "unknown"))]
         chunk: Value,
         #[serde(default)]
         done: bool,

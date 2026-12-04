@@ -1,6 +1,7 @@
 //! Repository automation for DevForge. Run with `cargo xtask <command>`.
 
 mod check;
+mod codegen;
 mod rules;
 mod shell;
 
@@ -16,6 +17,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Some("check") => check::run(&rest),
+        Some("codegen") => codegen::run(&rest),
         Some("rules") => rules::run(&rest),
         Some(other) => Err(format!("unknown command: {other}")),
     };
@@ -34,5 +36,8 @@ fn print_usage() {
     println!("commands:");
     println!("  check [--rust-only]   run every pre-commit check in order");
     println!("  rules [--file <path>]   run the convention scanner (or scan the given files)");
+    println!(
+        "  codegen [--check]     generate TypeScript protocol bindings (or verify they are current)"
+    );
     println!("  help                  show this message");
 }

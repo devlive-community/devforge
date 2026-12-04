@@ -12,6 +12,11 @@ devforge-base.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+ts-rs = { workspace = true, optional = true }
+
+[features]
+# TypeScript declarations for `cargo xtask codegen`.
+ts = ["dep:ts-rs"]
 
 [lints]
 workspace = true

@@ -60,24 +60,32 @@ impl<'de> Deserialize<'de> for ProtocolVersion {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ClientHello {
+    /// `major.minor`, e.g. `1.0`.
+    #[cfg_attr(feature = "ts", ts(type = "string"))]
     pub protocol_version: ProtocolVersion,
     pub client_name: String,
     pub client_version: String,
     /// BCP 47 tag, e.g. `zh-CN`.
     pub locale: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub capabilities: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ServerHello {
+    /// `major.minor`, e.g. `1.0`.
+    #[cfg_attr(feature = "ts", ts(type = "string"))]
     pub protocol_version: ProtocolVersion,
     pub server_version: String,
     pub session_id: String,
     /// Capabilities enabled for this session (the intersection of both sides).
+    #[cfg_attr(feature = "ts", ts(as = "Vec<String>"))]
     pub capabilities: BTreeSet<String>,
 }
 
