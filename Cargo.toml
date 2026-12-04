@@ -26,6 +26,7 @@ devforge-store = { path = "crates/platform/devforge-store" }
 devforge-ext = { path = "crates/platform/devforge-ext" }
 devforge-core = { path = "crates/platform/devforge-core" }
 devforge-tasks = { path = "crates/platform/devforge-tasks" }
+devforge-settings = { path = "crates/platform/devforge-settings" }
 ropey = "1.6"
 tempfile = "3"
 rusqlite = { version = "0.43", features = ["bundled"] }
