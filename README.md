@@ -24,10 +24,16 @@ the same depth of code intelligence.
 
 ## Editions
 
+There is a single DevForge download. Without a license it runs as the free Community edition;
+activating a license (online sign-in, license key or file, or offline activation) unlocks the
+Ultimate features in the same installation.
+
 | Edition | Contents | License |
 |---------|----------|---------|
 | Community | Platform, plugin system, Java, Maven, Gradle, testing, debugging, Git, terminal, toolchain manager | Apache-2.0 (this repository) |
-| Ultimate | Framework support (Spring, JPA, MyBatis), database tools, HTTP client, profiler and more | Commercial |
+| Ultimate | Framework support (Spring, JPA, MyBatis), database tools, HTTP client, profiler and more | Commercial, activated by license |
+
+Building this repository produces a Community-only development build.
 
 ## Building from source
 

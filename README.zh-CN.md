@@ -15,10 +15,14 @@ DevForge 是一款跨平台 IDE，内核使用 Rust 构建，所有能力都以�
 
 ## 版本
 
+DevForge 只有一个下载包。未激活时就是免费的 Community 版；激活许可证（在线登录、许可证密钥或文件、离线激活）后，在同一个安装中解锁 Ultimate 功能。
+
 | 版本 | 内容 | 许可证 |
 |------|------|--------|
 | Community | 平台、插件系统、Java、Maven、Gradle、测试、调试、Git、终端、工具链管理 | Apache-2.0（本仓库） |
-| Ultimate | 框架支持（Spring、JPA、MyBatis）、数据库工具、HTTP Client、性能分析等 | 商业许可 |
+| Ultimate | 框架支持（Spring、JPA、MyBatis）、数据库工具、HTTP Client、性能分析等 | 商业许可，激活后使用 |
+
+从本仓库构建得到的是只包含 Community 功能的开发构建。
 
 ## 从源码构建
 
