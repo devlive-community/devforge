@@ -1,0 +1,12 @@
+//! Virtual file system.
+//!
+//! Every file the IDE knows about, whether on disk, inside an archive, in a JDK image or
+//! produced by a plugin, is addressed by a [`VfsPath`] and identified by a stable [`FileId`].
+//! Plugins never touch the real file system directly; they go through the VFS.
+
+mod file_table;
+mod path;
+
+pub use devforge_base::FileId;
+pub use file_table::FileTable;
+pub use path::{Scheme, VfsPath};

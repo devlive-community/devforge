@@ -20,6 +20,7 @@ serde_json = "1"
 devforge-base = { path = "crates/base/devforge-base" }
 devforge-text = { path = "crates/base/devforge-text" }
 devforge-log = { path = "crates/base/devforge-log" }
+devforge-vfs = { path = "crates/platform/devforge-vfs" }
 ropey = "1.6"
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
