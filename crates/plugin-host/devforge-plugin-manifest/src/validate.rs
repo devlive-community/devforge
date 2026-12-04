@@ -179,9 +179,13 @@ fn check_kind(manifest: &Manifest, report: &mut Report) {
                 report.error("manifest.pack.has-contributions");
             }
         }
+        PluginKind::LanguagePack => check_language_pack(manifest, report),
         PluginKind::Plugin => {
             if manifest.pack.is_some() {
                 report.error("manifest.pack.not-a-pack");
+            }
+            if manifest.language_pack.is_some() {
+                report.error("manifest.language-pack.not-a-language-pack");
             }
             match (info.runtime, &info.entry) {
                 (Some(Runtime::Wasm | Runtime::Process), None) => {
@@ -208,6 +212,69 @@ fn check_kind(manifest: &Manifest, report: &mut Report) {
             "name",
             &*info.name,
         );
+    }
+}
+
+/// BCP 47 shape: a 2–3 letter language, then optional script, region or variant subtags.
+fn valid_locale(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    let language = parts.next().unwrap_or_default();
+    (2..=3).contains(&language.len())
+        && language.chars().all(|c| c.is_ascii_lowercase())
+        && parts.all(|part| {
+            (2..=8).contains(&part.len()) && part.chars().all(|c| c.is_ascii_alphanumeric())
+        })
+}
+
+fn check_language_pack(manifest: &Manifest, report: &mut Report) {
+    let info = &manifest.plugin;
+    let has_more = info.runtime.is_some()
+        || info.entry.is_some()
+        || manifest.pack.is_some()
+        || !manifest.extensions.is_empty()
+        || !manifest.extension_points.is_empty()
+        || !manifest.services.is_empty()
+        || !manifest.actions.is_empty()
+        || !manifest.permissions.is_empty()
+        || !manifest.dependencies.is_empty()
+        || !manifest.activation.on.is_empty();
+    if has_more {
+        report.error("manifest.language-pack.has-contributions");
+    }
+    let Some(pack) = &manifest.language_pack else {
+        report.error("manifest.language-pack.missing");
+        return;
+    };
+    if !valid_locale(&pack.locale) {
+        with(
+            report.error("manifest.language-pack.invalid-locale"),
+            "locale",
+            &*pack.locale,
+        );
+    }
+    if pack.locale == "en" {
+        // English is the source language shipped with every plugin.
+        report.warning("manifest.language-pack.source-language");
+    }
+    if pack.targets.is_empty() {
+        report.error("manifest.language-pack.no-targets");
+    }
+    let mut seen = BTreeSet::new();
+    for target in &pack.targets {
+        if !seen.insert(&target.plugin) {
+            with(
+                report.error("manifest.language-pack.duplicate-target"),
+                "target",
+                target.plugin.as_str(),
+            );
+        }
+        if !target.file.ends_with(".json") {
+            with(
+                report.error("manifest.language-pack.invalid-file"),
+                "path",
+                &*target.file,
+            );
+        }
     }
 }
 
@@ -449,6 +516,9 @@ pub fn validate_files(manifest: &Manifest, exists: &dyn Fn(&str) -> bool) -> Vec
     }
     if let Some(settings) = &manifest.settings {
         referenced.push(&settings.schema);
+    }
+    if let Some(pack) = &manifest.language_pack {
+        referenced.extend(pack.targets.iter().map(|target| target.file.as_str()));
     }
     referenced.extend(manifest.actions.iter().filter_map(|a| a.icon.as_deref()));
     for payloads in manifest.extensions.values() {

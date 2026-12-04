@@ -39,6 +39,8 @@ pub struct Manifest {
     pub settings: Option<SettingsDecl>,
     #[serde(default)]
     pub pack: Option<PackDecl>,
+    #[serde(default, rename = "language-pack")]
+    pub language_pack: Option<LanguagePackDecl>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,6 +90,8 @@ pub enum PluginKind {
     Plugin,
     /// No code; installs a set of member plugins.
     Pack,
+    /// No code; translations of the platform and of other plugins into one language.
+    LanguagePack,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -280,6 +284,28 @@ pub struct PackMember {
     pub transitional: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguagePackDecl {
+    /// BCP 47 tag, e.g. `zh-CN`.
+    pub locale: String,
+    /// The language's name in itself, shown in the language picker.
+    #[serde(rename = "native-name")]
+    pub native_name: String,
+    pub targets: Vec<LanguagePackTarget>,
+}
+
+/// Translations for one plugin (or the platform). Applied only while the installed version
+/// of the target matches `version`; a target that is not installed is ignored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguagePackTarget {
+    pub plugin: PluginId,
+    pub version: VersionReq,
+    /// Key → message file inside the package.
+    pub file: String,
+}
+
 impl Manifest {
     pub fn id(&self) -> &PluginId {
         &self.plugin.id
@@ -287,6 +313,10 @@ impl Manifest {
 
     pub fn is_pack(&self) -> bool {
         self.plugin.kind == PluginKind::Pack
+    }
+
+    pub fn is_language_pack(&self) -> bool {
+        self.plugin.kind == PluginKind::LanguagePack
     }
 
     /// Full id of a point this plugin declares.

@@ -172,3 +172,73 @@ fn parses_activation_events() {
     assert_eq!(ActivationEvent::parse("command:"), None);
     assert_eq!(ActivationEvent::parse("onMoonrise:full"), None);
 }
+
+const ZH_CN: &str = r#"
+schema = 1
+[plugin]
+id = "org.devlive.devforge.lang-pack.zh-cn"
+kind = "language-pack"
+name = "lang-pack.zh-cn.name"
+version = "1.0.0"
+[compatibility]
+platform = "^1.0"
+[language-pack]
+locale = "zh-CN"
+native-name = "简体中文"
+targets = [
+  { plugin = "org.devlive.devforge.platform", version = "^1.0", file = "translations/platform.json" },
+  { plugin = "org.devlive.devforge.maven", version = "^1.3", file = "translations/maven.json" },
+]
+"#;
+
+#[test]
+fn accepts_language_packs_and_checks_their_files() {
+    let pack = Manifest::parse(ZH_CN).expect("parse");
+    assert!(pack.is_language_pack());
+    let decl = pack.language_pack.as_ref().expect("decl");
+    assert_eq!(decl.native_name, "简体中文");
+    assert!(validate(&pack).is_empty(), "{:?}", validate(&pack));
+
+    let present = ["translations/platform.json"];
+    let missing: Vec<_> = validate_files(&pack, &|path| present.contains(&path))
+        .into_iter()
+        .map(|d| d.problem.code().to_string())
+        .collect();
+    assert_eq!(missing, ["manifest.file.missing"]);
+}
+
+#[test]
+fn rejects_malformed_language_packs() {
+    let broken = ZH_CN
+        .replace("locale = \"zh-CN\"", "locale = \"Chinese\"")
+        .replace(
+            "\"org.devlive.devforge.maven\"",
+            "\"org.devlive.devforge.platform\"",
+        )
+        .replace("translations/maven.json", "translations/maven.yaml")
+        .replace(
+            "[compatibility]",
+            "runtime = \"wasm\"\nentry = \"x.wasm\"\n[compatibility]",
+        );
+    let mut found = codes(&Manifest::parse(&broken).expect("parse"));
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "manifest.language-pack.duplicate-target",
+            "manifest.language-pack.has-contributions",
+            "manifest.language-pack.invalid-file",
+            "manifest.language-pack.invalid-locale",
+        ]
+    );
+
+    let without = "schema = 1\n[plugin]\nid = \"org.devlive.devforge.lang-pack.x\"\nkind = \"language-pack\"\nname = \"lang-pack.x.name\"\nversion = \"1.0.0\"\n";
+    assert_eq!(
+        codes(&Manifest::parse(without).expect("parse")),
+        ["manifest.language-pack.missing"]
+    );
+
+    let stray =
+        manifest("[language-pack]\nlocale = \"ja\"\nnative-name = \"日本語\"\ntargets = []\n");
+    assert!(codes(&stray).contains(&"manifest.language-pack.not-a-language-pack".to_string()));
+}
