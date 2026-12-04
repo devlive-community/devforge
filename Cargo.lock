@@ -253,6 +253,7 @@ name = "devforge-workspace"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-store",
  "devforge-vfs",
  "serde",
  "serde_json",
