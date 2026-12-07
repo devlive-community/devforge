@@ -23,8 +23,8 @@ pub use dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
 pub use journal::{Journal, PendingAction, PendingOp, Transaction, TxState, new_txid};
 pub use layout::PluginDirs;
 pub use lifecycle::{
-    ChangeOutcome, CrashPolicy, DisableImpact, FailureWindow, KeptVersion, PluginInstance,
-    PluginLoader, PluginManager, kept_version,
+    ChangeOutcome, CrashPolicy, DisableImpact, FailureRelay, FailureWindow, KeptVersion,
+    PluginInstance, PluginLoader, PluginManager, kept_version,
 };
 pub use package::{
     AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageBuilder,

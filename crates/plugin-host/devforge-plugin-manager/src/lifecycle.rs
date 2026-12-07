@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 #[path = "quarantine.rs"]
 mod quarantine;
-pub use quarantine::{CrashPolicy, FailureWindow};
+pub use quarantine::{CrashPolicy, FailureRelay, FailureWindow};
 
 #[path = "toggle.rs"]
 mod toggle;
@@ -49,6 +49,23 @@ pub trait PluginInstance: Send + Sync {
 
     fn import_state(&self, _state: &Value) -> Result<()> {
         Ok(())
+    }
+
+    /// Runs a command the plugin contributes.
+    fn handle_command(&self, id: &str, _args: &Value) -> Result<Value> {
+        Err(Error::new("plugin.command.unsupported").with("command", id))
+    }
+
+    /// Delivers a bus event the plugin subscribed to.
+    fn handle_event(&self, _topic: &str, _event: &Value) -> Result<()> {
+        Ok(())
+    }
+
+    /// Calls a method of an extension implementation the plugin contributes.
+    fn call_extension(&self, implementation: &str, method: &str, _args: &Value) -> Result<Value> {
+        Err(Error::new("plugin.extension.unsupported")
+            .with("implementation", implementation)
+            .with("method", method))
     }
 }
 

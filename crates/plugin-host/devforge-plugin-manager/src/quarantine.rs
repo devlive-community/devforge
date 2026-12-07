@@ -9,8 +9,14 @@
 //! cannot resolve while it is quarantined; contributors to its extension points are restarted
 //! and wait for the points to return. The state change, with the failure as its problem, is
 //! published on the bus so the UI can tell the user.
+//!
+//! Runtimes report through a [`FailureRelay`]: loaders are built before the manager, and a
+//! failure may surface on a thread that holds the manager busy (an activation that traps) or
+//! that the manager will wait for (a supervisor thread), so the relay hands every report to
+//! a thread of its own.
 
 use std::collections::VecDeque;
+use std::sync::{Arc, RwLock, Weak};
 use std::time::{Duration, Instant};
 
 use devforge_base::{Error, PluginId, Result};
@@ -63,6 +69,55 @@ impl FailureWindow {
 
     pub fn is_empty(&self) -> bool {
         self.times.is_empty()
+    }
+}
+
+/// Carries failures from runtimes to the manager, which is connected once it exists.
+#[derive(Debug, Default)]
+pub struct FailureRelay {
+    manager: RwLock<Option<Weak<PluginManager>>>,
+}
+
+impl FailureRelay {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn connect(&self, manager: &Arc<PluginManager>) {
+        *self.manager.write().unwrap_or_else(|p| p.into_inner()) = Some(Arc::downgrade(manager));
+    }
+
+    /// Reports a failure of `plugin`. `fatal` means the runtime gave up on it (a process
+    /// that keeps crashing): it is quarantined at once instead of counted.
+    pub fn report(&self, plugin: &PluginId, problem: Error, fatal: bool) {
+        let Some(manager) = self
+            .manager
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+        else {
+            tracing::warn!(plugin = %plugin, code = problem.code(), "plugin failure before the manager was connected");
+            return;
+        };
+        let plugin = plugin.clone();
+        let spawned = std::thread::Builder::new()
+            .name(format!("plugin-failure {plugin}"))
+            .spawn(move || {
+                let Some(manager) = manager.upgrade() else {
+                    return;
+                };
+                let result = if fatal {
+                    manager.quarantine(&plugin, problem).map(Some)
+                } else {
+                    manager.report_failure(&plugin, problem)
+                };
+                if let Err(error) = result {
+                    tracing::warn!(plugin = %plugin, %error, "could not handle a plugin failure");
+                }
+            });
+        if let Err(error) = spawned {
+            tracing::error!(%error, "could not start a thread for a plugin failure");
+        }
     }
 }
 
