@@ -40,6 +40,11 @@ impl Target {
             arch: std::env::consts::ARCH.to_string(),
         }
     }
+
+    /// `<os>-<arch>`, the platform a resource declaration names.
+    pub fn platform(&self) -> String {
+        format!("{}-{}", self.os, self.arch)
+    }
 }
 
 /// A verified package, unpacked and ready to be installed.
