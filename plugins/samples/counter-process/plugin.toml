@@ -1,0 +1,11 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.sample.counter-process"
+name = "plugin.counter-process.name"
+version = "1.0.0"
+runtime = "process"
+entry = "bin/counter-process"
+
+[activation]
+on = ["command:counter.*"]

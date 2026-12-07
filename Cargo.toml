@@ -40,6 +40,7 @@ devforge-bootstrap = { path = "crates/app/devforge-bootstrap" }
 devforge-plugin-api = { path = "crates/plugin-host/devforge-plugin-api" }
 devforge-wit = { path = "crates/plugin-host/devforge-wit" }
 devforge-wasm-host = { path = "crates/plugin-host/devforge-wasm-host" }
+devforge-process-host = { path = "crates/plugin-host/devforge-process-host" }
 ropey = "1.6"
 tempfile = "3"
 toml = "1.2"

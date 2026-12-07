@@ -1,0 +1,24 @@
+[package]
+name = "devforge-sample-plugins"
+description = "Builds the sample plugins and runs them through the plugin lifecycle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+devforge-base.workspace = true
+devforge-bootstrap.workspace = true
+devforge-ext.workspace = true
+devforge-plugin-manager.workspace = true
+devforge-plugin-manifest.workspace = true
+devforge-plugin-resolver.workspace = true
+devforge-process-host.workspace = true
+devforge-wasm-host.workspace = true
+semver.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

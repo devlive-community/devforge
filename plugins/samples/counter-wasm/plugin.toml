@@ -1,0 +1,11 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.sample.counter-wasm"
+name = "plugin.counter-wasm.name"
+version = "1.0.0"
+runtime = "wasm"
+entry = "plugin.wasm"
+
+[activation]
+on = ["command:counter.*"]

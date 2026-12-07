@@ -951,6 +951,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-sample-plugins"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-bootstrap",
+ "devforge-ext",
+ "devforge-plugin-manager",
+ "devforge-plugin-manifest",
+ "devforge-plugin-resolver",
+ "devforge-process-host",
+ "devforge-wasm-host",
+ "semver",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-settings"
 version = "0.1.0"
 dependencies = [

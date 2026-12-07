@@ -1,0 +1,17 @@
+# Sample plugins
+
+Small plugins that show the two runtimes open to third parties and that the plugin lifecycle
+tests (`crates/app/devforge-sample-plugins`) build, pack and run.
+
+| Sample | Runtime | Build |
+|--------|---------|-------|
+| `counter-wasm` | WASM component (`wasm32-wasip2`) | `cargo build --release --target wasm32-wasip2` |
+| `counter-process` | separate process speaking framed JSON-RPC | `cargo build --release` |
+
+Both keep a counter: `counter.increment` returns the new count, `counter.get` reads it, and the
+count is handed from one version to the next on update. `counter.trap` (WASM) and
+`counter.crash` (process) fail on purpose so hosts can test quarantine and restarts.
+
+Each sample is its own Cargo workspace, outside the main one, and is packed with
+`devforge-cli plugin pack` after its entry (`plugin.wasm` or `bin/counter-process`) has been
+copied next to `plugin.toml`.
