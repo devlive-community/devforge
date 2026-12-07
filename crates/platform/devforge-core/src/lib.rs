@@ -3,6 +3,7 @@
 mod app;
 mod commands;
 mod documents;
+mod keymap;
 mod menus;
 mod trust;
 mod undo;
@@ -16,6 +17,7 @@ pub use commands::{CommandHandler, CommandInfo, CommandRegistry};
 pub use documents::{
     DOCUMENT_CHANGED, DocumentChange, DocumentId, DocumentManager, DocumentSnapshot, EditOrigin,
 };
+pub use keymap::{Conflict, KeyOs, KeySequence, Keymap, Keystroke, MAX_CHORD};
 pub use menus::{ActionDef, GroupDef, MenuNode, MenuRegistry, Placement};
 pub use trust::{TRUST_CHANGED, TrustChanged, TrustSource, TrustState, TrustStore};
 pub use undo::{UndoManager, UndoableAction};

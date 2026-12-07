@@ -147,6 +147,12 @@ impl MenuRegistry {
         inner.groups.retain(|g| &g.plugin != plugin);
     }
 
+    /// Every action, in the order they were added.
+    pub fn actions(&self) -> Vec<ActionDef> {
+        let inner = self.inner.read().unwrap_or_else(|p| p.into_inner());
+        inner.actions.clone()
+    }
+
     pub fn action(&self, id: &str) -> Option<ActionDef> {
         let inner = self.inner.read().unwrap_or_else(|p| p.into_inner());
         inner.actions.iter().find(|a| a.id == id).cloned()
