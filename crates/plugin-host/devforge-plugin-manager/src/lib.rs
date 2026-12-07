@@ -9,6 +9,7 @@ mod journal;
 mod layout;
 mod lifecycle;
 mod package;
+mod perf;
 mod registry;
 mod resources;
 mod runtimes;
@@ -32,6 +33,10 @@ pub use lifecycle::{
 pub use package::{
     AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageBuilder,
     PackageLimits, check_path, parse_digests, render_digests,
+};
+pub use perf::{
+    BUCKETS_MS, CallKind, CallStats, MeasuredLoader, PerfRecorder, PerfThresholds, PluginPerf,
+    SlowCall,
 };
 pub use registry::{
     InstallReason, Origin, PLUGIN_STATE_CHANGED, PluginRecord, PluginRegistry, PluginStateChanged,
