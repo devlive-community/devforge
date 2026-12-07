@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::io::{Read, Seek, Write};
 
 use devforge_base::{Error, Result};
+use devforge_plugin_manifest::{Manifest, Severity, validate, validate_files};
 use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -215,6 +216,107 @@ pub(crate) fn entries<R: Read + Seek>(
         ));
     }
     Ok(out)
+}
+
+/// Every listed file must be present with its digest, and every unpacked file listed.
+pub(crate) fn verify_listing(
+    listed: &BTreeMap<String, String>,
+    actual: &BTreeMap<String, String>,
+) -> Result<()> {
+    for (path, digest) in listed {
+        match actual.get(path) {
+            None => return Err(Error::new("plugin.package.file-missing").with("path", &**path)),
+            Some(found) if found != digest => {
+                return Err(Error::new("plugin.package.digest-mismatch").with("path", &**path));
+            }
+            Some(_) => {}
+        }
+    }
+    if let Some(extra) = actual
+        .keys()
+        .find(|path| !is_unlisted(path) && !listed.contains_key(*path))
+    {
+        return Err(Error::new("plugin.package.file-unlisted").with("path", &**extra));
+    }
+    Ok(())
+}
+
+/// Parses a packaged manifest and checks it, including that the files it names are present.
+pub(crate) fn checked_manifest(text: &str, exists: &dyn Fn(&str) -> bool) -> Result<Manifest> {
+    let manifest = Manifest::parse(text)?;
+    if let Some(problem) = validate(&manifest)
+        .into_iter()
+        .chain(validate_files(&manifest, exists))
+        .find(|d| d.severity == Severity::Error)
+    {
+        return Err(Error::new("plugin.manifest.invalid")
+            .with("plugin", manifest.id().as_str())
+            .caused_by(problem.problem));
+    }
+    Ok(manifest)
+}
+
+impl PackageBuilder {
+    /// Reads a package back, checking names, sizes and the digest list, so a damaged or
+    /// altered package cannot be signed again. The digest list is dropped: [`Self::digests`]
+    /// renders the same bytes. Signatures are kept as files.
+    pub fn read<R: Read + Seek>(reader: R, limits: &PackageLimits) -> Result<Self> {
+        let unreadable = |e: &dyn std::fmt::Display| {
+            Error::new("plugin.package.unreadable").with("reason", e.to_string())
+        };
+        let mut zip = zip::ZipArchive::new(reader).map_err(|e| unreadable(&e))?;
+        let mut builder = Self::new();
+        let mut listed = None;
+        let mut actual = BTreeMap::new();
+        let mut total = 0_u64;
+        for (index, entry) in entries(&mut zip, limits)? {
+            let file = zip.by_index(index).map_err(|e| unreadable(&e))?;
+            let mut bytes = Vec::new();
+            file.take(limits.max_file_bytes + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| unreadable(&e))?;
+            total += bytes.len() as u64;
+            if bytes.len() as u64 > limits.max_file_bytes || total > limits.max_total_bytes {
+                return Err(Error::new("plugin.package.too-large").with("path", &*entry.path));
+            }
+            if entry.path == DIGESTS_FILE {
+                listed = Some(bytes);
+                continue;
+            }
+            actual.insert(entry.path.clone(), hex(&Sha256::digest(&bytes)));
+            builder.files.insert(entry.path, (bytes, entry.executable));
+        }
+        let listed = listed.ok_or_else(|| Error::new("plugin.package.digests-missing"))?;
+        let text = std::str::from_utf8(&listed)
+            .map_err(|_| Error::new("plugin.package.digests-malformed").with("line", 0))?;
+        verify_listing(&parse_digests(text)?, &actual)?;
+        Ok(builder)
+    }
+
+    /// The bytes of a file added or read.
+    pub fn get(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(|(bytes, _)| bytes.as_slice())
+    }
+
+    /// Paths of every file, in order.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.files.keys().map(String::as_str)
+    }
+
+    /// Removes a file; used to replace a signature.
+    pub fn remove(&mut self, path: &str) -> &mut Self {
+        self.files.remove(path);
+        self
+    }
+
+    /// The manifest, checked as staging checks it (without the platform compatibility).
+    pub fn manifest(&self) -> Result<Manifest> {
+        let text = self
+            .get(MANIFEST_FILE)
+            .and_then(|bytes| std::str::from_utf8(bytes).ok())
+            .ok_or_else(|| Error::new("plugin.package.manifest-missing"))?;
+        checked_manifest(text, &|path| self.files.contains_key(path))
+    }
 }
 
 #[cfg(test)]

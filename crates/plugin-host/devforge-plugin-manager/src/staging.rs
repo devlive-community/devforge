@@ -12,13 +12,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use devforge_base::{Error, Result};
-use devforge_plugin_manifest::{Manifest, Permissions, Severity, validate, validate_files};
+use devforge_plugin_manifest::{Manifest, Permissions};
 use devforge_plugin_resolver::Environment;
 use sha2::{Digest, Sha256};
 
 use crate::package::{
-    AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageLimits, entries,
-    hex, is_unlisted, parse_digests,
+    AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageLimits,
+    checked_manifest, entries, hex, parse_digests, verify_listing,
 };
 
 /// Where a plugin is going to run.
@@ -166,21 +166,11 @@ impl Staging {
             read(DIGESTS_FILE).ok_or_else(|| Error::new("plugin.package.digests-missing"))?;
         let text = std::str::from_utf8(&digests)
             .map_err(|_| Error::new("plugin.package.digests-malformed").with("line", 0))?;
-        verify(&parse_digests(text)?, &actual)?;
+        verify_listing(&parse_digests(text)?, &actual)?;
 
         let manifest_text = fs::read_to_string(temp.join(MANIFEST_FILE))
             .map_err(|_| Error::new("plugin.package.manifest-missing"))?;
-        let manifest = Manifest::parse(&manifest_text)?;
-        let exists = |path: &str| actual.contains_key(path);
-        if let Some(problem) = validate(&manifest)
-            .into_iter()
-            .chain(validate_files(&manifest, &exists))
-            .find(|d| d.severity == Severity::Error)
-        {
-            return Err(Error::new("plugin.manifest.invalid")
-                .with("plugin", manifest.id().as_str())
-                .caused_by(problem.problem));
-        }
+        let manifest = checked_manifest(&manifest_text, &|path| actual.contains_key(path))?;
         check_target(&manifest, target)?;
 
         let dir = self
@@ -229,26 +219,6 @@ impl Staging {
         }
         Ok(removed)
     }
-}
-
-/// Every listed file must be present with its digest, and every unpacked file listed.
-fn verify(listed: &BTreeMap<String, String>, actual: &BTreeMap<String, String>) -> Result<()> {
-    for (path, digest) in listed {
-        match actual.get(path) {
-            None => return Err(Error::new("plugin.package.file-missing").with("path", &**path)),
-            Some(found) if found != digest => {
-                return Err(Error::new("plugin.package.digest-mismatch").with("path", &**path));
-            }
-            Some(_) => {}
-        }
-    }
-    if let Some(extra) = actual
-        .keys()
-        .find(|path| !is_unlisted(path) && !listed.contains_key(*path))
-    {
-        return Err(Error::new("plugin.package.file-unlisted").with("path", &**extra));
-    }
-    Ok(())
 }
 
 fn incompatible(manifest: &Manifest, what: &str, required: String, current: String) -> Error {

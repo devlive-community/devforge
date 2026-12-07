@@ -90,3 +90,78 @@ fn builds_packages_with_a_digest_list() {
         ]
     );
 }
+
+const MANIFEST: &str = "schema = 1\n[plugin]\nid = \"org.devlive.devforge.echo\"\nname = \"plugin.echo.name\"\nversion = \"1.2.0\"\nruntime = \"process\"\nentry = \"bin/echo\"\n";
+
+fn sample() -> PackageBuilder {
+    let mut builder = PackageBuilder::new();
+    builder
+        .file("plugin.toml", MANIFEST)
+        .expect("manifest")
+        .executable("bin/echo", "#!/bin/sh\n")
+        .expect("bin");
+    builder
+}
+
+fn written(builder: &PackageBuilder) -> Vec<u8> {
+    builder
+        .write(Cursor::new(Vec::new()))
+        .expect("write")
+        .into_inner()
+}
+
+#[test]
+fn reads_a_package_back() {
+    let mut original = sample();
+    original
+        .file(super::AUTHOR_SIGNATURE, "sig")
+        .expect("signature");
+    let bytes = written(&original);
+    let read =
+        PackageBuilder::read(Cursor::new(bytes), &super::PackageLimits::default()).expect("read");
+    assert_eq!(read.digests(), original.digests());
+    assert_eq!(read.get(super::AUTHOR_SIGNATURE), Some(&b"sig"[..]));
+    assert_eq!(read.get(DIGESTS_FILE), None);
+    assert_eq!(
+        read.paths().collect::<Vec<_>>(),
+        ["META-INF/author.sig", "bin/echo", "plugin.toml"]
+    );
+    let manifest = read.manifest().expect("manifest");
+    assert_eq!(manifest.id().as_str(), "org.devlive.devforge.echo");
+    // Executable bits survive a round trip.
+    let again = written(&read);
+    let mut zip = zip::ZipArchive::new(Cursor::new(again)).expect("zip");
+    let mode = zip.by_name("bin/echo").expect("bin").unix_mode();
+    assert_eq!(mode.map(|m| m & 0o777), Some(0o755));
+}
+
+#[test]
+fn refuses_to_read_an_altered_package() {
+    // Hand-made zip whose digest list does not match plugin.toml.
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file("plugin.toml", options).expect("start");
+    std::io::Write::write_all(&mut zip, MANIFEST.as_bytes()).expect("write");
+    zip.start_file(DIGESTS_FILE, options).expect("start");
+    let listing = format!("{}  plugin.toml\n", "0".repeat(64));
+    std::io::Write::write_all(&mut zip, listing.as_bytes()).expect("write");
+    let bytes = zip.finish().expect("finish").into_inner();
+    let error = PackageBuilder::read(Cursor::new(bytes), &super::PackageLimits::default())
+        .expect_err("altered");
+    assert_eq!(error.code(), "plugin.package.digest-mismatch");
+}
+
+#[test]
+fn checks_the_manifest_and_its_files() {
+    let mut missing = PackageBuilder::new();
+    missing.file("plugin.toml", MANIFEST).expect("manifest");
+    let error = missing.manifest().expect_err("entry missing");
+    assert_eq!(error.code(), "plugin.manifest.invalid");
+    assert_eq!(
+        PackageBuilder::new().manifest().expect_err("none").code(),
+        "plugin.package.manifest-missing"
+    );
+    let mut sample = sample();
+    sample.remove("bin/echo");
+    assert!(sample.manifest().is_err());
+}
