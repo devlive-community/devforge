@@ -44,6 +44,16 @@
 
   --df-scrollbar: rgb(16 20 28 / 0.22);
 
+  /* Source code: colors of highlighted tokens. */
+  --df-syntax-keyword: #7c3aed;
+  --df-syntax-string: #15803d;
+  --df-syntax-number: #c2410c;
+  --df-syntax-comment: #8a919c;
+  --df-syntax-type: #0e7490;
+  --df-syntax-function: #1d4ed8;
+  --df-syntax-property: #9d174d;
+  --df-syntax-annotation: #a16207;
+
   --df-radius-control: 5px;
   --df-radius-popover: 8px;
   --df-radius-card: 10px;
@@ -88,6 +98,15 @@
   --df-info-soft: #1d2b45;
 
   --df-scrollbar: rgb(255 255 255 / 0.2);
+
+  --df-syntax-keyword: #c4a5ff;
+  --df-syntax-string: #86d39a;
+  --df-syntax-number: #f5a97f;
+  --df-syntax-comment: #7d8590;
+  --df-syntax-type: #67d4e6;
+  --df-syntax-function: #7aa8ff;
+  --df-syntax-property: #f28dba;
+  --df-syntax-annotation: #e8c26a;
 
   --df-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --df-shadow-popover: 0 8px 24px rgb(0 0 0 / 0.45), 0 0 0 1px var(--df-border);

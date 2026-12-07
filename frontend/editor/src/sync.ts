@@ -88,6 +88,7 @@ export class DocumentSync {
   #nextToken = 0;
   /** The batch on its way was refused before the change that beat it arrived. */
   #retry = false;
+  readonly #versionListeners = new Set<(version: number) => void>();
   #onError: (reason: unknown) => void;
 
   constructor(options: {
@@ -108,6 +109,24 @@ export class DocumentSync {
   /** The core version the editor's text is based on. */
   get version(): number {
     return this.#version;
+  }
+
+  /** Local changes the core has not confirmed, relative to `version`; `null` if none. */
+  unconfirmed(): ChangeSet | null {
+    const inflight = this.#inflight?.changes ?? null;
+    const pending = this.#pending?.changes ?? null;
+    if (inflight && pending) return inflight.compose(pending);
+    return inflight ?? pending;
+  }
+
+  /** Calls `listener` whenever `version` changes; returns how to stop. */
+  onVersion(listener: (version: number) => void): () => void {
+    this.#versionListeners.add(listener);
+    return () => this.#versionListeners.delete(listener);
+  }
+
+  #versionChanged(): void {
+    for (const listener of this.#versionListeners) listener(this.#version);
   }
 
   /** Whether every local change has reached the core. */
@@ -145,6 +164,7 @@ export class DocumentSync {
         return;
       }
       this.#version = params.version;
+      this.#versionChanged();
       this.#inflight = null;
       this.#flush();
       return;
@@ -170,6 +190,7 @@ export class DocumentSync {
     }
     this.#version = params.version;
     this.#view.apply(incoming);
+    this.#versionChanged();
     if (this.#retry && this.#inflight) {
       this.#retry = false;
       this.#send(this.#inflight);
@@ -201,6 +222,7 @@ export class DocumentSync {
         // The echo may have confirmed the batch already.
         if (!ours()) return;
         this.#version = result.version;
+        this.#versionChanged();
         this.#inflight = null;
         this.#flush();
       },
@@ -230,6 +252,7 @@ export class DocumentSync {
       this.#retry = false;
       this.#version = info.version;
       this.#view.reset(info.text);
+      this.#versionChanged();
     } catch (reason) {
       this.#onError(reason);
     } finally {

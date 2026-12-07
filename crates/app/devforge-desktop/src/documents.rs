@@ -113,7 +113,20 @@ pub struct Documents {
     /// One edit at a time, so an edit's offsets are converted against the text it applies to.
     editing: Mutex<()>,
     listeners: Arc<Listeners>,
+    closed: ClosedHooks,
     _scope: Arc<Scope>,
+}
+
+/// Called with every document that closed for good.
+#[derive(Default)]
+struct ClosedHooks(Mutex<Vec<ClosedHook>>);
+
+type ClosedHook = Box<dyn Fn(DocumentId) + Send + Sync>;
+
+impl std::fmt::Debug for ClosedHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} hooks", lock(&self.0).len())
+    }
 }
 
 /// Converts byte edits on `before` to UTF-16 changes.
@@ -192,6 +205,7 @@ impl Documents {
             shadows,
             editing: Mutex::new(()),
             listeners,
+            closed: ClosedHooks::default(),
             _scope: scope,
         })
     }
@@ -312,8 +326,16 @@ impl Documents {
     fn release(&self, id: DocumentId) -> Result<()> {
         if self.manager.close(id)? {
             lock(&self.shadows).texts.remove(&id);
+            for hook in lock(&self.closed.0).iter() {
+                hook(id);
+            }
         }
         Ok(())
+    }
+
+    /// Calls `hook` with every document that closes for good.
+    pub fn on_closed(&self, hook: impl Fn(DocumentId) + Send + Sync + 'static) {
+        lock(&self.closed.0).push(Box::new(hook));
     }
 
     /// Tells the session behind `endpoint` about every change.

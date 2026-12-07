@@ -1,7 +1,7 @@
 // This window's editors: tabs and splits (layout.ts) over documents the core owns, and the
 // routing of the core's document notifications to every editor showing a document.
 
-import type { ChangedParams, DocumentInfo, DocumentSync } from "@devforge/editor";
+import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams } from "@devforge/editor";
 import { toast } from "@devforge/ui";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -58,20 +58,37 @@ export function editorSource(tab: Tab): string {
   return `${windowLabel()}:${tab.key}`;
 }
 
-/** Syncs of the editors on screen, by document id. */
-const syncs = new Map<number, Set<DocumentSync>>();
+/** What each editor on screen takes from the core, by document id. */
+interface Receiver {
+  sync: DocumentSync;
+  layers: DecorationLayers;
+}
 
-export function attachSync(id: number, sync: DocumentSync): () => void {
-  let set = syncs.get(id);
+const receivers = new Map<number, Set<Receiver>>();
+
+/** Routes the core's notifications for document `id` to an editor until the returned call. */
+export function attachEditor(id: number, receiver: Receiver): () => void {
+  let set = receivers.get(id);
   if (!set) {
     set = new Set();
-    syncs.set(id, set);
+    receivers.set(id, set);
   }
-  set.add(sync);
+  set.add(receiver);
   return () => {
-    set.delete(sync);
-    if (set.size === 0) syncs.delete(id);
+    set.delete(receiver);
+    if (set.size === 0) receivers.delete(id);
   };
+}
+
+/** Gives a new editor the layers the core already has for its document. */
+export async function loadDecorations(id: number, layers: DecorationLayers): Promise<void> {
+  const client = await core();
+  if (!client) return;
+  try {
+    for (const params of await client.request<LayerParams[]>("decorations/get", { id })) layers.apply(params);
+  } catch (reason) {
+    console.warn("loading decorations failed", reason);
+  }
 }
 
 function update(change: (layout: EditorLayout) => EditorLayout): void {
@@ -187,12 +204,16 @@ export async function connectEditor(): Promise<void> {
   });
   client.subscribe("document/changed", (params) => {
     const change = params as ChangedParams;
-    for (const sync of syncs.get(change.id) ?? []) sync.remote(change);
+    for (const receiver of receivers.get(change.id) ?? []) receiver.sync.remote(change);
     useEditor.setState((state) => ({
       dirty: { ...state.dirty, [change.id]: change.dirty },
       // Editing a preview keeps it.
       layout: change.source?.startsWith(prefix) ? pinDocument(state.layout, change.id) : state.layout,
     }));
+  });
+  client.subscribe("decorations/changed", (params) => {
+    const layer = params as LayerParams;
+    for (const receiver of receivers.get(layer.id) ?? []) receiver.layers.apply(layer);
   });
   client.subscribe("document/saved", (params) => {
     const id = (params as { id?: unknown } | null)?.id;

@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import type { Tab } from "./layout.ts";
-import { attachSync, documentCall, editorSource } from "./store.ts";
+import { attachEditor, documentCall, editorSource, loadDecorations } from "./store.ts";
 
 /** Tabs whose editor was created before: if one is created again, its text may be stale. */
 const shownBefore = new Set<string>();
@@ -39,7 +39,8 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
     });
     editor.current = created;
-    const detach = attachSync(id, created.sync);
+    const detach = attachEditor(id, { sync: created.sync, layers: created.layers });
+    void loadDecorations(id, created.layers);
     // Moved within the splits: the text it was opened with may be out of date.
     if (shownBefore.has(tab.key)) void created.sync.resync();
     shownBefore.add(tab.key);

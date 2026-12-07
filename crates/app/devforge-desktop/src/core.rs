@@ -10,6 +10,7 @@ use devforge_protocol::{Endpoint, Router, Session};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::i18n::Translations;
 use crate::menus::Menus;
@@ -46,6 +47,7 @@ pub struct Core {
     workbench: Arc<Workbench>,
     projects: Arc<Projects>,
     documents: Arc<Documents>,
+    decorations: Arc<Decorations>,
     windows: Arc<Windows>,
     menus: Arc<Menus>,
     plugins: Arc<Plugins>,
@@ -60,6 +62,9 @@ impl Core {
         let translations = Arc::new(translations);
         let projects = Arc::new(projects);
         let documents = Arc::new(Documents::new()?);
+        let decorations = Arc::new(Decorations::new());
+        let forget = Arc::clone(&decorations);
+        documents.on_closed(move |id| forget.forget(id));
         let windows: Arc<Windows> = Arc::default();
         let menus = Arc::new(Menus::new(
             Arc::clone(&translations),
@@ -85,10 +90,19 @@ impl Core {
             workbench,
             projects,
             documents,
+            decorations,
             windows,
             menus,
             plugins,
         })
+    }
+
+    pub fn documents(&self) -> &Arc<Documents> {
+        &self.documents
+    }
+
+    pub fn decorations(&self) -> &Arc<Decorations> {
+        &self.decorations
     }
 
     pub fn plugins(&self) -> &Arc<Plugins> {
@@ -143,6 +157,7 @@ impl Core {
         self.projects.listen(endpoint.clone());
         self.menus.listen(endpoint.clone());
         self.documents.listen(endpoint.clone());
+        self.decorations.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
         (
             session,
@@ -161,6 +176,7 @@ impl Core {
         self.projects.serve(&mut router)?;
         self.menus.serve(window, &mut router)?;
         self.documents.serve(window, &mut router)?;
+        self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
         Ok(router)
     }

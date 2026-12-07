@@ -19,6 +19,9 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 
+import { lintGutter } from "@codemirror/lint";
+
+import { DecorationLayers, decorations } from "./decorations.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
@@ -42,6 +45,8 @@ export interface EditorOptions {
 export interface Editor {
   view: EditorView;
   sync: DocumentSync;
+  /** Takes decoration layers from the core. */
+  layers: DecorationLayers;
   destroy(): void;
 }
 
@@ -73,6 +78,28 @@ const theme = EditorView.theme({
   "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--df-active)", outline: "1px solid var(--df-border-strong)" },
   ".cm-selectionMatch": { backgroundColor: "var(--df-active)" },
   ".cm-searchMatch": { backgroundColor: "var(--df-warning-soft)" },
+  // Highlight styles, colored by the theme's syntax tokens.
+  ".cm-df-hl-keyword, .cm-df-hl-modifier": { color: "var(--df-syntax-keyword)" },
+  ".cm-df-hl-string, .cm-df-hl-regexp": { color: "var(--df-syntax-string)" },
+  ".cm-df-hl-number, .cm-df-hl-constant": { color: "var(--df-syntax-number)" },
+  ".cm-df-hl-comment": { color: "var(--df-syntax-comment)", fontStyle: "italic" },
+  ".cm-df-hl-type, .cm-df-hl-class, .cm-df-hl-interface, .cm-df-hl-enum": { color: "var(--df-syntax-type)" },
+  ".cm-df-hl-function, .cm-df-hl-method": { color: "var(--df-syntax-function)" },
+  ".cm-df-hl-property, .cm-df-hl-field": { color: "var(--df-syntax-property)" },
+  ".cm-df-hl-annotation, .cm-df-hl-decorator": { color: "var(--df-syntax-annotation)" },
+  ".cm-df-hl-parameter": { fontStyle: "italic" },
+  ".cm-df-hl-deprecated": { textDecoration: "line-through" },
+  ".cm-df-hl-unused": { opacity: "0.6" },
+  ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--df-danger)", textUnderlineOffset: "3px" },
+  ".cm-lintRange-warning": { backgroundImage: "none", textDecoration: "underline wavy var(--df-warning)", textUnderlineOffset: "3px" },
+  ".cm-lintRange-info": { backgroundImage: "none", textDecoration: "underline dotted var(--df-info)", textUnderlineOffset: "3px" },
+  ".cm-lintRange-hint": { backgroundImage: "none", textDecoration: "underline dotted var(--df-fg-subtle)", textUnderlineOffset: "3px" },
+  ".cm-tooltip": { backgroundColor: "var(--df-elevated)", color: "var(--df-fg)", border: "none", borderRadius: "var(--df-radius-popover)", boxShadow: "var(--df-shadow-popover)" },
+  ".cm-diagnostic": { padding: "6px 10px", borderLeftWidth: "3px", fontSize: "12px" },
+  ".cm-diagnostic-error": { borderLeftColor: "var(--df-danger)" },
+  ".cm-diagnostic-warning": { borderLeftColor: "var(--df-warning)" },
+  ".cm-diagnostic-info": { borderLeftColor: "var(--df-info)" },
+  ".cm-diagnosticSource": { color: "var(--df-fg-muted)" },
   ".cm-panels": { backgroundColor: "var(--df-surface-2)", color: "var(--df-fg)", borderColor: "var(--df-border)" },
 });
 
@@ -126,6 +153,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
 
   const extensions: Extension[] = [
     lineNumbers(),
+    lintGutter(),
+    decorations(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
     drawSelection(),
@@ -163,10 +192,13 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     state: EditorState.create({ doc: options.text, extensions }),
   });
 
+  const layers = new DecorationLayers(view, sync);
   return {
     view,
     sync,
+    layers,
     destroy() {
+      layers.dispose();
       sync.dispose();
       view?.destroy();
     },

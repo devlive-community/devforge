@@ -5,6 +5,7 @@
 
 mod bridge;
 mod core;
+mod decorations;
 mod documents;
 mod i18n;
 mod menus;
