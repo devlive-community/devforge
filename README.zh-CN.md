@@ -26,14 +26,16 @@ DevForge 只有一个下载包。未激活时就是免费的 Community 版；激
 
 ## 从源码构建
 
-环境要求：Rust（`rust-toolchain.toml` 中固定的 stable 工具链）、Node.js 22+、pnpm 10。
+环境要求：Rust（`rust-toolchain.toml` 中固定的 stable 工具链）、Node.js 22+、pnpm 10。Linux 上运行桌面应用还需要 WebKitGTK 开发库（Debian、Ubuntu 上为 `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`）。
 
 ```bash
+pnpm install
+pnpm desktop               # 运行桌面应用，前端热重载
 cargo xtask check          # 每次提交都必须通过的完整检查
 cargo run -p devforge-cli -- version
 ```
 
-`cargo xtask check` 依次运行约定扫描、rustfmt、clippy、测试和依赖策略检查（已安装 `cargo-deny` 时）；前端工作区建立后，还会运行前端检查。
+`cargo xtask check` 依次运行约定扫描、rustfmt、clippy、测试和依赖策略检查（已安装 `cargo-deny` 时）；安装前端依赖后，还会运行前端检查。
 
 ## 参与贡献
 

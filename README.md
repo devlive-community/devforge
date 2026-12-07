@@ -38,16 +38,19 @@ Building this repository produces a Community-only development build.
 ## Building from source
 
 Requirements: Rust (the stable toolchain pinned in `rust-toolchain.toml`), Node.js 22+ and
-pnpm 10.
+pnpm 10. On Linux the desktop app also needs the WebKitGTK development libraries
+(`libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev` on Debian and Ubuntu).
 
 ```bash
+pnpm install
+pnpm desktop               # run the desktop app with the front end hot-reloading
 cargo xtask check          # the full gate every commit must pass
 cargo run -p devforge-cli -- version
 ```
 
 `cargo xtask check` runs the convention scanner, rustfmt, clippy, the test suite and the
 dependency policy (when `cargo-deny` is installed), followed by the frontend checks once the
-frontend workspace exists.
+frontend dependencies are installed.
 
 ## Contributing
 
