@@ -12,15 +12,17 @@ use std::sync::Arc;
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{
-    ActionDef, CommandRegistry, ContextKeys, GroupDef, MenuNode, MenuRegistry, Placement, WhenExpr,
+    ActionDef, CommandRegistry, Conflict, ContextKeys, GroupDef, KeyOs, KeySequence, Keymap,
+    MenuNode, MenuRegistry, Placement, WhenExpr,
 };
 use devforge_ext::Scope;
 use devforge_protocol::{Endpoint, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::documents::Documents;
 use crate::i18n::{PLATFORM, Translations};
+use crate::keymaps::UserKeymap;
 use crate::projects::Projects;
 use crate::sessions::{Listeners, Windows, from_value, to_value};
 use crate::window::PROJECT_WINDOW_PREFIX;
@@ -82,6 +84,52 @@ pub struct SearchableAction {
     pub keybinding: Option<String>,
 }
 
+/// An action as the keymap page shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeymapAction {
+    pub id: String,
+    pub plugin: PluginId,
+    pub text: String,
+    /// The menus it sits in for the window asking, e.g. `File`; empty if in none.
+    pub location: String,
+    pub keybindings: Vec<String>,
+    pub defaults: Vec<String>,
+    pub customized: bool,
+}
+
+/// The keymap page's data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeymapView {
+    pub actions: Vec<KeymapAction>,
+    pub conflicts: Vec<Conflict>,
+}
+
+/// A key sequence the page carries out itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Binding {
+    pub sequence: String,
+    pub action: String,
+    /// The system's menu bar already runs it (macOS menu accelerators).
+    pub native: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetKeysParams {
+    action: String,
+    keybindings: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResetKeysParams {
+    #[serde(default)]
+    action: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RunParams {
@@ -108,6 +156,7 @@ pub struct Menus {
     /// Owns the platform's commands.
     _scope: Arc<Scope>,
     listeners: Listeners,
+    keymap: UserKeymap,
 }
 
 /// What `when` conditions and commands see for `window`.
@@ -241,6 +290,7 @@ impl Menus {
             translations,
             _scope: scope,
             listeners: Listeners::default(),
+            keymap: UserKeymap::default(),
         })
     }
 
@@ -248,20 +298,187 @@ impl Menus {
         &self.menus
     }
 
-    /// The main menu of `window`, its texts translated.
+    /// The main menu of `window`, its texts translated and each action showing its first
+    /// effective key sequence.
     pub fn main_menu(&self, window: &str) -> Vec<MenuNode> {
         let nodes = self
             .menus
             .resolve(MAIN_MENU, &context(window), &self.commands);
+        let keymap = self.keymap();
         let mut messages: BTreeMap<PluginId, BTreeMap<String, String>> = BTreeMap::new();
-        translate(nodes, &mut |plugin, key| {
-            messages
-                .entry(plugin.clone())
-                .or_insert_with(|| self.translations.messages(plugin))
-                .get(key)
-                .cloned()
-                .unwrap_or_else(|| key.to_string())
-        })
+        translate(
+            nodes,
+            &mut |plugin, key| {
+                messages
+                    .entry(plugin.clone())
+                    .or_insert_with(|| self.translations.messages(plugin))
+                    .get(key)
+                    .cloned()
+                    .unwrap_or_else(|| key.to_string())
+            },
+            &|id| keymap.effective(id).first().map(ToString::to_string),
+        )
+    }
+
+    /// Reads the user's keymap from `file` (see [`UserKeymap::load`]).
+    pub fn load_keymap(&self, file: std::path::PathBuf) -> Result<()> {
+        let loaded = self.keymap.load(file);
+        self.changed();
+        loaded
+    }
+
+    /// The defaults of every action that runs a command, and the user's bindings.
+    pub fn keymap(&self) -> Keymap {
+        let os = KeyOs::current();
+        let defaults = self
+            .menus
+            .actions()
+            .into_iter()
+            .filter(|action| action.role.is_none() && !action.command.is_empty())
+            .map(|action| {
+                let keys = action
+                    .keybinding
+                    .iter()
+                    .filter_map(|text| KeySequence::parse(text, os).ok())
+                    .collect();
+                (action.id, keys)
+            })
+            .collect();
+        Keymap::new(defaults, self.keymap.parsed(os))
+    }
+
+    /// Every action that runs a command, with its bindings, for the keymap page of `window`.
+    pub fn keymap_view(&self, window: &str) -> KeymapView {
+        let keymap = self.keymap();
+        let locations: HashMap<String, String> = self
+            .searchable_actions(window)
+            .into_iter()
+            .map(|action| (action.id, action.location))
+            .collect();
+        let mut messages: BTreeMap<PluginId, BTreeMap<String, String>> = BTreeMap::new();
+        let texts = |sequences: &[KeySequence]| sequences.iter().map(ToString::to_string).collect();
+        let mut actions: Vec<KeymapAction> = self
+            .menus
+            .actions()
+            .into_iter()
+            .filter(|action| action.role.is_none() && !action.command.is_empty())
+            .map(|action| {
+                let text = messages
+                    .entry(action.plugin.clone())
+                    .or_insert_with(|| self.translations.messages(&action.plugin))
+                    .get(&action.text)
+                    .cloned()
+                    .unwrap_or_else(|| action.text.clone());
+                KeymapAction {
+                    keybindings: texts(keymap.effective(&action.id)),
+                    defaults: texts(keymap.defaults(&action.id)),
+                    customized: keymap.is_customized(&action.id),
+                    location: locations.get(&action.id).cloned().unwrap_or_default(),
+                    text,
+                    plugin: action.plugin,
+                    id: action.id,
+                }
+            })
+            .collect();
+        actions.sort_by(|a, b| {
+            (a.location.is_empty(), &a.location, &a.text).cmp(&(
+                b.location.is_empty(),
+                &b.location,
+                &b.text,
+            ))
+        });
+        let known: std::collections::HashSet<&str> =
+            actions.iter().map(|action| action.id.as_str()).collect();
+        // Bindings of actions that are not loaded now do not clash with anything visible.
+        let conflicts = keymap
+            .conflicts()
+            .into_iter()
+            .filter_map(|mut conflict| {
+                conflict.actions.retain(|id| known.contains(id.as_str()));
+                (conflict.actions.len() > 1).then_some(conflict)
+            })
+            .collect();
+        KeymapView { actions, conflicts }
+    }
+
+    /// The key sequences `window` carries out: those of actions available there.
+    pub fn bindings(&self, window: &str) -> Vec<Binding> {
+        let keymap = self.keymap();
+        let context = context(window);
+        // macOS menu accelerators: what the menu bar shows and runs.
+        let mut native: HashMap<String, String> = HashMap::new();
+        if cfg!(target_os = "macos") {
+            fn walk(nodes: &[MenuNode], out: &mut HashMap<String, String>) {
+                for node in nodes {
+                    match node {
+                        MenuNode::Action {
+                            id,
+                            role: None,
+                            keybinding: Some(keys),
+                            ..
+                        } if !keys.contains(' ') => {
+                            out.insert(id.clone(), keys.clone());
+                        }
+                        MenuNode::Submenu { children, .. } => walk(children, out),
+                        _ => {}
+                    }
+                }
+            }
+            walk(&self.main_menu(window), &mut native);
+        }
+        keymap
+            .bindings()
+            .into_iter()
+            .filter(|(_, action)| {
+                self.menus
+                    .action(action)
+                    .is_some_and(|def| def.when.as_ref().is_none_or(|when| when.evaluate(&context)))
+            })
+            .map(|(sequence, action)| {
+                let sequence = sequence.to_string();
+                Binding {
+                    native: native.get(&action) == Some(&sequence),
+                    sequence,
+                    action,
+                }
+            })
+            .collect()
+    }
+
+    /// Binds `action` to `keys`; binding it to its defaults forgets the user's bindings.
+    pub fn set_keybindings(&self, action: &str, keys: &[String]) -> Result<()> {
+        let def = self
+            .menus
+            .action(action)
+            .filter(|def| def.role.is_none())
+            .ok_or_else(|| Error::new("menu.action.not-found").with("action", action))?;
+        let os = KeyOs::current();
+        let mut sequences = keys
+            .iter()
+            .map(|key| KeySequence::parse(key, os))
+            .collect::<Result<Vec<_>>>()?;
+        let mut seen = std::collections::HashSet::new();
+        sequences.retain(|sequence| seen.insert(sequence.clone()));
+        let defaults: Vec<KeySequence> = def
+            .keybinding
+            .iter()
+            .filter_map(|text| KeySequence::parse(text, os).ok())
+            .collect();
+        let keys =
+            (sequences != defaults).then(|| sequences.iter().map(ToString::to_string).collect());
+        self.keymap.set(action, keys)?;
+        self.changed();
+        Ok(())
+    }
+
+    /// Returns `action`, or every action, to its defaults.
+    pub fn reset_keybindings(&self, action: Option<&str>) -> Result<()> {
+        match action {
+            Some(action) => self.keymap.set(action, None)?,
+            None => self.keymap.clear()?,
+        }
+        self.changed();
+        Ok(())
     }
 
     /// Every action of `window`'s main menu that runs a command, its text translated and the
@@ -370,6 +587,26 @@ impl Menus {
             this.run(&label, &params.id)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("keymap/get", move |_params, _context| {
+            to_value(&this.keymap_view(&label))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("keymap/bindings", move |_params, _context| {
+            to_value(&this.bindings(&label))
+        })?;
+        let this = Arc::clone(self);
+        router.request("keymap/set", move |params, _context| {
+            let params: SetKeysParams = from_value(params)?;
+            this.set_keybindings(&params.action, &params.keybindings)?;
+            Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        router.request("keymap/reset", move |params, _context| {
+            let params: ResetKeysParams = from_value(params)?;
+            this.reset_keybindings(params.action.as_deref())?;
+            Ok(Value::Null)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("commands/run", move |params, _context| {
             let params: CommandParams = from_value(params)?;
             this.run_command(&label, &params.command, params.args, params.plugin.as_ref())
@@ -381,6 +618,7 @@ impl Menus {
 fn translate(
     nodes: Vec<MenuNode>,
     text: &mut dyn FnMut(&PluginId, &str) -> String,
+    keys: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<MenuNode> {
     nodes
         .into_iter()
@@ -394,11 +632,16 @@ fn translate(
                 keybinding,
             } => MenuNode::Action {
                 text: text(&plugin, &key),
+                // Role actions are the system's; their keys stay as declared.
+                keybinding: if role.is_some() {
+                    keybinding
+                } else {
+                    keys(&id)
+                },
                 id,
                 plugin,
                 role,
                 enabled,
-                keybinding,
             },
             MenuNode::Submenu {
                 id,
@@ -407,7 +650,7 @@ fn translate(
                 children,
             } => MenuNode::Submenu {
                 text: text(&plugin, &key),
-                children: translate(children, text),
+                children: translate(children, text, keys),
                 id,
                 plugin,
             },

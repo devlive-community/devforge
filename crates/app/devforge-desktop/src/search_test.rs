@@ -115,7 +115,13 @@ fn finds_actions_and_settings() {
         .query("project-1", "save all", Some(Category::Action), 10);
     assert_eq!(titles(&actions)[0], "Save All");
     assert_eq!(actions[0].detail, "File");
-    assert_eq!(actions[0].keybinding.as_deref(), Some("CmdOrCtrl+S"));
+    // The effective keys, as this system reads them.
+    let save = if cfg!(target_os = "macos") {
+        "Cmd+S"
+    } else {
+        "Ctrl+S"
+    };
+    assert_eq!(actions[0].keybinding.as_deref(), Some(save));
     assert_eq!(actions[0].data["id"], "platform.saveAll");
 
     let settings = f

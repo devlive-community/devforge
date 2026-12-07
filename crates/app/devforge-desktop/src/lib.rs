@@ -13,6 +13,7 @@ mod find_in_files;
 mod fuzzy;
 mod grammars;
 mod i18n;
+mod keymaps;
 mod menus;
 mod native_menu;
 mod plugin_files;
@@ -235,6 +236,12 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
     };
     for problem in core.load_plugins(&roots, &disabled) {
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
+    }
+    if let Ok(config) = app.path().config_dir() {
+        let file = config.join("devforge").join("keymap.json");
+        if let Err(error) = core.menus().load_keymap(file) {
+            tracing::warn!(code = error.code(), %error, "the keymap is unreadable");
+        }
     }
     Ok(core)
 }

@@ -203,3 +203,97 @@ fn file_items_open_in_the_window_s_editors() {
         .expect_err("no path");
     assert_eq!(error.code(), "menu.item.no-path");
 }
+
+fn keys(view: &super::KeymapView, id: &str) -> (Vec<String>, bool) {
+    let action = view
+        .actions
+        .iter()
+        .find(|action| action.id == id)
+        .expect("action");
+    (action.keybindings.clone(), action.customized)
+}
+
+#[test]
+fn the_user_rebinds_actions_and_sees_conflicts() {
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("keymap.json");
+    menus.load_keymap(file.clone()).expect("load");
+    let (save, open) = if cfg!(target_os = "macos") {
+        ("Cmd+S", "Cmd+O")
+    } else {
+        ("Ctrl+S", "Ctrl+O")
+    };
+
+    let view = menus.keymap_view("project-1");
+    assert_eq!(
+        keys(&view, "platform.saveAll"),
+        (vec![save.to_string()], false)
+    );
+    // Roles are the system's and not listed.
+    assert!(
+        view.actions
+            .iter()
+            .all(|action| action.id != "platform.copy")
+    );
+    assert!(view.conflicts.is_empty());
+
+    // Rebinding: written canonically, saved, shown in the menu.
+    menus
+        .set_keybindings("platform.saveAll", &["ctrl+alt+s".into(), "F2".into()])
+        .expect("set");
+    let view = menus.keymap_view("project-1");
+    assert_eq!(
+        keys(&view, "platform.saveAll"),
+        (vec!["Ctrl+Alt+S".to_string(), "F2".to_string()], true)
+    );
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).expect("file")).expect("json");
+    assert_eq!(saved["platform.saveAll"][0], "Ctrl+Alt+S");
+
+    // A chord whose first keystroke another action has clashes with it.
+    let chord = format!("{open} K");
+    menus
+        .set_keybindings("platform.splitRight", std::slice::from_ref(&chord))
+        .expect("set");
+    let view = menus.keymap_view("project-1");
+    assert_eq!(view.conflicts.len(), 1);
+    assert_eq!(view.conflicts[0].sequence, open);
+    assert_eq!(
+        view.conflicts[0].actions,
+        ["platform.openProject", "platform.splitRight"]
+    );
+    // What the page carries out: only actions available in the window.
+    let bindings = menus.bindings("welcome");
+    assert!(bindings.iter().any(|b| b.action == "platform.openProject"));
+    assert!(bindings.iter().all(|b| b.action != "platform.splitRight"));
+
+    // Setting the defaults forgets the user's bindings; reset forgets all.
+    menus
+        .set_keybindings("platform.saveAll", &[save.to_string()])
+        .expect("set");
+    assert!(!keys(&menus.keymap_view("project-1"), "platform.saveAll").1);
+    menus.reset_keybindings(None).expect("reset");
+    assert!(menus.keymap_view("project-1").conflicts.is_empty());
+
+    // Invalid keys and unknown or system actions are refused.
+    let error = menus
+        .set_keybindings("platform.saveAll", &["Ctrl+Nope".into()])
+        .expect_err("invalid");
+    assert_eq!(error.code(), "keymap.keystroke.invalid");
+    let error = menus
+        .set_keybindings("platform.copy", &["F3".into()])
+        .expect_err("role");
+    assert_eq!(error.code(), "menu.action.not-found");
+
+    // A keymap file that does not parse is reported and never overwritten.
+    std::fs::write(&file, "{").expect("write");
+    let (other, _) = self::menus(&shell);
+    assert_eq!(
+        other.load_keymap(file.clone()).expect_err("bad").code(),
+        "keymap.file.invalid"
+    );
+    other.reset_keybindings(None).expect("reset");
+    assert_eq!(std::fs::read_to_string(&file).expect("file"), "{");
+}
