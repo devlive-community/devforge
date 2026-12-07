@@ -5,7 +5,7 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, indentOnInput } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { Annotation, ChangeSet, EditorState, type Extension, Transaction } from "@codemirror/state";
+import { Annotation, ChangeSet, Compartment, EditorState, type Extension, Transaction } from "@codemirror/state";
 import {
   EditorView,
   crosshairCursor,
@@ -47,6 +47,8 @@ export interface Editor {
   sync: DocumentSync;
   /** Takes decoration layers from the core. */
   layers: DecorationLayers;
+  /** Replaces the grammar highlighting (empty for none). */
+  setHighlighting(extension: Extension): void;
   destroy(): void;
 }
 
@@ -150,11 +152,13 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
   });
   const group = grouper();
+  const highlighting = new Compartment();
 
   const extensions: Extension[] = [
     lineNumbers(),
     lintGutter(),
     decorations(),
+    highlighting.of([]),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
     drawSelection(),
@@ -197,6 +201,9 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     view,
     sync,
     layers,
+    setHighlighting(extension) {
+      view?.dispatch({ effects: highlighting.reconfigure(extension) });
+    },
     destroy() {
       layers.dispose();
       sync.dispose();

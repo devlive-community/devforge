@@ -1,0 +1,33 @@
+{
+  "scopeName": "source.json",
+  "name": "JSON",
+  "patterns": [{ "include": "#value" }],
+  "repository": {
+    "value": {
+      "patterns": [
+        { "include": "#comments" },
+        {
+          "match": "(\"(?:[^\"\\\\]|\\\\.)*\")(?=\\s*:)",
+          "captures": { "1": { "name": "support.type.property-name.json" } }
+        },
+        {
+          "begin": "\"",
+          "end": "\"|$",
+          "name": "string.quoted.double.json",
+          "patterns": [
+            { "match": "\\\\(?:[\"\\\\/bfnrt]|u[0-9A-Fa-f]{4})", "name": "constant.character.escape.json" },
+            { "match": "\\\\.", "name": "invalid.illegal.escape.json" }
+          ]
+        },
+        { "match": "-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?", "name": "constant.numeric.json" },
+        { "match": "\\b(?:true|false|null)\\b", "name": "constant.language.json" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "begin": "/\\*", "end": "\\*/", "name": "comment.block.json" },
+        { "match": "//.*$", "name": "comment.line.double-slash.json" }
+      ]
+    }
+  }
+}

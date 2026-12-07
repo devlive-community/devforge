@@ -26,7 +26,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../../../plugins/lang-pack-zh-cn/": "plugins/org.devlive.devforge.lang-pack.zh-cn/"
+      "../../../plugins/lang-pack-zh-cn/": "plugins/org.devlive.devforge.lang-pack.zh-cn/",
+      "../../../plugins/textmate/": "plugins/org.devlive.devforge.textmate/"
     }
   }
 }

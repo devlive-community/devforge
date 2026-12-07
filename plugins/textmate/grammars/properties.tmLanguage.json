@@ -1,0 +1,14 @@
+{
+  "scopeName": "source.properties",
+  "name": "Properties",
+  "patterns": [
+    { "match": "^\\s*[#!].*$", "name": "comment.line.properties" },
+    {
+      "match": "^\\s*((?:[^\\s=:\\\\]|\\\\.)+)\\s*([=:]|\\s)\\s*(.*)$",
+      "captures": {
+        "1": { "name": "support.type.property-name.properties" },
+        "3": { "name": "string.unquoted.value.properties" }
+      }
+    }
+  ]
+}

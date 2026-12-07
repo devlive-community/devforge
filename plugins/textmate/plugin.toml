@@ -1,0 +1,40 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.textmate"
+name = "plugin.textmate.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "java"
+scopeName = "source.java"
+grammar = "grammars/java.tmLanguage.json"
+extensions = [".java"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "json"
+scopeName = "source.json"
+grammar = "grammars/json.tmLanguage.json"
+extensions = [".json", ".jsonc"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "xml"
+scopeName = "text.xml"
+grammar = "grammars/xml.tmLanguage.json"
+extensions = [".xml", ".xsd", ".xsl", ".xslt", ".svg", ".pom", ".fxml"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "properties"
+scopeName = "source.properties"
+grammar = "grammars/properties.tmLanguage.json"
+extensions = [".properties"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "yaml"
+scopeName = "source.yaml"
+grammar = "grammars/yaml.tmLanguage.json"
+extensions = [".yaml", ".yml"]

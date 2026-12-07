@@ -9,6 +9,7 @@ use devforge_plugin_manager::{DisabledList, Origin, PluginDirs, PluginState};
 use serde_json::json;
 
 use super::{Plugins, Targets, group_def, status_bar_widget, tool_window};
+use crate::grammars::Grammars;
 use crate::i18n::Translations;
 use crate::workbench::{Alignment, Anchor, Workbench};
 
@@ -103,6 +104,7 @@ fn fixture(system: &str) -> Fixture {
         translations: Arc::clone(&translations),
         menus: Arc::clone(&menus),
         workbench: Arc::clone(&workbench),
+        grammars: Arc::new(Grammars::new()),
     });
     Fixture {
         _temp: temp,
@@ -310,4 +312,42 @@ fn broken_contributions_are_reported() {
         .as_deref(),
         Some("terminal")
     );
+}
+
+/// The official grammar plugin shipped with the application.
+#[test]
+fn the_bundled_grammar_plugin_registers_its_grammars() {
+    let f = fixture("en-US");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/textmate");
+    let target = f.bundled.root().join("org.devlive.devforge.textmate");
+    fs::create_dir_all(target.join("grammars")).expect("dir");
+    fs::create_dir_all(target.join("locales")).expect("dir");
+    for file in ["plugin.toml", "locales/en.json"] {
+        fs::copy(source.join(file), target.join(file)).expect("copy");
+    }
+    for entry in fs::read_dir(source.join("grammars"))
+        .expect("grammars")
+        .flatten()
+    {
+        fs::copy(
+            entry.path(),
+            target.join("grammars").join(entry.file_name()),
+        )
+        .expect("copy");
+    }
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let grammars = f.plugins.targets.grammars.clone();
+    for (file, scope) in [
+        ("Main.java", "source.java"),
+        ("pom.xml", "text.xml"),
+        ("package.json", "source.json"),
+        ("application.yml", "source.yaml"),
+        ("application.properties", "source.properties"),
+    ] {
+        let info = grammars.for_path(Path::new(file)).expect(file);
+        assert_eq!(info.scope_name, scope);
+        let text = grammars.content(scope).expect("content");
+        let parsed: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
+        assert_eq!(parsed["scopeName"], scope);
+    }
 }

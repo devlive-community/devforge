@@ -1,0 +1,47 @@
+{
+  "scopeName": "text.xml",
+  "name": "XML",
+  "patterns": [
+    { "begin": "<!--", "end": "-->", "name": "comment.block.xml" },
+    { "begin": "<!\\[CDATA\\[", "end": "\\]\\]>", "name": "string.unquoted.cdata.xml" },
+    {
+      "begin": "(<\\?)([\\w:.-]+)",
+      "end": "\\?>",
+      "name": "meta.tag.preprocessor.xml",
+      "beginCaptures": { "2": { "name": "entity.name.tag.xml" } },
+      "patterns": [{ "include": "#attributes" }]
+    },
+    {
+      "begin": "<!(?:DOCTYPE|doctype)\\b",
+      "end": ">",
+      "name": "meta.tag.doctype.xml",
+      "patterns": [{ "include": "#strings" }]
+    },
+    {
+      "begin": "(</?)([\\w:.-]+)",
+      "end": "/?>",
+      "name": "meta.tag.xml",
+      "beginCaptures": { "2": { "name": "entity.name.tag.xml" } },
+      "patterns": [{ "include": "#attributes" }]
+    },
+    { "include": "#entities" }
+  ],
+  "repository": {
+    "attributes": {
+      "patterns": [
+        { "match": "[\\w:.-]+(?=\\s*=)", "name": "entity.other.attribute-name.xml" },
+        { "include": "#strings" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        { "begin": "\"", "end": "\"", "name": "string.quoted.double.xml", "patterns": [{ "include": "#entities" }] },
+        { "begin": "'", "end": "'", "name": "string.quoted.single.xml", "patterns": [{ "include": "#entities" }] }
+      ]
+    },
+    "entities": {
+      "match": "&(?:[A-Za-z][\\w.-]*|#\\d+|#x[0-9A-Fa-f]+);",
+      "name": "constant.character.entity.xml"
+    }
+  }
+}

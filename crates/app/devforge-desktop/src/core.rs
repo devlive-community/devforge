@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::decorations::Decorations;
 use crate::documents::Documents;
+use crate::grammars::Grammars;
 use crate::i18n::Translations;
 use crate::menus::Menus;
 use crate::plugins::{Plugins, Targets};
@@ -51,6 +52,7 @@ pub struct Core {
     windows: Arc<Windows>,
     menus: Arc<Menus>,
     plugins: Arc<Plugins>,
+    grammars: Arc<Grammars>,
 }
 
 impl Core {
@@ -80,10 +82,12 @@ impl Core {
             }
         });
         let workbench = Arc::new(workbench);
+        let grammars = Arc::new(Grammars::new());
         let plugins = Arc::new(Plugins::new(Targets {
             translations: Arc::clone(&translations),
             menus: Arc::clone(menus.registry()),
             workbench: Arc::clone(&workbench),
+            grammars: Arc::clone(&grammars),
         }));
         Ok(Self {
             translations,
@@ -94,6 +98,7 @@ impl Core {
             windows,
             menus,
             plugins,
+            grammars,
         })
     }
 
@@ -178,6 +183,7 @@ impl Core {
         self.documents.serve(window, &mut router)?;
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
+        self.grammars.serve(&mut router)?;
         Ok(router)
     }
 }

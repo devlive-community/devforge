@@ -19,7 +19,7 @@ use devforge_ext::MessageBus;
 use devforge_i18n::{Messages, SOURCE_LOCALE, parse_messages};
 use devforge_plugin_manager::{
     DisabledList, InstallReason, InstalledPlugin, Origin, PluginDirs, PluginRecord, PluginRegistry,
-    PluginState, read_language_pack, scan_installed,
+    PluginState, check_path, read_language_pack, scan_installed,
 };
 use devforge_plugin_manifest::{ActionDecl, Manifest};
 use devforge_plugin_resolver::Environment;
@@ -28,6 +28,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::sessions::to_value;
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
@@ -36,6 +37,7 @@ use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench
 pub const ACTION_GROUP_POINT: &str = "org.devlive.devforge.platform.actionGroup";
 pub const TOOL_WINDOW_POINT: &str = "org.devlive.devforge.platform.toolWindow";
 pub const STATUS_BAR_WIDGET_POINT: &str = "org.devlive.devforge.platform.statusBarWidget";
+pub const TEXTMATE_GRAMMAR_POINT: &str = "org.devlive.devforge.platform.textmateGrammar";
 
 /// Where a plugin's own messages live, one file per locale.
 const LOCALES_DIR: &str = "locales";
@@ -46,6 +48,7 @@ pub struct Targets {
     pub translations: Arc<Translations>,
     pub menus: Arc<MenuRegistry>,
     pub workbench: Arc<Workbench>,
+    pub grammars: Arc<Grammars>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -166,6 +169,11 @@ impl Plugins {
                 .workbench
                 .add_tool_window(tool_window(&id, payload)?);
         }
+        for payload in extensions(manifest, TEXTMATE_GRAMMAR_POINT) {
+            self.targets
+                .grammars
+                .add(grammar_def(&id, &record.location, payload)?);
+        }
         for payload in extensions(manifest, STATUS_BAR_WIDGET_POINT) {
             self.targets
                 .workbench
@@ -179,6 +187,7 @@ impl Plugins {
         self.targets.translations.remove_plugin(plugin);
         self.targets.menus.remove_plugin(plugin);
         self.targets.workbench.remove_plugin(plugin);
+        self.targets.grammars.remove_plugin(plugin);
     }
 
     /// Every registered plugin, ordered by id.
@@ -363,6 +372,35 @@ pub fn status_bar_widget(plugin: &PluginId, payload: &Value) -> Result<StatusBar
         text: widget.text,
         tooltip: widget.tooltip,
         order: widget.order,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GrammarPayload {
+    language: String,
+    scope_name: String,
+    grammar: String,
+    #[serde(default)]
+    extensions: Vec<String>,
+    #[serde(default)]
+    filenames: Vec<String>,
+}
+
+/// A `textmateGrammar` extension; the grammar file lives in the plugin's directory.
+pub fn grammar_def(plugin: &PluginId, location: &Path, payload: &Value) -> Result<GrammarDef> {
+    let grammar: GrammarPayload = serde_json::from_value(payload.clone())
+        .map_err(|e| invalid(plugin, TEXTMATE_GRAMMAR_POINT, e.to_string()))?;
+    check_path(&grammar.grammar).map_err(|e| {
+        invalid(plugin, TEXTMATE_GRAMMAR_POINT, grammar.grammar.clone()).caused_by(e)
+    })?;
+    Ok(GrammarDef {
+        plugin: plugin.clone(),
+        language: grammar.language,
+        scope_name: grammar.scope_name,
+        file: location.join(&grammar.grammar),
+        extensions: grammar.extensions,
+        filenames: grammar.filenames,
     })
 }
 

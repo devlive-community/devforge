@@ -1,0 +1,121 @@
+{
+  "scopeName": "source.java",
+  "name": "Java",
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#annotations" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#declarations" },
+        { "include": "#keywords" },
+        { "include": "#calls" },
+        { "include": "#names" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "begin": "/\\*\\*(?!/)",
+          "end": "\\*/",
+          "name": "comment.block.documentation.java",
+          "patterns": [{ "match": "@\\w+", "name": "keyword.other.documentation.java" }]
+        },
+        { "begin": "/\\*", "end": "\\*/", "name": "comment.block.java" },
+        { "match": "//.*$", "name": "comment.line.double-slash.java" }
+      ]
+    },
+    "annotations": {
+      "patterns": [
+        {
+          "match": "(@)(?!interface\\b)([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)",
+          "captures": {
+            "1": { "name": "punctuation.definition.annotation.java" },
+            "2": { "name": "storage.type.annotation.java" }
+          }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "name": "string.quoted.triple.java",
+          "patterns": [{ "include": "#escapes" }]
+        },
+        {
+          "begin": "\"",
+          "end": "\"|$",
+          "name": "string.quoted.double.java",
+          "patterns": [{ "include": "#escapes" }]
+        },
+        {
+          "match": "'(?:\\\\(?:u+[0-9A-Fa-f]{4}|[0-7]{1,3}|.)|[^'\\\\])'",
+          "name": "string.quoted.single.java"
+        }
+      ]
+    },
+    "escapes": {
+      "match": "\\\\(?:u+[0-9A-Fa-f]{4}|[0-7]{1,3}|[btnfrs\"'\\\\]|$)",
+      "name": "constant.character.escape.java"
+    },
+    "numbers": {
+      "patterns": [
+        { "match": "\\b0[xX][0-9A-Fa-f](?:[0-9A-Fa-f_]*[0-9A-Fa-f])?[lL]?\\b", "name": "constant.numeric.hex.java" },
+        { "match": "\\b0[bB][01](?:[01_]*[01])?[lL]?\\b", "name": "constant.numeric.binary.java" },
+        {
+          "match": "(?:\\b\\d(?:[\\d_]*\\d)?(?:\\.(?:\\d(?:[\\d_]*\\d)?)?)?|\\B\\.\\d(?:[\\d_]*\\d)?)(?:[eE][+-]?\\d(?:[\\d_]*\\d)?)?[fFdDlL]?\\b",
+          "name": "constant.numeric.decimal.java"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(class|interface|enum|record|@interface)\\s+([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": { "name": "storage.type.class.java" },
+            "2": { "name": "entity.name.type.class.java" }
+          }
+        },
+        {
+          "match": "\\b(package|import)\\b(?:\\s+(static)\\b)?",
+          "captures": {
+            "1": { "name": "keyword.other.import.java" },
+            "2": { "name": "storage.modifier.java" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(if|else|for|while|do|switch|case|default|break|continue|return|throw|try|catch|finally|yield|when)\\b",
+          "name": "keyword.control.java"
+        },
+        { "match": "\\b(new|instanceof|assert)\\b", "name": "keyword.other.java" },
+        { "match": "\\b(extends|implements|permits|throws)\\b", "name": "storage.modifier.extends.java" },
+        {
+          "match": "\\b(public|private|protected|static|final|abstract|synchronized|native|transient|volatile|strictfp|sealed|non-sealed)(?![\\w$-])",
+          "name": "storage.modifier.java"
+        },
+        { "match": "\\b(boolean|byte|char|short|int|long|float|double|void|var)\\b", "name": "storage.type.primitive.java" },
+        { "match": "\\b(true|false|null)\\b", "name": "constant.language.java" },
+        { "match": "\\b(this|super)\\b", "name": "variable.language.java" }
+      ]
+    },
+    "calls": {
+      "match": "\\b([a-z_$][\\w$]*)(?=\\s*\\()",
+      "name": "entity.name.function.java"
+    },
+    "names": {
+      "patterns": [
+        { "match": "\\b[A-Z][A-Z0-9_]+\\b(?![a-z])", "name": "constant.other.java" },
+        { "match": "\\b[A-Z][\\w$]*\\b", "name": "entity.name.type.java" }
+      ]
+    }
+  }
+}

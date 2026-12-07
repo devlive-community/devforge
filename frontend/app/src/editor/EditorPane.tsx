@@ -1,9 +1,10 @@
-import { createEditor, type DocumentInfo } from "@devforge/editor";
+import { createEditor, textmateHighlighting, type DocumentInfo } from "@devforge/editor";
 import { cn, toast } from "@devforge/ui";
 import { useEffect, useRef } from "react";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { attachEditor, documentCall, editorSource, loadDecorations } from "./store.ts";
 
@@ -41,10 +42,15 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     editor.current = created;
     const detach = attachEditor(id, { sync: created.sync, layers: created.layers });
     void loadDecorations(id, created.layers);
+    let live = true;
+    void grammarFor(tab.document.path).then((grammar) => {
+      if (live && grammar) created.setHighlighting(textmateHighlighting(grammar.registry, grammar.scopeName));
+    });
     // Moved within the splits: the text it was opened with may be out of date.
     if (shownBefore.has(tab.key)) void created.sync.resync();
     shownBefore.add(tab.key);
     return () => {
+      live = false;
       detach();
       created.destroy();
       editor.current = null;

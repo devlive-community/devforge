@@ -5,3 +5,7 @@ export type { ChangedParams, Change, DocumentInfo, SyncChannel, SyncView } from 
 export { createEditor, type Editor, type EditorOptions } from "./editor.ts";
 export { DecorationLayers, highlightClass, mapLayer } from "./decorations.ts";
 export type { Diagnostic, Highlight, LayerParams, Severity } from "./decorations.ts";
+export { textmateHighlighting } from "./textmate/highlight.ts";
+export { styleOf } from "./textmate/styles.ts";
+export { LineState, Registry, sameState } from "./textmate/tokenizer.ts";
+export type { RawGrammar, RawRule, Token } from "./textmate/tokenizer.ts";

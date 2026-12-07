@@ -1,0 +1,20 @@
+{
+  "scopeName": "source.yaml",
+  "name": "YAML",
+  "patterns": [
+    { "match": "(?:^|\\s)(#.*)$", "captures": { "1": { "name": "comment.line.number-sign.yaml" } } },
+    { "match": "^(?:---|\\.\\.\\.)(?=\\s|$)", "name": "keyword.other.document.yaml" },
+    {
+      "match": "^(\\s*)(?:(-)\\s+)?((?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^']|'')*'|[^\\s#'\"][^#:]*?))\\s*(:)(?=\\s|$)",
+      "captures": {
+        "3": { "name": "support.type.property-name.yaml" }
+      }
+    },
+    { "begin": "\"", "end": "\"", "name": "string.quoted.double.yaml", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.yaml" }] },
+    { "begin": "'", "end": "'", "name": "string.quoted.single.yaml", "patterns": [{ "match": "''", "name": "constant.character.escape.yaml" }] },
+    { "match": "[&*][\\w-]+", "name": "variable.other.anchor.yaml" },
+    { "match": "!!?[\\w/-]*", "name": "storage.type.tag.yaml" },
+    { "match": "(?<=[\\s:\\[,-])(?:true|false|yes|no|on|off|null|~)(?=\\s*(?:$|#|,|\\]))", "name": "constant.language.yaml" },
+    { "match": "(?<=[\\s:\\[,-])[-+]?(?:0x[0-9A-Fa-f]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][-+]?\\d+)?|\\.inf|\\.nan)(?=\\s*(?:$|#|,|\\]))", "name": "constant.numeric.yaml" }
+  ]
+}
