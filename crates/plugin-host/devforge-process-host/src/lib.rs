@@ -1,0 +1,29 @@
+//! The process plugin host.
+//!
+//! A process plugin is an executable shipped in the plugin package (`entry`, which may use
+//! `{target}` for the target triple and `{exe}` for the platform's executable suffix). The
+//! host starts it with a cleaned environment and talks to it over stdin/stdout:
+//!
+//! - **Framing**: each message is `Content-Length: <bytes>\r\n`, optional other headers, an
+//!   empty line, then the body (UTF-8 JSON). Frames above 64 MiB are refused.
+//! - **Messages**: JSON-RPC 2.0. Either side may send requests and notifications. Failures
+//!   carry a platform error as `data: {code, params}`, with `message` set to the code.
+//! - **Lifecycle**: the host sends `initialize` (`{pluginId, protocolVersion, host}`) and then
+//!   the `initialized` notification; calls go through `plugin/*` methods mirroring the WASM
+//!   plugin interface; `shutdown` then the `exit` notification end the process, which is
+//!   killed if it does not exit within the grace period. `$/cancelRequest` (`{id}`) asks the
+//!   other side to drop a request that timed out.
+//!
+//! stderr is logged line by line under the plugin id; recent lines are kept for crash reports.
+
+mod connection;
+#[cfg(test)]
+mod fixture;
+mod framing;
+mod jsonrpc;
+mod launch;
+
+pub use connection::{HostHandler, NoHost, ProcessPlugin};
+pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
+pub use jsonrpc::{RpcError, RpcId, RpcMessage};
+pub use launch::{LaunchSpec, PROTOCOL_VERSION, TARGET_TRIPLE};

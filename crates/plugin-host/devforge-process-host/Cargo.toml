@@ -1,0 +1,21 @@
+[package]
+name = "devforge-process-host"
+description = "Launches process plugins and talks to them over framed JSON-RPC"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+devforge-plugin-manifest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

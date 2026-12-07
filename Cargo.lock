@@ -849,6 +849,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-process-host"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-plugin-manifest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "devforge-protocol"
 version = "0.1.0"
 dependencies = [
