@@ -14,6 +14,7 @@ use crate::bindings::devforge::platform::{
     types, vfs, workspace,
 };
 use crate::bindings::{from_wit, to_wit};
+use crate::limits::Limiter;
 
 /// Child processes are created through [`HostApi::run_process`] only; streaming children are
 /// not offered yet.
@@ -28,6 +29,7 @@ pub(crate) struct HostState {
     pub cancelled: Arc<AtomicBool>,
     pub wasi: WasiCtx,
     pub table: ResourceTable,
+    pub limiter: Limiter,
 }
 
 impl WasiView for HostState {

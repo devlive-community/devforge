@@ -6,12 +6,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use devforge_base::{Error, PluginId, Result};
 use serde_json::Value;
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Config, Engine, Store};
+use wasmtime::{Config, Engine, Store, Trap};
 use wasmtime_wasi::WasiCtxBuilder;
 
 use crate::api::HostApi;
 use crate::bindings::PluginWorld;
 use crate::host::{HostState, plugin_error};
+use crate::limits::{self, Budget, Exceeded, Limiter, Limits};
 
 /// Shared compiler and linker. One per application.
 #[derive(Clone)]
@@ -34,7 +35,11 @@ impl WasmEngine {
     pub fn new() -> Result<Self> {
         let mut config = Config::new();
         config.wasm_component_model(true);
+        config.consume_fuel(true);
+        config.epoch_interruption(true);
         let engine = Engine::new(&config).map_err(|e| engine_error("wasm.engine.failed", &e))?;
+        limits::start_ticker(engine.weak())
+            .map_err(|e| Error::new("wasm.engine.failed").with("reason", e.to_string()))?;
         let mut linker = Linker::new(&engine);
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker)
             .map_err(|e| engine_error("wasm.engine.failed", &e))?;
@@ -51,12 +56,14 @@ impl WasmEngine {
         Component::new(&self.engine, bytes).map_err(|e| engine_error("wasm.component.invalid", &e))
     }
 
-    /// Instantiates `component` for `plugin`. The instance is not activated yet.
+    /// Instantiates `component` for `plugin` under `limits`. The instance is not activated
+    /// yet; instantiation itself runs under the default call budget of `limits`.
     pub fn instantiate(
         &self,
         plugin: PluginId,
         component: &Component,
         api: Arc<dyn HostApi>,
+        limits: Limits,
     ) -> Result<WasmPlugin> {
         let state = HostState {
             plugin: plugin.clone(),
@@ -64,20 +71,69 @@ impl WasmEngine {
             cancelled: Arc::new(AtomicBool::new(false)),
             wasi: WasiCtxBuilder::new().build(),
             table: ResourceTable::new(),
+            limiter: Limiter::new(&limits),
         };
         let mut store = Store::new(&self.engine, state);
+        store.limiter(|state| &mut state.limiter);
+        store.epoch_deadline_trap();
+        arm(&mut store, limits.call)?;
         let bindings =
             PluginWorld::instantiate(&mut store, component, &self.linker).map_err(|e| {
-                engine_error("wasm.instantiate.failed", &e).with("plugin", plugin.as_str())
+                limit_error(&mut store, &e, limits.call, &limits)
+                    .unwrap_or_else(|| engine_error("wasm.instantiate.failed", &e))
+                    .with("plugin", plugin.as_str())
             })?;
         Ok(WasmPlugin {
             plugin,
+            limits,
             inner: Mutex::new(Inner {
                 store,
                 bindings,
                 poisoned: false,
+                violations: 0,
             }),
         })
+    }
+}
+
+/// Sets the fuel and the epoch deadline of the next call.
+fn arm(store: &mut Store<HostState>, budget: Budget) -> Result<()> {
+    store
+        .set_fuel(budget.fuel())
+        .map_err(|e| engine_error("wasm.engine.failed", &e))?;
+    store.set_epoch_deadline(budget.ticks());
+    Ok(())
+}
+
+/// Maps a call failure caused by a resource limit to its error, if it was one.
+fn limit_error(
+    store: &mut Store<HostState>,
+    error: &wasmtime::Error,
+    budget: Budget,
+    limits: &Limits,
+) -> Option<Error> {
+    match store.data_mut().limiter.exceeded.take() {
+        Some(Exceeded::Memory) => {
+            return Some(
+                Error::new("wasm.limit.memory").with("limit", limits.memory_bytes.to_string()),
+            );
+        }
+        Some(Exceeded::Tables) => {
+            return Some(
+                Error::new("wasm.limit.tables").with("limit", limits.table_elements.to_string()),
+            );
+        }
+        None => {}
+    }
+    match error.downcast_ref::<Trap>()? {
+        Trap::Interrupt => Some(
+            Error::new("wasm.limit.deadline")
+                .with("millis", budget.deadline.as_millis().to_string()),
+        ),
+        Trap::OutOfFuel => {
+            Some(Error::new("wasm.limit.fuel").with("fuel", budget.fuel().to_string()))
+        }
+        _ => None,
     }
 }
 
@@ -86,11 +142,17 @@ struct Inner {
     bindings: PluginWorld,
     /// A trap leaves the instance in an unknown state; it refuses further calls.
     poisoned: bool,
+    /// Calls stopped by a resource limit.
+    violations: u32,
 }
 
-/// One running plugin instance. Calls are serialized.
+/// One running plugin instance. Calls are serialized; each runs under a [`Budget`].
+///
+/// A call that exceeds its deadline, fuel or the memory limit is interrupted, counts as a
+/// violation and poisons the instance like any other trap.
 pub struct WasmPlugin {
     plugin: PluginId,
+    limits: Limits,
     inner: Mutex<Inner>,
 }
 
@@ -116,13 +178,33 @@ impl WasmPlugin {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    pub fn limits(&self) -> &Limits {
+        &self.limits
+    }
+
     pub fn is_poisoned(&self) -> bool {
         self.lock().poisoned
     }
 
-    /// Runs one export call; traps poison the instance and become `wasm.trap`.
+    /// Number of calls stopped by a resource limit.
+    pub fn violations(&self) -> u32 {
+        self.lock().violations
+    }
+
+    /// Runs one export call under the default budget.
     fn call<T>(
         &self,
+        export: &'static str,
+        f: impl FnOnce(&PluginWorld, &mut Store<HostState>) -> wasmtime::Result<T>,
+    ) -> Result<T> {
+        self.call_within(self.limits.call, export, f)
+    }
+
+    /// Runs one export call under `budget`. Traps poison the instance and become `wasm.trap`;
+    /// exceeded limits become `wasm.limit.*` and also count as a violation.
+    fn call_within<T>(
+        &self,
+        budget: Budget,
         export: &'static str,
         f: impl FnOnce(&PluginWorld, &mut Store<HostState>) -> wasmtime::Result<T>,
     ) -> Result<T> {
@@ -133,11 +215,17 @@ impl WasmPlugin {
         let Inner {
             store, bindings, ..
         } = &mut *inner;
+        arm(store, budget)?;
         match f(bindings, store) {
             Ok(value) => Ok(value),
             Err(error) => {
+                let limit = limit_error(store, &error, budget, &self.limits);
                 inner.poisoned = true;
-                Err(engine_error("wasm.trap", &error)
+                if limit.is_some() {
+                    inner.violations += 1;
+                }
+                Err(limit
+                    .unwrap_or_else(|| engine_error("wasm.trap", &error))
                     .with("plugin", self.plugin.as_str())
                     .with("export", export))
             }
@@ -180,8 +268,19 @@ impl WasmPlugin {
         method: &str,
         args: &Value,
     ) -> Result<Value> {
+        self.call_extension_within(self.limits.call, implementation, method, args)
+    }
+
+    /// Calls an extension under `budget`, e.g. [`Budget::INTERACTIVE`] for completion.
+    pub fn call_extension_within(
+        &self,
+        budget: Budget,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+    ) -> Result<Value> {
         let text = self
-            .call("call-extension", |b, s| {
+            .call_within(budget, "call-extension", |b, s| {
                 b.devforge_platform_plugin().call_call_extension(
                     s,
                     implementation,

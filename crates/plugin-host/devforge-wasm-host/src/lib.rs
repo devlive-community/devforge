@@ -12,7 +12,9 @@ mod bindings;
 mod fixture;
 mod host;
 mod instance;
+mod limits;
 
 pub use api::{HostApi, LogLevel, Unsupported};
 pub use bindings::wit;
 pub use instance::{WasmEngine, WasmPlugin};
+pub use limits::{Budget, Limits};
