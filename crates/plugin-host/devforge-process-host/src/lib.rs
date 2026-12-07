@@ -24,6 +24,7 @@ mod fixture;
 mod framing;
 mod jsonrpc;
 mod launch;
+mod loader;
 mod restart;
 mod supervisor;
 
@@ -31,5 +32,6 @@ pub use connection::{HostHandler, NoHost, ProcessPlugin};
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use launch::{LaunchSpec, PROTOCOL_VERSION, TARGET_TRIPLE};
+pub use loader::ProcessLoader;
 pub use restart::{CrashHistory, RestartDecision, RestartPolicy};
 pub use supervisor::{Supervisor, SupervisorEvent};
