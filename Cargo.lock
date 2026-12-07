@@ -1035,6 +1035,7 @@ dependencies = [
  "devforge-plugin-manifest",
  "devforge-vfs",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "tracing",
  "wasmtime",

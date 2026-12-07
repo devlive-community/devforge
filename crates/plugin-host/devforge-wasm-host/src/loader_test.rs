@@ -105,3 +105,23 @@ fn refuses_other_runtimes_and_missing_entries() {
     let error = loader().load(&record, &scope).err().expect("missing");
     assert_eq!(error.code(), "wasm.entry.unreadable");
 }
+
+#[test]
+fn reuses_compiled_components_from_the_aot_cache() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = tempfile::tempdir().expect("data");
+    let cache = Arc::new(crate::AotCache::under(data.path()));
+    for _ in 0..2 {
+        let scope = Scope::root("test");
+        let instance = loader()
+            .with_aot_cache(Arc::clone(&cache))
+            .load(&record(dir.path(), "wasm"), &scope)
+            .expect("load");
+        instance.activate().expect("activate");
+        instance.deactivate().expect("deactivate");
+        drop(instance);
+        scope.dispose();
+    }
+    let entries = fs::read_dir(cache.dir()).expect("cache").count();
+    assert_eq!(entries, 1);
+}

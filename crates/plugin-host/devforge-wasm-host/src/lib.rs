@@ -7,6 +7,7 @@
 //! beyond the monotonic one) except through the platform interfaces, and those reach only
 //! what the plugin's granted [`Capabilities`] cover.
 
+mod aot;
 mod api;
 mod bindings;
 #[cfg(test)]
@@ -17,6 +18,7 @@ mod limits;
 mod loader;
 mod permission;
 
+pub use aot::{AotCache, CacheOutcome};
 pub use api::{HostApi, LogLevel, Unsupported};
 pub use bindings::wit;
 pub use devforge_plugin_manifest::{Access, Capabilities, FsScope};

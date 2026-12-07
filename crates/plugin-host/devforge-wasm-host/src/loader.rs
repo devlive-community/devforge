@@ -5,6 +5,7 @@
 //! reported to the [`FailureRelay`] (enough of them quarantine the plugin) and leaves the
 //! instance poisoned; the next call starts a fresh instance, activated again, so one bad call
 //! does not take the plugin down. The fresh instance starts without the old one's state.
+//! With an [`AotCache`], compiled components are reused between starts.
 
 use std::fs;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -16,6 +17,7 @@ use devforge_plugin_manifest::{Capabilities, Runtime};
 use serde_json::Value;
 use wasmtime::component::Component;
 
+use crate::aot::AotCache;
 use crate::api::HostApi;
 use crate::instance::{WasmEngine, WasmPlugin};
 use crate::limits::Limits;
@@ -26,6 +28,7 @@ pub struct WasmLoader {
     api: Arc<dyn HostApi>,
     limits: Limits,
     failures: Option<Arc<FailureRelay>>,
+    aot: Option<Arc<AotCache>>,
 }
 
 impl std::fmt::Debug for WasmLoader {
@@ -43,12 +46,20 @@ impl WasmLoader {
             api,
             limits: Limits::default(),
             failures: None,
+            aot: None,
         }
     }
 
     #[must_use]
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
+        self
+    }
+
+    /// Keeps compiled components between starts.
+    #[must_use]
+    pub fn with_aot_cache(mut self, cache: Arc<AotCache>) -> Self {
+        self.aot = Some(cache);
         self
     }
 
@@ -79,7 +90,10 @@ impl PluginLoader for WasmLoader {
                 .with("path", path.display().to_string())
                 .with("reason", e.to_string())
         })?;
-        let component = self.engine.compile(&bytes)?;
+        let component = match &self.aot {
+            Some(cache) => cache.compile(&self.engine, &bytes)?.0,
+            None => self.engine.compile(&bytes)?,
+        };
         let capabilities = Capabilities::from_permissions(&manifest.permissions);
         let factory = Factory {
             engine: self.engine.clone(),

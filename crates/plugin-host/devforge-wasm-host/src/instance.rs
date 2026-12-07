@@ -54,6 +54,10 @@ impl WasmEngine {
     }
 
     /// Compiles a component.
+    pub(crate) fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
     pub fn compile(&self, bytes: &[u8]) -> Result<Component> {
         Component::new(&self.engine, bytes).map_err(|e| engine_error("wasm.component.invalid", &e))
     }
