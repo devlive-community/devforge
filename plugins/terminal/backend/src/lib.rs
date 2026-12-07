@@ -76,7 +76,9 @@ struct WindowEvent {
     window: String,
 }
 
+/// A call's parameters; none at all reads as `{}`, so calls that need none may omit them.
 fn params<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
+    let value = if value.is_null() { json!({}) } else { value };
     serde_json::from_value(value)
         .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))
 }
@@ -156,3 +158,7 @@ impl Plugin for TerminalPlugin {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "lib_test.rs"]
+mod tests;
