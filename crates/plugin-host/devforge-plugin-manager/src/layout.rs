@@ -6,6 +6,7 @@
 //! ├── staging/<id>@<version>/      verified packages waiting to be installed
 //! ├── .rollback/<id>@<version>/    the version an update replaced
 //! ├── .trash/                      uninstalled plugins being deleted
+//! ├── .settings/<id>@<version>.json  settings as they were before updating from that version
 //! ├── pending-actions.jsonl        changes to complete at the next start
 //! └── registry-snapshot.json       the installed manifests, read at start when current
 //! ```
@@ -64,6 +65,13 @@ impl PluginDirs {
 
     pub fn live(&self, plugin: &PluginId) -> PathBuf {
         self.root.join(plugin.as_str())
+    }
+
+    /// The settings `plugin` had while at `version`, saved before updating away from it.
+    pub fn settings_snapshot(&self, plugin: &PluginId, version: &Version) -> PathBuf {
+        self.root
+            .join(".settings")
+            .join(format!("{plugin}@{version}.json"))
     }
 
     pub fn rollback_of(&self, plugin: &PluginId, version: &Version) -> PathBuf {

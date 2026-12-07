@@ -35,6 +35,7 @@ pub(super) struct Script {
     pub(super) fail_activation: BTreeSet<String>,
     pub(super) leak: BTreeSet<String>,
     fail_import: BTreeSet<String>,
+    pub(super) fail_migration: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -101,6 +102,23 @@ impl PluginInstance for Counter {
         *self.count.lock().expect("lock") = state.as_i64().unwrap_or_default();
         Ok(())
     }
+
+    /// Wraps the values to show which migration ran.
+    fn migrate_settings(&self, from: u32, to: u32, values: &Value) -> Result<Option<Value>> {
+        if self
+            .runtime
+            .script
+            .lock()
+            .expect("lock")
+            .fail_migration
+            .contains(&self.key)
+        {
+            return Err(Error::new("test.migration.refused"));
+        }
+        self.runtime
+            .note(format!("migrate {} {from}->{to}", self.key));
+        Ok(Some(json!({ "migrated": [from, to], "from": values })))
+    }
 }
 
 struct Loader(Arc<Runtime>);
@@ -165,6 +183,19 @@ impl World {
             runtime,
             extensions,
         }
+    }
+
+    /// Reconfigures the manager.
+    pub(super) fn with_manager(mut self, f: impl FnOnce(PluginManager) -> PluginManager) -> Self {
+        let placeholder = PluginManager::new(
+            Arc::clone(self.manager.plugins()),
+            Arc::clone(&self.extensions),
+            Arc::new(Loader(Arc::clone(&self.runtime))),
+            Scope::root("placeholder"),
+        );
+        let manager = std::mem::replace(&mut self.manager, placeholder);
+        self.manager = f(manager);
+        self
     }
 
     pub(super) fn install(&self, manifest: Manifest) -> ChangeOutcome {

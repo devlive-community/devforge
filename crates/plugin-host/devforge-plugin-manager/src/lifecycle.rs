@@ -25,7 +25,11 @@ pub use rollback::{KeptVersion, kept_version};
 
 #[path = "packs.rs"]
 mod packs;
+
+#[path = "settings_migration.rs"]
+mod settings_migration;
 pub use packs::{PackChanges, pack_changes};
+pub use settings_migration::{PluginSettingsStore, StoredSettings};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_ext::{ExtensionRegistry, Scope};
@@ -35,6 +39,7 @@ use serde_json::Value;
 use crate::activation::{ActivationIndex, Trigger};
 use crate::contributions::{load_contributions, unload_contributions};
 use crate::dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
+use crate::layout::PluginDirs;
 use crate::registry::{InstallReason, Origin, PluginRecord, PluginRegistry};
 use crate::state::{PluginEvent, PluginState};
 
@@ -70,6 +75,12 @@ pub trait PluginInstance: Send + Sync {
         Err(Error::new("plugin.extension.unsupported")
             .with("implementation", implementation)
             .with("method", method))
+    }
+
+    /// Converts settings stored for layout version `from` to layout `to`, before activation.
+    /// `None` keeps the values as they are.
+    fn migrate_settings(&self, _from: u32, _to: u32, _values: &Value) -> Result<Option<Value>> {
+        Ok(None)
     }
 }
 
@@ -119,6 +130,10 @@ pub struct PluginManager {
     failures: Mutex<BTreeMap<PluginId, FailureWindow>>,
     /// Where disabled and quarantined plugins are remembered across starts.
     disabled: Option<Mutex<crate::disabled::DisabledList>>,
+    /// Where plugin settings are kept, and where snapshots of them go before an update.
+    settings: Option<(Arc<dyn PluginSettingsStore>, PluginDirs)>,
+    /// Settings that could not be migrated since the last look.
+    settings_problems: Mutex<Vec<Error>>,
 }
 
 impl std::fmt::Debug for PluginManager {
@@ -155,6 +170,8 @@ impl PluginManager {
             crash_policy: CrashPolicy::default(),
             failures: Mutex::new(BTreeMap::new()),
             disabled: None,
+            settings: None,
+            settings_problems: Mutex::new(Vec::new()),
         }
     }
 
@@ -308,6 +325,7 @@ impl PluginManager {
             return Ok(ChangeOutcome::RestartRequired { reasons });
         }
 
+        self.snapshot_settings(&old);
         let order = self.stop_order(&id, &cascade);
         let was_running = self.running_of(&order);
         let state = match self.instance(&id) {
@@ -455,10 +473,10 @@ impl PluginManager {
                 .with("state", format!("{:?}", record.state)));
         }
         let scope = self.root.child(&format!("plugin:{id}"));
-        let started = self
-            .loader
-            .load(&record, &scope)
-            .and_then(|instance| instance.activate().map(|()| instance));
+        let started = self.loader.load(&record, &scope).and_then(|instance| {
+            self.prepare_settings(&record, &*instance);
+            instance.activate().map(|()| instance)
+        });
         match started {
             Ok(instance) => {
                 self.running

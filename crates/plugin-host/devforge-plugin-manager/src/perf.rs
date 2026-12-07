@@ -29,6 +29,7 @@ pub enum CallKind {
     Extension,
     ExportState,
     ImportState,
+    MigrateSettings,
 }
 
 impl CallKind {
@@ -42,12 +43,13 @@ impl CallKind {
             Self::Extension => "extension",
             Self::ExportState => "exportState",
             Self::ImportState => "importState",
+            Self::MigrateSettings => "migrateSettings",
         }
     }
 
     /// Whether the call is part of starting the plugin.
     pub fn is_startup(self) -> bool {
-        matches!(self, Self::Load | Self::Activate)
+        matches!(self, Self::Load | Self::Activate | Self::MigrateSettings)
     }
 }
 
@@ -391,6 +393,12 @@ impl PluginInstance for MeasuredInstance {
     fn handle_event(&self, topic: &str, event: &Value) -> Result<()> {
         self.measure(CallKind::Event, Some(topic), |i| {
             i.handle_event(topic, event)
+        })
+    }
+
+    fn migrate_settings(&self, from: u32, to: u32, values: &Value) -> Result<Option<Value>> {
+        self.measure(CallKind::MigrateSettings, None, |i| {
+            i.migrate_settings(from, to, values)
         })
     }
 
