@@ -45,7 +45,7 @@ fn layout(left: Option<&str>, left_size: u32) -> Layout {
 
 #[test]
 fn starts_empty_with_every_panel_closed() {
-    let state = Workbench::new().state();
+    let state = Workbench::new().state("w");
     assert!(state.tool_windows.is_empty());
     assert!(state.status_bar_widgets.is_empty());
     assert_eq!(state.layout, Layout::default());
@@ -62,14 +62,14 @@ fn contributions_replace_by_id_and_leave_with_their_plugin() {
     workbench.add_tool_window(window("project", Anchor::Left));
     workbench.add_status_bar_widget(widget("git", 20));
     workbench.add_status_bar_widget(widget("maven", 10));
-    let state = workbench.state();
+    let state = workbench.state("w");
     assert_eq!(state.tool_windows.len(), 2);
     assert!(state.tool_windows.contains(&moved));
     let order: Vec<_> = state.status_bar_widgets.iter().map(|w| w.order).collect();
     assert_eq!(order, vec![10, 20]);
 
     workbench.remove_plugin(&plugin("maven"));
-    let state = workbench.state();
+    let state = workbench.state("w");
     assert_eq!(state.tool_windows, vec![window("project", Anchor::Left)]);
     assert_eq!(state.status_bar_widgets, vec![widget("git", 20)]);
 }
@@ -82,23 +82,23 @@ fn keeps_only_layouts_that_fit_the_contributions() {
     workbench.add_tool_window(project.clone());
     workbench.add_tool_window(maven.clone());
 
-    let state = workbench.set_layout(layout(Some(&project.id), 300));
+    let state = workbench.set_layout("w", layout(Some(&project.id), 300));
     assert_eq!(state.layout.left.open.as_deref(), Some(project.id.as_str()));
     assert_eq!(state.layout.left.size, 300);
 
     // A window on another anchor, or one nobody contributed, closes the panel.
-    let state = workbench.set_layout(layout(Some(&maven.id), 300));
+    let state = workbench.set_layout("w", layout(Some(&maven.id), 300));
     assert_eq!(state.layout.left.open, None);
-    let state = workbench.set_layout(layout(Some("org.devlive.devforge.gone.main"), 300));
+    let state = workbench.set_layout("w", layout(Some("org.devlive.devforge.gone.main"), 300));
     assert_eq!(state.layout.left.open, None);
 
     assert_eq!(
-        workbench.set_layout(layout(None, 1)).layout.left.size,
+        workbench.set_layout("w", layout(None, 1)).layout.left.size,
         MIN_PANEL
     );
     assert_eq!(
         workbench
-            .set_layout(layout(None, u32::MAX))
+            .set_layout("w", layout(None, u32::MAX))
             .layout
             .left
             .size,
@@ -111,9 +111,9 @@ fn closes_the_panel_of_a_removed_tool_window() {
     let workbench = Workbench::new();
     let project = window("project", Anchor::Left);
     workbench.add_tool_window(project.clone());
-    workbench.set_layout(layout(Some(&project.id), 300));
+    workbench.set_layout("w", layout(Some(&project.id), 300));
     workbench.remove_plugin(&project.plugin);
-    assert_eq!(workbench.state().layout.left.open, None);
+    assert_eq!(workbench.state("w").layout.left.open, None);
 }
 
 #[test]
@@ -133,4 +133,19 @@ fn tells_listening_sessions_about_changes() {
         Message::Notification { method, .. } => assert_eq!(method, CHANGED),
         other => panic!("expected a notification, got {other:?}"),
     }
+}
+
+#[test]
+fn every_window_has_its_own_layout() {
+    let workbench = Workbench::new();
+    let project = window("project", Anchor::Left);
+    workbench.add_tool_window(project.clone());
+    workbench.set_layout("project-1", layout(Some(&project.id), 300));
+    assert_eq!(
+        workbench.state("project-1").layout.left.open.as_deref(),
+        Some(project.id.as_str())
+    );
+    assert_eq!(workbench.state("project-2").layout, Layout::default());
+    workbench.forget("project-1");
+    assert_eq!(workbench.state("project-1").layout, Layout::default());
 }

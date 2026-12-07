@@ -11,7 +11,7 @@ use super::{Bridge, Outbound, bulk_frame};
 const WAIT: Duration = Duration::from_secs(5);
 
 fn bridge(cancelled: Arc<AtomicBool>) -> Bridge {
-    Bridge::new(Arc::new(move |_: &_| {
+    Bridge::new(Arc::new(move |_: &str, _: &_| {
         let cancelled = Arc::clone(&cancelled);
         let mut router = Router::new();
         router
@@ -36,10 +36,16 @@ fn bridge(cancelled: Arc<AtomicBool>) -> Bridge {
 }
 
 fn connect(bridge: &Bridge) -> Receiver<Outbound> {
+    connect_window(bridge, "main")
+}
+
+fn connect_window(bridge: &Bridge, window: &str) -> Receiver<Outbound> {
     let (sender, receiver) = mpsc::channel();
     let sender = Mutex::new(sender);
     bridge
-        .connect(move |outbound| sender.lock().expect("lock").send(outbound).is_ok())
+        .connect(window, move |outbound| {
+            sender.lock().expect("lock").send(outbound).is_ok()
+        })
         .expect("connect");
     receiver
 }
@@ -56,8 +62,12 @@ fn next_json(receiver: &Receiver<Outbound>) -> Message {
 }
 
 fn initialize(bridge: &Bridge, receiver: &Receiver<Outbound>) {
+    initialize_window(bridge, "main", receiver);
+}
+
+fn initialize_window(bridge: &Bridge, window: &str, receiver: &Receiver<Outbound>) {
     bridge
-        .send(&request(
+        .send(window, &request(
             1,
             "session/initialize",
             json!({"protocolVersion": "1.0", "clientName": "test", "clientVersion": "0", "locale": "en"}),
@@ -74,7 +84,7 @@ fn carries_requests_and_responses_as_json() {
     let receiver = connect(&bridge);
     initialize(&bridge, &receiver);
     bridge
-        .send(&request(2, "test/echo", json!({"text": "hi"})))
+        .send("main", &request(2, "test/echo", json!({"text": "hi"})))
         .expect("send");
     assert_eq!(
         next_json(&receiver),
@@ -92,7 +102,7 @@ fn bulk_data_carries_its_request_id() {
     let receiver = connect(&bridge);
     initialize(&bridge, &receiver);
     bridge
-        .send(&request(7, "test/bulk", Value::Null))
+        .send("main", &request(7, "test/bulk", Value::Null))
         .expect("send");
     assert_eq!(
         receiver.recv_timeout(WAIT).expect("bulk"),
@@ -106,19 +116,19 @@ fn malformed_messages_and_missing_sessions_fail_at_once() {
     let bridge = bridge(Arc::default());
     assert_eq!(
         bridge
-            .send(&request(1, "test/echo", Value::Null))
+            .send("main", &request(1, "test/echo", Value::Null))
             .expect_err("not connected")
             .code(),
         "protocol.transport.closed"
     );
     let _receiver = connect(&bridge);
     assert_eq!(
-        bridge.send("{").expect_err("malformed").code(),
+        bridge.send("main", "{").expect_err("malformed").code(),
         "protocol.malformed"
     );
     assert_eq!(
         bridge
-            .send(&request(1, "no-namespace", Value::Null))
+            .send("main", &request(1, "no-namespace", Value::Null))
             .expect_err("bad method")
             .code(),
         "protocol.method.invalid"
@@ -132,13 +142,13 @@ fn reconnecting_starts_a_new_session_and_cancels_the_old_one() {
     let first = connect(&bridge);
     initialize(&bridge, &first);
     bridge
-        .send(&request(2, "test/slow", Value::Null))
+        .send("main", &request(2, "test/slow", Value::Null))
         .expect("send");
 
     let second = connect(&bridge);
     // The new session needs its own handshake.
     bridge
-        .send(&request(3, "test/echo", Value::Null))
+        .send("main", &request(3, "test/echo", Value::Null))
         .expect("send");
     let (_, outcome) = next_json(&second).into_outcome().expect("response");
     assert_eq!(
@@ -163,12 +173,45 @@ fn a_closed_page_ends_delivery() {
     let (sender, receiver) = mpsc::channel::<Outbound>();
     drop(receiver);
     bridge
-        .connect(move |outbound| sender.send(outbound).is_ok())
+        .connect("main", move |outbound| sender.send(outbound).is_ok())
         .expect("connect");
     // Sending still works; nothing reaches the page and nothing panics.
     bridge
-        .send(&request(1, "test/echo", Value::Null))
+        .send("main", &request(1, "test/echo", Value::Null))
         .expect("send");
-    bridge.disconnect();
-    assert!(bridge.send(&request(2, "test/echo", Value::Null)).is_err());
+    bridge.disconnect("main");
+    assert!(
+        bridge
+            .send("main", &request(2, "test/echo", Value::Null))
+            .is_err()
+    );
+}
+
+#[test]
+fn every_window_has_its_own_session() {
+    let bridge = bridge(Arc::default());
+    let first = connect_window(&bridge, "project-1");
+    let second = connect_window(&bridge, "project-2");
+    initialize_window(&bridge, "project-1", &first);
+    initialize_window(&bridge, "project-2", &second);
+
+    bridge
+        .send("project-2", &request(5, "test/echo", json!("two")))
+        .expect("send");
+    assert_eq!(next_json(&second), Message::ok(RequestId(5), json!("two")));
+    assert!(first.try_recv().is_err(), "the other window hears nothing");
+
+    bridge.disconnect("project-1");
+    assert!(
+        bridge
+            .send("project-1", &request(6, "test/echo", Value::Null))
+            .is_err()
+    );
+    bridge
+        .send("project-2", &request(7, "test/echo", json!("still")))
+        .expect("send");
+    assert_eq!(
+        next_json(&second),
+        Message::ok(RequestId(7), json!("still"))
+    );
 }

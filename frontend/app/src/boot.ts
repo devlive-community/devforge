@@ -2,9 +2,18 @@
 
 export type ThemePreference = "system" | "light" | "dark";
 
+export interface ProjectInfo {
+  path: string;
+  name: string;
+}
+
+/** What the window shows. */
+export type View = { kind: "welcome" } | { kind: "project"; project: ProjectInfo };
+
 export interface Boot {
   os: string;
   theme: ThemePreference;
+  view: View;
 }
 
 declare global {
@@ -15,7 +24,7 @@ declare global {
 
 /** The boot data, or defaults when the page runs outside the desktop shell. */
 export function boot(): Boot {
-  return window.__DEVFORGE_BOOT__ ?? { os: "web", theme: "system" };
+  return window.__DEVFORGE_BOOT__ ?? { os: "web", theme: "system", view: { kind: "welcome" } };
 }
 
 /** macOS keeps its traffic lights; the page leaves room for them instead of drawing controls. */

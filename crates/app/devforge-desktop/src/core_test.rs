@@ -1,21 +1,46 @@
 use devforge_protocol::{Client, ClientHello, PROTOCOL_VERSION, in_proc_pair, serve};
 use serde_json::Value;
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use devforge_store::Store;
+
 use super::{AppInfo, Core};
 use crate::i18n::Translations;
+use crate::projects::{ProjectInfo, Projects, Shell};
+use crate::recent::RecentProjects;
 use crate::workbench::Workbench;
 
+#[derive(Debug)]
+struct NoShell;
+
+impl Shell for NoShell {
+    fn pick_folder(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn show_project(&self, _project: &ProjectInfo) -> devforge_base::Result<()> {
+        Ok(())
+    }
+}
+
 fn core() -> Core {
+    let store = Arc::new(Store::in_memory().expect("store"));
     Core::new(
         Translations::new(vec!["en-US".into()]).expect("translations"),
         Workbench::new(),
+        Projects::new(
+            RecentProjects::new(store, None).expect("recent"),
+            Arc::new(NoShell),
+        ),
     )
 }
 
 #[test]
 fn serves_app_info_after_the_handshake() {
     let (client, server) = in_proc_pair();
-    let (session, router) = core().session(&server);
+    let (session, router) = core().session("welcome", &server);
     serve(server, session, router);
     let client = Client::new(client, Box::new(|_| {}));
     let hello = ClientHello {
@@ -68,13 +93,22 @@ fn serves_app_info_after_the_handshake() {
         .expect("workbench state");
     assert_eq!(workbench["layout"]["left"]["size"], 280);
     assert_eq!(workbench["toolWindows"], serde_json::json!([]));
+
+    let recent = client
+        .request("recentProjects/list", Value::Null, None)
+        .expect("recent projects");
+    assert_eq!(recent, serde_json::json!([]));
+    let picked = client
+        .request("project/pickAndOpen", Value::Null, None)
+        .expect("pick");
+    assert_eq!(picked, serde_json::json!({"project": null}));
 }
 
 #[test]
 fn every_session_has_its_own_id() {
     let core = core();
     let (_, endpoint) = in_proc_pair();
-    let (first, _) = core.session(&endpoint);
-    let (second, _) = core.session(&endpoint);
+    let (first, _) = core.session("welcome", &endpoint);
+    let (second, _) = core.session("welcome", &endpoint);
     assert_ne!(format!("{first:?}"), format!("{second:?}"));
 }

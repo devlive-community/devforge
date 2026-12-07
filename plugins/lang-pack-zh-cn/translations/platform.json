@@ -21,5 +21,30 @@
     "hide": "隐藏",
     "resize": "调整面板大小",
     "noView": "此工具窗口暂无内容"
+  },
+  "welcome": {
+    "title": "欢迎使用 DevForge",
+    "projects": "项目",
+    "search": "搜索项目",
+    "open": "打开…",
+    "openHint": "将文件夹作为项目打开",
+    "empty": "没有最近的项目",
+    "emptyHint": "打开一个文件夹开始工作，下次它会出现在这里。",
+    "noMatch": "没有与“{query}”匹配的项目",
+    "missing": "已丢失",
+    "pin": "置顶",
+    "unpin": "取消置顶",
+    "remove": "从列表中移除",
+    "recent": "最近的项目"
+  },
+  "errors": {
+    "unknown": "出了点问题（{code}）",
+    "project": {
+      "not-found": "文件夹 {path} 已不存在",
+      "not-a-directory": "{path} 不是文件夹"
+    },
+    "window": {
+      "open-failed": "无法打开窗口"
+    }
   }
 }

@@ -1,8 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the main window's page may do: draw its own window controls.",
-  "windows": ["main"],
+  "description": "What the windows' pages may do: draw their own window controls.",
+  "windows": [
+    "welcome",
+    "project-*"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

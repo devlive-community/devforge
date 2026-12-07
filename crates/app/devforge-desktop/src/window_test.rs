@@ -1,11 +1,13 @@
 use tauri::Theme;
 
-use super::{BOOT_GLOBAL, Boot, ThemePreference, background, boot_script};
+use super::{BOOT_GLOBAL, Boot, ThemePreference, View, background, boot_script};
+use crate::projects::ProjectInfo;
 
 fn boot(theme: ThemePreference) -> Boot {
     Boot {
         os: "linux".into(),
         theme,
+        view: View::Welcome,
     }
 }
 
@@ -22,7 +24,7 @@ fn the_boot_script_defines_the_global_before_using_it() {
     let script = boot_script(&boot(ThemePreference::System));
     let defined = script
         .find(&format!(
-            r#"window.{BOOT_GLOBAL} = {{"os":"linux","theme":"system"}};"#
+            r#"window.{BOOT_GLOBAL} = {{"os":"linux","theme":"system","view":{{"kind":"welcome"}}}};"#
         ))
         .expect("defines the boot global");
     let used = script
@@ -36,4 +38,19 @@ fn the_boot_script_defines_the_global_before_using_it() {
 fn the_background_differs_by_theme() {
     assert_ne!(background(true), background(false));
     assert_eq!(background(false).3, 0xff);
+}
+
+#[test]
+fn a_project_window_carries_its_project() {
+    let boot = Boot::new(View::Project {
+        project: ProjectInfo {
+            path: "/w/demo".into(),
+            name: "demo".into(),
+        },
+    });
+    let data = serde_json::to_value(&boot).expect("boot");
+    assert_eq!(
+        data["view"],
+        serde_json::json!({"kind": "project", "project": {"path": "/w/demo", "name": "demo"}})
+    );
 }

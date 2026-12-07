@@ -6,9 +6,11 @@
 //! malformed one fails at once, with an error the page can show). Control messages reach the
 //! page as JSON; bulk data as bytes, the request id (8 bytes, big-endian) in front.
 //!
-//! Every `dfp_connect` starts a new session (a reloaded page handshakes again); the previous
-//! one is closed, which cancels its running requests.
+//! Each window has its own session. Every `dfp_connect` from a window starts a new one (a
+//! reloaded page handshakes again); the window's previous session is closed, which cancels its
+//! running requests.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -37,8 +39,9 @@ pub fn bulk_frame(id: RequestId, bytes: &[u8]) -> Vec<u8> {
     frame
 }
 
-/// Creates the server side of a new session, given the core's end of its connection.
-pub type CoreFactory = dyn Fn(&Endpoint) -> (Session, Router) + Send + Sync;
+/// Creates the server side of a new session of a window (by label), given the core's end of
+/// its connection.
+pub type CoreFactory = dyn Fn(&str, &Endpoint) -> (Session, Router) + Send + Sync;
 
 struct Connection {
     endpoint: Endpoint,
@@ -53,13 +56,14 @@ impl Drop for Connection {
 
 pub struct Bridge {
     core: Arc<CoreFactory>,
-    current: Mutex<Option<Connection>>,
+    /// The session of each window, by window label.
+    connections: Mutex<HashMap<String, Connection>>,
 }
 
 impl std::fmt::Debug for Bridge {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Bridge")
-            .field("connected", &self.lock().is_some())
+            .field("connected", &self.lock().len())
             .finish_non_exhaustive()
     }
 }
@@ -68,19 +72,23 @@ impl Bridge {
     pub fn new(core: Arc<CoreFactory>) -> Self {
         Self {
             core,
-            current: Mutex::new(None),
+            connections: Mutex::new(HashMap::new()),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<Connection>> {
-        self.current.lock().unwrap_or_else(|p| p.into_inner())
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Connection>> {
+        self.connections.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Starts a new session whose output goes to `deliver`, closing the previous one.
-    /// `deliver` returns `false` once the page is gone; the session then closes.
-    pub fn connect(&self, deliver: impl Fn(Outbound) -> bool + Send + 'static) -> Result<()> {
+    /// Starts a new session for `window` whose output goes to `deliver`, closing the window's
+    /// previous one. `deliver` returns `false` once the page is gone; the session then closes.
+    pub fn connect(
+        &self,
+        window: &str,
+        deliver: impl Fn(Outbound) -> bool + Send + 'static,
+    ) -> Result<()> {
         let (page, core) = in_proc_pair();
-        let (session, router) = (self.core)(&core);
+        let (session, router) = (self.core)(window, &core);
         let closed = Arc::new(AtomicBool::new(false));
         let pump = {
             let page = page.clone();
@@ -95,27 +103,30 @@ impl Bridge {
         drop(pump);
         // Replacing the connection drops the old one, which stops its pump; the old server
         // then sees its client gone and cancels what it still runs.
-        *self.lock() = Some(Connection {
-            endpoint: page,
-            closed,
-        });
+        self.lock().insert(
+            window.to_string(),
+            Connection {
+                endpoint: page,
+                closed,
+            },
+        );
         serve(core, session, router);
         Ok(())
     }
 
-    /// Passes one JSON message from the page to the core.
-    pub fn send(&self, text: &str) -> Result<()> {
+    /// Passes one JSON message from `window`'s page to the core.
+    pub fn send(&self, window: &str, text: &str) -> Result<()> {
         let message = decode(text)?;
-        let current = self.lock();
-        let connection = current
-            .as_ref()
+        let connections = self.lock();
+        let connection = connections
+            .get(window)
             .ok_or_else(|| Error::new("protocol.transport.closed"))?;
         connection.endpoint.send(&message)
     }
 
-    /// Closes the current session, if any.
-    pub fn disconnect(&self) {
-        *self.lock() = None;
+    /// Closes `window`'s session, if any, e.g. when the window closes.
+    pub fn disconnect(&self, window: &str) {
+        self.lock().remove(window);
     }
 }
 

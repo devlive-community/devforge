@@ -18,7 +18,7 @@ const EDITOR_MIN_HEIGHT = 120;
  * The main window: title bar, tool window stripes on the left and right, panels around the
  * editor area, and the status bar. The left stripe also holds the bottom panel's windows.
  */
-export function Workbench({ children }: { children: ReactNode }) {
+export function Workbench({ title, children }: { title: string; children: ReactNode }) {
   const { t } = useTranslation();
   const { toolWindows, statusBarWidgets, layout, setLayout } = useWorkbench();
   const area = useRef<HTMLDivElement>(null);
@@ -69,7 +69,7 @@ export function Workbench({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-full flex-col">
-      <TitleBar />
+      <TitleBar title={title} />
       <div className="flex min-h-0 flex-1">
         <Stripe
           side="left"

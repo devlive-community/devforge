@@ -21,5 +21,30 @@
     "hide": "Hide",
     "resize": "Resize panel",
     "noView": "This tool window has nothing to show yet"
+  },
+  "welcome": {
+    "title": "Welcome to DevForge",
+    "projects": "Projects",
+    "search": "Search projects",
+    "open": "Open…",
+    "openHint": "Open a folder as a project",
+    "empty": "No recent projects",
+    "emptyHint": "Open a folder to start; it will be listed here next time.",
+    "noMatch": "No projects match “{query}”",
+    "missing": "Missing",
+    "pin": "Pin to top",
+    "unpin": "Unpin",
+    "remove": "Remove from list",
+    "recent": "Recent projects"
+  },
+  "errors": {
+    "unknown": "Something went wrong ({code})",
+    "project": {
+      "not-found": "The folder {path} no longer exists",
+      "not-a-directory": "{path} is not a folder"
+    },
+    "window": {
+      "open-failed": "The window could not be opened"
+    }
   }
 }

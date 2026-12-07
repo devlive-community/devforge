@@ -1,6 +1,7 @@
-//! The main window and its chrome.
+//! The windows and their chrome: the welcome window while no project is open, and one window
+//! per open project. The page decides what to draw from the view in its boot data.
 //!
-//! The window starts hidden and is shown by the shell once the page has loaded, so a failing
+//! A window starts hidden and is shown by the shell once the page has loaded, so a failing
 //! page never leaves an invisible window behind. A boot script, run before any page script,
 //! hands the page the platform and theme and sets the theme class, so the first frame is
 //! already painted in the right colors; the window background matches the page background
@@ -15,7 +16,11 @@ use tauri::webview::PageLoadEvent;
 use tauri::window::Color;
 use tauri::{AppHandle, Theme, WebviewUrl, WebviewWindowBuilder};
 
-pub const MAIN_WINDOW: &str = "main";
+use crate::projects::ProjectInfo;
+
+pub const WELCOME_WINDOW: &str = "welcome";
+/// Project windows are labelled `project-<n>`.
+pub const PROJECT_WINDOW_PREFIX: &str = "project-";
 
 /// The global the boot script defines for the page.
 pub const BOOT_GLOBAL: &str = "__DEVFORGE_BOOT__";
@@ -29,6 +34,14 @@ pub enum ThemePreference {
     Dark,
 }
 
+/// What a window shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum View {
+    Welcome,
+    Project { project: ProjectInfo },
+}
+
 /// What the page knows before its first script runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,15 +49,17 @@ pub struct Boot {
     /// `macos`, `windows`, `linux`, …
     pub os: String,
     pub theme: ThemePreference,
+    pub view: View,
 }
 
 impl Boot {
-    /// Boot data for this machine. The theme preference comes from the settings once the
-    /// shell reads them; until then the system theme applies.
-    pub fn current() -> Self {
+    /// Boot data for a window showing `view` on this machine. The theme preference comes from
+    /// the settings once the shell reads them; until then the system theme applies.
+    pub fn new(view: View) -> Self {
         Self {
             os: std::env::consts::OS.to_string(),
             theme: ThemePreference::System,
+            view,
         }
     }
 
@@ -82,11 +97,39 @@ pub fn background(dark: bool) -> Color {
     }
 }
 
-pub fn create_main(app: &AppHandle, boot: &Boot) -> tauri::Result<()> {
-    let builder = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default())
-        .title("DevForge")
-        .inner_size(1280.0, 800.0)
-        .min_inner_size(800.0, 560.0)
+/// Opens the welcome window.
+pub fn create_welcome(app: &AppHandle) -> tauri::Result<()> {
+    create(
+        app,
+        WELCOME_WINDOW,
+        "DevForge",
+        &Boot::new(View::Welcome),
+        (880.0, 580.0),
+        (720.0, 480.0),
+    )
+}
+
+/// Opens a window labelled `label` for `project`.
+pub fn create_project(app: &AppHandle, label: &str, project: &ProjectInfo) -> tauri::Result<()> {
+    let title = format!("{} - DevForge", project.name);
+    let boot = Boot::new(View::Project {
+        project: project.clone(),
+    });
+    create(app, label, &title, &boot, (1280.0, 800.0), (800.0, 560.0))
+}
+
+fn create(
+    app: &AppHandle,
+    label: &str,
+    title: &str,
+    boot: &Boot,
+    size: (f64, f64),
+    min: (f64, f64),
+) -> tauri::Result<()> {
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+        .title(title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(min.0, min.1)
         .center()
         .visible(false)
         .background_color(background(boot.is_dark(Theme::Light)))

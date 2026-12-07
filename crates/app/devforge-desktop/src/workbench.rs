@@ -2,10 +2,11 @@
 //! user arranged them.
 //!
 //! Tool windows sit on three anchors (left, right, bottom); each anchor shows at most one of
-//! them, at a size the user drags. The core keeps the layout so it outlives the page and can
+//! them, at a size the user drags; every window has its own layout. The core keeps the layout so it outlives the page and can
 //! later be saved with the project; the page sends every change with `workbench/setLayout`
 //! and every session hears `workbench/changed`.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use devforge_base::{PluginId, Result};
@@ -126,8 +127,16 @@ struct SetLayoutParams {
 }
 
 #[derive(Debug, Default)]
+struct Inner {
+    tool_windows: Vec<ToolWindow>,
+    status_bar_widgets: Vec<StatusBarWidget>,
+    /// Each window arranges the panels its own way; keyed by window label.
+    layouts: HashMap<String, Layout>,
+}
+
+#[derive(Debug, Default)]
 pub struct Workbench {
-    state: Mutex<WorkbenchState>,
+    inner: Mutex<Inner>,
     listeners: Listeners,
 }
 
@@ -163,15 +172,28 @@ impl Workbench {
         });
     }
 
-    pub fn state(&self) -> WorkbenchState {
-        lock(&self.state).clone()
+    /// The contributions and `window`'s layout.
+    pub fn state(&self, window: &str) -> WorkbenchState {
+        let inner = lock(&self.inner);
+        WorkbenchState {
+            tool_windows: inner.tool_windows.clone(),
+            status_bar_widgets: inner.status_bar_widgets.clone(),
+            layout: inner.layouts.get(window).cloned().unwrap_or_default(),
+        }
     }
 
-    /// Takes the user's arrangement. A panel that names a tool window not on its anchor is
-    /// closed, and sizes are kept within bounds.
-    pub fn set_layout(&self, layout: Layout) -> WorkbenchState {
-        self.update(|state| state.layout = layout);
-        self.state()
+    /// Takes the user's arrangement of `window`. A panel that names a tool window not on its
+    /// anchor is closed, and sizes are kept within bounds.
+    pub fn set_layout(&self, window: &str, layout: Layout) -> WorkbenchState {
+        self.update(|inner| {
+            inner.layouts.insert(window.to_string(), layout);
+        });
+        self.state(window)
+    }
+
+    /// Drops the layout of a window that closed.
+    pub fn forget(&self, window: &str) {
+        lock(&self.inner).layouts.remove(window);
     }
 
     /// Tells the session behind `endpoint` about future changes.
@@ -179,42 +201,44 @@ impl Workbench {
         self.listeners.listen(endpoint);
     }
 
-    fn update(&self, change: impl FnOnce(&mut WorkbenchState)) {
+    fn update(&self, change: impl FnOnce(&mut Inner)) {
         {
-            let mut state = lock(&self.state);
-            change(&mut state);
-            normalize(&mut state);
+            let mut inner = lock(&self.inner);
+            change(&mut inner);
+            normalize(&mut inner);
         }
         self.listeners.notify(CHANGED, Value::Null);
     }
 
-    /// Adds the `workbench/*` methods to `router`.
-    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
-        let this = Arc::clone(self);
+    /// Adds the `workbench/*` methods of the session of `window` to `router`.
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("workbench/state", move |_params, _context| {
-            to_value(&this.state())
+            to_value(&this.state(&label))
         })?;
-        let this = Arc::clone(self);
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("workbench/setLayout", move |params, _context| {
             let params: SetLayoutParams = from_value(params)?;
-            to_value(&this.set_layout(params.layout))
+            to_value(&this.set_layout(&label, params.layout))
         })?;
         Ok(())
     }
 }
 
-fn normalize(state: &mut WorkbenchState) {
-    for anchor in [Anchor::Left, Anchor::Right, Anchor::Bottom] {
-        let windows = &state.tool_windows;
-        let panel = state.layout.panel_mut(anchor);
-        panel.size = panel.size.clamp(MIN_PANEL, MAX_PANEL);
-        let valid = panel.open.as_ref().is_none_or(|open| {
-            windows
-                .iter()
-                .any(|window| &window.id == open && window.anchor == anchor)
-        });
-        if !valid {
-            panel.open = None;
+fn normalize(inner: &mut Inner) {
+    let windows = &inner.tool_windows;
+    for layout in inner.layouts.values_mut() {
+        for anchor in [Anchor::Left, Anchor::Right, Anchor::Bottom] {
+            let panel = layout.panel_mut(anchor);
+            panel.size = panel.size.clamp(MIN_PANEL, MAX_PANEL);
+            let valid = panel.open.as_ref().is_none_or(|open| {
+                windows
+                    .iter()
+                    .any(|window| &window.id == open && window.anchor == anchor)
+            });
+            if !valid {
+                panel.open = None;
+            }
         }
     }
 }

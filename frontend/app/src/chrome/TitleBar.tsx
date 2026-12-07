@@ -1,12 +1,8 @@
-import { useTranslation } from "react-i18next";
-
 import { usesNativeWindowControls } from "../boot.ts";
-import { VersionBadge } from "./VersionBadge.tsx";
 import { WindowControls } from "./WindowControls.tsx";
 
 /** The window's title bar. Empty space drags the window; a double click maximizes it. */
-export function TitleBar() {
-  const { t } = useTranslation();
+export function TitleBar({ title }: { title: string }) {
   const native = usesNativeWindowControls();
   return (
     <header
@@ -16,9 +12,8 @@ export function TitleBar() {
       {/* Room for the macOS traffic lights (window.rs `traffic_light_position`). */}
       <div data-tauri-drag-region className={native ? "w-20 shrink-0" : "w-3 shrink-0"} />
       <span data-tauri-drag-region className="truncate font-medium text-fg">
-        {t("app.name")}
+        {title}
       </span>
-      <VersionBadge />
       <div data-tauri-drag-region className="h-full flex-1" />
       {!native && <WindowControls />}
     </header>

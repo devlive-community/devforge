@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::i18n::Translations;
+use crate::projects::Projects;
 use crate::workbench::Workbench;
 
 /// What `app/info` answers.
@@ -38,14 +39,25 @@ static SESSIONS: AtomicU64 = AtomicU64::new(0);
 pub struct Core {
     translations: Arc<Translations>,
     workbench: Arc<Workbench>,
+    projects: Arc<Projects>,
 }
 
 impl Core {
-    pub fn new(translations: Translations, workbench: Workbench) -> Self {
+    pub fn new(translations: Translations, workbench: Workbench, projects: Projects) -> Self {
         Self {
             translations: Arc::new(translations),
             workbench: Arc::new(workbench),
+            projects: Arc::new(projects),
         }
+    }
+
+    pub fn projects(&self) -> &Projects {
+        &self.projects
+    }
+
+    /// Forgets what the core kept for a window that closed.
+    pub fn window_closed(&self, window: &str) {
+        self.workbench.forget(window);
     }
 
     pub fn translations(&self) -> &Translations {
@@ -56,9 +68,9 @@ impl Core {
         &self.workbench
     }
 
-    /// A new session and the methods it serves; `endpoint` is the core's end of it, for
-    /// what the core sends unasked.
-    pub fn session(&self, endpoint: &Endpoint) -> (Session, Router) {
+    /// A new session for `window` and the methods it serves; `endpoint` is the core's end of
+    /// it, for what the core sends unasked.
+    pub fn session(&self, window: &str, endpoint: &Endpoint) -> (Session, Router) {
         let id = SESSIONS.fetch_add(1, Ordering::Relaxed) + 1;
         let session = Session::new(
             &format!("desktop-{id}"),
@@ -67,20 +79,22 @@ impl Core {
         );
         self.translations.listen(endpoint.clone());
         self.workbench.listen(endpoint.clone());
+        self.projects.listen(endpoint.clone());
         (
             session,
-            self.router()
+            self.router(window)
                 .expect("the built-in methods are valid and distinct"),
         )
     }
 
-    fn router(&self) -> Result<Router> {
+    fn router(&self, window: &str) -> Result<Router> {
         let mut router = Router::new();
         router.request("app/info", |_params, _context| {
             Ok(serde_json::to_value(AppInfo::current()).unwrap_or(Value::Null))
         })?;
         self.translations.serve(&mut router)?;
-        self.workbench.serve(&mut router)?;
+        self.workbench.serve(window, &mut router)?;
+        self.projects.serve(&mut router)?;
         Ok(router)
     }
 }

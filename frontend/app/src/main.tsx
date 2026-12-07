@@ -2,8 +2,10 @@ import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
+import { boot } from "./boot.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
+import { Welcome } from "./welcome/Welcome.tsx";
 import { connectWorkbench } from "./workbench/store.ts";
 import "./styles.css";
 
@@ -25,10 +27,16 @@ async function translate(): Promise<void> {
   await Promise.race([loaded, new Promise((resolve) => setTimeout(resolve, TRANSLATIONS_WAIT_MS))]);
 }
 
+/** What this window shows, from the boot data the shell gave it. */
+function Window() {
+  const view = boot().view;
+  return view.kind === "project" ? <App project={view.project} /> : <Welcome />;
+}
+
 const root = document.getElementById("root");
 if (root) {
   await translate();
-  void connectWorkbench();
+  if (boot().view.kind === "project") void connectWorkbench();
   createRoot(root).render(
     <StrictMode>
       {Gallery && window.location.hash === "#/ui" ? (
@@ -36,7 +44,7 @@ if (root) {
           <Gallery />
         </Suspense>
       ) : (
-        <App />
+        <Window />
       )}
     </StrictMode>,
   );

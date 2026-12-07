@@ -1,35 +1,50 @@
-//! The DevForge desktop shell: a Tauri window around the web front end. The shell owns the
-//! window and its chrome only; everything the IDE does reaches the core through the DevForge
+//! The DevForge desktop shell: Tauri windows around the web front end, a welcome window while
+//! no project is open and one window per project. The shell owns the windows and their chrome
+//! only; everything the IDE does reaches the core through the DevForge
 //! Protocol.
 
 mod bridge;
 mod core;
 mod i18n;
+mod projects;
+mod recent;
 mod sessions;
 mod window;
 mod workbench;
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_plugin_manager::PluginDirs;
-use tauri::Manager;
+use devforge_store::Store;
 use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
+
+use projects::{ProjectInfo, Projects, Shell};
+use recent::RecentProjects;
+use window::{PROJECT_WINDOW_PREFIX, WELCOME_WINDOW};
 
 pub use bridge::{Bridge, Outbound, bulk_frame};
 pub use core::{AppInfo, Core};
 pub use i18n::{CHANGED, I18nState, LocaleInfo, PLATFORM, Translations, negotiate};
-pub use window::{Boot, ThemePreference};
+pub use projects::RECENT_CHANGED;
+pub use recent::RecentProject;
+pub use window::{Boot, ThemePreference, View};
 pub use workbench::{
     Alignment, Anchor, Layout, Panel, StatusBarWidget, ToolWindow, Workbench, WorkbenchState,
 };
 
-/// Starts a protocol session whose messages go to `channel`.
+/// Starts a protocol session for the calling window whose messages go to `channel`.
 #[tauri::command]
 fn dfp_connect(
     bridge: tauri::State<'_, Bridge>,
+    webview: tauri::Webview,
     channel: Channel<InvokeResponseBody>,
 ) -> Result<(), devforge_base::Error> {
-    bridge.connect(move |outbound| {
+    bridge.connect(webview.label(), move |outbound| {
         let body = match outbound {
             Outbound::Json(text) => InvokeResponseBody::Json(text),
             Outbound::Bytes(bytes) => InvokeResponseBody::Raw(bytes),
@@ -38,15 +53,85 @@ fn dfp_connect(
     })
 }
 
-/// Sends one JSON-encoded message to the core.
+/// Sends one JSON-encoded message from the calling window to the core.
 #[tauri::command]
-fn dfp_send(bridge: tauri::State<'_, Bridge>, message: String) -> Result<(), devforge_base::Error> {
-    bridge.send(&message)
+fn dfp_send(
+    bridge: tauri::State<'_, Bridge>,
+    webview: tauri::Webview,
+    message: String,
+) -> Result<(), devforge_base::Error> {
+    bridge.send(webview.label(), &message)
+}
+
+/// The windowing side of opening projects.
+#[derive(Debug)]
+struct TauriShell {
+    app: AppHandle,
+    /// Project path → label of its window.
+    windows: Mutex<HashMap<String, String>>,
+    next: AtomicU64,
+}
+
+impl TauriShell {
+    fn new(app: AppHandle) -> Self {
+        Self {
+            app,
+            windows: Mutex::new(HashMap::new()),
+            next: AtomicU64::new(1),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.windows.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Forgets a closed project window; returns whether any project window is left.
+    fn closed(&self, label: &str) -> bool {
+        let mut windows = self.lock();
+        windows.retain(|_, open| open != label);
+        !windows.is_empty()
+    }
+}
+
+impl Shell for TauriShell {
+    fn pick_folder(&self) -> Option<PathBuf> {
+        self.app
+            .dialog()
+            .file()
+            .blocking_pick_folder()
+            .and_then(|path| path.into_path().ok())
+    }
+
+    fn show_project(&self, project: &ProjectInfo) -> Result<(), devforge_base::Error> {
+        let failed = |e: tauri::Error| {
+            devforge_base::Error::new("window.open-failed").with("reason", e.to_string())
+        };
+        let existing = self
+            .lock()
+            .get(&project.path)
+            .and_then(|label| self.app.get_webview_window(label));
+        if let Some(window) = existing {
+            let _ = window.unminimize();
+            window.set_focus().map_err(failed)?;
+        } else {
+            let label = format!(
+                "{PROJECT_WINDOW_PREFIX}{}",
+                self.next.fetch_add(1, Ordering::Relaxed)
+            );
+            // Not under the lock: window events, which take it, run while the window is built.
+            window::create_project(&self.app, &label, project).map_err(failed)?;
+            self.lock().insert(project.path.clone(), label);
+        }
+        if let Some(welcome) = self.app.get_webview_window(WELCOME_WINDOW) {
+            let _ = welcome.close();
+        }
+        Ok(())
+    }
 }
 
 /// The core with the language packs shipped with the application and those the user
-/// installed.
-fn start_core(app: &tauri::AppHandle) -> Result<Core, devforge_base::Error> {
+/// installed, and the application database.
+fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_base::Error> {
     let translations = Translations::new(i18n::system_locales())?;
     let mut roots = Vec::new();
     if let Ok(resources) = app.path().resource_dir() {
@@ -60,24 +145,74 @@ fn start_core(app: &tauri::AppHandle) -> Result<Core, devforge_base::Error> {
             tracing::warn!(code = problem.code(), %problem, "skipping a language pack");
         }
     }
-    Ok(Core::new(translations, Workbench::new()))
+    let store = match app.path().config_dir() {
+        Ok(config) => Store::open(&config.join("devforge").join("app.db")).unwrap_or_else(|error| {
+            tracing::error!(code = error.code(), %error, "the application database is unavailable");
+            Store::in_memory().expect("an in-memory database always opens")
+        }),
+        Err(_) => Store::in_memory()?,
+    };
+    let recent = RecentProjects::new(Arc::new(store), app.path().home_dir().ok())?;
+    Ok(Core::new(
+        translations,
+        Workbench::new(),
+        Projects::new(recent, shell),
+    ))
 }
 
 /// Starts the desktop application and blocks until it exits.
 pub fn run() {
-    let result = tauri::Builder::default()
+    let exiting = Arc::new(AtomicBool::new(false));
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![dfp_connect, dfp_send])
         .setup(|app| {
-            let core = Arc::new(start_core(app.handle())?);
-            app.manage(Bridge::new(Arc::new(move |endpoint: &_| {
-                core.session(endpoint)
+            let shell = Arc::new(TauriShell::new(app.handle().clone()));
+            let core = Arc::new(start_core(app.handle(), Arc::clone(&shell))?);
+            let sessions = Arc::clone(&core);
+            app.manage(Bridge::new(Arc::new(move |window: &str, endpoint: &_| {
+                sessions.session(window, endpoint)
             })));
-            window::create_main(app.handle(), &Boot::current())?;
+            app.manage(core);
+            app.manage(shell);
+            window::create_welcome(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        tracing::error!(%error, "the desktop application failed");
-        std::process::exit(1);
+        .on_window_event({
+            let exiting = Arc::clone(&exiting);
+            move |window, event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    window_destroyed(window.app_handle(), window.label(), &exiting);
+                }
+            }
+        })
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(error) => {
+            tracing::error!(%error, "the desktop application failed to start");
+            std::process::exit(1);
+        }
+    };
+    app.run(move |_app, event| {
+        if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+            exiting.store(true, Ordering::SeqCst);
+        }
+    });
+}
+
+/// Ends the window's session; closing the last project window brings the welcome window back.
+fn window_destroyed(app: &AppHandle, label: &str, exiting: &AtomicBool) {
+    app.state::<Bridge>().disconnect(label);
+    app.state::<Arc<Core>>().window_closed(label);
+    if !label.starts_with(PROJECT_WINDOW_PREFIX) {
+        return;
+    }
+    let others = app.state::<Arc<TauriShell>>().closed(label);
+    if !others
+        && !exiting.load(Ordering::SeqCst)
+        && let Err(error) = window::create_welcome(app)
+    {
+        tracing::error!(%error, "reopening the welcome window failed");
     }
 }
