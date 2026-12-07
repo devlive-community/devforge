@@ -10,5 +10,8 @@
     "maximize": "Maximize",
     "restore": "Restore",
     "close": "Close"
+  },
+  "common": {
+    "close": "Close"
   }
 }

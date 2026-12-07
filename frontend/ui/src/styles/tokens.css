@@ -1,0 +1,170 @@
+/*
+ * DevForge design tokens. Components and pages use only the semantic utilities these map to
+ * (`bg-surface`, `text-fg-muted`, `rounded-control`, `h-control-md` …), never raw colors.
+ * Every token has a light and a dark value; themes override the `--df-*` variables only.
+ *
+ * `--df-bg` must stay equal to the window background the desktop shell paints before the
+ * page loads (crates/app/devforge-desktop/src/window.rs `background`).
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --df-bg: #f7f8fa;
+  --df-surface: #ffffff;
+  --df-surface-2: #f1f3f6;
+  --df-elevated: #ffffff;
+  --df-chrome: #eceef2;
+  --df-overlay: rgb(16 20 28 / 0.4);
+
+  --df-fg: #1f2329;
+  --df-fg-muted: #5c636e;
+  --df-fg-subtle: #8f96a1;
+  --df-fg-on-primary: #ffffff;
+
+  --df-border: #dfe2e7;
+  --df-border-strong: #c9ced6;
+  --df-ring: rgb(37 99 235 / 0.45);
+  --df-hover: rgb(16 20 28 / 0.055);
+  --df-active: rgb(16 20 28 / 0.09);
+
+  --df-primary: #2563eb;
+  --df-primary-hover: #1d4fd8;
+  --df-primary-soft: #e3ecfd;
+
+  --df-success: #15803d;
+  --df-success-soft: #dcf5e4;
+  --df-warning: #b45309;
+  --df-warning-soft: #fdf0d5;
+  --df-danger: #d92d20;
+  --df-danger-hover: #b8261b;
+  --df-danger-soft: #fde4e2;
+  --df-info: #2563eb;
+  --df-info-soft: #e3ecfd;
+
+  --df-scrollbar: rgb(16 20 28 / 0.22);
+
+  --df-radius-control: 5px;
+  --df-radius-popover: 8px;
+  --df-radius-card: 10px;
+
+  --df-shadow-card: 0 1px 2px rgb(16 20 28 / 0.05);
+  --df-shadow-popover: 0 8px 24px rgb(16 20 28 / 0.12), 0 0 0 1px var(--df-border);
+  --df-shadow-modal: 0 24px 64px rgb(16 20 28 / 0.22), 0 0 0 1px var(--df-border);
+}
+
+.dark {
+  color-scheme: dark;
+  --df-bg: #1b1d22;
+  --df-surface: #22252b;
+  --df-surface-2: #1f2227;
+  --df-elevated: #2a2e35;
+  --df-chrome: #16181c;
+  --df-overlay: rgb(0 0 0 / 0.55);
+
+  --df-fg: #dfe1e5;
+  --df-fg-muted: #9aa0aa;
+  --df-fg-subtle: #6c727c;
+  --df-fg-on-primary: #ffffff;
+
+  --df-border: #31353c;
+  --df-border-strong: #41464f;
+  --df-ring: rgb(92 147 255 / 0.55);
+  --df-hover: rgb(255 255 255 / 0.07);
+  --df-active: rgb(255 255 255 / 0.11);
+
+  --df-primary: #3d7bf5;
+  --df-primary-hover: #5a8ff7;
+  --df-primary-soft: #1d2b45;
+
+  --df-success: #4cc27a;
+  --df-success-soft: #173323;
+  --df-warning: #e3a23b;
+  --df-warning-soft: #3a2c14;
+  --df-danger: #f0605a;
+  --df-danger-hover: #f37b76;
+  --df-danger-soft: #3d1c1b;
+  --df-info: #5c93ff;
+  --df-info-soft: #1d2b45;
+
+  --df-scrollbar: rgb(255 255 255 / 0.2);
+
+  --df-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --df-shadow-popover: 0 8px 24px rgb(0 0 0 / 0.45), 0 0 0 1px var(--df-border);
+  --df-shadow-modal: 0 24px 64px rgb(0 0 0 / 0.55), 0 0 0 1px var(--df-border);
+}
+
+@theme inline {
+  --color-bg: var(--df-bg);
+  --color-surface: var(--df-surface);
+  --color-surface-2: var(--df-surface-2);
+  --color-elevated: var(--df-elevated);
+  --color-chrome: var(--df-chrome);
+  --color-overlay: var(--df-overlay);
+  --color-fg: var(--df-fg);
+  --color-fg-muted: var(--df-fg-muted);
+  --color-fg-subtle: var(--df-fg-subtle);
+  --color-fg-on-primary: var(--df-fg-on-primary);
+  --color-border: var(--df-border);
+  --color-border-strong: var(--df-border-strong);
+  --color-ring: var(--df-ring);
+  --color-hover: var(--df-hover);
+  --color-active: var(--df-active);
+  --color-primary: var(--df-primary);
+  --color-primary-hover: var(--df-primary-hover);
+  --color-primary-soft: var(--df-primary-soft);
+  --color-success: var(--df-success);
+  --color-success-soft: var(--df-success-soft);
+  --color-warning: var(--df-warning);
+  --color-warning-soft: var(--df-warning-soft);
+  --color-danger: var(--df-danger);
+  --color-danger-hover: var(--df-danger-hover);
+  --color-danger-soft: var(--df-danger-soft);
+  --color-info: var(--df-info);
+  --color-info-soft: var(--df-info-soft);
+
+  --radius-control: var(--df-radius-control);
+  --radius-popover: var(--df-radius-popover);
+  --radius-card: var(--df-radius-card);
+
+  --shadow-card: var(--df-shadow-card);
+  --shadow-popover: var(--df-shadow-popover);
+  --shadow-modal: var(--df-shadow-modal);
+
+  /* Control heights: compact, as an IDE needs. */
+  --spacing-control-sm: 1.5rem;
+  --spacing-control-md: 1.75rem;
+  --spacing-control-lg: 2rem;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+  --font-mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --animate-fade-in: df-fade-in 120ms ease-out;
+  --animate-pop-in: df-pop-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-spin: spin 0.8s linear infinite;
+
+  @keyframes df-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes df-pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97) translateY(-4px);
+    }
+  }
+}
+
+@utility z-dropdown {
+  z-index: 40;
+}
+@utility z-modal {
+  z-index: 50;
+}
+@utility z-toast {
+  z-index: 60;
+}
+@utility z-tooltip {
+  z-index: 70;
+}

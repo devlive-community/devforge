@@ -1,0 +1,55 @@
+/* Page-wide defaults for the desktop app. */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    margin: 0;
+    background: var(--df-bg);
+    color: var(--df-fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Text people type or read as content stays selectable. */
+  input,
+  textarea,
+  [data-selectable] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  img {
+    -webkit-user-drag: none;
+  }
+
+  ::selection {
+    background: var(--df-primary-soft);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--df-scrollbar) transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--df-ring);
+    outline-offset: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0s !important;
+      transition-duration: 0s !important;
+    }
+  }
+}

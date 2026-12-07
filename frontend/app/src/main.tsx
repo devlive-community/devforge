@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
@@ -8,11 +8,20 @@ import "./styles.css";
 // The IDE offers its own context menus where they make sense.
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 
+// Development builds show the component gallery at #/ui; production builds drop it.
+const Gallery = import.meta.env.DEV ? lazy(() => import("@devforge/ui/gallery")) : undefined;
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      {Gallery && window.location.hash === "#/ui" ? (
+        <Suspense>
+          <Gallery />
+        </Suspense>
+      ) : (
+        <App />
+      )}
     </StrictMode>,
   );
 }

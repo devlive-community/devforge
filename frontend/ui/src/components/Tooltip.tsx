@@ -1,0 +1,64 @@
+import {
+  FloatingPortal,
+  autoUpdate,
+  flip,
+  offset,
+  shift,
+  useDismiss,
+  useFloating,
+  useFocus,
+  useHover,
+  useInteractions,
+  useRole,
+  type Placement,
+} from "@floating-ui/react";
+import { cloneElement, isValidElement, useState, type ReactElement, type ReactNode, type Ref } from "react";
+
+import { cn } from "../cn.ts";
+
+export interface TooltipProps {
+  content: ReactNode;
+  /** One element that accepts a ref and event handlers. */
+  children: ReactElement<Record<string, unknown> & { ref?: Ref<HTMLElement> }>;
+  placement?: Placement;
+  /** Milliseconds before showing on hover. */
+  delay?: number | undefined;
+}
+
+/** A short hint on hover or keyboard focus. Use it instead of the `title` attribute. */
+export function Tooltip({ content, children, placement = "bottom", delay = 400 }: TooltipProps) {
+  const [open, setOpen] = useState(false);
+  const { refs, floatingStyles, context } = useFloating({
+    open,
+    onOpenChange: setOpen,
+    placement,
+    whileElementsMounted: autoUpdate,
+    middleware: [offset(6), flip(), shift({ padding: 6 })],
+  });
+  const { getReferenceProps, getFloatingProps } = useInteractions([
+    useHover(context, { delay: { open: delay, close: 0 }, move: false }),
+    useFocus(context, { visibleOnly: true }),
+    useDismiss(context),
+    useRole(context, { role: "tooltip" }),
+  ]);
+  if (!isValidElement(children)) return children;
+  return (
+    <>
+      {cloneElement(children, getReferenceProps({ ref: refs.setReference, ...children.props }))}
+      {open && content !== undefined && content !== "" && (
+        <FloatingPortal>
+          <div
+            ref={refs.setFloating}
+            style={floatingStyles}
+            {...getFloatingProps()}
+            className={cn(
+              "pointer-events-none z-tooltip max-w-72 animate-fade-in rounded-control bg-elevated px-2 py-1 text-xs text-fg shadow-popover",
+            )}
+          >
+            {content}
+          </div>
+        </FloatingPortal>
+      )}
+    </>
+  );
+}

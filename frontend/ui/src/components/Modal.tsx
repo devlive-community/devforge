@@ -1,0 +1,108 @@
+import {
+  FloatingFocusManager,
+  FloatingOverlay,
+  FloatingPortal,
+  useDismiss,
+  useFloating,
+  useInteractions,
+  useRole,
+} from "@floating-ui/react";
+import { X } from "lucide-react";
+import { useId, type ReactNode } from "react";
+
+import { cn } from "../cn.ts";
+import { IconButton } from "./IconButton.tsx";
+
+const widths = {
+  sm: "w-[380px]",
+  md: "w-[520px]",
+  lg: "w-[720px]",
+} as const;
+
+export interface ModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: ReactNode;
+  /** Accessible name of the close button. */
+  closeLabel: string;
+  description?: ReactNode;
+  footer?: ReactNode;
+  size?: keyof typeof widths;
+  /** While true, Escape, the backdrop and the close button do nothing (e.g. while submitting). */
+  busy?: boolean | undefined;
+  children?: ReactNode;
+  className?: string | undefined;
+}
+
+/** A dialog that holds focus until it closes; focus returns to where it was. */
+export function Modal({
+  open,
+  onOpenChange,
+  title,
+  closeLabel,
+  description,
+  footer,
+  size = "md",
+  busy,
+  children,
+  className,
+}: ModalProps) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const { refs, context } = useFloating({
+    open,
+    onOpenChange: (next) => {
+      if (!busy) onOpenChange(next);
+    },
+  });
+  const { getFloatingProps } = useInteractions([
+    useDismiss(context, { outsidePressEvent: "mousedown" }),
+    useRole(context, { role: "dialog" }),
+  ]);
+  if (!open) return null;
+  return (
+    <FloatingPortal>
+      {/* The page never scrolls, so the overlay leaves the body's overflow alone. */}
+      <FloatingOverlay className="z-modal grid animate-fade-in place-items-center bg-overlay p-6">
+        <FloatingFocusManager context={context} initialFocus={-1} returnFocus>
+          <div
+            ref={refs.setFloating}
+            aria-labelledby={titleId}
+            aria-describedby={description ? descriptionId : undefined}
+            aria-modal="true"
+            {...getFloatingProps()}
+            className={cn(
+              "flex max-h-full max-w-full animate-pop-in flex-col rounded-card bg-elevated shadow-modal outline-none",
+              widths[size],
+              className,
+            )}
+          >
+            <header className="flex items-start gap-3 px-5 pt-4 pb-2">
+              <div className="min-w-0 flex-1">
+                <h2 id={titleId} className="text-sm font-semibold text-fg">
+                  {title}
+                </h2>
+                {description && (
+                  <p id={descriptionId} className="mt-1 text-[13px] text-fg-muted">
+                    {description}
+                  </p>
+                )}
+              </div>
+              <IconButton
+                label={closeLabel}
+                noTooltip
+                size="sm"
+                disabled={busy}
+                icon={<X size={14} />}
+                onClick={() => onOpenChange(false)}
+                className="-mr-2"
+              />
+            </header>
+            {children !== undefined && <div className="min-h-0 overflow-auto px-5 py-2 text-[13px] text-fg">{children}</div>}
+            {footer && <footer className="flex justify-end gap-2 px-5 pt-3 pb-4">{footer}</footer>}
+          </div>
+        </FloatingFocusManager>
+      </FloatingOverlay>
+    </FloatingPortal>
+  );
+}

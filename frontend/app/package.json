@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@devforge/protocol": "workspace:*",
+    "@devforge/ui": "workspace:*",
     "@tauri-apps/api": "2.13.0",
     "i18next": "27.2.11",
     "lucide-react": "1.88.0",
