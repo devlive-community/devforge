@@ -3,6 +3,7 @@ import { Minus, PanelTop } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { pluginText } from "../i18n.ts";
+import { PluginModule } from "./PluginModule.tsx";
 import { PluginView } from "./PluginView.tsx";
 import type { ToolWindow } from "./types.ts";
 
@@ -16,7 +17,11 @@ export function ToolWindowPanel({ window, onHide }: { window: ToolWindow; onHide
         <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{title}</h2>
         <IconButton size="sm" label={t("workbench.hide")} icon={<Minus size={14} />} onClick={onHide} />
       </header>
-      {window.hasView ? (
+      {window.module ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <PluginModule window={window} />
+        </div>
+      ) : window.hasView ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <PluginView window={window.id} />
         </div>

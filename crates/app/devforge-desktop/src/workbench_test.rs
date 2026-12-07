@@ -20,6 +20,8 @@ fn window(name: &str, anchor: Anchor) -> ToolWindow {
         icon: None,
         anchor,
         has_view: false,
+        module: None,
+        version: "1.0.0".into(),
     }
 }
 

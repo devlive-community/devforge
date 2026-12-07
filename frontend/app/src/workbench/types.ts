@@ -12,6 +12,10 @@ export interface ToolWindow {
   anchor: Anchor;
   /** Whether a declarative view fills it. */
   hasView: boolean;
+  /** A UI module of the plugin that fills it, under its `ui/` folder. */
+  module: string | null;
+  /** The plugin's version. */
+  version: string;
 }
 
 export interface StatusBarWidget {

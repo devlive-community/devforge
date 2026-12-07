@@ -1,0 +1,19 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.sample.module-demo"
+name = "plugin.module-demo.name"
+version = "1.0.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[permissions]
+ui = ["toolwindow", "ui-module"]
+
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "counter"
+anchor = "bottom"
+title = "toolwindow.counter"
+module = "ui/module/index.js"

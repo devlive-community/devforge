@@ -1,0 +1,7 @@
+{
+  "plugin.module-demo.name": "Module Demo",
+  "toolwindow.counter": "Counter",
+  "counter.value": "Clicked {count} times",
+  "counter.add": "Add One",
+  "counter.break": "Break the Panel"
+}

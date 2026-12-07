@@ -61,6 +61,16 @@
     "command": {
       "not-found": "No plugin carries out this command yet",
       "disabled": "This command is not available now"
+    },
+    "plugin": {
+      "ui-module": {
+        "load-failed": "The plugin's panel could not be loaded",
+        "no-default-export": "The plugin's panel has no component to show",
+        "define-failed": "The plugin's panel failed to start",
+        "no-component": "The plugin's panel has no component to show",
+        "crashed": "The plugin's panel stopped working",
+        "not-permitted": "The plugin may not show its own panels"
+      }
     }
   },
   "menu": {

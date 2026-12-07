@@ -4,9 +4,9 @@ import { test } from "node:test";
 import { DEFAULT_LAYOUT, MAX_PANEL, MIN_PANEL, close, onAnchor, resize, toggle } from "./layout.ts";
 import type { ToolWindow } from "./types.ts";
 
-const project: ToolWindow = { id: "p.project", plugin: "p", title: "t", icon: null, anchor: "left", hasView: false };
-const structure: ToolWindow = { id: "p.structure", plugin: "p", title: "t", icon: null, anchor: "left", hasView: false };
-const terminal: ToolWindow = { id: "p.terminal", plugin: "p", title: "t", icon: null, anchor: "bottom", hasView: false };
+const project: ToolWindow = { id: "p.project", plugin: "p", title: "t", icon: null, anchor: "left", hasView: false, module: null, version: "1" };
+const structure: ToolWindow = { id: "p.structure", plugin: "p", title: "t", icon: null, anchor: "left", hasView: false, module: null, version: "1" };
+const terminal: ToolWindow = { id: "p.terminal", plugin: "p", title: "t", icon: null, anchor: "bottom", hasView: false, module: null, version: "1" };
 
 test("toggling opens a window, switches within an anchor and closes it again", () => {
   let layout = toggle(DEFAULT_LAYOUT, project);

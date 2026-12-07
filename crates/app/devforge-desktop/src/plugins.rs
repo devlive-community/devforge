@@ -30,6 +30,7 @@ use serde_json::Value;
 
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
+use crate::plugin_files::PluginFiles;
 use crate::sessions::to_value;
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
@@ -51,6 +52,7 @@ pub struct Targets {
     pub workbench: Arc<Workbench>,
     pub grammars: Arc<Grammars>,
     pub views: Arc<Views>,
+    pub files: Arc<PluginFiles>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -153,6 +155,7 @@ impl Plugins {
                 .add_pack(read_language_pack(&installed)?);
             return Ok(());
         }
+        self.targets.files.add(id.clone(), record.location.clone());
         let (source, locales) = read_locales(&id, &record.location)?;
         self.targets.translations.add_plugin(
             id.clone(),
@@ -167,7 +170,7 @@ impl Plugins {
             self.targets.menus.add_group(group_def(&id, payload)?);
         }
         for payload in extensions(manifest, TOOL_WINDOW_POINT) {
-            let (window, view) = tool_window(&id, &record.location, payload)?;
+            let (window, view) = tool_window(manifest, &record.location, payload)?;
             if let Some(view) = view {
                 let actions = manifest
                     .actions
@@ -200,6 +203,7 @@ impl Plugins {
         self.targets.workbench.remove_plugin(plugin);
         self.targets.grammars.remove_plugin(plugin);
         self.targets.views.remove_plugin(plugin);
+        self.targets.files.remove_plugin(plugin);
     }
 
     /// Every registered plugin, ordered by id.
@@ -347,18 +351,53 @@ struct ToolWindowPayload {
     /// A declarative view file in the plugin's package.
     #[serde(default)]
     view: Option<String>,
+    /// A UI module under the plugin's `ui/` folder; needs the `ui-module` permission.
+    #[serde(default)]
+    module: Option<String>,
 }
+
+/// The permission a plugin needs to put its own components in the page.
+pub const UI_MODULE_PERMISSION: &str = "ui-module";
 
 /// A `toolWindow` extension and the view it shows, read from `location` (the plugin's
 /// directory). The id is qualified with the plugin's; an icon given as a file path waits for
 /// plugin resources and is dropped for now.
 pub fn tool_window(
-    plugin: &PluginId,
+    manifest: &Manifest,
     location: &Path,
     payload: &Value,
 ) -> Result<(ToolWindow, Option<ViewNode>)> {
+    let plugin = manifest.id();
     let window: ToolWindowPayload = serde_json::from_value(payload.clone())
         .map_err(|e| invalid(plugin, TOOL_WINDOW_POINT, e.to_string()))?;
+    if window.view.is_some() && window.module.is_some() {
+        return Err(invalid(
+            plugin,
+            TOOL_WINDOW_POINT,
+            "a view or a module, not both",
+        ));
+    }
+    if let Some(module) = &window.module {
+        check_path(module)
+            .map_err(|e| invalid(plugin, TOOL_WINDOW_POINT, module.clone()).caused_by(e))?;
+        if !module.starts_with("ui/") {
+            return Err(invalid(
+                plugin,
+                TOOL_WINDOW_POINT,
+                "a module lives under ui/",
+            ));
+        }
+        if !manifest
+            .permissions
+            .ui
+            .iter()
+            .any(|p| p == UI_MODULE_PERMISSION)
+        {
+            return Err(Error::new("plugin.ui-module.not-permitted")
+                .with("plugin", plugin.as_str())
+                .with("module", module.as_str()));
+        }
+    }
     let view = match &window.view {
         Some(file) => {
             check_path(file)
@@ -374,6 +413,8 @@ pub fn tool_window(
         icon: window.icon.filter(|icon| !icon.contains(['/', '.'])),
         anchor: window.anchor.unwrap_or(Anchor::Left),
         has_view: view.is_some(),
+        module: window.module,
+        version: manifest.plugin.version.to_string(),
     };
     Ok((tool_window, view))
 }

@@ -6,11 +6,13 @@ use std::sync::Arc;
 use devforge_base::PluginId;
 use devforge_core::{CommandRegistry, MenuNode, MenuRegistry};
 use devforge_plugin_manager::{DisabledList, Origin, PluginDirs, PluginState};
+use devforge_plugin_manifest::Manifest;
 use serde_json::json;
 
 use super::{Plugins, Targets, group_def, status_bar_widget, tool_window};
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
+use crate::plugin_files::PluginFiles;
 use crate::views::Views;
 use crate::workbench::{Alignment, Anchor, Workbench};
 
@@ -107,6 +109,7 @@ fn fixture(system: &str) -> Fixture {
         workbench: Arc::clone(&workbench),
         grammars: Arc::new(Grammars::new()),
         views: Arc::new(Views::new()),
+        files: Arc::new(PluginFiles::new()),
     });
     Fixture {
         _temp: temp,
@@ -297,15 +300,16 @@ fn broken_contributions_are_reported() {
         .expect_err("placement");
     assert_eq!(bad_placement.code(), "plugin.contribution.invalid");
     let nowhere = Path::new("/nowhere");
+    let manifest = Manifest::parse(&maven_manifest("1.0.0", ">=0.1.0")).expect("manifest");
     assert_eq!(
-        tool_window(&plugin, nowhere, &json!({"id": "x"}))
+        tool_window(&manifest, nowhere, &json!({"id": "x"}))
             .expect_err("no title")
             .code(),
         "plugin.contribution.invalid"
     );
     assert_eq!(
         tool_window(
-            &plugin,
+            &manifest,
             nowhere,
             &json!({"id": "x", "title": "t", "view": "../v.toml"})
         )
@@ -316,7 +320,7 @@ fn broken_contributions_are_reported() {
     let widget = status_bar_widget(&plugin, &json!({"id": "w", "text": "t"})).expect("widget");
     assert_eq!(widget.alignment, Alignment::Right);
     let (window, view) = tool_window(
-        &plugin,
+        &manifest,
         nowhere,
         &json!({"id": "x", "title": "t", "icon": "terminal"}),
     )
@@ -394,4 +398,93 @@ fn a_tool_window_with_a_view_serves_it() {
         .expect("data");
     assert_eq!(page.total, 1);
     assert_eq!(page.items[0]["name"], "install");
+}
+
+#[test]
+fn a_ui_module_needs_its_permission_and_is_served() {
+    let f = fixture("en-US");
+    let mut files = maven_files("1.0.0", ">=0.1.0");
+    files[0].1 = files[0].1.replace(
+        "icon = \"icons/maven.svg\"",
+        "icon = \"icons/maven.svg\"\nmodule = \"ui/module/index.js\"",
+    );
+    files.push((
+        "ui/module/index.js",
+        "export default () => () => null;".to_string(),
+    ));
+    install(&f.bundled, MAVEN, &files);
+    // Without the permission the tool window is refused.
+    assert_eq!(
+        f.load(&DisabledList::default()),
+        ["plugin.ui-module.not-permitted"]
+    );
+
+    let g = fixture("en-US");
+    files[0].1 = files[0].1.replace(
+        "[activation]",
+        "[permissions]\nui = [\"toolwindow\", \"ui-module\"]\n[activation]",
+    );
+    install(&g.bundled, MAVEN, &files);
+    assert!(g.load(&DisabledList::default()).is_empty());
+    let window = g
+        .workbench
+        .state("w")
+        .tool_windows
+        .into_iter()
+        .next()
+        .expect("window");
+    assert_eq!(window.module.as_deref(), Some("ui/module/index.js"));
+    assert_eq!(window.version, "1.0.0");
+    let served = g
+        .plugins
+        .targets
+        .files
+        .resolve(&format!("{MAVEN}/ui/module/index.js"))
+        .expect("served");
+    assert_eq!(served.mime, "text/javascript");
+
+    let manifest = Manifest::parse(&files[0].1).expect("manifest");
+    let both = tool_window(
+        &manifest,
+        Path::new("/nowhere"),
+        &json!({"id": "x", "title": "t", "view": "ui/v.json", "module": "ui/m.js"}),
+    )
+    .expect_err("both");
+    assert_eq!(both.code(), "plugin.contribution.invalid");
+    let outside = tool_window(
+        &manifest,
+        Path::new("/nowhere"),
+        &json!({"id": "x", "title": "t", "module": "bin/m.js"}),
+    )
+    .expect_err("outside ui");
+    assert_eq!(outside.code(), "plugin.contribution.invalid");
+}
+
+/// The UI module sample (plugins/samples/module-demo) loads and serves its module.
+#[test]
+fn the_module_sample_loads() {
+    let f = fixture("en-US");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/samples/module-demo");
+    let id = "org.devlive.devforge.sample.module-demo";
+    let target = f.bundled.root().join(id);
+    for file in ["plugin.toml", "locales/en.json", "ui/module/index.js"] {
+        fs::create_dir_all(target.join(file).parent().expect("parent")).expect("dir");
+        fs::copy(source.join(file), target.join(file)).expect("copy");
+    }
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let window = f
+        .workbench
+        .state("w")
+        .tool_windows
+        .into_iter()
+        .next()
+        .expect("window");
+    assert_eq!(window.module.as_deref(), Some("ui/module/index.js"));
+    assert!(
+        f.plugins
+            .targets
+            .files
+            .resolve(&format!("{id}/ui/module/index.js"))
+            .is_ok()
+    );
 }

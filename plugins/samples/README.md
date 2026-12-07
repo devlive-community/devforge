@@ -1,13 +1,14 @@
 # Sample plugins
 
 Small plugins that show the two runtimes open to third parties and that the plugin lifecycle
-tests (`crates/app/devforge-sample-plugins`) build, pack and run, and a plugin made of a
-declarative view alone.
+tests (`crates/app/devforge-sample-plugins`) build, pack and run, and plugins made of a
+declarative view or a UI module alone.
 
 | Sample | Runtime | Build |
 |--------|---------|-------|
 | `counter-wasm` | WASM component (`wasm32-wasip2`) | `cargo build --release --target wasm32-wasip2` |
 | `counter-process` | separate process speaking framed JSON-RPC | `cargo build --release` |
+| `module-demo` | none: a UI module (plain ES module, no build) | nothing to build; copy the folder into the user plugin directory as `org.devlive.devforge.sample.module-demo` |
 | `views-demo` | none: a declarative view only | nothing to build; copy the folder into the user plugin directory as `org.devlive.devforge.sample.views-demo` |
 
 Both keep a counter: `counter.increment` returns the new count, `counter.get` reads it, and the

@@ -11,6 +11,7 @@ mod grammars;
 mod i18n;
 mod menus;
 mod native_menu;
+mod plugin_files;
 mod plugins;
 mod projects;
 mod recent;
@@ -223,6 +224,12 @@ pub fn run() {
     let exiting = Arc::new(AtomicBool::new(false));
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol(plugin_files::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            let path = plugin_files::decode_path(request.uri().path());
+            // Reading a file never holds up the window's event loop.
+            std::thread::spawn(move || responder.respond(serve_plugin_file(&app, &path)));
+        })
         .invoke_handler(tauri::generate_handler![dfp_connect, dfp_send])
         .setup(|app| {
             let shell = Arc::new(TauriShell::new(app.handle().clone()));
@@ -280,6 +287,34 @@ pub fn run() {
             exiting.store(true, Ordering::SeqCst);
         }
     });
+}
+
+/// Answers a `devforge-plugin` request: a file of a plugin's `ui/` folder, or 404.
+fn serve_plugin_file(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
+    let builder = tauri::http::Response::builder()
+        // Modules are fetched in CORS mode from the page's own origin.
+        .header("Access-Control-Allow-Origin", "*")
+        .header("Cache-Control", "no-cache");
+    let found = app
+        .try_state::<Arc<Core>>()
+        .ok_or_else(|| devforge_base::Error::new("plugin.file.not-found"))
+        .and_then(|core| core.plugin_files().resolve(path))
+        .and_then(|served| {
+            std::fs::read(&served.file)
+                .map(|bytes| (bytes, served.mime))
+                .map_err(|e| {
+                    devforge_base::Error::new("plugin.file.unreadable")
+                        .with("reason", e.to_string())
+                })
+        });
+    let response = match found {
+        Ok((bytes, mime)) => builder.status(200).header("Content-Type", mime).body(bytes),
+        Err(error) => {
+            tracing::debug!(code = error.code(), path, "plugin file not served");
+            builder.status(404).body(Vec::new())
+        }
+    };
+    response.unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
 }
 
 /// Shows the main menu of the focused window as the native menu bar. Only macOS has one; the

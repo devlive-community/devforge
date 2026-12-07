@@ -15,6 +15,7 @@ use crate::documents::Documents;
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
 use crate::menus::Menus;
+use crate::plugin_files::PluginFiles;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::sessions::Windows;
@@ -55,6 +56,7 @@ pub struct Core {
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
     views: Arc<Views>,
+    files: Arc<PluginFiles>,
 }
 
 impl Core {
@@ -86,12 +88,14 @@ impl Core {
         let workbench = Arc::new(workbench);
         let grammars = Arc::new(Grammars::new());
         let views = Arc::new(Views::new());
+        let files = Arc::new(PluginFiles::new());
         let plugins = Arc::new(Plugins::new(Targets {
             translations: Arc::clone(&translations),
             menus: Arc::clone(menus.registry()),
             workbench: Arc::clone(&workbench),
             grammars: Arc::clone(&grammars),
             views: Arc::clone(&views),
+            files: Arc::clone(&files),
         }));
         Ok(Self {
             translations,
@@ -104,6 +108,7 @@ impl Core {
             plugins,
             grammars,
             views,
+            files,
         })
     }
 
@@ -113,6 +118,11 @@ impl Core {
 
     pub fn decorations(&self) -> &Arc<Decorations> {
         &self.decorations
+    }
+
+    /// Files plugins hand to the page.
+    pub fn plugin_files(&self) -> &Arc<PluginFiles> {
+        &self.files
     }
 
     pub fn plugins(&self) -> &Arc<Plugins> {

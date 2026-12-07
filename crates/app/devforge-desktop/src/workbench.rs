@@ -44,6 +44,10 @@ pub struct ToolWindow {
     pub anchor: Anchor,
     /// Whether a declarative view fills it (`views/get` with the window id).
     pub has_view: bool,
+    /// A UI module of the plugin that fills it: a path under the plugin's `ui/` folder.
+    pub module: Option<String>,
+    /// The plugin's version, so a page loads an updated module anew.
+    pub version: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
