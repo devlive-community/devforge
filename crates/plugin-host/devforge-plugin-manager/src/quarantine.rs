@@ -125,6 +125,9 @@ impl PluginManager {
         }
         self.plugins
             .transition(id, PluginEvent::Quarantine, Some(problem))?;
+        if let Err(error) = self.remember(|list| list.set_quarantined(id, true)) {
+            tracing::warn!(plugin = %id, %error, "could not remember the quarantine");
+        }
         self.sync_locked(&mut loaded);
         failed.extend(self.restart(&order, &was_running, id));
         Ok(ChangeOutcome::Applied { cascade, failed })
@@ -135,6 +138,9 @@ impl PluginManager {
     pub fn restore(&self, id: &PluginId) -> Result<Vec<Error>> {
         let mut loaded = lock(&self.operation);
         self.plugins.transition(id, PluginEvent::Restore, None)?;
+        if let Err(error) = self.remember(|list| list.set_quarantined(id, false)) {
+            tracing::warn!(plugin = %id, %error, "could not forget the quarantine");
+        }
         lock(&self.failures).remove(id);
         self.sync_locked(&mut loaded);
         Ok(self.start_on_startup(&loaded))

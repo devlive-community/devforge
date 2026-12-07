@@ -15,6 +15,10 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 mod quarantine;
 pub use quarantine::{CrashPolicy, FailureWindow};
 
+#[path = "toggle.rs"]
+mod toggle;
+pub use toggle::DisableImpact;
+
 use devforge_base::{Error, PluginId, Result};
 use devforge_ext::{ExtensionRegistry, Scope};
 use devforge_plugin_manifest::Manifest;
@@ -88,6 +92,8 @@ pub struct PluginManager {
     crash_policy: CrashPolicy,
     /// Recent failures per plugin, for quarantine.
     failures: Mutex<BTreeMap<PluginId, FailureWindow>>,
+    /// Where disabled and quarantined plugins are remembered across starts.
+    disabled: Option<Mutex<crate::disabled::DisabledList>>,
 }
 
 impl std::fmt::Debug for PluginManager {
@@ -123,6 +129,7 @@ impl PluginManager {
             running: RwLock::new(BTreeMap::new()),
             crash_policy: CrashPolicy::default(),
             failures: Mutex::new(BTreeMap::new()),
+            disabled: None,
         }
     }
 

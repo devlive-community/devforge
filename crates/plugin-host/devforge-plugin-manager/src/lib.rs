@@ -3,6 +3,7 @@
 
 mod activation;
 mod contributions;
+mod disabled;
 mod dynamic;
 mod journal;
 mod lifecycle;
@@ -16,10 +17,12 @@ pub use contributions::{
     ACTIONS_POINT, Contributions, PluginExtension, SETTINGS_POINT, load_contributions,
     unload_contributions,
 };
+pub use disabled::DisabledList;
 pub use dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
 pub use journal::{Journal, PendingAction, PendingOp, Transaction, TxState, new_txid};
 pub use lifecycle::{
-    ChangeOutcome, CrashPolicy, FailureWindow, PluginInstance, PluginLoader, PluginManager,
+    ChangeOutcome, CrashPolicy, DisableImpact, FailureWindow, PluginInstance, PluginLoader,
+    PluginManager,
 };
 pub use package::{
     AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageBuilder,
