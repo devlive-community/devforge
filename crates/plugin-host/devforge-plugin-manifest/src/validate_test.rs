@@ -242,3 +242,95 @@ fn rejects_malformed_language_packs() {
         manifest("[language-pack]\nlocale = \"ja\"\nnative-name = \"日本語\"\ntargets = []\n");
     assert!(codes(&stray).contains(&"manifest.language-pack.not-a-language-pack".to_string()));
 }
+
+const SHA: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+#[test]
+fn accepts_resources_and_picks_the_platform_declaration() {
+    let m = manifest(&format!(
+        r#"
+runtime = "process"
+entry = "bin/maven"
+[[resources]]
+id = "jdtls"
+version = "1.40.0"
+kind = "archive"
+url = "https://download.devlive.org/mirror/jdtls/1.40.0/jdtls.tar.gz"
+mirrors = ["@settings:resources.mirrors", "https://github.com/eclipse/jdtls.tar.gz"]
+sha256 = "{SHA}"
+size = 52428800
+license = "EPL-2.0"
+requires = ["@toolchain:jdk>=21"]
+[[resources]]
+id = "jdtls"
+version = "1.40.0"
+kind = "file"
+platform = "windows-x86_64"
+url = "https://download.devlive.org/jdtls.exe"
+sha256 = "{SHA}"
+size = 10
+"#
+    ));
+    assert!(codes(&m).is_empty(), "{:?}", codes(&m));
+    let any = m.resource("jdtls", "linux-x86_64").expect("any");
+    assert_eq!(any.platform, "any");
+    assert_eq!(any.kind, crate::ResourceKind::Archive);
+    let windows = m.resource("jdtls", "windows-x86_64").expect("windows");
+    assert_eq!(windows.kind, crate::ResourceKind::File);
+    assert!(m.resource("other", "linux-x86_64").is_none());
+    assert_eq!(
+        crate::archive_format("https://x.org/a.ZIP?x=1"),
+        Some("zip")
+    );
+    assert_eq!(crate::archive_format("https://x.org/a.tgz"), Some("tar.gz"));
+    assert_eq!(crate::archive_format("https://x.org/a.rar"), None);
+}
+
+#[test]
+fn reports_malformed_resources() {
+    let m = manifest(&format!(
+        r#"
+runtime = "process"
+entry = "bin/maven"
+[[resources]]
+id = "1bad"
+version = "a/b"
+kind = "archive"
+platform = "plan9-mips"
+url = "http://example.org/x.rar"
+mirrors = ["ftp://example.org/x"]
+sha256 = "ABC"
+size = 0
+[[resources]]
+id = "dup"
+version = "1"
+kind = "file"
+url = "https://example.org/a"
+sha256 = "{SHA}"
+size = 1
+[[resources]]
+id = "dup"
+version = "1"
+kind = "file"
+url = "https://example.org/a"
+sha256 = "{SHA}"
+size = 1
+"#
+    ));
+    let mut found = codes(&m);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "manifest.resource.duplicate",
+            "manifest.resource.empty",
+            "manifest.resource.invalid-id",
+            "manifest.resource.invalid-platform",
+            "manifest.resource.invalid-sha256",
+            "manifest.resource.invalid-url",
+            "manifest.resource.invalid-url",
+            "manifest.resource.invalid-version",
+            "manifest.resource.unknown-archive",
+        ]
+    );
+}

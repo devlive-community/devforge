@@ -120,6 +120,7 @@ pub fn validate(manifest: &Manifest) -> Vec<Diagnostic> {
     check_permissions(manifest, &mut report);
     check_activation(manifest, &mut report);
     check_contributions(manifest, &mut report);
+    check_resources(manifest, &mut report);
     report
         .diagnostics
         .sort_by_key(|diagnostic| std::cmp::Reverse(diagnostic.severity));
@@ -158,7 +159,8 @@ fn check_kind(manifest: &Manifest, report: &mut Report) {
                 || !manifest.extensions.is_empty()
                 || !manifest.services.is_empty()
                 || !manifest.extension_points.is_empty()
-                || !manifest.permissions.is_empty();
+                || !manifest.permissions.is_empty()
+                || !manifest.resources.is_empty();
             if has_code {
                 report.error("manifest.pack.has-contributions");
             }
@@ -215,6 +217,7 @@ fn check_language_pack(manifest: &Manifest, report: &mut Report) {
     let has_more = info.runtime.is_some()
         || info.entry.is_some()
         || manifest.pack.is_some()
+        || !manifest.resources.is_empty()
         || !manifest.extensions.is_empty()
         || !manifest.extension_points.is_empty()
         || !manifest.services.is_empty()
@@ -258,6 +261,101 @@ fn check_language_pack(manifest: &Manifest, report: &mut Report) {
                 "path",
                 &*target.file,
             );
+        }
+    }
+}
+
+const RESOURCE_OS: &[&str] = &["macos", "windows", "linux"];
+const RESOURCE_ARCH: &[&str] = &["x86_64", "aarch64"];
+
+/// The archive format of an archive resource, from its URL.
+pub fn archive_format(url: &str) -> Option<&'static str> {
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
+    if path.ends_with(".zip") {
+        Some("zip")
+    } else if path.ends_with(".tar.gz") || path.ends_with(".tgz") {
+        Some("tar.gz")
+    } else {
+        None
+    }
+}
+
+fn valid_platform(platform: &str) -> bool {
+    platform == crate::ANY_PLATFORM
+        || platform
+            .split_once('-')
+            .is_some_and(|(os, arch)| RESOURCE_OS.contains(&os) && RESOURCE_ARCH.contains(&arch))
+}
+
+fn valid_https(url: &str) -> bool {
+    url.strip_prefix("https://").is_some_and(|rest| {
+        !rest.is_empty() && !rest.starts_with('/') && !rest.contains(char::is_whitespace)
+    })
+}
+
+fn check_resources(manifest: &Manifest, report: &mut Report) {
+    let mut seen = BTreeSet::new();
+    for resource in &manifest.resources {
+        let id = resource.id.as_str();
+        if !valid_name(id) {
+            with(report.error("manifest.resource.invalid-id"), "resource", id);
+        }
+        if resource.version.trim().is_empty() || resource.version.contains(['/', '\\', '@']) {
+            with(
+                report.error("manifest.resource.invalid-version"),
+                "resource",
+                id,
+            );
+        }
+        if !valid_platform(&resource.platform) {
+            let error = report.error("manifest.resource.invalid-platform");
+            with(error, "resource", id);
+            with(error, "platform", &*resource.platform);
+        }
+        if !seen.insert((id, resource.platform.as_str())) {
+            let error = report.error("manifest.resource.duplicate");
+            with(error, "resource", id);
+            with(error, "platform", &*resource.platform);
+        }
+        let urls = std::iter::once(&resource.url).chain(
+            resource
+                .mirrors
+                .iter()
+                .filter(|mirror| !mirror.starts_with("@settings:")),
+        );
+        for url in urls {
+            if !valid_https(url) {
+                let error = report.error("manifest.resource.invalid-url");
+                with(error, "resource", id);
+                with(error, "url", &**url);
+            }
+        }
+        if resource.kind == crate::ResourceKind::Archive && archive_format(&resource.url).is_none()
+        {
+            with(
+                report.error("manifest.resource.unknown-archive"),
+                "resource",
+                id,
+            );
+        }
+        let hex = resource.sha256.len() == 64
+            && resource
+                .sha256
+                .chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c));
+        if !hex {
+            with(
+                report.error("manifest.resource.invalid-sha256"),
+                "resource",
+                id,
+            );
+        }
+        if resource.size == 0 {
+            with(report.error("manifest.resource.empty"), "resource", id);
         }
     }
 }

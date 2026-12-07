@@ -14,9 +14,11 @@ pub use capability::{
     WORKSPACE_PERMISSIONS,
 };
 pub use model::{
-    ActionDecl, Activation, Compatibility, DynamicMode, Edition, ExtensionPointDecl,
+    ANY_PLATFORM, ActionDecl, Activation, Compatibility, DynamicMode, Edition, ExtensionPointDecl,
     LanguagePackDecl, LanguagePackTarget, Level, Manifest, PackDecl, PackMember, Permissions,
-    PluginInfo, PluginKind, Runtime, ServiceDecl, SettingsDecl, Vendor,
+    PluginInfo, PluginKind, ResourceDecl, ResourceKind, Runtime, ServiceDecl, SettingsDecl, Vendor,
 };
 pub use parse::SCHEMA_VERSION;
-pub use validate::{ActivationEvent, Diagnostic, Severity, validate, validate_files};
+pub use validate::{
+    ActivationEvent, Diagnostic, Severity, archive_format, validate, validate_files,
+};

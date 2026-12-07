@@ -41,6 +41,9 @@ pub struct Manifest {
     pub pack: Option<PackDecl>,
     #[serde(default, rename = "language-pack")]
     pub language_pack: Option<LanguagePackDecl>,
+    /// Large external components downloaded when first needed.
+    #[serde(default)]
+    pub resources: Vec<ResourceDecl>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -306,7 +309,64 @@ pub struct LanguagePackTarget {
     pub file: String,
 }
 
+/// An external component (language server, debug adapter, …) the plugin downloads on first
+/// use instead of carrying it in its package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceDecl {
+    pub id: String,
+    /// The upstream version; not necessarily semantic.
+    pub version: String,
+    pub kind: ResourceKind,
+    /// `any`, or `<os>-<arch>` such as `linux-x86_64`; a resource id may be declared once per
+    /// platform.
+    #[serde(default = "any_platform")]
+    pub platform: String,
+    /// `https` URL, tried first.
+    pub url: String,
+    /// Further `https` URLs or `@settings:<key>` references to them, tried in order.
+    #[serde(default)]
+    pub mirrors: Vec<String>,
+    /// Lowercase hex sha256 of the downloaded file.
+    pub sha256: String,
+    /// Size of the downloaded file in bytes.
+    pub size: u64,
+    /// SPDX expression shown before downloading.
+    #[serde(default)]
+    pub license: Option<String>,
+    /// Toolchains needed to run the resource, e.g. `@toolchain:jdk>=21`.
+    #[serde(default)]
+    pub requires: Vec<String>,
+}
+
+fn any_platform() -> String {
+    ANY_PLATFORM.to_string()
+}
+
+/// The platform value of a resource that runs everywhere.
+pub const ANY_PLATFORM: &str = "any";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ResourceKind {
+    /// A `.zip`, `.tar.gz` or `.tgz` file, unpacked.
+    Archive,
+    /// Kept as downloaded.
+    File,
+    /// A Java archive, kept as downloaded.
+    Jar,
+}
+
 impl Manifest {
+    /// The declaration of resource `id` for `platform` (`<os>-<arch>`), preferring one made
+    /// for that platform over one for any.
+    pub fn resource(&self, id: &str, platform: &str) -> Option<&ResourceDecl> {
+        let declared = || self.resources.iter().filter(move |r| r.id == id);
+        declared()
+            .find(|r| r.platform == platform)
+            .or_else(|| declared().find(|r| r.platform == ANY_PLATFORM))
+    }
+
     pub fn id(&self) -> &PluginId {
         &self.plugin.id
     }
