@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::files_provider::{FILES_PROVIDER, ProjectFiles};
+use crate::find_in_files::FindInFiles;
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
 use crate::menus::Menus;
@@ -63,6 +64,7 @@ pub struct Core {
     project_files: Arc<ProjectFiles>,
     settings: Arc<SettingsService>,
     search: Arc<Search>,
+    find_in_files: Arc<FindInFiles>,
 }
 
 impl Core {
@@ -130,6 +132,10 @@ impl Core {
             Arc::clone(&translations),
         ));
         let _ = search_slot.set(Arc::downgrade(&search));
+        let find_in_files = Arc::new(FindInFiles::new(
+            Arc::clone(&search),
+            Arc::clone(&documents),
+        ));
         // Menus show plugins' actions; refresh them whenever plugins change.
         let weak_menus = Arc::downgrade(&menus);
         plugins.observe(move || {
@@ -152,6 +158,7 @@ impl Core {
             project_files,
             settings,
             search,
+            find_in_files,
         })
     }
 
@@ -253,6 +260,7 @@ impl Core {
         self.views.serve(window, &mut router)?;
         self.settings.serve(&mut router)?;
         self.search.serve(window, &mut router)?;
+        self.find_in_files.serve(window, &mut router)?;
         Ok(router)
     }
 }

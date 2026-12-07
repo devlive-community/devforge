@@ -44,6 +44,7 @@ devforge-wit = { path = "crates/plugin-host/devforge-wit" }
 devforge-wasm-host = { path = "crates/plugin-host/devforge-wasm-host" }
 devforge-process-host = { path = "crates/plugin-host/devforge-process-host" }
 ropey = "1.6"
+regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode"] }
 tempfile = "3"
 toml = "1.2"
 syn = { version = "2", default-features = false, features = ["full", "parsing"] }

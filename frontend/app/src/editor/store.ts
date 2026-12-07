@@ -118,13 +118,46 @@ async function newTab(path: string, preview: boolean): Promise<Tab | undefined> 
   return { key: nextId("t"), document, preview };
 }
 
+/** A place in a file: zero-based line, UTF-16 columns `[from, to)`. */
+export interface Position {
+  line: number;
+  from: number;
+  to: number;
+}
+
+type Revealer = (position: Position) => void;
+
+/** How each mounted editor shows a position, by tab key. */
+const revealers = new Map<string, Revealer>();
+/** Positions waiting for their tab's editor to be created, by tab key. */
+const pendingReveals = new Map<string, Position>();
+
+/** Lets the editor of tab `key` show positions until the returned call. */
+export function attachRevealer(key: string, reveal: Revealer): () => void {
+  revealers.set(key, reveal);
+  const pending = pendingReveals.get(key);
+  if (pending) {
+    pendingReveals.delete(key);
+    reveal(pending);
+  }
+  return () => {
+    if (revealers.get(key) === reveal) revealers.delete(key);
+  };
+}
+
 /** Opens `path` in the active group; a preview is replaced by the next preview. */
-export async function openFile(path: string, options: { preview?: boolean } = {}): Promise<void> {
+export async function openFile(path: string, options: { preview?: boolean; reveal?: Position } = {}): Promise<void> {
   const tab = await newTab(path, options.preview ?? false);
   if (!tab) return;
   const outcome = open(useEditor.getState().layout, tab);
   useEditor.setState({ layout: outcome.layout });
   release(outcome.closed);
+  const shown = activeTab(outcome.layout);
+  if (options.reveal && shown) {
+    const reveal = revealers.get(shown.key);
+    if (reveal) reveal(options.reveal);
+    else pendingReveals.set(shown.key, options.reveal);
+  }
 }
 
 /** Shows the active tab's file again next to it. */

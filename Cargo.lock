@@ -1226,6 +1226,7 @@ dependencies = [
  "devforge-store",
  "devforge-text",
  "devforge-vfs",
+ "regex",
  "semver",
  "serde",
  "serde_json",

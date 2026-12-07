@@ -7,6 +7,7 @@ import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
 import { connectEditor } from "./editor/store.ts";
 import { connectPluginsDialog } from "./plugins/PluginsDialog.tsx";
+import { connectFindInFiles } from "./search/FindInFiles.tsx";
 import { connectSearch } from "./search/SearchPopup.tsx";
 import { connectSettings } from "./settings/store.ts";
 import { Welcome } from "./welcome/Welcome.tsx";
@@ -46,6 +47,7 @@ if (root) {
   if (boot().view.kind === "project") {
     void connectWorkbench();
     void connectEditor();
+    void connectFindInFiles();
   }
   createRoot(root).render(
     <StrictMode>

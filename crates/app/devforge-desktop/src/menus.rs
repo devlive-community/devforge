@@ -48,6 +48,10 @@ pub const SETTINGS_OPEN: &str = "settings/open";
 pub const SEARCH_EVERYWHERE: &str = "platform.search.everywhere";
 /// Tells a window to show search everywhere.
 pub const SEARCH_OPEN: &str = "search/open";
+/// Opens find in files in the window it runs for.
+pub const FIND_IN_FILES: &str = "platform.search.findInFiles";
+/// Tells a window to show find in files.
+pub const FIND_IN_FILES_OPEN: &str = "findInFiles/open";
 /// Opens the plugin manager of the window it runs for.
 pub const OPEN_PLUGINS: &str = "platform.plugins.open";
 /// Tells a window to show the plugin manager.
@@ -184,6 +188,12 @@ impl Menus {
                 Ok(Value::Null)
             },
         )?;
+        let find_windows = Arc::clone(&windows);
+        commands.register(FIND_IN_FILES, &platform, &scope, None, move |context, _| {
+            let window = window_of(context)?;
+            find_windows.notify(&window, FIND_IN_FILES_OPEN, Value::Null);
+            Ok(Value::Null)
+        })?;
         let plugins_windows = Arc::clone(&windows);
         commands.register(OPEN_PLUGINS, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
@@ -459,7 +469,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 15] = [
+    let groups: [(&str, Option<&str>, bool, &str); 16] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -477,6 +487,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.History", None, false, "MainMenu.Edit"),
         ("Edit.Clipboard", None, false, "MainMenu.Edit"),
         ("Edit.Select", None, false, "MainMenu.Edit"),
+        ("Edit.Find", None, false, "MainMenu.Edit"),
         ("Navigate.Search", None, false, "MainMenu.Navigate"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
         ("Window.Editor", None, false, "MainMenu.Window"),
@@ -513,6 +524,10 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             SEARCH_EVERYWHERE,
         )
         .in_group("Navigate.Search"),
+        command("platform.findInFiles", "action.findInFiles", FIND_IN_FILES)
+            .keys("CmdOrCtrl+Shift+F")
+            .when("window.kind == 'project'")
+            .in_group("Edit.Find"),
         command(
             "platform.closeTab",
             "action.closeTab",

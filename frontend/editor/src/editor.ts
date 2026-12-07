@@ -81,6 +81,8 @@ export interface Editor {
   setHighlighting(extension: Extension): void;
   /** Applies the user's editor settings. */
   setOptions(options: EditorOptionsValues): void;
+  /** Selects `[from, to)` of zero-based `line` (UTF-16 columns), centred on screen. */
+  reveal(line: number, from: number, to: number): void;
   destroy(): void;
 }
 
@@ -238,6 +240,15 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     setHighlighting(extension) {
       view?.dispatch({ effects: highlighting.reconfigure(extension) });
+    },
+    reveal(line, from, to) {
+      if (!view) return;
+      const { doc } = view.state;
+      const target = doc.line(Math.min(Math.max(line + 1, 1), doc.lines));
+      const anchor = Math.min(target.from + from, target.to);
+      const head = Math.min(target.from + to, target.to);
+      view.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
+      view.focus();
     },
     destroy() {
       layers.dispose();

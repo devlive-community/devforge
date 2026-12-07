@@ -7,7 +7,7 @@ import { errorText } from "../errors.ts";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { editorOptions, useSettings } from "../settings/store.ts";
-import { attachEditor, documentCall, editorSource, loadDecorations } from "./store.ts";
+import { attachEditor, attachRevealer, documentCall, editorSource, loadDecorations } from "./store.ts";
 
 /** Tabs whose editor was created before: if one is created again, its text may be stale. */
 const shownBefore = new Set<string>();
@@ -43,6 +43,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     });
     editor.current = created;
     const detach = attachEditor(id, { sync: created.sync, layers: created.layers });
+    const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) => created.reveal(line, from, to));
     void loadDecorations(id, created.layers);
     let live = true;
     void grammarFor(tab.document.path).then((grammar) => {
@@ -54,6 +55,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     return () => {
       live = false;
       detach();
+      detachRevealer();
       created.destroy();
       editor.current = null;
     };

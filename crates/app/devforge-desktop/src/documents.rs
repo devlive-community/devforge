@@ -231,6 +231,15 @@ impl Documents {
         Ok(info(&snapshot))
     }
 
+    /// The text of the open document of the file at `path`, if it is open.
+    pub fn text_of(&self, path: &Path) -> Option<String> {
+        let path = VfsPath::from_local(path).ok()?;
+        let id = self.manager.find(&path)?;
+        self.manager
+            .snapshot(id)
+            .map(|snapshot| snapshot.text.to_string())
+    }
+
     pub fn get(&self, id: DocumentId) -> Result<DocumentInfo> {
         self.manager
             .snapshot(id)

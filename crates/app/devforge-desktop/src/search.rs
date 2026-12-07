@@ -68,7 +68,7 @@ fn default_limit() -> usize {
 }
 
 /// A project's files: path relative to the root, and the file name.
-type Index = Arc<Vec<(String, String)>>;
+pub type Index = Arc<Vec<(String, String)>>;
 
 #[derive(Debug)]
 pub struct Search {
@@ -167,6 +167,13 @@ impl Search {
         let built: Index = Arc::new(index(root));
         lock(&self.indexes).insert(root.to_path_buf(), Arc::clone(&built));
         built
+    }
+
+    /// The root of the project of `window` and its files (see [`index`]).
+    pub fn project_files(&self, window: &str) -> Option<(PathBuf, Index)> {
+        let root = self.shell.project_of(window)?;
+        let files = self.index_of(&root);
+        Some((root, files))
     }
 
     fn files(&self, window: &str, query: &str, limit: usize) -> Vec<Hit> {

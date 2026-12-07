@@ -100,6 +100,17 @@
       "page": {
         "unknown": "This settings page does not exist"
       }
+    },
+    "search": {
+      "pattern": {
+        "invalid": "“{pattern}” is not a valid regular expression"
+      },
+      "directory": {
+        "outside": "{path} is not in this project"
+      },
+      "project": {
+        "none": "Open a project to search its files"
+      }
     }
   },
   "menu": {
@@ -128,7 +139,8 @@
     "splitDown": "Split Down",
     "settings": "Settings…",
     "plugins": "Plugins…",
-    "searchEverywhere": "Search Everywhere…"
+    "searchEverywhere": "Search Everywhere…",
+    "findInFiles": "Find in Files…"
   },
   "appMenu": {
     "services": "Services",
@@ -228,5 +240,21 @@
     "nothing": "Nothing found",
     "typeToSearch": "Type to search",
     "hint": "Tab switches · Shift Shift opens"
+  },
+  "findInFiles": {
+    "title": "Find in Files",
+    "placeholder": "Text to find",
+    "caseSensitive": "Match case",
+    "wholeWord": "Whole words",
+    "regex": "Regular expression",
+    "mask": "File mask",
+    "maskPlaceholder": "File mask, e.g. *.java, !*Test.java",
+    "results": "Results",
+    "summary": "{matches, plural, one {# match} other {# matches}} in {files, plural, one {# file} other {# files}}",
+    "limited": "Only the first {count} matches are shown",
+    "searching": "Searching…",
+    "nothing": "Nothing found",
+    "typeToSearch": "Type to search the files of the project",
+    "hint": "↑↓ moves · Enter opens"
   }
 }

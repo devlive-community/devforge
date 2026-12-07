@@ -100,6 +100,17 @@
       "page": {
         "unknown": "此设置页面不存在"
       }
+    },
+    "search": {
+      "pattern": {
+        "invalid": "“{pattern}”不是有效的正则表达式"
+      },
+      "directory": {
+        "outside": "{path} 不在此项目中"
+      },
+      "project": {
+        "none": "请先打开一个项目再搜索文件"
+      }
     }
   },
   "menu": {
@@ -128,7 +139,8 @@
     "splitDown": "向下拆分",
     "settings": "设置…",
     "plugins": "插件…",
-    "searchEverywhere": "搜索全部…"
+    "searchEverywhere": "搜索全部…",
+    "findInFiles": "在文件中查找…"
   },
   "appMenu": {
     "services": "服务",
@@ -228,5 +240,21 @@
     "nothing": "没有找到",
     "typeToSearch": "输入以搜索",
     "hint": "Tab 切换 · 连按两次 Shift 打开"
+  },
+  "findInFiles": {
+    "title": "在文件中查找",
+    "placeholder": "要查找的文本",
+    "caseSensitive": "区分大小写",
+    "wholeWord": "全词匹配",
+    "regex": "正则表达式",
+    "mask": "文件掩码",
+    "maskPlaceholder": "文件掩码，例如 *.java, !*Test.java",
+    "results": "结果",
+    "summary": "{files} 个文件中有 {matches} 处匹配",
+    "limited": "仅显示前 {count} 处匹配",
+    "searching": "正在搜索…",
+    "nothing": "未找到结果",
+    "typeToSearch": "输入以搜索项目中的文件",
+    "hint": "↑↓ 移动 · Enter 打开"
   }
 }

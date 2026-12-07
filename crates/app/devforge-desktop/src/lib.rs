@@ -8,6 +8,7 @@ mod core;
 mod decorations;
 mod documents;
 mod files_provider;
+mod find_in_files;
 mod fuzzy;
 mod grammars;
 mod i18n;
