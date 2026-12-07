@@ -6,7 +6,8 @@
 //! ├── staging/<id>@<version>/      verified packages waiting to be installed
 //! ├── .rollback/<id>@<version>/    the version an update replaced
 //! ├── .trash/                      uninstalled plugins being deleted
-//! └── pending-actions.jsonl        changes to complete at the next start
+//! ├── pending-actions.jsonl        changes to complete at the next start
+//! └── registry-snapshot.json       the installed manifests, read at start when current
 //! ```
 //!
 //! Plugin ids always contain a dot, so they never collide with the other names.
@@ -38,6 +39,10 @@ impl PluginDirs {
 
     pub fn journal(&self) -> PathBuf {
         self.root.join("pending-actions.jsonl")
+    }
+
+    pub fn snapshot(&self) -> PathBuf {
+        self.root.join("registry-snapshot.json")
     }
 
     pub fn staging(&self) -> PathBuf {

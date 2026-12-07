@@ -12,6 +12,7 @@ mod package;
 mod registry;
 mod resources;
 mod runtimes;
+mod snapshot;
 mod staging;
 mod state;
 
@@ -37,5 +38,8 @@ pub use registry::{
 };
 pub use resources::{Fetcher, ResourceStore, resource_key};
 pub use runtimes::RuntimeLoaders;
+pub use snapshot::{
+    InstalledPlugin, InstalledPlugins, invalidate_snapshot, load_installed, scan_installed,
+};
 pub use staging::{StagedPlugin, Staging, Target, added_permissions, check_target};
 pub use state::{PluginEvent, PluginState};

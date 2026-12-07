@@ -21,7 +21,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_plugin_manager::{Journal, PendingOp, PluginDirs, Staging, Transaction, TxState};
+use devforge_plugin_manager::{
+    Journal, PendingOp, PluginDirs, Staging, Transaction, TxState, invalidate_snapshot,
+};
 use devforge_plugin_manifest::Manifest;
 use semver::Version;
 
@@ -64,6 +66,10 @@ pub fn apply_pending(dirs: &PluginDirs) -> Result<PendingReport> {
         }
     }
     journal.compact()?;
+    if !report.committed.is_empty() || !report.rolled_back.is_empty() {
+        // The fingerprint notices changed manifests too; dropping the snapshot is cheap.
+        invalidate_snapshot(dirs)?;
+    }
     report.cleaned = clean(dirs, &journal)?;
     Ok(report)
 }
