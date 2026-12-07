@@ -18,6 +18,8 @@ homepage = "https://devforge.devlive.org"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 sha2 = "0.10"
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
+getrandom = "0.4"
 devforge-base = { path = "crates/base/devforge-base" }
 devforge-text = { path = "crates/base/devforge-text" }
 devforge-log = { path = "crates/base/devforge-log" }
@@ -33,6 +35,7 @@ devforge-i18n = { path = "crates/platform/devforge-i18n" }
 devforge-plugin-manifest = { path = "crates/plugin-host/devforge-plugin-manifest" }
 devforge-plugin-resolver = { path = "crates/plugin-host/devforge-plugin-resolver" }
 devforge-plugin-manager = { path = "crates/plugin-host/devforge-plugin-manager" }
+devforge-plugin-sign = { path = "crates/plugin-host/devforge-plugin-sign" }
 devforge-bootstrap = { path = "crates/app/devforge-bootstrap" }
 devforge-plugin-api = { path = "crates/plugin-host/devforge-plugin-api" }
 devforge-wit = { path = "crates/plugin-host/devforge-wit" }
