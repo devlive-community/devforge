@@ -150,6 +150,23 @@ impl<R: BufRead> Plugin<R> {
                         Ok(params.clone())
                     }
                 }
+                // A page of one of the plugin's view providers: announces a change of that
+                // provider, then answers with what was asked.
+                "plugin/viewPage" => {
+                    write_frame(&json!({
+                        "jsonrpc": "2.0",
+                        "method": "view/changed",
+                        "params": { "provider": params["provider"] },
+                    }));
+                    Ok(json!({
+                        "items": [{
+                            "name": params["provider"],
+                            "caller": params["caller"],
+                            "request": params["request"],
+                        }],
+                        "total": 1,
+                    }))
+                }
                 "plugin/exportState" => Ok(state.clone()),
                 "plugin/importState" => {
                     state = params["state"].clone();

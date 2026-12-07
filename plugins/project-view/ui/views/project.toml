@@ -10,7 +10,7 @@ placeholder = "project.search"
 [[children]]
 type = "tree"
 id = "files"
-source = { provider = "org.devlive.devforge.platform.files" }
+source = { provider = "files" }
 item = { text = "name", icon = "icon" }
 onSelect = { command = "platform.editor.preview" }
 onActivate = { command = "platform.editor.open" }

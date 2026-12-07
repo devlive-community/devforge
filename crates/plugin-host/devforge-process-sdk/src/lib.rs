@@ -8,10 +8,11 @@
 //! - **Messages**: JSON-RPC 2.0. Either side may send requests and notifications. Failures
 //!   carry a platform error as `data: {code, params}`, with `message` set to the code.
 //! - **Lifecycle**: `initialize`, then the `initialized` notification; `plugin/*` requests
-//!   (activate, deactivate, handleCommand, uiRequest, …) and the `plugin/handleEvent`
+//!   (activate, deactivate, handleCommand, uiRequest, viewPage, …) and the `plugin/handleEvent`
 //!   notification; `shutdown`, then the `exit` notification.
 //! - **To the plugin's UI**: the `ui/emit` notification (`{window?, topic, data}`) reaches the
-//!   plugin's UI modules, in one window or in all.
+//!   plugin's UI modules, in one window or in all; `view/changed` (`{provider}`) makes the
+//!   plugin's declarative views that show `provider` load again.
 //!
 //! The IDE side lives in `devforge-process-host`; a plugin's executable implements [`Plugin`]
 //! and calls [`serve`].
@@ -22,4 +23,4 @@ mod serve;
 
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
-pub use serve::{Host, Plugin, UiCaller, serve, serve_on};
+pub use serve::{Host, PageRequest, Plugin, UiCaller, serve, serve_on};

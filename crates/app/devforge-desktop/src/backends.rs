@@ -8,12 +8,16 @@
 //! (`{plugin, topic, data}`): in one window, or in all. When a window closes, running plugins
 //! get the `platform.window.closed` event (`{window}`) to let go of what they kept for it.
 //!
+//! A plugin's declarative views may also take their data from the plugin's code: a provider
+//! the platform does not offer is asked of the view's own plugin, and the plugin's
+//! `view/changed` (`{provider}`) makes those views load again.
+//!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
 //! module makes; a plugin's UI module reaches its own plugin's code only.
 
 use std::sync::Arc;
 
-use devforge_base::{PluginId, Result};
+use devforge_base::{Error, PluginId, Result};
 use devforge_process_host::HostHandler;
 use devforge_protocol::Router;
 use serde::Deserialize;
@@ -22,22 +26,29 @@ use serde_json::{Value, json};
 use crate::plugins::Plugins;
 use crate::projects::Shell;
 use crate::sessions::{Windows, from_value};
+use crate::views::{Page, PluginProviders, Views};
 
 /// Sent to pages for what a plugin's code emits.
 pub const EVENT: &str = "pluginBackend/event";
 /// The event running plugins get when a window closed.
 pub const WINDOW_CLOSED: &str = "platform.window.closed";
 
-/// Takes what process plugins send to their UI modules to the pages.
+/// Takes what process plugins send to their UI to the pages.
 #[derive(Debug)]
 pub struct BackendEvents {
     windows: Arc<Windows>,
+    views: Arc<Views>,
 }
 
 impl BackendEvents {
-    pub fn new(windows: Arc<Windows>) -> Self {
-        Self { windows }
+    pub fn new(windows: Arc<Windows>, views: Arc<Views>) -> Self {
+        Self { windows, views }
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct ViewChanged {
+    provider: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -51,6 +62,15 @@ struct Emitted {
 
 impl HostHandler for BackendEvents {
     fn notification(&self, plugin: &PluginId, method: &str, params: Value) {
+        if method == "view/changed" {
+            match serde_json::from_value::<ViewChanged>(params) {
+                Ok(changed) => self
+                    .views
+                    .plugin_provider_changed(plugin, &changed.provider),
+                Err(_) => tracing::warn!(%plugin, "a plugin sent a malformed view change"),
+            }
+            return;
+        }
         if method != "ui/emit" {
             return;
         }
@@ -108,6 +128,30 @@ impl Backends {
             .ui_request(plugin, &self.caller(window), method, params)
     }
 
+    /// One page of `plugin`'s own view data `provider` for its view in `window`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn view_page(
+        &self,
+        plugin: &PluginId,
+        window: &str,
+        provider: &str,
+        parent: Option<&str>,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Page> {
+        let request = json!({ "parent": parent, "query": query, "offset": offset, "limit": limit });
+        let page = self
+            .plugins
+            .view_page(plugin, &self.caller(window), provider, &request)?;
+        serde_json::from_value(page).map_err(|e| {
+            Error::new("view.provider.invalid")
+                .with("plugin", plugin.as_str())
+                .with("provider", provider)
+                .with("reason", e.to_string())
+        })
+    }
+
     /// Tells running plugins that `window` closed.
     pub fn window_closed(&self, window: &str) {
         self.plugins
@@ -122,6 +166,26 @@ impl Backends {
             this.call(&label, &p.plugin, &p.method, &p.params)
         })?;
         Ok(())
+    }
+}
+
+/// Views' providers served by their plugins' code.
+#[derive(Debug)]
+pub struct BackendProviders(pub Arc<Backends>);
+
+impl PluginProviders for BackendProviders {
+    fn page(
+        &self,
+        plugin: &PluginId,
+        window: &str,
+        provider: &str,
+        parent: Option<&str>,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Page> {
+        self.0
+            .view_page(plugin, window, provider, parent, query, offset, limit)
     }
 }
 

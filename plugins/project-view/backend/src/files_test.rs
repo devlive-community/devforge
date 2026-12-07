@@ -3,13 +3,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
-
-use super::{ProjectFiles, list};
-use crate::testing::FakeShell;
-use crate::views::ViewProvider;
+use super::list;
 
 fn tree(root: &Path) {
     for (path, dir) in [
@@ -115,42 +109,4 @@ fn refuses_folders_outside_the_project() {
             "view.item.unknown"
         );
     }
-}
-
-#[test]
-fn serves_the_window_s_project_and_watches_it_while_open() {
-    let temp = tempfile::tempdir().expect("temp");
-    tree(temp.path());
-    let shell = Arc::new(FakeShell::default());
-    shell
-        .projects
-        .lock()
-        .expect("projects")
-        .insert("project-1".into(), temp.path().to_path_buf());
-    let changes = Arc::new(AtomicUsize::new(0));
-    let seen = Arc::clone(&changes);
-    let files = ProjectFiles::new(shell, move || {
-        seen.fetch_add(1, Ordering::SeqCst);
-    });
-
-    assert_eq!(
-        files
-            .page("welcome", None, "", 0, 10)
-            .expect_err("no project")
-            .code(),
-        "files.no-project"
-    );
-    let top = files.page("project-1", None, "", 0, 10).expect("top");
-    assert_eq!(top.total, 6);
-    assert_eq!(files.watched(), 1);
-
-    fs::write(temp.path().join("New.java"), "x").expect("write");
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while changes.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(changes.load(Ordering::SeqCst) > 0, "a change was reported");
-
-    files.window_closed("project-1");
-    assert_eq!(files.watched(), 0);
 }

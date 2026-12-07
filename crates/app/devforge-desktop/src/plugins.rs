@@ -29,8 +29,8 @@ use devforge_ext::{ExtensionRegistry, MessageBus, Scope};
 use devforge_i18n::{Messages, SOURCE_LOCALE, parse_messages};
 use devforge_plugin_manager::{
     ChangeOutcome, DisabledList, InstallReason, InstalledPlugin, Journal, Origin, PluginDirs,
-    PluginManager, PluginRecord, PluginRegistry, PluginState, RuntimeLoaders, StagedPlugin,
-    Staging, Target, added_permissions, check_path, kept_version, read_language_pack,
+    PluginInstance, PluginManager, PluginRecord, PluginRegistry, PluginState, RuntimeLoaders,
+    StagedPlugin, Staging, Target, added_permissions, check_path, kept_version, read_language_pack,
     scan_installed,
 };
 use devforge_plugin_manifest::{ActionDecl, Manifest, Permissions, Runtime};
@@ -435,15 +435,9 @@ impl Plugins {
         self.listeners.observe(observer);
     }
 
-    /// A call from plugin `id`'s own UI module to the plugin's code, started first if it is
-    /// not running. `caller` is `{window, project?}`.
-    pub fn ui_request(
-        &self,
-        id: &PluginId,
-        caller: &Value,
-        method: &str,
-        params: &Value,
-    ) -> Result<Value> {
+    /// Plugin `id`'s running code, started first if it is not running; only for plugins whose
+    /// contributions are live.
+    fn running(&self, id: &PluginId) -> Result<Arc<dyn PluginInstance>> {
         if !lock(&self.contributed).contains_key(id) {
             return Err(Error::new("plugin.not-found").with("plugin", id.as_str()));
         }
@@ -451,8 +445,31 @@ impl Plugins {
         manager.activate(id)?;
         manager
             .instance(id)
-            .ok_or_else(|| Error::new("plugin.not-running").with("plugin", id.as_str()))?
-            .handle_ui_request(caller, method, params)
+            .ok_or_else(|| Error::new("plugin.not-running").with("plugin", id.as_str()))
+    }
+
+    /// A call from plugin `id`'s own UI module to the plugin's code. `caller` is
+    /// `{window, project?}`.
+    pub fn ui_request(
+        &self,
+        id: &PluginId,
+        caller: &Value,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value> {
+        self.running(id)?.handle_ui_request(caller, method, params)
+    }
+
+    /// One page of plugin `id`'s own view data `provider`.
+    pub fn view_page(
+        &self,
+        id: &PluginId,
+        caller: &Value,
+        provider: &str,
+        request: &Value,
+    ) -> Result<Value> {
+        self.running(id)?
+            .handle_view_page(caller, provider, request)
     }
 
     /// Hands an event of the IDE to every plugin whose code runs.

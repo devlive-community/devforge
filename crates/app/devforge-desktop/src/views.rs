@@ -8,10 +8,10 @@
 //! plugin's own and is passed through as is.
 //!
 //! Collections take their items from the view itself (`items`) or from a data provider
-//! (`provider`): one the platform offers (such as the project's files) or, once plugin
-//! runtimes are part of the shell, one in plugin code. Either way the page asks the core for
-//! one page at a time, with the search text; the core filters inline items itself. When a
-//! provider's data changes, the views using it hear `views/changed` and load again.
+//! (`provider`): one the platform offers under that name, or else one the view's own plugin
+//! serves from its code (see `backends.rs`). Either way the page asks the core for one page
+//! at a time, with the search text; the core filters inline items itself. When a provider's
+//! data changes, the views using it hear `views/changed` and load again.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -33,6 +33,22 @@ pub trait ViewProvider: Send + Sync + std::fmt::Debug {
     fn page(
         &self,
         window: &str,
+        parent: Option<&str>,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Page>;
+}
+
+/// Data providers in plugins' own code, for the views of the same plugin.
+pub trait PluginProviders: Send + Sync + std::fmt::Debug {
+    /// One page of `plugin`'s provider `provider` for `window`.
+    #[allow(clippy::too_many_arguments)]
+    fn page(
+        &self,
+        plugin: &PluginId,
+        window: &str,
+        provider: &str,
         parent: Option<&str>,
         query: &str,
         offset: usize,
@@ -365,11 +381,12 @@ pub struct Views {
     /// View files by the id of the tool window (or other place) showing them.
     views: RwLock<BTreeMap<String, ViewInfo>>,
     providers: RwLock<BTreeMap<String, Arc<dyn ViewProvider>>>,
+    plugin_providers: RwLock<Option<Arc<dyn PluginProviders>>>,
     listeners: Listeners,
 }
 
 /// Whether any collection of `node` takes its items from `provider`.
-fn uses_provider(node: &ViewNode, provider: &str) -> bool {
+pub(crate) fn uses_provider(node: &ViewNode, provider: &str) -> bool {
     let mut found = false;
     walk(node, &mut |n| {
         if let ViewNode::List { source, .. }
@@ -418,20 +435,47 @@ impl Views {
             .insert(name.to_string(), provider);
     }
 
-    /// Tells the sessions showing views fed by `provider` that its data changed.
-    pub fn provider_changed(&self, provider: &str) {
+    /// Serves providers that are not the platform's from the views' own plugins.
+    pub fn set_plugin_providers(&self, providers: Arc<dyn PluginProviders>) {
+        *self
+            .plugin_providers
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = Some(providers);
+    }
+
+    /// Tells the sessions showing `plugin`'s views fed by its own `provider` that its data
+    /// changed.
+    pub fn plugin_provider_changed(&self, plugin: &PluginId, provider: &str) {
+        if self
+            .providers
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(provider)
+        {
+            // The platform's provider of that name feeds those views, not the plugin.
+            return;
+        }
+        self.notify_users(|view| &view.plugin == plugin && uses_provider(&view.root, provider));
+    }
+
+    fn notify_users(&self, uses: impl Fn(&ViewInfo) -> bool) {
         let places: Vec<String> = self
             .views
             .read()
             .unwrap_or_else(|p| p.into_inner())
             .iter()
-            .filter(|(_, view)| uses_provider(&view.root, provider))
+            .filter(|(_, view)| uses(view))
             .map(|(place, _)| place.clone())
             .collect();
         for place in places {
             self.listeners
                 .notify(CHANGED, serde_json::json!({ "view": place }));
         }
+    }
+
+    /// Tells the sessions showing views fed by `provider` that its data changed.
+    pub fn provider_changed(&self, provider: &str) {
+        self.notify_users(|view| uses_provider(&view.root, provider));
     }
 
     /// Tells the session behind `endpoint` about changed data.
@@ -485,8 +529,19 @@ impl Views {
                     .unwrap_or_else(|p| p.into_inner())
                     .get(provider)
                     .cloned();
-                return match found {
-                    Some(found) => found.page(window, parent, query, offset, limit.min(MAX_PAGE)),
+                let limit = limit.min(MAX_PAGE);
+                if let Some(found) = found {
+                    return found.page(window, parent, query, offset, limit);
+                }
+                let plugin_providers = self
+                    .plugin_providers
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone();
+                return match plugin_providers {
+                    Some(own) => {
+                        own.page(&view.plugin, window, provider, parent, query, offset, limit)
+                    }
                     None => Err(Error::new("view.provider.unavailable")
                         .with("plugin", view.plugin.as_str())
                         .with("provider", provider.as_str())),

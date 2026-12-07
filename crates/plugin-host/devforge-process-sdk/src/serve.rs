@@ -23,6 +23,25 @@ pub struct UiCaller {
     pub project: Option<PathBuf>,
 }
 
+/// What a declarative view asks of a data provider: one page of the items below `parent` (the
+/// top level if `None`) matching `query`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageRequest {
+    #[serde(default)]
+    pub parent: Option<String>,
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub offset: usize,
+    #[serde(default = "default_limit")]
+    pub limit: usize,
+}
+
+fn default_limit() -> usize {
+    100
+}
+
 /// What a process plugin does. Calls arrive one at a time, in the order the IDE sent them.
 pub trait Plugin: Send + 'static {
     fn activate(&mut self, _host: &Host) -> Result<()> {
@@ -51,6 +70,18 @@ pub trait Plugin: Send + 'static {
     ) -> Result<Value> {
         Err(Error::new("plugin.ui-request.unsupported").with("method", method))
     }
+
+    /// One page of the data `provider` for the plugin's declarative view in `caller`'s window:
+    /// `{items, total}`, tree items saying `hasChildren`.
+    fn view_page(
+        &mut self,
+        _host: &Host,
+        _caller: &UiCaller,
+        provider: &str,
+        _request: PageRequest,
+    ) -> Result<Value> {
+        Err(Error::new("plugin.view-provider.unsupported").with("provider", provider))
+    }
 }
 
 /// The plugin's way back to the IDE. Cheap to clone and usable from any thread.
@@ -76,6 +107,11 @@ impl Host {
         self.send(&RpcMessage::notification(method, params))
     }
 
+    /// Makes the plugin's declarative views that show `provider` load again.
+    pub fn view_changed(&self, provider: &str) -> Result<()> {
+        self.notify("view/changed", json!({ "provider": provider }))
+    }
+
     /// Hands `data` under `topic` to the plugin's UI modules in `window`, or in every window.
     pub fn emit(&self, window: Option<&str>, topic: &str, data: Value) -> Result<()> {
         self.notify(
@@ -97,6 +133,13 @@ struct EventParams {
     topic: String,
     #[serde(default)]
     event: Value,
+}
+
+#[derive(Deserialize)]
+struct ViewParams {
+    caller: UiCaller,
+    provider: String,
+    request: PageRequest,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +181,8 @@ fn answer(
         }
         "plugin/uiRequest" => parse::<UiParams>(params)
             .and_then(|p| plugin.ui_request(host, &p.caller, &p.method, p.params)),
+        "plugin/viewPage" => parse::<ViewParams>(params)
+            .and_then(|p| plugin.view_page(host, &p.caller, &p.provider, p.request)),
         _ => return Err(not_found(method)),
     };
     outcome.map_err(|error| RpcError::from_error(&error))

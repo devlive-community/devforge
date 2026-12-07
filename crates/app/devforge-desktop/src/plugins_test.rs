@@ -575,7 +575,8 @@ fn the_webview_sample_loads() {
     assert!(page.policy.is_some());
 }
 
-/// The bundled project view (plugins/project-view) shows the window's project files.
+/// The bundled project view (plugins/project-view) shows the window's project files, which its
+/// own process lists.
 #[test]
 fn the_project_view_lists_the_project() {
     let f = fixture("en-US");
@@ -602,32 +603,15 @@ fn the_project_view_lists_the_project() {
         "the project view opens by default"
     );
 
-    let project = tempfile::tempdir().expect("project");
-    fs::create_dir_all(project.path().join("src")).expect("src");
-    fs::write(project.path().join("pom.xml"), "<project/>").expect("pom");
-    let shell = Arc::new(crate::testing::FakeShell::default());
-    shell
-        .projects
-        .lock()
-        .expect("projects")
-        .insert("project-1".into(), project.path().to_path_buf());
-    let files = crate::files_provider::ProjectFiles::new(shell, || {});
-    f.plugins
-        .targets
-        .views
-        .add_provider(crate::files_provider::FILES_PROVIDER, Arc::new(files));
-    let page = f
-        .plugins
-        .targets
-        .views
-        .data("project-1", &window.id, "files", None, "", 0, 50)
-        .expect("files");
-    let names: Vec<&str> = page
-        .items
-        .iter()
-        .filter_map(|i| i["name"].as_str())
-        .collect();
-    assert_eq!(names, ["src", "pom.xml"]);
+    // The file tree comes from the plugin's own process, built into its package.
+    let manifest = Manifest::parse(&fs::read_to_string(target.join("plugin.toml")).expect("read"))
+        .expect("manifest");
+    assert_eq!(
+        manifest.plugin.entry.as_deref(),
+        Some("bin/{target}/devforge-project-view{exe}")
+    );
+    let view = f.plugins.targets.views.get(&window.id).expect("view");
+    assert!(crate::views::uses_provider(&view.root, "files"));
 }
 
 /// The bundled terminal (plugins/terminal) brings its own panel and its own process.

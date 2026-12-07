@@ -1,29 +1,25 @@
-//! The platform's file tree data provider: the files of the project a window shows, one
-//! folder level at a time, for declarative views (`source = { provider = "…files" }`).
+//! The project's files, one folder level at a time.
 //!
 //! Folders come before files, each sorted by name ignoring case. Version control metadata is
 //! left out. A search keeps the files whose name contains the text and the folders that do or
 //! that hold such a file somewhere below; finding those scans the tree within a budget, past
 //! which a folder is kept rather than guessed away.
 
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, Result};
-use devforge_vfs::{FileWatcher, VfsPath, WatchConfig};
 use serde_json::{Value, json};
 
-use crate::projects::Shell;
-use crate::sessions::lock;
-use crate::views::{Page, ViewProvider};
-
-/// The provider name views use.
-pub const FILES_PROVIDER: &str = "org.devlive.devforge.platform.files";
+/// One page of a folder: its items and how many there are in all.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page {
+    pub items: Vec<Value>,
+    pub total: usize,
+}
 
 /// Names never shown.
-pub(crate) const HIDDEN: &[&str] = &[".git", ".hg", ".svn", ".DS_Store"];
+pub const HIDDEN: &[&str] = &[".git", ".hg", ".svn", ".DS_Store"];
 
 /// Entries a search may look at below one folder before it gives up and keeps the folder.
 const SEARCH_BUDGET: usize = 20_000;
@@ -162,115 +158,6 @@ pub fn list(
     })
 }
 
-type ChangeHook = Arc<dyn Fn() + Send + Sync>;
-
-/// The provider: the files of each window's project, watched while some window shows them.
-pub struct ProjectFiles {
-    shell: Arc<dyn Shell>,
-    on_change: ChangeHook,
-    /// The project root each watching window shows.
-    windows: Mutex<HashMap<String, PathBuf>>,
-    /// One watcher per project root, with how many windows use it.
-    watchers: Mutex<HashMap<PathBuf, (FileWatcher, usize)>>,
-}
-
-impl std::fmt::Debug for ProjectFiles {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ProjectFiles")
-            .field("windows", &lock(&self.windows).len())
-            .finish_non_exhaustive()
-    }
-}
-
-impl ProjectFiles {
-    /// `on_change` is called (from a watcher thread) after files of a watched project changed.
-    pub fn new(shell: Arc<dyn Shell>, on_change: impl Fn() + Send + Sync + 'static) -> Self {
-        Self {
-            shell,
-            on_change: Arc::new(on_change),
-            windows: Mutex::new(HashMap::new()),
-            watchers: Mutex::new(HashMap::new()),
-        }
-    }
-
-    fn project(&self, window: &str) -> Result<PathBuf> {
-        self.shell
-            .project_of(window)
-            .ok_or_else(|| Error::new("files.no-project").with("window", window))
-    }
-
-    /// Starts watching the project of `window`, once.
-    fn watch(&self, window: &str, root: &Path) {
-        let mut windows = lock(&self.windows);
-        if windows.contains_key(window) {
-            return;
-        }
-        let mut watchers = lock(&self.watchers);
-        if let Some((_, users)) = watchers.get_mut(root) {
-            *users += 1;
-        } else {
-            let hook = Arc::clone(&self.on_change);
-            let started = FileWatcher::new(
-                WatchConfig::default(),
-                |path: &VfsPath| {
-                    let text = path.to_string();
-                    HIDDEN.iter().any(|name| {
-                        text.contains(&format!("/{name}/")) || text.ends_with(&format!("/{name}"))
-                    })
-                },
-                move |_changes| hook(),
-            )
-            .and_then(|mut watcher| watcher.watch(root).map(|()| watcher));
-            match started {
-                Ok(watcher) => {
-                    watchers.insert(root.to_path_buf(), (watcher, 1));
-                }
-                Err(error) => {
-                    tracing::warn!(code = error.code(), %error, "project files are not watched");
-                    return;
-                }
-            }
-        }
-        windows.insert(window.to_string(), root.to_path_buf());
-    }
-
-    /// Stops watching for a window that closed.
-    pub fn window_closed(&self, window: &str) {
-        let Some(root) = lock(&self.windows).remove(window) else {
-            return;
-        };
-        let mut watchers = lock(&self.watchers);
-        let unused = watchers.get_mut(&root).is_some_and(|(_, users)| {
-            *users -= 1;
-            *users == 0
-        });
-        if unused {
-            watchers.remove(&root);
-        }
-    }
-
-    /// How many projects are watched.
-    #[cfg(test)]
-    pub fn watched(&self) -> usize {
-        lock(&self.watchers).len()
-    }
-}
-
-impl ViewProvider for ProjectFiles {
-    fn page(
-        &self,
-        window: &str,
-        parent: Option<&str>,
-        query: &str,
-        offset: usize,
-        limit: usize,
-    ) -> Result<Page> {
-        let root = self.project(window)?;
-        self.watch(window, &root);
-        list(&root, parent, query, offset, limit)
-    }
-}
-
 #[cfg(test)]
-#[path = "files_provider_test.rs"]
+#[path = "files_test.rs"]
 mod tests;

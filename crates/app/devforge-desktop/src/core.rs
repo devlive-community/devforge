@@ -1,8 +1,8 @@
 //! The core side of a desktop session. The core runs in this process (InProc transport);
 //! its services are added to the router as the shell grows.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
 
 use devforge_base::{Error, Result};
 use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
@@ -10,10 +10,9 @@ use devforge_protocol::{Endpoint, Router, Session};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::backends::{BackendEvents, Backends};
+use crate::backends::{BackendEvents, BackendProviders, Backends};
 use crate::decorations::Decorations;
 use crate::documents::Documents;
-use crate::files_provider::{FILES_PROVIDER, ProjectFiles};
 use crate::find_in_files::FindInFiles;
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
@@ -24,7 +23,7 @@ use crate::projects::Projects;
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
-use crate::views::{ViewProvider, Views};
+use crate::views::Views;
 use crate::workbench::Workbench;
 
 /// What `app/info` answers.
@@ -62,7 +61,6 @@ pub struct Core {
     grammars: Arc<Grammars>,
     views: Arc<Views>,
     files: Arc<PluginFiles>,
-    project_files: Arc<ProjectFiles>,
     settings: Arc<SettingsService>,
     search: Arc<Search>,
     find_in_files: Arc<FindInFiles>,
@@ -100,22 +98,6 @@ impl Core {
         let workbench = Arc::new(workbench);
         let grammars = Arc::new(Grammars::new());
         let views = Arc::new(Views::new());
-        let weak_views = Arc::downgrade(&views);
-        // Search is made later; file changes reach it once it exists.
-        let search_slot: Arc<OnceLock<std::sync::Weak<Search>>> = Arc::default();
-        let changed_search = Arc::clone(&search_slot);
-        let project_files = Arc::new(ProjectFiles::new(Arc::clone(projects.shell()), move || {
-            if let Some(views) = weak_views.upgrade() {
-                views.provider_changed(FILES_PROVIDER);
-            }
-            if let Some(search) = changed_search.get().and_then(std::sync::Weak::upgrade) {
-                search.invalidate();
-            }
-        }));
-        views.add_provider(
-            FILES_PROVIDER,
-            Arc::clone(&project_files) as Arc<dyn ViewProvider>,
-        );
         let files = Arc::new(PluginFiles::new());
         let plugins = Arc::new(Plugins::new(Targets {
             translations: Arc::clone(&translations),
@@ -133,17 +115,20 @@ impl Core {
             Arc::clone(&settings),
             Arc::clone(&translations),
         ));
-        let _ = search_slot.set(Arc::downgrade(&search));
         let find_in_files = Arc::new(FindInFiles::new(
             Arc::clone(&search),
             Arc::clone(&documents),
         ));
         // Plugins' own code, behind their UI modules.
-        plugins.set_backend_host(Arc::new(BackendEvents::new(Arc::clone(&windows))));
+        plugins.set_backend_host(Arc::new(BackendEvents::new(
+            Arc::clone(&windows),
+            Arc::clone(&views),
+        )));
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),
         ));
+        views.set_plugin_providers(Arc::new(BackendProviders(Arc::clone(&backends))));
         // Menus show plugins' actions; refresh them whenever plugins change.
         let weak_menus = Arc::downgrade(&menus);
         plugins.observe(move || {
@@ -163,7 +148,6 @@ impl Core {
             grammars,
             views,
             files,
-            project_files,
             settings,
             search,
             find_in_files,
@@ -216,7 +200,7 @@ impl Core {
         self.workbench.forget(window);
         self.documents.window_closed(window);
         self.windows.remove(window);
-        self.project_files.window_closed(window);
+        self.search.window_closed(window);
         self.backends.window_closed(window);
     }
 

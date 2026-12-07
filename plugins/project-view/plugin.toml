@@ -5,9 +5,17 @@ id = "org.devlive.devforge.project-view"
 name = "plugin.project-view.name"
 version = "0.1.0"
 license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-project-view{exe}"
 
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
+
+# The view is declarative (ui/views/project.toml); its file tree comes from the plugin's process
+# (backend/), which reads and watches the window's project.
+[permissions]
+fs = ["project:r"]
 
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "project"

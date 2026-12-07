@@ -181,6 +181,10 @@ impl PluginInstance for ProcessInstance {
         self.live()?.ui_request(caller, method, params)
     }
 
+    fn handle_view_page(&self, caller: &Value, provider: &str, request: &Value) -> Result<Value> {
+        self.live()?.view_page(caller, provider, request)
+    }
+
     fn call_extension(&self, implementation: &str, method: &str, args: &Value) -> Result<Value> {
         self.live()?.call_extension(implementation, method, args)
     }

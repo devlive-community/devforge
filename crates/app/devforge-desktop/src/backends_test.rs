@@ -8,7 +8,7 @@ use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
 use devforge_protocol::{Endpoint, Frame, Message, decode, in_proc_pair};
 use serde_json::{Value, json};
 
-use super::{BackendEvents, Backends, EVENT};
+use super::{BackendEvents, BackendProviders, Backends, EVENT};
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
 use crate::plugin_files::PluginFiles;
@@ -23,8 +23,9 @@ const ECHO: &str = "org.example.echo";
 
 struct Fixture {
     _temp: tempfile::TempDir,
-    backends: Backends,
+    backends: Arc<Backends>,
     plugins: Arc<Plugins>,
+    views: Arc<Views>,
     /// The pages of windows `w1` and `w2`.
     pages: (Endpoint, Endpoint),
     /// Kept so the windows stay connected.
@@ -51,19 +52,23 @@ fn fixture() -> Fixture {
     let (second, core_second) = in_proc_pair();
     windows.register("w1", core_first);
     windows.register("w2", core_second);
+    let views = Arc::new(Views::new());
     let plugins = Arc::new(Plugins::new(Targets {
         translations: Arc::new(Translations::new(vec!["en-US".into()]).expect("translations")),
         menus: Arc::default(),
         workbench: Arc::new(Workbench::new()),
         grammars: Arc::new(Grammars::new()),
-        views: Arc::new(Views::new()),
+        views: Arc::clone(&views),
         files: Arc::new(PluginFiles::new()),
         settings: Arc::new(
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)
                 .expect("settings"),
         ),
     }));
-    plugins.set_backend_host(Arc::new(BackendEvents::new(Arc::clone(&windows))));
+    plugins.set_backend_host(Arc::new(BackendEvents::new(
+        Arc::clone(&windows),
+        Arc::clone(&views),
+    )));
     let user = PluginDirs::new(temp.path().join("user"));
     fs::create_dir_all(user.root()).expect("user root");
     let disabled = DisabledList::load(user.disabled_list()).expect("disabled list");
@@ -80,8 +85,9 @@ fn fixture() -> Fixture {
         .insert("w1".into(), PathBuf::from("/work/app"));
     Fixture {
         _temp: temp,
-        backends: Backends::new(Arc::clone(&plugins), shell),
+        backends: Arc::new(Backends::new(Arc::clone(&plugins), shell)),
         plugins,
+        views,
         pages: (first, second),
         _windows: windows,
     }
@@ -151,4 +157,54 @@ fn a_ui_module_reaches_its_plugin_s_own_process() {
         .call("w1", &echo, "hello", &Value::Null)
         .expect_err("disabled");
     assert_eq!(error.code(), "plugin.not-found");
+}
+
+#[test]
+fn a_declarative_view_takes_its_data_from_its_plugin_s_process() {
+    let f = fixture();
+    let echo = PluginId::parse(ECHO).expect("id");
+    f.views.add(
+        "echo.files",
+        echo.clone(),
+        serde_json::from_value(json!({
+            "type": "tree", "id": "files", "source": { "provider": "files" },
+            "item": { "text": "name" }
+        }))
+        .expect("tree"),
+        Default::default(),
+    );
+    f.views
+        .set_plugin_providers(Arc::new(BackendProviders(Arc::clone(&f.backends))));
+    let (changes, core) = in_proc_pair();
+    f.views.listen(core);
+
+    let page = f
+        .views
+        .data(
+            "w1",
+            "echo.files",
+            "files",
+            Some("/work/app/src"),
+            "x",
+            2,
+            10,
+        )
+        .expect("page");
+    assert_eq!(page.total, 1);
+    assert_eq!(
+        page.items[0],
+        json!({
+            "name": "files",
+            "caller": { "window": "w1", "project": "/work/app" },
+            "request": { "parent": "/work/app/src", "query": "x", "offset": 2, "limit": 10 },
+        })
+    );
+    // The plugin said its files changed: the view loads again.
+    assert_eq!(
+        next(&changes),
+        Some((
+            crate::views::CHANGED.to_string(),
+            json!({ "view": "echo.files" })
+        ))
+    );
 }

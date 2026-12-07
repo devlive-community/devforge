@@ -11,8 +11,10 @@
 //! - **Lifecycle**: the host sends `initialize` (`{pluginId, protocolVersion, host}`) and then
 //!   the `initialized` notification; calls go through `plugin/*` methods mirroring the WASM
 //!   plugin interface, plus `plugin/uiRequest` for calls from the plugin's own UI modules
-//!   (`{caller: {window, project?}, method, params}`); `ui/emit` from the plugin
-//!   (`{window?, topic, data}`) goes to those modules; `shutdown` then the `exit` notification end the process, which is
+//!   (`{caller: {window, project?}, method, params}`) and `plugin/viewPage` for the data of its
+//!   declarative views (`{caller, provider, request: {parent?, query, offset, limit}}`);
+//!   `ui/emit` from the plugin (`{window?, topic, data}`) goes to its UI modules and
+//!   `view/changed` (`{provider}`) reloads its views; `shutdown` then the `exit` notification end the process, which is
 //!   killed if it does not exit within the grace period. `$/cancelRequest` (`{id}`) asks the
 //!   other side to drop a request that timed out.
 //!

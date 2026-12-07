@@ -281,3 +281,92 @@ fn providers_answer_for_the_window_and_announce_changes() {
     assert_eq!(method, super::CHANGED);
     assert_eq!(params, json!({"view": "numbers"}));
 }
+
+/// Answers for plugins' own providers with what it was asked.
+#[derive(Debug)]
+struct OwnProviders;
+
+impl super::PluginProviders for OwnProviders {
+    fn page(
+        &self,
+        plugin: &PluginId,
+        window: &str,
+        provider: &str,
+        parent: Option<&str>,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> devforge_base::Result<super::Page> {
+        Ok(super::Page {
+            items: vec![json!({
+                "name": format!("{plugin}:{window}:{provider}:{parent:?}:{query}:{offset}:{limit}")
+            })],
+            total: 1,
+        })
+    }
+}
+
+fn next_change(endpoint: &devforge_protocol::Endpoint) -> Option<Value> {
+    let frame = endpoint
+        .recv_frame(Some(std::time::Duration::from_millis(300)))
+        .ok()??;
+    let devforge_protocol::Frame::Text(text) = frame else {
+        panic!("text")
+    };
+    match devforge_protocol::decode(&text).expect("decode") {
+        devforge_protocol::Message::Notification { params, .. } => Some(params),
+        other => panic!("notification, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_view_takes_data_its_platform_does_not_offer_from_its_own_plugin() {
+    let views = Views::new();
+    let list = |provider: &str| {
+        serde_json::from_value(json!({
+            "type": "list", "id": "n", "source": {"provider": provider}, "item": {"text": "name"}
+        }))
+        .expect("list")
+    };
+    views.add("own", plugin(), list("files"), Default::default());
+    let other = PluginId::parse("org.example.other").expect("id");
+    views.add("other", other.clone(), list("files"), Default::default());
+    views.add(
+        "platform",
+        plugin(),
+        list("test.numbers"),
+        Default::default(),
+    );
+    views.add_provider("test.numbers", std::sync::Arc::new(Numbers));
+
+    assert_eq!(
+        views
+            .data("w1", "own", "n", None, "", 0, 10)
+            .expect_err("no plugin providers yet")
+            .code(),
+        "view.provider.unavailable"
+    );
+    views.set_plugin_providers(std::sync::Arc::new(OwnProviders));
+    let page = views
+        .data("w1", "own", "n", Some("src"), "q", 2, 10)
+        .expect("page");
+    assert_eq!(
+        page.items[0]["name"],
+        format!("{}:w1:files:Some(\"src\"):q:2:10", plugin())
+    );
+    // A provider the platform offers is never asked of the plugin.
+    let page = views
+        .data("w1", "platform", "n", None, "", 0, 10)
+        .expect("page");
+    assert_eq!(page.items[0]["name"], "w1:None::0:10");
+
+    // A plugin's change reaches only the views of that plugin using that provider.
+    let (endpoint, core) = devforge_protocol::in_proc_pair();
+    views.listen(core);
+    views.plugin_provider_changed(&plugin(), "test.numbers");
+    views.plugin_provider_changed(&other, "files");
+    assert_eq!(next_change(&endpoint), Some(json!({"view": "other"})));
+    views.plugin_provider_changed(&plugin(), "files");
+    assert_eq!(next_change(&endpoint), Some(json!({"view": "own"})));
+    assert_eq!(next_change(&endpoint), None);
+}

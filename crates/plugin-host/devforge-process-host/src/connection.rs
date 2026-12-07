@@ -249,6 +249,13 @@ impl ProcessPlugin {
         )
     }
 
+    pub fn view_page(&self, caller: &Value, provider: &str, request: &Value) -> Result<Value> {
+        self.request(
+            "plugin/viewPage",
+            json!({ "caller": caller, "provider": provider, "request": request }),
+        )
+    }
+
     pub fn call_extension(
         &self,
         implementation: &str,

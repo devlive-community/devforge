@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use super::{Host, Plugin, UiCaller, serve_on};
+use super::{Host, PageRequest, Plugin, UiCaller, serve_on};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcId, RpcMessage};
 
@@ -67,6 +67,17 @@ impl Plugin for Echo {
             }
             _ => Err(Error::new("echo.unknown").with("method", method)),
         }
+    }
+
+    fn view_page(
+        &mut self,
+        host: &Host,
+        caller: &UiCaller,
+        provider: &str,
+        request: PageRequest,
+    ) -> Result<Value> {
+        host.view_changed(provider)?;
+        Ok(json!({ "window": caller.window, "parent": request.parent, "limit": request.limit }))
     }
 }
 
@@ -165,4 +176,33 @@ fn ends_when_the_ide_closes_stdin() {
     let sink = Sink::default();
     serve_on(input(&[]), sink.clone(), Echo::default()).expect("served");
     assert!(sink.messages().is_empty());
+}
+
+#[test]
+fn serves_view_pages_and_reloads_views() {
+    let sink = Sink::default();
+    serve_on(
+        input(&[RpcMessage::request(
+            1,
+            "plugin/viewPage",
+            json!({
+                "caller": { "window": "w1" },
+                "provider": "files",
+                "request": { "parent": "/p/src", "query": "" },
+            }),
+        )]),
+        sink.clone(),
+        Echo::default(),
+    )
+    .expect("served");
+    assert_eq!(
+        sink.messages(),
+        [
+            RpcMessage::notification("view/changed", json!({ "provider": "files" })),
+            RpcMessage::response(
+                RpcId::Number(1),
+                Ok(json!({ "window": "w1", "parent": "/p/src", "limit": 100 }))
+            ),
+        ]
+    );
 }

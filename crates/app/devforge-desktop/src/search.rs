@@ -1,7 +1,8 @@
 //! Search everywhere: one query over the files of the window's project, the actions of its
 //! menus and the settings, fuzzy matched and ranked in the core.
 //!
-//! The project's file names are indexed on the first search and kept until its files change.
+//! The project's file names are indexed on the first search and kept until its files change:
+//! the project is watched while its window is open.
 //! A search in one category returns up to the limit from it; a search in all takes the best
 //! of each, so a strong file match never hides the action the user meant.
 
@@ -14,10 +15,10 @@ use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::files_provider::HIDDEN;
 use crate::fuzzy::{Match, fuzzy_match};
 use crate::i18n::Translations;
 use crate::menus::Menus;
+use crate::project_watch::{HIDDEN, ProjectWatch};
 use crate::projects::Shell;
 use crate::sessions::{from_value, lock, to_value};
 use crate::settings::SettingsService;
@@ -76,7 +77,8 @@ pub struct Search {
     menus: Arc<Menus>,
     settings: Arc<SettingsService>,
     translations: Arc<Translations>,
-    indexes: Mutex<HashMap<PathBuf, Index>>,
+    indexes: Arc<Mutex<HashMap<PathBuf, Index>>>,
+    watch: ProjectWatch,
 }
 
 /// The files under `root`, skipping version control metadata, up to the limit.
@@ -146,18 +148,22 @@ impl Search {
         settings: Arc<SettingsService>,
         translations: Arc<Translations>,
     ) -> Self {
+        let indexes: Arc<Mutex<HashMap<PathBuf, Index>>> = Arc::default();
+        let changed = Arc::clone(&indexes);
         Self {
             shell,
             menus,
             settings,
             translations,
-            indexes: Mutex::new(HashMap::new()),
+            indexes,
+            // A change anywhere forgets every index; the next search builds its own again.
+            watch: ProjectWatch::new(move || lock(&changed).clear()),
         }
     }
 
-    /// Forgets file indexes, e.g. after files changed.
-    pub fn invalidate(&self) {
-        lock(&self.indexes).clear();
+    /// Stops watching the project of a window that closed.
+    pub fn window_closed(&self, window: &str) {
+        self.watch.window_closed(window);
     }
 
     fn index_of(&self, root: &Path) -> Index {
@@ -172,6 +178,7 @@ impl Search {
     /// The root of the project of `window` and its files (see [`index`]).
     pub fn project_files(&self, window: &str) -> Option<(PathBuf, Index)> {
         let root = self.shell.project_of(window)?;
+        self.watch.watch(window, &root);
         let files = self.index_of(&root);
         Some((root, files))
     }

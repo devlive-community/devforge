@@ -79,6 +79,12 @@ pub trait PluginInstance: Send + Sync {
         Err(Error::new("plugin.ui-request.unsupported").with("method", method))
     }
 
+    /// One page of the plugin's own view data `provider` (`request` is
+    /// `{parent?, query, offset, limit}`), for its declarative view in `caller`'s window.
+    fn handle_view_page(&self, _caller: &Value, provider: &str, _request: &Value) -> Result<Value> {
+        Err(Error::new("plugin.view-provider.unsupported").with("provider", provider))
+    }
+
     /// Calls a method of an extension implementation the plugin contributes.
     fn call_extension(&self, implementation: &str, method: &str, _args: &Value) -> Result<Value> {
         Err(Error::new("plugin.extension.unsupported")
