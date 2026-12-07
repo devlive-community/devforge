@@ -39,8 +39,8 @@ ropey = "1.6"
 tempfile = "3"
 toml = "1.2"
 wit-parser = "0.263"
-wasmtime = { version = "51", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "parallel-compilation"] }
-wasmtime-wasi = { version = "51", default-features = false }
+wasmtime = { version = "51.0.1", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "parallel-compilation"] }
+wasmtime-wasi = { version = "51.0.1", default-features = false }
 semver = { version = "1", features = ["serde"] }
 ts-rs = { version = "12", default-features = false, features = ["serde-compat", "no-serde-warnings"] }
 keyring = { version = "3.6", default-features = false }
