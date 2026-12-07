@@ -40,6 +40,11 @@ pub const SAVE_ALL: &str = "platform.file.saveAll";
 
 /// Tells a window to show a file in an editor.
 pub const EDITOR_OPEN: &str = "editor/open";
+/// Opens the settings dialog of the window it runs for.
+pub const OPEN_SETTINGS: &str = "platform.settings.open";
+/// Tells a window to show the settings dialog.
+pub const SETTINGS_OPEN: &str = "settings/open";
+
 /// Commands that open a file of an item (`{ "item": { "path": … } }`) in the window's editors.
 pub const PREVIEW_FILE: &str = "platform.editor.preview";
 pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
@@ -148,6 +153,12 @@ impl Menus {
                 Ok(Value::Null)
             })?;
         }
+        let settings_windows = Arc::clone(&windows);
+        commands.register(OPEN_SETTINGS, &platform, &scope, None, move |context, _| {
+            let window = window_of(context)?;
+            settings_windows.notify(&window, SETTINGS_OPEN, Value::Null);
+            Ok(Value::Null)
+        })?;
         for (id, preview) in [(PREVIEW_FILE, true), (OPEN_FILE_ITEM, false)] {
             let windows = Arc::clone(&windows);
             commands.register(id, &platform, &scope, None, move |context, args| {
@@ -377,12 +388,13 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 12] = [
+    let groups: [(&str, Option<&str>, bool, &str); 13] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
         ("File.Open", None, false, "MainMenu.File"),
         ("File.Save", None, false, "MainMenu.File"),
+        ("File.Settings", None, false, "MainMenu.File"),
         ("File.Close", None, false, "MainMenu.File"),
         ("File.Exit", None, false, "MainMenu.File@last"),
         ("Edit.History", None, false, "MainMenu.Edit"),
@@ -413,6 +425,9 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("CmdOrCtrl+S")
             .when("window.kind == 'project'")
             .in_group("File.Save"),
+        command("platform.settings", "action.settings", OPEN_SETTINGS)
+            .keys("CmdOrCtrl+,")
+            .in_group("File.Settings"),
         command(
             "platform.closeTab",
             "action.closeTab",

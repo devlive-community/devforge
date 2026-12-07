@@ -53,13 +53,28 @@ pub struct Boot {
 }
 
 impl Boot {
-    /// Boot data for a window showing `view` on this machine. The theme preference comes from
-    /// the settings once the shell reads them; until then the system theme applies.
+    /// Boot data for a window showing `view` on this machine, following the system theme until
+    /// [`Boot::with_theme`] says otherwise.
     pub fn new(view: View) -> Self {
         Self {
             os: std::env::consts::OS.to_string(),
             theme: ThemePreference::System,
             view,
+        }
+    }
+
+    /// The same boot data with the user's theme.
+    pub fn with_theme(mut self, theme: ThemePreference) -> Self {
+        self.theme = theme;
+        self
+    }
+
+    /// The theme the setting `appearance.theme` names; the system's for anything else.
+    pub fn theme_from(setting: Option<&serde_json::Value>) -> ThemePreference {
+        match setting.and_then(serde_json::Value::as_str) {
+            Some("light") => ThemePreference::Light,
+            Some("dark") => ThemePreference::Dark,
+            _ => ThemePreference::System,
         }
     }
 
@@ -98,23 +113,29 @@ pub fn background(dark: bool) -> Color {
 }
 
 /// Opens the welcome window.
-pub fn create_welcome(app: &AppHandle) -> tauri::Result<()> {
+pub fn create_welcome(app: &AppHandle, theme: ThemePreference) -> tauri::Result<()> {
     create(
         app,
         WELCOME_WINDOW,
         "DevForge",
-        &Boot::new(View::Welcome),
+        &Boot::new(View::Welcome).with_theme(theme),
         (880.0, 580.0),
         (720.0, 480.0),
     )
 }
 
 /// Opens a window labelled `label` for `project`.
-pub fn create_project(app: &AppHandle, label: &str, project: &ProjectInfo) -> tauri::Result<()> {
+pub fn create_project(
+    app: &AppHandle,
+    label: &str,
+    project: &ProjectInfo,
+    theme: ThemePreference,
+) -> tauri::Result<()> {
     let title = format!("{} - DevForge", project.name);
     let boot = Boot::new(View::Project {
         project: project.clone(),
-    });
+    })
+    .with_theme(theme);
     create(app, label, &title, &boot, (1280.0, 800.0), (800.0, 560.0))
 }
 

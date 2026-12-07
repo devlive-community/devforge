@@ -32,6 +32,7 @@ use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::plugin_files::PluginFiles;
 use crate::sessions::to_value;
+use crate::settings::SettingsService;
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
 
@@ -53,6 +54,7 @@ pub struct Targets {
     pub grammars: Arc<Grammars>,
     pub views: Arc<Views>,
     pub files: Arc<PluginFiles>,
+    pub settings: Arc<SettingsService>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -163,6 +165,24 @@ impl Plugins {
             source,
             locales,
         );
+        if let Some(decl) = &manifest.settings {
+            let (page, title, parent, section) =
+                settings_page(&id, &manifest.plugin.name, decl.page.as_ref())?;
+            check_path(&decl.schema)
+                .map_err(|e| invalid(&id, "settings", decl.schema.clone()).caused_by(e))?;
+            let text = fs::read_to_string(record.location.join(&decl.schema))
+                .map_err(|e| invalid(&id, "settings", e.to_string()))?;
+            let schema: Value =
+                serde_json::from_str(&text).map_err(|e| invalid(&id, "settings", e.to_string()))?;
+            self.targets.settings.add_page(
+                &id,
+                &page,
+                &title,
+                parent.as_deref(),
+                &section,
+                &schema,
+            )?;
+        }
         for action in &manifest.actions {
             self.targets.menus.add_action(action_def(&id, action)?);
         }
@@ -204,6 +224,7 @@ impl Plugins {
         self.targets.grammars.remove_plugin(plugin);
         self.targets.views.remove_plugin(plugin);
         self.targets.files.remove_plugin(plugin);
+        self.targets.settings.remove_plugin(plugin);
     }
 
     /// Every registered plugin, ordered by id.
@@ -462,6 +483,46 @@ pub fn status_bar_widget(plugin: &PluginId, payload: &Value) -> Result<StatusBar
         tooltip: widget.tooltip,
         order: widget.order,
     })
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SettingsPagePayload {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    parent: Option<String>,
+    #[serde(default)]
+    section: Option<String>,
+}
+
+/// Where a plugin's settings go: `(page id, title key, parent page, section)`. Without a page
+/// table the page and section are named after the plugin (`maven` for `…devforge.maven`) and
+/// the page is titled with the plugin's name.
+fn settings_page(
+    plugin: &PluginId,
+    name: &str,
+    page: Option<&Value>,
+) -> Result<(String, String, Option<String>, String)> {
+    let payload: SettingsPagePayload = match page {
+        Some(page) => serde_json::from_value(page.clone())
+            .map_err(|e| invalid(plugin, "settings", e.to_string()))?,
+        None => SettingsPagePayload::default(),
+    };
+    let short = plugin
+        .as_str()
+        .rsplit('.')
+        .next()
+        .unwrap_or(plugin.as_str())
+        .to_string();
+    Ok((
+        payload.id.unwrap_or_else(|| short.clone()),
+        payload.title.unwrap_or_else(|| name.to_string()),
+        payload.parent,
+        payload.section.unwrap_or(short),
+    ))
 }
 
 #[derive(Debug, Deserialize)]

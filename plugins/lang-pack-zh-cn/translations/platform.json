@@ -75,6 +75,14 @@
       "webview": {
         "not-permitted": "该插件无权显示自己的页面"
       }
+    },
+    "settings": {
+      "rejected": "此处不允许这个值",
+      "locked": "此设置由你的组织设定",
+      "unknown-key": "此设置不存在",
+      "page": {
+        "unknown": "此设置页面不存在"
+      }
     }
   },
   "menu": {
@@ -99,7 +107,8 @@
     "saveAll": "全部保存",
     "closeTab": "关闭标签页",
     "splitRight": "向右拆分",
-    "splitDown": "向下拆分"
+    "splitDown": "向下拆分",
+    "settings": "设置…"
   },
   "appMenu": {
     "services": "服务",
@@ -124,5 +133,33 @@
     "retry": "重试",
     "expand": "展开",
     "collapse": "折叠"
+  },
+  "settings": {
+    "pages": {
+      "appearance": "外观",
+      "editor": "编辑器"
+    },
+    "appearance": {
+      "theme": "主题",
+      "themeHint": "窗口的配色。“跟随系统”与操作系统保持一致。",
+      "themeSystem": "跟随系统",
+      "themeLight": "浅色",
+      "themeDark": "深色"
+    },
+    "editor": {
+      "fontSize": "字号",
+      "tabSize": "制表符宽度",
+      "insertSpaces": "用空格缩进",
+      "wordWrap": "自动换行",
+      "lineNumbers": "显示行号"
+    },
+    "title": "设置",
+    "pageList": "设置页面",
+    "reset": "恢复默认值",
+    "locked": "由你的组织设定",
+    "invalidStored": "保存的值无效，正在使用默认值",
+    "modified": "已修改",
+    "noSettings": "此页面没有设置项",
+    "listHint": "每行一项"
   }
 }

@@ -54,3 +54,28 @@ fn a_project_window_carries_its_project() {
         serde_json::json!({"kind": "project", "project": {"path": "/w/demo", "name": "demo"}})
     );
 }
+
+#[test]
+fn the_theme_setting_picks_the_preference() {
+    use serde_json::json;
+    assert_eq!(
+        Boot::theme_from(Some(&json!("dark"))),
+        ThemePreference::Dark
+    );
+    assert_eq!(
+        Boot::theme_from(Some(&json!("light"))),
+        ThemePreference::Light
+    );
+    assert_eq!(
+        Boot::theme_from(Some(&json!("system"))),
+        ThemePreference::System
+    );
+    assert_eq!(Boot::theme_from(Some(&json!(3))), ThemePreference::System);
+    assert_eq!(Boot::theme_from(None), ThemePreference::System);
+    assert_eq!(
+        Boot::new(View::Welcome)
+            .with_theme(ThemePreference::Dark)
+            .theme,
+        ThemePreference::Dark
+    );
+}

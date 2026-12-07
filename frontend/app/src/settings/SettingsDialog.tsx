@@ -1,0 +1,244 @@
+import { Badge, IconButton, Input, Modal, ScrollArea, Select, Spinner, Switch, Textarea, cn, toast } from "@devforge/ui";
+import { Lock, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { core } from "../dfp.ts";
+import { errorText } from "../errors.ts";
+import { loadNamespaces, pluginText } from "../i18n.ts";
+import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
+import { closeSettings, useSettings } from "./store.ts";
+
+interface PageInfo {
+  id: string;
+  plugin: string;
+  title: string;
+  parent: string | null;
+}
+
+interface Property {
+  key: string;
+  schema: Schema;
+  value: unknown;
+  source: "default" | "user" | "project" | "policy";
+  locked: boolean;
+  invalid: boolean;
+}
+
+interface PageContent extends PageInfo {
+  properties: Property[];
+}
+
+async function call<T>(method: string, params: unknown): Promise<T> {
+  const client = await core();
+  if (!client) throw new Error("no core");
+  return client.request<T>(method, params);
+}
+
+/** Pages in tree order with their depth; pages under a missing parent sit at the top. */
+function ordered(pages: PageInfo[]): { page: PageInfo; depth: number }[] {
+  const ids = new Set(pages.map((p) => p.id));
+  const out: { page: PageInfo; depth: number }[] = [];
+  const visit = (parent: string | null, depth: number) => {
+    for (const page of pages.filter((p) => (p.parent && ids.has(p.parent) ? p.parent : null) === parent)) {
+      out.push({ page, depth });
+      visit(page.id, depth + 1);
+    }
+  };
+  visit(null, 0);
+  return out;
+}
+
+function TextField({ control, property, disabled, onCommit }: { control: Control; property: Property; disabled: boolean; onCommit: (value: unknown) => void }) {
+  const [text, setText] = useState(textOf(control, property.value));
+  const [bad, setBad] = useState(false);
+  useEffect(() => setText(textOf(control, property.value)), [control, property.value]);
+  const commit = () => {
+    const value = parseText(control, text);
+    setBad(value === undefined);
+    if (value !== undefined && JSON.stringify(value) !== JSON.stringify(property.value)) onCommit(value);
+  };
+  if (control.kind === "list" || control.kind === "json") {
+    return (
+      <Textarea
+        mono
+        rows={control.kind === "list" ? 3 : 5}
+        value={text}
+        onValueChange={setText}
+        onBlur={commit}
+        invalid={bad}
+        disabled={disabled}
+        className="w-72"
+      />
+    );
+  }
+  return (
+    <Input
+      value={text}
+      onValueChange={setText}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+      }}
+      invalid={bad}
+      disabled={disabled}
+      className={control.kind === "number" ? "w-24" : "w-72"}
+    />
+  );
+}
+
+function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Property; onSet: (key: string, value: unknown) => void }) {
+  const { t } = useTranslation();
+  const control = useMemo(() => controlFor(property.schema), [property.schema]);
+  const title = typeof property.schema.title === "string" ? pluginText(plugin, property.schema.title) : property.key;
+  const description = typeof property.schema.description === "string" ? pluginText(plugin, property.schema.description) : null;
+  const disabled = property.locked;
+  let field;
+  switch (control.kind) {
+    case "switch":
+      field = <Switch checked={property.value === true} disabled={disabled} onCheckedChange={(checked) => onSet(property.key, checked)} />;
+      break;
+    case "select":
+      field = (
+        <Select
+          value={typeof property.value === "string" ? property.value : null}
+          disabled={disabled}
+          onValueChange={(value: string) => onSet(property.key, value)}
+          options={control.options.map((option) => ({
+            value: option.value,
+            label: option.title ? pluginText(plugin, option.title) : option.value,
+          }))}
+          className="w-48"
+        />
+      );
+      break;
+    default:
+      field = <TextField control={control} property={property} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
+  }
+  return (
+    <div className="flex items-start justify-between gap-6 border-b border-border py-3 last:border-b-0">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 text-[13px] text-fg">
+          {title}
+          {property.source === "user" && <span aria-label={t("settings.modified")} className="size-1.5 rounded-full bg-primary" />}
+          {property.locked && (
+            <Badge tone="neutral">
+              <Lock size={10} /> {t("settings.locked")}
+            </Badge>
+          )}
+        </div>
+        {description && <p className="mt-0.5 text-xs text-fg-muted">{description}</p>}
+        {property.invalid && <p className="mt-0.5 text-xs text-warning">{t("settings.invalidStored")}</p>}
+        <p className="mt-0.5 font-mono text-[11px] text-fg-subtle">{property.key}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        {field}
+        <IconButton
+          size="sm"
+          label={t("settings.reset")}
+          icon={<RotateCcw size={13} />}
+          disabled={disabled || property.source !== "user"}
+          onClick={() => onSet(property.key, null)}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** The settings dialog: pages declared by the platform and plugins, drawn from their schemas. */
+export function SettingsDialog() {
+  const { t } = useTranslation();
+  const open = useSettings((state) => state.open);
+  const [pages, setPages] = useState<PageInfo[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [content, setContent] = useState<PageContent | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    call<PageInfo[]>("settings/pages", null).then(
+      async (found) => {
+        const client = await core();
+        if (client) await loadNamespaces(client, found.map((p) => p.plugin));
+        if (!live) return;
+        setPages(found);
+        setCurrent((id) => id ?? ordered(found)[0]?.page.id ?? null);
+      },
+      (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
+  const loadPage = useCallback(async (id: string) => {
+    try {
+      setContent(await call<PageContent>("settings/page", { id }));
+    } catch (reason) {
+      toast({ title: errorText(reason), tone: "danger" });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open && current) void loadPage(current);
+  }, [open, current, loadPage]);
+
+  // Changes made elsewhere (another window, a file) show at once.
+  useEffect(() => {
+    if (!open || !current) return;
+    let stop: (() => void) | undefined;
+    void core()?.then((client) => {
+      stop = client.subscribe("settings/changed", () => void loadPage(current));
+    });
+    return () => stop?.();
+  }, [open, current, loadPage]);
+
+  const set = async (key: string, value: unknown) => {
+    try {
+      await call("settings/set", { key, value });
+    } catch (reason) {
+      toast({ title: errorText(reason), tone: "danger" });
+    }
+    if (current) await loadPage(current);
+  };
+
+  return (
+    <Modal open={open} onOpenChange={(next) => !next && closeSettings()} title={t("settings.title")} closeLabel={t("common.close")} size="lg">
+      <div className="-mx-5 -mb-2 flex h-[460px] border-t border-border">
+        <nav aria-label={t("settings.pageList")} className="w-48 shrink-0 overflow-auto border-r border-border bg-surface-2 p-2">
+          {ordered(pages).map(({ page, depth }) => (
+            <button
+              key={page.id}
+              type="button"
+              aria-current={page.id === current ? "page" : undefined}
+              onClick={() => setCurrent(page.id)}
+              style={{ paddingLeft: 8 + depth * 12 }}
+              className={cn(
+                "flex h-control-md w-full cursor-default items-center rounded-control pr-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                page.id === current ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
+              )}
+            >
+              <span className="truncate">{pluginText(page.plugin, page.title)}</span>
+            </button>
+          ))}
+        </nav>
+        <ScrollArea className="flex-1 px-5">
+          {!content ? (
+            <div className="flex h-full items-center justify-center">
+              <Spinner className="size-4" />
+            </div>
+          ) : content.properties.length === 0 ? (
+            <p className="py-6 text-[13px] text-fg-muted">{t("settings.noSettings")}</p>
+          ) : (
+            <div className="py-2">
+              <h3 className="py-2 text-sm font-semibold text-fg">{pluginText(content.plugin, content.title)}</h3>
+              {content.properties.map((property) => (
+                <PropertyRow key={property.key} plugin={content.plugin} property={property} onSet={(key, value) => void set(key, value)} />
+              ))}
+            </div>
+          )}
+        </ScrollArea>
+      </div>
+    </Modal>
+  );
+}

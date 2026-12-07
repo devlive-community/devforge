@@ -20,6 +20,7 @@ use crate::plugin_files::PluginFiles;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::sessions::Windows;
+use crate::settings::SettingsService;
 use crate::views::{ViewProvider, Views};
 use crate::workbench::Workbench;
 
@@ -59,6 +60,7 @@ pub struct Core {
     views: Arc<Views>,
     files: Arc<PluginFiles>,
     project_files: Arc<ProjectFiles>,
+    settings: Arc<SettingsService>,
 }
 
 impl Core {
@@ -66,7 +68,9 @@ impl Core {
         translations: Translations,
         workbench: Workbench,
         projects: Projects,
+        settings: SettingsService,
     ) -> Result<Self> {
+        let settings = Arc::new(settings);
         let translations = Arc::new(translations);
         let projects = Arc::new(projects);
         let documents = Arc::new(Documents::new()?);
@@ -108,6 +112,7 @@ impl Core {
             grammars: Arc::clone(&grammars),
             views: Arc::clone(&views),
             files: Arc::clone(&files),
+            settings: Arc::clone(&settings),
         }));
         Ok(Self {
             translations,
@@ -122,6 +127,7 @@ impl Core {
             views,
             files,
             project_files,
+            settings,
         })
     }
 
@@ -136,6 +142,10 @@ impl Core {
     /// Files plugins hand to the page.
     pub fn plugin_files(&self) -> &Arc<PluginFiles> {
         &self.files
+    }
+
+    pub fn settings(&self) -> &Arc<SettingsService> {
+        &self.settings
     }
 
     pub fn plugins(&self) -> &Arc<Plugins> {
@@ -193,6 +203,7 @@ impl Core {
         self.documents.listen(endpoint.clone());
         self.decorations.listen(endpoint.clone());
         self.views.listen(endpoint.clone());
+        self.settings.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
         (
             session,
@@ -215,6 +226,7 @@ impl Core {
         self.plugins.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.views.serve(window, &mut router)?;
+        self.settings.serve(&mut router)?;
         Ok(router)
     }
 }

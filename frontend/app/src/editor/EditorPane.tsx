@@ -6,6 +6,7 @@ import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
+import { editorOptions, useSettings } from "../settings/store.ts";
 import { attachEditor, documentCall, editorSource, loadDecorations } from "./store.ts";
 
 /** Tabs whose editor was created before: if one is created again, its text may be stale. */
@@ -28,6 +29,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     };
     const created = createEditor(parent, {
       me: source,
+      options: editorOptions(useSettings.getState().values),
       text: tab.document.text,
       version: tab.document.version,
       channel: {
@@ -61,6 +63,12 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
   useEffect(() => {
     if (visible && focus) editor.current?.view.focus();
   }, [visible, focus]);
+
+  // The user's editor settings apply to open editors at once.
+  const values = useSettings((state) => state.values);
+  useEffect(() => {
+    editor.current?.setOptions(editorOptions(values));
+  }, [values]);
 
   return <div ref={host} className={cn("min-h-0 min-w-0 flex-1 overflow-hidden", !visible && "hidden")} />;
 }

@@ -1221,6 +1221,7 @@ dependencies = [
  "devforge-plugin-manifest",
  "devforge-plugin-resolver",
  "devforge-protocol",
+ "devforge-settings",
  "devforge-store",
  "devforge-text",
  "devforge-vfs",

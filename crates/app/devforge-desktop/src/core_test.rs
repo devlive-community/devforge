@@ -4,15 +4,18 @@ use serde_json::Value;
 use std::sync::Arc;
 
 use super::{AppInfo, Core};
-use crate::i18n::Translations;
+use crate::i18n::{PLATFORM, Translations};
+use crate::settings::SettingsService;
 use crate::testing::{FakeShell, projects};
 use crate::workbench::Workbench;
+use devforge_base::PluginId;
 
 fn core() -> Core {
     Core::new(
         Translations::new(vec!["en-US".into()]).expect("translations"),
         Workbench::new(),
         projects(&Arc::new(FakeShell::default())),
+        SettingsService::new(&PluginId::parse(PLATFORM).expect("id"), None).expect("settings"),
     )
     .expect("core")
 }

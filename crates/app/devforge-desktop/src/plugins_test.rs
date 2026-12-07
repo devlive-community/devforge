@@ -13,6 +13,7 @@ use super::{Plugins, Targets, group_def, status_bar_widget, tool_window};
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
 use crate::plugin_files::PluginFiles;
+use crate::settings::SettingsService;
 use crate::views::Views;
 use crate::workbench::{Alignment, Anchor, Workbench};
 
@@ -110,6 +111,10 @@ fn fixture(system: &str) -> Fixture {
         grammars: Arc::new(Grammars::new()),
         views: Arc::new(Views::new()),
         files: Arc::new(PluginFiles::new()),
+        settings: Arc::new(
+            SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)
+                .expect("settings"),
+        ),
     });
     Fixture {
         _temp: temp,
@@ -606,4 +611,30 @@ fn the_project_view_lists_the_project() {
         .filter_map(|i| i["name"].as_str())
         .collect();
     assert_eq!(names, ["src", "pom.xml"]);
+}
+
+#[test]
+fn a_plugin_s_settings_get_a_page() {
+    let f = fixture("en-US");
+    let mut files = maven_files("1.0.0", ">=0.1.0");
+    files[0].1 = files[0].1.replace(
+        "[activation]",
+        "[settings]\nschema = \"settings.schema.json\"\npage = { parent = \"build-tools\", title = \"settings.maven\" }\n[activation]",
+    );
+    files.push((
+        "settings.schema.json",
+        r#"{"type": "object", "properties": {"offline": {"type": "boolean", "default": false, "title": "settings.offline"}}}"#.to_string(),
+    ));
+    install(&f.bundled, MAVEN, &files);
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let settings = &f.plugins.targets.settings;
+    let page = settings.page("maven").expect("page");
+    assert_eq!(page.info.title, "settings.maven");
+    assert_eq!(page.info.parent.as_deref(), Some("build-tools"));
+    assert_eq!(page.properties[0].key, "maven.offline");
+    f.plugins.withdraw(&id(MAVEN));
+    assert_eq!(
+        settings.page("maven").expect_err("gone").code(),
+        "settings.page.unknown"
+    );
 }

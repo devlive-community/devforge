@@ -1,0 +1,387 @@
+//! Settings and their pages.
+//!
+//! The platform and plugins declare their settings as JSON Schema objects, one section each
+//! (`editor.fontSize` is the `fontSize` property of the `editor` section), and say where the
+//! page goes in the settings dialog. The page draws itself from the schema: `title` and
+//! `description` are translation keys of the declaring plugin; `x-order` orders properties
+//! (by key otherwise); `x-enumTitles` names the values of an `enum`.
+//!
+//! What the user sets lives in `settings.json` in the configuration directory, written whole
+//! on every change. Values a policy fixes are shown locked.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_ext::{MessageBus, Scope};
+use devforge_protocol::{Endpoint, Router};
+use devforge_settings::{Layer, SETTINGS_CHANGED, Settings, SettingsChanged};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::sessions::{Listeners, from_value, lock, to_value};
+
+/// Sent to every session when settings change: `{ "keys": [...] }`.
+pub const CHANGED: &str = "settings/changed";
+
+/// Platform settings every window reads.
+pub const THEME: &str = "appearance.theme";
+
+/// A page of the settings dialog.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageInfo {
+    pub id: String,
+    pub plugin: PluginId,
+    /// Translation key in the plugin's messages.
+    pub title: String,
+    /// The page it sits under, if any.
+    pub parent: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Page {
+    info: PageInfo,
+    section: String,
+    schema: Value,
+}
+
+/// One setting on a page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Property {
+    pub key: String,
+    pub schema: Value,
+    pub value: Value,
+    /// Where the value comes from: `default`, `user`, `project` or `policy`.
+    pub source: Layer,
+    pub locked: bool,
+    /// Whether the user's stored value is ignored because it does not fit the schema.
+    pub invalid: bool,
+}
+
+/// What `settings/page` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageContent {
+    #[serde(flatten)]
+    pub info: PageInfo,
+    pub properties: Vec<Property>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageParams {
+    id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetParams {
+    key: String,
+    /// `null` returns the setting to its default.
+    value: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GetParams {
+    keys: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct SettingsService {
+    settings: Arc<Settings>,
+    pages: RwLock<Vec<Page>>,
+    /// Where the user's values are saved; `None` keeps them in memory.
+    file: Option<PathBuf>,
+    /// One save at a time, so files are never interleaved.
+    saving: Mutex<()>,
+    listeners: Arc<Listeners>,
+    /// Owns declarations and the change subscription.
+    scope: Arc<Scope>,
+}
+
+/// The platform's own pages.
+fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
+    vec![
+        (
+            "appearance",
+            "settings.pages.appearance",
+            json!({
+                "type": "object",
+                "properties": {
+                    "theme": {
+                        "type": "string",
+                        "enum": ["system", "light", "dark"],
+                        "default": "system",
+                        "title": "settings.appearance.theme",
+                        "description": "settings.appearance.themeHint",
+                        "x-enumTitles": [
+                            "settings.appearance.themeSystem",
+                            "settings.appearance.themeLight",
+                            "settings.appearance.themeDark"
+                        ],
+                        "x-order": 1
+                    }
+                }
+            }),
+        ),
+        (
+            "editor",
+            "settings.pages.editor",
+            json!({
+                "type": "object",
+                "properties": {
+                    "fontSize": {
+                        "type": "integer", "minimum": 8, "maximum": 40, "default": 13,
+                        "title": "settings.editor.fontSize", "x-order": 1
+                    },
+                    "tabSize": {
+                        "type": "integer", "minimum": 1, "maximum": 16, "default": 4,
+                        "title": "settings.editor.tabSize", "x-order": 2
+                    },
+                    "insertSpaces": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.editor.insertSpaces", "x-order": 3
+                    },
+                    "wordWrap": {
+                        "type": "boolean", "default": false,
+                        "title": "settings.editor.wordWrap", "x-order": 4
+                    },
+                    "lineNumbers": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.editor.lineNumbers", "x-order": 5
+                    }
+                }
+            }),
+        ),
+    ]
+}
+
+fn read_values(file: &Path) -> Result<BTreeMap<String, Value>> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) => {
+            return Err(Error::new("settings.file.unreadable")
+                .with("path", file.display().to_string())
+                .with("reason", e.to_string()));
+        }
+    };
+    serde_json::from_str(&text).map_err(|e| {
+        Error::new("settings.file.invalid")
+            .with("path", file.display().to_string())
+            .with("reason", e.to_string())
+    })
+}
+
+impl SettingsService {
+    /// Settings with the platform's pages, the user's values read from `file` if given.
+    pub fn new(platform: &PluginId, file: Option<PathBuf>) -> Result<Self> {
+        let bus = MessageBus::new("settings");
+        let settings = Settings::new(Arc::clone(&bus));
+        let scope = Scope::root("settings");
+        let listeners: Arc<Listeners> = Arc::default();
+        let notify = Arc::clone(&listeners);
+        bus.subscribe(
+            &SETTINGS_CHANGED,
+            &scope,
+            move |change: &SettingsChanged| {
+                notify.notify(CHANGED, json!({ "keys": change.keys }));
+            },
+        )?;
+        let service = Self {
+            settings,
+            pages: RwLock::new(Vec::new()),
+            file,
+            saving: Mutex::new(()),
+            listeners,
+            scope,
+        };
+        for (id, title, schema) in platform_pages() {
+            service.add_page(platform, id, title, None, id, &schema)?;
+        }
+        if let Some(file) = &service.file {
+            match read_values(file) {
+                Ok(values) => {
+                    service.settings.load_layer(Layer::User, values)?;
+                }
+                // A damaged file must not stop the IDE; its values stay unused until rewritten.
+                Err(error) => {
+                    tracing::warn!(code = error.code(), %error, "user settings unreadable")
+                }
+            }
+        }
+        Ok(service)
+    }
+
+    pub fn settings(&self) -> &Arc<Settings> {
+        &self.settings
+    }
+
+    /// Declares the settings of `section` and shows them on page `id`.
+    pub fn add_page(
+        &self,
+        plugin: &PluginId,
+        id: &str,
+        title: &str,
+        parent: Option<&str>,
+        section: &str,
+        schema: &Value,
+    ) -> Result<()> {
+        self.settings
+            .declare(plugin, &self.scope, section, schema)?;
+        let mut pages = self.pages.write().unwrap_or_else(|p| p.into_inner());
+        pages.retain(|page| page.info.id != id);
+        pages.push(Page {
+            info: PageInfo {
+                id: id.to_string(),
+                plugin: plugin.clone(),
+                title: title.to_string(),
+                parent: parent.map(ToString::to_string),
+            },
+            section: section.to_string(),
+            schema: schema.clone(),
+        });
+        Ok(())
+    }
+
+    /// Takes a plugin's pages away. Its keys stay declared until the next start, so stored
+    /// values keep their meaning if it comes back.
+    pub fn remove_plugin(&self, plugin: &PluginId) {
+        self.pages
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|page| &page.info.plugin != plugin);
+    }
+
+    pub fn pages(&self) -> Vec<PageInfo> {
+        self.pages
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .map(|page| page.info.clone())
+            .collect()
+    }
+
+    pub fn page(&self, id: &str) -> Result<PageContent> {
+        let page = self
+            .pages
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .find(|page| page.info.id == id)
+            .cloned()
+            .ok_or_else(|| Error::new("settings.page.unknown").with("page", id))?;
+        let mut properties: Vec<Property> = page
+            .schema
+            .get("properties")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, schema)| {
+                let key = format!("{}.{name}", page.section);
+                let inspection = self.settings.inspect(&key)?;
+                Some(Property {
+                    invalid: inspection.invalid.contains(&Layer::User),
+                    value: inspection.effective,
+                    source: inspection.source,
+                    locked: inspection.locked,
+                    schema: schema.clone(),
+                    key,
+                })
+            })
+            .collect();
+        properties.sort_by(|a, b| {
+            let order = |p: &Property| {
+                p.schema
+                    .get("x-order")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(f64::MAX)
+            };
+            order(a)
+                .total_cmp(&order(b))
+                .then_with(|| a.key.cmp(&b.key))
+        });
+        Ok(PageContent {
+            info: page.info,
+            properties,
+        })
+    }
+
+    /// Stores the user's value for `key` (`Null` returns it to its default) and saves.
+    pub fn set(&self, key: &str, value: Value) -> Result<()> {
+        let value = (!value.is_null()).then_some(value);
+        self.settings.set(Layer::User, key, value)?;
+        self.save()
+    }
+
+    fn save(&self) -> Result<()> {
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
+        let _saving = lock(&self.saving);
+        let values = self.settings.export_layer(Layer::User);
+        let text = serde_json::to_string_pretty(&values)
+            .map_err(|e| Error::new("settings.file.unwritable").with("reason", e.to_string()))?;
+        let failed = |e: std::io::Error| {
+            Error::new("settings.file.unwritable")
+                .with("path", file.display().to_string())
+                .with("reason", e.to_string())
+        };
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(failed)?;
+        }
+        // Written next to the file and moved over it, so a crash never leaves half a file.
+        let temporary = file.with_extension("json.tmp");
+        std::fs::write(&temporary, format!("{text}\n")).map_err(failed)?;
+        std::fs::rename(&temporary, file).map_err(failed)
+    }
+
+    /// The effective values of `keys`; unknown keys are left out.
+    pub fn values(&self, keys: &[String]) -> BTreeMap<String, Value> {
+        keys.iter()
+            .filter_map(|key| self.settings.get(key).map(|value| (key.clone(), value)))
+            .collect()
+    }
+
+    pub fn listen(&self, endpoint: Endpoint) {
+        self.listeners.listen(endpoint);
+    }
+
+    /// Calls `observer` whenever settings change.
+    pub fn observe(&self, observer: impl Fn() + Send + Sync + 'static) {
+        self.listeners.observe(observer);
+    }
+
+    /// Adds the `settings/*` methods to `router`.
+    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
+        let this = Arc::clone(self);
+        router.request("settings/pages", move |_params, _context| {
+            to_value(&this.pages())
+        })?;
+        let this = Arc::clone(self);
+        router.request("settings/page", move |params, _context| {
+            let params: PageParams = from_value(params)?;
+            to_value(&this.page(&params.id)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("settings/set", move |params, _context| {
+            let params: SetParams = from_value(params)?;
+            this.set(&params.key, params.value)?;
+            Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        router.request("settings/get", move |params, _context| {
+            let params: GetParams = from_value(params)?;
+            to_value(&this.values(&params.keys))
+        })?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "settings_test.rs"]
+mod tests;

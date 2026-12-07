@@ -75,6 +75,14 @@
       "webview": {
         "not-permitted": "The plugin may not show its own pages"
       }
+    },
+    "settings": {
+      "rejected": "This value is not allowed here",
+      "locked": "This setting is set by your organization",
+      "unknown-key": "This setting does not exist",
+      "page": {
+        "unknown": "This settings page does not exist"
+      }
     }
   },
   "menu": {
@@ -99,7 +107,8 @@
     "saveAll": "Save All",
     "closeTab": "Close Tab",
     "splitRight": "Split Right",
-    "splitDown": "Split Down"
+    "splitDown": "Split Down",
+    "settings": "Settings…"
   },
   "appMenu": {
     "services": "Services",
@@ -124,5 +133,33 @@
     "retry": "Try Again",
     "expand": "Expand",
     "collapse": "Collapse"
+  },
+  "settings": {
+    "pages": {
+      "appearance": "Appearance",
+      "editor": "Editor"
+    },
+    "appearance": {
+      "theme": "Theme",
+      "themeHint": "How windows are colored. System follows the operating system.",
+      "themeSystem": "System",
+      "themeLight": "Light",
+      "themeDark": "Dark"
+    },
+    "editor": {
+      "fontSize": "Font size",
+      "tabSize": "Tab size",
+      "insertSpaces": "Indent with spaces",
+      "wordWrap": "Wrap long lines",
+      "lineNumbers": "Show line numbers"
+    },
+    "title": "Settings",
+    "pageList": "Settings pages",
+    "reset": "Reset to default",
+    "locked": "Set by your organization",
+    "invalidStored": "The saved value is not valid; the default applies",
+    "modified": "Changed from the default",
+    "noSettings": "This page has no settings",
+    "listHint": "One entry per line"
   }
 }

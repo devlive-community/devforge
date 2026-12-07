@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ProjectInfo } from "./boot.ts";
 import { EditorArea } from "./editor/EditorArea.tsx";
+import { SettingsDialog } from "./settings/SettingsDialog.tsx";
 import { Workbench } from "./workbench/Workbench.tsx";
 
 /** A project's window. */
@@ -13,6 +14,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <Workbench title={project.name}>
         <EditorArea />
       </Workbench>
+      <SettingsDialog />
       <Toaster closeLabel={t("common.close")} />
     </>
   );

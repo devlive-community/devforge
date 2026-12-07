@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { TitleBar } from "../chrome/TitleBar.tsx";
+import { SettingsDialog } from "../settings/SettingsDialog.tsx";
 import { VersionBadge } from "../chrome/VersionBadge.tsx";
 import {
   connectRecent,
@@ -155,6 +156,7 @@ export function Welcome() {
           <ScrollArea className="flex flex-1 flex-col">{content}</ScrollArea>
         </section>
       </div>
+      <SettingsDialog />
       <Toaster closeLabel={t("common.close")} />
     </div>
   );

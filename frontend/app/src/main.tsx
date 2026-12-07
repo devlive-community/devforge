@@ -6,6 +6,7 @@ import { boot } from "./boot.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
 import { connectEditor } from "./editor/store.ts";
+import { connectSettings } from "./settings/store.ts";
 import { Welcome } from "./welcome/Welcome.tsx";
 import { connectWorkbench } from "./workbench/store.ts";
 import "./styles.css";
@@ -37,6 +38,7 @@ function Window() {
 const root = document.getElementById("root");
 if (root) {
   await translate();
+  void connectSettings();
   if (boot().view.kind === "project") {
     void connectWorkbench();
     void connectEditor();

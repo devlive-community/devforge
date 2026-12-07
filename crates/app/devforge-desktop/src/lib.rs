@@ -17,6 +17,7 @@ mod plugins;
 mod projects;
 mod recent;
 mod sessions;
+mod settings;
 #[cfg(test)]
 mod testing;
 mod views;
@@ -36,6 +37,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use projects::{ProjectInfo, Projects, Shell};
 use recent::RecentProjects;
+use settings::SettingsService;
 use window::{PROJECT_WINDOW_PREFIX, WELCOME_WINDOW};
 
 pub use bridge::{Bridge, Outbound, bulk_frame};
@@ -176,7 +178,8 @@ impl Shell for TauriShell {
                 self.next.fetch_add(1, Ordering::Relaxed)
             );
             // Not under the lock: window events, which take it, run while the window is built.
-            window::create_project(&self.app, &label, project).map_err(failed)?;
+            window::create_project(&self.app, &label, project, theme_of(&self.app))
+                .map_err(failed)?;
             self.lock().insert(project.path.clone(), label);
         }
         if let Some(welcome) = self.app.get_webview_window(WELCOME_WINDOW) {
@@ -198,7 +201,19 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         Err(_) => Store::in_memory()?,
     };
     let recent = RecentProjects::new(Arc::new(store), app.path().home_dir().ok())?;
-    let core = Core::new(translations, Workbench::new(), Projects::new(recent, shell))?;
+    let platform = devforge_base::PluginId::parse(i18n::PLATFORM)?;
+    let settings_file = app
+        .path()
+        .config_dir()
+        .ok()
+        .map(|dir| dir.join("devforge").join("settings.json"));
+    let settings = SettingsService::new(&platform, settings_file)?;
+    let core = Core::new(
+        translations,
+        Workbench::new(),
+        Projects::new(recent, shell),
+        settings,
+    )?;
     // The user's plugins first: their copy of a plugin wins over the shipped one.
     let mut roots = Vec::new();
     if let Ok(data) = app.path().data_dir() {
@@ -247,7 +262,7 @@ pub fn run() {
             app.manage(core);
             app.manage(shell);
             refresh_menu(app.handle());
-            window::create_welcome(app.handle())?;
+            window::create_welcome(app.handle(), theme_of(app.handle()))?;
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -288,6 +303,14 @@ pub fn run() {
             exiting.store(true, Ordering::SeqCst);
         }
     });
+}
+
+/// The theme the user chose, for a new window's first frame.
+fn theme_of(app: &AppHandle) -> window::ThemePreference {
+    let setting = app
+        .try_state::<Arc<Core>>()
+        .and_then(|core| core.settings().settings().get(settings::THEME));
+    Boot::theme_from(setting.as_ref())
 }
 
 /// Answers a `devforge-plugin` request: a file of a plugin's `ui/` folder, or 404.
@@ -363,7 +386,7 @@ fn window_destroyed(app: &AppHandle, label: &str, exiting: &AtomicBool) {
     let others = app.state::<Arc<TauriShell>>().closed(label);
     if !others
         && !exiting.load(Ordering::SeqCst)
-        && let Err(error) = window::create_welcome(app)
+        && let Err(error) = window::create_welcome(app, theme_of(app))
     {
         tracing::error!(%error, "reopening the welcome window failed");
     }

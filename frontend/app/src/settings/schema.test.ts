@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { controlFor, parseText, textOf } from "./schema.ts";
+
+test("picks a control for each kind of setting", () => {
+  assert.deepEqual(controlFor({ type: "boolean" }), { kind: "switch" });
+  assert.deepEqual(controlFor({ type: "string", enum: ["a", "b"], "x-enumTitles": ["t.a"] }), {
+    kind: "select",
+    options: [
+      { value: "a", title: "t.a" },
+      { value: "b", title: null },
+    ],
+  });
+  assert.deepEqual(controlFor({ type: "integer", minimum: 1, maximum: 9 }), { kind: "number", integer: true, minimum: 1, maximum: 9 });
+  assert.deepEqual(controlFor({ type: ["number", "null"] }), { kind: "number", integer: false, minimum: null, maximum: null });
+  assert.deepEqual(controlFor({ type: "string" }), { kind: "text" });
+  assert.deepEqual(controlFor({ type: "array", items: { type: "string" } }), { kind: "list" });
+  assert.deepEqual(controlFor({ type: "object" }), { kind: "json" });
+  assert.deepEqual(controlFor({ type: ["string", "number"] }), { kind: "json" });
+});
+
+test("turns typed text into values", () => {
+  const integer = controlFor({ type: "integer" });
+  assert.equal(parseText(integer, " 14 "), 14);
+  assert.equal(parseText(integer, "1.5"), undefined);
+  assert.equal(parseText(integer, "abc"), undefined);
+  assert.equal(parseText(controlFor({ type: "number" }), "1.5"), 1.5);
+  const list = controlFor({ type: "array", items: { type: "string" } });
+  assert.deepEqual(parseText(list, "a\n\n b \n"), ["a", "b"]);
+  assert.equal(textOf(list, ["a", "b"]), "a\nb");
+  const json = controlFor({ type: "object" });
+  assert.deepEqual(parseText(json, '{"x": 1}'), { x: 1 });
+  assert.equal(parseText(json, "{"), undefined);
+  assert.equal(textOf(controlFor({ type: "string" }), null), "");
+});

@@ -3,7 +3,7 @@
 
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, indentOnInput } from "@codemirror/language";
+import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Annotation, ChangeSet, Compartment, EditorState, type Extension, Transaction } from "@codemirror/state";
 import {
@@ -30,9 +30,39 @@ const fromCore = Annotation.define<boolean>();
 /** Consecutive typing within this many milliseconds undoes as one step. */
 const GROUP_PAUSE_MS = 1200;
 
+/** The editor settings the user can change. */
+export interface EditorOptionsValues {
+  fontSize: number;
+  tabSize: number;
+  insertSpaces: boolean;
+  wordWrap: boolean;
+  lineNumbers: boolean;
+}
+
+export const DEFAULT_OPTIONS: EditorOptionsValues = {
+  fontSize: 13,
+  tabSize: 4,
+  insertSpaces: true,
+  wordWrap: false,
+  lineNumbers: true,
+};
+
+/** The extensions for a set of editor settings. */
+export function optionExtensions(options: EditorOptionsValues): Extension {
+  return [
+    EditorView.theme({ "&": { fontSize: `${options.fontSize}px` } }),
+    EditorState.tabSize.of(options.tabSize),
+    indentUnit.of(options.insertSpaces ? " ".repeat(options.tabSize) : "\t"),
+    options.wordWrap ? EditorView.lineWrapping : [],
+    options.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
+  ];
+}
+
 export interface EditorOptions {
   /** This window's label. */
   me: string;
+  /** The user's editor settings at creation. */
+  options?: EditorOptionsValues;
   text: string;
   version: number;
   channel: SyncChannel;
@@ -49,6 +79,8 @@ export interface Editor {
   layers: DecorationLayers;
   /** Replaces the grammar highlighting (empty for none). */
   setHighlighting(extension: Extension): void;
+  /** Applies the user's editor settings. */
+  setOptions(options: EditorOptionsValues): void;
   destroy(): void;
 }
 
@@ -58,7 +90,6 @@ const theme = EditorView.theme({
     height: "100%",
     color: "var(--df-fg)",
     backgroundColor: "var(--df-surface)",
-    fontSize: "13px",
   },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
@@ -153,6 +184,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   });
   const group = grouper();
   const highlighting = new Compartment();
+  const settings = new Compartment();
 
   const extensions: Extension[] = [
     lineNumbers(),
@@ -201,6 +233,9 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     view,
     sync,
     layers,
+    setOptions(values) {
+      view?.dispatch({ effects: settings.reconfigure(optionExtensions(values)) });
+    },
     setHighlighting(extension) {
       view?.dispatch({ effects: highlighting.reconfigure(extension) });
     },

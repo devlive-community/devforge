@@ -44,6 +44,13 @@
     outline-offset: 1px;
   }
 
+  /* Set for one frame while the theme changes, so colors switch at once instead of fading. */
+  .df-theme-switching *,
+  .df-theme-switching *::before,
+  .df-theme-switching *::after {
+    transition: none !important;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

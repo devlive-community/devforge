@@ -1,0 +1,87 @@
+// How a setting's JSON Schema becomes a control, and how text a user typed becomes a value.
+
+export type Control =
+  | { kind: "switch" }
+  | { kind: "select"; options: { value: string; title: string | null }[] }
+  | { kind: "number"; integer: boolean; minimum: number | null; maximum: number | null }
+  | { kind: "text" }
+  | { kind: "list" }
+  | { kind: "json" };
+
+export type Schema = Record<string, unknown>;
+
+function types(schema: Schema): string[] {
+  const type = schema.type;
+  if (typeof type === "string") return [type];
+  if (Array.isArray(type)) return type.filter((t): t is string => typeof t === "string");
+  return [];
+}
+
+/** The control for a schema; anything unusual is edited as JSON. */
+export function controlFor(schema: Schema): Control {
+  if (Array.isArray(schema.enum) && schema.enum.every((v) => typeof v === "string")) {
+    const titles = Array.isArray(schema["x-enumTitles"]) ? (schema["x-enumTitles"] as unknown[]) : [];
+    return {
+      kind: "select",
+      options: (schema.enum as string[]).map((value, i) => ({
+        value,
+        title: typeof titles[i] === "string" ? (titles[i] as string) : null,
+      })),
+    };
+  }
+  const [type, ...others] = types(schema).filter((t) => t !== "null");
+  if (others.length > 0) return { kind: "json" };
+  switch (type) {
+    case "boolean":
+      return { kind: "switch" };
+    case "integer":
+    case "number":
+      return {
+        kind: "number",
+        integer: type === "integer",
+        minimum: typeof schema.minimum === "number" ? schema.minimum : null,
+        maximum: typeof schema.maximum === "number" ? schema.maximum : null,
+      };
+    case "string":
+      return { kind: "text" };
+    case "array": {
+      const items = schema.items as Schema | undefined;
+      return items && types(items).includes("string") ? { kind: "list" } : { kind: "json" };
+    }
+    default:
+      return { kind: "json" };
+  }
+}
+
+/** The text a control shows for `value`. */
+export function textOf(control: Control, value: unknown): string {
+  if (control.kind === "list") return Array.isArray(value) ? value.join("\n") : "";
+  if (control.kind === "json") return JSON.stringify(value ?? null, null, 2);
+  return value === null || value === undefined ? "" : String(value);
+}
+
+/** The value typed text stands for, or `undefined` if it is not one. */
+export function parseText(control: Control, text: string): unknown {
+  switch (control.kind) {
+    case "number": {
+      const trimmed = text.trim();
+      if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return undefined;
+      const value = Number(trimmed);
+      if (control.integer && !Number.isInteger(value)) return undefined;
+      return value;
+    }
+    case "list":
+      return text
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+    case "json":
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        return undefined;
+      }
+    default:
+      return text;
+  }
+}
