@@ -27,9 +27,22 @@ pub enum Origin {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind", content = "by")]
 pub enum InstallReason {
+    /// The user or a policy asked for it.
     Explicit,
+    /// A member of this pack.
     Pack(PluginId),
+    /// Required by this plugin.
     Dependency(PluginId),
+}
+
+impl InstallReason {
+    /// The plugin the reason depends on, if any.
+    pub fn by(&self) -> Option<&PluginId> {
+        match self {
+            Self::Explicit => None,
+            Self::Pack(id) | Self::Dependency(id) => Some(id),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -169,6 +182,20 @@ impl PluginRegistry {
             .filter(|record| record.state.contributes())
             .cloned()
             .collect()
+    }
+
+    /// Adds an install reason. Returns whether it was new.
+    pub fn add_reason(&self, id: &PluginId, reason: InstallReason) -> Result<bool> {
+        let mut plugins = self.write();
+        let record = plugins.get_mut(id).ok_or_else(|| not_found(id))?;
+        Ok(record.reasons.insert(reason))
+    }
+
+    /// Removes an install reason. Returns whether it was there.
+    pub fn remove_reason(&self, id: &PluginId, reason: &InstallReason) -> Result<bool> {
+        let mut plugins = self.write();
+        let record = plugins.get_mut(id).ok_or_else(|| not_found(id))?;
+        Ok(record.reasons.remove(reason))
     }
 
     pub fn set_pinned(&self, id: &PluginId, pinned: bool) -> Result<()> {

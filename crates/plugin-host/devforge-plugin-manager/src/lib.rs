@@ -25,7 +25,7 @@ pub use journal::{Journal, PendingAction, PendingOp, Transaction, TxState, new_t
 pub use layout::PluginDirs;
 pub use lifecycle::{
     ChangeOutcome, CrashPolicy, DisableImpact, FailureRelay, FailureWindow, KeptVersion,
-    PluginInstance, PluginLoader, PluginManager, kept_version,
+    PackChanges, PluginInstance, PluginLoader, PluginManager, kept_version, pack_changes,
 };
 pub use package::{
     AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageBuilder,

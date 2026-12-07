@@ -23,6 +23,10 @@ pub use toggle::DisableImpact;
 mod rollback;
 pub use rollback::{KeptVersion, kept_version};
 
+#[path = "packs.rs"]
+mod packs;
+pub use packs::{PackChanges, pack_changes};
+
 use devforge_base::{Error, PluginId, Result};
 use devforge_ext::{ExtensionRegistry, Scope};
 use devforge_plugin_manifest::Manifest;
