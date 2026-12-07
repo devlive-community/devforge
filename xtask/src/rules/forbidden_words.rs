@@ -85,9 +85,13 @@ fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-fn is_exempt(path: &Path) -> bool {
+/// Whether `path` is left out: the rule's own files, and third-party code copied unchanged
+/// into a `vendor/` folder (its words are its authors', not DevForge's).
+pub fn is_exempt(path: &Path) -> bool {
     let normalized = path.to_string_lossy().replace('\\', "/");
     EXEMPT_FILES.iter().any(|exempt| normalized == *exempt)
+        || normalized.starts_with("vendor/")
+        || normalized.contains("/vendor/")
 }
 
 #[cfg(test)]

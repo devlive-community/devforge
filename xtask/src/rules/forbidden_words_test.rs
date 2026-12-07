@@ -1,4 +1,6 @@
-use super::find_forbidden;
+use std::path::Path;
+
+use super::{find_forbidden, is_exempt};
 
 #[test]
 fn flags_comparison_phrases_case_insensitively() {
@@ -27,4 +29,12 @@ fn honours_allow_marker_with_reason() {
     assert_eq!(find_forbidden(line), None);
     let missing_reason = "IntelliJ // df-allow: forbidden-words";
     assert_eq!(find_forbidden(missing_reason), Some("intellij"));
+}
+
+#[test]
+fn leaves_vendored_third_party_code_alone() {
+    assert!(is_exempt(Path::new("plugins/terminal/ui/vendor/xterm.css")));
+    assert!(is_exempt(Path::new("vendor/lib.js")));
+    assert!(!is_exempt(Path::new("plugins/terminal/ui/terminal.js")));
+    assert!(!is_exempt(Path::new("docs/vendors.md")));
 }
