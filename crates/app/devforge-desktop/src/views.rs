@@ -126,6 +126,8 @@ pub enum ViewNode {
         #[serde(default)]
         label: Option<String>,
     },
+    /// The terminals of the window, as the platform shows them.
+    Terminal {},
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

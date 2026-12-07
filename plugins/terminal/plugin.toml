@@ -1,0 +1,17 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.terminal"
+name = "plugin.terminal.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "terminal"
+anchor = "bottom"
+title = "toolwindow.terminal"
+icon = "terminal"
+view = "ui/views/terminal.toml"

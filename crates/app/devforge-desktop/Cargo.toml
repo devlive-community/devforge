@@ -32,6 +32,7 @@ devforge-settings.workspace = true
 devforge-store.workspace = true
 devforge-text.workspace = true
 devforge-vfs.workspace = true
+portable-pty.workspace = true
 regex.workspace = true
 semver.workspace = true
 serde.workspace = true

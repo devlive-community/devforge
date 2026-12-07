@@ -111,6 +111,11 @@
       "project": {
         "none": "Open a project to search its files"
       }
+    },
+    "terminal": {
+      "unknown": "This terminal has been closed",
+      "spawn-failed": "The shell {program} could not be started",
+      "io": "The terminal is not responding"
     }
   },
   "menu": {
@@ -256,5 +261,12 @@
     "nothing": "Nothing found",
     "typeToSearch": "Type to search the files of the project",
     "hint": "↑↓ moves · Enter opens"
+  },
+  "terminal": {
+    "tabs": "Terminals",
+    "new": "New Terminal",
+    "close": "Close Terminal",
+    "none": "No terminals are open",
+    "exited": "Process exited with code {code}"
   }
 }

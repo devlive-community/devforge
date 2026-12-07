@@ -54,6 +54,24 @@
   --df-syntax-property: #9d174d;
   --df-syntax-annotation: #a16207;
 
+  /* Terminal: the 16 ANSI colors. */
+  --df-ansi-black: #1f2329;
+  --df-ansi-red: #c8281c;
+  --df-ansi-green: #1a7f37;
+  --df-ansi-yellow: #9a6700;
+  --df-ansi-blue: #1f5fd6;
+  --df-ansi-magenta: #8a3fd1;
+  --df-ansi-cyan: #0f7a8a;
+  --df-ansi-white: #c9ced6;
+  --df-ansi-bright-black: #6b727d;
+  --df-ansi-bright-red: #e5483b;
+  --df-ansi-bright-green: #2ea44f;
+  --df-ansi-bright-yellow: #b8860b;
+  --df-ansi-bright-blue: #3b82f6;
+  --df-ansi-bright-magenta: #a855f7;
+  --df-ansi-bright-cyan: #0ea5b7;
+  --df-ansi-bright-white: #ffffff;
+
   --df-radius-control: 5px;
   --df-radius-popover: 8px;
   --df-radius-card: 10px;
@@ -107,6 +125,23 @@
   --df-syntax-function: #7aa8ff;
   --df-syntax-property: #f28dba;
   --df-syntax-annotation: #e8c26a;
+
+  --df-ansi-black: #2b2f36;
+  --df-ansi-red: #f0716a;
+  --df-ansi-green: #7cc98f;
+  --df-ansi-yellow: #e5c07b;
+  --df-ansi-blue: #6ea6ff;
+  --df-ansi-magenta: #c79bff;
+  --df-ansi-cyan: #5fcfdd;
+  --df-ansi-white: #c8ccd4;
+  --df-ansi-bright-black: #6b727d;
+  --df-ansi-bright-red: #ff8e87;
+  --df-ansi-bright-green: #9be0ab;
+  --df-ansi-bright-yellow: #f2d595;
+  --df-ansi-bright-blue: #93bdff;
+  --df-ansi-bright-magenta: #dbbaff;
+  --df-ansi-bright-cyan: #86e0ea;
+  --df-ansi-bright-white: #f3f4f6;
 
   --df-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --df-shadow-popover: 0 8px 24px rgb(0 0 0 / 0.45), 0 0 0 1px var(--df-border);

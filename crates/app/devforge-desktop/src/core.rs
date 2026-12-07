@@ -23,6 +23,7 @@ use crate::projects::Projects;
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
+use crate::terminals::{ShellCommand, Terminals};
 use crate::views::{ViewProvider, Views};
 use crate::workbench::Workbench;
 
@@ -65,6 +66,7 @@ pub struct Core {
     settings: Arc<SettingsService>,
     search: Arc<Search>,
     find_in_files: Arc<FindInFiles>,
+    terminals: Arc<Terminals>,
 }
 
 impl Core {
@@ -136,6 +138,10 @@ impl Core {
             Arc::clone(&search),
             Arc::clone(&documents),
         ));
+        let terminals = Arc::new(Terminals::new(
+            Arc::clone(projects.shell()),
+            ShellCommand::user_default(),
+        ));
         // Menus show plugins' actions; refresh them whenever plugins change.
         let weak_menus = Arc::downgrade(&menus);
         plugins.observe(move || {
@@ -159,6 +165,7 @@ impl Core {
             settings,
             search,
             find_in_files,
+            terminals,
         })
     }
 
@@ -208,6 +215,7 @@ impl Core {
         self.documents.window_closed(window);
         self.windows.remove(window);
         self.project_files.window_closed(window);
+        self.terminals.window_closed(window);
     }
 
     pub fn translations(&self) -> &Translations {
@@ -261,6 +269,7 @@ impl Core {
         self.settings.serve(&mut router)?;
         self.search.serve(window, &mut router)?;
         self.find_in_files.serve(window, &mut router)?;
+        self.terminals.serve(window, &mut router)?;
         Ok(router)
     }
 }

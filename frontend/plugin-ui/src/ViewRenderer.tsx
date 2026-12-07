@@ -206,6 +206,8 @@ function Node({ host, node }: { host: ViewHost; node: ViewNode }): ReactNode {
         </div>
       );
     }
+    case "terminal":
+      return host.terminal?.() ?? null;
   }
 }
 
