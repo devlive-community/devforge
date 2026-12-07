@@ -18,6 +18,36 @@
 
 import type { ComponentType } from "react";
 
+/** A pseudo terminal running the user's shell. */
+export interface PtyInfo {
+  id: number;
+  /** The shell's name, e.g. `zsh`. */
+  title: string;
+  cwd: string;
+  /** Set once the shell ended. */
+  exitCode: number | null;
+}
+
+/**
+ * The user's shell in pseudo terminals the platform runs, for plugins granted
+ * `process = ["@shell"]`; others get `pty.not-permitted`. A plugin sees only its own, in the
+ * window it runs in. Failures reject with the core's `{ code, params }` error.
+ */
+export interface PtyApi {
+  /** Starts the shell, in `cwd` or the window's project. */
+  create(options?: { cols?: number; rows?: number; cwd?: string }): Promise<PtyInfo>;
+  list(): Promise<PtyInfo[]>;
+  write(id: number, data: string): Promise<void>;
+  resize(id: number, cols: number, rows: number): Promise<void>;
+  /** Ends the shell. */
+  close(id: number): Promise<void>;
+  /**
+   * Hands over the output, the kept scrollback first, until the shell ends (its exit code)
+   * or `signal` aborts (null). Aborting only stops reading.
+   */
+  attach(id: number, onData: (bytes: Uint8Array) => void, signal?: AbortSignal): Promise<number | null>;
+}
+
 /** What a module gets from the host. */
 export interface PluginUiSdk {
   /** Version of this interface. */
@@ -31,6 +61,8 @@ export interface PluginUiSdk {
   t(key: string, values?: Record<string, unknown>): string;
   /** Runs a command; the core decides whether the plugin may. */
   run(command: string, args?: unknown): Promise<unknown>;
+  /** Pseudo terminals (permission `process = ["@shell"]`). */
+  pty: PtyApi;
 }
 
 export type ModuleDefine = (sdk: PluginUiSdk) => ComponentType;

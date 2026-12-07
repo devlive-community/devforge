@@ -29,12 +29,6 @@ importers:
       '@tauri-apps/api':
         specifier: 2.13.0
         version: 2.13.0
-      '@xterm/addon-fit':
-        specifier: 0.11.0
-        version: 0.11.0
-      '@xterm/xterm':
-        specifier: 6.0.0
-        version: 6.0.0
       i18next:
         specifier: 27.2.11
         version: 27.2.11(typescript@7.0.2)
@@ -186,6 +180,27 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  plugins/terminal:
+    devDependencies:
+      '@devforge/plugin-ui':
+        specifier: workspace:*
+        version: link:../../frontend/plugin-ui
+      '@types/node':
+        specifier: ^22
+        version: 22.20.7
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      '@xterm/addon-fit':
+        specifier: 0.11.0
+        version: 0.11.0
+      '@xterm/xterm':
+        specifier: 6.0.0
+        version: 6.0.0
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

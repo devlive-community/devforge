@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { pluginText } from "../i18n.ts";
-import { TerminalPanel } from "../terminal/TerminalPanel.tsx";
 
 interface ViewInfo {
   plugin: string;
@@ -64,7 +63,6 @@ export function PluginView({ window }: { window: string }) {
       runAction: (action) => void call("actions/run", { id: action }).catch(report),
       actionText: (action) => pluginText(info.plugin, info.actions[action] ?? action),
       text: (key) => pluginText(info.plugin, key),
-      terminal: () => <TerminalPanel />,
       hostText: {
         loading: t("view.loading"),
         failed: errorText,

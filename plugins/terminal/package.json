@@ -1,0 +1,21 @@
+{
+  "name": "@devforge/plugin-terminal",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Development tooling of the terminal plugin; the plugin package is plugin.toml, locales/ and ui/",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test test/*.test.js",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "devDependencies": {
+    "@devforge/plugin-ui": "workspace:*",
+    "@types/node": "^22",
+    "@types/react": "19.3.3",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "typescript": "^7.0.2"
+  }
+}

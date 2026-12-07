@@ -41,6 +41,9 @@ fn parses_process_grants() {
         ProcessGrant::parse("@plugin:bin/tool"),
         Some(ProcessGrant::Plugin("bin/tool".into()))
     );
+    assert_eq!(ProcessGrant::parse("@shell"), Some(ProcessGrant::Shell));
+    assert_eq!(ProcessGrant::Shell.reference(), "@shell");
+    assert_eq!(ProcessGrant::parse("@shell:zsh"), None);
     for bad in ["mvn", "@toolchain:", "@plugin:../x"] {
         assert_eq!(ProcessGrant::parse(bad), None, "{bad}");
     }

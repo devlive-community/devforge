@@ -17,11 +17,11 @@ mod native_menu;
 mod plugin_files;
 mod plugins;
 mod projects;
+mod pty;
 mod recent;
 mod search;
 mod sessions;
 mod settings;
-mod terminals;
 #[cfg(test)]
 mod testing;
 mod views;

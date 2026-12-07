@@ -1,2 +1,0 @@
-# The window's terminals: shells in pseudo terminals run by the platform, in tabs.
-type = "terminal"

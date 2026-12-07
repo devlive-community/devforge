@@ -9,9 +9,15 @@ license = "Apache-2.0"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# The panel is this plugin's own UI module (ui/terminal.js, with xterm.js in ui/vendor); the
+# platform only runs the user's shell for it.
+[permissions]
+process = ["@shell"]
+ui = ["toolwindow", "ui-module"]
+
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "terminal"
 anchor = "bottom"
 title = "toolwindow.terminal"
 icon = "terminal"
-view = "ui/views/terminal.toml"
+module = "ui/terminal.js"

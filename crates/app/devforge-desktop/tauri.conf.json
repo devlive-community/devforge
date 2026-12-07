@@ -29,7 +29,9 @@
       "../../../plugins/lang-pack-zh-cn/": "plugins/org.devlive.devforge.lang-pack.zh-cn/",
       "../../../plugins/textmate/": "plugins/org.devlive.devforge.textmate/",
       "../../../plugins/project-view/": "plugins/org.devlive.devforge.project-view/",
-      "../../../plugins/terminal/": "plugins/org.devlive.devforge.terminal/"
+      "../../../plugins/terminal/plugin.toml": "plugins/org.devlive.devforge.terminal/plugin.toml",
+      "../../../plugins/terminal/locales/": "plugins/org.devlive.devforge.terminal/locales/",
+      "../../../plugins/terminal/ui/": "plugins/org.devlive.devforge.terminal/ui/"
     }
   }
 }

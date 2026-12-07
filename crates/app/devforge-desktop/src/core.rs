@@ -6,6 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use devforge_base::{Error, Result};
 use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
+use devforge_plugin_manifest::ProcessGrant;
 use devforge_protocol::{Endpoint, Router, Session};
 use serde::Serialize;
 use serde_json::Value;
@@ -20,10 +21,10 @@ use crate::menus::Menus;
 use crate::plugin_files::PluginFiles;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
+use crate::pty::{Ptys, ShellCommand};
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
-use crate::terminals::{ShellCommand, Terminals};
 use crate::views::{ViewProvider, Views};
 use crate::workbench::Workbench;
 
@@ -66,7 +67,7 @@ pub struct Core {
     settings: Arc<SettingsService>,
     search: Arc<Search>,
     find_in_files: Arc<FindInFiles>,
-    terminals: Arc<Terminals>,
+    ptys: Arc<Ptys>,
 }
 
 impl Core {
@@ -138,10 +139,26 @@ impl Core {
             Arc::clone(&search),
             Arc::clone(&documents),
         ));
-        let terminals = Arc::new(Terminals::new(
+        // The user's shell, for plugins granted `process = ["@shell"]`.
+        let granting = Arc::downgrade(&plugins);
+        let ptys = Arc::new(Ptys::new(
             Arc::clone(projects.shell()),
             ShellCommand::user_default(),
+            Arc::new(move |plugin| {
+                granting.upgrade().is_some_and(|plugins| {
+                    plugins
+                        .capabilities(plugin)
+                        .process
+                        .contains(&ProcessGrant::Shell)
+                })
+            }),
         ));
+        let withdrawn = Arc::downgrade(&ptys);
+        plugins.observe(move || {
+            if let Some(ptys) = withdrawn.upgrade() {
+                ptys.plugins_changed();
+            }
+        });
         // Menus show plugins' actions; refresh them whenever plugins change.
         let weak_menus = Arc::downgrade(&menus);
         plugins.observe(move || {
@@ -165,7 +182,7 @@ impl Core {
             settings,
             search,
             find_in_files,
-            terminals,
+            ptys,
         })
     }
 
@@ -215,7 +232,7 @@ impl Core {
         self.documents.window_closed(window);
         self.windows.remove(window);
         self.project_files.window_closed(window);
-        self.terminals.window_closed(window);
+        self.ptys.window_closed(window);
     }
 
     pub fn translations(&self) -> &Translations {
@@ -269,7 +286,7 @@ impl Core {
         self.settings.serve(&mut router)?;
         self.search.serve(window, &mut router)?;
         self.find_in_files.serve(window, &mut router)?;
-        self.terminals.serve(window, &mut router)?;
+        self.ptys.serve(window, &mut router)?;
         Ok(router)
     }
 }

@@ -54,7 +54,7 @@
   --df-syntax-property: #9d174d;
   --df-syntax-annotation: #a16207;
 
-  /* Terminal: the 16 ANSI colors. */
+  /* The 16 ANSI colors, for any plugin showing terminal or console output. */
   --df-ansi-black: #1f2329;
   --df-ansi-red: #c8281c;
   --df-ansi-green: #1a7f37;

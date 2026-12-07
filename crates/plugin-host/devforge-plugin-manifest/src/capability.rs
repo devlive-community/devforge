@@ -76,15 +76,21 @@ fn valid_user_path(path: &str) -> bool {
         })
 }
 
-/// An executable the plugin may start: `@toolchain:<name>` or `@plugin:<path in package>`.
+/// An executable the plugin may start: `@toolchain:<name>`, `@plugin:<path in package>`, or
+/// `@shell`, the user's own shell in a pseudo terminal the platform runs (what the user types
+/// there runs with the user's rights, so it is shown when the plugin is installed).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ProcessGrant {
     Toolchain(String),
     Plugin(String),
+    Shell,
 }
 
 impl ProcessGrant {
     pub fn parse(entry: &str) -> Option<Self> {
+        if entry == "@shell" {
+            return Some(Self::Shell);
+        }
         let valid = |rest: &str| !rest.is_empty() && !rest.contains("..");
         if let Some(name) = entry.strip_prefix("@toolchain:") {
             return valid(name).then(|| Self::Toolchain(name.to_string()));
@@ -98,6 +104,7 @@ impl ProcessGrant {
         match self {
             Self::Toolchain(name) => format!("@toolchain:{name}"),
             Self::Plugin(path) => format!("@plugin:{path}"),
+            Self::Shell => "@shell".to_string(),
         }
     }
 }

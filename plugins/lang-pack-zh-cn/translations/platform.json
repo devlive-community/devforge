@@ -111,11 +111,6 @@
       "project": {
         "none": "请先打开一个项目再搜索文件"
       }
-    },
-    "terminal": {
-      "unknown": "此终端已关闭",
-      "spawn-failed": "无法启动 Shell {program}",
-      "io": "终端没有响应"
     }
   },
   "menu": {
@@ -261,12 +256,5 @@
     "nothing": "未找到结果",
     "typeToSearch": "输入以搜索项目中的文件",
     "hint": "↑↓ 移动 · Enter 打开"
-  },
-  "terminal": {
-    "tabs": "终端",
-    "new": "新建终端",
-    "close": "关闭终端",
-    "none": "没有打开的终端",
-    "exited": "进程已退出，退出码 {code}"
   }
 }

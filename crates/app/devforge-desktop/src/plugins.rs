@@ -31,7 +31,7 @@ use devforge_plugin_manager::{
     Staging, Target, added_permissions, check_path, kept_version, read_language_pack,
     scan_installed,
 };
-use devforge_plugin_manifest::{ActionDecl, Manifest, Permissions};
+use devforge_plugin_manifest::{ActionDecl, Capabilities, Manifest, Permissions};
 use devforge_plugin_resolver::Environment;
 use devforge_plugin_sign::{TrustLevel, TrustStore, verify_package};
 use devforge_protocol::{Endpoint, Router};
@@ -412,6 +412,18 @@ impl Plugins {
     /// Calls `observer` after plugins changed.
     pub fn observe(&self, observer: impl Fn() + Send + Sync + 'static) {
         self.listeners.observe(observer);
+    }
+
+    /// What plugin `id` may reach while its contributions are live; nothing otherwise.
+    pub fn capabilities(&self, id: &PluginId) -> Capabilities {
+        if !lock(&self.contributed).contains_key(id) {
+            return Capabilities::none();
+        }
+        self.registry
+            .get(id)
+            .map_or_else(Capabilities::none, |record| {
+                Capabilities::from_permissions(&record.manifest.permissions)
+            })
     }
 
     pub fn listen(&self, endpoint: Endpoint) {

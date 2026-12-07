@@ -1,10 +1,13 @@
-//! Terminals: shells running in pseudo terminals, each owned by the window that opened it.
+//! Pseudo terminals: a capability the platform offers plugins. A plugin granted
+//! `process = ["@shell"]` may start the user's shell in a pseudo terminal and type into it;
+//! the platform knows nothing of how a plugin shows it.
 //!
-//! The output of a terminal is kept in a bounded scrollback, so a page that shows it again
-//! (a tool window reopened, the page reloaded) gets it back before the live output. A page
-//! reads output with the long-running `terminal/attach` request, which sends it as bulk bytes
-//! and answers with the exit code once the shell ended; cancelling it only stops reading.
-//! Closing a terminal, or the window it belongs to, ends its shell.
+//! Each pseudo terminal belongs to the plugin and the window that started it. Its output is
+//! kept in a bounded scrollback, so a panel that shows it again gets it back before the live
+//! output. Output is read with the long-running `pty/attach` request, which sends it as bulk
+//! bytes and answers with the exit code once the shell ended; cancelling it only stops
+//! reading. Closing a pseudo terminal, its window, or withdrawing its plugin (disabled,
+//! uninstalled, permission gone) ends its shell.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
@@ -13,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use devforge_base::{CancellationToken, Error, Result};
+use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_protocol::Router;
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::{Deserialize, Serialize};
@@ -22,14 +25,14 @@ use serde_json::{Value, json};
 use crate::projects::Shell;
 use crate::sessions::{from_value, lock, to_value};
 
-/// Output a terminal keeps for pages that attach later.
+/// Output a pseudo terminal keeps for panels that attach later.
 pub const SCROLLBACK_BYTES: usize = 512 * 1024;
-/// Bytes read from a terminal at once.
+/// Bytes read from a pseudo terminal at once.
 const READ_CHUNK: usize = 32 * 1024;
 /// How often a waiting reader looks at its cancellation.
 const POLL: Duration = Duration::from_millis(100);
 
-/// What runs in a new terminal.
+/// What runs in a new pseudo terminal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShellCommand {
     pub program: String,
@@ -72,10 +75,10 @@ fn file_name(program: &str) -> String {
         .map_or_else(|| program.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// A terminal as pages see it.
+/// A pseudo terminal as plugins see it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TerminalInfo {
+pub struct PtyInfo {
     pub id: u64,
     pub title: String,
     pub cwd: String,
@@ -91,8 +94,9 @@ struct Output {
     exit_code: Option<u32>,
 }
 
-struct Terminal {
+struct Pty {
     id: u64,
+    plugin: PluginId,
     window: String,
     title: String,
     cwd: PathBuf,
@@ -103,19 +107,20 @@ struct Terminal {
     changed: Condvar,
 }
 
-impl std::fmt::Debug for Terminal {
+impl std::fmt::Debug for Pty {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Terminal")
+        f.debug_struct("Pty")
             .field("id", &self.id)
+            .field("plugin", &self.plugin)
             .field("window", &self.window)
             .field("title", &self.title)
             .finish_non_exhaustive()
     }
 }
 
-impl Terminal {
-    fn info(&self) -> TerminalInfo {
-        TerminalInfo {
+impl Pty {
+    fn info(&self) -> PtyInfo {
+        PtyInfo {
             id: self.id,
             title: self.title.clone(),
             cwd: self.cwd.display().to_string(),
@@ -154,22 +159,26 @@ fn size(cols: u16, rows: u16) -> PtySize {
 }
 
 fn io_error(id: u64) -> impl FnOnce(std::io::Error) -> Error {
-    move |_| Error::new("terminal.io").with("terminal", id.to_string())
+    move |_| Error::new("pty.io").with("pty", id.to_string())
 }
 
-/// The terminals of every window.
-pub struct Terminals {
+/// Whether a plugin may run the user's shell now.
+pub type Permitted = Arc<dyn Fn(&PluginId) -> bool + Send + Sync>;
+
+/// The pseudo terminals of every window.
+pub struct Ptys {
     shell: Arc<dyn Shell>,
     command: ShellCommand,
+    permitted: Permitted,
     next: AtomicU64,
-    terminals: Mutex<HashMap<u64, Arc<Terminal>>>,
+    ptys: Mutex<HashMap<u64, Arc<Pty>>>,
 }
 
-impl std::fmt::Debug for Terminals {
+impl std::fmt::Debug for Ptys {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Terminals")
+        f.debug_struct("Ptys")
             .field("command", &self.command)
-            .field("open", &lock(&self.terminals).len())
+            .field("open", &lock(&self.ptys).len())
             .finish_non_exhaustive()
     }
 }
@@ -177,6 +186,7 @@ impl std::fmt::Debug for Terminals {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateParams {
+    plugin: PluginId,
     #[serde(default = "default_cols")]
     cols: u16,
     #[serde(default = "default_rows")]
@@ -194,57 +204,81 @@ fn default_rows() -> u16 {
 }
 
 #[derive(Debug, Deserialize)]
+struct PluginParams {
+    plugin: PluginId,
+}
+
+#[derive(Debug, Deserialize)]
 struct IdParams {
+    plugin: PluginId,
     id: u64,
 }
 
 #[derive(Debug, Deserialize)]
 struct WriteParams {
+    plugin: PluginId,
     id: u64,
     data: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct ResizeParams {
+    plugin: PluginId,
     id: u64,
     cols: u16,
     rows: u16,
 }
 
-impl Terminals {
-    /// Terminals running `command`, starting in the project of their window.
-    pub fn new(shell: Arc<dyn Shell>, command: ShellCommand) -> Self {
+impl Ptys {
+    /// Pseudo terminals running `command`, starting in the project of their window, for the
+    /// plugins `permitted` allows.
+    pub fn new(shell: Arc<dyn Shell>, command: ShellCommand, permitted: Permitted) -> Self {
         Self {
             shell,
             command,
+            permitted,
             next: AtomicU64::new(1),
-            terminals: Mutex::new(HashMap::new()),
+            ptys: Mutex::new(HashMap::new()),
         }
     }
 
-    fn get(&self, window: &str, id: u64) -> Result<Arc<Terminal>> {
-        lock(&self.terminals)
-            .get(&id)
-            .filter(|terminal| terminal.window == window)
-            .cloned()
-            .ok_or_else(|| Error::new("terminal.unknown").with("terminal", id.to_string()))
+    /// `pty.not-permitted` (`plugin`) unless the plugin may run the user's shell.
+    fn check(&self, plugin: &PluginId) -> Result<()> {
+        if (self.permitted)(plugin) {
+            Ok(())
+        } else {
+            Err(Error::new("pty.not-permitted").with("plugin", plugin.as_str()))
+        }
     }
 
-    /// Starts a terminal for `window` in `cwd`, else its project, else the home folder.
+    /// The pseudo terminal `id` of `plugin` in `window`; `pty.unknown` (`pty`) otherwise.
+    fn get(&self, plugin: &PluginId, window: &str, id: u64) -> Result<Arc<Pty>> {
+        self.check(plugin)?;
+        lock(&self.ptys)
+            .get(&id)
+            .filter(|pty| pty.window == window && &pty.plugin == plugin)
+            .cloned()
+            .ok_or_else(|| Error::new("pty.unknown").with("pty", id.to_string()))
+    }
+
+    /// Starts the user's shell for `plugin` in `window`, in `cwd`, else the window's project,
+    /// else the home folder.
     pub fn create(
         &self,
+        plugin: &PluginId,
         window: &str,
         cwd: Option<PathBuf>,
         cols: u16,
         rows: u16,
-    ) -> Result<TerminalInfo> {
+    ) -> Result<PtyInfo> {
+        self.check(plugin)?;
         let cwd = cwd
             .filter(|dir| dir.is_dir())
             .or_else(|| self.shell.project_of(window))
             .or_else(home)
             .unwrap_or_else(|| PathBuf::from("/"));
         let program = &self.command.program;
-        let failed = || Error::new("terminal.spawn-failed").with("program", program.as_str());
+        let failed = || Error::new("pty.spawn-failed").with("program", program.as_str());
         let pair = native_pty_system()
             .openpty(size(cols, rows))
             .map_err(|_| failed())?;
@@ -265,8 +299,9 @@ impl Terminals {
         let mut reader = pair.master.try_clone_reader().map_err(|_| failed())?;
         let writer = pair.master.take_writer().map_err(|_| failed())?;
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let terminal = Arc::new(Terminal {
+        let terminal = Arc::new(Pty {
             id,
+            plugin: plugin.clone(),
             window: window.to_string(),
             title: file_name(program),
             cwd,
@@ -278,7 +313,7 @@ impl Terminals {
         });
         let weak = Arc::downgrade(&terminal);
         std::thread::Builder::new()
-            .name(format!("devforge-terminal-{id}"))
+            .name(format!("devforge-pty-{id}"))
             .spawn(move || {
                 let mut buffer = vec![0; READ_CHUNK];
                 loop {
@@ -297,24 +332,25 @@ impl Terminals {
             })
             .map_err(|_| failed())?;
         let info = terminal.info();
-        lock(&self.terminals).insert(id, terminal);
+        lock(&self.ptys).insert(id, terminal);
         Ok(info)
     }
 
-    /// The terminals of `window`, oldest first.
-    pub fn list(&self, window: &str) -> Vec<TerminalInfo> {
-        let mut found: Vec<TerminalInfo> = lock(&self.terminals)
+    /// The pseudo terminals of `plugin` in `window`, oldest first.
+    pub fn list(&self, plugin: &PluginId, window: &str) -> Result<Vec<PtyInfo>> {
+        self.check(plugin)?;
+        let mut found: Vec<PtyInfo> = lock(&self.ptys)
             .values()
-            .filter(|terminal| terminal.window == window)
+            .filter(|terminal| terminal.window == window && &terminal.plugin == plugin)
             .map(|terminal| terminal.info())
             .collect();
         found.sort_by_key(|info| info.id);
-        found
+        Ok(found)
     }
 
-    /// Types `data` into the terminal.
-    pub fn write(&self, window: &str, id: u64, data: &str) -> Result<()> {
-        let terminal = self.get(window, id)?;
+    /// Types `data` into the pseudo terminal.
+    pub fn write(&self, plugin: &PluginId, window: &str, id: u64, data: &str) -> Result<()> {
+        let terminal = self.get(plugin, window, id)?;
         let mut writer = lock(&terminal.writer);
         writer
             .write_all(data.as_bytes())
@@ -322,29 +358,36 @@ impl Terminals {
             .map_err(io_error(id))
     }
 
-    pub fn resize(&self, window: &str, id: u64, cols: u16, rows: u16) -> Result<()> {
-        let terminal = self.get(window, id)?;
+    pub fn resize(
+        &self,
+        plugin: &PluginId,
+        window: &str,
+        id: u64,
+        cols: u16,
+        rows: u16,
+    ) -> Result<()> {
+        let terminal = self.get(plugin, window, id)?;
         lock(&terminal.master)
             .resize(size(cols, rows))
-            .map_err(|_| Error::new("terminal.io").with("terminal", id.to_string()))
+            .map_err(|_| Error::new("pty.io").with("pty", id.to_string()))
     }
 
-    /// Ends the terminal's shell and forgets it.
-    pub fn close(&self, window: &str, id: u64) -> Result<()> {
-        let terminal = self.get(window, id)?;
-        lock(&self.terminals).remove(&id);
+    /// Ends the pseudo terminal's shell and forgets it.
+    pub fn close(&self, plugin: &PluginId, window: &str, id: u64) -> Result<()> {
+        let terminal = self.get(plugin, window, id)?;
+        lock(&self.ptys).remove(&id);
         terminal.kill();
         terminal.changed.notify_all();
         Ok(())
     }
 
-    /// Ends the terminals of a window that closed.
-    pub fn window_closed(&self, window: &str) {
-        let closed: Vec<Arc<Terminal>> = {
-            let mut terminals = lock(&self.terminals);
+    /// Ends the pseudo terminals `ended` picks.
+    fn end(&self, ended: impl Fn(&Pty) -> bool) {
+        let closed: Vec<Arc<Pty>> = {
+            let mut terminals = lock(&self.ptys);
             let ids: Vec<u64> = terminals
                 .values()
-                .filter(|terminal| terminal.window == window)
+                .filter(|terminal| ended(terminal))
                 .map(|terminal| terminal.id)
                 .collect();
             ids.iter().filter_map(|id| terminals.remove(id)).collect()
@@ -355,16 +398,28 @@ impl Terminals {
         }
     }
 
-    /// Hands the terminal's scrollback and then its live output to `send` until the shell
+    /// Ends the pseudo terminals of a window that closed.
+    pub fn window_closed(&self, window: &str) {
+        self.end(|pty| pty.window == window);
+    }
+
+    /// Ends the pseudo terminals of plugins that may no longer run the shell (disabled,
+    /// uninstalled, permission gone).
+    pub fn plugins_changed(&self) {
+        self.end(|pty| !(self.permitted)(&pty.plugin));
+    }
+
+    /// Hands the pseudo terminal's scrollback and then its live output to `send` until the shell
     /// ends (its exit code), the terminal is closed or `token` is cancelled (`None`).
     pub fn attach(
         &self,
+        plugin: &PluginId,
         window: &str,
         id: u64,
         token: &CancellationToken,
         send: &mut dyn FnMut(Vec<u8>),
     ) -> Result<Option<u32>> {
-        let terminal = self.get(window, id)?;
+        let terminal = self.get(plugin, window, id)?;
         // Output up to `sent` has been handed over.
         let mut sent = {
             let output = lock(&terminal.output);
@@ -373,7 +428,7 @@ impl Terminals {
         loop {
             let mut output = lock(&terminal.output);
             while output.total == sent && output.exit_code.is_none() {
-                if token.is_cancelled() || !lock(&self.terminals).contains_key(&id) {
+                if token.is_cancelled() || !lock(&self.ptys).contains_key(&id) {
                     return Ok(None);
                 }
                 output = terminal
@@ -399,37 +454,41 @@ impl Terminals {
         }
     }
 
-    /// Adds the `terminal/*` methods of the session of `window` to `router`.
+    /// Adds the `pty/*` methods of the session of `window` to `router`. Every call names the
+    /// plugin making it.
     pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let (this, label) = (Arc::clone(self), window.to_string());
-        router.request("terminal/create", move |params, _| {
-            let params: CreateParams = from_value(params)?;
-            to_value(&this.create(&label, params.cwd, params.cols, params.rows)?)
+        router.request("pty/create", move |params, _| {
+            let p: CreateParams = from_value(params)?;
+            to_value(&this.create(&p.plugin, &label, p.cwd, p.cols, p.rows)?)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
-        router.request("terminal/list", move |_, _| to_value(&this.list(&label)))?;
+        router.request("pty/list", move |params, _| {
+            let p: PluginParams = from_value(params)?;
+            to_value(&this.list(&p.plugin, &label)?)
+        })?;
         let (this, label) = (Arc::clone(self), window.to_string());
-        router.request("terminal/write", move |params, _| {
-            let params: WriteParams = from_value(params)?;
-            this.write(&label, params.id, &params.data)?;
+        router.request("pty/write", move |params, _| {
+            let p: WriteParams = from_value(params)?;
+            this.write(&p.plugin, &label, p.id, &p.data)?;
             Ok(Value::Null)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
-        router.request("terminal/resize", move |params, _| {
-            let params: ResizeParams = from_value(params)?;
-            this.resize(&label, params.id, params.cols, params.rows)?;
+        router.request("pty/resize", move |params, _| {
+            let p: ResizeParams = from_value(params)?;
+            this.resize(&p.plugin, &label, p.id, p.cols, p.rows)?;
             Ok(Value::Null)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
-        router.request("terminal/close", move |params, _| {
-            let params: IdParams = from_value(params)?;
-            this.close(&label, params.id)?;
+        router.request("pty/close", move |params, _| {
+            let p: IdParams = from_value(params)?;
+            this.close(&p.plugin, &label, p.id)?;
             Ok(Value::Null)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
-        router.request("terminal/attach", move |params, context| {
-            let params: IdParams = from_value(params)?;
-            let exit_code = this.attach(&label, params.id, &context.token, &mut |bytes| {
+        router.request("pty/attach", move |params, context| {
+            let p: IdParams = from_value(params)?;
+            let exit_code = this.attach(&p.plugin, &label, p.id, &context.token, &mut |bytes| {
                 // The page went away: cancellation follows and ends the loop.
                 let _ = context.send_binary(bytes);
             })?;
@@ -439,9 +498,9 @@ impl Terminals {
     }
 }
 
-impl Drop for Terminals {
+impl Drop for Ptys {
     fn drop(&mut self) {
-        for terminal in lock(&self.terminals).values() {
+        for terminal in lock(&self.ptys).values() {
             terminal.kill();
         }
     }
@@ -452,5 +511,5 @@ fn home() -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-#[path = "terminals_test.rs"]
+#[path = "pty_test.rs"]
 mod tests;

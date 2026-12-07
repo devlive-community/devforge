@@ -1,4 +1,5 @@
-import { PluginErrorBoundary, loadModule, type ModuleError, type PluginUiSdk } from "@devforge/plugin-ui";
+import { PluginErrorBoundary, loadModule, type ModuleError, type PluginUiSdk, type PtyApi, type PtyInfo } from "@devforge/plugin-ui";
+import type { RequestOptions } from "@devforge/protocol";
 import * as ui from "@devforge/ui";
 import { Spinner } from "@devforge/ui";
 import * as React from "react";
@@ -17,6 +18,31 @@ export function pluginFileUrl(plugin: string, path: string, version: string): st
   return `${base}/${encodeURIComponent(plugin)}/${encoded}?v=${encodeURIComponent(version)}`;
 }
 
+async function call<T>(method: string, params: unknown, options?: RequestOptions): Promise<T> {
+  const client = await core();
+  if (!client) throw new Error("no core");
+  return client.request<T>(method, params, options);
+}
+
+/** Pseudo terminals for `plugin`; the core checks its permission on every call. */
+function ptyFor(plugin: string): PtyApi {
+  return {
+    create: (options = {}) => call<PtyInfo>("pty/create", { plugin, ...options }),
+    list: () => call<PtyInfo[]>("pty/list", { plugin }),
+    write: async (id, data) => void (await call("pty/write", { plugin, id, data })),
+    resize: async (id, cols, rows) => void (await call("pty/resize", { plugin, id, cols, rows })),
+    close: async (id) => void (await call("pty/close", { plugin, id })),
+    attach: async (id, onData, signal) => {
+      const done = await call<{ exitCode: number | null } | null>(
+        "pty/attach",
+        { plugin, id },
+        signal ? { signal, onBytes: onData } : { onBytes: onData },
+      );
+      return done?.exitCode ?? null;
+    },
+  };
+}
+
 function sdkFor(plugin: string): PluginUiSdk {
   return {
     apiVersion: 1,
@@ -24,11 +50,8 @@ function sdkFor(plugin: string): PluginUiSdk {
     React,
     ui: { ...ui },
     t: (key, values) => (values ? String(i18n.t(key as never, { ns: plugin, ...values } as never)) : pluginText(plugin, key)),
-    run: async (command, args) => {
-      const client = await core();
-      if (!client) throw new Error("no core");
-      return client.request("commands/run", { command, args: args ?? null });
-    },
+    run: (command, args) => call("commands/run", { command, args: args ?? null }),
+    pty: ptyFor(plugin),
   };
 }
 

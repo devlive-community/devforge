@@ -1,4 +1,14 @@
 {
   "plugin.terminal.name": "终端",
-  "toolwindow.terminal": "终端"
+  "toolwindow.terminal": "终端",
+  "terminal.tabs": "终端",
+  "terminal.new": "新建终端",
+  "terminal.close": "关闭终端",
+  "terminal.none": "没有打开的终端",
+  "terminal.exited": "进程已退出，退出码 {code}",
+  "error.unknown": "出了点问题（{code}）",
+  "error.pty.not-permitted": "终端插件无权启动 Shell",
+  "error.pty.unknown": "此终端已关闭",
+  "error.pty.spawn-failed": "无法启动 Shell {program}",
+  "error.pty.io": "终端没有响应"
 }

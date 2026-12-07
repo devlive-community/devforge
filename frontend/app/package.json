@@ -16,8 +16,6 @@
     "@devforge/protocol": "workspace:*",
     "@devforge/ui": "workspace:*",
     "@tauri-apps/api": "2.13.0",
-    "@xterm/addon-fit": "0.11.0",
-    "@xterm/xterm": "6.0.0",
     "i18next": "27.2.11",
     "i18next-icu": "2.7.1",
     "intl-messageformat": "12.2.1",

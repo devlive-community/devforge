@@ -614,15 +614,22 @@ fn the_project_view_lists_the_project() {
     assert_eq!(names, ["src", "pom.xml"]);
 }
 
-/// The bundled terminal (plugins/terminal) fills a bottom tool window with the platform's
-/// terminals.
+/// The bundled terminal (plugins/terminal) is a UI module of its own, granted the user's shell.
 #[test]
-fn the_terminal_plugin_shows_terminals_at_the_bottom() {
+fn the_terminal_plugin_brings_its_own_panel() {
     let f = fixture("en-US");
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/terminal");
     let id = "org.devlive.devforge.terminal";
     let target = f.bundled.root().join(id);
-    for file in ["plugin.toml", "locales/en.json", "ui/views/terminal.toml"] {
+    for file in [
+        "plugin.toml",
+        "locales/en.json",
+        "ui/terminal.js",
+        "ui/theme.js",
+        "ui/vendor/xterm.mjs",
+        "ui/vendor/addon-fit.mjs",
+        "ui/vendor/xterm.css",
+    ] {
         fs::create_dir_all(target.join(file).parent().expect("parent")).expect("dir");
         fs::copy(source.join(file), target.join(file)).expect("copy");
     }
@@ -636,8 +643,29 @@ fn the_terminal_plugin_shows_terminals_at_the_bottom() {
         .expect("window");
     assert_eq!(window.id, format!("{id}.terminal"));
     assert_eq!(window.anchor, crate::workbench::Anchor::Bottom);
-    let view = f.plugins.targets.views.get(&window.id).expect("view");
-    assert_eq!(view.root, crate::views::ViewNode::Terminal {});
+    assert_eq!(window.module.as_deref(), Some("ui/terminal.js"));
+    assert!(!window.has_view);
+    // Everything the panel loads is served from the plugin's own package.
+    for file in [
+        "ui/terminal.js",
+        "ui/vendor/xterm.mjs",
+        "ui/vendor/xterm.css",
+    ] {
+        f.plugins
+            .targets
+            .files
+            .resolve(&format!("{id}/{file}"))
+            .expect(file);
+    }
+    let plugin = PluginId::parse(id).expect("id");
+    let granted = f.plugins.capabilities(&plugin);
+    assert!(
+        granted
+            .process
+            .contains(&devforge_plugin_manifest::ProcessGrant::Shell)
+    );
+    let other = PluginId::parse("org.devlive.devforge.project-view").expect("id");
+    assert!(f.plugins.capabilities(&other).process.is_empty());
 }
 
 #[test]

@@ -1,8 +1,6 @@
 // Declarative views as the core serves them (crates/app/devforge-desktop/src/views.rs). Texts
 // are translation keys of the plugin; item fields are the plugin's data.
 
-import type { ReactNode } from "react";
-
 export type Item = Record<string, unknown>;
 
 export interface ItemTemplate {
@@ -36,8 +34,7 @@ export type ViewNode =
   | { type: "table"; id: string; source: Source; columns: ColumnSpec[]; onSelect?: Invoke | null; onActivate?: Invoke | null; empty?: string | null }
   | { type: "empty"; title: string; description?: string | null; icon?: string | null; action?: string | null }
   | { type: "markdown"; text: string }
-  | { type: "progress"; value?: number | null; label?: string | null }
-  | { type: "terminal" };
+  | { type: "progress"; value?: number | null; label?: string | null };
 
 export interface Page {
   items: Item[];
@@ -56,8 +53,6 @@ export interface ViewHost {
   actionText(action: string): string;
   /** Translates a key of the plugin. */
   text(key: string, values?: Record<string, unknown>): string;
-  /** The platform's terminals, for a `terminal` node; hosts without them show nothing. */
-  terminal?: (() => ReactNode) | undefined;
   /** Texts of the host itself (loading, errors). */
   hostText: { loading: string; failed: (reason: unknown) => string; retry: string; expand: string; collapse: string };
 }
