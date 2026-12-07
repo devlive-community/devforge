@@ -920,6 +920,8 @@ name = "devforge-wasm-host"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-plugin-manifest",
+ "devforge-vfs",
  "serde_json",
  "tracing",
  "wasmtime",

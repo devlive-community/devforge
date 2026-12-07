@@ -5,7 +5,7 @@ use devforge_base::PluginId;
 use serde_json::{Value, json};
 
 use crate::fixture::hello_plugin;
-use crate::{Budget, HostApi, Limits, LogLevel, WasmEngine, WasmPlugin};
+use crate::{Budget, Capabilities, HostApi, Limits, LogLevel, WasmEngine, WasmPlugin};
 
 #[derive(Default)]
 struct Recorder {
@@ -40,6 +40,7 @@ fn runs_a_plugin_component() {
             &component,
             Arc::clone(&api) as Arc<dyn HostApi>,
             Limits::default(),
+            Capabilities::none(),
         )
         .expect("instantiate");
 
@@ -93,6 +94,7 @@ fn runs_a_plugin_component() {
             &component,
             Arc::clone(&api) as Arc<dyn HostApi>,
             Limits::default(),
+            Capabilities::none(),
         )
         .expect("instantiate");
     next.import_state(&state).expect("import");
@@ -113,6 +115,7 @@ fn a_trap_poisons_only_its_instance() {
             &component,
             Arc::new(crate::Unsupported),
             Limits::default(),
+            Capabilities::none(),
         )
         .expect("instantiate");
     let trap = plugin
@@ -131,6 +134,7 @@ fn a_trap_poisons_only_its_instance() {
             &component,
             Arc::new(crate::Unsupported),
             Limits::default(),
+            Capabilities::none(),
         )
         .expect("instantiate");
     fresh.activate().expect("activate");
@@ -148,6 +152,7 @@ fn limited(engine: &WasmEngine, limits: Limits) -> WasmPlugin {
             &component,
             Arc::new(crate::Unsupported),
             limits,
+            Capabilities::none(),
         )
         .expect("instantiate")
 }
@@ -249,6 +254,7 @@ fn instantiation_respects_the_memory_limit() {
                 memory_bytes: 1024,
                 ..Limits::default()
             },
+            Capabilities::none(),
         )
         .expect_err("too small");
     assert_eq!(error.code(), "wasm.limit.memory");

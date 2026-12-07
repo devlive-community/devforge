@@ -7,6 +7,7 @@ use devforge_base::Error;
 use devforge_core::WhenExpr;
 use serde::{Deserialize, Serialize};
 
+use crate::capability::{FsGrant, HostGrant, ProcessGrant, UI_PERMISSIONS, WORKSPACE_PERMISSIONS};
 use crate::model::{Manifest, PluginKind, Runtime};
 
 /// First-party id prefix; only first-party plugins may use the native runtime.
@@ -14,23 +15,6 @@ const FIRST_PARTY_PREFIX: &str = "org.devlive.devforge.";
 
 const OS: &[&str] = &["macos", "windows", "linux"];
 const ARCH: &[&str] = &["x86_64", "aarch64"];
-const WORKSPACE_PERMISSIONS: &[&str] = &[
-    "model:read",
-    "model:write",
-    "documents:read",
-    "documents:write",
-    "index:read",
-    "vcs:read",
-];
-const UI_PERMISSIONS: &[&str] = &[
-    "toolwindow",
-    "notifications",
-    "editor",
-    "statusbar",
-    "dialogs",
-    "settings",
-    "ui-module",
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -341,36 +325,17 @@ fn check_permissions(manifest: &Manifest, report: &mut Report) {
         with(error, "entry", entry);
     };
     for entry in &permissions.fs {
-        let ok = match entry.split(':').collect::<Vec<_>>().as_slice() {
-            ["project" | "temp" | "plugin-data", mode] => matches!(*mode, "r" | "rw"),
-            ["user", path, mode] => path.starts_with('~') && matches!(*mode, "r" | "rw"),
-            _ => false,
-        };
-        if !ok {
+        if FsGrant::parse(entry).is_none() {
             bad("fs", entry);
         }
     }
     for entry in &permissions.process {
-        let ok = entry
-            .strip_prefix("@toolchain:")
-            .or_else(|| entry.strip_prefix("@plugin:"))
-            .is_some_and(|rest| !rest.is_empty() && !rest.contains(".."));
-        if !ok {
+        if ProcessGrant::parse(entry).is_none() {
             bad("process", entry);
         }
     }
     for entry in &permissions.network {
-        let ok = if let Some(key) = entry.strip_prefix("@settings:") {
-            !key.is_empty()
-        } else {
-            let host = entry.strip_prefix("*.").unwrap_or(entry);
-            !host.is_empty()
-                && host.contains('.')
-                && host
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
-        };
-        if !ok {
+        if HostGrant::parse(entry).is_none() {
             bad("network", entry);
         }
     }

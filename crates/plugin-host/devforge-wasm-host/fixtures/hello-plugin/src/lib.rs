@@ -8,7 +8,7 @@ wit_bindgen::generate!({
 });
 
 use devforge::platform::logging::{Level, log};
-use devforge::platform::settings;
+use devforge::platform::{http, secrets, settings, vfs};
 use devforge::platform::types::Error;
 use exports::devforge::platform::plugin::Guest;
 
@@ -22,6 +22,15 @@ fn error(code: &str) -> Error {
         code: code.to_string(),
         params: Vec::new(),
     }
+}
+
+/// The plugin only exchanges plain strings in tests, so no escaping is needed.
+fn unquote(json: &str) -> String {
+    json.trim_matches('"').to_string()
+}
+
+fn quote(text: &str) -> String {
+    format!("\"{text}\"")
 }
 
 struct Hello;
@@ -42,6 +51,17 @@ impl Guest for Hello {
             "hello.setting" => Ok(settings::get("hello.greeting").unwrap_or_else(|| "null".into())),
             "hello.events" => Ok(format!("{}", EVENTS.with(|e| e.borrow().len()))),
             "hello.trap" => panic!("requested trap"),
+            "hello.read" => vfs::read_text(&unquote(&args)).map(|text| quote(&text)),
+            "hello.write" => vfs::write(&unquote(&args), b"written").map(|()| "null".into()),
+            "hello.fetch" => http::send(&http::Request {
+                method: "GET".into(),
+                url: unquote(&args),
+                headers: Vec::new(),
+                body: None,
+                timeout_ms: None,
+            })
+            .map(|response| response.status.to_string()),
+            "hello.secret" => secrets::get("token").map(|value| quote(&value.unwrap_or_default())),
             "hello.spin" => loop {
                 COUNTER.with(|c| c.set(c.get().wrapping_add(1)));
             },

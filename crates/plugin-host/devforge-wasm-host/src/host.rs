@@ -15,6 +15,8 @@ use crate::bindings::devforge::platform::{
 };
 use crate::bindings::{from_wit, to_wit};
 use crate::limits::Limiter;
+use crate::permission::Guard;
+use devforge_plugin_manifest::Access;
 
 /// Child processes are created through [`HostApi::run_process`] only; streaming children are
 /// not offered yet.
@@ -30,6 +32,7 @@ pub(crate) struct HostState {
     pub wasi: WasiCtx,
     pub table: ResourceTable,
     pub limiter: Limiter,
+    pub guard: Guard,
 }
 
 impl WasiView for HostState {
@@ -56,6 +59,12 @@ fn json_text(value: &Value) -> String {
     value.to_string()
 }
 
+impl HostState {
+    fn fs(&self, path: &str, access: Access) -> devforge_base::Result<()> {
+        self.guard.fs(&*self.api, &self.plugin, path, access)
+    }
+}
+
 impl types::Host for HostState {}
 
 impl logging::Host for HostState {
@@ -79,7 +88,10 @@ impl settings::Host for HostState {
     }
 
     fn set(&mut self, key: String, value: Option<String>, project: Option<u32>) -> WitResult<()> {
-        let value = value.as_deref().map(json).transpose();
+        let value = self
+            .guard
+            .set_setting(&self.plugin, &key)
+            .and_then(|()| value.as_deref().map(json).transpose());
         wit(value.and_then(|value| self.api.set_setting(&self.plugin, &key, value, project)))
     }
 }
@@ -94,7 +106,10 @@ impl commands::Host for HostState {
 
 impl notifications::Host for HostState {
     fn notify(&mut self, notification: notifications::Notification) {
-        self.api.notify(&self.plugin, notification);
+        // Nothing to return to the plugin: a refused notification is only logged.
+        if self.guard.notifications(&self.plugin).is_ok() {
+            self.api.notify(&self.plugin, notification);
+        }
     }
 }
 
@@ -114,42 +129,62 @@ impl tasks::Host for HostState {
 
 impl vfs::Host for HostState {
     fn read(&mut self, path: String) -> WitResult<Vec<u8>> {
-        wit(self.api.read_file(&self.plugin, &path))
+        wit(self
+            .fs(&path, Access::Read)
+            .and_then(|()| self.api.read_file(&self.plugin, &path)))
     }
 
     fn read_text(&mut self, path: String) -> WitResult<String> {
-        wit(self.api.read_file(&self.plugin, &path).and_then(|bytes| {
-            String::from_utf8(bytes).map_err(|_| Error::new("vfs.not-utf8").with("path", &*path))
-        }))
+        wit(self
+            .fs(&path, Access::Read)
+            .and_then(|()| self.api.read_file(&self.plugin, &path))
+            .and_then(|bytes| {
+                String::from_utf8(bytes)
+                    .map_err(|_| Error::new("vfs.not-utf8").with("path", &*path))
+            }))
     }
 
     fn stat(&mut self, path: String) -> WitResult<vfs::Metadata> {
-        wit(self.api.stat(&self.plugin, &path))
+        wit(self
+            .fs(&path, Access::Read)
+            .and_then(|()| self.api.stat(&self.plugin, &path)))
     }
 
     fn list_dir(&mut self, path: String) -> WitResult<Vec<String>> {
-        wit(self.api.list_dir(&self.plugin, &path))
+        wit(self
+            .fs(&path, Access::Read)
+            .and_then(|()| self.api.list_dir(&self.plugin, &path)))
     }
 
     fn write(&mut self, path: String, bytes: Vec<u8>) -> WitResult<()> {
-        wit(self.api.write_file(&self.plugin, &path, bytes))
+        wit(self
+            .fs(&path, Access::ReadWrite)
+            .and_then(|()| self.api.write_file(&self.plugin, &path, bytes)))
     }
 }
 
 impl workspace::Host for HostState {
+    /// Without model access the plugin sees no projects.
     fn projects(&mut self) -> Vec<workspace::Project> {
+        if self.guard.workspace(&self.plugin, false).is_err() {
+            return Vec::new();
+        }
         self.api.projects(&self.plugin)
     }
 
     fn model(&mut self, project: u32) -> WitResult<String> {
         wit(self
-            .api
-            .project_model(&self.plugin, project)
+            .guard
+            .workspace(&self.plugin, false)
+            .and_then(|()| self.api.project_model(&self.plugin, project))
             .map(|v| json_text(&v)))
     }
 
     fn update_model(&mut self, project: u32, changes: String) -> WitResult<String> {
-        wit(json(&changes)
+        wit(self
+            .guard
+            .workspace(&self.plugin, true)
+            .and_then(|()| json(&changes))
             .and_then(|changes| {
                 self.api
                     .update_project_model(&self.plugin, project, changes)
@@ -203,33 +238,51 @@ impl process::HostChild for HostState {
 
 impl process::Host for HostState {
     fn run(&mut self, command: process::Command) -> WitResult<process::Output> {
-        wit(self.api.run_process(&self.plugin, command))
+        wit(self
+            .guard
+            .process(&*self.api, &self.plugin, &command)
+            .and_then(|()| self.api.run_process(&self.plugin, command)))
     }
 
-    fn spawn(&mut self, _command: process::Command) -> WitResult<Resource<ChildProcess>> {
-        Err(to_wit(
-            &Error::new("plugin.api.unsupported").with("function", "process.spawn"),
-        ))
+    fn spawn(&mut self, command: process::Command) -> WitResult<Resource<ChildProcess>> {
+        wit(self
+            .guard
+            .process(&*self.api, &self.plugin, &command)
+            .and_then(|()| {
+                Err(Error::new("plugin.api.unsupported").with("function", "process.spawn"))
+            }))
     }
 }
 
 impl http::Host for HostState {
     fn send(&mut self, request: http::Request) -> WitResult<http::Response> {
-        wit(self.api.http(&self.plugin, request))
+        wit(self
+            .guard
+            .http(&*self.api, &self.plugin, &request.url)
+            .and_then(|()| self.api.http(&self.plugin, request)))
     }
 }
 
 impl secrets::Host for HostState {
     fn get(&mut self, name: String) -> WitResult<Option<String>> {
-        wit(self.api.secret(&self.plugin, &name))
+        wit(self
+            .guard
+            .secrets(&self.plugin)
+            .and_then(|()| self.api.secret(&self.plugin, &name)))
     }
 
     fn set(&mut self, name: String, value: String) -> WitResult<()> {
-        wit(self.api.set_secret(&self.plugin, &name, &value))
+        wit(self
+            .guard
+            .secrets(&self.plugin)
+            .and_then(|()| self.api.set_secret(&self.plugin, &name, &value)))
     }
 
     fn delete(&mut self, name: String) -> WitResult<()> {
-        wit(self.api.delete_secret(&self.plugin, &name))
+        wit(self
+            .guard
+            .secrets(&self.plugin)
+            .and_then(|()| self.api.delete_secret(&self.plugin, &name)))
     }
 }
 

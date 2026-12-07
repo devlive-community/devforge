@@ -1,8 +1,11 @@
 //! What the host offers plugins. Every method receives the calling plugin's id; the plugin
-//! manager implements this on the platform services and applies permissions. Defaults refuse
-//! with `plugin.api.unsupported` so a partial host stays safe.
+//! manager implements this on the platform services. Capability checks happen before a call
+//! reaches this trait. Defaults refuse with `plugin.api.unsupported` so a partial host stays
+//! safe.
 
 use devforge_base::{Error, PluginId, Result};
+use devforge_plugin_manifest::FsScope;
+use devforge_vfs::VfsPath;
 use serde_json::Value;
 
 use crate::bindings::wit;
@@ -21,6 +24,12 @@ fn unsupported(function: &str) -> Error {
 }
 
 pub trait HostApi: Send + Sync {
+    /// Roots a granted fs scope maps to for `plugin` right now, e.g. the open project roots
+    /// for [`FsScope::Project`]. No roots means the scope reaches nothing.
+    fn fs_roots(&self, _plugin: &PluginId, _scope: &FsScope) -> Vec<VfsPath> {
+        Vec::new()
+    }
+
     fn log(&self, plugin: &PluginId, level: LogLevel, message: &str) {
         match level {
             LogLevel::Trace => tracing::trace!(plugin = %plugin, "{message}"),
@@ -107,6 +116,8 @@ pub trait HostApi: Send + Sync {
         Err(unsupported("process.run"))
     }
 
+    /// Only the request's own host was checked: an implementation must not follow redirects
+    /// to other hosts.
     fn http(&self, _plugin: &PluginId, _request: wit::HttpRequest) -> Result<wit::HttpResponse> {
         Err(unsupported("http.send"))
     }

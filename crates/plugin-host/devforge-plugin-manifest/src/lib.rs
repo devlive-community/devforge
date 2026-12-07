@@ -4,10 +4,15 @@
 //! Everything declarative in it (extensions, actions, settings, views) takes effect without
 //! running plugin code, so the IDE can show and lazily activate plugins cheaply.
 
+mod capability;
 mod model;
 mod parse;
 mod validate;
 
+pub use capability::{
+    Access, Capabilities, FsGrant, FsScope, HostGrant, ProcessGrant, UI_PERMISSIONS,
+    WORKSPACE_PERMISSIONS,
+};
 pub use model::{
     ActionDecl, Activation, Compatibility, DynamicMode, Edition, ExtensionPointDecl,
     LanguagePackDecl, LanguagePackTarget, Level, Manifest, PackDecl, PackMember, Permissions,

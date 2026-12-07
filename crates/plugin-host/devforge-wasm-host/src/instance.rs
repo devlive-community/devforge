@@ -13,6 +13,8 @@ use crate::api::HostApi;
 use crate::bindings::PluginWorld;
 use crate::host::{HostState, plugin_error};
 use crate::limits::{self, Budget, Exceeded, Limiter, Limits};
+use crate::permission::Guard;
+use devforge_plugin_manifest::Capabilities;
 
 /// Shared compiler and linker. One per application.
 #[derive(Clone)]
@@ -56,14 +58,16 @@ impl WasmEngine {
         Component::new(&self.engine, bytes).map_err(|e| engine_error("wasm.component.invalid", &e))
     }
 
-    /// Instantiates `component` for `plugin` under `limits`. The instance is not activated
-    /// yet; instantiation itself runs under the default call budget of `limits`.
+    /// Instantiates `component` for `plugin` under `limits`, reaching only what `capabilities`
+    /// cover. The instance is not activated yet; instantiation itself runs under the default
+    /// call budget of `limits`.
     pub fn instantiate(
         &self,
         plugin: PluginId,
         component: &Component,
         api: Arc<dyn HostApi>,
         limits: Limits,
+        capabilities: Capabilities,
     ) -> Result<WasmPlugin> {
         let state = HostState {
             plugin: plugin.clone(),
@@ -72,6 +76,7 @@ impl WasmEngine {
             wasi: WasiCtxBuilder::new().build(),
             table: ResourceTable::new(),
             limiter: Limiter::new(&limits),
+            guard: Guard::new(capabilities),
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|state| &mut state.limiter);
