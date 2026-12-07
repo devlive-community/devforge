@@ -7,3 +7,5 @@ export { field } from "./types.ts";
 export type { ColumnSpec, Invoke, Item, ItemTemplate, Page, Source, ToolbarItem, ViewHost, ViewNode } from "./types.ts";
 export { PluginErrorBoundary, type PluginErrorBoundaryProps } from "./PluginErrorBoundary.tsx";
 export { ModuleError, loadModule, type ModuleDefine, type PluginUiSdk } from "./module.ts";
+export { CHANNEL, MAX_PENDING, WebviewBridge, parseFrameMessage, themeVariables } from "./webview.ts";
+export type { FrameMessage, HostMessage } from "./webview.ts";

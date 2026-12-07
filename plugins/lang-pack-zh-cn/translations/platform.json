@@ -60,7 +60,8 @@
     },
     "command": {
       "not-found": "还没有插件执行这个命令",
-      "disabled": "此命令当前不可用"
+      "disabled": "此命令当前不可用",
+      "not-owned": "插件页面只能执行自己插件的命令"
     },
     "plugin": {
       "ui-module": {
@@ -70,6 +71,9 @@
         "no-component": "插件的面板没有可显示的组件",
         "crashed": "插件的面板停止工作了",
         "not-permitted": "该插件无权显示自己的面板"
+      },
+      "webview": {
+        "not-permitted": "该插件无权显示自己的页面"
       }
     }
   },

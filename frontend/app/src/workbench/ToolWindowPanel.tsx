@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { pluginText } from "../i18n.ts";
 import { PluginModule } from "./PluginModule.tsx";
 import { PluginView } from "./PluginView.tsx";
+import { PluginWebview } from "./PluginWebview.tsx";
 import type { ToolWindow } from "./types.ts";
 
 /** An open tool window: its title bar and its view. */
@@ -17,7 +18,11 @@ export function ToolWindowPanel({ window, onHide }: { window: ToolWindow; onHide
         <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{title}</h2>
         <IconButton size="sm" label={t("workbench.hide")} icon={<Minus size={14} />} onClick={onHide} />
       </header>
-      {window.module ? (
+      {window.webview ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <PluginWebview window={window} />
+        </div>
+      ) : window.module ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <PluginModule window={window} />
         </div>

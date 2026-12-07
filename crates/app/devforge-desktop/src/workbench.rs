@@ -46,6 +46,8 @@ pub struct ToolWindow {
     pub has_view: bool,
     /// A UI module of the plugin that fills it: a path under the plugin's `ui/` folder.
     pub module: Option<String>,
+    /// An HTML page of the plugin shown in a sandboxed frame, under its `ui/` folder.
+    pub webview: Option<String>,
     /// The plugin's version, so a page loads an updated module anew.
     pub version: String,
 }

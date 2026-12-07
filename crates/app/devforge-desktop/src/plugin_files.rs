@@ -25,10 +25,22 @@ pub struct PluginFiles {
 pub struct Served {
     pub file: PathBuf,
     pub mime: &'static str,
+    /// The content security policy of a page: plugin pages run in a sandboxed frame and may
+    /// load only their own plugin's files, with no network.
+    pub policy: Option<&'static str>,
 }
+
+/// What a plugin page may load: its own scripts, styles, images and fonts, nothing else.
+pub const PAGE_POLICY: &str = "default-src 'none'; \
+    script-src 'self' 'unsafe-inline' devforge-plugin: http://devforge-plugin.localhost; \
+    style-src 'self' 'unsafe-inline' devforge-plugin: http://devforge-plugin.localhost; \
+    img-src 'self' data: blob: devforge-plugin: http://devforge-plugin.localhost; \
+    font-src 'self' devforge-plugin: http://devforge-plugin.localhost; \
+    form-action 'none'; base-uri 'none'";
 
 fn mime(path: &str) -> &'static str {
     match path.rsplit('.').next().unwrap_or_default() {
+        "html" | "htm" => "text/html; charset=utf-8",
         "js" | "mjs" => "text/javascript",
         "css" => "text/css",
         "json" => "application/json",
@@ -82,9 +94,11 @@ impl PluginFiles {
         if !file.is_file() {
             return Err(not_found());
         }
+        let mime = mime(path);
         Ok(Served {
             file,
-            mime: mime(path),
+            mime,
+            policy: mime.starts_with("text/html").then_some(PAGE_POLICY),
         })
     }
 }

@@ -1,0 +1,19 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.sample.webview-demo"
+name = "plugin.webview-demo.name"
+version = "1.0.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[permissions]
+ui = ["toolwindow", "webview"]
+
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "chart"
+anchor = "bottom"
+title = "toolwindow.chart"
+webview = "ui/page/index.html"

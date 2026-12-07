@@ -60,7 +60,8 @@
     },
     "command": {
       "not-found": "No plugin carries out this command yet",
-      "disabled": "This command is not available now"
+      "disabled": "This command is not available now",
+      "not-owned": "A plugin page may only run its own plugin's commands"
     },
     "plugin": {
       "ui-module": {
@@ -70,6 +71,9 @@
         "no-component": "The plugin's panel has no component to show",
         "crashed": "The plugin's panel stopped working",
         "not-permitted": "The plugin may not show its own panels"
+      },
+      "webview": {
+        "not-permitted": "The plugin may not show its own pages"
       }
     }
   },

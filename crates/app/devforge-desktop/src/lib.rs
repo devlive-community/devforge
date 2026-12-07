@@ -301,14 +301,21 @@ fn serve_plugin_file(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u
         .and_then(|core| core.plugin_files().resolve(path))
         .and_then(|served| {
             std::fs::read(&served.file)
-                .map(|bytes| (bytes, served.mime))
+                .map(|bytes| (bytes, served.mime, served.policy))
                 .map_err(|e| {
                     devforge_base::Error::new("plugin.file.unreadable")
                         .with("reason", e.to_string())
                 })
         });
     let response = match found {
-        Ok((bytes, mime)) => builder.status(200).header("Content-Type", mime).body(bytes),
+        Ok((bytes, mime, policy)) => {
+            let builder = builder.status(200).header("Content-Type", mime);
+            let builder = match policy {
+                Some(policy) => builder.header("Content-Security-Policy", policy),
+                None => builder,
+            };
+            builder.body(bytes)
+        }
         Err(error) => {
             tracing::debug!(code = error.code(), path, "plugin file not served");
             builder.status(404).body(Vec::new())

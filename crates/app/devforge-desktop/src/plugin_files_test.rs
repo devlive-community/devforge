@@ -26,6 +26,16 @@ fn serves_only_files_under_ui_of_known_plugins() {
         .expect("module");
     assert_eq!(served.mime, "text/javascript");
     assert!(served.file.ends_with("ui/module/index.js"));
+    assert_eq!(served.policy, None);
+
+    fs::write(dir.path().join("ui/page.html"), "<p>hi</p>").expect("html");
+    let page = files
+        .resolve("org.devlive.devforge.maven/ui/page.html")
+        .expect("page");
+    assert!(page.mime.starts_with("text/html"));
+    let policy = page.policy.expect("a page gets a policy");
+    assert!(policy.contains("default-src 'none'"));
+    assert!(!policy.contains("connect-src"), "no network");
 
     let code = |request: &str| {
         files

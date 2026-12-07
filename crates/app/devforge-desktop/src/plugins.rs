@@ -354,10 +354,16 @@ struct ToolWindowPayload {
     /// A UI module under the plugin's `ui/` folder; needs the `ui-module` permission.
     #[serde(default)]
     module: Option<String>,
+    /// An HTML page under the plugin's `ui/` folder shown in a sandboxed frame; needs the
+    /// `webview` permission.
+    #[serde(default)]
+    webview: Option<String>,
 }
 
 /// The permission a plugin needs to put its own components in the page.
 pub const UI_MODULE_PERMISSION: &str = "ui-module";
+/// The permission a plugin needs to show its own pages in a sandboxed frame.
+pub const WEBVIEW_PERMISSION: &str = "webview";
 
 /// A `toolWindow` extension and the view it shows, read from `location` (the plugin's
 /// directory). The id is qualified with the plugin's; an icon given as a file path waits for
@@ -370,32 +376,43 @@ pub fn tool_window(
     let plugin = manifest.id();
     let window: ToolWindowPayload = serde_json::from_value(payload.clone())
         .map_err(|e| invalid(plugin, TOOL_WINDOW_POINT, e.to_string()))?;
-    if window.view.is_some() && window.module.is_some() {
+    let contents = [&window.view, &window.module, &window.webview]
+        .iter()
+        .filter(|c| c.is_some())
+        .count();
+    if contents > 1 {
         return Err(invalid(
             plugin,
             TOOL_WINDOW_POINT,
-            "a view or a module, not both",
+            "one of view, module and webview",
         ));
     }
-    if let Some(module) = &window.module {
-        check_path(module)
-            .map_err(|e| invalid(plugin, TOOL_WINDOW_POINT, module.clone()).caused_by(e))?;
-        if !module.starts_with("ui/") {
+    for (file, permission, refusal) in [
+        (
+            &window.module,
+            UI_MODULE_PERMISSION,
+            "plugin.ui-module.not-permitted",
+        ),
+        (
+            &window.webview,
+            WEBVIEW_PERMISSION,
+            "plugin.webview.not-permitted",
+        ),
+    ] {
+        let Some(file) = file else { continue };
+        check_path(file)
+            .map_err(|e| invalid(plugin, TOOL_WINDOW_POINT, file.clone()).caused_by(e))?;
+        if !file.starts_with("ui/") {
             return Err(invalid(
                 plugin,
                 TOOL_WINDOW_POINT,
-                "a module lives under ui/",
+                "panel files live under ui/",
             ));
         }
-        if !manifest
-            .permissions
-            .ui
-            .iter()
-            .any(|p| p == UI_MODULE_PERMISSION)
-        {
-            return Err(Error::new("plugin.ui-module.not-permitted")
+        if !manifest.permissions.ui.iter().any(|p| p == permission) {
+            return Err(Error::new(refusal)
                 .with("plugin", plugin.as_str())
-                .with("module", module.as_str()));
+                .with("file", file.as_str()));
         }
     }
     let view = match &window.view {
@@ -414,6 +431,7 @@ pub fn tool_window(
         anchor: window.anchor.unwrap_or(Anchor::Left),
         has_view: view.is_some(),
         module: window.module,
+        webview: window.webview,
         version: manifest.plugin.version.to_string(),
     };
     Ok((tool_window, view))

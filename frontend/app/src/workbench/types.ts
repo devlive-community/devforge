@@ -14,6 +14,8 @@ export interface ToolWindow {
   hasView: boolean;
   /** A UI module of the plugin that fills it, under its `ui/` folder. */
   module: string | null;
+  /** An HTML page of the plugin shown in a sandboxed frame, under its `ui/` folder. */
+  webview: string | null;
   /** The plugin's version. */
   version: string;
 }

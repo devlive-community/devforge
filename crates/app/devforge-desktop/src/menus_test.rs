@@ -136,3 +136,47 @@ fn platform_texts_name_the_application() {
         "no.such.key"
     );
 }
+
+#[test]
+fn a_plugin_runs_only_its_own_commands_when_asked_so() {
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    let platform = PluginId::parse(PLATFORM).expect("platform");
+    let other = PluginId::parse("org.devlive.devforge.maven").expect("maven");
+    // A platform command, run for the platform.
+    menus
+        .run_command(
+            "welcome",
+            "platform.window.close",
+            serde_json::Value::Null,
+            Some(&platform),
+        )
+        .expect("own command");
+    let refused = menus
+        .run_command(
+            "welcome",
+            "platform.window.close",
+            serde_json::Value::Null,
+            Some(&other),
+        )
+        .expect_err("someone else's");
+    assert_eq!(refused.code(), "command.not-owned");
+    let missing = menus
+        .run_command(
+            "welcome",
+            "maven.nothing",
+            serde_json::Value::Null,
+            Some(&other),
+        )
+        .expect_err("missing");
+    assert_eq!(missing.code(), "command.not-found");
+    // Without an owner the window may run any command.
+    menus
+        .run_command(
+            "welcome",
+            "platform.window.close",
+            serde_json::Value::Null,
+            None,
+        )
+        .expect("any");
+}

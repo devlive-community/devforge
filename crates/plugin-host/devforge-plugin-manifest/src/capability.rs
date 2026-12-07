@@ -167,6 +167,7 @@ pub const UI_PERMISSIONS: &[&str] = &[
     "dialogs",
     "settings",
     "ui-module",
+    "webview",
 ];
 
 /// Everything a plugin may reach. Built from granted permissions; invalid entries are left

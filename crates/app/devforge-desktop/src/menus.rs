@@ -62,6 +62,10 @@ struct CommandParams {
     command: String,
     #[serde(default)]
     args: Value,
+    /// When given, the command must belong to this plugin (a sandboxed panel runs only its
+    /// own plugin's commands).
+    #[serde(default)]
+    plugin: Option<PluginId>,
 }
 
 #[derive(Debug)]
@@ -201,6 +205,28 @@ impl Menus {
             .execute(&action.command, &context(window), Value::Null)
     }
 
+    /// Runs `command` for `window`; with `owner`, only if that plugin registered it.
+    pub fn run_command(
+        &self,
+        window: &str,
+        command: &str,
+        args: Value,
+        owner: Option<&PluginId>,
+    ) -> Result<Value> {
+        if let Some(owner) = owner {
+            let info = self
+                .commands
+                .info(command)
+                .ok_or_else(|| Error::new("command.not-found").with("command", command))?;
+            if &info.plugin != owner {
+                return Err(Error::new("command.not-owned")
+                    .with("command", command)
+                    .with("plugin", owner.as_str()));
+            }
+        }
+        self.commands.execute(command, &context(window), args)
+    }
+
     /// Tells the session behind `endpoint` about future changes.
     pub fn listen(&self, endpoint: Endpoint) {
         self.listeners.listen(endpoint);
@@ -230,8 +256,7 @@ impl Menus {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("commands/run", move |params, _context| {
             let params: CommandParams = from_value(params)?;
-            this.commands
-                .execute(&params.command, &context(&label), params.args)
+            this.run_command(&label, &params.command, params.args, params.plugin.as_ref())
         })?;
         Ok(())
     }

@@ -488,3 +488,67 @@ fn the_module_sample_loads() {
             .is_ok()
     );
 }
+
+#[test]
+fn a_webview_needs_its_permission_and_one_kind_of_content() {
+    let base = maven_manifest("1.0.0", ">=0.1.0");
+    let manifest = Manifest::parse(&base).expect("manifest");
+    let page = json!({"id": "x", "title": "t", "webview": "ui/page/index.html"});
+    assert_eq!(
+        tool_window(&manifest, Path::new("/p"), &page)
+            .expect_err("no permission")
+            .code(),
+        "plugin.webview.not-permitted"
+    );
+    let allowed = Manifest::parse(&base.replace(
+        "[activation]",
+        "[permissions]\nui = [\"webview\"]\n[activation]",
+    ))
+    .expect("manifest");
+    let (window, _) = tool_window(&allowed, Path::new("/p"), &page).expect("window");
+    assert_eq!(window.webview.as_deref(), Some("ui/page/index.html"));
+    let both = json!({"id": "x", "title": "t", "webview": "ui/a.html", "module": "ui/m.js"});
+    assert_eq!(
+        tool_window(&allowed, Path::new("/p"), &both)
+            .expect_err("both")
+            .code(),
+        "plugin.contribution.invalid"
+    );
+}
+
+/// The sandboxed page sample (plugins/samples/webview-demo) loads and its page is served with
+/// a policy.
+#[test]
+fn the_webview_sample_loads() {
+    let f = fixture("en-US");
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/samples/webview-demo");
+    let id = "org.devlive.devforge.sample.webview-demo";
+    let target = f.bundled.root().join(id);
+    for file in [
+        "plugin.toml",
+        "locales/en.json",
+        "ui/page/index.html",
+        "ui/page/app.js",
+        "ui/page/style.css",
+    ] {
+        fs::create_dir_all(target.join(file).parent().expect("parent")).expect("dir");
+        fs::copy(source.join(file), target.join(file)).expect("copy");
+    }
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let window = f
+        .workbench
+        .state("w")
+        .tool_windows
+        .into_iter()
+        .next()
+        .expect("window");
+    assert_eq!(window.webview.as_deref(), Some("ui/page/index.html"));
+    let page = f
+        .plugins
+        .targets
+        .files
+        .resolve(&format!("{id}/ui/page/index.html"))
+        .expect("page");
+    assert!(page.policy.is_some());
+}
