@@ -2,11 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use devforge_base::PluginId;
-use devforge_plugin_manager::{Journal, PendingAction, PendingOp, TxState};
+use devforge_plugin_manager::{Journal, PendingAction, PendingOp, PluginDirs, TxState};
 use semver::Version;
 
 use super::apply_pending;
-use crate::PluginDirs;
 
 const NAME: &str = "org.devlive.devforge.maven";
 
@@ -203,10 +202,7 @@ fn refuses_a_staged_path_outside_staging() {
         },
     );
     let report = apply_pending(&dirs).expect("apply");
-    assert_eq!(
-        report.rolled_back[0].1.code(),
-        "bootstrap.pending.staged-outside"
-    );
+    assert_eq!(report.rolled_back[0].1.code(), "plugin.staging.outside");
     assert!(dirs.root().join("elsewhere").exists());
     assert!(!dirs.live(&id()).exists());
 }

@@ -6,6 +6,7 @@ mod contributions;
 mod disabled;
 mod dynamic;
 mod journal;
+mod layout;
 mod lifecycle;
 mod package;
 mod registry;
@@ -20,6 +21,7 @@ pub use contributions::{
 pub use disabled::DisabledList;
 pub use dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
 pub use journal::{Journal, PendingAction, PendingOp, Transaction, TxState, new_txid};
+pub use layout::PluginDirs;
 pub use lifecycle::{
     ChangeOutcome, CrashPolicy, DisableImpact, FailureWindow, PluginInstance, PluginLoader,
     PluginManager,

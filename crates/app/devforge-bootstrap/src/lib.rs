@@ -4,11 +4,9 @@
 //! journal; [`apply_pending`] carries them out at the next start. The [`Sentinel`] notices
 //! starts that never finished and switches to safe mode when they repeat.
 
-mod layout;
 mod pending;
 mod sentinel;
 
-pub use layout::PluginDirs;
 pub use pending::{PendingReport, apply_pending};
 pub use sentinel::{
     SAFE_MODE_AFTER, SafeReason, Sentinel, StartupCheck, StartupMode, StartupOptions,

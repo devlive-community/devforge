@@ -90,8 +90,7 @@ impl PluginDirs {
         if inside {
             Ok(path)
         } else {
-            Err(Error::new("bootstrap.pending.staged-outside")
-                .with("path", staged.display().to_string()))
+            Err(Error::new("plugin.staging.outside").with("path", staged.display().to_string()))
         }
     }
 }
