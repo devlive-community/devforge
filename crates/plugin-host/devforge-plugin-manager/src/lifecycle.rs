@@ -28,6 +28,9 @@ mod packs;
 
 #[path = "settings_migration.rs"]
 mod settings_migration;
+
+#[path = "entitlement_change.rs"]
+mod entitlement_change;
 pub use packs::{PackChanges, pack_changes};
 pub use settings_migration::{PluginSettingsStore, StoredSettings};
 

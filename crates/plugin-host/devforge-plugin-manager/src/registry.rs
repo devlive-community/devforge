@@ -12,6 +12,7 @@ use devforge_plugin_resolver::{Candidate, Environment, Request, Universe, resolv
 use semver::{Comparator, Op, VersionReq};
 use serde::{Deserialize, Serialize};
 
+use crate::entitlements::{CommunityEntitlements, EntitlementProvider, check_entitled};
 use crate::state::{PluginEvent, PluginState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +78,7 @@ pub struct PluginRegistry {
     bus: Arc<MessageBus>,
     environment: Environment,
     plugins: RwLock<BTreeMap<PluginId, PluginRecord>>,
+    entitlements: RwLock<Arc<dyn EntitlementProvider>>,
 }
 
 impl std::fmt::Debug for PluginRegistry {
@@ -93,7 +95,20 @@ impl PluginRegistry {
             bus,
             environment,
             plugins: RwLock::new(BTreeMap::new()),
+            entitlements: RwLock::new(Arc::new(CommunityEntitlements)),
         }
+    }
+
+    /// What the current license grants. [`CommunityEntitlements`] until replaced.
+    pub fn entitlements(&self) -> Arc<dyn EntitlementProvider> {
+        Arc::clone(&self.entitlements.read().unwrap_or_else(|p| p.into_inner()))
+    }
+
+    /// Replaces the provider. Takes effect at the next resolution; use
+    /// [`PluginManager::apply_entitlements`](crate::PluginManager::apply_entitlements) to
+    /// unload and load plugins at once.
+    pub fn set_entitlements(&self, provider: Arc<dyn EntitlementProvider>) {
+        *self.entitlements.write().unwrap_or_else(|p| p.into_inner()) = provider;
     }
 
     fn read(&self) -> RwLockReadGuard<'_, BTreeMap<PluginId, PluginRecord>> {
@@ -241,7 +256,8 @@ impl PluginRegistry {
     /// Checks every enabled plugin that is not running against the others and the platform:
     /// each moves to `Resolved` or `ResolveFailed` (with the conflict as its problem). Active,
     /// disabled, quarantined and pending plugins are left alone but still count as present
-    /// when they are active.
+    /// when they are active. A plugin the license does not cover fails with
+    /// `plugin.entitlement.missing`.
     pub fn resolve_all(&self) {
         let records = self.list();
         let present: Vec<&PluginRecord> = records
@@ -257,6 +273,28 @@ impl PluginRegistry {
                 )
             })
             .collect();
+        // A plugin the license does not cover is not there for the others either, so its
+        // dependents fail to resolve with it. Running plugins stay until the manager stops them.
+        let provider = self.entitlements();
+        let mut unentitled = Vec::new();
+        let present: Vec<&PluginRecord> = present
+            .into_iter()
+            .filter(|record| {
+                if record.state == PluginState::Active {
+                    return true;
+                }
+                match check_entitled(&record.manifest, provider.as_ref()) {
+                    Ok(()) => true,
+                    Err(problem) => {
+                        unentitled.push((record.id().clone(), problem));
+                        false
+                    }
+                }
+            })
+            .collect();
+        for (id, problem) in unentitled {
+            let _ = self.transition(&id, PluginEvent::ResolveFailed, Some(problem));
+        }
         let mut universe = Universe::new();
         for record in &present {
             universe.add(Candidate::from_manifest(&record.manifest));

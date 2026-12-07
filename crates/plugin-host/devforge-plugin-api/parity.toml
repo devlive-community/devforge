@@ -70,9 +70,9 @@ surface = ["Plugin", "PluginContext"]
 "secrets.delete" = { gap = "native plugins use the secret store of devforge-settings directly" }
 
 # entitlements
-"entitlements.current-edition" = { gap = "no entitlement provider yet (P2-34)" }
-"entitlements.is-entitled" = { gap = "no entitlement provider yet (P2-34)" }
-"entitlements.current-license" = { gap = "no entitlement provider yet (P2-34)" }
+"entitlements.current-edition" = { gap = "WASM reads EntitlementProvider through HostApi; the native context gets it with the app services (P3)" }
+"entitlements.is-entitled" = { gap = "WASM reads EntitlementProvider through HostApi; the native context gets it with the app services (P3)" }
+"entitlements.current-license" = { gap = "WASM reads EntitlementProvider through HostApi; the native context gets it with the app services (P3)" }
 
 [rust-only]
 "PluginContext::new" = "built by the plugin manager, never called by plugins"

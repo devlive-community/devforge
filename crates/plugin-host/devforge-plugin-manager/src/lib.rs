@@ -5,6 +5,7 @@ mod activation;
 mod contributions;
 mod disabled;
 mod dynamic;
+mod entitlements;
 mod journal;
 mod layout;
 mod lifecycle;
@@ -24,6 +25,10 @@ pub use contributions::{
 };
 pub use disabled::DisabledList;
 pub use dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
+pub use entitlements::{
+    CommunityEntitlements, ENTITLEMENTS_CHANGED, EntitlementProvider, EntitlementsChanged,
+    LicenseInfo, check_entitled, edition_feature,
+};
 pub use journal::{Journal, PendingAction, PendingOp, Transaction, TxState, new_txid};
 pub use layout::PluginDirs;
 pub use lifecycle::{
