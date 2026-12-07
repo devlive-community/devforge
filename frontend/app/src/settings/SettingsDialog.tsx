@@ -149,6 +149,7 @@ function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Pr
 export function SettingsDialog() {
   const { t } = useTranslation();
   const open = useSettings((state) => state.open);
+  const requested = useSettings((state) => state.page);
   const [pages, setPages] = useState<PageInfo[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [content, setContent] = useState<PageContent | null>(null);
@@ -162,14 +163,14 @@ export function SettingsDialog() {
         if (client) await loadNamespaces(client, found.map((p) => p.plugin));
         if (!live) return;
         setPages(found);
-        setCurrent((id) => id ?? ordered(found)[0]?.page.id ?? null);
+        setCurrent((id) => requested ?? id ?? ordered(found)[0]?.page.id ?? null);
       },
       (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
     );
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, requested]);
 
   const loadPage = useCallback(async (id: string) => {
     try {

@@ -106,7 +106,8 @@
     "file": "文件",
     "edit": "编辑",
     "window": "窗口",
-    "main": "主菜单"
+    "main": "主菜单",
+    "navigate": "导航"
   },
   "action": {
     "openProject": "打开…",
@@ -126,7 +127,8 @@
     "splitRight": "向右拆分",
     "splitDown": "向下拆分",
     "settings": "设置…",
-    "plugins": "插件…"
+    "plugins": "插件…",
+    "searchEverywhere": "搜索全部…"
   },
   "appMenu": {
     "services": "服务",
@@ -211,5 +213,20 @@
     "uninstall": "卸载",
     "uninstallTitle": "卸载 {name}？",
     "uninstallHint": "插件及其文件会被删除，设置会保留。"
+  },
+  "search": {
+    "title": "搜索全部",
+    "placeholder": "输入以搜索文件、操作和设置",
+    "results": "结果",
+    "all": "全部",
+    "files": "文件",
+    "actions": "操作",
+    "settings": "设置",
+    "fileGroup": "文件",
+    "actionGroup": "操作",
+    "settingGroup": "设置",
+    "nothing": "没有找到",
+    "typeToSearch": "输入以搜索",
+    "hint": "Tab 切换 · 连按两次 Shift 打开"
   }
 }

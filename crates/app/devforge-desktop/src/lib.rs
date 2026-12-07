@@ -8,6 +8,7 @@ mod core;
 mod decorations;
 mod documents;
 mod files_provider;
+mod fuzzy;
 mod grammars;
 mod i18n;
 mod menus;
@@ -16,6 +17,7 @@ mod plugin_files;
 mod plugins;
 mod projects;
 mod recent;
+mod search;
 mod sessions;
 mod settings;
 #[cfg(test)]

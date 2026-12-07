@@ -23,7 +23,7 @@ use crate::views::{Page, ViewProvider};
 pub const FILES_PROVIDER: &str = "org.devlive.devforge.platform.files";
 
 /// Names never shown.
-const HIDDEN: &[&str] = &[".git", ".hg", ".svn", ".DS_Store"];
+pub(crate) const HIDDEN: &[&str] = &[".git", ".hg", ".svn", ".DS_Store"];
 
 /// Entries a search may look at below one folder before it gives up and keeps the folder.
 const SEARCH_BUDGET: usize = 20_000;

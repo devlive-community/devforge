@@ -20,11 +20,13 @@ interface SettingsStore {
   values: Record<string, unknown>;
   /** Whether the settings dialog is open. */
   open: boolean;
+  /** The page to show when it opens; the first page if none. */
+  page: string | null;
 }
 
-export const useSettings = create<SettingsStore>()(() => ({ values: {}, open: false }));
+export const useSettings = create<SettingsStore>()(() => ({ values: {}, open: false, page: null }));
 
-export const openSettings = () => useSettings.setState({ open: true });
+export const openSettings = (page: string | null = null) => useSettings.setState({ open: true, page });
 export const closeSettings = () => useSettings.setState({ open: false });
 
 /** The editor settings from `values`, defaults filling gaps. */

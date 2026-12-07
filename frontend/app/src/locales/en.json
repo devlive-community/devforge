@@ -106,7 +106,8 @@
     "file": "File",
     "edit": "Edit",
     "window": "Window",
-    "main": "Main menu"
+    "main": "Main menu",
+    "navigate": "Navigate"
   },
   "action": {
     "openProject": "Open…",
@@ -126,7 +127,8 @@
     "splitRight": "Split Right",
     "splitDown": "Split Down",
     "settings": "Settings…",
-    "plugins": "Plugins…"
+    "plugins": "Plugins…",
+    "searchEverywhere": "Search Everywhere…"
   },
   "appMenu": {
     "services": "Services",
@@ -211,5 +213,20 @@
     "uninstall": "Uninstall",
     "uninstallTitle": "Uninstall {name}?",
     "uninstallHint": "The plugin and its files are removed. Its settings are kept."
+  },
+  "search": {
+    "title": "Search everywhere",
+    "placeholder": "Type to search files, actions and settings",
+    "results": "Results",
+    "all": "All",
+    "files": "Files",
+    "actions": "Actions",
+    "settings": "Settings",
+    "fileGroup": "Files",
+    "actionGroup": "Actions",
+    "settingGroup": "Settings",
+    "nothing": "Nothing found",
+    "typeToSearch": "Type to search",
+    "hint": "Tab switches · Shift Shift opens"
   }
 }

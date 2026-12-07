@@ -44,6 +44,10 @@ pub const EDITOR_OPEN: &str = "editor/open";
 pub const OPEN_SETTINGS: &str = "platform.settings.open";
 /// Tells a window to show the settings dialog.
 pub const SETTINGS_OPEN: &str = "settings/open";
+/// Opens search everywhere in the window it runs for.
+pub const SEARCH_EVERYWHERE: &str = "platform.search.everywhere";
+/// Tells a window to show search everywhere.
+pub const SEARCH_OPEN: &str = "search/open";
 /// Opens the plugin manager of the window it runs for.
 pub const OPEN_PLUGINS: &str = "platform.plugins.open";
 /// Tells a window to show the plugin manager.
@@ -62,6 +66,17 @@ const EDITOR_COMMANDS: [(&str, &str); 3] = [
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
 ];
+
+/// An action as search finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchableAction {
+    pub id: String,
+    pub text: String,
+    /// The menus it sits in, e.g. `File`.
+    pub location: String,
+    pub enabled: bool,
+    pub keybinding: Option<String>,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -157,6 +172,18 @@ impl Menus {
                 Ok(Value::Null)
             })?;
         }
+        let search_windows = Arc::clone(&windows);
+        commands.register(
+            SEARCH_EVERYWHERE,
+            &platform,
+            &scope,
+            None,
+            move |context, _| {
+                let window = window_of(context)?;
+                search_windows.notify(&window, SEARCH_OPEN, Value::Null);
+                Ok(Value::Null)
+            },
+        )?;
         let plugins_windows = Arc::clone(&windows);
         commands.register(OPEN_PLUGINS, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
@@ -225,6 +252,40 @@ impl Menus {
                 .cloned()
                 .unwrap_or_else(|| key.to_string())
         })
+    }
+
+    /// Every action of `window`'s main menu that runs a command, its text translated and the
+    /// menus leading to it (`File › Open…`), for search.
+    pub fn searchable_actions(&self, window: &str) -> Vec<SearchableAction> {
+        fn walk(nodes: &[MenuNode], path: &mut Vec<String>, out: &mut Vec<SearchableAction>) {
+            for node in nodes {
+                match node {
+                    MenuNode::Action {
+                        id,
+                        text,
+                        role: None,
+                        enabled,
+                        keybinding,
+                        ..
+                    } => out.push(SearchableAction {
+                        id: id.clone(),
+                        text: text.clone(),
+                        location: path.join(" › "),
+                        enabled: *enabled,
+                        keybinding: keybinding.clone(),
+                    }),
+                    MenuNode::Submenu { text, children, .. } => {
+                        path.push(text.clone());
+                        walk(children, path, out);
+                        path.pop();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.main_menu(window), &mut Vec::new(), &mut out);
+        out
     }
 
     /// A platform message in the active language, `{app}` replaced by `app`.
@@ -398,9 +459,15 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 13] = [
+    let groups: [(&str, Option<&str>, bool, &str); 15] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
+        (
+            "MainMenu.Navigate",
+            Some("menu.navigate"),
+            true,
+            "MainMenu@after:MainMenu.Edit",
+        ),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
         ("File.Open", None, false, "MainMenu.File"),
         ("File.Save", None, false, "MainMenu.File"),
@@ -410,6 +477,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.History", None, false, "MainMenu.Edit"),
         ("Edit.Clipboard", None, false, "MainMenu.Edit"),
         ("Edit.Select", None, false, "MainMenu.Edit"),
+        ("Navigate.Search", None, false, "MainMenu.Navigate"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
         ("Window.Editor", None, false, "MainMenu.Window"),
     ];
@@ -439,6 +507,12 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("CmdOrCtrl+,")
             .in_group("File.Settings"),
         command("platform.plugins", "action.plugins", OPEN_PLUGINS).in_group("File.Settings"),
+        command(
+            "platform.searchEverywhere",
+            "action.searchEverywhere",
+            SEARCH_EVERYWHERE,
+        )
+        .in_group("Navigate.Search"),
         command(
             "platform.closeTab",
             "action.closeTab",

@@ -1,8 +1,8 @@
 //! The core side of a desktop session. The core runs in this process (InProc transport);
 //! its services are added to the router as the shell grows.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use devforge_base::{Error, Result};
 use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
@@ -19,6 +19,7 @@ use crate::menus::Menus;
 use crate::plugin_files::PluginFiles;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
+use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
 use crate::views::{ViewProvider, Views};
@@ -61,6 +62,7 @@ pub struct Core {
     files: Arc<PluginFiles>,
     project_files: Arc<ProjectFiles>,
     settings: Arc<SettingsService>,
+    search: Arc<Search>,
 }
 
 impl Core {
@@ -95,9 +97,15 @@ impl Core {
         let grammars = Arc::new(Grammars::new());
         let views = Arc::new(Views::new());
         let weak_views = Arc::downgrade(&views);
+        // Search is made later; file changes reach it once it exists.
+        let search_slot: Arc<OnceLock<std::sync::Weak<Search>>> = Arc::default();
+        let changed_search = Arc::clone(&search_slot);
         let project_files = Arc::new(ProjectFiles::new(Arc::clone(projects.shell()), move || {
             if let Some(views) = weak_views.upgrade() {
                 views.provider_changed(FILES_PROVIDER);
+            }
+            if let Some(search) = changed_search.get().and_then(std::sync::Weak::upgrade) {
+                search.invalidate();
             }
         }));
         views.add_provider(
@@ -115,6 +123,13 @@ impl Core {
             settings: Arc::clone(&settings),
         }));
         plugins.set_shell(Arc::clone(projects.shell()));
+        let search = Arc::new(Search::new(
+            Arc::clone(projects.shell()),
+            Arc::clone(&menus),
+            Arc::clone(&settings),
+            Arc::clone(&translations),
+        ));
+        let _ = search_slot.set(Arc::downgrade(&search));
         // Menus show plugins' actions; refresh them whenever plugins change.
         let weak_menus = Arc::downgrade(&menus);
         plugins.observe(move || {
@@ -136,6 +151,7 @@ impl Core {
             files,
             project_files,
             settings,
+            search,
         })
     }
 
@@ -236,6 +252,7 @@ impl Core {
         self.grammars.serve(&mut router)?;
         self.views.serve(window, &mut router)?;
         self.settings.serve(&mut router)?;
+        self.search.serve(window, &mut router)?;
         Ok(router)
     }
 }
