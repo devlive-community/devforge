@@ -4,6 +4,7 @@
 mod activation;
 mod contributions;
 mod dynamic;
+mod journal;
 mod lifecycle;
 mod package;
 mod registry;
@@ -16,6 +17,7 @@ pub use contributions::{
     unload_contributions,
 };
 pub use dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
+pub use journal::{Journal, PendingAction, PendingOp, Transaction, TxState, new_txid};
 pub use lifecycle::{ChangeOutcome, PluginInstance, PluginLoader, PluginManager};
 pub use package::{
     AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageBuilder,
