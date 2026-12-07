@@ -4,14 +4,18 @@
 
 mod bridge;
 mod core;
+mod i18n;
 mod window;
 
 use std::sync::Arc;
 
+use devforge_plugin_manager::PluginDirs;
+use tauri::Manager;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 pub use bridge::{Bridge, Outbound, bulk_frame};
-pub use core::AppInfo;
+pub use core::{AppInfo, Core};
+pub use i18n::{CHANGED, I18nState, LocaleInfo, PLATFORM, Translations, negotiate};
 pub use window::{Boot, ThemePreference};
 
 /// Starts a protocol session whose messages go to `channel`.
@@ -35,12 +39,34 @@ fn dfp_send(bridge: tauri::State<'_, Bridge>, message: String) -> Result<(), dev
     bridge.send(&message)
 }
 
+/// The core with the language packs shipped with the application and those the user
+/// installed.
+fn start_core(app: &tauri::AppHandle) -> Result<Core, devforge_base::Error> {
+    let translations = Translations::new(i18n::system_locales())?;
+    let mut roots = Vec::new();
+    if let Ok(resources) = app.path().resource_dir() {
+        roots.push(PluginDirs::new(resources.join("plugins")));
+    }
+    if let Ok(data) = app.path().data_dir() {
+        roots.push(PluginDirs::under(&data));
+    }
+    for dirs in &roots {
+        for problem in translations.load_packs(dirs) {
+            tracing::warn!(code = problem.code(), %problem, "skipping a language pack");
+        }
+    }
+    Ok(Core::new(translations))
+}
+
 /// Starts the desktop application and blocks until it exits.
 pub fn run() {
     let result = tauri::Builder::default()
-        .manage(Bridge::new(Arc::new(core::new_session)))
         .invoke_handler(tauri::generate_handler![dfp_connect, dfp_send])
         .setup(|app| {
+            let core = Arc::new(start_core(app.handle())?);
+            app.manage(Bridge::new(Arc::new(move |endpoint: &_| {
+                core.session(endpoint)
+            })));
             window::create_main(app.handle(), &Boot::current())?;
             Ok(())
         })

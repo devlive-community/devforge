@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 devforge-base.workspace = true
 devforge-ext.workspace = true
+devforge-i18n.workspace = true
 flate2.workspace = true
 devforge-plugin-manifest.workspace = true
 devforge-plugin-resolver.workspace = true

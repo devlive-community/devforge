@@ -2,8 +2,12 @@ import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
-import "./i18n.ts";
+import { core } from "./dfp.ts";
+import { loadTranslations } from "./i18n.ts";
 import "./styles.css";
+
+/** How long the first frame waits for translations before it shows English. */
+const TRANSLATIONS_WAIT_MS = 500;
 
 // The IDE offers its own context menus where they make sense.
 document.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -11,8 +15,18 @@ document.addEventListener("contextmenu", (event) => event.preventDefault());
 // Development builds show the component gallery at #/ui; production builds drop it.
 const Gallery = import.meta.env.DEV ? lazy(() => import("@devforge/ui/gallery")) : undefined;
 
+async function translate(): Promise<void> {
+  const client = core();
+  if (!client) return;
+  const loaded = client.then(loadTranslations).catch((reason: unknown) => {
+    console.warn("loading translations failed", reason);
+  });
+  await Promise.race([loaded, new Promise((resolve) => setTimeout(resolve, TRANSLATIONS_WAIT_MS))]);
+}
+
 const root = document.getElementById("root");
 if (root) {
+  await translate();
   createRoot(root).render(
     <StrictMode>
       {Gallery && window.location.hash === "#/ui" ? (

@@ -37,8 +37,8 @@ pub fn bulk_frame(id: RequestId, bytes: &[u8]) -> Vec<u8> {
     frame
 }
 
-/// Creates the server side of a new session.
-pub type CoreFactory = dyn Fn() -> (Session, Router) + Send + Sync;
+/// Creates the server side of a new session, given the core's end of its connection.
+pub type CoreFactory = dyn Fn(&Endpoint) -> (Session, Router) + Send + Sync;
 
 struct Connection {
     endpoint: Endpoint,
@@ -80,7 +80,7 @@ impl Bridge {
     /// `deliver` returns `false` once the page is gone; the session then closes.
     pub fn connect(&self, deliver: impl Fn(Outbound) -> bool + Send + 'static) -> Result<()> {
         let (page, core) = in_proc_pair();
-        let (session, router) = (self.core)();
+        let (session, router) = (self.core)(&core);
         let closed = Arc::new(AtomicBool::new(false));
         let pump = {
             let page = page.clone();

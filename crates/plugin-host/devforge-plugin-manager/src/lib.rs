@@ -7,6 +7,7 @@ mod disabled;
 mod dynamic;
 mod entitlements;
 mod journal;
+mod language_packs;
 mod layout;
 mod lifecycle;
 mod package;
@@ -30,6 +31,7 @@ pub use entitlements::{
     LicenseInfo, check_entitled, edition_feature,
 };
 pub use journal::{Journal, PendingAction, PendingOp, Transaction, TxState, new_txid};
+pub use language_packs::{LanguagePack, read_language_pack};
 pub use layout::PluginDirs;
 pub use lifecycle::{
     ChangeOutcome, CrashPolicy, DisableImpact, FailureRelay, FailureWindow, KeptVersion,

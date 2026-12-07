@@ -1,12 +1,17 @@
 use devforge_protocol::{Client, ClientHello, PROTOCOL_VERSION, in_proc_pair, serve};
 use serde_json::Value;
 
-use super::{AppInfo, new_session};
+use super::{AppInfo, Core};
+use crate::i18n::Translations;
+
+fn core() -> Core {
+    Core::new(Translations::new(vec!["en-US".into()]).expect("translations"))
+}
 
 #[test]
 fn serves_app_info_after_the_handshake() {
     let (client, server) = in_proc_pair();
-    let (session, router) = new_session();
+    let (session, router) = core().session(&server);
     serve(server, session, router);
     let client = Client::new(client, Box::new(|_| {}));
     let hello = ClientHello {
@@ -36,11 +41,30 @@ fn serves_app_info_after_the_handshake() {
         serde_json::to_value(AppInfo::current()).expect("info")
     );
     assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
+
+    let state = client
+        .request("i18n/state", Value::Null, None)
+        .expect("i18n state");
+    assert_eq!(state["locale"], "en");
+    let bundle = client
+        .request(
+            "i18n/bundle",
+            serde_json::json!({"plugin": "org.devlive.devforge.platform", "locale": "en"}),
+            None,
+        )
+        .expect("bundle");
+    assert_eq!(bundle["messages"]["app.name"], "DevForge");
+    let error = client
+        .request("i18n/setLocale", serde_json::json!({"locale": "xx"}), None)
+        .expect_err("unknown locale");
+    assert_eq!(error.code(), "i18n.locale.unavailable");
 }
 
 #[test]
 fn every_session_has_its_own_id() {
-    let (first, _) = new_session();
-    let (second, _) = new_session();
+    let core = core();
+    let (_, endpoint) = in_proc_pair();
+    let (first, _) = core.session(&endpoint);
+    let (second, _) = core.session(&endpoint);
     assert_ne!(format!("{first:?}"), format!("{second:?}"));
 }

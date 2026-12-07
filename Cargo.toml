@@ -63,6 +63,7 @@ clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
 tauri = "2"
 tauri-build = "2"
+sys-locale = "0.3"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "registry"] }
 

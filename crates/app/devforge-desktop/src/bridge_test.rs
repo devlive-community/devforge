@@ -11,7 +11,7 @@ use super::{Bridge, Outbound, bulk_frame};
 const WAIT: Duration = Duration::from_secs(5);
 
 fn bridge(cancelled: Arc<AtomicBool>) -> Bridge {
-    Bridge::new(Arc::new(move || {
+    Bridge::new(Arc::new(move |_: &_| {
         let cancelled = Arc::clone(&cancelled);
         let mut router = Router::new();
         router
