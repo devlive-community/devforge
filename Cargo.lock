@@ -1216,6 +1216,7 @@ dependencies = [
  "devforge-base",
  "devforge-i18n",
  "devforge-plugin-manager",
+ "devforge-plugin-manifest",
  "devforge-protocol",
  "semver",
  "serde",

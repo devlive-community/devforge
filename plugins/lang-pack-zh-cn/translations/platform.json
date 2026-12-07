@@ -1,0 +1,17 @@
+{
+  "app": {
+    "name": "DevForge",
+    "version": "v{version}",
+    "empty": "没有打开的项目",
+    "emptyHint": "项目、编辑器和工具窗口由提供它们的插件带来。"
+  },
+  "window": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "close": "关闭"
+  },
+  "common": {
+    "close": "关闭"
+  }
+}

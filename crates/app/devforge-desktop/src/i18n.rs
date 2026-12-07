@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_i18n::{Bundle, SOURCE_LOCALE, TranslationCatalog, parse_messages};
+use devforge_i18n::{Bundle, Coverage, SOURCE_LOCALE, TranslationCatalog, parse_messages};
 use devforge_plugin_manager::{LanguagePack, PluginDirs, read_language_pack, scan_installed};
 use devforge_protocol::{Endpoint, Message, Router};
 use semver::Version;
@@ -161,6 +161,11 @@ impl Translations {
 
     pub fn bundle(&self, plugin: &PluginId, locale: &str) -> Bundle {
         lock(&self.inner).catalog.bundle(plugin, locale)
+    }
+
+    /// How completely the installed packs translate each target into `locale`.
+    pub fn coverage(&self, locale: &str) -> Vec<Coverage> {
+        lock(&self.inner).catalog.coverage(locale)
     }
 
     /// Chooses the interface locale; `None` follows the system again.

@@ -31,6 +31,7 @@ tauri.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+devforge-plugin-manifest.workspace = true
 tempfile.workspace = true
 
 [lints]

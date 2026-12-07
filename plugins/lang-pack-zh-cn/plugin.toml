@@ -1,0 +1,18 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.lang-pack.zh-cn"
+kind = "language-pack"
+name = "lang-pack.zh-cn.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[language-pack]
+locale = "zh-CN"
+native-name = "简体中文"
+targets = [
+  { plugin = "org.devlive.devforge.platform", version = ">=0.1.0, <2.0.0", file = "translations/platform.json" },
+]

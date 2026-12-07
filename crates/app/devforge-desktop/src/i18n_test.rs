@@ -1,9 +1,11 @@
 use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use devforge_base::PluginId;
 use devforge_i18n::PackTarget;
-use devforge_plugin_manager::{LanguagePack, PluginDirs};
+use devforge_plugin_manager::{InstalledPlugin, LanguagePack, PluginDirs, read_language_pack};
+use devforge_plugin_manifest::{Manifest, validate, validate_files};
 use devforge_protocol::{Frame, Message, decode, in_proc_pair};
 use semver::{Version, VersionReq};
 
@@ -185,5 +187,38 @@ targets = [
     assert_eq!(
         bundle.messages.get("window.close").map(String::as_str),
         Some("关闭")
+    );
+}
+
+/// The official Simplified Chinese pack, bundled with the application.
+#[test]
+fn the_bundled_chinese_pack_translates_every_platform_message() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/lang-pack-zh-cn");
+    let text = fs::read_to_string(dir.join("plugin.toml")).expect("manifest");
+    let manifest = Manifest::parse(&text).expect("parse");
+    assert!(validate(&manifest).is_empty(), "{:?}", validate(&manifest));
+    let files = validate_files(&manifest, &|path| dir.join(path).is_file());
+    assert!(files.is_empty(), "{files:?}");
+
+    let pack = read_language_pack(&InstalledPlugin {
+        manifest,
+        location: dir,
+    })
+    .expect("pack");
+    assert_eq!(pack.locale, "zh-CN");
+    let translations = Translations::new(strings(&["zh-Hans-CN"])).expect("translations");
+    translations.add_pack(pack);
+    assert_eq!(translations.state().locale, "zh-CN");
+
+    let bundle = translations.bundle(&platform(), "zh-CN");
+    assert!(
+        bundle.untranslated.is_empty(),
+        "untranslated: {:?}",
+        bundle.untranslated
+    );
+    let coverage = translations.coverage("zh-CN");
+    assert!(
+        coverage.iter().all(|c| c.mismatched.is_empty()),
+        "placeholders differ: {coverage:?}"
     );
 }
