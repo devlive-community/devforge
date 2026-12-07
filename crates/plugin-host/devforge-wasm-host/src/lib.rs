@@ -14,6 +14,7 @@ mod fixture;
 mod host;
 mod instance;
 mod limits;
+mod loader;
 mod permission;
 
 pub use api::{HostApi, LogLevel, Unsupported};
@@ -21,3 +22,4 @@ pub use bindings::wit;
 pub use devforge_plugin_manifest::{Access, Capabilities, FsScope};
 pub use instance::{WasmEngine, WasmPlugin};
 pub use limits::{Budget, Limits};
+pub use loader::WasmLoader;

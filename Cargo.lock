@@ -1009,9 +1009,12 @@ name = "devforge-wasm-host"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-ext",
+ "devforge-plugin-manager",
  "devforge-plugin-manifest",
  "devforge-vfs",
  "serde_json",
+ "tempfile",
  "tracing",
  "wasmtime",
  "wasmtime-wasi",

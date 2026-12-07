@@ -9,12 +9,17 @@ publish.workspace = true
 
 [dependencies]
 devforge-base.workspace = true
+devforge-ext.workspace = true
+devforge-plugin-manager.workspace = true
 devforge-plugin-manifest.workspace = true
 devforge-vfs.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true
