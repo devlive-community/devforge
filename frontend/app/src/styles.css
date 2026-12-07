@@ -2,5 +2,7 @@
 @import "@devforge/ui/tokens.css";
 @import "@devforge/ui/base.css";
 
-/* The component library's classes live in its own package. */
+/* Classes used by the component library and the plugin view renderer live in their own
+   packages; every package that draws with utility classes is listed here. */
 @source "../../ui/src";
+@source "../../plugin-ui/src";
