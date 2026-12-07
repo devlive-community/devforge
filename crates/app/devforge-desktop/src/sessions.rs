@@ -12,13 +12,31 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Sessions to notify; a closed one is dropped on the next notification.
-#[derive(Debug, Default)]
+type Observer = Box<dyn Fn() + Send + Sync>;
+
+/// Sessions to notify (a closed one is dropped on the next notification), and observers in
+/// the core that follow the same changes.
+#[derive(Default)]
 pub struct Listeners {
     endpoints: Mutex<Vec<Endpoint>>,
+    observers: Mutex<Vec<Observer>>,
+}
+
+impl std::fmt::Debug for Listeners {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Listeners")
+            .field("sessions", &lock(&self.endpoints).len())
+            .field("observers", &lock(&self.observers).len())
+            .finish()
+    }
 }
 
 impl Listeners {
+    /// Calls `observer` on every notification.
+    pub fn observe(&self, observer: impl Fn() + Send + Sync + 'static) {
+        lock(&self.observers).push(Box::new(observer));
+    }
+
     /// Tells the session behind `endpoint` about future notifications.
     pub fn listen(&self, endpoint: Endpoint) {
         lock(&self.endpoints).push(endpoint);
@@ -27,6 +45,9 @@ impl Listeners {
     pub fn notify(&self, method: &str, params: Value) {
         let message = Message::notification(method, params);
         lock(&self.endpoints).retain(|endpoint| endpoint.send(&message).is_ok());
+        for observer in lock(&self.observers).iter() {
+            observer();
+        }
     }
 }
 

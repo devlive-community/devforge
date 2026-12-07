@@ -13,7 +13,7 @@ mod scope;
 mod services;
 
 pub use bus::{MessageBus, PublishReport, Topic};
-pub use order::Order;
+pub use order::{Order, resolve as resolve_order};
 pub use registry::{
     Extension, ExtensionPointDescriptor, ExtensionRegistry, ExtensionValue, RegistryChange,
 };

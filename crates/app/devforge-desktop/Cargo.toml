@@ -20,6 +20,8 @@ tauri-build.workspace = true
 
 [dependencies]
 devforge-base.workspace = true
+devforge-core.workspace = true
+devforge-ext.workspace = true
 devforge-i18n.workspace = true
 devforge-plugin-manager.workspace = true
 devforge-protocol.workspace = true

@@ -6,9 +6,13 @@
 mod bridge;
 mod core;
 mod i18n;
+mod menus;
+mod native_menu;
 mod projects;
 mod recent;
 mod sessions;
+#[cfg(test)]
+mod testing;
 mod window;
 mod workbench;
 
@@ -70,6 +74,8 @@ struct TauriShell {
     /// Project path → label of its window.
     windows: Mutex<HashMap<String, String>>,
     next: AtomicU64,
+    /// The window the user works in, for menu commands.
+    focused: Mutex<String>,
 }
 
 impl TauriShell {
@@ -78,6 +84,7 @@ impl TauriShell {
             app,
             windows: Mutex::new(HashMap::new()),
             next: AtomicU64::new(1),
+            focused: Mutex::new(WELCOME_WINDOW.to_string()),
         }
     }
 
@@ -93,7 +100,33 @@ impl TauriShell {
     }
 }
 
+impl TauriShell {
+    fn focused(&self) -> String {
+        self.focused
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
+    fn set_focused(&self, label: &str) {
+        *self.focused.lock().unwrap_or_else(|p| p.into_inner()) = label.to_string();
+    }
+}
+
 impl Shell for TauriShell {
+    fn quit(&self) {
+        self.app.exit(0);
+    }
+
+    fn close_window(&self, window: &str) -> Result<(), devforge_base::Error> {
+        if let Some(window) = self.app.get_webview_window(window) {
+            window.close().map_err(|e| {
+                devforge_base::Error::new("window.close-failed").with("reason", e.to_string())
+            })?;
+        }
+        Ok(())
+    }
+
     fn pick_folder(&self) -> Option<PathBuf> {
         self.app
             .dialog()
@@ -153,11 +186,7 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         Err(_) => Store::in_memory()?,
     };
     let recent = RecentProjects::new(Arc::new(store), app.path().home_dir().ok())?;
-    Ok(Core::new(
-        translations,
-        Workbench::new(),
-        Projects::new(recent, shell),
-    ))
+    Core::new(translations, Workbench::new(), Projects::new(recent, shell))
 }
 
 /// Starts the desktop application and blocks until it exits.
@@ -173,17 +202,40 @@ pub fn run() {
             app.manage(Bridge::new(Arc::new(move |window: &str, endpoint: &_| {
                 sessions.session(window, endpoint)
             })));
+            let handle = app.handle().clone();
+            core.menus().observe(move || {
+                let app = handle.clone();
+                let _ = handle.run_on_main_thread(move || refresh_menu(&app));
+            });
             app.manage(core);
             app.manage(shell);
+            refresh_menu(app.handle());
             window::create_welcome(app.handle())?;
             Ok(())
         })
+        .on_menu_event(|app, event| {
+            let id = event.id().0.clone();
+            let window = app.state::<Arc<TauriShell>>().focused();
+            let core = Arc::clone(app.state::<Arc<Core>>().inner());
+            // Commands may block (a folder picker); never on the main thread.
+            std::thread::spawn(move || {
+                if let Err(error) = core.menus().run(&window, &id) {
+                    tracing::warn!(code = error.code(), %error, action = id, "a menu action failed");
+                }
+            });
+        })
         .on_window_event({
             let exiting = Arc::clone(&exiting);
-            move |window, event| {
-                if matches!(event, tauri::WindowEvent::Destroyed) {
+            move |window, event| match event {
+                tauri::WindowEvent::Destroyed => {
                     window_destroyed(window.app_handle(), window.label(), &exiting);
                 }
+                tauri::WindowEvent::Focused(true) => {
+                    let app = window.app_handle();
+                    app.state::<Arc<TauriShell>>().set_focused(window.label());
+                    refresh_menu(app);
+                }
+                _ => {}
             }
         })
         .build(tauri::generate_context!());
@@ -199,6 +251,34 @@ pub fn run() {
             exiting.store(true, Ordering::SeqCst);
         }
     });
+}
+
+/// Shows the main menu of the focused window as the native menu bar. Only macOS has one; the
+/// other systems draw the menu in the window's title bar.
+fn refresh_menu(app: &AppHandle) {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    let window = app.state::<Arc<TauriShell>>().focused();
+    let menus = Arc::clone(app.state::<Arc<Core>>().menus());
+    let nodes = menus.main_menu(&window);
+    let name = app
+        .config()
+        .product_name
+        .clone()
+        .unwrap_or_else(|| "DevForge".to_string());
+    let texts = native_menu::AppMenuTexts {
+        services: menus.platform_text("appMenu.services", &name),
+        hide: menus.platform_text("appMenu.hide", &name),
+        hide_others: menus.platform_text("appMenu.hideOthers", &name),
+        show_all: menus.platform_text("appMenu.showAll", &name),
+        quit: menus.platform_text("appMenu.quit", &name),
+        app: name,
+    };
+    match native_menu::build(app, &texts, &nodes).and_then(|menu| app.set_menu(menu)) {
+        Ok(_) => {}
+        Err(error) => tracing::error!(%error, "building the menu bar failed"),
+    }
 }
 
 /// Ends the window's session; closing the last project window brings the welcome window back.

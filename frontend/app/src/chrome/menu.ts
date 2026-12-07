@@ -1,0 +1,105 @@
+// The main menu as the core resolves it for this window (crates/app/devforge-desktop/src/menus.rs).
+
+import type { MenuEntry, TopMenu } from "@devforge/ui";
+import { toast } from "@devforge/ui";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri } from "@tauri-apps/api/core";
+import { create } from "zustand";
+
+import { core } from "../dfp.ts";
+import { errorText } from "../errors.ts";
+import { formatKeybinding } from "./format.ts";
+
+export type MenuNode =
+  | {
+      kind: "action";
+      id: string;
+      plugin: string;
+      text: string;
+      role: string | null;
+      enabled: boolean;
+      keybinding: string | null;
+    }
+  | { kind: "submenu"; id: string; plugin: string; text: string; children: MenuNode[] }
+  | { kind: "separator" };
+
+export const useMainMenu = create<{ nodes: MenuNode[] }>()(() => ({ nodes: [] }));
+
+async function refresh(): Promise<void> {
+  const client = await core();
+  if (!client) return;
+  try {
+    useMainMenu.setState({ nodes: await client.request<MenuNode[]>("menus/main") });
+  } catch (reason) {
+    console.warn("loading the menu failed", reason);
+  }
+}
+
+/** Loads the menu and follows its changes. */
+export async function connectMenu(): Promise<void> {
+  const client = await core();
+  client?.subscribe("menus/changed", () => void refresh());
+  await refresh();
+}
+
+/** Carries out a role: editing in the focused field, or window management. */
+function performRole(role: string): void {
+  switch (role) {
+    case "undo":
+    case "redo":
+    case "cut":
+    case "copy":
+    case "paste":
+    case "selectAll":
+      // The system's own editing commands on whatever has focus.
+      document.execCommand(role);
+      return;
+    case "minimize":
+      if (isTauri()) void getCurrentWindow().minimize();
+      return;
+    case "zoom":
+      if (isTauri()) void getCurrentWindow().toggleMaximize();
+      return;
+    default:
+      console.warn("unknown menu role", role);
+  }
+}
+
+async function run(id: string): Promise<void> {
+  const client = await core();
+  if (!client) return;
+  try {
+    await client.request("actions/run", { id });
+  } catch (reason) {
+    toast({ title: errorText(reason), tone: "danger" });
+  }
+}
+
+function entries(nodes: MenuNode[], mac: boolean): MenuEntry[] {
+  return nodes.map((node): MenuEntry => {
+    switch (node.kind) {
+      case "separator":
+        return { kind: "separator" };
+      case "submenu":
+        return { kind: "submenu", id: node.id, label: node.text, children: entries(node.children, mac) };
+      case "action": {
+        const role = node.role;
+        return {
+          kind: "item",
+          id: node.id,
+          label: node.text,
+          shortcut: node.keybinding ? formatKeybinding(node.keybinding, mac) : undefined,
+          disabled: !node.enabled,
+          onSelect: role ? () => performRole(role) : () => void run(node.id),
+        };
+      }
+    }
+  });
+}
+
+/** The top-level menus for the menu bar component. */
+export function topMenus(nodes: MenuNode[], mac: boolean): TopMenu[] {
+  return nodes.flatMap((node) =>
+    node.kind === "submenu" ? [{ id: node.id, label: node.text, children: entries(node.children, mac) }] : [],
+  );
+}

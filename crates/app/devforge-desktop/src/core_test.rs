@@ -1,40 +1,20 @@
 use devforge_protocol::{Client, ClientHello, PROTOCOL_VERSION, in_proc_pair, serve};
 use serde_json::Value;
 
-use std::path::PathBuf;
 use std::sync::Arc;
-
-use devforge_store::Store;
 
 use super::{AppInfo, Core};
 use crate::i18n::Translations;
-use crate::projects::{ProjectInfo, Projects, Shell};
-use crate::recent::RecentProjects;
+use crate::testing::{FakeShell, projects};
 use crate::workbench::Workbench;
 
-#[derive(Debug)]
-struct NoShell;
-
-impl Shell for NoShell {
-    fn pick_folder(&self) -> Option<PathBuf> {
-        None
-    }
-
-    fn show_project(&self, _project: &ProjectInfo) -> devforge_base::Result<()> {
-        Ok(())
-    }
-}
-
 fn core() -> Core {
-    let store = Arc::new(Store::in_memory().expect("store"));
     Core::new(
         Translations::new(vec!["en-US".into()]).expect("translations"),
         Workbench::new(),
-        Projects::new(
-            RecentProjects::new(store, None).expect("recent"),
-            Arc::new(NoShell),
-        ),
+        projects(&Arc::new(FakeShell::default())),
     )
+    .expect("core")
 }
 
 #[test]

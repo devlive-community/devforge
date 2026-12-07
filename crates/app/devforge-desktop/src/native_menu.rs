@@ -1,0 +1,102 @@
+//! The main menu as the native menu bar (macOS). Entries with a role become the system's own
+//! items, so copy and paste work in every text field and the shortcuts are the system's.
+
+use devforge_core::MenuNode;
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Runtime};
+
+/// Texts of the application menu, translated.
+#[derive(Debug, Clone)]
+pub struct AppMenuTexts {
+    pub app: String,
+    pub services: String,
+    pub hide: String,
+    pub hide_others: String,
+    pub show_all: String,
+    pub quit: String,
+}
+
+/// The menu bar for `nodes`, after the application menu.
+pub fn build<R: Runtime>(
+    app: &AppHandle<R>,
+    texts: &AppMenuTexts,
+    nodes: &[MenuNode],
+) -> tauri::Result<Menu<R>> {
+    let menu = Menu::new(app)?;
+    let application = Submenu::with_items(
+        app,
+        &texts.app,
+        true,
+        &[
+            &PredefinedMenuItem::services(app, Some(&texts.services))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, Some(&texts.hide))?,
+            &PredefinedMenuItem::hide_others(app, Some(&texts.hide_others))?,
+            &PredefinedMenuItem::show_all(app, Some(&texts.show_all))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::quit(app, Some(&texts.quit))?,
+        ],
+    )?;
+    menu.append(&application)?;
+    for node in nodes {
+        if let Some(item) = item(app, node)? {
+            menu.append(&item)?;
+        }
+    }
+    Ok(menu)
+}
+
+fn item<R: Runtime>(app: &AppHandle<R>, node: &MenuNode) -> tauri::Result<Option<MenuItemKind<R>>> {
+    Ok(Some(match node {
+        MenuNode::Separator => MenuItemKind::Predefined(PredefinedMenuItem::separator(app)?),
+        MenuNode::Submenu { text, children, .. } => {
+            let submenu = Submenu::new(app, text, true)?;
+            for child in children {
+                if let Some(child) = item(app, child)? {
+                    submenu.append(&child)?;
+                }
+            }
+            MenuItemKind::Submenu(submenu)
+        }
+        MenuNode::Action {
+            id,
+            text,
+            role,
+            enabled,
+            keybinding,
+            ..
+        } => match role.as_deref().map(|role| predefined(app, role, text)) {
+            Some(Some(native)) => MenuItemKind::Predefined(native?),
+            // A role this system has no item for.
+            Some(None) => return Ok(None),
+            None => MenuItemKind::MenuItem(MenuItem::with_id(
+                app,
+                id.as_str(),
+                text,
+                *enabled,
+                keybinding.as_deref(),
+            )?),
+        },
+    }))
+}
+
+fn predefined<R: Runtime>(
+    app: &AppHandle<R>,
+    role: &str,
+    text: &str,
+) -> Option<tauri::Result<PredefinedMenuItem<R>>> {
+    let text = Some(text);
+    Some(match role {
+        "undo" => PredefinedMenuItem::undo(app, text),
+        "redo" => PredefinedMenuItem::redo(app, text),
+        "cut" => PredefinedMenuItem::cut(app, text),
+        "copy" => PredefinedMenuItem::copy(app, text),
+        "paste" => PredefinedMenuItem::paste(app, text),
+        "selectAll" => PredefinedMenuItem::select_all(app, text),
+        "minimize" => PredefinedMenuItem::minimize(app, text),
+        "zoom" => PredefinedMenuItem::maximize(app, text),
+        "closeWindow" => PredefinedMenuItem::close_window(app, text),
+        "quit" => PredefinedMenuItem::quit(app, text),
+        _ => return None,
+    })
+}

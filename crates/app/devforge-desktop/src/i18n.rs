@@ -156,6 +156,17 @@ impl Translations {
         }
     }
 
+    /// Calls `observer` whenever the locale or the installed translations change.
+    pub fn observe(&self, observer: impl Fn() + Send + Sync + 'static) {
+        self.listeners.observe(observer);
+    }
+
+    /// The messages of `plugin` in the active locale.
+    pub fn messages(&self, plugin: &PluginId) -> BTreeMap<String, String> {
+        let locale = self.state().locale;
+        self.bundle(plugin, &locale).messages
+    }
+
     pub fn bundle(&self, plugin: &PluginId, locale: &str) -> Bundle {
         lock(&self.inner).catalog.bundle(plugin, locale)
     }

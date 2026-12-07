@@ -46,5 +46,31 @@
     "window": {
       "open-failed": "无法打开窗口"
     }
+  },
+  "menu": {
+    "file": "文件",
+    "edit": "编辑",
+    "window": "窗口",
+    "main": "主菜单"
+  },
+  "action": {
+    "openProject": "打开…",
+    "closeProject": "关闭项目",
+    "quit": "退出",
+    "undo": "撤销",
+    "redo": "重做",
+    "cut": "剪切",
+    "copy": "复制",
+    "paste": "粘贴",
+    "selectAll": "全选",
+    "minimize": "最小化",
+    "zoom": "缩放"
+  },
+  "appMenu": {
+    "services": "服务",
+    "hide": "隐藏 {app}",
+    "hideOthers": "隐藏其他",
+    "showAll": "全部显示",
+    "quit": "退出 {app}"
   }
 }

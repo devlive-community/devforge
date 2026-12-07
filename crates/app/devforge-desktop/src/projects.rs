@@ -31,6 +31,10 @@ pub trait Shell: Send + Sync + Debug {
     fn pick_folder(&self) -> Option<PathBuf>;
     /// Shows `project` in its window, creating the window or focusing the one it has.
     fn show_project(&self, project: &ProjectInfo) -> Result<()>;
+    /// Closes the window labelled `window`.
+    fn close_window(&self, window: &str) -> Result<()>;
+    /// Ends the application.
+    fn quit(&self);
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,6 +70,10 @@ impl Projects {
             shell,
             listeners: Listeners::default(),
         }
+    }
+
+    pub fn shell(&self) -> &Arc<dyn Shell> {
+        &self.shell
     }
 
     pub fn recent(&self) -> &RecentProjects {

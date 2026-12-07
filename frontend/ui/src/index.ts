@@ -14,6 +14,7 @@ export { Empty, type EmptyProps } from "./components/Empty.tsx";
 export { IconButton, type IconButtonProps } from "./components/IconButton.tsx";
 export { Input, type InputProps } from "./components/Input.tsx";
 export { Kbd } from "./components/Kbd.tsx";
+export { MenuBar, type MenuBarProps, type MenuEntry, type TopMenu } from "./components/MenuBar.tsx";
 export { Modal, type ModalProps } from "./components/Modal.tsx";
 export { ScrollArea, type ScrollAreaProps } from "./components/ScrollArea.tsx";
 export { Select, type SelectOption, type SelectProps } from "./components/Select.tsx";

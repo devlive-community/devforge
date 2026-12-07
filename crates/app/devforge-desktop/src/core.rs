@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::i18n::Translations;
+use crate::menus::Menus;
 use crate::projects::Projects;
 use crate::workbench::Workbench;
 
@@ -40,15 +41,38 @@ pub struct Core {
     translations: Arc<Translations>,
     workbench: Arc<Workbench>,
     projects: Arc<Projects>,
+    menus: Arc<Menus>,
 }
 
 impl Core {
-    pub fn new(translations: Translations, workbench: Workbench, projects: Projects) -> Self {
-        Self {
-            translations: Arc::new(translations),
+    pub fn new(
+        translations: Translations,
+        workbench: Workbench,
+        projects: Projects,
+    ) -> Result<Self> {
+        let translations = Arc::new(translations);
+        let projects = Arc::new(projects);
+        let menus = Arc::new(Menus::new(
+            Arc::clone(&translations),
+            Arc::clone(&projects),
+        )?);
+        // Menu texts follow the language.
+        let weak = Arc::downgrade(&menus);
+        translations.observe(move || {
+            if let Some(menus) = weak.upgrade() {
+                menus.changed();
+            }
+        });
+        Ok(Self {
+            translations,
             workbench: Arc::new(workbench),
-            projects: Arc::new(projects),
-        }
+            projects,
+            menus,
+        })
+    }
+
+    pub fn menus(&self) -> &Arc<Menus> {
+        &self.menus
     }
 
     pub fn projects(&self) -> &Projects {
@@ -80,6 +104,7 @@ impl Core {
         self.translations.listen(endpoint.clone());
         self.workbench.listen(endpoint.clone());
         self.projects.listen(endpoint.clone());
+        self.menus.listen(endpoint.clone());
         (
             session,
             self.router(window)
@@ -95,6 +120,7 @@ impl Core {
         self.translations.serve(&mut router)?;
         self.workbench.serve(window, &mut router)?;
         self.projects.serve(&mut router)?;
+        self.menus.serve(window, &mut router)?;
         Ok(router)
     }
 }

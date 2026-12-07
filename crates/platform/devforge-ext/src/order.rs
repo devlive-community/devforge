@@ -16,8 +16,9 @@ pub enum Order {
     After(String),
 }
 
-/// Returns a permutation of `0..items.len()`. `items[i]` is `(extension id, order)`.
-pub(crate) fn resolve(items: &[(Option<&str>, &Order)]) -> Vec<usize> {
+/// Returns a permutation of `0..items.len()`. `items[i]` is `(item id, order)`. Also used to
+/// arrange other ordered contributions, such as menu entries.
+pub fn resolve(items: &[(Option<&str>, &Order)]) -> Vec<usize> {
     let count = items.len();
     let index_of = |id: &str| items.iter().position(|(own, _)| *own == Some(id));
     // edges[a] contains b when a must come before b.

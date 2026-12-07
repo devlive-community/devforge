@@ -1214,6 +1214,8 @@ name = "devforge-desktop"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-core",
+ "devforge-ext",
  "devforge-i18n",
  "devforge-plugin-manager",
  "devforge-plugin-manifest",

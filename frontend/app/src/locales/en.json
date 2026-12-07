@@ -46,5 +46,31 @@
     "window": {
       "open-failed": "The window could not be opened"
     }
+  },
+  "menu": {
+    "file": "File",
+    "edit": "Edit",
+    "window": "Window",
+    "main": "Main menu"
+  },
+  "action": {
+    "openProject": "Open…",
+    "closeProject": "Close Project",
+    "quit": "Exit",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select All",
+    "minimize": "Minimize",
+    "zoom": "Zoom"
+  },
+  "appMenu": {
+    "services": "Services",
+    "hide": "Hide {app}",
+    "hideOthers": "Hide Others",
+    "showAll": "Show All",
+    "quit": "Quit {app}"
   }
 }

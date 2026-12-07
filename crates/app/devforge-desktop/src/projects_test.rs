@@ -1,34 +1,6 @@
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use devforge_base::Result;
-use devforge_store::Store;
-
-use super::{ProjectInfo, Projects, Shell};
-use crate::recent::RecentProjects;
-
-#[derive(Debug, Default)]
-struct FakeShell {
-    pick: Mutex<Option<PathBuf>>,
-    shown: Mutex<Vec<ProjectInfo>>,
-}
-
-impl Shell for FakeShell {
-    fn pick_folder(&self) -> Option<PathBuf> {
-        self.pick.lock().expect("pick").take()
-    }
-
-    fn show_project(&self, project: &ProjectInfo) -> Result<()> {
-        self.shown.lock().expect("shown").push(project.clone());
-        Ok(())
-    }
-}
-
-fn projects(shell: &Arc<FakeShell>) -> Projects {
-    let store = Arc::new(Store::in_memory().expect("store"));
-    let recent = RecentProjects::new(store, None).expect("recent");
-    Projects::new(recent, Arc::clone(shell) as Arc<dyn Shell>)
-}
+use crate::testing::{FakeShell, projects};
 
 #[test]
 fn opening_a_directory_shows_it_and_records_it() {

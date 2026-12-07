@@ -1,0 +1,327 @@
+//! The main menu.
+//!
+//! The platform contributes the menus every window has (File, Edit, Window) through the same
+//! action groups plugins use; plugins add to them by placing their actions. The core resolves
+//! the menu for a window, with its texts in the active language: macOS shows it as the native
+//! menu bar, the other systems draw it in the window's title bar. Choosing an entry runs its
+//! command in the context of that window; entries with a role (copy, minimize, …) are carried
+//! out by whoever draws the menu.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_core::{
+    ActionDef, CommandRegistry, GroupDef, MenuNode, MenuRegistry, Placement, WhenExpr,
+};
+use devforge_ext::Scope;
+use devforge_protocol::{Endpoint, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::i18n::{PLATFORM, Translations};
+use crate::projects::Projects;
+use crate::sessions::{Listeners, from_value, to_value};
+use crate::window::PROJECT_WINDOW_PREFIX;
+
+/// The group holding the top-level menus.
+pub const MAIN_MENU: &str = "MainMenu";
+
+/// Sent to every session when the menu may look different (another language, new actions).
+pub const CHANGED: &str = "menus/changed";
+
+/// Commands of the platform's own actions.
+pub const OPEN_PROJECT: &str = "platform.project.open";
+pub const CLOSE_WINDOW: &str = "platform.window.close";
+pub const QUIT: &str = "platform.app.quit";
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RunParams {
+    id: String,
+}
+
+#[derive(Debug)]
+pub struct Menus {
+    menus: MenuRegistry,
+    commands: Arc<CommandRegistry>,
+    translations: Arc<Translations>,
+    /// Owns the platform's commands.
+    _scope: Arc<Scope>,
+    listeners: Listeners,
+}
+
+/// What `when` conditions and commands see for `window`.
+pub fn context(window: &str) -> HashMap<String, Value> {
+    let kind = if window.starts_with(PROJECT_WINDOW_PREFIX) {
+        "project"
+    } else {
+        "welcome"
+    };
+    HashMap::from([
+        ("os".to_string(), json!(std::env::consts::OS)),
+        ("window.label".to_string(), json!(window)),
+        ("window.kind".to_string(), json!(kind)),
+    ])
+}
+
+impl Menus {
+    pub fn new(translations: Arc<Translations>, projects: Arc<Projects>) -> Result<Self> {
+        let menus = MenuRegistry::new();
+        let commands = CommandRegistry::new();
+        let scope = Scope::root("platform-menus");
+        let platform = PluginId::parse(PLATFORM)?;
+        platform_menus(&menus, &platform)?;
+
+        let opener = Arc::clone(&projects);
+        let closer = Arc::clone(&projects);
+        commands.register(OPEN_PROJECT, &platform, &scope, None, move |_, _| {
+            let project = opener.pick_and_open()?;
+            Ok(json!({ "project": project }))
+        })?;
+        commands.register(CLOSE_WINDOW, &platform, &scope, None, move |context, _| {
+            let window = context
+                .get("window.label")
+                .and_then(|label| label.as_str().map(ToString::to_string))
+                .ok_or_else(|| Error::new("menu.window.unknown"))?;
+            closer.shell().close_window(&window)?;
+            Ok(Value::Null)
+        })?;
+        let quitter = Arc::clone(&projects);
+        commands.register(QUIT, &platform, &scope, None, move |_, _| {
+            quitter.shell().quit();
+            Ok(Value::Null)
+        })?;
+
+        Ok(Self {
+            menus,
+            commands,
+            translations,
+            _scope: scope,
+            listeners: Listeners::default(),
+        })
+    }
+
+    pub fn registry(&self) -> &MenuRegistry {
+        &self.menus
+    }
+
+    /// The main menu of `window`, its texts translated.
+    pub fn main_menu(&self, window: &str) -> Vec<MenuNode> {
+        let nodes = self
+            .menus
+            .resolve(MAIN_MENU, &context(window), &self.commands);
+        let mut messages: BTreeMap<PluginId, BTreeMap<String, String>> = BTreeMap::new();
+        translate(nodes, &mut |plugin, key| {
+            messages
+                .entry(plugin.clone())
+                .or_insert_with(|| self.translations.messages(plugin))
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| key.to_string())
+        })
+    }
+
+    /// A platform message in the active language, `{app}` replaced by `app`.
+    pub fn platform_text(&self, key: &str, app: &str) -> String {
+        let messages = PluginId::parse(PLATFORM)
+            .map(|platform| self.translations.messages(&platform))
+            .unwrap_or_default();
+        messages
+            .get(key)
+            .map_or_else(|| key.to_string(), |text| text.replace("{app}", app))
+    }
+
+    /// Runs the command of action `id` for `window`. Role actions are not run here.
+    pub fn run(&self, window: &str, id: &str) -> Result<Value> {
+        let action = self
+            .menus
+            .action(id)
+            .ok_or_else(|| Error::new("menu.action.not-found").with("action", id))?;
+        if action.role.is_some() {
+            return Err(Error::new("menu.action.has-role").with("action", id));
+        }
+        self.commands
+            .execute(&action.command, &context(window), Value::Null)
+    }
+
+    /// Tells the session behind `endpoint` about future changes.
+    pub fn listen(&self, endpoint: Endpoint) {
+        self.listeners.listen(endpoint);
+    }
+
+    /// Calls `observer` whenever the menu may look different.
+    pub fn observe(&self, observer: impl Fn() + Send + Sync + 'static) {
+        self.listeners.observe(observer);
+    }
+
+    /// Tells sessions and observers that the menu may look different.
+    pub fn changed(&self) {
+        self.listeners.notify(CHANGED, Value::Null);
+    }
+
+    /// Adds the `menus/*` and `actions/*` methods of the session of `window` to `router`.
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("menus/main", move |_params, _context| {
+            to_value(&this.main_menu(&label))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("actions/run", move |params, _context| {
+            let params: RunParams = from_value(params)?;
+            this.run(&label, &params.id)
+        })?;
+        Ok(())
+    }
+}
+
+fn translate(
+    nodes: Vec<MenuNode>,
+    text: &mut dyn FnMut(&PluginId, &str) -> String,
+) -> Vec<MenuNode> {
+    nodes
+        .into_iter()
+        .map(|node| match node {
+            MenuNode::Action {
+                id,
+                plugin,
+                text: key,
+                role,
+                enabled,
+                keybinding,
+            } => MenuNode::Action {
+                text: text(&plugin, &key),
+                id,
+                plugin,
+                role,
+                enabled,
+                keybinding,
+            },
+            MenuNode::Submenu {
+                id,
+                plugin,
+                text: key,
+                children,
+            } => MenuNode::Submenu {
+                text: text(&plugin, &key),
+                children: translate(children, text),
+                id,
+                plugin,
+            },
+            MenuNode::Separator => MenuNode::Separator,
+        })
+        .collect()
+}
+
+struct Entry<'a> {
+    id: &'a str,
+    text: &'a str,
+    command: &'a str,
+    role: Option<&'a str>,
+    when: Option<&'a str>,
+    keybinding: Option<&'a str>,
+    group: &'a str,
+}
+
+const fn command(id: &'static str, text: &'static str, command: &'static str) -> Entry<'static> {
+    Entry {
+        id,
+        text,
+        command,
+        role: None,
+        when: None,
+        keybinding: None,
+        group: "",
+    }
+}
+
+const fn role(id: &'static str, text: &'static str, role: &'static str) -> Entry<'static> {
+    Entry {
+        id,
+        text,
+        command: "",
+        role: Some(role),
+        when: None,
+        keybinding: None,
+        group: "",
+    }
+}
+
+impl<'a> Entry<'a> {
+    const fn keys(mut self, keybinding: &'a str) -> Self {
+        self.keybinding = Some(keybinding);
+        self
+    }
+
+    const fn when(mut self, when: &'a str) -> Self {
+        self.when = Some(when);
+        self
+    }
+
+    const fn in_group(mut self, group: &'a str) -> Self {
+        self.group = group;
+        self
+    }
+}
+
+/// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
+fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
+    let groups: [(&str, Option<&str>, bool, &str); 10] = [
+        ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
+        ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
+        ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
+        ("File.Open", None, false, "MainMenu.File"),
+        ("File.Close", None, false, "MainMenu.File"),
+        ("File.Exit", None, false, "MainMenu.File@last"),
+        ("Edit.History", None, false, "MainMenu.Edit"),
+        ("Edit.Clipboard", None, false, "MainMenu.Edit"),
+        ("Edit.Select", None, false, "MainMenu.Edit"),
+        ("Window.Arrange", None, false, "MainMenu.Window"),
+    ];
+    for (id, text, popup, placement) in groups {
+        menus.add_group(GroupDef {
+            id: id.to_string(),
+            plugin: platform.clone(),
+            text: text.map(ToString::to_string),
+            popup,
+            when: None,
+            placements: vec![Placement::parse(placement)?],
+        });
+    }
+    let actions = [
+        command("platform.openProject", "action.openProject", OPEN_PROJECT)
+            .keys("CmdOrCtrl+O")
+            .in_group("File.Open"),
+        command("platform.closeProject", "action.closeProject", CLOSE_WINDOW)
+            .when("window.kind == 'project'")
+            .in_group("File.Close"),
+        command("platform.quit", "action.quit", QUIT)
+            .when("os != 'macos'")
+            .in_group("File.Exit"),
+        role("platform.undo", "action.undo", "undo").in_group("Edit.History"),
+        role("platform.redo", "action.redo", "redo").in_group("Edit.History"),
+        role("platform.cut", "action.cut", "cut").in_group("Edit.Clipboard"),
+        role("platform.copy", "action.copy", "copy").in_group("Edit.Clipboard"),
+        role("platform.paste", "action.paste", "paste").in_group("Edit.Clipboard"),
+        role("platform.selectAll", "action.selectAll", "selectAll").in_group("Edit.Select"),
+        role("platform.minimize", "action.minimize", "minimize").in_group("Window.Arrange"),
+        role("platform.zoom", "action.zoom", "zoom").in_group("Window.Arrange"),
+    ];
+    for entry in actions {
+        menus.add_action(ActionDef {
+            id: entry.id.to_string(),
+            plugin: platform.clone(),
+            command: entry.command.to_string(),
+            text: entry.text.to_string(),
+            role: entry.role.map(ToString::to_string),
+            when: entry.when.map(WhenExpr::parse).transpose()?,
+            keybinding: entry.keybinding.map(ToString::to_string),
+            placements: vec![Placement::parse(entry.group)?],
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "menus_test.rs"]
+mod tests;

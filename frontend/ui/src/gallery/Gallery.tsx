@@ -15,6 +15,7 @@ import {
   IconButton,
   Input,
   Kbd,
+  MenuBar,
   Modal,
   ScrollArea,
   Select,
@@ -70,6 +71,40 @@ export default function Gallery() {
             onClick={toggleTheme}
           />
         </header>
+
+        <Section title="MenuBar">
+          <MenuBar
+            label="Main menu"
+            menus={[
+              {
+                id: "file",
+                label: "File",
+                children: [
+                  { kind: "item", id: "open", label: "Open…", shortcut: "Ctrl+O", onSelect: () => toast({ title: "Open" }) },
+                  {
+                    kind: "submenu",
+                    id: "recent",
+                    label: "Open Recent",
+                    children: [
+                      { kind: "item", id: "shop", label: "shop", onSelect: () => toast({ title: "shop" }) },
+                      { kind: "item", id: "blog", label: "blog", onSelect: () => toast({ title: "blog" }) },
+                    ],
+                  },
+                  { kind: "separator" },
+                  { kind: "item", id: "close", label: "Close Project", disabled: true, onSelect: () => {} },
+                ],
+              },
+              {
+                id: "edit",
+                label: "Edit",
+                children: [
+                  { kind: "item", id: "undo", label: "Undo", shortcut: "Ctrl+Z", onSelect: () => {} },
+                  { kind: "item", id: "redo", label: "Redo", shortcut: "Ctrl+Y", onSelect: () => {} },
+                ],
+              },
+            ]}
+          />
+        </Section>
 
         <Section title="Button">
           {(["primary", "secondary", "outline", "ghost", "danger"] as const).map((variant) => (
