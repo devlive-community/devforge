@@ -17,6 +17,8 @@ pub struct FakeShell {
     pub shown: Mutex<Vec<ProjectInfo>>,
     pub closed: Mutex<Vec<String>>,
     pub quit: std::sync::atomic::AtomicBool,
+    /// The project each window shows.
+    pub projects: Mutex<std::collections::HashMap<String, PathBuf>>,
 }
 
 impl Shell for FakeShell {
@@ -38,8 +40,8 @@ impl Shell for FakeShell {
         Ok(())
     }
 
-    fn project_of(&self, _window: &str) -> Option<PathBuf> {
-        None
+    fn project_of(&self, window: &str) -> Option<PathBuf> {
+        self.projects.lock().expect("projects").get(window).cloned()
     }
 
     fn quit(&self) {

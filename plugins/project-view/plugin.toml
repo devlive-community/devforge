@@ -1,0 +1,17 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.project-view"
+name = "plugin.project-view.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "project"
+anchor = "left"
+title = "toolwindow.project"
+icon = "folder"
+view = "ui/views/project.toml"

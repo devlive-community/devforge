@@ -24,6 +24,23 @@ export function PluginView({ window }: { window: string }) {
   const { t } = useTranslation();
   const [info, setInfo] = useState<ViewInfo | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [refresh, setRefresh] = useState(0);
+
+  // The data behind the view changed (files on disk, a provider's state): load it again.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let live = true;
+    void core()?.then((client) => {
+      if (!live) return;
+      stop = client.subscribe("views/changed", (params) => {
+        if ((params as { view?: unknown } | null)?.view === window) setRefresh((n) => n + 1);
+      });
+    });
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [window]);
 
   useEffect(() => {
     let live = true;
@@ -64,5 +81,5 @@ export function PluginView({ window }: { window: string }) {
       </div>
     );
   }
-  return <ViewRenderer host={host} view={info.root} />;
+  return <ViewRenderer host={host} view={info.root} refresh={refresh} />;
 }

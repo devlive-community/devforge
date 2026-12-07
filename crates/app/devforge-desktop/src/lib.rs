@@ -7,6 +7,7 @@ mod bridge;
 mod core;
 mod decorations;
 mod documents;
+mod files_provider;
 mod grammars;
 mod i18n;
 mod menus;

@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::decorations::Decorations;
 use crate::documents::Documents;
+use crate::files_provider::{FILES_PROVIDER, ProjectFiles};
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
 use crate::menus::Menus;
@@ -19,7 +20,7 @@ use crate::plugin_files::PluginFiles;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::sessions::Windows;
-use crate::views::Views;
+use crate::views::{ViewProvider, Views};
 use crate::workbench::Workbench;
 
 /// What `app/info` answers.
@@ -57,6 +58,7 @@ pub struct Core {
     grammars: Arc<Grammars>,
     views: Arc<Views>,
     files: Arc<PluginFiles>,
+    project_files: Arc<ProjectFiles>,
 }
 
 impl Core {
@@ -88,6 +90,16 @@ impl Core {
         let workbench = Arc::new(workbench);
         let grammars = Arc::new(Grammars::new());
         let views = Arc::new(Views::new());
+        let weak_views = Arc::downgrade(&views);
+        let project_files = Arc::new(ProjectFiles::new(Arc::clone(projects.shell()), move || {
+            if let Some(views) = weak_views.upgrade() {
+                views.provider_changed(FILES_PROVIDER);
+            }
+        }));
+        views.add_provider(
+            FILES_PROVIDER,
+            Arc::clone(&project_files) as Arc<dyn ViewProvider>,
+        );
         let files = Arc::new(PluginFiles::new());
         let plugins = Arc::new(Plugins::new(Targets {
             translations: Arc::clone(&translations),
@@ -109,6 +121,7 @@ impl Core {
             grammars,
             views,
             files,
+            project_files,
         })
     }
 
@@ -153,6 +166,7 @@ impl Core {
         self.workbench.forget(window);
         self.documents.window_closed(window);
         self.windows.remove(window);
+        self.project_files.window_closed(window);
     }
 
     pub fn translations(&self) -> &Translations {
@@ -178,6 +192,7 @@ impl Core {
         self.menus.listen(endpoint.clone());
         self.documents.listen(endpoint.clone());
         self.decorations.listen(endpoint.clone());
+        self.views.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
         (
             session,
@@ -199,7 +214,7 @@ impl Core {
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
-        self.views.serve(&mut router)?;
+        self.views.serve(window, &mut router)?;
         Ok(router)
     }
 }

@@ -7,10 +7,11 @@
 //! Texts are translation keys of the plugin; data shown in lists, trees and tables is the
 //! plugin's own and is passed through as is.
 //!
-//! Collections take their items from the view itself (`items`) or from a data provider the
-//! plugin implements (`provider`). Either way the page asks the core for one page at a time,
-//! with the search text; the core filters inline items itself. Providers run in plugin code
-//! and answer once plugin runtimes are part of the shell.
+//! Collections take their items from the view itself (`items`) or from a data provider
+//! (`provider`): one the platform offers (such as the project's files) or, once plugin
+//! runtimes are part of the shell, one in plugin code. Either way the page asks the core for
+//! one page at a time, with the search text; the core filters inline items itself. When a
+//! provider's data changes, the views using it hear `views/changed` and load again.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -21,7 +22,23 @@ use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::sessions::{from_value, to_value};
+use crate::sessions::{Listeners, from_value, to_value};
+
+/// Sent to every session when the data of a view changed: `{ "view": … }`.
+pub const CHANGED: &str = "views/changed";
+
+/// Supplies the items of collections that name it as their source.
+pub trait ViewProvider: Send + Sync + std::fmt::Debug {
+    /// One page of the items below `parent` (the top level if `None`) for `window`.
+    fn page(
+        &self,
+        window: &str,
+        parent: Option<&str>,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Page>;
+}
 
 /// Most items one `views/data` request returns.
 pub const MAX_PAGE: usize = 500;
@@ -56,6 +73,9 @@ pub enum ViewNode {
         id: String,
         source: Source,
         item: ItemTemplate,
+        /// Run when an item is chosen with a single click or the arrow keys.
+        #[serde(default)]
+        on_select: Option<Invoke>,
         #[serde(default)]
         on_activate: Option<Invoke>,
         #[serde(default)]
@@ -65,6 +85,9 @@ pub enum ViewNode {
         id: String,
         source: Source,
         item: ItemTemplate,
+        /// Run when an item is chosen with a single click or the arrow keys.
+        #[serde(default)]
+        on_select: Option<Invoke>,
         #[serde(default)]
         on_activate: Option<Invoke>,
         #[serde(default)]
@@ -74,6 +97,9 @@ pub enum ViewNode {
         id: String,
         source: Source,
         columns: Vec<ColumnSpec>,
+        /// Run when an item is chosen with a single click or the arrow keys.
+        #[serde(default)]
+        on_select: Option<Invoke>,
         #[serde(default)]
         on_activate: Option<Invoke>,
         #[serde(default)]
@@ -338,6 +364,23 @@ fn find_children<'a>(items: &'a [Value], parent: &str) -> Option<&'a [Value]> {
 pub struct Views {
     /// View files by the id of the tool window (or other place) showing them.
     views: RwLock<BTreeMap<String, ViewInfo>>,
+    providers: RwLock<BTreeMap<String, Arc<dyn ViewProvider>>>,
+    listeners: Listeners,
+}
+
+/// Whether any collection of `node` takes its items from `provider`.
+fn uses_provider(node: &ViewNode, provider: &str) -> bool {
+    let mut found = false;
+    walk(node, &mut |n| {
+        if let ViewNode::List { source, .. }
+        | ViewNode::Tree { source, .. }
+        | ViewNode::Table { source, .. } = n
+            && matches!(source, Source::Provider { provider: own } if own == provider)
+        {
+            found = true;
+        }
+    });
+    found
 }
 
 impl Views {
@@ -367,6 +410,35 @@ impl Views {
             );
     }
 
+    /// Offers `provider` to views under `name`.
+    pub fn add_provider(&self, name: &str, provider: Arc<dyn ViewProvider>) {
+        self.providers
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(name.to_string(), provider);
+    }
+
+    /// Tells the sessions showing views fed by `provider` that its data changed.
+    pub fn provider_changed(&self, provider: &str) {
+        let places: Vec<String> = self
+            .views
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|(_, view)| uses_provider(&view.root, provider))
+            .map(|(place, _)| place.clone())
+            .collect();
+        for place in places {
+            self.listeners
+                .notify(CHANGED, serde_json::json!({ "view": place }));
+        }
+    }
+
+    /// Tells the session behind `endpoint` about changed data.
+    pub fn listen(&self, endpoint: devforge_protocol::Endpoint) {
+        self.listeners.listen(endpoint);
+    }
+
     pub fn remove_plugin(&self, plugin: &PluginId) {
         self.views
             .write()
@@ -382,9 +454,11 @@ impl Views {
             .cloned()
     }
 
-    /// One page of collection `node` in the view at `place`.
+    /// One page of collection `node` in the view at `place`, as window `window` sees it.
+    #[allow(clippy::too_many_arguments)]
     pub fn data(
         &self,
+        window: &str,
         place: &str,
         node: &str,
         parent: Option<&str>,
@@ -405,9 +479,18 @@ impl Views {
         let items = match source {
             Source::Inline { items } => items,
             Source::Provider { provider } => {
-                return Err(Error::new("view.provider.unavailable")
-                    .with("plugin", view.plugin.as_str())
-                    .with("provider", provider.as_str()));
+                let found = self
+                    .providers
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .get(provider)
+                    .cloned();
+                return match found {
+                    Some(found) => found.page(window, parent, query, offset, limit.min(MAX_PAGE)),
+                    None => Err(Error::new("view.provider.unavailable")
+                        .with("plugin", view.plugin.as_str())
+                        .with("provider", provider.as_str())),
+                };
             }
         };
         let query = query.trim().to_lowercase();
@@ -436,8 +519,8 @@ impl Views {
         Ok(Page { items, total })
     }
 
-    /// Adds the `views/*` methods to `router`.
-    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
+    /// Adds the `views/*` methods of the session of `window` to `router`.
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let this = Arc::clone(self);
         router.request("views/get", move |params, _context| {
             let params: GetParams = from_value(params)?;
@@ -447,10 +530,11 @@ impl Views {
                     .ok_or_else(|| Error::new("view.unknown").with("view", params.view.as_str()))?,
             )
         })?;
-        let this = Arc::clone(self);
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("views/data", move |params, _context| {
             let params: DataParams = from_value(params)?;
             to_value(&this.data(
+                &label,
                 &params.view,
                 &params.node,
                 params.parent.as_deref(),

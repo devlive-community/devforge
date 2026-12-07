@@ -187,8 +187,8 @@ export async function connectEditor(): Promise<void> {
   if (!client) return;
   const prefix = `${windowLabel()}:`;
   client.subscribe("editor/open", (params) => {
-    const path = (params as { path?: unknown } | null)?.path;
-    if (typeof path === "string") void openFile(path);
+    const { path, preview } = (params ?? {}) as { path?: unknown; preview?: unknown };
+    if (typeof path === "string") void openFile(path, { preview: preview === true });
   });
   client.subscribe("editor/command", (params) => {
     const command = (params as { command?: unknown } | null)?.command;

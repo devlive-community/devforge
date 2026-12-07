@@ -1,0 +1,17 @@
+# The project's files: a search and the file tree. A single click shows a file in a preview
+# tab; a double click or Enter opens it for good.
+type = "column"
+
+[[children]]
+type = "search"
+target = "files"
+placeholder = "project.search"
+
+[[children]]
+type = "tree"
+id = "files"
+source = { provider = "org.devlive.devforge.platform.files" }
+item = { text = "name", icon = "icon" }
+onSelect = { command = "platform.editor.preview" }
+onActivate = { command = "platform.editor.open" }
+empty = "project.empty"

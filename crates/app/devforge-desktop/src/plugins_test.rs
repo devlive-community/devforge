@@ -394,7 +394,7 @@ fn a_tool_window_with_a_view_serves_it() {
         .plugins
         .targets
         .views
-        .data(&window_id, "goals", None, "inst", 0, 10)
+        .data("w", &window_id, "goals", None, "inst", 0, 10)
         .expect("data");
     assert_eq!(page.total, 1);
     assert_eq!(page.items[0]["name"], "install");
@@ -551,4 +551,59 @@ fn the_webview_sample_loads() {
         .resolve(&format!("{id}/ui/page/index.html"))
         .expect("page");
     assert!(page.policy.is_some());
+}
+
+/// The bundled project view (plugins/project-view) shows the window's project files.
+#[test]
+fn the_project_view_lists_the_project() {
+    let f = fixture("en-US");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/project-view");
+    let id = "org.devlive.devforge.project-view";
+    let target = f.bundled.root().join(id);
+    for file in ["plugin.toml", "locales/en.json", "ui/views/project.toml"] {
+        fs::create_dir_all(target.join(file).parent().expect("parent")).expect("dir");
+        fs::copy(source.join(file), target.join(file)).expect("copy");
+    }
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let window = f
+        .workbench
+        .state("project-1")
+        .tool_windows
+        .into_iter()
+        .next()
+        .expect("window");
+    assert_eq!(window.id, format!("{id}.project"));
+    assert!(window.has_view);
+    assert_eq!(
+        f.workbench.state("project-1").layout.left.open.as_deref(),
+        Some(window.id.as_str()),
+        "the project view opens by default"
+    );
+
+    let project = tempfile::tempdir().expect("project");
+    fs::create_dir_all(project.path().join("src")).expect("src");
+    fs::write(project.path().join("pom.xml"), "<project/>").expect("pom");
+    let shell = Arc::new(crate::testing::FakeShell::default());
+    shell
+        .projects
+        .lock()
+        .expect("projects")
+        .insert("project-1".into(), project.path().to_path_buf());
+    let files = crate::files_provider::ProjectFiles::new(shell, || {});
+    f.plugins
+        .targets
+        .views
+        .add_provider(crate::files_provider::FILES_PROVIDER, Arc::new(files));
+    let page = f
+        .plugins
+        .targets
+        .views
+        .data("project-1", &window.id, "files", None, "", 0, 50)
+        .expect("files");
+    let names: Vec<&str> = page
+        .items
+        .iter()
+        .filter_map(|i| i["name"].as_str())
+        .collect();
+    assert_eq!(names, ["src", "pom.xml"]);
 }

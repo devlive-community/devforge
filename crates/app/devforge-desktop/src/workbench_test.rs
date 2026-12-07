@@ -149,7 +149,16 @@ fn every_window_has_its_own_layout() {
         workbench.state("project-1").layout.left.open.as_deref(),
         Some(project.id.as_str())
     );
+    // A window the user has not arranged opens the first tool window on the left.
+    assert_eq!(
+        workbench.state("project-2").layout.left.open.as_deref(),
+        Some(project.id.as_str())
+    );
+    workbench.set_layout("project-2", Layout::default());
     assert_eq!(workbench.state("project-2").layout, Layout::default());
     workbench.forget("project-1");
-    assert_eq!(workbench.state("project-1").layout, Layout::default());
+    assert_eq!(
+        workbench.state("project-1").layout.left.open.as_deref(),
+        Some(project.id.as_str())
+    );
 }

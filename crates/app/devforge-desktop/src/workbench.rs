@@ -186,7 +186,11 @@ impl Workbench {
         WorkbenchState {
             tool_windows: inner.tool_windows.clone(),
             status_bar_widgets: inner.status_bar_widgets.clone(),
-            layout: inner.layouts.get(window).cloned().unwrap_or_default(),
+            layout: inner
+                .layouts
+                .get(window)
+                .cloned()
+                .unwrap_or_else(|| first_layout(&inner.tool_windows)),
         }
     }
 
@@ -231,6 +235,17 @@ impl Workbench {
         })?;
         Ok(())
     }
+}
+
+/// A window's layout before the user arranged it: the first tool window on the left is open
+/// (the project's files, usually), the rest closed.
+fn first_layout(windows: &[ToolWindow]) -> Layout {
+    let mut layout = Layout::default();
+    layout.left.open = windows
+        .iter()
+        .find(|window| window.anchor == Anchor::Left)
+        .map(|window| window.id.clone());
+    layout
 }
 
 fn normalize(inner: &mut Inner) {

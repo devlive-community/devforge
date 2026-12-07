@@ -40,6 +40,10 @@ pub const SAVE_ALL: &str = "platform.file.saveAll";
 
 /// Tells a window to show a file in an editor.
 pub const EDITOR_OPEN: &str = "editor/open";
+/// Commands that open a file of an item (`{ "item": { "path": … } }`) in the window's editors.
+pub const PREVIEW_FILE: &str = "platform.editor.preview";
+pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
+
 /// Tells a window to act on its editors (`{ "command": "closeTab" }`, …).
 pub const EDITOR_COMMAND: &str = "editor/command";
 
@@ -141,6 +145,26 @@ impl Menus {
             commands.register(id, &platform, &scope, None, move |context, _| {
                 let window = window_of(context)?;
                 windows.notify(&window, EDITOR_COMMAND, json!({ "command": command }));
+                Ok(Value::Null)
+            })?;
+        }
+        for (id, preview) in [(PREVIEW_FILE, true), (OPEN_FILE_ITEM, false)] {
+            let windows = Arc::clone(&windows);
+            commands.register(id, &platform, &scope, None, move |context, args| {
+                let window = window_of(context)?;
+                let item = &args["item"];
+                // Folders have nothing to show in an editor.
+                if item["kind"] == "dir" {
+                    return Ok(Value::Null);
+                }
+                let path = item["path"]
+                    .as_str()
+                    .ok_or_else(|| Error::new("menu.item.no-path"))?;
+                windows.notify(
+                    &window,
+                    EDITOR_OPEN,
+                    json!({ "path": path, "preview": preview }),
+                );
                 Ok(Value::Null)
             })?;
         }

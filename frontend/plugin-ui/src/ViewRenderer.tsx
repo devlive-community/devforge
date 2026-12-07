@@ -125,8 +125,12 @@ function SearchView({ host, target, placeholder }: { host: ViewHost; target: str
   );
 }
 
+/** Bumped when the view's data changed. */
+const Refresh = createContext(0);
+
 function Node({ host, node }: { host: ViewHost; node: ViewNode }): ReactNode {
   const searches = useContext(Searches);
+  const refresh = useContext(Refresh);
   switch (node.type) {
     case "column":
     case "row":
@@ -160,11 +164,11 @@ function Node({ host, node }: { host: ViewHost; node: ViewNode }): ReactNode {
     case "search":
       return <SearchView host={host} target={node.target} placeholder={node.placeholder} />;
     case "list":
-      return <ListView host={host} id={node.id} query={searches.query(node.id)} item={node.item} onActivate={node.onActivate} empty={node.empty} />;
+      return <ListView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} empty={node.empty} />;
     case "tree":
-      return <TreeView host={host} id={node.id} query={searches.query(node.id)} item={node.item} onActivate={node.onActivate} empty={node.empty} />;
+      return <TreeView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} empty={node.empty} />;
     case "table":
-      return <TableView host={host} id={node.id} query={searches.query(node.id)} columns={node.columns} onActivate={node.onActivate} empty={node.empty} />;
+      return <TableView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} columns={node.columns} onSelect={node.onSelect} onActivate={node.onActivate} empty={node.empty} />;
     case "empty":
       return (
         <Empty
@@ -205,8 +209,11 @@ function Node({ host, node }: { host: ViewHost; node: ViewNode }): ReactNode {
   }
 }
 
-/** Draws a plugin's declarative view with the host's components. */
-export function ViewRenderer({ host, view }: { host: ViewHost; view: ViewNode }) {
+/**
+ * Draws a plugin's declarative view with the host's components. A new `refresh` value loads
+ * the data of every collection again.
+ */
+export function ViewRenderer({ host, view, refresh = 0 }: { host: ViewHost; view: ViewNode; refresh?: number }) {
   const [queries, setQueries] = useState<ReadonlyMap<string, string>>(new Map());
   const searches = {
     query: (target: string) => queries.get(target) ?? "",
@@ -214,9 +221,11 @@ export function ViewRenderer({ host, view }: { host: ViewHost; view: ViewNode })
   };
   return (
     <Searches.Provider value={searches}>
-      <div className="flex h-full min-h-0 flex-col">
-        <Node host={host} node={view} />
-      </div>
+      <Refresh.Provider value={refresh}>
+        <div className="flex h-full min-h-0 flex-col">
+          <Node host={host} node={view} />
+        </div>
+      </Refresh.Provider>
     </Searches.Provider>
   );
 }

@@ -131,7 +131,7 @@ fn serves_tree_levels_with_search_and_pages() {
     let views = views();
     let place = "org.devlive.devforge.maven.projects";
     let top = views
-        .data(place, "projects", None, "", 0, 100)
+        .data("w", place, "projects", None, "", 0, 100)
         .expect("top");
     assert_eq!(names(&top.items), ["app+", "lib"]);
     assert_eq!(top.total, 2);
@@ -141,29 +141,31 @@ fn serves_tree_levels_with_search_and_pages() {
     );
 
     let app = views
-        .data(place, "projects", Some("app"), "", 0, 100)
+        .data("w", place, "projects", Some("app"), "", 0, 100)
         .expect("children");
     assert_eq!(names(&app.items), ["core", "web+"]);
     let deep = views
-        .data(place, "projects", Some("app/web"), "", 0, 100)
+        .data("w", place, "projects", Some("app/web"), "", 0, 100)
         .expect("deep");
     assert_eq!(names(&deep.items), ["ui"]);
 
     // A search keeps the branches that lead to a match.
     let found = views
-        .data(place, "projects", None, "UI", 0, 100)
+        .data("w", place, "projects", None, "UI", 0, 100)
         .expect("search");
     assert_eq!(names(&found.items), ["app+"]);
     let below = views
-        .data(place, "projects", Some("app"), "ui", 0, 100)
+        .data("w", place, "projects", Some("app"), "ui", 0, 100)
         .expect("search below");
     assert_eq!(names(&below.items), ["web+"]);
     let by_version = views
-        .data(place, "projects", None, "2.3", 0, 100)
+        .data("w", place, "projects", None, "2.3", 0, 100)
         .expect("version");
     assert_eq!(names(&by_version.items), ["lib"]);
 
-    let paged = views.data(place, "projects", None, "", 1, 1).expect("page");
+    let paged = views
+        .data("w", place, "projects", None, "", 1, 1)
+        .expect("page");
     assert_eq!(names(&paged.items), ["lib"]);
     assert_eq!(paged.total, 2);
 }
@@ -174,15 +176,15 @@ fn reports_unknown_views_collections_items_and_providers() {
     let place = "org.devlive.devforge.maven.projects";
     let code = |r: devforge_base::Result<super::Page>| r.expect_err("error").code().to_string();
     assert_eq!(
-        code(views.data("nope", "projects", None, "", 0, 1)),
+        code(views.data("w", "nope", "projects", None, "", 0, 1)),
         "view.unknown"
     );
     assert_eq!(
-        code(views.data(place, "nope", None, "", 0, 1)),
+        code(views.data("w", place, "nope", None, "", 0, 1)),
         "view.collection.unknown"
     );
     assert_eq!(
-        code(views.data(place, "projects", Some("ghost"), "", 0, 1)),
+        code(views.data("w", place, "projects", Some("ghost"), "", 0, 1)),
         "view.item.unknown"
     );
 
@@ -197,7 +199,7 @@ fn reports_unknown_views_collections_items_and_providers() {
         Default::default(),
     );
     assert_eq!(
-        code(views.data("with-provider", "deps", None, "", 0, 1)),
+        code(views.data("w", "with-provider", "deps", None, "", 0, 1)),
         "view.provider.unavailable"
     );
 
@@ -214,11 +216,68 @@ fn the_sample_view_reads_and_serves_its_data() {
     let views = Views::new();
     views.add("demo", plugin(), root, Default::default());
     let modules = views
-        .data("demo", "modules", None, "ui", 0, 10)
+        .data("w", "demo", "modules", None, "ui", 0, 10)
         .expect("modules");
     assert_eq!(names(&modules.items), ["shop+"]);
     let dependencies = views
-        .data("demo", "dependencies", None, "jackson", 0, 10)
+        .data("w", "demo", "dependencies", None, "jackson", 0, 10)
         .expect("dependencies");
     assert_eq!(dependencies.total, 1);
+}
+
+#[derive(Debug)]
+struct Numbers;
+
+impl super::ViewProvider for Numbers {
+    fn page(
+        &self,
+        window: &str,
+        parent: Option<&str>,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> devforge_base::Result<super::Page> {
+        Ok(super::Page {
+            items: vec![json!({"name": format!("{window}:{parent:?}:{query}:{offset}:{limit}")})],
+            total: 1,
+        })
+    }
+}
+
+#[test]
+fn providers_answer_for_the_window_and_announce_changes() {
+    let views = Views::new();
+    views.add(
+        "numbers",
+        plugin(),
+        serde_json::from_value(json!({
+            "type": "list", "id": "n", "source": {"provider": "test.numbers"}, "item": {"text": "name"},
+            "onSelect": {"command": "x.preview"}
+        }))
+        .expect("list"),
+        Default::default(),
+    );
+    views.add_provider("test.numbers", std::sync::Arc::new(Numbers));
+    let page = views
+        .data("project-2", "numbers", "n", None, "q", 5, 9999)
+        .expect("page");
+    assert_eq!(page.items[0]["name"], "project-2:None:q:5:500");
+
+    let (endpoint, core) = devforge_protocol::in_proc_pair();
+    views.listen(core);
+    views.provider_changed("other.provider");
+    views.provider_changed("test.numbers");
+    let frame = endpoint
+        .recv_frame(Some(std::time::Duration::from_secs(5)))
+        .expect("receive")
+        .expect("frame");
+    let devforge_protocol::Frame::Text(text) = frame else {
+        panic!("text")
+    };
+    let message = devforge_protocol::decode(&text).expect("decode");
+    let devforge_protocol::Message::Notification { method, params } = message else {
+        panic!("notification")
+    };
+    assert_eq!(method, super::CHANGED);
+    assert_eq!(params, json!({"view": "numbers"}));
 }

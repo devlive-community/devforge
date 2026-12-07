@@ -1,6 +1,8 @@
 import { Button, Empty, Spinner, cn } from "@devforge/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
+
+import { ItemIcon } from "./icons.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { field, type ColumnSpec, type Invoke, type Item, type ItemTemplate, type ViewHost } from "./types.ts";
@@ -17,7 +19,7 @@ interface Loaded {
 }
 
 /** The items of collection `node` (under `parent`) matching `query`, loaded page by page. */
-function usePages(host: ViewHost, node: string, parent: string | null, query: string) {
+function usePages(host: ViewHost, node: string, parent: string | null, query: string, refresh: number) {
   const [state, setState] = useState<Loaded>({ items: [], total: 0, loading: true, error: null });
   const generation = useRef(0);
 
@@ -43,7 +45,7 @@ function usePages(host: ViewHost, node: string, parent: string | null, query: st
 
   useEffect(() => {
     void load(0);
-  }, [load]);
+  }, [load, refresh]);
 
   const more = useCallback(() => {
     if (!state.loading && state.items.length < state.total) void load(state.items.length);
@@ -158,6 +160,9 @@ interface CollectionProps {
   host: ViewHost;
   id: string;
   query: string;
+  /** Changes when the data changed and the collection loads again. */
+  refresh: number;
+  onSelect?: Invoke | null | undefined;
   onActivate?: Invoke | null | undefined;
   empty?: string | null | undefined;
 }
@@ -166,8 +171,8 @@ function emptyText(host: ViewHost, empty: string | null | undefined): string {
   return empty ? host.text(empty) : "";
 }
 
-export function ListView({ host, id, query, item, onActivate, empty }: CollectionProps & { item: ItemTemplate }) {
-  const data = usePages(host, id, null, query);
+export function ListView({ host, id, query, refresh, item, onSelect, onActivate, empty }: CollectionProps & { item: ItemTemplate }) {
+  const data = usePages(host, id, null, query, refresh);
   const activate = (index: number) => {
     const target = data.items[index];
     if (target && onActivate) host.invoke(onActivate.command, target);
@@ -191,9 +196,13 @@ export function ListView({ host, id, query, item, onActivate, empty }: Collectio
             role="option"
             aria-selected={index === rows.active}
             className={rowClass(index === rows.active)}
-            onClick={() => rows.setActive(index)}
+            onClick={() => {
+              rows.setActive(index);
+              if (onSelect) host.invoke(onSelect.command, entry);
+            }}
             onDoubleClick={() => activate(index)}
           >
+            {item.icon && <ItemIcon name={field(entry, item.icon)} />}
             <span className="truncate">{field(entry, item.text)}</span>
             {item.description && <span className="truncate text-xs text-fg-muted">{field(entry, item.description)}</span>}
           </div>
@@ -203,8 +212,8 @@ export function ListView({ host, id, query, item, onActivate, empty }: Collectio
   );
 }
 
-export function TableView({ host, id, query, columns, onActivate, empty }: CollectionProps & { columns: ColumnSpec[] }) {
-  const data = usePages(host, id, null, query);
+export function TableView({ host, id, query, refresh, columns, onSelect, onActivate, empty }: CollectionProps & { columns: ColumnSpec[] }) {
+  const data = usePages(host, id, null, query, refresh);
   const activate = (index: number) => {
     const target = data.items[index];
     if (target && onActivate) host.invoke(onActivate.command, target);
@@ -243,7 +252,10 @@ export function TableView({ host, id, query, columns, onActivate, empty }: Colle
             aria-selected={index === rows.active}
             className={cn(rowClass(index === rows.active), "grid gap-0")}
             style={{ gridTemplateColumns: template }}
-            onClick={() => rows.setActive(index)}
+            onClick={() => {
+              rows.setActive(index);
+              if (onSelect) host.invoke(onSelect.command, entry);
+            }}
             onDoubleClick={() => activate(index)}
           >
             {columns.map((column) => (
@@ -264,8 +276,8 @@ interface TreeRow {
   key: string;
 }
 
-export function TreeView({ host, id, query, item, onActivate, empty }: CollectionProps & { item: ItemTemplate }) {
-  const top = usePages(host, id, null, query);
+export function TreeView({ host, id, query, refresh, item, onSelect, onActivate, empty }: CollectionProps & { item: ItemTemplate }) {
+  const top = usePages(host, id, null, query, refresh);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [children, setChildren] = useState<ReadonlyMap<string, Item[]>>(new Map());
 
@@ -274,6 +286,32 @@ export function TreeView({ host, id, query, item, onActivate, empty }: Collectio
     setExpanded(new Set());
     setChildren(new Map());
   }, [query]);
+
+  // Changed data: load the open folders again, keeping them open; gone ones close.
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
+  useEffect(() => {
+    if (refresh === 0) return;
+    let live = true;
+    const open = [...expandedRef.current];
+    void Promise.all(
+      open.map((key) =>
+        host.page(id, key, query, 0, 500).then(
+          (page) => [key, page.items] as const,
+          () => null,
+        ),
+      ),
+    ).then((loaded) => {
+      if (!live) return;
+      const next = new Map<string, Item[]>();
+      for (const entry of loaded) if (entry) next.set(entry[0], entry[1]);
+      setChildren(next);
+      setExpanded(new Set(open.filter((key) => next.has(key))));
+    });
+    return () => {
+      live = false;
+    };
+  }, [refresh, host, id, query]);
 
   const keyOf = (entry: Item) => String(entry.id ?? field(entry, item.text));
 
@@ -311,8 +349,9 @@ export function TreeView({ host, id, query, item, onActivate, empty }: Collectio
   const activate = (index: number) => {
     const row = rows[index];
     if (!row) return;
-    if (onActivate) host.invoke(onActivate.command, row.item);
-    else if (row.item.hasChildren) void toggle(row.item, !expanded.has(row.key));
+    // Rows with children open and close; leaves run the activate command.
+    if (row.item.hasChildren) void toggle(row.item, !expanded.has(row.key));
+    else if (onActivate) host.invoke(onActivate.command, row.item);
   };
   const nav = useRows(rows.length, activate);
 
@@ -349,7 +388,10 @@ export function TreeView({ host, id, query, item, onActivate, empty }: Collectio
             aria-selected={index === nav.active}
             className={rowClass(index === nav.active)}
             style={{ paddingLeft: 8 + row.depth * 16 }}
-            onClick={() => nav.setActive(index)}
+            onClick={() => {
+              nav.setActive(index);
+              if (onSelect) host.invoke(onSelect.command, row.item);
+            }}
             onDoubleClick={() => activate(index)}
           >
             <span
@@ -363,6 +405,7 @@ export function TreeView({ host, id, query, item, onActivate, empty }: Collectio
             >
               {parent && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
             </span>
+            {item.icon && <ItemIcon name={field(row.item, item.icon)} open={open} />}
             <span className="truncate">{field(row.item, item.text)}</span>
             {item.description && <span className="truncate text-xs text-fg-muted">{field(row.item, item.description)}</span>}
           </div>

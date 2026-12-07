@@ -180,3 +180,26 @@ fn a_plugin_runs_only_its_own_commands_when_asked_so() {
         )
         .expect("any");
 }
+
+#[test]
+fn file_items_open_in_the_window_s_editors() {
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    let item = serde_json::json!({"item": {"path": "/w/App.java", "kind": "file"}});
+    menus
+        .run_command("project-1", super::PREVIEW_FILE, item, None)
+        .expect("preview");
+    let folder = serde_json::json!({"item": {"path": "/w/src", "kind": "dir"}});
+    menus
+        .run_command("project-1", super::OPEN_FILE_ITEM, folder, None)
+        .expect("folders are ignored");
+    let error = menus
+        .run_command(
+            "project-1",
+            super::OPEN_FILE_ITEM,
+            serde_json::json!({"item": {}}),
+            None,
+        )
+        .expect_err("no path");
+    assert_eq!(error.code(), "menu.item.no-path");
+}
