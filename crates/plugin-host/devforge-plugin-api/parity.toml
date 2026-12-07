@@ -1,0 +1,83 @@
+# Parity between the WIT interfaces offered to WASM plugins (wit/platform) and the Rust API of
+# native plugins (this crate), checked by `cargo xtask api-parity`.
+#
+# Every function of the plugin world is paired with the Rust method that does the same, or
+# recorded as a gap with the reason. Every public method of the surface below is paired or
+# listed under `rust-only`. A change to either side must update this table.
+
+surface = ["Plugin", "PluginContext"]
+
+[wit]
+# plugin: what a plugin exports.
+"plugin.activate" = "Plugin::activate"
+"plugin.deactivate" = "Plugin::deactivate"
+"plugin.handle-command" = "PluginContext::register_command"
+"plugin.handle-event" = "PluginContext::subscribe"
+"plugin.call-extension" = "Plugin::implementation"
+"plugin.export-state" = { gap = "native plugins are compiled into the build and never hot-updated" }
+"plugin.import-state" = { gap = "native plugins are compiled into the build and never hot-updated" }
+
+# bus
+"bus.subscribe" = "PluginContext::subscribe"
+"bus.publish" = "PluginContext::publish"
+"bus.unsubscribe" = { gap = "subscriptions end with the plugin scope; native plugins use a child scope for shorter ones" }
+
+# commands
+"commands.execute" = { gap = "native plugins call the command registry on the application directly" }
+
+# logging
+"logging.log" = { gap = "native plugins log through tracing" }
+
+# settings
+"settings.get" = { gap = "native plugins read the settings service on the application directly" }
+"settings.set" = { gap = "native plugins write the settings service on the application directly" }
+
+# notifications
+"notifications.notify" = { gap = "no notification service in the core yet" }
+
+# tasks
+"tasks.progress" = { gap = "native plugins report through the task manager on the application directly" }
+"tasks.log" = { gap = "native plugins report through the task manager on the application directly" }
+"tasks.is-cancelled" = { gap = "native plugins read the cancellation token of their task directly" }
+
+# vfs
+"vfs.read" = { gap = "native plugins use the virtual file system on the application directly" }
+"vfs.read-text" = { gap = "native plugins use the virtual file system on the application directly" }
+"vfs.stat" = { gap = "native plugins use the virtual file system on the application directly" }
+"vfs.list-dir" = { gap = "native plugins use the virtual file system on the application directly" }
+"vfs.write" = { gap = "native plugins use the virtual file system on the application directly" }
+
+# workspace
+"workspace.projects" = { gap = "native plugins receive project handles through Plugin::project_opened" }
+"workspace.model" = { gap = "no project model service in the core yet" }
+"workspace.update-model" = { gap = "no project model service in the core yet" }
+
+# process
+"process.run" = { gap = "no permission-checked process service for native plugins yet" }
+"process.spawn" = { gap = "no permission-checked process service for native plugins yet" }
+"process.child.read-stdout" = { gap = "no permission-checked process service for native plugins yet" }
+"process.child.read-stderr" = { gap = "no permission-checked process service for native plugins yet" }
+"process.child.write-stdin" = { gap = "no permission-checked process service for native plugins yet" }
+"process.child.wait" = { gap = "no permission-checked process service for native plugins yet" }
+"process.child.kill" = { gap = "no permission-checked process service for native plugins yet" }
+
+# http
+"http.send" = { gap = "no network service in the core yet" }
+
+# secrets
+"secrets.get" = { gap = "native plugins use the secret store of devforge-settings directly" }
+"secrets.set" = { gap = "native plugins use the secret store of devforge-settings directly" }
+"secrets.delete" = { gap = "native plugins use the secret store of devforge-settings directly" }
+
+# entitlements
+"entitlements.current-edition" = { gap = "no entitlement provider yet (P2-34)" }
+"entitlements.is-entitled" = { gap = "no entitlement provider yet (P2-34)" }
+"entitlements.current-license" = { gap = "no entitlement provider yet (P2-34)" }
+
+[rust-only]
+"PluginContext::new" = "built by the plugin manager, never called by plugins"
+"PluginContext::id" = "a WASM plugin knows its id from its own manifest"
+"PluginContext::register_service" = "services are in-process Rust objects; WASM plugins serve through call-extension"
+"PluginContext::register_extension" = "code extensions are Rust objects; WASM plugins declare extensions in the manifest and serve them through call-extension"
+"Plugin::project_opened" = "project lifecycle hooks; WASM plugins subscribe to workspace topics"
+"Plugin::project_closing" = "project lifecycle hooks; WASM plugins subscribe to workspace topics"

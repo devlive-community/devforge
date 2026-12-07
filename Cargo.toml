@@ -44,6 +44,7 @@ devforge-process-host = { path = "crates/plugin-host/devforge-process-host" }
 ropey = "1.6"
 tempfile = "3"
 toml = "1.2"
+syn = { version = "2", default-features = false, features = ["full", "parsing"] }
 wit-parser = "0.263"
 wasmtime = { version = "51.0.1", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "parallel-compilation"] }
 wasmtime-wasi = { version = "51.0.1", default-features = false }

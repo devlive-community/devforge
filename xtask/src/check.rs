@@ -27,6 +27,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
             run: rust_tests,
         },
         Step {
+            name: "api parity",
+            run: api_parity,
+        },
+        Step {
             name: "protocol bindings",
             run: protocol_bindings,
         },
@@ -56,6 +60,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
 fn convention_rules() -> Result<(), String> {
     rules::report(&rules::scan_repository()?)
+}
+
+fn api_parity() -> Result<(), String> {
+    crate::parity::run(&[])
 }
 
 fn protocol_bindings() -> Result<(), String> {

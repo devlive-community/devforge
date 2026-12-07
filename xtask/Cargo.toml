@@ -8,8 +8,12 @@ publish = false
 
 [dependencies]
 devforge-protocol = { workspace = true, features = ["ts"] }
+serde.workspace = true
 serde_json.workspace = true
+syn.workspace = true
+toml.workspace = true
 ts-rs.workspace = true
+wit-parser.workspace = true
 
 [lints]
 workspace = true

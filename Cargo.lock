@@ -3593,8 +3593,12 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "devforge-protocol",
+ "serde",
  "serde_json",
+ "syn 2.0.119",
+ "toml",
  "ts-rs",
+ "wit-parser",
 ]
 
 [[package]]
