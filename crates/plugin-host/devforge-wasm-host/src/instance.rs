@@ -119,25 +119,19 @@ fn limit_error(
 ) -> Option<Error> {
     match store.data_mut().limiter.exceeded.take() {
         Some(Exceeded::Memory) => {
-            return Some(
-                Error::new("wasm.limit.memory").with("limit", limits.memory_bytes.to_string()),
-            );
+            return Some(Error::new("wasm.limit.memory").with("limit", limits.memory_bytes));
         }
         Some(Exceeded::Tables) => {
-            return Some(
-                Error::new("wasm.limit.tables").with("limit", limits.table_elements.to_string()),
-            );
+            return Some(Error::new("wasm.limit.tables").with("limit", limits.table_elements));
         }
         None => {}
     }
     match error.downcast_ref::<Trap>()? {
-        Trap::Interrupt => Some(
-            Error::new("wasm.limit.deadline")
-                .with("millis", budget.deadline.as_millis().to_string()),
-        ),
-        Trap::OutOfFuel => {
-            Some(Error::new("wasm.limit.fuel").with("fuel", budget.fuel().to_string()))
-        }
+        Trap::Interrupt => Some(Error::new("wasm.limit.deadline").with(
+            "millis",
+            u64::try_from(budget.deadline.as_millis()).unwrap_or(u64::MAX),
+        )),
+        Trap::OutOfFuel => Some(Error::new("wasm.limit.fuel").with("fuel", budget.fuel())),
         _ => None,
     }
 }

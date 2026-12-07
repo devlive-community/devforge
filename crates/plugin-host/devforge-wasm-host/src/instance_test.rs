@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use devforge_base::PluginId;
+use devforge_base::{ParamValue, PluginId};
 use serde_json::{Value, json};
 
 use crate::fixture::hello_plugin;
@@ -234,6 +234,12 @@ fn memory_growth_past_the_limit_traps() {
         .handle_command("hello.grow", &Value::Null)
         .expect_err("memory");
     assert_eq!(error.code(), "wasm.limit.memory");
+    assert!(
+        error
+            .params()
+            .iter()
+            .any(|(name, value)| name == "limit" && *value == ParamValue::from(32_usize << 20))
+    );
     assert_eq!(plugin.violations(), 1);
 
     // Other instances keep their own budget.
