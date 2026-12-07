@@ -740,6 +740,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-bootstrap"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-plugin-manager",
+ "devforge-plugin-manifest",
+ "semver",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "devforge-cli"
 version = "0.1.0"
 dependencies = [
