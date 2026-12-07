@@ -19,6 +19,7 @@ fn window(name: &str, anchor: Anchor) -> ToolWindow {
         title: format!("toolwindow.{name}.title"),
         icon: None,
         anchor,
+        has_view: false,
     }
 }
 

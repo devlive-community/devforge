@@ -18,6 +18,7 @@ use crate::menus::Menus;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::sessions::Windows;
+use crate::views::Views;
 use crate::workbench::Workbench;
 
 /// What `app/info` answers.
@@ -53,6 +54,7 @@ pub struct Core {
     menus: Arc<Menus>,
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
+    views: Arc<Views>,
 }
 
 impl Core {
@@ -83,11 +85,13 @@ impl Core {
         });
         let workbench = Arc::new(workbench);
         let grammars = Arc::new(Grammars::new());
+        let views = Arc::new(Views::new());
         let plugins = Arc::new(Plugins::new(Targets {
             translations: Arc::clone(&translations),
             menus: Arc::clone(menus.registry()),
             workbench: Arc::clone(&workbench),
             grammars: Arc::clone(&grammars),
+            views: Arc::clone(&views),
         }));
         Ok(Self {
             translations,
@@ -99,6 +103,7 @@ impl Core {
             menus,
             plugins,
             grammars,
+            views,
         })
     }
 
@@ -184,6 +189,7 @@ impl Core {
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
+        self.views.serve(&mut router)?;
         Ok(router)
     }
 }

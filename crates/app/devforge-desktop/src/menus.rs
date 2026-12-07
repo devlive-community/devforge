@@ -56,6 +56,14 @@ struct RunParams {
     id: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommandParams {
+    command: String,
+    #[serde(default)]
+    args: Value,
+}
+
 #[derive(Debug)]
 pub struct Menus {
     menus: Arc<MenuRegistry>,
@@ -218,6 +226,12 @@ impl Menus {
         router.request("actions/run", move |params, _context| {
             let params: RunParams = from_value(params)?;
             this.run(&label, &params.id)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("commands/run", move |params, _context| {
+            let params: CommandParams = from_value(params)?;
+            this.commands
+                .execute(&params.command, &context(&label), params.args)
         })?;
         Ok(())
     }

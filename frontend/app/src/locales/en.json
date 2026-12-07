@@ -44,6 +44,23 @@
     },
     "window": {
       "open-failed": "The window could not be opened"
+    },
+    "view": {
+      "unknown": "This view is not available",
+      "invalid": "The view of a plugin cannot be shown",
+      "provider": {
+        "unavailable": "The plugin that supplies this data is not running"
+      },
+      "collection": {
+        "unknown": "This part of the view is missing"
+      },
+      "item": {
+        "unknown": "This item no longer exists"
+      }
+    },
+    "command": {
+      "not-found": "No plugin carries out this command yet",
+      "disabled": "This command is not available now"
     }
   },
   "menu": {
@@ -87,5 +104,11 @@
     "unsavedHint": "Your changes are lost if you close without saving.",
     "discard": "Don't Save",
     "save": "Save"
+  },
+  "view": {
+    "loading": "Loading…",
+    "retry": "Try Again",
+    "expand": "Expand",
+    "collapse": "Collapse"
   }
 }

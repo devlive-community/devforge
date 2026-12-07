@@ -44,6 +44,23 @@
     },
     "window": {
       "open-failed": "无法打开窗口"
+    },
+    "view": {
+      "unknown": "此视图不可用",
+      "invalid": "无法显示插件的视图",
+      "provider": {
+        "unavailable": "提供这些数据的插件尚未运行"
+      },
+      "collection": {
+        "unknown": "视图的这一部分缺失"
+      },
+      "item": {
+        "unknown": "此项已不存在"
+      }
+    },
+    "command": {
+      "not-found": "还没有插件执行这个命令",
+      "disabled": "此命令当前不可用"
     }
   },
   "menu": {
@@ -87,5 +104,11 @@
     "unsavedHint": "如果不保存就关闭，修改将会丢失。",
     "discard": "不保存",
     "save": "保存"
+  },
+  "view": {
+    "loading": "正在加载…",
+    "retry": "重试",
+    "expand": "展开",
+    "collapse": "折叠"
   }
 }

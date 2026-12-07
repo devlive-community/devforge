@@ -1,0 +1,373 @@
+import { Button, Empty, Spinner, cn } from "@devforge/ui";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+
+import { field, type ColumnSpec, type Invoke, type Item, type ItemTemplate, type ViewHost } from "./types.ts";
+
+/** Items fetched per request. */
+const PAGE = 200;
+const ROW_HEIGHT = 26;
+
+interface Loaded {
+  items: Item[];
+  total: number;
+  loading: boolean;
+  error: unknown;
+}
+
+/** The items of collection `node` (under `parent`) matching `query`, loaded page by page. */
+function usePages(host: ViewHost, node: string, parent: string | null, query: string) {
+  const [state, setState] = useState<Loaded>({ items: [], total: 0, loading: true, error: null });
+  const generation = useRef(0);
+
+  const load = useCallback(
+    async (offset: number) => {
+      const current = ++generation.current;
+      setState((s) => ({ ...s, loading: true, error: null }));
+      try {
+        const page = await host.page(node, parent, query, offset, PAGE);
+        if (current !== generation.current) return;
+        setState((s) => ({
+          items: offset === 0 ? page.items : [...s.items, ...page.items],
+          total: page.total,
+          loading: false,
+          error: null,
+        }));
+      } catch (error) {
+        if (current === generation.current) setState((s) => ({ ...s, loading: false, error }));
+      }
+    },
+    [host, node, parent, query],
+  );
+
+  useEffect(() => {
+    void load(0);
+  }, [load]);
+
+  const more = useCallback(() => {
+    if (!state.loading && state.items.length < state.total) void load(state.items.length);
+  }, [load, state]);
+
+  return { ...state, more, reload: () => void load(0) };
+}
+
+function Failure({ host, error, retry }: { host: ViewHost; error: unknown; retry: () => void }) {
+  return (
+    <Empty
+      className="flex-1"
+      icon={<CircleAlert size={24} strokeWidth={1.5} />}
+      title={host.hostText.failed(error)}
+      action={
+        <Button size="sm" onClick={retry}>
+          {host.hostText.retry}
+        </Button>
+      }
+    />
+  );
+}
+
+function Loading({ host }: { host: ViewHost }) {
+  return (
+    <div className="flex flex-1 items-center justify-center gap-2 p-4 text-xs text-fg-muted">
+      <Spinner className="size-3.5" /> {host.hostText.loading}
+    </div>
+  );
+}
+
+/** Up/down/home/end move the active row; Enter activates it. */
+function useRows(count: number, activate: (index: number) => void) {
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    if (active >= count) setActive(Math.max(0, count - 1));
+  }, [active, count]);
+  const onKeyDown = (event: KeyboardEvent, extra?: (key: string, index: number) => boolean) => {
+    if (count === 0) return;
+    let next = active;
+    if (event.key === "ArrowDown") next = Math.min(count - 1, active + 1);
+    else if (event.key === "ArrowUp") next = Math.max(0, active - 1);
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = count - 1;
+    else if (event.key === "Enter") activate(active);
+    else if (!extra?.(event.key, active)) return;
+    event.preventDefault();
+    setActive(next);
+  };
+  return { active, setActive, onKeyDown };
+}
+
+interface VirtualRowsProps {
+  count: number;
+  label: string;
+  role: "listbox" | "tree" | "grid";
+  active: number;
+  onKeyDown: (event: KeyboardEvent) => void;
+  onEnd: () => void;
+  header?: ReactNode;
+  row: (index: number) => ReactNode;
+}
+
+function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, row }: VirtualRowsProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 12,
+  });
+  const items = virtualizer.getVirtualItems();
+  const last = items[items.length - 1];
+  useEffect(() => {
+    if (last && last.index >= count - 1) onEnd();
+  }, [last, count, onEnd]);
+  useEffect(() => {
+    virtualizer.scrollToIndex(active, { align: "auto" });
+  }, [active, virtualizer]);
+  return (
+    <div
+      ref={scroller}
+      role={role}
+      aria-label={label}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      className="min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      {header}
+      <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+        {items.map((item) => (
+          <div
+            key={item.key}
+            className="absolute inset-x-0"
+            style={{ top: item.start, height: ROW_HEIGHT }}
+          >
+            {row(item.index)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const rowClass = (active: boolean) =>
+  cn(
+    "flex h-full cursor-default items-center gap-2 px-2 text-[13px] text-fg",
+    active ? "bg-primary-soft" : "hover:bg-hover",
+  );
+
+interface CollectionProps {
+  host: ViewHost;
+  id: string;
+  query: string;
+  onActivate?: Invoke | null | undefined;
+  empty?: string | null | undefined;
+}
+
+function emptyText(host: ViewHost, empty: string | null | undefined): string {
+  return empty ? host.text(empty) : "";
+}
+
+export function ListView({ host, id, query, item, onActivate, empty }: CollectionProps & { item: ItemTemplate }) {
+  const data = usePages(host, id, null, query);
+  const activate = (index: number) => {
+    const target = data.items[index];
+    if (target && onActivate) host.invoke(onActivate.command, target);
+  };
+  const rows = useRows(data.items.length, activate);
+  if (data.error && data.items.length === 0) return <Failure host={host} error={data.error} retry={data.reload} />;
+  if (data.loading && data.items.length === 0) return <Loading host={host} />;
+  if (data.items.length === 0) return <Empty className="flex-1" title={emptyText(host, empty)} />;
+  return (
+    <VirtualRows
+      count={data.items.length}
+      label={id}
+      role="listbox"
+      active={rows.active}
+      onKeyDown={(e) => rows.onKeyDown(e)}
+      onEnd={data.more}
+      row={(index) => {
+        const entry = data.items[index] as Item;
+        return (
+          <div
+            role="option"
+            aria-selected={index === rows.active}
+            className={rowClass(index === rows.active)}
+            onClick={() => rows.setActive(index)}
+            onDoubleClick={() => activate(index)}
+          >
+            <span className="truncate">{field(entry, item.text)}</span>
+            {item.description && <span className="truncate text-xs text-fg-muted">{field(entry, item.description)}</span>}
+          </div>
+        );
+      }}
+    />
+  );
+}
+
+export function TableView({ host, id, query, columns, onActivate, empty }: CollectionProps & { columns: ColumnSpec[] }) {
+  const data = usePages(host, id, null, query);
+  const activate = (index: number) => {
+    const target = data.items[index];
+    if (target && onActivate) host.invoke(onActivate.command, target);
+  };
+  const rows = useRows(data.items.length, activate);
+  const template = columns.map((c) => (c.width ? `${c.width}fr` : "1fr")).join(" ");
+  if (data.error && data.items.length === 0) return <Failure host={host} error={data.error} retry={data.reload} />;
+  if (data.loading && data.items.length === 0) return <Loading host={host} />;
+  if (data.items.length === 0) return <Empty className="flex-1" title={emptyText(host, empty)} />;
+  return (
+    <VirtualRows
+      count={data.items.length}
+      label={id}
+      role="grid"
+      active={rows.active}
+      onKeyDown={(e) => rows.onKeyDown(e)}
+      onEnd={data.more}
+      header={
+        <div
+          role="row"
+          className="sticky top-0 z-10 grid h-7 items-center border-b border-border bg-surface-2 px-2 text-xs font-medium text-fg-muted"
+          style={{ gridTemplateColumns: template }}
+        >
+          {columns.map((column) => (
+            <span key={column.field} role="columnheader" className="truncate pr-2">
+              {host.text(column.title)}
+            </span>
+          ))}
+        </div>
+      }
+      row={(index) => {
+        const entry = data.items[index] as Item;
+        return (
+          <div
+            role="row"
+            aria-selected={index === rows.active}
+            className={cn(rowClass(index === rows.active), "grid gap-0")}
+            style={{ gridTemplateColumns: template }}
+            onClick={() => rows.setActive(index)}
+            onDoubleClick={() => activate(index)}
+          >
+            {columns.map((column) => (
+              <span key={column.field} role="gridcell" className="truncate pr-2">
+                {field(entry, column.field)}
+              </span>
+            ))}
+          </div>
+        );
+      }}
+    />
+  );
+}
+
+interface TreeRow {
+  item: Item;
+  depth: number;
+  key: string;
+}
+
+export function TreeView({ host, id, query, item, onActivate, empty }: CollectionProps & { item: ItemTemplate }) {
+  const top = usePages(host, id, null, query);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [children, setChildren] = useState<ReadonlyMap<string, Item[]>>(new Map());
+
+  // A new search starts collapsed with nothing cached.
+  useEffect(() => {
+    setExpanded(new Set());
+    setChildren(new Map());
+  }, [query]);
+
+  const keyOf = (entry: Item) => String(entry.id ?? field(entry, item.text));
+
+  const toggle = async (entry: Item, open: boolean) => {
+    const key = keyOf(entry);
+    if (!open) {
+      setExpanded((s) => new Set([...s].filter((k) => k !== key)));
+      return;
+    }
+    if (!children.has(key)) {
+      try {
+        const page = await host.page(id, key, query, 0, 500);
+        setChildren((m) => new Map(m).set(key, page.items));
+      } catch {
+        return;
+      }
+    }
+    setExpanded((s) => new Set(s).add(key));
+  };
+
+  const rows = useMemo(() => {
+    const out: TreeRow[] = [];
+    const visit = (items: Item[], depth: number) => {
+      for (const entry of items) {
+        const key = keyOf(entry);
+        out.push({ item: entry, depth, key });
+        const kids = children.get(key);
+        if (expanded.has(key) && kids) visit(kids, depth + 1);
+      }
+    };
+    visit(top.items, 0);
+    return out;
+  }, [top.items, children, expanded, item.text]);
+
+  const activate = (index: number) => {
+    const row = rows[index];
+    if (!row) return;
+    if (onActivate) host.invoke(onActivate.command, row.item);
+    else if (row.item.hasChildren) void toggle(row.item, !expanded.has(row.key));
+  };
+  const nav = useRows(rows.length, activate);
+
+  if (top.error && top.items.length === 0) return <Failure host={host} error={top.error} retry={top.reload} />;
+  if (top.loading && top.items.length === 0) return <Loading host={host} />;
+  if (rows.length === 0) return <Empty className="flex-1" title={emptyText(host, empty)} />;
+  return (
+    <VirtualRows
+      count={rows.length}
+      label={id}
+      role="tree"
+      active={nav.active}
+      onEnd={top.more}
+      onKeyDown={(event) =>
+        nav.onKeyDown(event, (key, index) => {
+          const row = rows[index];
+          if (!row?.item.hasChildren) return false;
+          const open = expanded.has(row.key);
+          if (key === "ArrowRight" && !open) void toggle(row.item, true);
+          else if (key === "ArrowLeft" && open) void toggle(row.item, false);
+          else return false;
+          return true;
+        })
+      }
+      row={(index) => {
+        const row = rows[index] as TreeRow;
+        const open = expanded.has(row.key);
+        const parent = Boolean(row.item.hasChildren);
+        return (
+          <div
+            role="treeitem"
+            aria-level={row.depth + 1}
+            aria-expanded={parent ? open : undefined}
+            aria-selected={index === nav.active}
+            className={rowClass(index === nav.active)}
+            style={{ paddingLeft: 8 + row.depth * 16 }}
+            onClick={() => nav.setActive(index)}
+            onDoubleClick={() => activate(index)}
+          >
+            <span
+              aria-label={parent ? (open ? host.hostText.collapse : host.hostText.expand) : undefined}
+              className="flex size-4 shrink-0 items-center justify-center text-fg-muted"
+              onClick={(event) => {
+                if (!parent) return;
+                event.stopPropagation();
+                void toggle(row.item, !open);
+              }}
+            >
+              {parent && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
+            </span>
+            <span className="truncate">{field(row.item, item.text)}</span>
+            {item.description && <span className="truncate text-xs text-fg-muted">{field(row.item, item.description)}</span>}
+          </div>
+        );
+      }}
+    />
+  );
+}

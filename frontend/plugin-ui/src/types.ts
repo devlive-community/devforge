@@ -1,0 +1,66 @@
+// Declarative views as the core serves them (crates/app/devforge-desktop/src/views.rs). Texts
+// are translation keys of the plugin; item fields are the plugin's data.
+
+export type Item = Record<string, unknown>;
+
+export interface ItemTemplate {
+  text: string;
+  description?: string | null;
+  icon?: string | null;
+}
+
+export interface ColumnSpec {
+  field: string;
+  title: string;
+  width?: number | null;
+}
+
+export type Source = { provider: string } | { items: Item[] };
+
+export interface Invoke {
+  command: string;
+}
+
+export type ToolbarItem = { action: string } | { separator: boolean };
+
+export type ViewNode =
+  | { type: "column"; children: ViewNode[] }
+  | { type: "row"; children: ViewNode[] }
+  | { type: "tabs"; tabs: { title: string; content: ViewNode }[] }
+  | { type: "toolbar"; items: ToolbarItem[] }
+  | { type: "search"; target: string; placeholder?: string | null }
+  | { type: "list"; id: string; source: Source; item: ItemTemplate; onActivate?: Invoke | null; empty?: string | null }
+  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onActivate?: Invoke | null; empty?: string | null }
+  | { type: "table"; id: string; source: Source; columns: ColumnSpec[]; onActivate?: Invoke | null; empty?: string | null }
+  | { type: "empty"; title: string; description?: string | null; icon?: string | null; action?: string | null }
+  | { type: "markdown"; text: string }
+  | { type: "progress"; value?: number | null; label?: string | null };
+
+export interface Page {
+  items: Item[];
+  total: number;
+}
+
+/** What a view needs from its host. */
+export interface ViewHost {
+  /** One page of collection `node`; `parent` is a tree item's id. */
+  page(node: string, parent: string | null, query: string, offset: number, limit: number): Promise<Page>;
+  /** Runs a plugin command with the item it was chosen on. */
+  invoke(command: string, item: Item): void;
+  /** Runs a plugin action from a toolbar. */
+  runAction(action: string): void;
+  /** The translated text of a plugin action. */
+  actionText(action: string): string;
+  /** Translates a key of the plugin. */
+  text(key: string, values?: Record<string, unknown>): string;
+  /** Texts of the host itself (loading, errors). */
+  hostText: { loading: string; failed: (reason: unknown) => string; retry: string; expand: string; collapse: string };
+}
+
+/** A field of an item as text. */
+export function field(item: Item, name: string | null | undefined): string {
+  if (!name) return "";
+  const value = item[name];
+  if (value === null || value === undefined) return "";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}

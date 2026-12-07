@@ -1,0 +1,22 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.sample.views-demo"
+name = "plugin.views-demo.name"
+version = "1.0.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[[actions]]
+id = "views-demo.refresh"
+command = "views-demo.refresh"
+text = "action.refresh"
+
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "modules"
+anchor = "right"
+title = "toolwindow.modules"
+icon = "package"
+view = "ui/views/modules.toml"

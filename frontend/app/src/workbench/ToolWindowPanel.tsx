@@ -3,6 +3,7 @@ import { Minus, PanelTop } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { pluginText } from "../i18n.ts";
+import { PluginView } from "./PluginView.tsx";
 import type { ToolWindow } from "./types.ts";
 
 /** An open tool window: its title bar and its view. */
@@ -15,10 +16,15 @@ export function ToolWindowPanel({ window, onHide }: { window: ToolWindow; onHide
         <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{title}</h2>
         <IconButton size="sm" label={t("workbench.hide")} icon={<Minus size={14} />} onClick={onHide} />
       </header>
-      {/* Views arrive with plugin UI support; until then the panel says so. */}
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <Empty icon={<PanelTop size={24} strokeWidth={1.5} />} title={t("workbench.noView")} />
-      </div>
+      {window.hasView ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <PluginView window={window.id} />
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <Empty icon={<PanelTop size={24} strokeWidth={1.5} />} title={t("workbench.noView")} />
+        </div>
+      )}
     </section>
   );
 }

@@ -1,0 +1,57 @@
+# A declarative view: a toolbar, a search over the tree, and tabs with a table and notes.
+type = "column"
+
+[[children]]
+type = "toolbar"
+items = [{ action = "views-demo.refresh" }]
+
+[[children]]
+type = "search"
+target = "modules"
+placeholder = "view.search"
+
+[[children]]
+type = "tabs"
+
+[[children.tabs]]
+title = "tab.modules"
+
+[children.tabs.content]
+type = "tree"
+id = "modules"
+item = { text = "name", description = "version" }
+empty = "view.noModules"
+
+[[children.tabs.content.source.items]]
+id = "shop"
+name = "shop"
+version = "1.4.0"
+children = [
+  { id = "shop/api", name = "shop-api", version = "1.4.0" },
+  { id = "shop/web", name = "shop-web", version = "1.4.0", children = [{ id = "shop/web/ui", name = "shop-ui", version = "1.4.0" }] },
+]
+
+[[children.tabs.content.source.items]]
+id = "billing"
+name = "billing"
+version = "0.9.2"
+
+[[children.tabs]]
+title = "tab.dependencies"
+
+[children.tabs.content]
+type = "table"
+id = "dependencies"
+columns = [{ field = "group", title = "column.group", width = 2 }, { field = "artifact", title = "column.artifact", width = 2 }, { field = "version", title = "column.version" }]
+source = { items = [
+  { group = "org.slf4j", artifact = "slf4j-api", version = "2.0.16" },
+  { group = "com.fasterxml.jackson.core", artifact = "jackson-databind", version = "2.18.2" },
+  { group = "org.junit.jupiter", artifact = "junit-jupiter", version = "5.11.4" },
+] }
+
+[[children.tabs]]
+title = "tab.notes"
+
+[children.tabs.content]
+type = "markdown"
+text = "notes"

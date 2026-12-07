@@ -31,6 +31,7 @@ use serde_json::Value;
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::sessions::to_value;
+use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
 
 /// Extension points of the platform that take declarative contributions.
@@ -49,6 +50,7 @@ pub struct Targets {
     pub menus: Arc<MenuRegistry>,
     pub workbench: Arc<Workbench>,
     pub grammars: Arc<Grammars>,
+    pub views: Arc<Views>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -165,9 +167,18 @@ impl Plugins {
             self.targets.menus.add_group(group_def(&id, payload)?);
         }
         for payload in extensions(manifest, TOOL_WINDOW_POINT) {
-            self.targets
-                .workbench
-                .add_tool_window(tool_window(&id, payload)?);
+            let (window, view) = tool_window(&id, &record.location, payload)?;
+            if let Some(view) = view {
+                let actions = manifest
+                    .actions
+                    .iter()
+                    .map(|action| (action.id.clone(), action.text.clone()))
+                    .collect();
+                self.targets
+                    .views
+                    .add(&window.id, id.clone(), view, actions);
+            }
+            self.targets.workbench.add_tool_window(window);
         }
         for payload in extensions(manifest, TEXTMATE_GRAMMAR_POINT) {
             self.targets
@@ -188,6 +199,7 @@ impl Plugins {
         self.targets.menus.remove_plugin(plugin);
         self.targets.workbench.remove_plugin(plugin);
         self.targets.grammars.remove_plugin(plugin);
+        self.targets.views.remove_plugin(plugin);
     }
 
     /// Every registered plugin, ordered by id.
@@ -332,20 +344,38 @@ struct ToolWindowPayload {
     anchor: Option<Anchor>,
     #[serde(default)]
     icon: Option<String>,
+    /// A declarative view file in the plugin's package.
+    #[serde(default)]
+    view: Option<String>,
 }
 
-/// A `toolWindow` extension. The id is qualified with the plugin's; an icon given as a file
-/// path waits for plugin resources and is dropped for now.
-pub fn tool_window(plugin: &PluginId, payload: &Value) -> Result<ToolWindow> {
+/// A `toolWindow` extension and the view it shows, read from `location` (the plugin's
+/// directory). The id is qualified with the plugin's; an icon given as a file path waits for
+/// plugin resources and is dropped for now.
+pub fn tool_window(
+    plugin: &PluginId,
+    location: &Path,
+    payload: &Value,
+) -> Result<(ToolWindow, Option<ViewNode>)> {
     let window: ToolWindowPayload = serde_json::from_value(payload.clone())
         .map_err(|e| invalid(plugin, TOOL_WINDOW_POINT, e.to_string()))?;
-    Ok(ToolWindow {
+    let view = match &window.view {
+        Some(file) => {
+            check_path(file)
+                .map_err(|e| invalid(plugin, TOOL_WINDOW_POINT, file.clone()).caused_by(e))?;
+            Some(read_view(&location.join(file))?)
+        }
+        None => None,
+    };
+    let tool_window = ToolWindow {
         id: format!("{plugin}.{}", window.id),
         plugin: plugin.clone(),
         title: window.title,
         icon: window.icon.filter(|icon| !icon.contains(['/', '.'])),
         anchor: window.anchor.unwrap_or(Anchor::Left),
-    })
+        has_view: view.is_some(),
+    };
+    Ok((tool_window, view))
 }
 
 #[derive(Debug, Deserialize)]

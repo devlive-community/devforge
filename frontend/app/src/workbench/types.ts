@@ -10,6 +10,8 @@ export interface ToolWindow {
   title: string;
   icon: string | null;
   anchor: Anchor;
+  /** Whether a declarative view fills it. */
+  hasView: boolean;
 }
 
 export interface StatusBarWidget {

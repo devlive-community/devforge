@@ -1,0 +1,14 @@
+{
+  "plugin.views-demo.name": "Views Demo",
+  "action.refresh": "Refresh",
+  "toolwindow.modules": "Modules",
+  "view.search": "Search modules",
+  "view.noModules": "No modules",
+  "tab.modules": "Modules",
+  "tab.dependencies": "Dependencies",
+  "tab.notes": "Notes",
+  "column.group": "Group",
+  "column.artifact": "Artifact",
+  "column.version": "Version",
+  "notes": "# Notes\n\nThis view is **declarative**: the host draws it, no plugin code runs.\n\n- Search filters the tree in the core\n- Double click runs a command\n\n```\nview = \"ui/views/modules.toml\"\n```"
+}

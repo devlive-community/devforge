@@ -42,6 +42,8 @@ pub struct ToolWindow {
     /// Built-in icon name; `None` shows the title's first letter.
     pub icon: Option<String>,
     pub anchor: Anchor,
+    /// Whether a declarative view fills it (`views/get` with the window id).
+    pub has_view: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

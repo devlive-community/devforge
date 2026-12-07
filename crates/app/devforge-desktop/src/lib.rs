@@ -17,6 +17,7 @@ mod recent;
 mod sessions;
 #[cfg(test)]
 mod testing;
+mod views;
 mod window;
 mod workbench;
 

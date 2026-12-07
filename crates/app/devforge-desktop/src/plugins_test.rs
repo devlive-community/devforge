@@ -11,6 +11,7 @@ use serde_json::json;
 use super::{Plugins, Targets, group_def, status_bar_widget, tool_window};
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
+use crate::views::Views;
 use crate::workbench::{Alignment, Anchor, Workbench};
 
 const MAVEN: &str = "org.devlive.devforge.maven";
@@ -105,6 +106,7 @@ fn fixture(system: &str) -> Fixture {
         menus: Arc::clone(&menus),
         workbench: Arc::clone(&workbench),
         grammars: Arc::new(Grammars::new()),
+        views: Arc::new(Views::new()),
     });
     Fixture {
         _temp: temp,
@@ -294,24 +296,33 @@ fn broken_contributions_are_reported() {
     let bad_placement = group_def(&plugin, &json!({"id": "G", "groups": ["Main@sideways:x"]}))
         .expect_err("placement");
     assert_eq!(bad_placement.code(), "plugin.contribution.invalid");
+    let nowhere = Path::new("/nowhere");
     assert_eq!(
-        tool_window(&plugin, &json!({"id": "x"}))
+        tool_window(&plugin, nowhere, &json!({"id": "x"}))
             .expect_err("no title")
             .code(),
         "plugin.contribution.invalid"
     );
-    let widget = status_bar_widget(&plugin, &json!({"id": "w", "text": "t"})).expect("widget");
-    assert_eq!(widget.alignment, Alignment::Right);
     assert_eq!(
         tool_window(
             &plugin,
-            &json!({"id": "x", "title": "t", "icon": "terminal"})
+            nowhere,
+            &json!({"id": "x", "title": "t", "view": "../v.toml"})
         )
-        .expect("window")
-        .icon
-        .as_deref(),
-        Some("terminal")
+        .expect_err("outside")
+        .code(),
+        "plugin.contribution.invalid"
     );
+    let widget = status_bar_widget(&plugin, &json!({"id": "w", "text": "t"})).expect("widget");
+    assert_eq!(widget.alignment, Alignment::Right);
+    let (window, view) = tool_window(
+        &plugin,
+        nowhere,
+        &json!({"id": "x", "title": "t", "icon": "terminal"}),
+    )
+    .expect("window");
+    assert_eq!(window.icon.as_deref(), Some("terminal"));
+    assert!(view.is_none() && !window.has_view);
 }
 
 /// The official grammar plugin shipped with the application.
@@ -350,4 +361,37 @@ fn the_bundled_grammar_plugin_registers_its_grammars() {
         let parsed: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
         assert_eq!(parsed["scopeName"], scope);
     }
+}
+
+#[test]
+fn a_tool_window_with_a_view_serves_it() {
+    let f = fixture("en-US");
+    let mut files = maven_files("1.0.0", ">=0.1.0");
+    files[0].1 = files[0].1.replace(
+        "icon = \"icons/maven.svg\"",
+        "icon = \"icons/maven.svg\"\nview = \"ui/views/projects.json\"",
+    );
+    files.push((
+        "ui/views/projects.json",
+        r#"{"type": "list", "id": "goals", "source": {"items": [{"name": "clean"}, {"name": "install"}]}, "item": {"text": "name"}}"#.to_string(),
+    ));
+    install(&f.bundled, MAVEN, &files);
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let window_id = format!("{MAVEN}.projects");
+    let window = f
+        .workbench
+        .state("w")
+        .tool_windows
+        .into_iter()
+        .find(|w| w.id == window_id)
+        .expect("window");
+    assert!(window.has_view);
+    let page = f
+        .plugins
+        .targets
+        .views
+        .data(&window_id, "goals", None, "inst", 0, 10)
+        .expect("data");
+    assert_eq!(page.total, 1);
+    assert_eq!(page.items[0]["name"], "install");
 }
