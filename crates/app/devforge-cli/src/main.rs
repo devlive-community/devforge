@@ -1,6 +1,7 @@
 //! `devforge-cli`: the headless entry point to the DevForge core.
 
 mod open_project;
+mod plugin;
 mod version;
 
 use std::path::PathBuf;
@@ -39,6 +40,103 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Tools for plugin authors.
+    #[command(subcommand)]
+    Plugin(PluginCommand),
+}
+
+#[derive(Debug, Subcommand)]
+enum PluginCommand {
+    /// Write a minimal plugin into a new directory.
+    New {
+        /// Directory to create.
+        dir: PathBuf,
+        /// Plugin id, e.g. `com.example.hello`.
+        #[arg(long)]
+        id: String,
+        #[arg(long, value_enum, default_value = "none")]
+        runtime: plugin::NewRuntime,
+    },
+    /// Pack a plugin directory into a `.dfp` package.
+    Pack {
+        dir: PathBuf,
+        /// Output file (defaults to `<id>-<version>.dfp` next to the directory).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Create an Ed25519 signing key (`<file>` and `<file>.pub`).
+    Keygen { output: PathBuf },
+    /// Sign a package in place.
+    Sign {
+        package: PathBuf,
+        /// Secret key file written by `keygen`.
+        #[arg(long)]
+        key: PathBuf,
+        /// Add the marketplace countersignature instead of the author signature.
+        #[arg(long)]
+        marketplace: bool,
+    },
+    /// Check a package's contents and signatures.
+    Verify {
+        package: PathBuf,
+        /// Trusted marketplace public key (hex); may repeat.
+        #[arg(long = "trust-marketplace")]
+        marketplaces: Vec<String>,
+        /// Trusted author public key (hex); may repeat.
+        #[arg(long = "trust-author")]
+        authors: Vec<String>,
+        /// Fail unless the package reaches this trust level.
+        #[arg(long, value_enum)]
+        require: Option<plugin::RequiredTrust>,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn run_plugin(command: PluginCommand) -> devforge_base::Result<()> {
+    match command {
+        PluginCommand::New { dir, id, runtime } => {
+            for path in plugin::new_plugin(&dir, &id, runtime)? {
+                println!("created {}", path.display());
+            }
+        }
+        PluginCommand::Pack { dir, output } => {
+            let path = plugin::pack(&dir, output.as_deref())?;
+            println!("packed {}", path.display());
+        }
+        PluginCommand::Keygen { output } => {
+            let public = plugin::keygen(&output)?;
+            println!("public key {public}");
+        }
+        PluginCommand::Sign {
+            package,
+            key,
+            marketplace,
+        } => {
+            let public = plugin::sign(&package, &key, marketplace)?;
+            println!("signed {} with {public}", package.display());
+        }
+        PluginCommand::Verify {
+            package,
+            marketplaces,
+            authors,
+            require,
+            json,
+        } => {
+            let report = plugin::verify(&package, &marketplaces, &authors, require)?;
+            let output = if json {
+                serde_json::to_string_pretty(&report).map_err(|e| {
+                    devforge_base::Error::new("cli.output.serialize-failed")
+                        .with("reason", e.to_string())
+                })?
+            } else {
+                report.render_text()
+            };
+            println!("{output}");
+        }
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -62,6 +160,7 @@ fn main() -> ExitCode {
             data_dir,
             json,
         } => open_project::run(&path, data_dir.as_deref(), json),
+        Command::Plugin(command) => run_plugin(command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

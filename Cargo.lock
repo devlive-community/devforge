@@ -806,6 +806,8 @@ dependencies = [
  "devforge-base",
  "devforge-core",
  "devforge-log",
+ "devforge-plugin-manager",
+ "devforge-plugin-sign",
  "devforge-vfs",
  "serde",
  "serde_json",
