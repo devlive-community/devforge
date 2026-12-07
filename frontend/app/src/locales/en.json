@@ -10,7 +10,8 @@
     "close": "Close"
   },
   "common": {
-    "close": "Close"
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "workbench": {
     "leftStripe": "Left tool windows",
@@ -64,7 +65,10 @@
     "minimize": "Minimize",
     "zoom": "Zoom",
     "openFile": "Open File…",
-    "saveAll": "Save All"
+    "saveAll": "Save All",
+    "closeTab": "Close Tab",
+    "splitRight": "Split Right",
+    "splitDown": "Split Down"
   },
   "appMenu": {
     "services": "Services",
@@ -76,6 +80,12 @@
   "editor": {
     "empty": "No file is open",
     "emptyHint": "Open a file with File › Open File…",
-    "modified": "Modified"
+    "modified": "Modified",
+    "group": "Editor group",
+    "closeTab": "Close {name}",
+    "unsavedTitle": "Save changes to {name}?",
+    "unsavedHint": "Your changes are lost if you close without saving.",
+    "discard": "Don't Save",
+    "save": "Save"
   }
 }

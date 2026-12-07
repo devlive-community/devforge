@@ -10,7 +10,8 @@
     "close": "关闭"
   },
   "common": {
-    "close": "关闭"
+    "close": "关闭",
+    "cancel": "取消"
   },
   "workbench": {
     "leftStripe": "左侧工具窗口",
@@ -64,7 +65,10 @@
     "minimize": "最小化",
     "zoom": "缩放",
     "openFile": "打开文件…",
-    "saveAll": "全部保存"
+    "saveAll": "全部保存",
+    "closeTab": "关闭标签页",
+    "splitRight": "向右拆分",
+    "splitDown": "向下拆分"
   },
   "appMenu": {
     "services": "服务",
@@ -76,6 +80,12 @@
   "editor": {
     "empty": "没有打开的文件",
     "emptyHint": "通过“文件 › 打开文件…”打开一个文件",
-    "modified": "已修改"
+    "modified": "已修改",
+    "group": "编辑器组",
+    "closeTab": "关闭 {name}",
+    "unsavedTitle": "是否保存对 {name} 的修改？",
+    "unsavedHint": "如果不保存就关闭，修改将会丢失。",
+    "discard": "不保存",
+    "save": "保存"
   }
 }

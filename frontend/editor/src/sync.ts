@@ -176,6 +176,11 @@ export class DocumentSync {
     }
   }
 
+  /** Takes the core's current text, dropping local changes not yet sent. */
+  resync(): Promise<void> {
+    return this.#resync();
+  }
+
   /** Stops talking to the core. */
   dispose(): void {
     this.#disposed = true;

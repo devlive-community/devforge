@@ -40,6 +40,15 @@ pub const SAVE_ALL: &str = "platform.file.saveAll";
 
 /// Tells a window to show a file in an editor.
 pub const EDITOR_OPEN: &str = "editor/open";
+/// Tells a window to act on its editors (`{ "command": "closeTab" }`, …).
+pub const EDITOR_COMMAND: &str = "editor/command";
+
+/// Commands the window's editors carry out: (command id, what the page is told).
+const EDITOR_COMMANDS: [(&str, &str); 3] = [
+    ("platform.editor.closeTab", "closeTab"),
+    ("platform.editor.splitRight", "splitRight"),
+    ("platform.editor.splitDown", "splitDown"),
+];
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -104,6 +113,7 @@ impl Menus {
             Ok(Value::Null)
         })?;
         let picker = Arc::clone(&projects);
+        let opener_windows = Arc::clone(&windows);
         commands.register(OPEN_FILE, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
             let directory = picker.shell().project_of(&window);
@@ -111,9 +121,17 @@ impl Menus {
                 return Ok(Value::Null);
             };
             let path = path.display().to_string();
-            windows.notify(&window, EDITOR_OPEN, json!({ "path": path }));
+            opener_windows.notify(&window, EDITOR_OPEN, json!({ "path": path }));
             Ok(json!({ "path": path }))
         })?;
+        for (id, command) in EDITOR_COMMANDS {
+            let windows = Arc::clone(&windows);
+            commands.register(id, &platform, &scope, None, move |context, _| {
+                let window = window_of(context)?;
+                windows.notify(&window, EDITOR_COMMAND, json!({ "command": command }));
+                Ok(Value::Null)
+            })?;
+        }
         commands.register(SAVE_ALL, &platform, &scope, None, move |_, _| {
             Ok(json!({ "saved": documents.save_all()? }))
         })?;
@@ -296,7 +314,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 11] = [
+    let groups: [(&str, Option<&str>, bool, &str); 12] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
@@ -308,6 +326,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.Clipboard", None, false, "MainMenu.Edit"),
         ("Edit.Select", None, false, "MainMenu.Edit"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
+        ("Window.Editor", None, false, "MainMenu.Window"),
     ];
     for (id, text, popup, placement) in groups {
         menus.add_group(GroupDef {
@@ -331,6 +350,28 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("CmdOrCtrl+S")
             .when("window.kind == 'project'")
             .in_group("File.Save"),
+        command(
+            "platform.closeTab",
+            "action.closeTab",
+            "platform.editor.closeTab",
+        )
+        .keys("CmdOrCtrl+W")
+        .when("window.kind == 'project'")
+        .in_group("File.Close@first"),
+        command(
+            "platform.splitRight",
+            "action.splitRight",
+            "platform.editor.splitRight",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Editor"),
+        command(
+            "platform.splitDown",
+            "action.splitDown",
+            "platform.editor.splitDown",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Editor"),
         command("platform.closeProject", "action.closeProject", CLOSE_WINDOW)
             .when("window.kind == 'project'")
             .in_group("File.Close"),

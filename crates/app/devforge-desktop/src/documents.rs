@@ -64,7 +64,7 @@ pub struct ChangedParams {
     pub version: u64,
     pub changes: Vec<Change>,
     pub origin: EditOrigin,
-    /// The window whose edit this was; `None` for the core's own changes.
+    /// The editor (or window) whose edit this was; `None` for the core's own changes.
     pub source: Option<String>,
     pub dirty: bool,
 }
@@ -90,13 +90,17 @@ struct EditParams {
     /// Consecutive edits with the same group undo together (e.g. `input`).
     #[serde(default)]
     group: Option<String>,
+    /// Names the editor that made the edit, so it recognises its own change when it comes
+    /// back; the window's label if missing.
+    #[serde(default)]
+    source: Option<String>,
 }
 
 #[derive(Debug, Default)]
 struct Shadows {
     /// The text of each open document as the sessions last heard of it.
     texts: HashMap<DocumentId, TextBuffer>,
-    /// The window whose edit is being applied.
+    /// The editor whose edit is being applied.
     source: Option<String>,
     /// Documents each window opened, to release them when it closes.
     opened: HashMap<String, Vec<DocumentId>>,
@@ -220,10 +224,11 @@ impl Documents {
             .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))
     }
 
-    /// Applies `changes` made by `window` against `version`; returns the new version.
+    /// Applies `changes` made by `source` (an editor or a window) against `version`; returns
+    /// the new version.
     pub fn edit(
         &self,
-        window: &str,
+        source: &str,
         id: DocumentId,
         version: u64,
         changes: &[Change],
@@ -241,7 +246,7 @@ impl Documents {
                 .with("current", snapshot.version));
         }
         let edits = to_edits(&snapshot.text, changes)?;
-        lock(&self.shadows).source = Some(window.to_string());
+        lock(&self.shadows).source = Some(source.to_string());
         let result = self
             .manager
             .edit(id, Some(version), edits, EditOrigin::User, group);
@@ -331,8 +336,9 @@ impl Documents {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("document/edit", move |params, _context| {
             let params: EditParams = from_value(params)?;
+            let source = params.source.unwrap_or_else(|| label.clone());
             let version = this.edit(
-                &label,
+                &source,
                 params.id,
                 params.version,
                 &params.changes,

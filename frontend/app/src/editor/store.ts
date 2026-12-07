@@ -1,78 +1,201 @@
-// The document shown in this window's editor, and the routing of the core's document
-// notifications to it.
+// This window's editors: tabs and splits (layout.ts) over documents the core owns, and the
+// routing of the core's document notifications to every editor showing a document.
 
 import type { ChangedParams, DocumentInfo, DocumentSync } from "@devforge/editor";
 import { toast } from "@devforge/ui";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import {
+  activate,
+  activeTab,
+  allTabs,
+  close,
+  focusGroup,
+  initial,
+  open,
+  pin,
+  pinDocument,
+  setRatio,
+  split,
+  type Direction,
+  type EditorLayout,
+  type Tab,
+} from "./layout.ts";
 
-interface EditorStore {
-  document: DocumentInfo | null;
-  dirty: boolean;
+/** A tab waiting for the user to decide what happens to its unsaved changes. */
+export interface PendingClose {
+  groupId: string;
+  tab: Tab;
 }
 
-export const useEditor = create<EditorStore>()(() => ({ document: null, dirty: false }));
+interface EditorStore {
+  layout: EditorLayout;
+  /** Unsaved changes, by document id. */
+  dirty: Record<number, boolean>;
+  pendingClose: PendingClose | null;
+}
 
-/** This window's label: the core names it as the source of our own edits. */
+let counter = 0;
+const nextId = (prefix: string) => `${prefix}${++counter}`;
+
+export const useEditor = create<EditorStore>()(() => ({
+  layout: initial(nextId("g")),
+  dirty: {},
+  pendingClose: null,
+}));
+
+/** This window's label. */
 export function windowLabel(): string {
   return isTauri() ? getCurrentWindow().label : "web";
 }
 
-/** Syncs of the documents on screen, by document id. */
-const syncs = new Map<number, DocumentSync>();
+/** What the core names as the source of `tab`'s edits. */
+export function editorSource(tab: Tab): string {
+  return `${windowLabel()}:${tab.key}`;
+}
+
+/** Syncs of the editors on screen, by document id. */
+const syncs = new Map<number, Set<DocumentSync>>();
 
 export function attachSync(id: number, sync: DocumentSync): () => void {
-  syncs.set(id, sync);
+  let set = syncs.get(id);
+  if (!set) {
+    set = new Set();
+    syncs.set(id, set);
+  }
+  set.add(sync);
   return () => {
-    if (syncs.get(id) === sync) syncs.delete(id);
+    set.delete(sync);
+    if (set.size === 0) syncs.delete(id);
   };
 }
 
-/** Opens `path` in the editor, closing the document shown before. */
-export async function openFile(path: string): Promise<void> {
+function update(change: (layout: EditorLayout) => EditorLayout): void {
+  useEditor.setState((state) => ({ layout: change(state.layout) }));
+}
+
+async function request<T>(method: string, params: unknown): Promise<T | undefined> {
   const client = await core();
-  if (!client) return;
+  if (!client) return undefined;
   try {
-    const opened = await client.request<DocumentInfo>("document/open", { path });
-    const previous = useEditor.getState().document;
-    useEditor.setState({ document: opened, dirty: opened.dirty });
-    if (previous && previous.id !== opened.id) await client.request("document/close", { id: previous.id });
+    return await client.request<T>(method, params);
   } catch (reason) {
     toast({ title: errorText(reason), tone: "danger" });
+    return undefined;
   }
 }
 
-/** Calls a `document/*` method on the shown document, reporting failures. */
-export async function documentCall(method: string): Promise<void> {
-  const client = await core();
-  const document = useEditor.getState().document;
-  if (!client || !document) return;
-  try {
-    await client.request(method, { id: document.id });
-  } catch (reason) {
-    toast({ title: errorText(reason), tone: "danger" });
+/** Releases the documents of tabs that left the screen. */
+function release(tabs: Tab[]): void {
+  for (const tab of tabs) void request("document/close", { id: tab.document.id });
+}
+
+async function newTab(path: string, preview: boolean): Promise<Tab | undefined> {
+  const document = await request<DocumentInfo>("document/open", { path });
+  if (!document) return undefined;
+  useEditor.setState((state) => ({ dirty: { ...state.dirty, [document.id]: document.dirty } }));
+  return { key: nextId("t"), document, preview };
+}
+
+/** Opens `path` in the active group; a preview is replaced by the next preview. */
+export async function openFile(path: string, options: { preview?: boolean } = {}): Promise<void> {
+  const tab = await newTab(path, options.preview ?? false);
+  if (!tab) return;
+  const outcome = open(useEditor.getState().layout, tab);
+  useEditor.setState({ layout: outcome.layout });
+  release(outcome.closed);
+}
+
+/** Shows the active tab's file again next to it. */
+export async function splitActive(direction: Direction): Promise<void> {
+  const layout = useEditor.getState().layout;
+  const current = activeTab(layout);
+  if (!current) return;
+  const tab = await newTab(current.document.path, false);
+  if (!tab) return;
+  update((latest) => split(latest, layout.activeGroup, direction, { group: nextId("g"), split: nextId("s") }, tab));
+}
+
+export const activateTab = (groupId: string, key: string) => update((layout) => activate(layout, groupId, key));
+export const pinTab = (groupId: string, key: string) => update((layout) => pin(layout, groupId, key));
+export const focusEditorGroup = (groupId: string) => update((layout) => focusGroup(layout, groupId));
+export const resizeSplit = (id: string, ratio: number) => update((layout) => setRatio(layout, id, ratio));
+
+/** Whether closing `tab` would drop unsaved changes: no other tab here shows its document. */
+function losesChanges(state: EditorStore, tab: Tab): boolean {
+  if (!state.dirty[tab.document.id]) return false;
+  return !allTabs(state.layout).some((other) => other.key !== tab.key && other.document.id === tab.document.id);
+}
+
+/** Closes a tab, first asking what to do with unsaved changes it would take along. */
+export function closeTab(groupId: string, key: string): void {
+  const state = useEditor.getState();
+  const tab = state.layout.groups[groupId]?.tabs.find((t) => t.key === key);
+  if (!tab) return;
+  if (losesChanges(state, tab)) {
+    useEditor.setState({ pendingClose: { groupId, tab } });
+    return;
   }
+  const outcome = close(state.layout, groupId, key);
+  useEditor.setState({ layout: outcome.layout });
+  release(outcome.closed);
+}
+
+/** Answers the question about unsaved changes. */
+export async function resolvePendingClose(choice: "save" | "discard" | "cancel"): Promise<void> {
+  const pending = useEditor.getState().pendingClose;
+  useEditor.setState({ pendingClose: null });
+  if (!pending || choice === "cancel") return;
+  if (choice === "save") {
+    const saved = await request<null>("document/save", { id: pending.tab.document.id });
+    if (saved === undefined) return;
+  }
+  const outcome = close(useEditor.getState().layout, pending.groupId, pending.tab.key);
+  useEditor.setState({ layout: outcome.layout });
+  release(outcome.closed);
+}
+
+/** Calls a `document/*` method on document `id`, reporting failures. */
+export async function documentCall(method: string, id: number): Promise<void> {
+  await request(method, { id });
 }
 
 /** Follows the core's document notifications and its requests to open files. */
 export async function connectEditor(): Promise<void> {
   const client = await core();
   if (!client) return;
+  const prefix = `${windowLabel()}:`;
   client.subscribe("editor/open", (params) => {
     const path = (params as { path?: unknown } | null)?.path;
     if (typeof path === "string") void openFile(path);
   });
+  client.subscribe("editor/command", (params) => {
+    const command = (params as { command?: unknown } | null)?.command;
+    const layout = useEditor.getState().layout;
+    if (command === "closeTab") {
+      const tab = activeTab(layout);
+      if (tab) closeTab(layout.activeGroup, tab.key);
+    } else if (command === "splitRight") {
+      void splitActive("row");
+    } else if (command === "splitDown") {
+      void splitActive("column");
+    }
+  });
   client.subscribe("document/changed", (params) => {
     const change = params as ChangedParams;
-    syncs.get(change.id)?.remote(change);
-    if (useEditor.getState().document?.id === change.id) useEditor.setState({ dirty: change.dirty });
+    for (const sync of syncs.get(change.id) ?? []) sync.remote(change);
+    useEditor.setState((state) => ({
+      dirty: { ...state.dirty, [change.id]: change.dirty },
+      // Editing a preview keeps it.
+      layout: change.source?.startsWith(prefix) ? pinDocument(state.layout, change.id) : state.layout,
+    }));
   });
   client.subscribe("document/saved", (params) => {
     const id = (params as { id?: unknown } | null)?.id;
-    if (useEditor.getState().document?.id === id) useEditor.setState({ dirty: false });
+    if (typeof id === "number") useEditor.setState((state) => ({ dirty: { ...state.dirty, [id]: false } }));
   });
 }

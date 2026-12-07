@@ -1,48 +1,59 @@
 import { createEditor, type DocumentInfo } from "@devforge/editor";
-import { toast } from "@devforge/ui";
+import { cn, toast } from "@devforge/ui";
 import { useEffect, useRef } from "react";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
-import { attachSync, documentCall, windowLabel } from "./store.ts";
+import type { Tab } from "./layout.ts";
+import { attachSync, documentCall, editorSource } from "./store.ts";
 
-/** A CodeMirror editor over `document`, kept in step with the core. */
-export function EditorPane({ document }: { document: DocumentInfo }) {
+/** Tabs whose editor was created before: if one is created again, its text may be stale. */
+const shownBefore = new Set<string>();
+
+/** A CodeMirror editor for one tab, kept in step with the core. Hidden tabs stay mounted. */
+export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean; focus: boolean }) {
   const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<ReturnType<typeof createEditor> | null>(null);
 
   useEffect(() => {
     const parent = host.current;
     if (!parent) return;
-    const id = document.id;
-    const editor = createEditor(parent, {
-      me: windowLabel(),
-      text: document.text,
-      version: document.version,
+    const { id } = tab.document;
+    const source = editorSource(tab);
+    const call = async <T,>(method: string, params: Record<string, unknown>) => {
+      const client = await core();
+      if (!client) throw new Error("no core");
+      return client.request<T>(method, { id, ...params });
+    };
+    const created = createEditor(parent, {
+      me: source,
+      text: tab.document.text,
+      version: tab.document.version,
       channel: {
-        async edit(version, changes, group) {
-          const client = await core();
-          if (!client) throw new Error("no core");
-          return client.request<{ version: number }>("document/edit", { id, version, changes, group });
-        },
-        async get() {
-          const client = await core();
-          if (!client) throw new Error("no core");
-          return client.request<DocumentInfo>("document/get", { id });
-        },
+        edit: (version, changes, group) => call<{ version: number }>("document/edit", { version, changes, group, source }),
+        get: () => call<DocumentInfo>("document/get", {}),
       },
-      undo: () => void documentCall("document/undo"),
-      redo: () => void documentCall("document/redo"),
-      save: () => void documentCall("document/save"),
+      undo: () => void documentCall("document/undo", id),
+      redo: () => void documentCall("document/redo", id),
+      save: () => void documentCall("document/save", id),
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
     });
-    const detach = attachSync(id, editor.sync);
-    editor.view.focus();
+    editor.current = created;
+    const detach = attachSync(id, created.sync);
+    // Moved within the splits: the text it was opened with may be out of date.
+    if (shownBefore.has(tab.key)) void created.sync.resync();
+    shownBefore.add(tab.key);
     return () => {
       detach();
-      editor.destroy();
+      created.destroy();
+      editor.current = null;
     };
-    // One editor per document: later text arrives through the sync, not through props.
-  }, [document.id]);
+    // One editor per tab: later text arrives through the sync, not through props.
+  }, [tab.key]);
 
-  return <div ref={host} className="h-full min-h-0 min-w-0 flex-1 overflow-hidden" />;
+  useEffect(() => {
+    if (visible && focus) editor.current?.view.focus();
+  }, [visible, focus]);
+
+  return <div ref={host} className={cn("min-h-0 min-w-0 flex-1 overflow-hidden", !visible && "hidden")} />;
 }

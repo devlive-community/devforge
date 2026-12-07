@@ -1,0 +1,188 @@
+// Editor tabs and splits, as plain data so every change can be tested without a page.
+//
+// The editor area is a tree: leaves are groups of tabs, inner nodes split their space between
+// two children side by side or one above the other. One group is active; new tabs open there.
+// A preview tab shows a file in passing: opening another file in preview replaces it, and it
+// becomes a normal tab once edited or opened for good.
+
+import type { DocumentInfo } from "@devforge/editor";
+
+export interface Tab {
+  key: string;
+  /** The open document; each tab holds one open of it. */
+  document: DocumentInfo;
+  preview: boolean;
+}
+
+export interface Group {
+  id: string;
+  tabs: Tab[];
+  active: string | null;
+}
+
+export type Direction = "row" | "column";
+
+export type Node =
+  | { kind: "group"; id: string }
+  | { kind: "split"; id: string; direction: Direction; ratio: number; first: Node; second: Node };
+
+export interface EditorLayout {
+  groups: Record<string, Group>;
+  root: Node;
+  activeGroup: string;
+}
+
+/** A change and the tabs it took off screen, whose documents the caller closes. */
+export interface Outcome {
+  layout: EditorLayout;
+  closed: Tab[];
+}
+
+/** Smallest share of a split either side keeps. */
+export const MIN_RATIO = 0.1;
+
+export function initial(groupId: string): EditorLayout {
+  return { groups: { [groupId]: { id: groupId, tabs: [], active: null } }, root: { kind: "group", id: groupId }, activeGroup: groupId };
+}
+
+function withGroup(layout: EditorLayout, group: Group): EditorLayout {
+  return { ...layout, groups: { ...layout.groups, [group.id]: group } };
+}
+
+export function activeTab(layout: EditorLayout, groupId = layout.activeGroup): Tab | undefined {
+  const group = layout.groups[groupId];
+  return group?.tabs.find((tab) => tab.key === group.active);
+}
+
+/**
+ * Shows `tab`'s document in the active group. A tab already showing the same file is reused
+ * (and kept for good unless this is a preview); a preview replaces the group's preview tab.
+ */
+export function open(layout: EditorLayout, tab: Tab): Outcome {
+  const group = layout.groups[layout.activeGroup];
+  if (!group) return { layout, closed: [tab] };
+  const existing = group.tabs.find((t) => t.document.path === tab.document.path);
+  if (existing) {
+    const tabs = tab.preview ? group.tabs : group.tabs.map((t) => (t === existing ? { ...t, preview: false } : t));
+    return { layout: withGroup(layout, { ...group, tabs, active: existing.key }), closed: [tab] };
+  }
+  const preview = tab.preview ? group.tabs.find((t) => t.preview) : undefined;
+  if (preview) {
+    const tabs = group.tabs.map((t) => (t === preview ? tab : t));
+    return { layout: withGroup(layout, { ...group, tabs, active: tab.key }), closed: [preview] };
+  }
+  const at = group.tabs.findIndex((t) => t.key === group.active);
+  const tabs = [...group.tabs];
+  tabs.splice(at + 1, 0, tab);
+  return { layout: withGroup(layout, { ...group, tabs, active: tab.key }), closed: [] };
+}
+
+export function activate(layout: EditorLayout, groupId: string, key: string): EditorLayout {
+  const group = layout.groups[groupId];
+  if (!group || !group.tabs.some((t) => t.key === key)) return layout;
+  return { ...withGroup(layout, { ...group, active: key }), activeGroup: groupId };
+}
+
+export function focusGroup(layout: EditorLayout, groupId: string): EditorLayout {
+  return layout.groups[groupId] ? { ...layout, activeGroup: groupId } : layout;
+}
+
+/** Keeps a preview tab for good. */
+export function pin(layout: EditorLayout, groupId: string, key: string): EditorLayout {
+  const group = layout.groups[groupId];
+  if (!group) return layout;
+  return withGroup(layout, { ...group, tabs: group.tabs.map((t) => (t.key === key ? { ...t, preview: false } : t)) });
+}
+
+/** Keeps every preview tab of `documentId` for good, e.g. once it is edited. */
+export function pinDocument(layout: EditorLayout, documentId: number): EditorLayout {
+  let next = layout;
+  for (const group of Object.values(layout.groups)) {
+    for (const tab of group.tabs) {
+      if (tab.preview && tab.document.id === documentId) next = pin(next, group.id, tab.key);
+    }
+  }
+  return next;
+}
+
+/** Removes the group `id` from the tree, its sibling taking the parent's place. */
+function prune(node: Node, id: string): Node | null {
+  if (node.kind === "group") return node.id === id ? null : node;
+  const first = prune(node.first, id);
+  const second = prune(node.second, id);
+  if (!first) return second;
+  if (!second) return first;
+  return first === node.first && second === node.second ? node : { ...node, first, second };
+}
+
+function firstGroup(node: Node): string {
+  return node.kind === "group" ? node.id : firstGroup(node.first);
+}
+
+/** Closes a tab; an emptied group goes away unless it is the last one. */
+export function close(layout: EditorLayout, groupId: string, key: string): Outcome {
+  const group = layout.groups[groupId];
+  const index = group?.tabs.findIndex((t) => t.key === key) ?? -1;
+  if (!group || index < 0) return { layout, closed: [] };
+  const closed = group.tabs[index] as Tab;
+  const tabs = group.tabs.filter((t) => t.key !== key);
+  if (tabs.length === 0 && Object.keys(layout.groups).length > 1) {
+    const root = prune(layout.root, groupId) ?? layout.root;
+    const groups = { ...layout.groups };
+    delete groups[groupId];
+    const activeGroup = layout.activeGroup === groupId ? firstGroup(root) : layout.activeGroup;
+    return { layout: { groups, root, activeGroup }, closed: [closed] };
+  }
+  // The neighbour to the right takes over, else the one to the left.
+  const active = group.active === key ? (tabs[index] ?? tabs[index - 1] ?? null)?.key ?? null : group.active;
+  return { layout: withGroup(layout, { ...group, tabs, active }), closed: [closed] };
+}
+
+function replaceNode(node: Node, id: string, replacement: Node): Node {
+  if (node.kind === "group") return node.id === id ? replacement : node;
+  const first = replaceNode(node.first, id, replacement);
+  const second = replaceNode(node.second, id, replacement);
+  return first === node.first && second === node.second ? node : { ...node, first, second };
+}
+
+/** Splits group `groupId`, the new group (showing `tab`) after it, and makes it active. */
+export function split(
+  layout: EditorLayout,
+  groupId: string,
+  direction: Direction,
+  ids: { group: string; split: string },
+  tab: Tab,
+): EditorLayout {
+  if (!layout.groups[groupId]) return layout;
+  const node: Node = {
+    kind: "split",
+    id: ids.split,
+    direction,
+    ratio: 0.5,
+    first: { kind: "group", id: groupId },
+    second: { kind: "group", id: ids.group },
+  };
+  return {
+    groups: { ...layout.groups, [ids.group]: { id: ids.group, tabs: [tab], active: tab.key } },
+    root: replaceNode(layout.root, groupId, node),
+    activeGroup: ids.group,
+  };
+}
+
+/** Sets the share of the first child of split `id`. */
+export function setRatio(layout: EditorLayout, id: string, ratio: number): EditorLayout {
+  const clamped = Math.min(1 - MIN_RATIO, Math.max(MIN_RATIO, ratio));
+  const update = (node: Node): Node => {
+    if (node.kind === "group") return node;
+    if (node.id === id) return { ...node, ratio: clamped };
+    const first = update(node.first);
+    const second = update(node.second);
+    return first === node.first && second === node.second ? node : { ...node, first, second };
+  };
+  return { ...layout, root: update(layout.root) };
+}
+
+/** Every tab on screen, for closing their documents. */
+export function allTabs(layout: EditorLayout): Tab[] {
+  return Object.values(layout.groups).flatMap((group) => group.tabs);
+}
