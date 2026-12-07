@@ -1,9 +1,7 @@
 {
   "app": {
     "name": "DevForge",
-    "version": "v{version}",
-    "empty": "没有打开的项目",
-    "emptyHint": "项目、编辑器和工具窗口由提供它们的插件带来。"
+    "version": "v{version}"
   },
   "window": {
     "minimize": "最小化",
@@ -64,7 +62,9 @@
     "paste": "粘贴",
     "selectAll": "全选",
     "minimize": "最小化",
-    "zoom": "缩放"
+    "zoom": "缩放",
+    "openFile": "打开文件…",
+    "saveAll": "全部保存"
   },
   "appMenu": {
     "services": "服务",
@@ -72,5 +72,10 @@
     "hideOthers": "隐藏其他",
     "showAll": "全部显示",
     "quit": "退出 {app}"
+  },
+  "editor": {
+    "empty": "没有打开的文件",
+    "emptyHint": "通过“文件 › 打开文件…”打开一个文件",
+    "modified": "已修改"
   }
 }

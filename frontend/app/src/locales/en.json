@@ -1,9 +1,7 @@
 {
   "app": {
     "name": "DevForge",
-    "version": "v{version}",
-    "empty": "No project is open",
-    "emptyHint": "Projects, editors and tool windows arrive with the plugins that contribute them."
+    "version": "v{version}"
   },
   "window": {
     "minimize": "Minimize",
@@ -64,7 +62,9 @@
     "paste": "Paste",
     "selectAll": "Select All",
     "minimize": "Minimize",
-    "zoom": "Zoom"
+    "zoom": "Zoom",
+    "openFile": "Open File…",
+    "saveAll": "Save All"
   },
   "appMenu": {
     "services": "Services",
@@ -72,5 +72,10 @@
     "hideOthers": "Hide Others",
     "showAll": "Show All",
     "quit": "Quit {app}"
+  },
+  "editor": {
+    "empty": "No file is open",
+    "emptyHint": "Open a file with File › Open File…",
+    "modified": "Modified"
   }
 }

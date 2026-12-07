@@ -1,0 +1,158 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use devforge_core::EditOrigin;
+use devforge_protocol::{Endpoint, Frame, Message, decode, in_proc_pair};
+
+use super::{CHANGED, Change, ChangedParams, Documents, SAVED};
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    file: std::path::PathBuf,
+    documents: Arc<Documents>,
+    page: Endpoint,
+}
+
+fn fixture(text: &str) -> Fixture {
+    let dir = tempfile::tempdir().expect("temp");
+    let file = dir.path().join("Main.java");
+    std::fs::write(&file, text).expect("write");
+    let documents = Arc::new(Documents::new().expect("documents"));
+    let (page, core) = in_proc_pair();
+    documents.listen(core);
+    Fixture {
+        _dir: dir,
+        file,
+        documents,
+        page,
+    }
+}
+
+fn change(from: usize, to: usize, insert: &str) -> Change {
+    Change {
+        from,
+        to,
+        insert: insert.into(),
+    }
+}
+
+fn next(page: &Endpoint) -> (String, serde_json::Value) {
+    let frame = page
+        .recv_frame(Some(Duration::from_secs(5)))
+        .expect("receive")
+        .expect("frame");
+    let Frame::Text(text) = frame else {
+        panic!("expected text");
+    };
+    match decode(&text).expect("decode") {
+        Message::Notification { method, params } => (method, params),
+        other => panic!("expected a notification, got {other:?}"),
+    }
+}
+
+fn next_change(page: &Endpoint) -> ChangedParams {
+    let (method, params) = next(page);
+    assert_eq!(method, CHANGED);
+    serde_json::from_value(params).expect("change")
+}
+
+#[test]
+fn edits_in_utf16_reach_every_session_with_their_source() {
+    let f = fixture("héllo 😀 world");
+    let opened = f.documents.open("project-1", &f.file).expect("open");
+    assert_eq!(opened.name, "Main.java");
+    assert_eq!(opened.version, 0);
+    assert!(!opened.dirty);
+
+    // Replace "world" (UTF-16 offsets 9..14: the emoji counts twice) with "rope".
+    let version = f
+        .documents
+        .edit(
+            "project-1",
+            opened.id,
+            0,
+            &[change(9, 14, "rope")],
+            Some("input"),
+        )
+        .expect("edit");
+    assert_eq!(version, 1);
+    assert_eq!(
+        f.documents.get(opened.id).expect("get").text,
+        "héllo 😀 rope"
+    );
+
+    let pushed = next_change(&f.page);
+    assert_eq!(pushed.version, 1);
+    assert_eq!(pushed.changes, vec![change(9, 14, "rope")]);
+    assert_eq!(pushed.source.as_deref(), Some("project-1"));
+    assert_eq!(pushed.origin, EditOrigin::User);
+    assert!(pushed.dirty);
+}
+
+#[test]
+fn stale_versions_and_bad_offsets_are_refused() {
+    let f = fixture("a😀b");
+    let opened = f.documents.open("project-1", &f.file).expect("open");
+    f.documents
+        .edit("project-1", opened.id, 0, &[change(0, 0, "x")], None)
+        .expect("edit");
+    let stale = f
+        .documents
+        .edit("project-1", opened.id, 0, &[change(0, 0, "y")], None)
+        .expect_err("stale");
+    assert_eq!(stale.code(), "document.version-conflict");
+    let split = f
+        .documents
+        .edit("project-1", opened.id, 1, &[change(3, 3, "y")], None)
+        .expect_err("inside the emoji");
+    assert_eq!(split.code(), "text.utf16.inside-surrogate-pair");
+    let backwards = f
+        .documents
+        .edit("project-1", opened.id, 1, &[change(2, 1, "")], None)
+        .expect_err("backwards");
+    assert_eq!(backwards.code(), "document.change.invalid");
+}
+
+#[test]
+fn undo_comes_from_the_core_and_saving_is_announced() {
+    let f = fixture("one");
+    let opened = f.documents.open("project-1", &f.file).expect("open");
+    f.documents
+        .edit("project-1", opened.id, 0, &[change(3, 3, " two")], None)
+        .expect("edit");
+    let _typed = next_change(&f.page);
+
+    f.documents.undo(opened.id).expect("undo");
+    let undone = next_change(&f.page);
+    assert_eq!(undone.version, 2);
+    assert_eq!(undone.origin, EditOrigin::Undo);
+    assert_eq!(undone.source, None);
+    assert_eq!(undone.changes, vec![change(3, 7, "")]);
+
+    f.documents.redo(opened.id).expect("redo");
+    let _redone = next_change(&f.page);
+    assert_eq!(f.documents.save_all().expect("save all"), 1);
+    let (method, params) = next(&f.page);
+    assert_eq!(method, SAVED);
+    assert_eq!(params["version"], 3);
+    assert_eq!(std::fs::read_to_string(&f.file).expect("read"), "one two");
+    assert!(!f.documents.get(opened.id).expect("get").dirty);
+}
+
+#[test]
+fn a_document_lives_while_any_window_has_it_open() {
+    let f = fixture("text");
+    let first = f.documents.open("project-1", &f.file).expect("first");
+    let second = f.documents.open("project-2", &f.file).expect("second");
+    assert_eq!(first.id, second.id);
+
+    f.documents.window_closed("project-1");
+    assert!(f.documents.get(first.id).is_ok(), "still open in project-2");
+    f.documents.close("project-2", first.id).expect("close");
+    assert_eq!(
+        f.documents.get(first.id).expect_err("gone").code(),
+        "document.unknown"
+    );
+    // Closing what a window does not have open is harmless.
+    f.documents.close("project-2", first.id).expect("again");
+}

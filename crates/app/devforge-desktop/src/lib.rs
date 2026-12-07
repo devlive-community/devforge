@@ -5,6 +5,7 @@
 
 mod bridge;
 mod core;
+mod documents;
 mod i18n;
 mod menus;
 mod native_menu;
@@ -114,8 +115,25 @@ impl TauriShell {
 }
 
 impl Shell for TauriShell {
+    fn pick_file(&self, directory: Option<&std::path::Path>) -> Option<PathBuf> {
+        let mut dialog = self.app.dialog().file();
+        if let Some(directory) = directory {
+            dialog = dialog.set_directory(directory);
+        }
+        dialog
+            .blocking_pick_file()
+            .and_then(|path| path.into_path().ok())
+    }
+
     fn quit(&self) {
         self.app.exit(0);
+    }
+
+    fn project_of(&self, window: &str) -> Option<PathBuf> {
+        self.lock()
+            .iter()
+            .find(|(_, label)| label.as_str() == window)
+            .map(|(path, _)| PathBuf::from(path))
     }
 
     fn close_window(&self, window: &str) -> Result<(), devforge_base::Error> {

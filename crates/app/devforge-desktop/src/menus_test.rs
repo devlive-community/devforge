@@ -7,12 +7,19 @@ use devforge_plugin_manager::LanguagePack;
 use semver::{Version, VersionReq};
 
 use super::Menus;
+use crate::documents::Documents;
 use crate::i18n::{PLATFORM, Translations};
 use crate::testing::{FakeShell, projects};
 
 fn menus(shell: &Arc<FakeShell>) -> (Menus, Arc<Translations>) {
     let translations = Arc::new(Translations::new(vec!["en-US".into()]).expect("translations"));
-    let menus = Menus::new(Arc::clone(&translations), Arc::new(projects(shell))).expect("menus");
+    let menus = Menus::new(
+        Arc::clone(&translations),
+        Arc::new(projects(shell)),
+        Arc::new(Documents::new().expect("documents")),
+        Arc::default(),
+    )
+    .expect("menus");
     (menus, translations)
 }
 
@@ -48,7 +55,7 @@ fn every_window_has_file_edit_and_window_menus() {
     assert_eq!(
         shape(&menus.main_menu("project-1")),
         format!(
-            "File[Open… - Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Window[Minimize Zoom]"
+            "File[Open… Open File… - Save All - Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Window[Minimize Zoom]"
         )
     );
 }

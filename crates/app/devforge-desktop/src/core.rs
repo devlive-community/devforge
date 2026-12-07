@@ -9,9 +9,11 @@ use devforge_protocol::{Endpoint, Router, Session};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::documents::Documents;
 use crate::i18n::Translations;
 use crate::menus::Menus;
 use crate::projects::Projects;
+use crate::sessions::Windows;
 use crate::workbench::Workbench;
 
 /// What `app/info` answers.
@@ -41,6 +43,8 @@ pub struct Core {
     translations: Arc<Translations>,
     workbench: Arc<Workbench>,
     projects: Arc<Projects>,
+    documents: Arc<Documents>,
+    windows: Arc<Windows>,
     menus: Arc<Menus>,
 }
 
@@ -52,9 +56,13 @@ impl Core {
     ) -> Result<Self> {
         let translations = Arc::new(translations);
         let projects = Arc::new(projects);
+        let documents = Arc::new(Documents::new()?);
+        let windows: Arc<Windows> = Arc::default();
         let menus = Arc::new(Menus::new(
             Arc::clone(&translations),
             Arc::clone(&projects),
+            Arc::clone(&documents),
+            Arc::clone(&windows),
         )?);
         // Menu texts follow the language.
         let weak = Arc::downgrade(&menus);
@@ -67,6 +75,8 @@ impl Core {
             translations,
             workbench: Arc::new(workbench),
             projects,
+            documents,
+            windows,
             menus,
         })
     }
@@ -82,6 +92,8 @@ impl Core {
     /// Forgets what the core kept for a window that closed.
     pub fn window_closed(&self, window: &str) {
         self.workbench.forget(window);
+        self.documents.window_closed(window);
+        self.windows.remove(window);
     }
 
     pub fn translations(&self) -> &Translations {
@@ -105,6 +117,8 @@ impl Core {
         self.workbench.listen(endpoint.clone());
         self.projects.listen(endpoint.clone());
         self.menus.listen(endpoint.clone());
+        self.documents.listen(endpoint.clone());
+        self.windows.register(window, endpoint.clone());
         (
             session,
             self.router(window)
@@ -121,6 +135,7 @@ impl Core {
         self.workbench.serve(window, &mut router)?;
         self.projects.serve(&mut router)?;
         self.menus.serve(window, &mut router)?;
+        self.documents.serve(window, &mut router)?;
         Ok(router)
     }
 }

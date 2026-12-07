@@ -5,6 +5,7 @@ import { App } from "./App.tsx";
 import { boot } from "./boot.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
+import { connectEditor } from "./editor/store.ts";
 import { Welcome } from "./welcome/Welcome.tsx";
 import { connectWorkbench } from "./workbench/store.ts";
 import "./styles.css";
@@ -36,7 +37,10 @@ function Window() {
 const root = document.getElementById("root");
 if (root) {
   await translate();
-  if (boot().view.kind === "project") void connectWorkbench();
+  if (boot().view.kind === "project") {
+    void connectWorkbench();
+    void connectEditor();
+  }
   createRoot(root).render(
     <StrictMode>
       {Gallery && window.location.hash === "#/ui" ? (

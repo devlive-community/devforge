@@ -79,7 +79,7 @@ fn serves_english_until_a_pack_is_installed() {
 #[test]
 fn follows_the_system_and_falls_back_to_english_per_key() {
     let translations = Translations::new(strings(&["zh-Hans-CN"])).expect("translations");
-    translations.add_pack(zh_cn(">=0.0.0", &[("app.empty", "没有打开的项目")]));
+    translations.add_pack(zh_cn(">=0.0.0", &[("editor.empty", "没有打开的文件")]));
     let state = translations.state();
     assert_eq!(state.locale, "zh-CN");
     assert_eq!(state.preference, None);
@@ -87,8 +87,8 @@ fn follows_the_system_and_falls_back_to_english_per_key() {
 
     let bundle = translations.bundle(&platform(), "zh-CN");
     assert_eq!(
-        bundle.messages.get("app.empty").map(String::as_str),
-        Some("没有打开的项目")
+        bundle.messages.get("editor.empty").map(String::as_str),
+        Some("没有打开的文件")
     );
     assert_eq!(
         bundle.messages.get("window.close").map(String::as_str),
@@ -100,11 +100,11 @@ fn follows_the_system_and_falls_back_to_english_per_key() {
 #[test]
 fn ignores_packs_for_other_platform_versions() {
     let translations = Translations::new(strings(&["zh-CN"])).expect("translations");
-    translations.add_pack(zh_cn("^999", &[("app.empty", "没有打开的项目")]));
+    translations.add_pack(zh_cn("^999", &[("editor.empty", "没有打开的文件")]));
     let bundle = translations.bundle(&platform(), "zh-CN");
     assert_eq!(
-        bundle.messages.get("app.empty").map(String::as_str),
-        Some("No project is open")
+        bundle.messages.get("editor.empty").map(String::as_str),
+        Some("No file is open")
     );
 }
 

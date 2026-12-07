@@ -1,0 +1,413 @@
+//! Open documents over the protocol.
+//!
+//! The core holds the authoritative text; each window's editors keep a copy and send their
+//! edits with the version they were made against. Positions on the protocol are UTF-16 offsets,
+//! which is how editors in the page count. Every accepted change, whoever made it (a window,
+//! undo, a plugin, a reload), reaches every session as `document/changed` with the version it
+//! produced and the window it came from, so a window recognises its own edits and maps others
+//! onto the changes it has not sent yet.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use devforge_base::{Error, Result};
+use devforge_core::{
+    DOCUMENT_CHANGED, DocumentChange, DocumentId, DocumentManager, DocumentSnapshot, EditOrigin,
+};
+use devforge_ext::{MessageBus, Scope};
+use devforge_protocol::{Endpoint, Router};
+use devforge_text::{TextBuffer, TextEdit, TextRange};
+use devforge_vfs::{Vfs, VfsPath};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::sessions::{Listeners, from_value, lock, to_value};
+
+/// Sent to every session for every accepted change.
+pub const CHANGED: &str = "document/changed";
+/// Sent to every session when a document was written to disk.
+pub const SAVED: &str = "document/saved";
+
+/// Used when a file's bytes are not valid in its detected encoding.
+const FALLBACK_ENCODING: &str = "windows-1252";
+
+/// One replacement, in UTF-16 offsets of the text before the change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    pub from: usize,
+    pub to: usize,
+    pub insert: String,
+}
+
+/// What `document/open` and `document/get` answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentInfo {
+    pub id: DocumentId,
+    pub path: String,
+    pub name: String,
+    pub version: u64,
+    pub text: String,
+    pub dirty: bool,
+    /// Some bytes could not be decoded; saving would replace them.
+    pub lossy: bool,
+}
+
+/// What `document/changed` carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangedParams {
+    pub id: DocumentId,
+    /// The version the change produced; it applies to `version - 1`.
+    pub version: u64,
+    pub changes: Vec<Change>,
+    pub origin: EditOrigin,
+    /// The window whose edit this was; `None` for the core's own changes.
+    pub source: Option<String>,
+    pub dirty: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenParams {
+    path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IdParams {
+    id: DocumentId,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EditParams {
+    id: DocumentId,
+    version: u64,
+    changes: Vec<Change>,
+    /// Consecutive edits with the same group undo together (e.g. `input`).
+    #[serde(default)]
+    group: Option<String>,
+}
+
+#[derive(Debug, Default)]
+struct Shadows {
+    /// The text of each open document as the sessions last heard of it.
+    texts: HashMap<DocumentId, TextBuffer>,
+    /// The window whose edit is being applied.
+    source: Option<String>,
+    /// Documents each window opened, to release them when it closes.
+    opened: HashMap<String, Vec<DocumentId>>,
+}
+
+#[derive(Debug)]
+pub struct Documents {
+    manager: Arc<DocumentManager>,
+    shadows: Arc<Mutex<Shadows>>,
+    /// One edit at a time, so an edit's offsets are converted against the text it applies to.
+    editing: Mutex<()>,
+    listeners: Arc<Listeners>,
+    _scope: Arc<Scope>,
+}
+
+/// Converts byte edits on `before` to UTF-16 changes.
+fn to_changes(before: &TextBuffer, edits: &[TextEdit]) -> Result<Vec<Change>> {
+    let mut changes = edits
+        .iter()
+        .map(|edit| {
+            Ok(Change {
+                from: before.utf16_of_offset(edit.range.start())?,
+                to: before.utf16_of_offset(edit.range.end())?,
+                insert: edit.insert.clone(),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    changes.sort_by_key(|change| (change.from, change.to));
+    Ok(changes)
+}
+
+/// Converts UTF-16 changes on `text` to byte edits.
+fn to_edits(text: &TextBuffer, changes: &[Change]) -> Result<Vec<TextEdit>> {
+    changes
+        .iter()
+        .map(|change| {
+            if change.from > change.to {
+                return Err(Error::new("document.change.invalid")
+                    .with("from", change.from)
+                    .with("to", change.to));
+            }
+            let range = TextRange::new(
+                text.offset_of_utf16(change.from)?,
+                text.offset_of_utf16(change.to)?,
+            );
+            Ok(TextEdit::replace(range, change.insert.clone()))
+        })
+        .collect()
+}
+
+fn info(snapshot: &DocumentSnapshot) -> DocumentInfo {
+    let local = snapshot.path.to_local();
+    DocumentInfo {
+        id: snapshot.id,
+        path: local
+            .as_ref()
+            .map_or_else(|| snapshot.path.to_string(), |p| p.display().to_string()),
+        name: snapshot
+            .path
+            .file_name()
+            .map_or_else(|| snapshot.path.to_string(), ToString::to_string),
+        version: snapshot.version,
+        text: snapshot.text.to_string(),
+        dirty: snapshot.dirty,
+        lossy: snapshot.lossy,
+    }
+}
+
+impl Documents {
+    pub fn new() -> Result<Self> {
+        let bus = MessageBus::new("desktop");
+        let scope = Scope::root("documents");
+        let manager = DocumentManager::new(Arc::new(Vfs::new()), Arc::clone(&bus));
+        let shadows: Arc<Mutex<Shadows>> = Arc::default();
+        let listeners: Arc<Listeners> = Arc::default();
+        let (sink, notify, weak) = (
+            Arc::clone(&shadows),
+            Arc::clone(&listeners),
+            Arc::downgrade(&manager),
+        );
+        bus.subscribe(&DOCUMENT_CHANGED, &scope, move |change: &DocumentChange| {
+            let Some(manager) = weak.upgrade() else {
+                return;
+            };
+            forward(&manager, &sink, &notify, change);
+        })?;
+        Ok(Self {
+            manager,
+            shadows,
+            editing: Mutex::new(()),
+            listeners,
+            _scope: scope,
+        })
+    }
+
+    pub fn manager(&self) -> &Arc<DocumentManager> {
+        &self.manager
+    }
+
+    /// Opens the file at `path` for `window`.
+    pub fn open(&self, window: &str, path: &Path) -> Result<DocumentInfo> {
+        let path = VfsPath::from_local(path)?;
+        let snapshot = self.manager.open(&path, FALLBACK_ENCODING)?;
+        let mut shadows = lock(&self.shadows);
+        shadows
+            .texts
+            .entry(snapshot.id)
+            .or_insert_with(|| snapshot.text.clone());
+        shadows
+            .opened
+            .entry(window.to_string())
+            .or_default()
+            .push(snapshot.id);
+        Ok(info(&snapshot))
+    }
+
+    pub fn get(&self, id: DocumentId) -> Result<DocumentInfo> {
+        self.manager
+            .snapshot(id)
+            .map(|snapshot| info(&snapshot))
+            .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))
+    }
+
+    /// Applies `changes` made by `window` against `version`; returns the new version.
+    pub fn edit(
+        &self,
+        window: &str,
+        id: DocumentId,
+        version: u64,
+        changes: &[Change],
+        group: Option<&str>,
+    ) -> Result<u64> {
+        let _editing = lock(&self.editing);
+        let snapshot = self
+            .manager
+            .snapshot(id)
+            .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
+        if snapshot.version != version {
+            return Err(Error::new("document.version-conflict")
+                .with("document", id.to_string())
+                .with("expected", version)
+                .with("current", snapshot.version));
+        }
+        let edits = to_edits(&snapshot.text, changes)?;
+        lock(&self.shadows).source = Some(window.to_string());
+        let result = self
+            .manager
+            .edit(id, Some(version), edits, EditOrigin::User, group);
+        lock(&self.shadows).source = None;
+        result
+    }
+
+    pub fn undo(&self, id: DocumentId) -> Result<()> {
+        let _editing = lock(&self.editing);
+        self.manager.undo(id)
+    }
+
+    pub fn redo(&self, id: DocumentId) -> Result<()> {
+        let _editing = lock(&self.editing);
+        self.manager.redo(id)
+    }
+
+    pub fn save(&self, id: DocumentId) -> Result<()> {
+        self.manager.save(id)?;
+        let version = self.manager.snapshot(id).map_or(0, |s| s.version);
+        self.listeners
+            .notify(SAVED, json!({ "id": id, "version": version }));
+        Ok(())
+    }
+
+    /// Saves every document with unsaved changes; returns how many were saved.
+    pub fn save_all(&self) -> Result<usize> {
+        let dirty = self.manager.dirty_documents();
+        for id in &dirty {
+            self.save(*id)?;
+        }
+        Ok(dirty.len())
+    }
+
+    /// Releases one open of `id` by `window`.
+    pub fn close(&self, window: &str, id: DocumentId) -> Result<()> {
+        {
+            let mut shadows = lock(&self.shadows);
+            let Some(opened) = shadows.opened.get_mut(window) else {
+                return Ok(());
+            };
+            let Some(index) = opened.iter().position(|open| *open == id) else {
+                return Ok(());
+            };
+            opened.remove(index);
+        }
+        self.release(id)
+    }
+
+    /// Releases everything `window` had open.
+    pub fn window_closed(&self, window: &str) {
+        let opened = lock(&self.shadows)
+            .opened
+            .remove(window)
+            .unwrap_or_default();
+        for id in opened {
+            if let Err(error) = self.release(id) {
+                tracing::warn!(code = error.code(), %error, "releasing a document failed");
+            }
+        }
+    }
+
+    fn release(&self, id: DocumentId) -> Result<()> {
+        if self.manager.close(id)? {
+            lock(&self.shadows).texts.remove(&id);
+        }
+        Ok(())
+    }
+
+    /// Tells the session behind `endpoint` about every change.
+    pub fn listen(&self, endpoint: Endpoint) {
+        self.listeners.listen(endpoint);
+    }
+
+    /// Adds the `document/*` methods of the session of `window` to `router`.
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("document/open", move |params, _context| {
+            let params: OpenParams = from_value(params)?;
+            to_value(&this.open(&label, Path::new(&params.path))?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("document/get", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            to_value(&this.get(params.id)?)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("document/edit", move |params, _context| {
+            let params: EditParams = from_value(params)?;
+            let version = this.edit(
+                &label,
+                params.id,
+                params.version,
+                &params.changes,
+                params.group.as_deref(),
+            )?;
+            Ok(json!({ "version": version }))
+        })?;
+        let this = Arc::clone(self);
+        router.request("document/undo", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            this.undo(params.id)?;
+            Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        router.request("document/redo", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            this.redo(params.id)?;
+            Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        router.request("document/save", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            this.save(params.id)?;
+            Ok(Value::Null)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("document/close", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            this.close(&label, params.id)?;
+            Ok(Value::Null)
+        })?;
+        Ok(())
+    }
+}
+
+/// Passes an accepted change on to every session, in UTF-16 offsets of the text before it.
+fn forward(
+    manager: &DocumentManager,
+    shadows: &Mutex<Shadows>,
+    listeners: &Listeners,
+    change: &DocumentChange,
+) {
+    let params = {
+        let mut shadows = lock(shadows);
+        let source = shadows.source.clone();
+        let Some(before) = shadows.texts.get(&change.id) else {
+            return;
+        };
+        let changes = match to_changes(before, &change.edits) {
+            Ok(changes) => changes,
+            Err(error) => {
+                tracing::error!(code = error.code(), %error, "a document change does not fit its text");
+                return;
+            }
+        };
+        let Some(after) = manager.snapshot(change.id) else {
+            return;
+        };
+        shadows.texts.insert(change.id, after.text.clone());
+        ChangedParams {
+            id: change.id,
+            version: change.version,
+            changes,
+            origin: change.origin,
+            // Only a window's own typing comes from it; undo and the like come from the core.
+            source: source.filter(|_| change.origin == EditOrigin::User),
+            dirty: after.dirty,
+        }
+    };
+    match serde_json::to_value(&params) {
+        Ok(value) => listeners.notify(CHANGED, value),
+        Err(error) => tracing::error!(%error, "a document change does not serialize"),
+    }
+}
+
+#[cfg(test)]
+#[path = "documents_test.rs"]
+mod tests;

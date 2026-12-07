@@ -12,16 +12,17 @@ use std::sync::Arc;
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{
-    ActionDef, CommandRegistry, GroupDef, MenuNode, MenuRegistry, Placement, WhenExpr,
+    ActionDef, CommandRegistry, ContextKeys, GroupDef, MenuNode, MenuRegistry, Placement, WhenExpr,
 };
 use devforge_ext::Scope;
 use devforge_protocol::{Endpoint, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::documents::Documents;
 use crate::i18n::{PLATFORM, Translations};
 use crate::projects::Projects;
-use crate::sessions::{Listeners, from_value, to_value};
+use crate::sessions::{Listeners, Windows, from_value, to_value};
 use crate::window::PROJECT_WINDOW_PREFIX;
 
 /// The group holding the top-level menus.
@@ -34,6 +35,11 @@ pub const CHANGED: &str = "menus/changed";
 pub const OPEN_PROJECT: &str = "platform.project.open";
 pub const CLOSE_WINDOW: &str = "platform.window.close";
 pub const QUIT: &str = "platform.app.quit";
+pub const OPEN_FILE: &str = "platform.file.open";
+pub const SAVE_ALL: &str = "platform.file.saveAll";
+
+/// Tells a window to show a file in an editor.
+pub const EDITOR_OPEN: &str = "editor/open";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,8 +71,21 @@ pub fn context(window: &str) -> HashMap<String, Value> {
     ])
 }
 
+/// The window a command runs for.
+fn window_of(context: &dyn ContextKeys) -> Result<String> {
+    context
+        .get("window.label")
+        .and_then(|label| label.as_str().map(ToString::to_string))
+        .ok_or_else(|| Error::new("menu.window.unknown"))
+}
+
 impl Menus {
-    pub fn new(translations: Arc<Translations>, projects: Arc<Projects>) -> Result<Self> {
+    pub fn new(
+        translations: Arc<Translations>,
+        projects: Arc<Projects>,
+        documents: Arc<Documents>,
+        windows: Arc<Windows>,
+    ) -> Result<Self> {
         let menus = MenuRegistry::new();
         let commands = CommandRegistry::new();
         let scope = Scope::root("platform-menus");
@@ -80,12 +99,23 @@ impl Menus {
             Ok(json!({ "project": project }))
         })?;
         commands.register(CLOSE_WINDOW, &platform, &scope, None, move |context, _| {
-            let window = context
-                .get("window.label")
-                .and_then(|label| label.as_str().map(ToString::to_string))
-                .ok_or_else(|| Error::new("menu.window.unknown"))?;
+            let window = window_of(context)?;
             closer.shell().close_window(&window)?;
             Ok(Value::Null)
+        })?;
+        let picker = Arc::clone(&projects);
+        commands.register(OPEN_FILE, &platform, &scope, None, move |context, _| {
+            let window = window_of(context)?;
+            let directory = picker.shell().project_of(&window);
+            let Some(path) = picker.shell().pick_file(directory.as_deref()) else {
+                return Ok(Value::Null);
+            };
+            let path = path.display().to_string();
+            windows.notify(&window, EDITOR_OPEN, json!({ "path": path }));
+            Ok(json!({ "path": path }))
+        })?;
+        commands.register(SAVE_ALL, &platform, &scope, None, move |_, _| {
+            Ok(json!({ "saved": documents.save_all()? }))
         })?;
         let quitter = Arc::clone(&projects);
         commands.register(QUIT, &platform, &scope, None, move |_, _| {
@@ -266,11 +296,12 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 10] = [
+    let groups: [(&str, Option<&str>, bool, &str); 11] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
         ("File.Open", None, false, "MainMenu.File"),
+        ("File.Save", None, false, "MainMenu.File"),
         ("File.Close", None, false, "MainMenu.File"),
         ("File.Exit", None, false, "MainMenu.File@last"),
         ("Edit.History", None, false, "MainMenu.Edit"),
@@ -292,6 +323,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         command("platform.openProject", "action.openProject", OPEN_PROJECT)
             .keys("CmdOrCtrl+O")
             .in_group("File.Open"),
+        command("platform.openFile", "action.openFile", OPEN_FILE)
+            .keys("CmdOrCtrl+Shift+O")
+            .when("window.kind == 'project'")
+            .in_group("File.Open@after:platform.openProject"),
+        command("platform.saveAll", "action.saveAll", SAVE_ALL)
+            .keys("CmdOrCtrl+S")
+            .when("window.kind == 'project'")
+            .in_group("File.Save"),
         command("platform.closeProject", "action.closeProject", CLOSE_WINDOW)
             .when("window.kind == 'project'")
             .in_group("File.Close"),

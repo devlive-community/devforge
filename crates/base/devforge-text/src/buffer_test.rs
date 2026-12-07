@@ -72,3 +72,40 @@ fn slices_by_byte_range() {
     assert_eq!(buffer.slice(range(1, 4)).expect("slice"), "中");
     assert!(buffer.slice(range(1, 2)).is_err());
 }
+
+#[test]
+fn converts_between_bytes_and_utf16() {
+    // "a" 1 byte / 1 unit, "é" 2 / 1, "中" 3 / 1, "😀" 4 / 2.
+    let buffer = TextBuffer::new("aé中😀b");
+    assert_eq!(buffer.len_utf16(), 6);
+    let pairs = [(0, 0), (1, 1), (3, 2), (6, 3), (10, 5), (11, 6)];
+    for (byte, unit) in pairs {
+        assert_eq!(
+            buffer.offset_of_utf16(unit).expect("to bytes"),
+            TextSize::new(byte),
+            "unit {unit}"
+        );
+        assert_eq!(
+            buffer
+                .utf16_of_offset(TextSize::new(byte))
+                .expect("to units"),
+            unit,
+            "byte {byte}"
+        );
+    }
+    assert_eq!(
+        buffer.offset_of_utf16(4).expect_err("half an emoji").code(),
+        "text.utf16.inside-surrogate-pair"
+    );
+    assert_eq!(
+        buffer.offset_of_utf16(7).expect_err("past the end").code(),
+        "text.utf16.out-of-bounds"
+    );
+    assert_eq!(
+        buffer
+            .utf16_of_offset(TextSize::new(2))
+            .expect_err("inside é")
+            .code(),
+        "text.range.not-char-boundary"
+    );
+}

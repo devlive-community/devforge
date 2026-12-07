@@ -1221,6 +1221,8 @@ dependencies = [
  "devforge-plugin-manifest",
  "devforge-protocol",
  "devforge-store",
+ "devforge-text",
+ "devforge-vfs",
  "semver",
  "serde",
  "serde_json",

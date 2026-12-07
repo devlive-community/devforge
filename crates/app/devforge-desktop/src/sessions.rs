@@ -60,3 +60,27 @@ pub(crate) fn from_value<T: for<'de> Deserialize<'de>>(params: Value) -> Result<
     serde_json::from_value(params)
         .map_err(|e| Error::new("protocol.params.invalid").with("reason", e.to_string()))
 }
+
+/// The session of each window, for what concerns one window only.
+#[derive(Debug, Default)]
+pub struct Windows {
+    endpoints: Mutex<std::collections::HashMap<String, Endpoint>>,
+}
+
+impl Windows {
+    pub fn register(&self, window: &str, endpoint: Endpoint) {
+        lock(&self.endpoints).insert(window.to_string(), endpoint);
+    }
+
+    pub fn remove(&self, window: &str) {
+        lock(&self.endpoints).remove(window);
+    }
+
+    /// Sends a notification to `window`'s page; `false` if it has no session.
+    pub fn notify(&self, window: &str, method: &str, params: Value) -> bool {
+        let message = Message::notification(method, params);
+        lock(&self.endpoints)
+            .get(window)
+            .is_some_and(|endpoint| endpoint.send(&message).is_ok())
+    }
+}

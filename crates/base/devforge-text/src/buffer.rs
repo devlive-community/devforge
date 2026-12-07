@@ -88,6 +88,34 @@ impl TextBuffer {
         Ok(())
     }
 
+    /// Length in UTF-16 code units, the unit editors in web views count in.
+    pub fn len_utf16(&self) -> usize {
+        self.rope.len_utf16_cu()
+    }
+
+    /// The byte offset of a UTF-16 offset. Fails past the end and inside a surrogate pair.
+    pub fn offset_of_utf16(&self, utf16: usize) -> Result<TextSize> {
+        if utf16 > self.rope.len_utf16_cu() {
+            return Err(Error::new("text.utf16.out-of-bounds")
+                .with("offset", utf16)
+                .with("len", self.rope.len_utf16_cu()));
+        }
+        let char_index = self.rope.utf16_cu_to_char(utf16);
+        if self.rope.char_to_utf16_cu(char_index) != utf16 {
+            return Err(Error::new("text.utf16.inside-surrogate-pair").with("offset", utf16));
+        }
+        let byte = self.rope.char_to_byte(char_index);
+        Ok(TextSize::new(
+            u32::try_from(byte).expect("text longer than 4 GiB"),
+        ))
+    }
+
+    /// The UTF-16 offset of a byte offset, which must be on a character boundary.
+    pub fn utf16_of_offset(&self, offset: TextSize) -> Result<usize> {
+        let char_index = self.char_at(offset, TextRange::empty(offset))?;
+        Ok(self.rope.char_to_utf16_cu(char_index))
+    }
+
     /// Converts a byte range to a char range, checking bounds and character boundaries.
     fn char_range(&self, range: TextRange) -> Result<(usize, usize)> {
         if range.end() > self.len() {

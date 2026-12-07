@@ -24,6 +24,10 @@ impl Shell for FakeShell {
         self.pick.lock().expect("pick").take()
     }
 
+    fn pick_file(&self, _directory: Option<&std::path::Path>) -> Option<PathBuf> {
+        self.pick.lock().expect("pick").take()
+    }
+
     fn show_project(&self, project: &ProjectInfo) -> Result<()> {
         self.shown.lock().expect("shown").push(project.clone());
         Ok(())
@@ -32,6 +36,10 @@ impl Shell for FakeShell {
     fn close_window(&self, window: &str) -> Result<()> {
         self.closed.lock().expect("closed").push(window.to_string());
         Ok(())
+    }
+
+    fn project_of(&self, _window: &str) -> Option<PathBuf> {
+        None
     }
 
     fn quit(&self) {
