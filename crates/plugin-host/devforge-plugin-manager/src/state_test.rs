@@ -7,6 +7,7 @@ fn follows_the_lifecycle() {
         (E::Resolved, S::Resolved),
         (E::Activate, S::Active),
         (E::Unload, S::Unloaded),
+        (E::Resolved, S::Unloaded),
         (E::Activate, S::Active),
         (E::Quarantine, S::Quarantined),
         (E::Restore, S::Installed),

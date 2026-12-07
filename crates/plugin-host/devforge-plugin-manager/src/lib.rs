@@ -1,8 +1,10 @@
-//! The plugin manager: which plugins exist, what state each is in, and what they contribute.
+//! The plugin manager: which plugins exist, what state each is in, what they contribute, and
+//! how they are installed, updated and removed while the IDE runs.
 
 mod activation;
 mod contributions;
 mod dynamic;
+mod lifecycle;
 mod registry;
 mod state;
 
@@ -12,6 +14,7 @@ pub use contributions::{
     unload_contributions,
 };
 pub use dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
+pub use lifecycle::{ChangeOutcome, PluginInstance, PluginLoader, PluginManager};
 pub use registry::{
     InstallReason, Origin, PLUGIN_STATE_CHANGED, PluginRecord, PluginRegistry, PluginStateChanged,
 };

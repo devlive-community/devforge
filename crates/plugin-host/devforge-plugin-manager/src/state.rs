@@ -50,9 +50,9 @@ impl PluginState {
         use PluginEvent as E;
         use PluginState as S;
         let next = match (self, event) {
-            (S::Installed | S::Resolved | S::ResolveFailed | S::Unloaded, E::Resolved) => {
-                S::Resolved
-            }
+            (S::Installed | S::Resolved | S::ResolveFailed, E::Resolved) => S::Resolved,
+            // Still resolvable: it stays unloaded until it is activated again.
+            (S::Unloaded, E::Resolved) => S::Unloaded,
             (S::Installed | S::Resolved | S::ResolveFailed | S::Unloaded, E::ResolveFailed) => {
                 S::ResolveFailed
             }
