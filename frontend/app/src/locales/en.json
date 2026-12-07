@@ -1,0 +1,13 @@
+{
+  "app": {
+    "name": "DevForge",
+    "empty": "No project is open",
+    "emptyHint": "Projects, editors and tool windows arrive with the plugins that contribute them."
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
+  }
+}

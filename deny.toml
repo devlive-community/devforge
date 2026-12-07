@@ -25,6 +25,18 @@ allow = [
 ]
 confidence-threshold = 0.9
 
+# MPL-2.0 is file-level copyleft: using these crates unmodified adds no obligation for the
+# rest of the program. They come with the Tauri desktop shell (HTML/CSS parsing in its build
+# tooling and WebView glue, and the home directory lookup). Patching one of them means
+# publishing the patched files.
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+    { allow = ["MPL-2.0"], crate = "option-ext" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
+]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"

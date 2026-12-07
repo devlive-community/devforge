@@ -37,6 +37,7 @@ devforge-plugin-resolver = { path = "crates/plugin-host/devforge-plugin-resolver
 devforge-plugin-manager = { path = "crates/plugin-host/devforge-plugin-manager" }
 devforge-plugin-sign = { path = "crates/plugin-host/devforge-plugin-sign" }
 devforge-plugin-repository = { path = "crates/plugin-host/devforge-plugin-repository" }
+devforge-desktop = { path = "crates/app/devforge-desktop" }
 devforge-bootstrap = { path = "crates/app/devforge-bootstrap" }
 devforge-plugin-api = { path = "crates/plugin-host/devforge-plugin-api" }
 devforge-wit = { path = "crates/plugin-host/devforge-wit" }
@@ -60,6 +61,8 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
+tauri = "2"
+tauri-build = "2"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "registry"] }
 

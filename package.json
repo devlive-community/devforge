@@ -11,7 +11,12 @@
   "scripts": {
     "check": "cargo xtask check",
     "typecheck": "pnpm -r --if-present typecheck",
-    "build": "pnpm -r --if-present build"
+    "build": "pnpm -r --if-present build",
+    "desktop": "tauri dev",
+    "desktop:build": "tauri build"
   },
-  "homepage": "https://devforge.devlive.org"
+  "homepage": "https://devforge.devlive.org",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
 }
