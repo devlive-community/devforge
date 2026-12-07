@@ -15,6 +15,8 @@
 //!   other side to drop a request that timed out.
 //!
 //! stderr is logged line by line under the plugin id; recent lines are kept for crash reports.
+//! A [`Supervisor`] restarts a crashed plugin with exponential backoff and gives up after too
+//! many crashes in a time window ([`RestartPolicy`]).
 
 mod connection;
 #[cfg(test)]
@@ -22,8 +24,12 @@ mod fixture;
 mod framing;
 mod jsonrpc;
 mod launch;
+mod restart;
+mod supervisor;
 
 pub use connection::{HostHandler, NoHost, ProcessPlugin};
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use launch::{LaunchSpec, PROTOCOL_VERSION, TARGET_TRIPLE};
+pub use restart::{CrashHistory, RestartDecision, RestartPolicy};
+pub use supervisor::{Supervisor, SupervisorEvent};
