@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { usesNativeWindowControls } from "../boot.ts";
+import { VersionBadge } from "./VersionBadge.tsx";
 import { WindowControls } from "./WindowControls.tsx";
 
 /** The window's title bar. Empty space drags the window; a double click maximizes it. */
@@ -17,6 +18,7 @@ export function TitleBar() {
       <span data-tauri-drag-region className="truncate font-medium text-fg">
         {t("app.name")}
       </span>
+      <VersionBadge />
       <div data-tauri-drag-region className="h-full flex-1" />
       {!native && <WindowControls />}
     </header>

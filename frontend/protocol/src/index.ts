@@ -2,6 +2,7 @@
 // definitions; this module adds small helpers on top of them.
 
 export * from "./generated.ts";
+export * from "./client.ts";
 
 import type { DfpError, Message, RequestId } from "./generated.ts";
 

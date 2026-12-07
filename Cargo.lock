@@ -1213,6 +1213,8 @@ dependencies = [
 name = "devforge-desktop"
 version = "0.1.0"
 dependencies = [
+ "devforge-base",
+ "devforge-protocol",
  "serde",
  "serde_json",
  "tauri",

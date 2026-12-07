@@ -1,6 +1,7 @@
 {
   "app": {
     "name": "DevForge",
+    "version": "v{{version}}",
     "empty": "No project is open",
     "emptyHint": "Projects, editors and tool windows arrive with the plugins that contribute them."
   },
