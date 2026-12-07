@@ -17,6 +17,7 @@ homepage = "https://devforge.devlive.org"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
+sha2 = "0.10"
 devforge-base = { path = "crates/base/devforge-base" }
 devforge-text = { path = "crates/base/devforge-text" }
 devforge-log = { path = "crates/base/devforge-log" }

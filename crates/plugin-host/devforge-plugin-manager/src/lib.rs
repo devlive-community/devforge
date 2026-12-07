@@ -5,7 +5,9 @@ mod activation;
 mod contributions;
 mod dynamic;
 mod lifecycle;
+mod package;
 mod registry;
+mod staging;
 mod state;
 
 pub use activation::{ActivationIndex, Trigger, glob_matches};
@@ -15,7 +17,12 @@ pub use contributions::{
 };
 pub use dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
 pub use lifecycle::{ChangeOutcome, PluginInstance, PluginLoader, PluginManager};
+pub use package::{
+    AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageBuilder,
+    PackageLimits, check_path, parse_digests, render_digests,
+};
 pub use registry::{
     InstallReason, Origin, PLUGIN_STATE_CHANGED, PluginRecord, PluginRegistry, PluginStateChanged,
 };
+pub use staging::{StagedPlugin, Staging, Target, added_permissions, check_target};
 pub use state::{PluginEvent, PluginState};
