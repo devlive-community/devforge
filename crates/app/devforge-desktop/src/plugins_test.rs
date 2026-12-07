@@ -614,7 +614,7 @@ fn the_project_view_lists_the_project() {
     assert_eq!(names, ["src", "pom.xml"]);
 }
 
-/// The bundled terminal (plugins/terminal) is a UI module of its own, granted the user's shell.
+/// The bundled terminal (plugins/terminal) brings its own panel and its own process.
 #[test]
 fn the_terminal_plugin_brings_its_own_panel() {
     let f = fixture("en-US");
@@ -657,15 +657,13 @@ fn the_terminal_plugin_brings_its_own_panel() {
             .resolve(&format!("{id}/{file}"))
             .expect(file);
     }
-    let plugin = PluginId::parse(id).expect("id");
-    let granted = f.plugins.capabilities(&plugin);
-    assert!(
-        granted
-            .process
-            .contains(&devforge_plugin_manifest::ProcessGrant::Shell)
+    // Its code is a process of its own, built into the package.
+    let manifest = Manifest::parse(&fs::read_to_string(target.join("plugin.toml")).expect("read"))
+        .expect("manifest");
+    assert_eq!(
+        manifest.plugin.entry.as_deref(),
+        Some("bin/{target}/devforge-terminal{exe}")
     );
-    let other = PluginId::parse("org.devlive.devforge.project-view").expect("id");
-    assert!(f.plugins.capabilities(&other).process.is_empty());
 }
 
 #[test]

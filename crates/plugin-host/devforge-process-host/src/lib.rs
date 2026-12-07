@@ -1,4 +1,4 @@
-//! The process plugin host.
+//! The process plugin host. The protocol and the plugin side are in `devforge-process-sdk`.
 //!
 //! A process plugin is an executable shipped in the plugin package (`entry`, which may use
 //! `{target}` for the target triple and `{exe}` for the platform's executable suffix). The
@@ -10,7 +10,9 @@
 //!   carry a platform error as `data: {code, params}`, with `message` set to the code.
 //! - **Lifecycle**: the host sends `initialize` (`{pluginId, protocolVersion, host}`) and then
 //!   the `initialized` notification; calls go through `plugin/*` methods mirroring the WASM
-//!   plugin interface; `shutdown` then the `exit` notification end the process, which is
+//!   plugin interface, plus `plugin/uiRequest` for calls from the plugin's own UI modules
+//!   (`{caller: {window, project?}, method, params}`); `ui/emit` from the plugin
+//!   (`{window?, topic, data}`) goes to those modules; `shutdown` then the `exit` notification end the process, which is
 //!   killed if it does not exit within the grace period. `$/cancelRequest` (`{id}`) asks the
 //!   other side to drop a request that timed out.
 //!
@@ -21,16 +23,15 @@
 mod connection;
 #[cfg(test)]
 mod fixture;
-mod framing;
-mod jsonrpc;
 mod launch;
 mod loader;
 mod restart;
 mod supervisor;
 
 pub use connection::{HostHandler, NoHost, ProcessPlugin};
-pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
-pub use jsonrpc::{RpcError, RpcId, RpcMessage};
+pub use devforge_process_sdk::{
+    MAX_FRAME_BYTES, RpcError, RpcId, RpcMessage, read_frame, write_frame,
+};
 pub use launch::{LaunchSpec, PROTOCOL_VERSION, TARGET_TRIPLE};
 pub use loader::ProcessLoader;
 pub use restart::{CrashHistory, RestartDecision, RestartPolicy};

@@ -1,0 +1,16 @@
+[package]
+name = "devforge-process-sdk"
+description = "The process plugin protocol, and the runtime a process plugin's executable runs on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

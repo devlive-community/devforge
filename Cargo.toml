@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/*/*",
+    "plugins/*/backend",
     "xtask",
 ]
 
@@ -43,6 +44,7 @@ devforge-plugin-api = { path = "crates/plugin-host/devforge-plugin-api" }
 devforge-wit = { path = "crates/plugin-host/devforge-wit" }
 devforge-wasm-host = { path = "crates/plugin-host/devforge-wasm-host" }
 devforge-process-host = { path = "crates/plugin-host/devforge-process-host" }
+devforge-process-sdk = { path = "crates/plugin-host/devforge-process-sdk" }
 ropey = "1.6"
 portable-pty = "0.9"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode"] }

@@ -83,4 +83,13 @@ impl Windows {
             .get(window)
             .is_some_and(|endpoint| endpoint.send(&message).is_ok())
     }
+
+    /// Sends a notification to every window's page.
+    pub fn notify_all(&self, method: &str, params: Value) {
+        let message = Message::notification(method, params);
+        for endpoint in lock(&self.endpoints).values() {
+            // A window closing is forgotten by `remove`.
+            let _ = endpoint.send(&message);
+        }
+    }
 }

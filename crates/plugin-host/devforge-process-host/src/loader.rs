@@ -177,6 +177,10 @@ impl PluginInstance for ProcessInstance {
         self.live()?.handle_event(topic, event)
     }
 
+    fn handle_ui_request(&self, caller: &Value, method: &str, params: &Value) -> Result<Value> {
+        self.live()?.ui_request(caller, method, params)
+    }
+
     fn call_extension(&self, implementation: &str, method: &str, args: &Value) -> Result<Value> {
         self.live()?.call_extension(implementation, method, args)
     }

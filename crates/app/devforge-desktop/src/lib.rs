@@ -3,6 +3,7 @@
 //! only; everything the IDE does reaches the core through the DevForge
 //! Protocol.
 
+mod backends;
 mod bridge;
 mod core;
 mod decorations;
@@ -17,7 +18,6 @@ mod native_menu;
 mod plugin_files;
 mod plugins;
 mod projects;
-mod pty;
 mod recent;
 mod search;
 mod sessions;

@@ -1233,12 +1233,12 @@ dependencies = [
  "devforge-plugin-manifest",
  "devforge-plugin-resolver",
  "devforge-plugin-sign",
+ "devforge-process-host",
  "devforge-protocol",
  "devforge-settings",
  "devforge-store",
  "devforge-text",
  "devforge-vfs",
- "portable-pty",
  "regex",
  "semver",
  "serde",
@@ -1370,10 +1370,20 @@ dependencies = [
  "devforge-ext",
  "devforge-plugin-manager",
  "devforge-plugin-manifest",
+ "devforge-process-sdk",
  "serde",
  "serde_json",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "devforge-process-sdk"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1434,6 +1444,19 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "devforge-terminal-backend"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "devforge-base",
+ "devforge-process-sdk",
+ "portable-pty",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

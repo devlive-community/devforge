@@ -131,6 +131,25 @@ impl<R: BufRead> Plugin<R> {
                     }
                     self.command(&command, params["args"].clone())
                 }
+                // A call from the plugin's UI: sent back as an event to the caller's window,
+                // and answered with what arrived; `lastEvent` answers the last IDE event.
+                "plugin/uiRequest" => {
+                    let method = params["method"].as_str().unwrap_or_default().to_string();
+                    if method == "lastEvent" {
+                        Ok(state.clone())
+                    } else {
+                        write_frame(&json!({
+                            "jsonrpc": "2.0",
+                            "method": "ui/emit",
+                            "params": {
+                                "window": params["caller"]["window"],
+                                "topic": method,
+                                "data": params["params"],
+                            },
+                        }));
+                        Ok(params.clone())
+                    }
+                }
                 "plugin/exportState" => Ok(state.clone()),
                 "plugin/importState" => {
                     state = params["state"].clone();

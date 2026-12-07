@@ -1,16 +1,19 @@
-// The terminal panel: the user's shell in pseudo terminals the platform runs for this plugin
-// (permission `process = ["@shell"]`), drawn with xterm.js, in tabs.
+// The terminal panel: the user's shell in pseudo terminals run by this plugin's own process
+// (backend/), drawn with xterm.js, in tabs.
 //
 // The host loads this file as a UI module: the default export gets the SDK and returns the
-// component. Everything the panel needs is in this folder; it styles itself with the host's
-// components and design variables.
+// component. Everything the panel needs is in this plugin; it styles itself with the host's
+// components and design variables, and talks to its process through `sdk.backend`:
+// calls `create`, `list`, `replay`, `write`, `resize`, `close`, and events `output`
+// (`{id, offset, data}`, data in base64) and `exit` (`{id, code}`).
 
 import { FitAddon } from "./vendor/addon-fit.mjs";
 import { Terminal } from "./vendor/xterm.mjs";
 import { terminalTheme } from "./theme.js";
 
 /** @typedef {import("@devforge/plugin-ui").PluginUiSdk} PluginUiSdk */
-/** @typedef {import("@devforge/plugin-ui").PtyInfo} PtyInfo */
+/** @typedef {{ id: number, title: string, cwd: string, exitCode: number | null }} PtyInfo */
+/** @typedef {{ id: number, offset: number, data: string }} Output */
 /** @typedef {{ terminals: PtyInfo[], active: number | null, loaded: boolean }} State */
 
 /** The window's terminals; kept while the panel is hidden, the shells keep running. */
@@ -51,6 +54,14 @@ function addStyles() {
 
 const root = () => getComputedStyle(document.documentElement);
 
+/** @param {string} text base64 */
+function bytesOf(text) {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 /**
  * A small line icon.
  * @param {PluginUiSdk["React"]} React
@@ -70,7 +81,7 @@ const PROMPT = "m4 17 6-6-6-6M12 19h8";
 
 /** @param {PluginUiSdk} sdk */
 export default function define(sdk) {
-  const { React, t, pty } = sdk;
+  const { React, t, backend } = sdk;
   const ui = /** @type {Record<string, any>} */ (sdk.ui);
   const h = React.createElement;
 
@@ -86,7 +97,7 @@ export default function define(sdk) {
 
   async function newTerminal() {
     try {
-      const info = await pty.create();
+      const info = /** @type {PtyInfo} */ (await backend.call("create"));
       store.set((state) => ({ terminals: [...state.terminals, info], active: info.id }));
     } catch (reason) {
       report(reason);
@@ -97,7 +108,7 @@ export default function define(sdk) {
     if (store.get().loaded) return;
     store.set({ loaded: true });
     try {
-      const terminals = await pty.list();
+      const terminals = /** @type {PtyInfo[]} */ (await backend.call("list"));
       if (terminals.length === 0) return newTerminal();
       store.set((state) => ({
         terminals,
@@ -118,7 +129,7 @@ export default function define(sdk) {
       return { terminals, active: state.active === id ? (next?.id ?? null) : state.active };
     });
     // Already ended if it fails.
-    pty.close(id).catch(() => {});
+    backend.call("close", { id }).catch(() => {});
   }
 
   /** @param {number} id @param {number} exitCode */
@@ -149,21 +160,75 @@ export default function define(sdk) {
       terminal.open(parent);
       term.current = terminal;
 
-      // Output: the kept scrollback, then live output, until the shell ends.
-      const abort = new AbortController();
-      pty.attach(id, (bytes) => terminal.write(bytes), abort.signal).then(
-        (code) => {
-          if (abort.signal.aborted || code === null) return;
-          terminal.write(`\r\n\x1b[2m${t("terminal.exited", { code })}\x1b[0m\r\n`);
-          markExited(id, code);
+      // Output: the kept scrollback, then live output from where it ended, until the shell
+      // ends. Events that arrive before the replay wait for it.
+      let shown = -1;
+      /** @type {Output[]} */
+      let waiting = [];
+      /** @type {number | null} */
+      let endedEarly = null;
+      /** @param {Output} chunk */
+      const show = (chunk) => {
+        const bytes = bytesOf(chunk.data);
+        const skip = shown - chunk.offset;
+        if (skip >= bytes.length) return;
+        terminal.write(skip > 0 ? bytes.subarray(skip) : bytes);
+        shown = chunk.offset + bytes.length;
+      };
+      /** @param {number} code */
+      const exited = (code) => {
+        terminal.write(`\r\n\x1b[2m${t("terminal.exited", { code })}\x1b[0m\r\n`);
+        markExited(id, code);
+      };
+      const stopOutput = backend.on("output", (data) => {
+        const chunk = /** @type {Output} */ (data);
+        if (chunk.id !== id) return;
+        if (shown < 0) waiting.push(chunk);
+        else show(chunk);
+      });
+      const stopExit = backend.on("exit", (data) => {
+        const ended = /** @type {{ id: number, code: number }} */ (data);
+        if (ended.id !== id) return;
+        if (shown < 0) endedEarly = ended.code;
+        else exited(ended.code);
+      });
+      let live = true;
+      backend.call("replay", { id }).then(
+        (data) => {
+          if (!live) return;
+          const replay = /** @type {{ data: string, offset: number, exitCode: number | null }} */ (data);
+          terminal.write(bytesOf(replay.data));
+          shown = replay.offset;
+          for (const chunk of waiting) show(chunk);
+          waiting = [];
+          const code = replay.exitCode ?? endedEarly;
+          if (code !== null) exited(code);
         },
         () => {
-          // Closed while reading.
+          // Closed meanwhile.
         },
       );
+
+      // What is typed goes out in order, gathered while a write is under way.
+      let typed = "";
+      let sending = false;
+      const send = () => {
+        if (sending || typed === "") return;
+        const data = typed;
+        typed = "";
+        sending = true;
+        backend
+          .call("write", { id, data })
+          // The shell ended: nothing takes input any more.
+          .catch(() => {})
+          .finally(() => {
+            sending = false;
+            send();
+          });
+      };
       const typing = terminal.onData((data) => {
-        // The shell ended: nothing takes input any more.
-        pty.write(id, data).catch(() => {});
+        typed += data;
+        send();
       });
 
       // The shell's screen follows the size of the panel.
@@ -173,7 +238,7 @@ export default function define(sdk) {
         fit.fit();
         if (terminal.cols === size.cols && terminal.rows === size.rows) return;
         size = { cols: terminal.cols, rows: terminal.rows };
-        pty.resize(id, size.cols, size.rows).catch(() => {});
+        backend.call("resize", { id, ...size }).catch(() => {});
       };
       let frame = 0;
       const resized = new ResizeObserver(() => {
@@ -191,7 +256,9 @@ export default function define(sdk) {
       themed.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
 
       return () => {
-        abort.abort();
+        live = false;
+        stopOutput();
+        stopExit();
         cancelAnimationFrame(frame);
         resized.disconnect();
         themed.disconnect();

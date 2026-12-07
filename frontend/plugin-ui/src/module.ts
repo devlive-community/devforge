@@ -18,34 +18,19 @@
 
 import type { ComponentType } from "react";
 
-/** A pseudo terminal running the user's shell. */
-export interface PtyInfo {
-  id: number;
-  /** The shell's name, e.g. `zsh`. */
-  title: string;
-  cwd: string;
-  /** Set once the shell ended. */
-  exitCode: number | null;
-}
-
 /**
- * The user's shell in pseudo terminals the platform runs, for plugins granted
- * `process = ["@shell"]`; others get `pty.not-permitted`. A plugin sees only its own, in the
- * window it runs in. Failures reject with the core's `{ code, params }` error.
+ * The plugin's own code behind its UI module (a process plugin's executable), started on the
+ * first call. Calls carry the window the module runs in; failures reject with the plugin's
+ * `{ code, params }` error.
  */
-export interface PtyApi {
-  /** Starts the shell, in `cwd` or the window's project. */
-  create(options?: { cols?: number; rows?: number; cwd?: string }): Promise<PtyInfo>;
-  list(): Promise<PtyInfo[]>;
-  write(id: number, data: string): Promise<void>;
-  resize(id: number, cols: number, rows: number): Promise<void>;
-  /** Ends the shell. */
-  close(id: number): Promise<void>;
+export interface BackendApi {
+  /** Calls `method` of the plugin's code. */
+  call<T = unknown>(method: string, params?: unknown): Promise<T>;
   /**
-   * Hands over the output, the kept scrollback first, until the shell ends (its exit code)
-   * or `signal` aborts (null). Aborting only stops reading.
+   * Calls `handler` with what the plugin's code emits under `topic` for this window (or for
+   * every window). Returns the function that stops it.
    */
-  attach(id: number, onData: (bytes: Uint8Array) => void, signal?: AbortSignal): Promise<number | null>;
+  on(topic: string, handler: (data: unknown) => void): () => void;
 }
 
 /** What a module gets from the host. */
@@ -61,8 +46,8 @@ export interface PluginUiSdk {
   t(key: string, values?: Record<string, unknown>): string;
   /** Runs a command; the core decides whether the plugin may. */
   run(command: string, args?: unknown): Promise<unknown>;
-  /** Pseudo terminals (permission `process = ["@shell"]`). */
-  pty: PtyApi;
+  /** The plugin's own code. */
+  backend: BackendApi;
 }
 
 export type ModuleDefine = (sdk: PluginUiSdk) => ComponentType;

@@ -12,8 +12,10 @@
 //! taken back, and those of plugins that started are applied. The plugin manager window drives
 //! these changes over `plugins/*`.
 //!
-//! Running plugin code comes with the plugin runtimes; until then a plugin's actions show but
-//! stay disabled, because nothing implements their commands.
+//! Plugin code runs on the process runtime: a plugin's executable, started when its UI module
+//! first calls it (`pluginBackend/call`, see `backends.rs`) and stopped when the plugin is
+//! disabled, uninstalled or updated. Commands of plugins still show disabled in menus until
+//! commands are routed to plugin code too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -31,9 +33,10 @@ use devforge_plugin_manager::{
     Staging, Target, added_permissions, check_path, kept_version, read_language_pack,
     scan_installed,
 };
-use devforge_plugin_manifest::{ActionDecl, Capabilities, Manifest, Permissions};
+use devforge_plugin_manifest::{ActionDecl, Manifest, Permissions, Runtime};
 use devforge_plugin_resolver::Environment;
 use devforge_plugin_sign::{TrustLevel, TrustStore, verify_package};
+use devforge_process_host::{HostHandler, NoHost, ProcessLoader};
 use devforge_protocol::{Endpoint, Router};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -189,6 +192,8 @@ pub struct Plugins {
     /// Where the user's plugins are installed.
     user: OnceLock<PluginDirs>,
     shell: OnceLock<Arc<dyn Shell>>,
+    /// Where process plugins call back into the IDE.
+    backend_host: OnceLock<Arc<dyn HostHandler>>,
     targets: Targets,
     /// Plugins whose contributions are applied, with the version and folder they came from.
     contributed: Mutex<BTreeMap<PluginId, (Version, PathBuf)>>,
@@ -271,6 +276,7 @@ impl Plugins {
             manager: OnceLock::new(),
             user: OnceLock::new(),
             shell: OnceLock::new(),
+            backend_host: OnceLock::new(),
             targets,
             contributed: Mutex::new(BTreeMap::new()),
             failures: Mutex::new(BTreeMap::new()),
@@ -281,9 +287,24 @@ impl Plugins {
         }
     }
 
+    /// Where process plugins call back into the IDE; set before [`Self::load`].
+    pub fn set_backend_host(&self, host: Arc<dyn HostHandler>) {
+        let _ = self.backend_host.set(host);
+    }
+
     /// The shell, for picking packages to install.
     pub fn set_shell(&self, shell: Arc<dyn Shell>) {
         let _ = self.shell.set(shell);
+    }
+
+    /// The runtimes plugin code runs on.
+    fn runtimes(&self) -> RuntimeLoaders {
+        let host = self
+            .backend_host
+            .get()
+            .cloned()
+            .unwrap_or_else(|| Arc::new(NoHost));
+        RuntimeLoaders::new().with(Runtime::Process, Arc::new(ProcessLoader::new(host)))
     }
 
     pub fn registry(&self) -> &Arc<PluginRegistry> {
@@ -340,7 +361,7 @@ impl Plugins {
             PluginManager::new(
                 Arc::clone(&self.registry),
                 Arc::clone(&self.extensions),
-                Arc::new(RuntimeLoaders::new()),
+                Arc::new(self.runtimes()),
                 Arc::clone(&self.scope),
             )
             .with_disabled_list(disabled.clone()),
@@ -414,16 +435,38 @@ impl Plugins {
         self.listeners.observe(observer);
     }
 
-    /// What plugin `id` may reach while its contributions are live; nothing otherwise.
-    pub fn capabilities(&self, id: &PluginId) -> Capabilities {
+    /// A call from plugin `id`'s own UI module to the plugin's code, started first if it is
+    /// not running. `caller` is `{window, project?}`.
+    pub fn ui_request(
+        &self,
+        id: &PluginId,
+        caller: &Value,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value> {
         if !lock(&self.contributed).contains_key(id) {
-            return Capabilities::none();
+            return Err(Error::new("plugin.not-found").with("plugin", id.as_str()));
         }
-        self.registry
-            .get(id)
-            .map_or_else(Capabilities::none, |record| {
-                Capabilities::from_permissions(&record.manifest.permissions)
-            })
+        let manager = self.manager()?;
+        manager.activate(id)?;
+        manager
+            .instance(id)
+            .ok_or_else(|| Error::new("plugin.not-running").with("plugin", id.as_str()))?
+            .handle_ui_request(caller, method, params)
+    }
+
+    /// Hands an event of the IDE to every plugin whose code runs.
+    pub fn broadcast(&self, topic: &str, event: &Value) {
+        let Ok(manager) = self.manager() else {
+            return;
+        };
+        for id in manager.running_ids() {
+            if let Some(instance) = manager.instance(&id)
+                && let Err(error) = instance.handle_event(topic, event)
+            {
+                tracing::warn!(plugin = %id, %error, topic, "a plugin missed an event");
+            }
+        }
     }
 
     pub fn listen(&self, endpoint: Endpoint) {

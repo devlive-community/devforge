@@ -1,0 +1,130 @@
+//! Plugins' own code behind their UI modules: a capability the platform offers every plugin,
+//! knowing nothing of what the plugin does.
+//!
+//! A UI module calls its plugin's code with `pluginBackend/call` (`{plugin, method, params}`);
+//! the plugin is started first if it is not running, and gets the call with where it came from
+//! (`{window, project?}`). The plugin's code sends events to its UI modules with `ui/emit`
+//! (`{window?, topic, data}`), which reach the pages as `pluginBackend/event`
+//! (`{plugin, topic, data}`): in one window, or in all. When a window closes, running plugins
+//! get the `platform.window.closed` event (`{window}`) to let go of what they kept for it.
+//!
+//! Only the page's own SDK names the plugin making a call, as with every other call a UI
+//! module makes; a plugin's UI module reaches its own plugin's code only.
+
+use std::sync::Arc;
+
+use devforge_base::{PluginId, Result};
+use devforge_process_host::HostHandler;
+use devforge_protocol::Router;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::plugins::Plugins;
+use crate::projects::Shell;
+use crate::sessions::{Windows, from_value};
+
+/// Sent to pages for what a plugin's code emits.
+pub const EVENT: &str = "pluginBackend/event";
+/// The event running plugins get when a window closed.
+pub const WINDOW_CLOSED: &str = "platform.window.closed";
+
+/// Takes what process plugins send to their UI modules to the pages.
+#[derive(Debug)]
+pub struct BackendEvents {
+    windows: Arc<Windows>,
+}
+
+impl BackendEvents {
+    pub fn new(windows: Arc<Windows>) -> Self {
+        Self { windows }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Emitted {
+    #[serde(default)]
+    window: Option<String>,
+    topic: String,
+    #[serde(default)]
+    data: Value,
+}
+
+impl HostHandler for BackendEvents {
+    fn notification(&self, plugin: &PluginId, method: &str, params: Value) {
+        if method != "ui/emit" {
+            return;
+        }
+        let Ok(emitted) = serde_json::from_value::<Emitted>(params) else {
+            tracing::warn!(%plugin, "a plugin emitted a malformed event");
+            return;
+        };
+        let event = json!({ "plugin": plugin, "topic": emitted.topic, "data": emitted.data });
+        match emitted.window {
+            Some(window) => {
+                self.windows.notify(&window, EVENT, event);
+            }
+            None => self.windows.notify_all(EVENT, event),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CallParams {
+    plugin: PluginId,
+    method: String,
+    #[serde(default)]
+    params: Value,
+}
+
+/// Calls from UI modules to their plugins' code.
+#[derive(Debug)]
+pub struct Backends {
+    plugins: Arc<Plugins>,
+    shell: Arc<dyn Shell>,
+}
+
+impl Backends {
+    pub fn new(plugins: Arc<Plugins>, shell: Arc<dyn Shell>) -> Self {
+        Self { plugins, shell }
+    }
+
+    /// Where a call from `window` comes from, as the plugin sees it.
+    fn caller(&self, window: &str) -> Value {
+        json!({
+            "window": window,
+            "project": self.shell.project_of(window).map(|dir| dir.display().to_string()),
+        })
+    }
+
+    /// Calls `method` of `plugin`'s code for its UI module in `window`.
+    pub fn call(
+        &self,
+        window: &str,
+        plugin: &PluginId,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value> {
+        self.plugins
+            .ui_request(plugin, &self.caller(window), method, params)
+    }
+
+    /// Tells running plugins that `window` closed.
+    pub fn window_closed(&self, window: &str) {
+        self.plugins
+            .broadcast(WINDOW_CLOSED, &json!({ "window": window }));
+    }
+
+    /// Adds `pluginBackend/call` of the session of `window` to `router`.
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("pluginBackend/call", move |params, _| {
+            let p: CallParams = from_value(params)?;
+            this.call(&label, &p.plugin, &p.method, &p.params)
+        })?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "backends_test.rs"]
+mod tests;

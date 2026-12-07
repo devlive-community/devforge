@@ -1,0 +1,29 @@
+# The terminal plugin's own code: runs the user's shell in pseudo terminals. Built into the
+# plugin package as `bin/<target>/devforge-terminal`; the IDE starts it as a process plugin.
+[package]
+name = "devforge-terminal-backend"
+description = "The terminal plugin's process: the user's shell in pseudo terminals"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-terminal"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.23"
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+portable-pty.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

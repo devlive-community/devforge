@@ -1,0 +1,25 @@
+//! The process plugin protocol, and the runtime a process plugin's executable runs on.
+//!
+//! A process plugin is an executable in its plugin package. The IDE starts it and talks to it
+//! over stdin/stdout:
+//!
+//! - **Framing**: each message is `Content-Length: <bytes>\r\n`, optional other headers, an
+//!   empty line, then the body (UTF-8 JSON). Frames above 64 MiB are refused.
+//! - **Messages**: JSON-RPC 2.0. Either side may send requests and notifications. Failures
+//!   carry a platform error as `data: {code, params}`, with `message` set to the code.
+//! - **Lifecycle**: `initialize`, then the `initialized` notification; `plugin/*` requests
+//!   (activate, deactivate, handleCommand, uiRequest, …) and the `plugin/handleEvent`
+//!   notification; `shutdown`, then the `exit` notification.
+//! - **To the plugin's UI**: the `ui/emit` notification (`{window?, topic, data}`) reaches the
+//!   plugin's UI modules, in one window or in all.
+//!
+//! The IDE side lives in `devforge-process-host`; a plugin's executable implements [`Plugin`]
+//! and calls [`serve`].
+
+mod framing;
+mod jsonrpc;
+mod serve;
+
+pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
+pub use jsonrpc::{RpcError, RpcId, RpcMessage};
+pub use serve::{Host, Plugin, UiCaller, serve, serve_on};

@@ -13,9 +13,8 @@ use std::time::{Duration, Instant};
 use devforge_base::{Error, PluginId, Result};
 use serde_json::{Value, json};
 
-use crate::framing::{read_frame, write_frame};
-use crate::jsonrpc::{RpcError, RpcId, RpcMessage};
 use crate::launch::{LaunchSpec, PROTOCOL_VERSION};
+use devforge_process_sdk::{RpcError, RpcId, RpcMessage, read_frame, write_frame};
 
 /// Stderr lines kept for crash reports.
 const STDERR_LINES: usize = 50;
@@ -240,6 +239,13 @@ impl ProcessPlugin {
         self.notify(
             "plugin/handleEvent",
             json!({ "topic": topic, "event": event }),
+        )
+    }
+
+    pub fn ui_request(&self, caller: &Value, method: &str, params: &Value) -> Result<Value> {
+        self.request(
+            "plugin/uiRequest",
+            json!({ "caller": caller, "method": method, "params": params }),
         )
     }
 

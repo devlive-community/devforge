@@ -1,5 +1,6 @@
 //! Repository automation for DevForge. Run with `cargo xtask <command>`.
 
+mod bundle;
 mod check;
 mod codegen;
 mod parity;
@@ -17,6 +18,7 @@ fn main() -> ExitCode {
             print_usage();
             Ok(())
         }
+        Some("bundle-plugins") => bundle::run_command(&rest),
         Some("check") => check::run(&rest),
         Some("api-parity") => parity::run(&rest),
         Some("codegen") => codegen::run(&rest),
@@ -36,6 +38,7 @@ fn print_usage() {
     println!("usage: cargo xtask <command>");
     println!();
     println!("commands:");
+    println!("  bundle-plugins [--release]  assemble the shipped plugins' packages");
     println!("  check [--rust-only]   run every pre-commit check in order");
     println!("  api-parity            check that the WIT and Rust plugin APIs are paired");
     println!("  rules [--file <path>]   run the convention scanner (or scan the given files)");

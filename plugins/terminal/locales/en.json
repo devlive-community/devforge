@@ -7,7 +7,7 @@
   "terminal.none": "No terminals are open",
   "terminal.exited": "Process exited with code {code}",
   "error.unknown": "Something went wrong ({code})",
-  "error.pty.not-permitted": "The terminal plugin may not start a shell",
+  "error.plugin.activation.failed": "The terminal's process could not be started",
   "error.pty.unknown": "This terminal has been closed",
   "error.pty.spawn-failed": "The shell {program} could not be started",
   "error.pty.io": "The terminal is not responding"

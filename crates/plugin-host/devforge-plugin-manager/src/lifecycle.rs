@@ -73,6 +73,12 @@ pub trait PluginInstance: Send + Sync {
         Ok(())
     }
 
+    /// A call from one of the plugin's own UI modules: `caller` says where from
+    /// (`{window, project?}`).
+    fn handle_ui_request(&self, _caller: &Value, method: &str, _params: &Value) -> Result<Value> {
+        Err(Error::new("plugin.ui-request.unsupported").with("method", method))
+    }
+
     /// Calls a method of an extension implementation the plugin contributes.
     fn call_extension(&self, implementation: &str, method: &str, _args: &Value) -> Result<Value> {
         Err(Error::new("plugin.extension.unsupported")

@@ -12,6 +12,7 @@ devforge-base.workspace = true
 devforge-ext.workspace = true
 devforge-plugin-manager.workspace = true
 devforge-plugin-manifest.workspace = true
+devforge-process-sdk.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
