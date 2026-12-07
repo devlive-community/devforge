@@ -1,8 +1,11 @@
-//! Rules `layer-deps` and `plugin-isolation`, checked over the cargo dependency graph.
+//! Rules `layer-deps`, `plugin-isolation` and `plugin-independence`, checked over the cargo
+//! dependency graph.
 //!
 //! Layers (low to high): base → platform → lang → plugin-host → plugins → app.
 //! A crate may depend on crates of its own or a lower layer. A plugin crate may only reach
-//! into another plugin through that plugin's public `*-api` crate.
+//! into another plugin through that plugin's public `*-api` crate. No crate outside
+//! `plugins/` may depend on a plugin's crate: plugins are packaged and installed on their own,
+//! and the application only offers capabilities.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,6 +14,7 @@ use super::Violation;
 
 pub const LAYER_RULE: &str = "layer-deps";
 pub const ISOLATION_RULE: &str = "plugin-isolation";
+pub const INDEPENDENCE_RULE: &str = super::plugin_independence::RULE;
 
 const LAYERS: &[(&str, &str)] = &[
     ("crates/base/", "base"),
@@ -52,6 +56,19 @@ pub fn plugin_of(dir: &str) -> Option<&str> {
 pub fn check_edges(edges: &[Edge]) -> Vec<Violation> {
     let mut violations = Vec::new();
     for edge in edges {
+        if plugin_of(&edge.from.dir).is_none()
+            && let Some(plugin) = plugin_of(&edge.to.dir)
+        {
+            violations.push(violation(
+                INDEPENDENCE_RULE,
+                edge,
+                format!(
+                    "`{}` must not depend on `{}` of plugin `{plugin}`; plugins are installed on \
+                     their own and only use what the platform offers",
+                    edge.from.name, edge.to.name
+                ),
+            ));
+        }
         let (Some((from_rank, from_layer)), Some((to_rank, to_layer))) =
             (layer_of(&edge.from.dir), layer_of(&edge.to.dir))
         else {

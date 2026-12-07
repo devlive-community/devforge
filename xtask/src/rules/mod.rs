@@ -6,6 +6,7 @@
 mod forbidden_words;
 mod inline_tests;
 mod layer_deps;
+mod plugin_independence;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -84,6 +85,7 @@ pub fn scan_repository() -> Result<Vec<Violation>, String> {
     let mut violations = Vec::new();
     violations.extend(inline_tests::check(&files));
     violations.extend(forbidden_words::check(&files));
+    violations.extend(plugin_independence::check(&files));
     violations.extend(layer_deps::check(&root)?);
     Ok(violations)
 }

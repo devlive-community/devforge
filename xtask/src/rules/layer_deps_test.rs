@@ -1,4 +1,6 @@
-use super::{Crate, Edge, ISOLATION_RULE, LAYER_RULE, check_edges, layer_of, plugin_of};
+use super::{
+    Crate, Edge, INDEPENDENCE_RULE, ISOLATION_RULE, LAYER_RULE, check_edges, layer_of, plugin_of,
+};
 
 fn krate(name: &str, dir: &str) -> Crate {
     Crate {
@@ -51,4 +53,21 @@ fn plugins_reach_other_plugins_only_through_api_crates() {
     let violations = check_edges(&[edge(maven, jvm_internal)]);
     assert_eq!(violations.len(), 1);
     assert_eq!(violations[0].rule, ISOLATION_RULE);
+}
+
+#[test]
+fn nothing_outside_plugins_depends_on_a_plugin() {
+    let backend = krate("terminal-backend", "plugins/terminal/backend/");
+    let sdk = krate(
+        "devforge-process-sdk",
+        "crates/plugin-host/devforge-process-sdk/",
+    );
+    let desktop = krate("devforge-desktop", "crates/app/devforge-desktop/");
+    let xtask = krate("xtask", "xtask/");
+    // A plugin uses the platform's crates.
+    assert!(check_edges(&[edge(backend.clone(), sdk)]).is_empty());
+    // Even the application, a higher layer, may not take a plugin's code in.
+    let violations = check_edges(&[edge(desktop, backend.clone()), edge(xtask, backend)]);
+    assert_eq!(violations.len(), 2);
+    assert!(violations.iter().all(|v| v.rule == INDEPENDENCE_RULE));
 }
