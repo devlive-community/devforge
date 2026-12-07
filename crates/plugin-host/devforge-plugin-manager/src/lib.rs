@@ -10,6 +10,7 @@ mod layout;
 mod lifecycle;
 mod package;
 mod registry;
+mod runtimes;
 mod staging;
 mod state;
 
@@ -33,5 +34,6 @@ pub use package::{
 pub use registry::{
     InstallReason, Origin, PLUGIN_STATE_CHANGED, PluginRecord, PluginRegistry, PluginStateChanged,
 };
+pub use runtimes::RuntimeLoaders;
 pub use staging::{StagedPlugin, Staging, Target, added_permissions, check_target};
 pub use state::{PluginEvent, PluginState};
