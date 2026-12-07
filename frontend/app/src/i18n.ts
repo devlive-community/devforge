@@ -49,15 +49,34 @@ void i18next
     react: { bindI18nStore: "added" },
   });
 
+/** Plugins whose messages the page uses, besides the platform's. */
+const namespaces = new Set<string>();
+
+async function loadBundle(client: DfpClient, plugin: string, locale: string): Promise<void> {
+  const bundle = await client.request<Bundle>("i18n/bundle", { plugin, locale });
+  i18next.addResourceBundle(locale, plugin, unflatten(bundle.messages), true, true);
+}
+
 /** Shows the interface in the core's active locale. */
 async function apply(client: DfpClient): Promise<void> {
   const state = await client.request<I18nState>("i18n/state");
-  if (state.locale !== SOURCE_LOCALE) {
-    const bundle = await client.request<Bundle>("i18n/bundle", { plugin: PLATFORM, locale: state.locale });
-    i18next.addResourceBundle(state.locale, PLATFORM, unflatten(bundle.messages), true, true);
-  }
+  // English platform messages ship with the page; everything else comes from the core.
+  const plugins = state.locale === SOURCE_LOCALE ? [...namespaces] : [PLATFORM, ...namespaces];
+  await Promise.all(plugins.map((plugin) => loadBundle(client, plugin, state.locale)));
   await i18next.changeLanguage(state.locale);
   document.documentElement.lang = state.locale;
+}
+
+/** Loads the messages of plugins the page starts to show; known ones are skipped. */
+export async function loadNamespaces(client: DfpClient, plugins: string[]): Promise<void> {
+  const added = [...new Set(plugins)].filter((plugin) => plugin !== PLATFORM && !namespaces.has(plugin));
+  for (const plugin of added) namespaces.add(plugin);
+  await Promise.all(added.map((plugin) => loadBundle(client, plugin, i18next.language)));
+}
+
+/** Translates `key` in the messages of `plugin`. */
+export function pluginText(plugin: string, key: string): string {
+  return i18next.t(key as never, { ns: plugin as never });
 }
 
 /**

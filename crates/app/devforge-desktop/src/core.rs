@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::i18n::Translations;
+use crate::workbench::Workbench;
 
 /// What `app/info` answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -36,17 +37,23 @@ static SESSIONS: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug)]
 pub struct Core {
     translations: Arc<Translations>,
+    workbench: Arc<Workbench>,
 }
 
 impl Core {
-    pub fn new(translations: Translations) -> Self {
+    pub fn new(translations: Translations, workbench: Workbench) -> Self {
         Self {
             translations: Arc::new(translations),
+            workbench: Arc::new(workbench),
         }
     }
 
     pub fn translations(&self) -> &Translations {
         &self.translations
+    }
+
+    pub fn workbench(&self) -> &Workbench {
+        &self.workbench
     }
 
     /// A new session and the methods it serves; `endpoint` is the core's end of it, for
@@ -59,6 +66,7 @@ impl Core {
             Vec::<String>::new(),
         );
         self.translations.listen(endpoint.clone());
+        self.workbench.listen(endpoint.clone());
         (
             session,
             self.router()
@@ -72,6 +80,7 @@ impl Core {
             Ok(serde_json::to_value(AppInfo::current()).unwrap_or(Value::Null))
         })?;
         self.translations.serve(&mut router)?;
+        self.workbench.serve(&mut router)?;
         Ok(router)
     }
 }

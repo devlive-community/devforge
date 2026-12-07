@@ -1,0 +1,35 @@
+// The workbench as the core describes it (crates/app/devforge-desktop/src/workbench.rs).
+
+export type Anchor = "left" | "right" | "bottom";
+
+export interface ToolWindow {
+  /** `<plugin id>.<name>`. */
+  id: string;
+  plugin: string;
+  /** Translation key in the plugin's messages. */
+  title: string;
+  icon: string | null;
+  anchor: Anchor;
+}
+
+export interface StatusBarWidget {
+  id: string;
+  plugin: string;
+  alignment: "left" | "right";
+  text: string;
+  tooltip: string | null;
+  order: number;
+}
+
+export interface Panel {
+  open: string | null;
+  size: number;
+}
+
+export type Layout = Record<Anchor, Panel>;
+
+export interface WorkbenchState {
+  toolWindows: ToolWindow[];
+  statusBarWidgets: StatusBarWidget[];
+  layout: Layout;
+}

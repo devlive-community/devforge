@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
+import { connectWorkbench } from "./workbench/store.ts";
 import "./styles.css";
 
 /** How long the first frame waits for translations before it shows English. */
@@ -27,6 +28,7 @@ async function translate(): Promise<void> {
 const root = document.getElementById("root");
 if (root) {
   await translate();
+  void connectWorkbench();
   createRoot(root).render(
     <StrictMode>
       {Gallery && window.location.hash === "#/ui" ? (

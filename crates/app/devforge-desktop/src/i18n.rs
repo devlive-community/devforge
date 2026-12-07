@@ -8,15 +8,17 @@
 //! every session hears `i18n/changed` and reloads its messages without a restart.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_i18n::{Bundle, Coverage, SOURCE_LOCALE, TranslationCatalog, parse_messages};
 use devforge_plugin_manager::{LanguagePack, PluginDirs, read_language_pack, scan_installed};
-use devforge_protocol::{Endpoint, Message, Router};
+use devforge_protocol::{Endpoint, Router};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::sessions::{Listeners, from_value, lock, to_value};
 
 /// The platform's id as a translation target.
 pub const PLATFORM: &str = "org.devlive.devforge.platform";
@@ -72,12 +74,7 @@ struct Inner {
 #[derive(Debug)]
 pub struct Translations {
     inner: Mutex<Inner>,
-    /// Sessions to tell about changes; closed ones are dropped on the next change.
-    listeners: Mutex<Vec<Endpoint>>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|p| p.into_inner())
+    listeners: Listeners,
 }
 
 impl Translations {
@@ -96,7 +93,7 @@ impl Translations {
                 system,
                 preference: None,
             }),
-            listeners: Mutex::new(Vec::new()),
+            listeners: Listeners::default(),
         })
     }
 
@@ -185,12 +182,11 @@ impl Translations {
 
     /// Tells the session behind `endpoint` about future changes.
     pub fn listen(&self, endpoint: Endpoint) {
-        lock(&self.listeners).push(endpoint);
+        self.listeners.listen(endpoint);
     }
 
     fn changed(&self) {
-        let message = Message::notification(CHANGED, Value::Null);
-        lock(&self.listeners).retain(|endpoint| endpoint.send(&message).is_ok());
+        self.listeners.notify(CHANGED, Value::Null);
     }
 
     /// Adds the `i18n/*` methods to `router`.
@@ -211,16 +207,6 @@ impl Translations {
         })?;
         Ok(())
     }
-}
-
-fn to_value<T: Serialize>(value: &T) -> Result<Value> {
-    serde_json::to_value(value)
-        .map_err(|e| Error::new("protocol.result.invalid").with("reason", e.to_string()))
-}
-
-fn from_value<T: for<'de> Deserialize<'de>>(params: Value) -> Result<T> {
-    serde_json::from_value(params)
-        .map_err(|e| Error::new("protocol.params.invalid").with("reason", e.to_string()))
 }
 
 /// The best of `available` for a user who prefers `wanted` (most preferred first): an exact

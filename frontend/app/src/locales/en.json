@@ -13,5 +13,13 @@
   },
   "common": {
     "close": "Close"
+  },
+  "workbench": {
+    "leftStripe": "Left tool windows",
+    "rightStripe": "Right tool windows",
+    "statusBar": "Status bar",
+    "hide": "Hide",
+    "resize": "Resize panel",
+    "noView": "This tool window has nothing to show yet"
   }
 }

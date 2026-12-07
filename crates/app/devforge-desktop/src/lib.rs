@@ -5,7 +5,9 @@
 mod bridge;
 mod core;
 mod i18n;
+mod sessions;
 mod window;
+mod workbench;
 
 use std::sync::Arc;
 
@@ -17,6 +19,9 @@ pub use bridge::{Bridge, Outbound, bulk_frame};
 pub use core::{AppInfo, Core};
 pub use i18n::{CHANGED, I18nState, LocaleInfo, PLATFORM, Translations, negotiate};
 pub use window::{Boot, ThemePreference};
+pub use workbench::{
+    Alignment, Anchor, Layout, Panel, StatusBarWidget, ToolWindow, Workbench, WorkbenchState,
+};
 
 /// Starts a protocol session whose messages go to `channel`.
 #[tauri::command]
@@ -55,7 +60,7 @@ fn start_core(app: &tauri::AppHandle) -> Result<Core, devforge_base::Error> {
             tracing::warn!(code = problem.code(), %problem, "skipping a language pack");
         }
     }
-    Ok(Core::new(translations))
+    Ok(Core::new(translations, Workbench::new()))
 }
 
 /// Starts the desktop application and blocks until it exits.

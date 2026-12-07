@@ -3,9 +3,13 @@ use serde_json::Value;
 
 use super::{AppInfo, Core};
 use crate::i18n::Translations;
+use crate::workbench::Workbench;
 
 fn core() -> Core {
-    Core::new(Translations::new(vec!["en-US".into()]).expect("translations"))
+    Core::new(
+        Translations::new(vec!["en-US".into()]).expect("translations"),
+        Workbench::new(),
+    )
 }
 
 #[test]
@@ -58,6 +62,12 @@ fn serves_app_info_after_the_handshake() {
         .request("i18n/setLocale", serde_json::json!({"locale": "xx"}), None)
         .expect_err("unknown locale");
     assert_eq!(error.code(), "i18n.locale.unavailable");
+
+    let workbench = client
+        .request("workbench/state", Value::Null, None)
+        .expect("workbench state");
+    assert_eq!(workbench["layout"]["left"]["size"], 280);
+    assert_eq!(workbench["toolWindows"], serde_json::json!([]));
 }
 
 #[test]

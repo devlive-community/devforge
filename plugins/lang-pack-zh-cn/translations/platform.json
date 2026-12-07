@@ -13,5 +13,13 @@
   },
   "common": {
     "close": "关闭"
+  },
+  "workbench": {
+    "leftStripe": "左侧工具窗口",
+    "rightStripe": "右侧工具窗口",
+    "statusBar": "状态栏",
+    "hide": "隐藏",
+    "resize": "调整面板大小",
+    "noView": "此工具窗口暂无内容"
   }
 }

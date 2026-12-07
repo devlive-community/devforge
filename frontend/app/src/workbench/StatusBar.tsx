@@ -1,0 +1,28 @@
+import { Tooltip } from "@devforge/ui";
+import { useTranslation } from "react-i18next";
+
+import { pluginText } from "../i18n.ts";
+import type { StatusBarWidget } from "./types.ts";
+
+function Widget({ widget }: { widget: StatusBarWidget }) {
+  const text = (
+    <span className="truncate rounded-control px-1.5 py-0.5 text-fg-muted">{pluginText(widget.plugin, widget.text)}</span>
+  );
+  return widget.tooltip ? <Tooltip content={pluginText(widget.plugin, widget.tooltip)} placement="top">{text}</Tooltip> : text;
+}
+
+/** The strip along the bottom of the window with the widgets plugins contribute. */
+export function StatusBar({ widgets }: { widgets: StatusBarWidget[] }) {
+  const { t } = useTranslation();
+  const side = (alignment: StatusBarWidget["alignment"]) =>
+    widgets.filter((widget) => widget.alignment === alignment).map((widget) => <Widget key={widget.id} widget={widget} />);
+  return (
+    <footer
+      aria-label={t("workbench.statusBar")}
+      className="flex h-6 shrink-0 items-center justify-between gap-2 border-t border-border bg-chrome px-2 text-xs"
+    >
+      <div className="flex min-w-0 items-center gap-1">{side("left")}</div>
+      <div className="flex min-w-0 items-center gap-1">{side("right")}</div>
+    </footer>
+  );
+}
