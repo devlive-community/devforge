@@ -747,6 +747,8 @@ dependencies = [
  "devforge-plugin-manager",
  "devforge-plugin-manifest",
  "semver",
+ "serde",
+ "serde_json",
  "tempfile",
  "tracing",
 ]
