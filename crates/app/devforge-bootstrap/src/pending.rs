@@ -10,6 +10,8 @@
 //!   is gone, the live one must carry the expected id and version.
 //! - uninstall: the live directory is renamed into `.trash/`, then deleted; kept versions go
 //!   with it.
+//! - rollback: the kept version moves from `.rollback/` to `staging/`, then installs like an
+//!   update, which keeps the version it replaces.
 //!
 //! Afterwards the journal is compacted and leftovers are removed: half-unpacked and orphaned
 //! staged directories, and `.trash/`.
@@ -78,6 +80,14 @@ fn apply(dirs: &PluginDirs, tx: &Transaction) -> Result<()> {
         PendingOp::Install { staged } => replace(dirs, id, None, None, staged),
         PendingOp::Update { from, to, staged } => replace(dirs, id, Some(from), Some(to), staged),
         PendingOp::Uninstall => uninstall(dirs, id, &tx.txid),
+        PendingOp::Rollback { from, to } => {
+            let kept = dirs.rollback_of(id, to);
+            let staged = dirs.staged_of(id, to);
+            if kept.exists() {
+                rename(&kept, &staged)?;
+            }
+            replace(dirs, id, Some(from), Some(to), &staged)
+        }
     }
 }
 
@@ -142,6 +152,19 @@ fn roll_back(dirs: &PluginDirs, tx: &Transaction) -> Result<()> {
         PendingOp::Install { staged } | PendingOp::Update { staged, .. } => staged,
         // The only step that can fail is the rename, which left everything in place.
         PendingOp::Uninstall => return Ok(()),
+        PendingOp::Rollback { from, to } => {
+            let live = dirs.live(id);
+            let replaced = dirs.rollback_of(id, from);
+            if !live.exists() && replaced.exists() {
+                rename(&replaced, &live)?;
+            }
+            // The kept version goes back to be kept, not deleted.
+            let staged = dirs.staged_of(id, to);
+            if staged.exists() {
+                rename(&staged, &dirs.rollback_of(id, to))?;
+            }
+            return Ok(());
+        }
     };
     let live = dirs.live(id);
     if !live.exists()
@@ -213,6 +236,7 @@ fn clean(dirs: &PluginDirs, journal: &Journal) -> Result<usize> {
             PendingOp::Install { staged } | PendingOp::Update { staged, .. } => {
                 dirs.resolve_staged(staged).ok()
             }
+            PendingOp::Rollback { to, .. } => Some(dirs.staged_of(&tx.action.id, to)),
             PendingOp::Uninstall => None,
         })
         .collect();

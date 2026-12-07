@@ -237,3 +237,46 @@ fn cleans_leftovers_but_keeps_downloads() {
     assert!(!orphan.exists() && !dirs.trash().exists());
     assert!(download.exists());
 }
+
+#[test]
+fn rolls_back_to_the_kept_version() {
+    let (_dir, dirs) = setup();
+    plugin_at(&dirs.live(&id()), NAME, "1.4.2");
+    plugin_at(&dirs.rollback_of(&id(), &version("1.4.1")), NAME, "1.4.1");
+    prepare(
+        &dirs,
+        PendingOp::Rollback {
+            from: version("1.4.2"),
+            to: version("1.4.1"),
+        },
+    );
+    let report = apply_pending(&dirs).expect("apply");
+    assert_eq!(report.committed.len(), 1, "{:?}", report.rolled_back);
+    assert_eq!(installed_version(&dirs).as_deref(), Some("1.4.1"));
+    assert_eq!(
+        dirs.rollbacks(&id()),
+        vec![dirs.rollback_of(&id(), &version("1.4.2"))]
+    );
+}
+
+#[test]
+fn a_failed_rollback_keeps_both_versions() {
+    let (_dir, dirs) = setup();
+    plugin_at(&dirs.live(&id()), NAME, "1.4.2");
+    // The kept directory claims a different version than the journal expects.
+    plugin_at(&dirs.rollback_of(&id(), &version("1.4.1")), NAME, "1.3.0");
+    prepare(
+        &dirs,
+        PendingOp::Rollback {
+            from: version("1.4.2"),
+            to: version("1.4.1"),
+        },
+    );
+    let report = apply_pending(&dirs).expect("apply");
+    assert_eq!(
+        report.rolled_back[0].1.code(),
+        "bootstrap.pending.version-mismatch"
+    );
+    assert_eq!(installed_version(&dirs).as_deref(), Some("1.4.2"));
+    assert!(dirs.rollback_of(&id(), &version("1.4.1")).exists());
+}

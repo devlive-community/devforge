@@ -19,6 +19,10 @@ pub use quarantine::{CrashPolicy, FailureWindow};
 mod toggle;
 pub use toggle::DisableImpact;
 
+#[path = "rollback.rs"]
+mod rollback;
+pub use rollback::{KeptVersion, kept_version};
+
 use devforge_base::{Error, PluginId, Result};
 use devforge_ext::{ExtensionRegistry, Scope};
 use devforge_plugin_manifest::Manifest;

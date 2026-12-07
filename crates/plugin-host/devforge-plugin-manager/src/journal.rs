@@ -39,6 +39,11 @@ pub enum PendingOp {
         staged: PathBuf,
     },
     Uninstall,
+    /// Bring back the kept version `to` (in `.rollback/`), keeping `from` in its place.
+    Rollback {
+        from: Version,
+        to: Version,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

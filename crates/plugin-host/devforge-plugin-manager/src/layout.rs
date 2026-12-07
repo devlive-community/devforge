@@ -44,6 +44,11 @@ impl PluginDirs {
         self.root.join("staging")
     }
 
+    /// Where `plugin` at `version` is staged.
+    pub fn staged_of(&self, plugin: &PluginId, version: &Version) -> PathBuf {
+        self.staging().join(format!("{plugin}@{version}"))
+    }
+
     pub fn rollback(&self) -> PathBuf {
         self.root.join(".rollback")
     }
