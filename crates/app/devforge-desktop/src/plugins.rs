@@ -690,6 +690,14 @@ impl Plugins {
         let manifest = &record.manifest;
         let id = manifest.id().clone();
         if manifest.is_language_pack() {
+            // Its own texts (its name, in English and in the languages it ships) first.
+            let (source, locales) = read_locales(&id, &record.location)?;
+            self.targets.translations.add_plugin(
+                id.clone(),
+                manifest.plugin.version.clone(),
+                source,
+                locales,
+            );
             let installed = InstalledPlugin {
                 manifest: Manifest::clone(manifest),
                 location: record.location.clone(),

@@ -208,6 +208,14 @@ targets = [{ plugin = "org.devlive.devforge.platform", version = ">=0.1.0", file
                 .to_string(),
             ),
             ("translations/platform.json", r#"{"window": {"close": "关闭"}}"#.to_string()),
+            (
+                "locales/en.json",
+                r#"{"lang-pack.zh-cn.name": "Simplified Chinese Language Pack"}"#.to_string(),
+            ),
+            (
+                "locales/zh-CN.json",
+                r#"{"lang-pack.zh-cn.name": "简体中文语言包"}"#.to_string(),
+            ),
         ],
     );
     assert!(f.load(&DisabledList::default()).is_empty());
@@ -221,6 +229,14 @@ targets = [{ plugin = "org.devlive.devforge.platform", version = ">=0.1.0", file
         messages.get("status.maven").map(String::as_str),
         Some("Maven ready"),
         "untranslated keys stay English"
+    );
+    // A language pack's own name is translated like any plugin's.
+    let pack = f
+        .translations
+        .messages(&id("org.devlive.devforge.lang-pack.zh-cn"));
+    assert_eq!(
+        pack.get("lang-pack.zh-cn.name").map(String::as_str),
+        Some("简体中文语言包")
     );
 }
 
