@@ -906,6 +906,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-plugin-repository"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-plugin-manifest",
+ "devforge-plugin-sign",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-plugin-resolver"
 version = "0.1.0"
 dependencies = [

@@ -66,7 +66,9 @@ impl KeyPair {
         PublicKey(self.key.verifying_key())
     }
 
-    pub(crate) fn sign(&self, message: &[u8]) -> [u8; 64] {
+    /// Signs `message`. Callers prefix their messages with a domain of their own, so a
+    /// signature made for one purpose never verifies for another.
+    pub fn sign(&self, message: &[u8]) -> [u8; 64] {
         self.key.sign(message).to_bytes()
     }
 }
@@ -87,7 +89,8 @@ impl PublicKey {
         hex(self.0.as_bytes())
     }
 
-    pub(crate) fn verify(&self, message: &[u8], signature: &[u8; 64]) -> bool {
+    /// Checks a signature made by [`KeyPair::sign`].
+    pub fn verify(&self, message: &[u8], signature: &[u8; 64]) -> bool {
         // Strict verification also rejects weak keys and malleable signatures.
         self.0
             .verify_strict(message, &Signature::from_bytes(signature))
