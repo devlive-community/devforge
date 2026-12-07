@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use devforge_base::PluginId;
 use devforge_i18n::PackTarget;
-use devforge_plugin_manager::{InstalledPlugin, LanguagePack, PluginDirs, read_language_pack};
+use devforge_plugin_manager::{InstalledPlugin, LanguagePack, read_language_pack};
 use devforge_plugin_manifest::{Manifest, validate, validate_files};
 use devforge_protocol::{Frame, Message, decode, in_proc_pair};
 use semver::{Version, VersionReq};
@@ -144,50 +144,6 @@ fn tells_listening_sessions_about_changes() {
         Message::Notification { method, .. } => assert_eq!(method, CHANGED),
         other => panic!("expected a notification, got {other:?}"),
     }
-}
-
-#[test]
-fn loads_language_packs_from_a_plugin_directory() {
-    let temp = tempfile::tempdir().expect("temp");
-    let dirs = PluginDirs::new(temp.path().to_path_buf());
-    let pack = temp.path().join("org.devlive.devforge.lang-pack.zh-cn");
-    fs::create_dir_all(pack.join("translations")).expect("dir");
-    fs::write(
-        pack.join("plugin.toml"),
-        r#"schema = 1
-[plugin]
-id = "org.devlive.devforge.lang-pack.zh-cn"
-kind = "language-pack"
-name = "lang-pack.zh-cn.name"
-version = "1.0.0"
-[compatibility]
-platform = ">=0.1"
-[language-pack]
-locale = "zh-CN"
-native-name = "简体中文"
-targets = [
-  { plugin = "org.devlive.devforge.platform", version = ">=0.1", file = "translations/platform.json" },
-]
-"#,
-    )
-    .expect("manifest");
-    fs::write(
-        pack.join("translations/platform.json"),
-        r#"{"window": {"close": "关闭"}}"#,
-    )
-    .expect("messages");
-    let broken = temp.path().join("org.devlive.devforge.lang-pack.ja");
-    fs::create_dir_all(&broken).expect("dir");
-    fs::write(broken.join("plugin.toml"), "not toml [").expect("manifest");
-
-    let translations = Translations::new(strings(&["zh-CN"])).expect("translations");
-    let problems = translations.load_packs(&dirs);
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    let bundle = translations.bundle(&platform(), "zh-CN");
-    assert_eq!(
-        bundle.messages.get("window.close").map(String::as_str),
-        Some("关闭")
-    );
 }
 
 /// The official Simplified Chinese pack, bundled with the application.

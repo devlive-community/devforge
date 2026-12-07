@@ -9,6 +9,7 @@ mod documents;
 mod i18n;
 mod menus;
 mod native_menu;
+mod plugins;
 mod projects;
 mod recent;
 mod sessions;
@@ -22,7 +23,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use devforge_plugin_manager::PluginDirs;
+use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
 use devforge_store::Store;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager};
@@ -184,18 +185,6 @@ impl Shell for TauriShell {
 /// installed, and the application database.
 fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_base::Error> {
     let translations = Translations::new(i18n::system_locales())?;
-    let mut roots = Vec::new();
-    if let Ok(resources) = app.path().resource_dir() {
-        roots.push(PluginDirs::new(resources.join("plugins")));
-    }
-    if let Ok(data) = app.path().data_dir() {
-        roots.push(PluginDirs::under(&data));
-    }
-    for dirs in &roots {
-        for problem in translations.load_packs(dirs) {
-            tracing::warn!(code = problem.code(), %problem, "skipping a language pack");
-        }
-    }
     let store = match app.path().config_dir() {
         Ok(config) => Store::open(&config.join("devforge").join("app.db")).unwrap_or_else(|error| {
             tracing::error!(code = error.code(), %error, "the application database is unavailable");
@@ -204,7 +193,26 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         Err(_) => Store::in_memory()?,
     };
     let recent = RecentProjects::new(Arc::new(store), app.path().home_dir().ok())?;
-    Core::new(translations, Workbench::new(), Projects::new(recent, shell))
+    let core = Core::new(translations, Workbench::new(), Projects::new(recent, shell))?;
+    // The user's plugins first: their copy of a plugin wins over the shipped one.
+    let mut roots = Vec::new();
+    if let Ok(data) = app.path().data_dir() {
+        roots.push((PluginDirs::under(&data), Origin::User));
+    }
+    if let Ok(resources) = app.path().resource_dir() {
+        roots.push((PluginDirs::new(resources.join("plugins")), Origin::Bundled));
+    }
+    let disabled = match roots.iter().find(|(_, origin)| *origin == Origin::User) {
+        Some((dirs, _)) => DisabledList::load(dirs.disabled_list()).unwrap_or_else(|error| {
+            tracing::warn!(code = error.code(), %error, "the disabled plugin list is unreadable");
+            DisabledList::default()
+        }),
+        None => DisabledList::default(),
+    };
+    for problem in core.load_plugins(&roots, &disabled) {
+        tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
+    }
+    Ok(core)
 }
 
 /// Starts the desktop application and blocks until it exits.

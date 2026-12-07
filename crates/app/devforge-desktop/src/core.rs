@@ -4,7 +4,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use devforge_base::Result;
+use devforge_base::{Error, Result};
+use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
 use devforge_protocol::{Endpoint, Router, Session};
 use serde::Serialize;
 use serde_json::Value;
@@ -12,6 +13,7 @@ use serde_json::Value;
 use crate::documents::Documents;
 use crate::i18n::Translations;
 use crate::menus::Menus;
+use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::sessions::Windows;
 use crate::workbench::Workbench;
@@ -46,6 +48,7 @@ pub struct Core {
     documents: Arc<Documents>,
     windows: Arc<Windows>,
     menus: Arc<Menus>,
+    plugins: Arc<Plugins>,
 }
 
 impl Core {
@@ -71,14 +74,36 @@ impl Core {
                 menus.changed();
             }
         });
+        let workbench = Arc::new(workbench);
+        let plugins = Arc::new(Plugins::new(Targets {
+            translations: Arc::clone(&translations),
+            menus: Arc::clone(menus.registry()),
+            workbench: Arc::clone(&workbench),
+        }));
         Ok(Self {
             translations,
-            workbench: Arc::new(workbench),
+            workbench,
             projects,
             documents,
             windows,
             menus,
+            plugins,
         })
+    }
+
+    pub fn plugins(&self) -> &Arc<Plugins> {
+        &self.plugins
+    }
+
+    /// Loads the installed plugins (see [`Plugins::load`]) and refreshes the menus.
+    pub fn load_plugins(
+        &self,
+        roots: &[(PluginDirs, Origin)],
+        disabled: &DisabledList,
+    ) -> Vec<Error> {
+        let problems = self.plugins.load(roots, disabled);
+        self.menus.changed();
+        problems
     }
 
     pub fn menus(&self) -> &Arc<Menus> {
@@ -136,6 +161,7 @@ impl Core {
         self.projects.serve(&mut router)?;
         self.menus.serve(window, &mut router)?;
         self.documents.serve(window, &mut router)?;
+        self.plugins.serve(&mut router)?;
         Ok(router)
     }
 }

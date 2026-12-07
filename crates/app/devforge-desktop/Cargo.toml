@@ -24,6 +24,8 @@ devforge-core.workspace = true
 devforge-ext.workspace = true
 devforge-i18n.workspace = true
 devforge-plugin-manager.workspace = true
+devforge-plugin-manifest.workspace = true
+devforge-plugin-resolver.workspace = true
 devforge-protocol.workspace = true
 devforge-store.workspace = true
 devforge-text.workspace = true
@@ -37,7 +39,6 @@ tauri-plugin-dialog.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-devforge-plugin-manifest.workspace = true
 tempfile.workspace = true
 
 [lints]

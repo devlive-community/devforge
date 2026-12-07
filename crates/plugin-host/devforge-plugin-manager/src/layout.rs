@@ -7,6 +7,7 @@
 //! ├── .rollback/<id>@<version>/    the version an update replaced
 //! ├── .trash/                      uninstalled plugins being deleted
 //! ├── .settings/<id>@<version>.json  settings as they were before updating from that version
+//! ├── disabled-plugins.txt         plugins switched off or quarantined
 //! ├── pending-actions.jsonl        changes to complete at the next start
 //! └── registry-snapshot.json       the installed manifests, read at start when current
 //! ```
@@ -36,6 +37,11 @@ impl PluginDirs {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The list of plugins that stay off (see [`DisabledList`](crate::DisabledList)).
+    pub fn disabled_list(&self) -> PathBuf {
+        self.root.join("disabled-plugins.txt")
     }
 
     pub fn journal(&self) -> PathBuf {

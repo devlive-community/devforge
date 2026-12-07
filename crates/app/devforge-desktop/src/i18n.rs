@@ -11,8 +11,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_i18n::{Bundle, Coverage, SOURCE_LOCALE, TranslationCatalog, parse_messages};
-use devforge_plugin_manager::{LanguagePack, PluginDirs, read_language_pack, scan_installed};
+use devforge_i18n::{
+    Bundle, Coverage, Messages, SOURCE_LOCALE, TranslationCatalog, parse_messages,
+};
+use devforge_plugin_manager::LanguagePack;
 use devforge_protocol::{Endpoint, Router};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -111,25 +113,34 @@ impl Translations {
         self.changed();
     }
 
-    /// Reads every language pack under `dirs`. A plugin that cannot be read is skipped and
-    /// returned, so one broken pack never hides the others.
-    pub fn load_packs(&self, dirs: &PluginDirs) -> Vec<Error> {
-        let installed = match scan_installed(dirs) {
-            Ok(installed) => installed,
-            Err(error) => return vec![error],
-        };
-        let mut problems = installed.problems;
-        for plugin in installed
-            .plugins
-            .iter()
-            .filter(|p| p.manifest.is_language_pack())
+    /// Registers a plugin's own messages: English, and any other locales it ships itself.
+    pub fn add_plugin(
+        &self,
+        plugin: PluginId,
+        version: Version,
+        source: Messages,
+        locales: Vec<(String, Messages)>,
+    ) {
         {
-            match read_language_pack(plugin) {
-                Ok(pack) => self.add_pack(pack),
-                Err(error) => problems.push(error),
+            let mut inner = lock(&self.inner);
+            for (locale, messages) in locales {
+                inner
+                    .catalog
+                    .add_plugin_locale(plugin.clone(), &locale, messages);
             }
+            inner.catalog.add_target(plugin, version, source);
         }
-        problems
+        self.changed();
+    }
+
+    /// Forgets a plugin's messages, or the language pack it is.
+    pub fn remove_plugin(&self, plugin: &PluginId) {
+        {
+            let mut inner = lock(&self.inner);
+            inner.catalog.remove_target(plugin);
+            inner.catalog.remove_pack(plugin);
+        }
+        self.changed();
     }
 
     pub fn state(&self) -> I18nState {

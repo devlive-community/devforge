@@ -1219,6 +1219,7 @@ dependencies = [
  "devforge-i18n",
  "devforge-plugin-manager",
  "devforge-plugin-manifest",
+ "devforge-plugin-resolver",
  "devforge-protocol",
  "devforge-store",
  "devforge-text",

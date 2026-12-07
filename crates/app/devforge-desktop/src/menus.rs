@@ -49,7 +49,7 @@ struct RunParams {
 
 #[derive(Debug)]
 pub struct Menus {
-    menus: MenuRegistry,
+    menus: Arc<MenuRegistry>,
     commands: Arc<CommandRegistry>,
     translations: Arc<Translations>,
     /// Owns the platform's commands.
@@ -86,7 +86,7 @@ impl Menus {
         documents: Arc<Documents>,
         windows: Arc<Windows>,
     ) -> Result<Self> {
-        let menus = MenuRegistry::new();
+        let menus = Arc::new(MenuRegistry::new());
         let commands = CommandRegistry::new();
         let scope = Scope::root("platform-menus");
         let platform = PluginId::parse(PLATFORM)?;
@@ -132,7 +132,7 @@ impl Menus {
         })
     }
 
-    pub fn registry(&self) -> &MenuRegistry {
+    pub fn registry(&self) -> &Arc<MenuRegistry> {
         &self.menus
     }
 

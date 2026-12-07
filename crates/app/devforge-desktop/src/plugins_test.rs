@@ -1,0 +1,313 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use devforge_base::PluginId;
+use devforge_core::{CommandRegistry, MenuNode, MenuRegistry};
+use devforge_plugin_manager::{DisabledList, Origin, PluginDirs, PluginState};
+use serde_json::json;
+
+use super::{Plugins, Targets, group_def, status_bar_widget, tool_window};
+use crate::i18n::Translations;
+use crate::workbench::{Alignment, Anchor, Workbench};
+
+const MAVEN: &str = "org.devlive.devforge.maven";
+
+fn id(text: &str) -> PluginId {
+    PluginId::parse(text).expect("id")
+}
+
+fn maven_manifest(version: &str, platform: &str) -> String {
+    format!(
+        r#"schema = 1
+[plugin]
+id = "{MAVEN}"
+name = "plugin.maven.name"
+version = "{version}"
+[compatibility]
+platform = "{platform}"
+[activation]
+on = ["command:maven.*"]
+
+[[actions]]
+id = "maven.reload"
+command = "maven.reload"
+text = "action.maven.reload"
+keybinding = "CmdOrCtrl+Shift+I"
+groups = ["Maven.Menu"]
+
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "Maven.Menu"
+text = "menu.maven"
+popup = true
+groups = ["MainMenu"]
+
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "projects"
+anchor = "right"
+title = "toolwindow.maven.title"
+icon = "icons/maven.svg"
+
+[[extensions."org.devlive.devforge.platform.statusBarWidget"]]
+id = "status"
+text = "status.maven"
+alignment = "left"
+"#
+    )
+}
+
+fn write(dir: &Path, files: &[(&str, &str)]) {
+    for (name, text) in files {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        fs::write(path, text).expect("write");
+    }
+}
+
+fn maven_files(version: &str, platform: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("plugin.toml", maven_manifest(version, platform)),
+        (
+            "locales/en.json",
+            r#"{"plugin.maven.name": "Maven", "action.maven.reload": "Reload Maven Projects", "menu.maven": "Maven", "toolwindow.maven.title": "Maven", "status.maven": "Maven ready"}"#.to_string(),
+        ),
+        ("locales/zh-CN.json", r#"{"menu.maven": "Maven 菜单"}"#.to_string()),
+    ]
+}
+
+fn install(dirs: &PluginDirs, plugin: &str, files: &[(&str, String)]) {
+    let dir = dirs.root().join(plugin);
+    let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (*n, t.as_str())).collect();
+    write(&dir, &files);
+}
+
+struct Fixture {
+    _temp: tempfile::TempDir,
+    user: PluginDirs,
+    bundled: PluginDirs,
+    translations: Arc<Translations>,
+    menus: Arc<MenuRegistry>,
+    workbench: Arc<Workbench>,
+    plugins: Plugins,
+}
+
+fn fixture(system: &str) -> Fixture {
+    let temp = tempfile::tempdir().expect("temp");
+    let user = PluginDirs::new(temp.path().join("user"));
+    let bundled = PluginDirs::new(temp.path().join("bundled"));
+    let translations = Arc::new(Translations::new(vec![system.into()]).expect("translations"));
+    let menus = Arc::new(MenuRegistry::new());
+    let workbench = Arc::new(Workbench::new());
+    let plugins = Plugins::new(Targets {
+        translations: Arc::clone(&translations),
+        menus: Arc::clone(&menus),
+        workbench: Arc::clone(&workbench),
+    });
+    Fixture {
+        _temp: temp,
+        user,
+        bundled,
+        translations,
+        menus,
+        workbench,
+        plugins,
+    }
+}
+
+impl Fixture {
+    fn load(&self, disabled: &DisabledList) -> Vec<String> {
+        self.plugins
+            .load(
+                &[
+                    (self.user.clone(), Origin::User),
+                    (self.bundled.clone(), Origin::Bundled),
+                ],
+                disabled,
+            )
+            .into_iter()
+            .map(|e| e.code().to_string())
+            .collect()
+    }
+
+    fn state(&self, plugin: &str) -> Option<PluginState> {
+        self.plugins.registry().state(&id(plugin))
+    }
+}
+
+#[test]
+fn a_resolved_plugin_contributes_everything_it_declares() {
+    let f = fixture("en-US");
+    install(&f.bundled, MAVEN, &maven_files("1.0.0", ">=0.1.0"));
+    assert!(f.load(&DisabledList::default()).is_empty());
+    assert_eq!(f.state(MAVEN), Some(PluginState::Resolved));
+
+    let state = f.workbench.state("project-1");
+    assert_eq!(state.tool_windows.len(), 1);
+    let window = &state.tool_windows[0];
+    assert_eq!(window.id, format!("{MAVEN}.projects"));
+    assert_eq!(window.anchor, Anchor::Right);
+    assert_eq!(window.icon, None, "file icons wait for plugin resources");
+    assert_eq!(state.status_bar_widgets[0].alignment, Alignment::Left);
+
+    // The action shows in its group, disabled: no code implements the command yet.
+    let commands = CommandRegistry::new();
+    let menu = f.menus.resolve("MainMenu", &HashMap::new(), &commands);
+    let MenuNode::Submenu { text, children, .. } = &menu[0] else {
+        panic!("expected a submenu, got {menu:?}");
+    };
+    assert_eq!(text, "menu.maven");
+    assert!(matches!(
+        &children[0],
+        MenuNode::Action { id, enabled: false, keybinding: Some(_), .. } if id == "maven.reload"
+    ));
+
+    let messages = f.translations.messages(&id(MAVEN));
+    assert_eq!(
+        messages.get("menu.maven").map(String::as_str),
+        Some("Maven")
+    );
+}
+
+#[test]
+fn a_plugin_s_own_locale_files_translate_it() {
+    let f = fixture("zh-CN");
+    install(&f.bundled, MAVEN, &maven_files("1.0.0", ">=0.1.0"));
+    install(
+        &f.bundled,
+        "org.devlive.devforge.lang-pack.zh-cn",
+        &[
+            (
+                "plugin.toml",
+                r#"schema = 1
+[plugin]
+id = "org.devlive.devforge.lang-pack.zh-cn"
+kind = "language-pack"
+name = "lang-pack.zh-cn.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+[language-pack]
+locale = "zh-CN"
+native-name = "简体中文"
+targets = [{ plugin = "org.devlive.devforge.platform", version = ">=0.1.0", file = "translations/platform.json" }]
+"#
+                .to_string(),
+            ),
+            ("translations/platform.json", r#"{"window": {"close": "关闭"}}"#.to_string()),
+        ],
+    );
+    assert!(f.load(&DisabledList::default()).is_empty());
+    assert_eq!(f.translations.state().locale, "zh-CN");
+    let messages = f.translations.messages(&id(MAVEN));
+    assert_eq!(
+        messages.get("menu.maven").map(String::as_str),
+        Some("Maven 菜单")
+    );
+    assert_eq!(
+        messages.get("status.maven").map(String::as_str),
+        Some("Maven ready"),
+        "untranslated keys stay English"
+    );
+}
+
+#[test]
+fn the_user_s_copy_wins_and_disabled_or_unresolved_plugins_stay_out() {
+    let f = fixture("en-US");
+    install(&f.bundled, MAVEN, &maven_files("1.0.0", ">=0.1.0"));
+    install(&f.user, MAVEN, &maven_files("2.0.0", ">=0.1.0"));
+    let gradle = "org.devlive.devforge.gradle";
+    install(
+        &f.user,
+        gradle,
+        &[(
+            "plugin.toml",
+            maven_manifest("1.0.0", ">=0.1.0")
+                .replace(MAVEN, gradle)
+                .replace("maven.", "gradle."),
+        )],
+    );
+    let future = "org.devlive.devforge.future";
+    install(
+        &f.user,
+        future,
+        &[(
+            "plugin.toml",
+            maven_manifest("1.0.0", ">=99.0.0")
+                .replace(MAVEN, future)
+                .replace("maven.", "future."),
+        )],
+    );
+    let list = f.user.disabled_list();
+    fs::create_dir_all(list.parent().expect("parent")).expect("dir");
+    fs::write(&list, format!("{gradle}\n")).expect("disabled");
+    let disabled = DisabledList::load(list).expect("load");
+
+    assert!(f.load(&disabled).is_empty());
+    let maven = f.plugins.registry().get(&id(MAVEN)).expect("maven");
+    assert_eq!(maven.manifest.plugin.version.to_string(), "2.0.0");
+    assert_eq!(maven.origin, Origin::User);
+    assert_eq!(f.state(gradle), Some(PluginState::Disabled));
+    assert_eq!(f.state(future), Some(PluginState::ResolveFailed));
+
+    let windows: Vec<String> = f
+        .workbench
+        .state("w")
+        .tool_windows
+        .into_iter()
+        .map(|w| w.id)
+        .collect();
+    assert_eq!(windows, [format!("{MAVEN}.projects")]);
+    let listed: Vec<(String, PluginState)> = f
+        .plugins
+        .list()
+        .into_iter()
+        .map(|p| (p.id.to_string(), p.state))
+        .collect();
+    assert_eq!(listed.len(), 3);
+}
+
+#[test]
+fn withdrawing_takes_every_contribution_back() {
+    let f = fixture("en-US");
+    install(&f.bundled, MAVEN, &maven_files("1.0.0", ">=0.1.0"));
+    f.load(&DisabledList::default());
+    f.plugins.withdraw(&id(MAVEN));
+    assert!(f.workbench.state("w").tool_windows.is_empty());
+    assert!(f.workbench.state("w").status_bar_widgets.is_empty());
+    assert!(
+        f.menus
+            .resolve("MainMenu", &HashMap::new(), &CommandRegistry::new())
+            .is_empty()
+    );
+    assert!(f.translations.messages(&id(MAVEN)).is_empty());
+}
+
+#[test]
+fn broken_contributions_are_reported() {
+    let plugin = id(MAVEN);
+    let missing_text =
+        group_def(&plugin, &json!({"id": "G", "popup": true})).expect_err("popup without text");
+    assert_eq!(missing_text.code(), "plugin.contribution.invalid");
+    let bad_placement = group_def(&plugin, &json!({"id": "G", "groups": ["Main@sideways:x"]}))
+        .expect_err("placement");
+    assert_eq!(bad_placement.code(), "plugin.contribution.invalid");
+    assert_eq!(
+        tool_window(&plugin, &json!({"id": "x"}))
+            .expect_err("no title")
+            .code(),
+        "plugin.contribution.invalid"
+    );
+    let widget = status_bar_widget(&plugin, &json!({"id": "w", "text": "t"})).expect("widget");
+    assert_eq!(widget.alignment, Alignment::Right);
+    assert_eq!(
+        tool_window(
+            &plugin,
+            &json!({"id": "x", "title": "t", "icon": "terminal"})
+        )
+        .expect("window")
+        .icon
+        .as_deref(),
+        Some("terminal")
+    );
+}
