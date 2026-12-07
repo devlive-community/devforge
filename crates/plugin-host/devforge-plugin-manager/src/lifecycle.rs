@@ -11,6 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
+#[path = "quarantine.rs"]
+mod quarantine;
+pub use quarantine::{CrashPolicy, FailureWindow};
+
 use devforge_base::{Error, PluginId, Result};
 use devforge_ext::{ExtensionRegistry, Scope};
 use devforge_plugin_manifest::Manifest;
@@ -81,6 +85,9 @@ pub struct PluginManager {
     /// Serializes lifecycle operations.
     operation: Mutex<Loaded>,
     running: RwLock<BTreeMap<PluginId, Running>>,
+    crash_policy: CrashPolicy,
+    /// Recent failures per plugin, for quarantine.
+    failures: Mutex<BTreeMap<PluginId, FailureWindow>>,
 }
 
 impl std::fmt::Debug for PluginManager {
@@ -114,6 +121,8 @@ impl PluginManager {
             root,
             operation: Mutex::new(Loaded::default()),
             running: RwLock::new(BTreeMap::new()),
+            crash_policy: CrashPolicy::default(),
+            failures: Mutex::new(BTreeMap::new()),
         }
     }
 

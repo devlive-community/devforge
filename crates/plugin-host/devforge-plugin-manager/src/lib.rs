@@ -18,7 +18,9 @@ pub use contributions::{
 };
 pub use dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
 pub use journal::{Journal, PendingAction, PendingOp, Transaction, TxState, new_txid};
-pub use lifecycle::{ChangeOutcome, PluginInstance, PluginLoader, PluginManager};
+pub use lifecycle::{
+    ChangeOutcome, CrashPolicy, FailureWindow, PluginInstance, PluginLoader, PluginManager,
+};
 pub use package::{
     AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageBuilder,
     PackageLimits, check_path, parse_digests, render_digests,

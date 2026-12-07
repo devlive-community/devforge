@@ -14,33 +14,33 @@ use crate::{InstallReason, Origin, PluginRecord, PluginRegistry, PluginState, Tr
 
 const IMPORTERS: &str = "org.devlive.devforge.platform.projectImporter";
 
-fn id(name: &str) -> PluginId {
+pub(super) fn id(name: &str) -> PluginId {
     PluginId::parse(&format!("org.devlive.devforge.{name}")).expect("id")
 }
 
-fn manifest(name: &str, version: &str, extra_plugin: &str, body: &str) -> Manifest {
+pub(super) fn manifest(name: &str, version: &str, extra_plugin: &str, body: &str) -> Manifest {
     Manifest::parse(&format!(
         "schema = 1\n[plugin]\nid = \"org.devlive.devforge.{name}\"\nname = \"plugin.{name}.name\"\nversion = \"{version}\"\nruntime = \"wasm\"\nentry = \"plugin.wasm\"\n{extra_plugin}\n[compatibility]\nplatform = \"^1.0\"\n{body}"
     ))
     .unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
-fn depends_on(name: &str) -> String {
+pub(super) fn depends_on(name: &str) -> String {
     format!("[dependencies]\n\"org.devlive.devforge.{name}\" = \"*\"")
 }
 
 /// What the scripted runtime does, by plugin name and version.
 #[derive(Default)]
-struct Script {
-    fail_activation: BTreeSet<String>,
-    leak: BTreeSet<String>,
+pub(super) struct Script {
+    pub(super) fail_activation: BTreeSet<String>,
+    pub(super) leak: BTreeSet<String>,
     fail_import: BTreeSet<String>,
 }
 
 #[derive(Default)]
-struct Runtime {
+pub(super) struct Runtime {
     log: Mutex<Vec<String>>,
-    script: Mutex<Script>,
+    pub(super) script: Mutex<Script>,
     /// Instances kept alive on purpose to simulate a leak.
     leaked: Mutex<Vec<Arc<Counter>>>,
 }
@@ -50,7 +50,7 @@ impl Runtime {
         self.log.lock().expect("lock").push(line);
     }
 
-    fn take_log(&self) -> Vec<String> {
+    pub(super) fn take_log(&self) -> Vec<String> {
         std::mem::take(&mut *self.log.lock().expect("lock"))
     }
 }
@@ -129,14 +129,14 @@ impl PluginLoader for Loader {
     }
 }
 
-struct World {
-    manager: PluginManager,
-    runtime: Arc<Runtime>,
+pub(super) struct World {
+    pub(super) manager: PluginManager,
+    pub(super) runtime: Arc<Runtime>,
     extensions: Arc<ExtensionRegistry>,
 }
 
 impl World {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let extensions = Arc::new(ExtensionRegistry::new());
         extensions
             .declare(ExtensionPointDescriptor {
@@ -167,7 +167,7 @@ impl World {
         }
     }
 
-    fn install(&self, manifest: Manifest) -> ChangeOutcome {
+    pub(super) fn install(&self, manifest: Manifest) -> ChangeOutcome {
         self.manager
             .install(
                 manifest,
@@ -178,7 +178,7 @@ impl World {
             .expect("install")
     }
 
-    fn state(&self, name: &str) -> Option<PluginState> {
+    pub(super) fn state(&self, name: &str) -> Option<PluginState> {
         self.manager.plugins().state(&id(name))
     }
 
@@ -205,14 +205,14 @@ impl World {
     }
 }
 
-fn applied(outcome: &ChangeOutcome) -> (&BTreeSet<PluginId>, &Vec<Error>) {
+pub(super) fn applied(outcome: &ChangeOutcome) -> (&BTreeSet<PluginId>, &Vec<Error>) {
     match outcome {
         ChangeOutcome::Applied { cascade, failed } => (cascade, failed),
         other => panic!("not applied: {other:?}"),
     }
 }
 
-fn names(list: &[&str]) -> BTreeSet<PluginId> {
+pub(super) fn names(list: &[&str]) -> BTreeSet<PluginId> {
     list.iter().map(|name| id(name)).collect()
 }
 
