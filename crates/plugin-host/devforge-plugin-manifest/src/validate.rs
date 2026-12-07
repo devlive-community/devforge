@@ -121,6 +121,9 @@ pub fn validate(manifest: &Manifest) -> Vec<Diagnostic> {
     check_activation(manifest, &mut report);
     check_contributions(manifest, &mut report);
     check_resources(manifest, &mut report);
+    if manifest.settings.as_ref().is_some_and(|s| s.version == 0) {
+        report.error("manifest.settings.invalid-version");
+    }
     report
         .diagnostics
         .sort_by_key(|diagnostic| std::cmp::Reverse(diagnostic.severity));

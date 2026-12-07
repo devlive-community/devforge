@@ -264,8 +264,15 @@ pub struct ActionDecl {
 pub struct SettingsDecl {
     /// JSON Schema file inside the package.
     pub schema: String,
+    /// Version of the settings layout, raised when stored values need migrating.
+    #[serde(default = "first_settings_version")]
+    pub version: u32,
     #[serde(default)]
     pub page: Option<Value>,
+}
+
+fn first_settings_version() -> u32 {
+    1
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -369,6 +376,11 @@ impl Manifest {
 
     pub fn id(&self) -> &PluginId {
         &self.plugin.id
+    }
+
+    /// The settings layout version, when the plugin has settings.
+    pub fn settings_version(&self) -> Option<u32> {
+        self.settings.as_ref().map(|settings| settings.version)
     }
 
     pub fn is_pack(&self) -> bool {

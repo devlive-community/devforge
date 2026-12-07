@@ -334,3 +334,12 @@ size = 1
         ]
     );
 }
+
+#[test]
+fn settings_versions_start_at_one() {
+    let m = manifest("[settings]\nschema = \"s.json\"\nversion = 3\n");
+    assert_eq!(m.settings_version(), Some(3));
+    let m = manifest("[settings]\nschema = \"s.json\"\nversion = 0\n");
+    assert!(codes(&m).contains(&"manifest.settings.invalid-version".to_string()));
+    assert_eq!(manifest("").settings_version(), None);
+}

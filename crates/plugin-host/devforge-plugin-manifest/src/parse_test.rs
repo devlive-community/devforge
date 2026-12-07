@@ -77,6 +77,7 @@ fn parses_a_complete_plugin_manifest() {
     assert_eq!(manifest.plugin.version, Version::new(1, 4, 2));
     assert_eq!(manifest.plugin.runtime, Some(Runtime::Wasm));
     assert_eq!(manifest.plugin.dynamic, DynamicMode::Auto);
+    assert_eq!(manifest.settings_version(), Some(1));
     assert_eq!(manifest.plugin.edition, Edition::Community);
     assert_eq!(manifest.plugin.kind, PluginKind::Plugin);
     assert!(
