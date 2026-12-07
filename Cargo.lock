@@ -1220,6 +1220,7 @@ dependencies = [
  "devforge-plugin-manager",
  "devforge-plugin-manifest",
  "devforge-plugin-resolver",
+ "devforge-plugin-sign",
  "devforge-protocol",
  "devforge-settings",
  "devforge-store",

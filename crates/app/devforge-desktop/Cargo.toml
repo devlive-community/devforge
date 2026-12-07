@@ -26,6 +26,7 @@ devforge-i18n.workspace = true
 devforge-plugin-manager.workspace = true
 devforge-plugin-manifest.workspace = true
 devforge-plugin-resolver.workspace = true
+devforge-plugin-sign.workspace = true
 devforge-protocol.workspace = true
 devforge-settings.workspace = true
 devforge-store.workspace = true

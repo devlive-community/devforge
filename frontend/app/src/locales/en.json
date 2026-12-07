@@ -74,6 +74,23 @@
       },
       "webview": {
         "not-permitted": "The plugin may not show its own pages"
+      },
+      "uninstall": {
+        "bundled": "Plugins shipped with the application can be disabled, not removed"
+      },
+      "rollback": {
+        "none": "No earlier version is kept"
+      },
+      "change": {
+        "needs-restart": "This plugin can only change with a restart, which is not supported here yet"
+      },
+      "package": {
+        "unknown": "The package is no longer available; choose it again",
+        "incompatible": "The package does not run on this version or system",
+        "path-invalid": "The package contains a file that is not allowed"
+      },
+      "manifest": {
+        "invalid": "The plugin's manifest is not valid"
       }
     },
     "settings": {
@@ -108,7 +125,8 @@
     "closeTab": "Close Tab",
     "splitRight": "Split Right",
     "splitDown": "Split Down",
-    "settings": "Settings…"
+    "settings": "Settings…",
+    "plugins": "Plugins…"
   },
   "appMenu": {
     "services": "Services",
@@ -161,5 +179,37 @@
     "modified": "Changed from the default",
     "noSettings": "This page has no settings",
     "listHint": "One entry per line"
+  },
+  "plugins": {
+    "title": "Plugins",
+    "search": "Search installed plugins",
+    "installFromDisk": "Install from Disk…",
+    "installed": "Installed plugins",
+    "none": "No plugins match",
+    "bundled": "Bundled",
+    "state": {
+      "disabled": "Disabled",
+      "failed": "Not loaded",
+      "quarantined": "Stopped after crashes",
+      "pendingRestart": "Restart to finish"
+    },
+    "restartRequired": "The change takes effect after a restart",
+    "updateFrom": "{from} → {to}",
+    "install": "Install",
+    "update": "Update",
+    "permissions": "Permissions",
+    "noPermissions": "This plugin asks for no permissions",
+    "newPermission": "New",
+    "trust": {
+      "unsigned": "This package is not signed: its origin cannot be checked. Install it only if you trust where it came from.",
+      "selfSigned": "This package is signed by an author nobody vouches for. Install it only if you trust the author."
+    },
+    "disable": "Disable",
+    "disableTitle": "Disable {name}?",
+    "disableCascade": "These plugins need it and are disabled too: {plugins}",
+    "rollbackTo": "Roll back to {version}",
+    "uninstall": "Uninstall",
+    "uninstallTitle": "Uninstall {name}?",
+    "uninstallHint": "The plugin and its files are removed. Its settings are kept."
   }
 }

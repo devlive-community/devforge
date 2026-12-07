@@ -49,13 +49,13 @@ fn every_window_has_file_edit_and_window_menus() {
     assert_eq!(
         shape(&menus.main_menu("welcome")),
         format!(
-            "File[Open… - Settings…{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Window[Minimize Zoom]"
+            "File[Open… - Settings… Plugins…{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Window[Minimize Zoom]"
         )
     );
     assert_eq!(
         shape(&menus.main_menu("project-1")),
         format!(
-            "File[Open… Open File… - Save All - Settings… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Window[Minimize Zoom - Split Right Split Down]"
+            "File[Open… Open File… - Save All - Settings… Plugins… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Window[Minimize Zoom - Split Right Split Down]"
         )
     );
 }

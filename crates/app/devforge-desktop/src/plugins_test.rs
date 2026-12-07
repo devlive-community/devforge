@@ -129,6 +129,7 @@ fn fixture(system: &str) -> Fixture {
 
 impl Fixture {
     fn load(&self, disabled: &DisabledList) -> Vec<String> {
+        fs::create_dir_all(self.user.root()).expect("user root");
         self.plugins
             .load(
                 &[
@@ -272,7 +273,7 @@ fn the_user_s_copy_wins_and_disabled_or_unresolved_plugins_stay_out() {
     assert_eq!(windows, [format!("{MAVEN}.projects")]);
     let listed: Vec<(String, PluginState)> = f
         .plugins
-        .list()
+        .list("")
         .into_iter()
         .map(|p| (p.id.to_string(), p.state))
         .collect();
@@ -637,4 +638,150 @@ fn a_plugin_s_settings_get_a_page() {
         settings.page("maven").expect_err("gone").code(),
         "settings.page.unknown"
     );
+}
+
+/// A `.dfp` package of the maven fixture at `version`, written next to the plugin folders.
+fn package(f: &Fixture, version: &str, extra_permission: bool) -> std::path::PathBuf {
+    let mut builder = devforge_plugin_manager::PackageBuilder::new();
+    for (path, text) in maven_files(version, ">=0.1.0") {
+        let text = if path == "plugin.toml" && extra_permission {
+            text.replace(
+                "[activation]",
+                "[permissions]\nui = [\"toolwindow\"]\n[activation]",
+            )
+        } else {
+            text
+        };
+        builder.file(path, text.into_bytes()).expect("file");
+    }
+    builder
+        .file(
+            "icons/maven.svg",
+            b"<svg xmlns='http://www.w3.org/2000/svg'/>".to_vec(),
+        )
+        .expect("icon");
+    let file = f
+        .user
+        .root()
+        .parent()
+        .expect("root")
+        .join(format!("maven-{version}.dfp"));
+    fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+    builder
+        .write(fs::File::create(&file).expect("create"))
+        .expect("write");
+    file
+}
+
+fn tool_windows(f: &Fixture) -> Vec<String> {
+    f.workbench
+        .state("w")
+        .tool_windows
+        .into_iter()
+        .map(|w| w.id)
+        .collect()
+}
+
+#[test]
+fn installs_updates_rolls_back_and_uninstalls_packages() {
+    let f = fixture("en-US");
+    assert!(f.load(&DisabledList::default()).is_empty());
+    assert!(tool_windows(&f).is_empty());
+
+    // Install: checked and staged first, installed once confirmed.
+    let first = f
+        .plugins
+        .inspect(&package(&f, "1.0.0", false))
+        .expect("inspect");
+    assert_eq!(first.id.as_str(), MAVEN);
+    assert_eq!(first.installed, None);
+    assert_eq!(first.trust, "unsigned");
+    let report = f.plugins.install(&first.token).expect("install");
+    assert!(report.applied);
+    assert_eq!(tool_windows(&f), [format!("{MAVEN}.projects")]);
+    assert!(f.user.live(&id(MAVEN)).join("plugin.toml").is_file());
+
+    // Update: the new permission is pointed out; the old version is kept.
+    let second = f
+        .plugins
+        .inspect(&package(&f, "2.0.0", true))
+        .expect("inspect update");
+    assert_eq!(second.installed.as_deref(), Some("1.0.0"));
+    assert_eq!(second.added_permissions, ["ui: toolwindow"]);
+    assert!(f.plugins.install(&second.token).expect("update").applied);
+    let listed = f.plugins.list("maven");
+    assert_eq!(listed[0].version, "2.0.0");
+    assert_eq!(listed[0].rollback.as_deref(), Some("1.0.0"));
+    assert!(listed[0].removable);
+    assert_eq!(
+        tool_windows(&f),
+        [format!("{MAVEN}.projects")],
+        "contributed once, not twice"
+    );
+
+    // Roll back to 1.0.0, which keeps 2.0.0 in turn.
+    assert!(f.plugins.rollback(&id(MAVEN)).expect("rollback").applied);
+    let listed = f.plugins.list("");
+    assert_eq!(listed[0].version, "1.0.0");
+    assert_eq!(listed[0].rollback.as_deref(), Some("2.0.0"));
+
+    // A discarded package leaves nothing staged.
+    let third = f
+        .plugins
+        .inspect(&package(&f, "3.0.0", false))
+        .expect("inspect");
+    f.plugins.discard(&third.token).expect("discard");
+    assert_eq!(
+        f.plugins.install(&third.token).expect_err("gone").code(),
+        "plugin.package.unknown"
+    );
+
+    // Uninstall removes contributions and files.
+    assert!(f.plugins.uninstall(&id(MAVEN)).expect("uninstall").applied);
+    assert!(tool_windows(&f).is_empty());
+    assert!(!f.user.live(&id(MAVEN)).exists());
+    assert!(f.plugins.list("").is_empty());
+}
+
+#[test]
+fn disabling_withdraws_and_enabling_restores_contributions() {
+    let f = fixture("en-US");
+    install(&f.bundled, MAVEN, &maven_files("1.0.0", ">=0.1.0"));
+    fs::create_dir_all(f.user.root()).expect("user root");
+    let list_file = f.user.disabled_list();
+    let disabled = DisabledList::load(list_file.clone()).expect("list");
+    assert!(f.load(&disabled).is_empty());
+    assert_eq!(tool_windows(&f).len(), 1);
+
+    let impact = f.plugins.disable_impact(&id(MAVEN)).expect("impact");
+    assert!(impact.required_by.is_empty());
+    assert!(
+        f.plugins
+            .set_enabled(&id(MAVEN), false)
+            .expect("disable")
+            .applied
+    );
+    assert!(tool_windows(&f).is_empty());
+    assert_eq!(f.plugins.list("")[0].state, PluginState::Disabled);
+    assert!(
+        fs::read_to_string(&list_file)
+            .expect("saved")
+            .contains(MAVEN),
+        "the choice survives a restart"
+    );
+
+    assert!(
+        f.plugins
+            .set_enabled(&id(MAVEN), true)
+            .expect("enable")
+            .applied
+    );
+    assert_eq!(tool_windows(&f).len(), 1);
+
+    // Shipped plugins stay: they can be disabled, not removed.
+    assert_eq!(
+        f.plugins.uninstall(&id(MAVEN)).expect_err("bundled").code(),
+        "plugin.uninstall.bundled"
+    );
+    assert!(!f.plugins.list("")[0].removable);
 }

@@ -1,37 +1,49 @@
 //! Installed plugins in the desktop core.
 //!
 //! At start the shell reads the plugins it ships and the ones the user installed (a user's copy
-//! of a plugin wins over the shipped one), registers them with their enabled state, and lets
-//! the registry resolve them against each other and the platform. Every plugin that resolves
-//! contributes what its manifest declares, without running any of its code: its messages (or,
-//! for a language pack, its translations), actions and action groups for the menus, tool
-//! windows and status bar widgets. Running plugin code comes with the plugin runtimes; until
-//! then a plugin's actions show but stay disabled, because nothing implements their commands.
+//! of a plugin wins over the shipped one) and hands them to the plugin manager, which resolves
+//! them against each other and the platform and keeps their lifecycle. Every plugin that
+//! resolves contributes what its manifest declares, without running any of its code: its
+//! messages (or, for a language pack, its translations), settings, actions and action groups,
+//! tool windows, grammars and status bar widgets.
+//!
+//! After every change (install, update, enable, disable, uninstall, roll back) the shell
+//! reconciles: contributions of plugins that stopped contributing, or changed version, are
+//! taken back, and those of plugins that started are applied. The plugin manager window drives
+//! these changes over `plugins/*`.
+//!
+//! Running plugin code comes with the plugin runtimes; until then a plugin's actions show but
+//! stay disabled, because nothing implements their commands.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{ActionDef, GroupDef, MenuRegistry, Placement, WhenExpr};
-use devforge_ext::MessageBus;
+use devforge_ext::{ExtensionRegistry, MessageBus, Scope};
 use devforge_i18n::{Messages, SOURCE_LOCALE, parse_messages};
 use devforge_plugin_manager::{
-    DisabledList, InstallReason, InstalledPlugin, Origin, PluginDirs, PluginRecord, PluginRegistry,
-    PluginState, check_path, read_language_pack, scan_installed,
+    ChangeOutcome, DisabledList, InstallReason, InstalledPlugin, Journal, Origin, PluginDirs,
+    PluginManager, PluginRecord, PluginRegistry, PluginState, RuntimeLoaders, StagedPlugin,
+    Staging, Target, added_permissions, check_path, kept_version, read_language_pack,
+    scan_installed,
 };
-use devforge_plugin_manifest::{ActionDecl, Manifest};
+use devforge_plugin_manifest::{ActionDecl, Manifest, Permissions};
 use devforge_plugin_resolver::Environment;
-use devforge_protocol::Router;
+use devforge_plugin_sign::{TrustLevel, TrustStore, verify_package};
+use devforge_protocol::{Endpoint, Router};
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::plugin_files::PluginFiles;
-use crate::sessions::to_value;
+use crate::projects::Shell;
+use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::SettingsService;
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
@@ -41,6 +53,9 @@ pub const ACTION_GROUP_POINT: &str = "org.devlive.devforge.platform.actionGroup"
 pub const TOOL_WINDOW_POINT: &str = "org.devlive.devforge.platform.toolWindow";
 pub const STATUS_BAR_WIDGET_POINT: &str = "org.devlive.devforge.platform.statusBarWidget";
 pub const TEXTMATE_GRAMMAR_POINT: &str = "org.devlive.devforge.platform.textmateGrammar";
+
+/// Sent to every session when plugins changed.
+pub const CHANGED: &str = "plugins/changed";
 
 /// Where a plugin's own messages live, one file per locale.
 const LOCALES_DIR: &str = "locales";
@@ -69,12 +84,130 @@ pub struct PluginSummary {
     pub origin: Origin,
     /// Why it does not contribute, if it does not.
     pub problem: Option<String>,
+    /// Whether the user may remove it (it is not shipped with the application).
+    pub removable: bool,
+    /// The version a rollback returns to, if one is kept.
+    pub rollback: Option<String>,
 }
 
-#[derive(Debug)]
+/// What a change did, for the page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeReport {
+    /// Whether it took effect now.
+    pub applied: bool,
+    /// Whether it waits for a restart.
+    pub restart_required: bool,
+    /// Other plugins the change stopped, started or switched with it.
+    pub cascade: Vec<PluginId>,
+    /// Error codes of what went wrong on the side, or why a restart is needed.
+    pub problems: Vec<String>,
+}
+
+impl ChangeReport {
+    fn of(outcome: ChangeOutcome) -> Self {
+        match outcome {
+            ChangeOutcome::Applied { cascade, failed } => Self {
+                applied: true,
+                restart_required: false,
+                cascade: cascade.into_iter().collect(),
+                problems: failed.iter().map(|e| e.code().to_string()).collect(),
+            },
+            ChangeOutcome::RestartRequired { reasons } => Self {
+                applied: false,
+                restart_required: true,
+                cascade: Vec::new(),
+                problems: reasons.iter().map(|e| e.code().to_string()).collect(),
+            },
+            ChangeOutcome::PendingRestart { problems } => Self {
+                applied: false,
+                restart_required: true,
+                cascade: Vec::new(),
+                problems: problems.iter().map(|e| e.code().to_string()).collect(),
+            },
+        }
+    }
+}
+
+/// A package checked and waiting for the user to confirm its installation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageInfo {
+    /// Names the staged package in `plugins/install` and `plugins/discard`.
+    pub token: String,
+    pub id: PluginId,
+    pub name: String,
+    pub version: String,
+    /// The installed version this would replace.
+    pub installed: Option<String>,
+    /// Every permission the plugin asks for, as `<kind>: <entry>`.
+    pub permissions: Vec<String>,
+    /// Permissions the installed version did not have.
+    pub added_permissions: Vec<String>,
+    /// `unsigned`, `selfSigned`, `trustedAuthor` or `marketplace`.
+    pub trust: String,
+}
+
+/// Disabling a plugin also disables these.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImpactReport {
+    pub required_by: Vec<PluginId>,
+    pub optional_for: Vec<PluginId>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IdParams {
+    id: PluginId,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EnableParams {
+    id: PluginId,
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TokenParams {
+    token: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ListParams {
+    query: String,
+}
+
 pub struct Plugins {
     registry: Arc<PluginRegistry>,
+    extensions: Arc<ExtensionRegistry>,
+    scope: Arc<Scope>,
+    manager: OnceLock<Arc<PluginManager>>,
+    /// Where the user's plugins are installed.
+    user: OnceLock<PluginDirs>,
+    shell: OnceLock<Arc<dyn Shell>>,
     targets: Targets,
+    /// Plugins whose contributions are applied, with the version and folder they came from.
+    contributed: Mutex<BTreeMap<PluginId, (Version, PathBuf)>>,
+    /// Plugins whose contributions could not be applied, and why.
+    failures: Mutex<BTreeMap<PluginId, Error>>,
+    staged: Mutex<BTreeMap<String, StagedPlugin>>,
+    next_token: AtomicU64,
+    /// One change at a time.
+    changing: Mutex<()>,
+    listeners: Listeners,
+}
+
+impl std::fmt::Debug for Plugins {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Plugins")
+            .field("registry", &self.registry)
+            .field("contributed", &lock(&self.contributed).len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// The platform and the API packages plugins are checked against.
@@ -88,6 +221,44 @@ pub fn environment() -> Environment {
     }
 }
 
+/// A manifest's permissions as `<kind>: <entry>` lines.
+fn permission_lines(permissions: &Permissions) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (kind, entries) in [
+        ("fs", &permissions.fs),
+        ("process", &permissions.process),
+        ("network", &permissions.network),
+        ("workspace", &permissions.workspace),
+        ("ui", &permissions.ui),
+        ("secrets", &permissions.secrets),
+    ] {
+        lines.extend(entries.iter().map(|entry| format!("{kind}: {entry}")));
+    }
+    lines
+}
+
+fn trust_name(level: TrustLevel) -> &'static str {
+    match level {
+        TrustLevel::Unsigned => "unsigned",
+        TrustLevel::SelfSigned => "selfSigned",
+        TrustLevel::TrustedAuthor => "trustedAuthor",
+        TrustLevel::Marketplace => "marketplace",
+    }
+}
+
+fn move_dir(from: &Path, to: &Path) -> Result<()> {
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent).map_err(|e| io_error(parent, &e))?;
+    }
+    fs::rename(from, to).map_err(|e| io_error(from, &e))
+}
+
+fn io_error(path: &Path, error: &std::io::Error) -> Error {
+    Error::new("plugin.files.io")
+        .with("path", path.display().to_string())
+        .with("reason", error.to_string())
+}
+
 impl Plugins {
     pub fn new(targets: Targets) -> Self {
         Self {
@@ -95,12 +266,40 @@ impl Plugins {
                 MessageBus::new("plugins"),
                 environment(),
             )),
+            extensions: Arc::new(ExtensionRegistry::new()),
+            scope: Scope::root("plugins"),
+            manager: OnceLock::new(),
+            user: OnceLock::new(),
+            shell: OnceLock::new(),
             targets,
+            contributed: Mutex::new(BTreeMap::new()),
+            failures: Mutex::new(BTreeMap::new()),
+            staged: Mutex::new(BTreeMap::new()),
+            next_token: AtomicU64::new(1),
+            changing: Mutex::new(()),
+            listeners: Listeners::default(),
         }
+    }
+
+    /// The shell, for picking packages to install.
+    pub fn set_shell(&self, shell: Arc<dyn Shell>) {
+        let _ = self.shell.set(shell);
     }
 
     pub fn registry(&self) -> &Arc<PluginRegistry> {
         &self.registry
+    }
+
+    fn manager(&self) -> Result<&Arc<PluginManager>> {
+        self.manager
+            .get()
+            .ok_or_else(|| Error::new("plugins.not-loaded"))
+    }
+
+    fn user_dirs(&self) -> Result<&PluginDirs> {
+        self.user
+            .get()
+            .ok_or_else(|| Error::new("plugins.no-user-folder"))
     }
 
     /// Registers the plugins under each root (earlier roots win over later ones for the same
@@ -109,6 +308,9 @@ impl Plugins {
     pub fn load(&self, roots: &[(PluginDirs, Origin)], disabled: &DisabledList) -> Vec<Error> {
         let mut problems = Vec::new();
         for (dirs, origin) in roots {
+            if *origin == Origin::User {
+                let _ = self.user.set(dirs.clone());
+            }
             let installed = match scan_installed(dirs) {
                 Ok(installed) => installed,
                 Err(error) => {
@@ -134,17 +336,302 @@ impl Plugins {
                 }
             }
         }
-        self.registry.resolve_all();
-        for record in self.registry.contributing() {
-            if let Err(error) = self.contribute(&record) {
-                problems.push(error);
-            }
-        }
+        let manager = Arc::new(
+            PluginManager::new(
+                Arc::clone(&self.registry),
+                Arc::clone(&self.extensions),
+                Arc::new(RuntimeLoaders::new()),
+                Arc::clone(&self.scope),
+            )
+            .with_disabled_list(disabled.clone()),
+        );
+        manager.sync();
+        let _ = self.manager.set(manager);
+        problems.extend(self.reconcile());
         problems
     }
 
+    /// Brings contributions in line with the plugins' states: withdraws those of plugins that
+    /// stopped contributing or changed, applies those of plugins that started. Returns the
+    /// contributions that failed.
+    pub fn reconcile(&self) -> Vec<Error> {
+        let records: BTreeMap<PluginId, PluginRecord> = self
+            .registry
+            .list()
+            .into_iter()
+            .map(|record| (record.id().clone(), record))
+            .collect();
+        let mut problems = Vec::new();
+        {
+            let mut contributed = lock(&self.contributed);
+            let stale: Vec<PluginId> = contributed
+                .iter()
+                .filter(|(id, (version, location))| {
+                    !records.get(*id).is_some_and(|record| {
+                        record.state.contributes()
+                            && &record.manifest.plugin.version == version
+                            && &record.location == location
+                    })
+                })
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in stale {
+                self.withdraw(&id);
+                contributed.remove(&id);
+            }
+            let mut failures = lock(&self.failures);
+            failures.retain(|id, _| records.contains_key(id));
+            for (id, record) in &records {
+                if !record.state.contributes() || contributed.contains_key(id) {
+                    continue;
+                }
+                match self.contribute(record) {
+                    Ok(()) => {
+                        contributed.insert(
+                            id.clone(),
+                            (
+                                record.manifest.plugin.version.clone(),
+                                record.location.clone(),
+                            ),
+                        );
+                        failures.remove(id);
+                    }
+                    Err(error) => {
+                        // Half a plugin is worse than none.
+                        self.withdraw(id);
+                        failures.insert(id.clone(), error.clone());
+                        problems.push(error);
+                    }
+                }
+            }
+        }
+        self.listeners.notify(CHANGED, Value::Null);
+        problems
+    }
+
+    /// Calls `observer` after plugins changed.
+    pub fn observe(&self, observer: impl Fn() + Send + Sync + 'static) {
+        self.listeners.observe(observer);
+    }
+
+    pub fn listen(&self, endpoint: Endpoint) {
+        self.listeners.listen(endpoint);
+    }
+
+    /// Every registered plugin whose id or version contains `query`, ordered by id.
+    pub fn list(&self, query: &str) -> Vec<PluginSummary> {
+        let query = query.trim().to_lowercase();
+        let failures = lock(&self.failures);
+        let user = self.user.get();
+        self.registry
+            .list()
+            .into_iter()
+            .filter(|record| {
+                query.is_empty()
+                    || record.id().as_str().to_lowercase().contains(&query)
+                    || record.manifest.plugin.version.to_string().contains(&query)
+            })
+            .map(|record| {
+                let id = record.id().clone();
+                PluginSummary {
+                    name: record.manifest.plugin.name.clone(),
+                    version: record.manifest.plugin.version.to_string(),
+                    state: record.state,
+                    origin: record.origin,
+                    problem: record
+                        .problem
+                        .as_ref()
+                        .or_else(|| failures.get(&id))
+                        .map(|p| p.code().to_string()),
+                    removable: record.origin == Origin::User,
+                    rollback: user
+                        .and_then(|dirs| kept_version(dirs, &id))
+                        .map(|kept| kept.manifest.plugin.version.to_string()),
+                    id,
+                }
+            })
+            .collect()
+    }
+
+    /// What disabling `id` also disables.
+    pub fn disable_impact(&self, id: &PluginId) -> Result<ImpactReport> {
+        let impact = self.manager()?.disable_impact(id)?;
+        Ok(ImpactReport {
+            required_by: impact.required_by.into_iter().collect(),
+            optional_for: impact.optional_for.into_iter().collect(),
+        })
+    }
+
+    pub fn set_enabled(&self, id: &PluginId, enabled: bool) -> Result<ChangeReport> {
+        let _changing = lock(&self.changing);
+        let manager = self.manager()?;
+        let outcome = if enabled {
+            manager.enable(id)?
+        } else {
+            manager.disable(id)?
+        };
+        self.reconcile();
+        Ok(ChangeReport::of(outcome))
+    }
+
+    /// Removes a plugin the user installed, files included.
+    pub fn uninstall(&self, id: &PluginId) -> Result<ChangeReport> {
+        let _changing = lock(&self.changing);
+        let record = self
+            .registry
+            .get(id)
+            .ok_or_else(|| Error::new("plugin.not-found").with("plugin", id.as_str()))?;
+        if record.origin != Origin::User {
+            return Err(Error::new("plugin.uninstall.bundled").with("plugin", id.as_str()));
+        }
+        let outcome = self.manager()?.uninstall(id)?;
+        if matches!(outcome, ChangeOutcome::Applied { .. }) {
+            // Out of the way at once, deleted after; a leftover in the trash is cleaned later.
+            if let Ok(dirs) = self.user_dirs() {
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis());
+                let trash = dirs.trash().join(format!("{id}-{stamp}"));
+                if move_dir(&record.location, &trash).is_ok() {
+                    let _ = fs::remove_dir_all(&trash);
+                }
+            }
+        }
+        self.reconcile();
+        Ok(ChangeReport::of(outcome))
+    }
+
+    /// Returns `id` to the version its last update replaced.
+    pub fn rollback(&self, id: &PluginId) -> Result<ChangeReport> {
+        let _changing = lock(&self.changing);
+        let dirs = self.user_dirs()?;
+        let journal = Journal::new(dirs.journal());
+        let outcome = self.manager()?.rollback(dirs, &journal, id)?;
+        self.reconcile();
+        Ok(ChangeReport::of(outcome))
+    }
+
+    /// Unpacks and checks the package at `path`, keeping it staged until the user decides.
+    pub fn inspect(&self, path: &Path) -> Result<PackageInfo> {
+        let dirs = self.user_dirs()?;
+        let staging = Staging::new(dirs.staging());
+        let staged = staging.stage(path, &Target::current(environment()))?;
+        let verified = match verify_package(
+            &staged.digests,
+            staged.author_signature.as_deref(),
+            staged.marketplace_signature.as_deref(),
+            &TrustStore::new(),
+        ) {
+            Ok(verified) => verified,
+            Err(error) => {
+                let _ = staging.discard(&staged);
+                return Err(error);
+            }
+        };
+        let manifest = &staged.manifest;
+        let installed = self.registry.get(manifest.id());
+        let added = installed
+            .as_ref()
+            .map(|old| {
+                permission_lines(&added_permissions(
+                    &old.manifest.permissions,
+                    &manifest.permissions,
+                ))
+            })
+            .unwrap_or_else(|| permission_lines(&manifest.permissions));
+        let token = format!("pkg-{}", self.next_token.fetch_add(1, Ordering::Relaxed));
+        let info = PackageInfo {
+            token: token.clone(),
+            id: manifest.id().clone(),
+            name: manifest.plugin.name.clone(),
+            version: manifest.plugin.version.to_string(),
+            installed: installed.map(|old| old.manifest.plugin.version.to_string()),
+            permissions: permission_lines(&manifest.permissions),
+            added_permissions: added,
+            trust: trust_name(verified.level).to_string(),
+        };
+        lock(&self.staged).insert(token, staged);
+        Ok(info)
+    }
+
+    /// Lets the user choose a package and checks it; `None` if they cancel.
+    pub fn pick_package(&self) -> Result<Option<PackageInfo>> {
+        let shell = self
+            .shell
+            .get()
+            .ok_or_else(|| Error::new("plugins.no-shell"))?;
+        match shell.pick_file(None) {
+            Some(path) => self.inspect(&path).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Throws a staged package away.
+    pub fn discard(&self, token: &str) -> Result<()> {
+        let staged = lock(&self.staged).remove(token);
+        if let (Some(staged), Ok(dirs)) = (staged, self.user_dirs()) {
+            Staging::new(dirs.staging()).discard(&staged)?;
+        }
+        Ok(())
+    }
+
+    /// Installs a staged package: a new plugin, or an update of an installed one whose previous
+    /// version is kept for a rollback.
+    pub fn install(&self, token: &str) -> Result<ChangeReport> {
+        let _changing = lock(&self.changing);
+        let staged = lock(&self.staged)
+            .remove(token)
+            .ok_or_else(|| Error::new("plugin.package.unknown").with("token", token))?;
+        let dirs = self.user_dirs()?.clone();
+        let manifest = staged.manifest.clone();
+        let id = manifest.id().clone();
+        let live = dirs.live(&id);
+        let existing = self.registry.get(&id);
+        // The user's copy of an updated plugin moves aside, to be rolled back to.
+        let kept = match &existing {
+            Some(old) if old.origin == Origin::User && live.exists() => {
+                for previous in dirs.rollbacks(&id) {
+                    let _ = fs::remove_dir_all(previous);
+                }
+                let kept = dirs.rollback_of(&id, &old.manifest.plugin.version);
+                move_dir(&live, &kept)?;
+                Some(kept)
+            }
+            _ => None,
+        };
+        let undo = |error: Error| -> Error {
+            let _ = fs::remove_dir_all(&live);
+            if let Some(kept) = &kept {
+                let _ = move_dir(kept, &live);
+            }
+            error
+        };
+        move_dir(&staged.dir, &live).map_err(&undo)?;
+        let outcome = match &existing {
+            Some(_) => self.manager()?.update(manifest, live.clone()),
+            None => self.manager()?.install(
+                manifest,
+                live.clone(),
+                Origin::User,
+                BTreeSet::from([InstallReason::Explicit]),
+            ),
+        };
+        let outcome = match outcome {
+            Ok(ChangeOutcome::RestartRequired { reasons }) => {
+                // Finishing changes at the next start is not wired into the shell yet.
+                let error = Error::new("plugin.change.needs-restart").with("plugin", id.as_str());
+                let error = reasons.into_iter().fold(error, Error::caused_by);
+                return Err(undo(error));
+            }
+            Ok(outcome) => outcome,
+            Err(error) => return Err(undo(error)),
+        };
+        self.reconcile();
+        Ok(ChangeReport::of(outcome))
+    }
+
     /// Applies what `record` declares.
-    pub fn contribute(&self, record: &PluginRecord) -> Result<()> {
+    fn contribute(&self, record: &PluginRecord) -> Result<()> {
         let manifest = &record.manifest;
         let id = manifest.id().clone();
         if manifest.is_language_pack() {
@@ -227,27 +714,51 @@ impl Plugins {
         self.targets.settings.remove_plugin(plugin);
     }
 
-    /// Every registered plugin, ordered by id.
-    pub fn list(&self) -> Vec<PluginSummary> {
-        self.registry
-            .list()
-            .into_iter()
-            .map(|record| PluginSummary {
-                id: record.id().clone(),
-                name: record.manifest.plugin.name.clone(),
-                version: record.manifest.plugin.version.to_string(),
-                state: record.state,
-                origin: record.origin,
-                problem: record.problem.as_ref().map(|p| p.code().to_string()),
-            })
-            .collect()
-    }
-
     /// Adds the `plugins/*` methods to `router`.
     pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
         let this = Arc::clone(self);
-        router.request("plugins/list", move |_params, _context| {
-            to_value(&this.list())
+        router.request("plugins/list", move |params, _context| {
+            let params: ListParams = if params.is_null() {
+                ListParams::default()
+            } else {
+                from_value(params)?
+            };
+            to_value(&this.list(&params.query))
+        })?;
+        let this = Arc::clone(self);
+        router.request("plugins/disableImpact", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            to_value(&this.disable_impact(&params.id)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("plugins/setEnabled", move |params, _context| {
+            let params: EnableParams = from_value(params)?;
+            to_value(&this.set_enabled(&params.id, params.enabled)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("plugins/uninstall", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            to_value(&this.uninstall(&params.id)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("plugins/rollback", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            to_value(&this.rollback(&params.id)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("plugins/pickPackage", move |_params, _context| {
+            Ok(json!({ "package": this.pick_package()? }))
+        })?;
+        let this = Arc::clone(self);
+        router.request("plugins/install", move |params, _context| {
+            let params: TokenParams = from_value(params)?;
+            to_value(&this.install(&params.token)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("plugins/discard", move |params, _context| {
+            let params: TokenParams = from_value(params)?;
+            this.discard(&params.token)?;
+            Ok(Value::Null)
         })?;
         Ok(())
     }

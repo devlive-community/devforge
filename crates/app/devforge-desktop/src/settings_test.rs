@@ -137,3 +137,26 @@ fn plugins_add_pages_under_others() {
         .expect_err("same keys");
     assert_eq!(duplicate.code(), "settings.key.duplicate");
 }
+
+#[test]
+fn a_removed_plugin_can_declare_its_settings_again() {
+    let service = SettingsService::new(&platform(), None).expect("service");
+    let maven = PluginId::parse("org.devlive.devforge.maven").expect("id");
+    let schema =
+        json!({"type": "object", "properties": {"offline": {"type": "boolean", "default": false}}});
+    service
+        .add_page(&maven, "maven", "t", None, "maven", &schema)
+        .expect("first");
+    service.remove_plugin(&maven);
+    assert!(
+        service.values(&["maven.offline".into()]).is_empty(),
+        "undeclared"
+    );
+    service
+        .add_page(&maven, "maven", "t", None, "maven", &schema)
+        .expect("again");
+    assert_eq!(
+        service.values(&["maven.offline".into()])["maven.offline"],
+        json!(false)
+    );
+}

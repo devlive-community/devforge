@@ -99,8 +99,9 @@ pub struct SettingsService {
     /// One save at a time, so files are never interleaved.
     saving: Mutex<()>,
     listeners: Arc<Listeners>,
-    /// Owns declarations and the change subscription.
+    /// Owns the change subscription; each plugin's declarations live in a child scope.
     scope: Arc<Scope>,
+    plugin_scopes: Mutex<BTreeMap<PluginId, Arc<Scope>>>,
 }
 
 /// The platform's own pages.
@@ -199,6 +200,7 @@ impl SettingsService {
             saving: Mutex::new(()),
             listeners,
             scope,
+            plugin_scopes: Mutex::new(BTreeMap::new()),
         };
         for (id, title, schema) in platform_pages() {
             service.add_page(platform, id, title, None, id, &schema)?;
@@ -231,8 +233,13 @@ impl SettingsService {
         section: &str,
         schema: &Value,
     ) -> Result<()> {
-        self.settings
-            .declare(plugin, &self.scope, section, schema)?;
+        let scope = Arc::clone(
+            lock(&self.plugin_scopes)
+                .entry(plugin.clone())
+                .or_insert_with(|| self.scope.child(plugin.as_str())),
+        );
+
+        self.settings.declare(plugin, &scope, section, schema)?;
         let mut pages = self.pages.write().unwrap_or_else(|p| p.into_inner());
         pages.retain(|page| page.info.id != id);
         pages.push(Page {
@@ -248,13 +255,16 @@ impl SettingsService {
         Ok(())
     }
 
-    /// Takes a plugin's pages away. Its keys stay declared until the next start, so stored
-    /// values keep their meaning if it comes back.
+    /// Takes a plugin's pages and declarations away. Its stored values stay in the file, so
+    /// they apply again if it comes back.
     pub fn remove_plugin(&self, plugin: &PluginId) {
         self.pages
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|page| &page.info.plugin != plugin);
+        if let Some(scope) = lock(&self.plugin_scopes).remove(plugin) {
+            scope.dispose();
+        }
     }
 
     pub fn pages(&self) -> Vec<PageInfo> {

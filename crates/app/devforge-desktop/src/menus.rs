@@ -44,6 +44,10 @@ pub const EDITOR_OPEN: &str = "editor/open";
 pub const OPEN_SETTINGS: &str = "platform.settings.open";
 /// Tells a window to show the settings dialog.
 pub const SETTINGS_OPEN: &str = "settings/open";
+/// Opens the plugin manager of the window it runs for.
+pub const OPEN_PLUGINS: &str = "platform.plugins.open";
+/// Tells a window to show the plugin manager.
+pub const PLUGINS_OPEN: &str = "plugins/open";
 
 /// Commands that open a file of an item (`{ "item": { "path": … } }`) in the window's editors.
 pub const PREVIEW_FILE: &str = "platform.editor.preview";
@@ -153,6 +157,12 @@ impl Menus {
                 Ok(Value::Null)
             })?;
         }
+        let plugins_windows = Arc::clone(&windows);
+        commands.register(OPEN_PLUGINS, &platform, &scope, None, move |context, _| {
+            let window = window_of(context)?;
+            plugins_windows.notify(&window, PLUGINS_OPEN, Value::Null);
+            Ok(Value::Null)
+        })?;
         let settings_windows = Arc::clone(&windows);
         commands.register(OPEN_SETTINGS, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
@@ -428,6 +438,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         command("platform.settings", "action.settings", OPEN_SETTINGS)
             .keys("CmdOrCtrl+,")
             .in_group("File.Settings"),
+        command("platform.plugins", "action.plugins", OPEN_PLUGINS).in_group("File.Settings"),
         command(
             "platform.closeTab",
             "action.closeTab",

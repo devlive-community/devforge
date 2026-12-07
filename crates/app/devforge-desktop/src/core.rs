@@ -114,6 +114,14 @@ impl Core {
             files: Arc::clone(&files),
             settings: Arc::clone(&settings),
         }));
+        plugins.set_shell(Arc::clone(projects.shell()));
+        // Menus show plugins' actions; refresh them whenever plugins change.
+        let weak_menus = Arc::downgrade(&menus);
+        plugins.observe(move || {
+            if let Some(menus) = weak_menus.upgrade() {
+                menus.changed();
+            }
+        });
         Ok(Self {
             translations,
             workbench,
@@ -204,6 +212,7 @@ impl Core {
         self.decorations.listen(endpoint.clone());
         self.views.listen(endpoint.clone());
         self.settings.listen(endpoint.clone());
+        self.plugins.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
         (
             session,

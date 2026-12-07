@@ -74,6 +74,23 @@
       },
       "webview": {
         "not-permitted": "该插件无权显示自己的页面"
+      },
+      "uninstall": {
+        "bundled": "内置插件只能禁用，不能卸载"
+      },
+      "rollback": {
+        "none": "没有保留更早的版本"
+      },
+      "change": {
+        "needs-restart": "此插件只能在重启时变更，目前还不支持"
+      },
+      "package": {
+        "unknown": "插件包已失效，请重新选择",
+        "incompatible": "该插件包不适用于当前版本或系统",
+        "path-invalid": "插件包里有不允许的文件"
+      },
+      "manifest": {
+        "invalid": "插件的描述文件无效"
       }
     },
     "settings": {
@@ -108,7 +125,8 @@
     "closeTab": "关闭标签页",
     "splitRight": "向右拆分",
     "splitDown": "向下拆分",
-    "settings": "设置…"
+    "settings": "设置…",
+    "plugins": "插件…"
   },
   "appMenu": {
     "services": "服务",
@@ -161,5 +179,37 @@
     "modified": "已修改",
     "noSettings": "此页面没有设置项",
     "listHint": "每行一项"
+  },
+  "plugins": {
+    "title": "插件",
+    "search": "搜索已安装的插件",
+    "installFromDisk": "从磁盘安装…",
+    "installed": "已安装的插件",
+    "none": "没有匹配的插件",
+    "bundled": "内置",
+    "state": {
+      "disabled": "已禁用",
+      "failed": "未加载",
+      "quarantined": "因多次崩溃已停用",
+      "pendingRestart": "重启后完成"
+    },
+    "restartRequired": "重启后生效",
+    "updateFrom": "{from} → {to}",
+    "install": "安装",
+    "update": "更新",
+    "permissions": "权限",
+    "noPermissions": "此插件不需要任何权限",
+    "newPermission": "新增",
+    "trust": {
+      "unsigned": "此插件包没有签名，无法确认来源。只有信任它的来源时才安装。",
+      "selfSigned": "此插件包由未经认证的作者签名。只有信任该作者时才安装。"
+    },
+    "disable": "禁用",
+    "disableTitle": "禁用 {name}？",
+    "disableCascade": "以下插件依赖它，也会一起禁用：{plugins}",
+    "rollbackTo": "回滚到 {version}",
+    "uninstall": "卸载",
+    "uninstallTitle": "卸载 {name}？",
+    "uninstallHint": "插件及其文件会被删除，设置会保留。"
   }
 }
