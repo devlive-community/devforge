@@ -9,7 +9,8 @@
 //! - `toolchains/add {toolchain}` → `{id, updated, replaced}`;
 //! - `toolchains/remove {id}`, `toolchains/setDefault {id}`;
 //! - `toolchains/find {requirement}` → the best `Toolchain` for it on this machine, or `null`;
-//! - `toolchains/providers` → `[{plugin, id, kind}]`, the providers whose code can be called;
+//! - `toolchains/providers` → `[{plugin, id, kind, product?}]`, the providers whose code can be
+//!   called;
 //! - `toolchains/detect {kind?}` → asks every provider (of `kind`) what it finds on this machine
 //!   and records it: `{found, added, updated, problems: [{plugin, id?, error: {code, params}}]}`;
 //! - `toolchains/remoteOptions {kind}` → what each provider of `kind` offers for download, to
@@ -175,11 +176,17 @@ impl install::Steps for HostSteps {
             .map(|read| read.text)
     }
 
-    fn download(&self, url: &str, path: &str, sha256: &str, size: Option<u64>) -> Result<PathBuf> {
+    fn download(
+        &self,
+        url: &str,
+        path: &str,
+        digest: &install::Digest,
+        size: Option<u64>,
+    ) -> Result<PathBuf> {
         let done = self.host.download(&DownloadRequest {
             url: url.to_string(),
             path: path.to_string(),
-            checksum: Some(json!({ "algorithm": "sha256", "value": sha256 })),
+            checksum: Some(json!({ "algorithm": digest.algorithm, "value": digest.value })),
             size,
             task: Some(self.task.key().to_string()),
             on_behalf_of: Some(self.provider.plugin.clone()),
@@ -484,7 +491,11 @@ impl ToolchainsPlugin {
                     .filter(|provider| provider.callable)
                     .filter_map(|provider| {
                         let kind = provider.data.get("kind")?.as_str()?.to_string();
-                        Some(json!({ "plugin": provider.plugin, "id": provider.id, "kind": kind }))
+                        let product = provider.data.get("product").cloned();
+                        Some(json!({
+                            "plugin": provider.plugin, "id": provider.id, "kind": kind,
+                            "product": product,
+                        }))
                     })
                     .collect();
                 Ok(Value::Array(providers))

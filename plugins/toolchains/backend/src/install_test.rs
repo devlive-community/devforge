@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use super::{Resolved, Steps, checksum, folder_name, install};
+use super::{Digest, Resolved, Steps, checksum, folder_name, install};
 use crate::model::{ToolchainKind, ToolchainSource};
 
 const SHA: &str = "4062edaf750fb8074e7e83e0c9028c94e32468a8b6f1614774328ef045150f93";
@@ -53,10 +53,16 @@ impl Steps for Fake {
         Ok(format!("{SHA}  jdk-21.tar.gz\n"))
     }
 
-    fn download(&self, url: &str, path: &str, sha256: &str, _size: Option<u64>) -> Result<PathBuf> {
+    fn download(
+        &self,
+        url: &str,
+        path: &str,
+        digest: &Digest,
+        _size: Option<u64>,
+    ) -> Result<PathBuf> {
         assert_eq!(url, "https://example.com/jdk-21.tar.gz");
         assert_eq!(path, "downloads/jdk-21.tar.gz");
-        assert_eq!(sha256, SHA);
+        assert_eq!((digest.algorithm, digest.value.as_str()), ("sha256", SHA));
         let file = self.work.join("jdk-21.tar.gz");
         let gz = flate2::write::GzEncoder::new(
             File::create(&file).expect("create"),
@@ -115,6 +121,7 @@ fn a_package_is_installed_into_its_own_folder() {
         ToolchainSource::Downloaded {
             url: "https://example.com/jdk-21.tar.gz".into(),
             sha256: SHA.into(),
+            sha512: None,
         }
     );
     let left: Vec<_> = std::fs::read_dir(root.path())
@@ -187,29 +194,53 @@ fn unsafe_names_and_missing_checksums_stop_before_downloading() {
 
 #[test]
 fn checksums_are_given_or_read_from_their_address() {
-    let read = |value: Value| -> Result<String> {
+    let read = |value: Value| -> Result<Digest> {
         let resolved: Resolved = serde_json::from_value(value).expect("resolved");
         checksum(&resolved, |_| {
-            Ok(format!("{}  file.tar.gz", SHA.to_uppercase()))
+            Ok(format!(
+                "{}  file.tar.gz\n{}",
+                SHA.to_uppercase(),
+                "C".repeat(128)
+            ))
         })
+    };
+    let sha256 = |value: &str| Digest {
+        algorithm: "sha256",
+        value: value.into(),
     };
     assert_eq!(
         read(json!({ "url": "u", "filename": "f", "checksumUrl": "c" })).expect("read"),
-        SHA
+        sha256(SHA)
     );
     assert_eq!(
         read(json!({ "url": "u", "filename": "f", "checksum": SHA })).expect("given"),
-        SHA
+        sha256(SHA)
     );
+    // SHA-512, as Apache publishes it, when the provider says so.
     let sha512 = read(
-        json!({ "url": "u", "filename": "f", "checksumType": "sha512",
-                               "checksum": SHA }),
+        json!({ "url": "u", "filename": "f", "checksumType": "SHA-512",
+                               "checksumUrl": "c" }),
     )
-    .expect_err("sha512");
-    assert_eq!(sha512.code(), "toolchain.checksum-unsupported");
+    .expect("sha512");
+    assert_eq!(
+        sha512,
+        Digest {
+            algorithm: "sha512",
+            value: "c".repeat(128)
+        }
+    );
+    let short = read(
+        json!({ "url": "u", "filename": "f", "checksumType": "sha512",
+                             "checksum": SHA }),
+    )
+    .expect_err("a sha-256 is no sha-512");
+    assert_eq!(short.code(), "toolchain.checksum-missing");
+    let md5 = read(json!({ "url": "u", "filename": "f", "checksumType": "md5", "checksum": "x" }))
+        .expect_err("md5");
+    assert_eq!(md5.code(), "toolchain.checksum-unsupported");
     let short = read(json!({ "url": "u", "filename": "f", "checksum": "abc" })).expect_err("short");
     assert_eq!(short.code(), "toolchain.checksum-missing");
-    let failed: Result<String> = checksum(
+    let failed: Result<Digest> = checksum(
         &serde_json::from_value(json!({ "url": "u", "filename": "f", "checksumUrl": "c" }))
             .expect("resolved"),
         |_| Err(Error::new("download.http-status")),

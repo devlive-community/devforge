@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { byKind, defaultVersion, displayName, megabytes, mergeOptions } from "../ui/toolchains.js";
+import { byKind, defaultVersion, displayName, megabytes, mergeOptions, productName } from "../ui/toolchains.js";
 
 test("options of several providers merge without repeats", () => {
   const merged = mergeOptions([
@@ -61,4 +61,14 @@ test("toolchains group by kind and sizes read in megabytes", () => {
 test("names show the vendor capitalized", () => {
   assert.equal(displayName({ vendor: "temurin", version: "21.0.5+11" }), "Temurin 21.0.5+11");
   assert.equal(displayName({ vendor: null, version: "3.9.9" }), "3.9.9");
+});
+
+test("a kind is called by the product name its providers give", () => {
+  const providers = [
+    { kind: "jdk", product: null },
+    { kind: "maven", product: "Maven" },
+  ];
+  assert.equal(productName("maven", providers), "Maven");
+  assert.equal(productName("jdk", providers), null);
+  assert.equal(productName("gradle", providers), null);
 });

@@ -4,7 +4,7 @@
 //! Whatever fails, nothing half-made is left in the install folder.
 //!
 //! The provider's `resolve` answers `{url, filename, checksumType?, checksum?, checksumUrl?,
-//! size?}`; a checksum is required, given or read from `checksumUrl`, and must be SHA-256. Its
+//! size?}`; a checksum is required, given or read from `checksumUrl`, SHA-256 unless `checksumType` is `sha512`. Its
 //! `verify {dir}` answers `{toolchain}` for the unpacked folder `dir`, with a `home` inside it.
 //!
 //! Errors: `toolchain.download-invalid` (`reason`), `toolchain.checksum-missing`,
@@ -33,9 +33,15 @@ pub trait Steps {
     fn resolve(&self) -> Result<Value>;
     /// Reads a small text, such as a checksum file.
     fn fetch_text(&self, url: &str) -> Result<String>;
-    /// Downloads `url` to `path` in the plugin's data folder, checked against `sha256`;
+    /// Downloads `url` to `path` in the plugin's data folder, checked against `digest`;
     /// answers where it is.
-    fn download(&self, url: &str, path: &str, sha256: &str, size: Option<u64>) -> Result<PathBuf>;
+    fn download(
+        &self,
+        url: &str,
+        path: &str,
+        digest: &Digest,
+        size: Option<u64>,
+    ) -> Result<PathBuf>;
     /// The provider's `verify` answer for the unpacked folder.
     fn verify(&self, dir: &Path) -> Result<Value>;
     /// The install reached the step `key`.
@@ -77,29 +83,46 @@ fn is_hex(text: &str, length: usize) -> bool {
     text.len() == length && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// The SHA-256 to check the download against: the one given, or the first one in the text the
-/// checksum address holds (`<hex>  <file>` or the bare value).
-pub fn checksum(resolved: &Resolved, fetch: impl Fn(&str) -> Result<String>) -> Result<String> {
+/// What a download is checked against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Digest {
+    /// `sha256` or `sha512`.
+    pub algorithm: &'static str,
+    /// Lowercase hex.
+    pub value: String,
+}
+
+/// The checksum to check the download against (SHA-256 unless the provider says `sha512`):
+/// the one given, or the first one in the text the checksum address holds (`<hex>  <file>` or
+/// the bare value).
+pub fn checksum(resolved: &Resolved, fetch: impl Fn(&str) -> Result<String>) -> Result<Digest> {
     let algorithm = resolved
         .checksum_type
         .as_deref()
         .unwrap_or("sha256")
         .to_ascii_lowercase()
         .replace('-', "");
-    if algorithm != "sha256" {
-        return Err(Error::new("toolchain.checksum-unsupported").with("algorithm", algorithm));
-    }
+    let (algorithm, length) = match algorithm.as_str() {
+        "sha256" => ("sha256", 64),
+        "sha512" => ("sha512", 128),
+        _ => {
+            return Err(Error::new("toolchain.checksum-unsupported").with("algorithm", algorithm));
+        }
+    };
     let value = match (&resolved.checksum, &resolved.checksum_url) {
         (Some(value), _) if !value.trim().is_empty() => value.trim().to_string(),
         (_, Some(url)) => fetch(url)?
             .split_whitespace()
-            .find(|word| is_hex(word, 64))
+            .find(|word| is_hex(word, length))
             .ok_or_else(|| Error::new("toolchain.checksum-missing"))?
             .to_string(),
         _ => return Err(Error::new("toolchain.checksum-missing")),
     };
-    if is_hex(&value, 64) {
-        Ok(value.to_ascii_lowercase())
+    if is_hex(&value, length) {
+        Ok(Digest {
+            algorithm,
+            value: value.to_ascii_lowercase(),
+        })
     } else {
         Err(Error::new("toolchain.checksum-missing"))
     }
@@ -187,14 +210,14 @@ pub fn install(
         .map_err(|error| download_invalid(error.to_string()))?;
     let filename = plain_name(&resolved.filename)?;
     let format = Format::of(filename)?;
-    let sha256 = checksum(&resolved, |url| steps.fetch_text(url))?;
+    let digest = checksum(&resolved, |url| steps.fetch_text(url))?;
     cancelled(steps)?;
 
     steps.step(STEP_DOWNLOAD);
     let archive = steps.download(
         &resolved.url,
         &format!("downloads/{filename}"),
-        &sha256,
+        &digest,
         resolved.size.or(size),
     )?;
     let nanos = SystemTime::now()
@@ -206,9 +229,15 @@ pub fn install(
     remove(&staging);
     remove(&archive);
     let mut toolchain = outcome?;
+    let sha512 = digest.algorithm == "sha512";
     toolchain.source = ToolchainSource::Downloaded {
         url: resolved.url,
-        sha256,
+        sha256: if sha512 {
+            String::new()
+        } else {
+            digest.value.clone()
+        },
+        sha512: sha512.then_some(digest.value),
     };
     Ok(toolchain)
 }

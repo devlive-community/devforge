@@ -16,7 +16,7 @@
  * @typedef {{ type: "detected", how: string } | { type: "downloaded", url: string, sha256: string } | { type: "manual" }} Source
  * @typedef {{ id: string, kind: string, vendor: string | null, version: string, arch: string, home: string,
  *   source: Source, features: string[], missing: boolean, default: boolean }} Entry
- * @typedef {{ plugin: string, id: string | null, kind: string }} Provider
+ * @typedef {{ plugin: string, id: string | null, kind: string, product?: string | null }} Provider
  * @typedef {{ id: string, name: string }} Vendor
  * @typedef {{ major: number, support?: string, earlyAccess?: boolean }} Major
  * @typedef {{ id: string, vendor: string, vendorName?: string, version: string, arch: string, size?: number,
@@ -73,6 +73,16 @@ export function byKind(entries) {
 }
 
 /**
+ * The product name the providers of `kind` give it, if one does.
+ * @param {string} kind
+ * @param {{ kind: string, product?: string | null }[]} providers
+ * @returns {string | null}
+ */
+export function productName(kind, providers) {
+  return providers.find((p) => p.kind === kind && p.product)?.product ?? null;
+}
+
+/**
  * How a toolchain is named in the list: its vendor (capitalized) and version.
  * @param {{ vendor: string | null, version: string }} entry
  */
@@ -105,11 +115,16 @@ export default function define(sdk) {
   };
   const report = (/** @type {unknown} */ reason) => ui["toast"]({ title: describe(reason), tone: "danger" });
 
-  /** @param {string} kind */
-  const kindName = (kind) => {
+  /**
+   * How a kind is called: the plugin's own text for it, else the product name its providers
+   * give (`Maven`), else the kind in capitals.
+   * @param {string} kind
+   * @param {Provider[]} providers
+   */
+  const kindName = (kind, providers) => {
     const key = `kind.${kind}`;
     const said = t(key);
-    return said === key ? kind.toUpperCase() : said;
+    return said === key ? productName(kind, providers) ?? kind.toUpperCase() : said;
   };
 
   /** @param {Source} source */
@@ -165,9 +180,9 @@ export default function define(sdk) {
   /**
    * The download dialog, opened with what the providers of `kind` offer already loaded, so its
    * first frame is complete.
-   * @param {{ open: boolean, kind: string, offer: { vendors: Vendor[], versions: Major[] }, onClose: () => void }} props
+   * @param {{ open: boolean, kind: string, providers: Provider[], offer: { vendors: Vendor[], versions: Major[] }, onClose: () => void }} props
    */
-  function DownloadDialog({ open, kind, offer, onClose }) {
+  function DownloadDialog({ open, kind, providers, offer, onClose }) {
     const [vendor, setVendor] = React.useState(ANY);
     const [version, setVersion] = React.useState(() => {
       const major = defaultVersion(offer.versions);
@@ -290,7 +305,7 @@ export default function define(sdk) {
       {
         open,
         onOpenChange: (/** @type {boolean} */ next) => !next && onClose(),
-        title: t("download.title", { kind: kindName(kind) }),
+        title: t("download.title", { kind: kindName(kind, providers) }),
         closeLabel: t("common.close"),
         size: "lg",
         busy: starting,
@@ -428,7 +443,7 @@ export default function define(sdk) {
                 h(
                   "div",
                   { style: { display: "flex", alignItems: "center", gap: 8, paddingBottom: 4, borderBottom: "1px solid var(--df-border)" } },
-                  h("span", { style: { flex: 1, fontSize: 12, fontWeight: 600, color: "var(--df-fg-muted)" } }, kindName(kind)),
+                  h("span", { style: { flex: 1, fontSize: 12, fontWeight: 600, color: "var(--df-fg-muted)" } }, kindName(kind, providers)),
                   providers.some((p) => p.kind === kind) &&
                     h(
                       ui["Button"],
@@ -437,14 +452,14 @@ export default function define(sdk) {
                     ),
                 ),
                 list.length === 0
-                  ? h("p", { style: { ...text.muted, padding: "10px 0" } }, t("empty.kind", { kind: kindName(kind) }))
+                  ? h("p", { style: { ...text.muted, padding: "10px 0" } }, t("empty.kind", { kind: kindName(kind, providers) }))
                   : list.map((entry) =>
                       h(Row, { key: entry.id, entry, onDefault: () => makeDefault(entry), onRemove: () => setRemoving(entry) }),
                     ),
               );
             }),
       ),
-      dialog && h(DownloadDialog, { open: true, kind: dialog.kind, offer: dialog.offer, onClose: () => setDialog(null) }),
+      dialog && h(DownloadDialog, { open: true, kind: dialog.kind, providers, offer: dialog.offer, onClose: () => setDialog(null) }),
       h(ui["ConfirmDialog"], {
         open: removing !== null,
         onOpenChange: (/** @type {boolean} */ next) => !next && setRemoving(null),

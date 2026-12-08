@@ -148,6 +148,7 @@ fn toolchains_travel_as_camel_case_json() {
     toolchain.source = ToolchainSource::Downloaded {
         url: "https://example.com/zulu17.tar.gz".into(),
         sha256: "ab".repeat(32),
+        sha512: None,
     };
     toolchain.features.insert("javafx".into());
     toolchain

@@ -456,9 +456,16 @@ impl fmt::Display for ToolchainId {
 pub enum ToolchainSource {
     /// Found on the machine; `how` says where, such as `JAVA_HOME` or `sdkman`.
     Detected { how: String },
-    /// Downloaded and checked against `sha256`.
+    /// Downloaded and checked against `sha256`, or `sha512` when that is what its source
+    /// publishes (then `sha256` is empty).
     #[serde(rename_all = "camelCase")]
-    Downloaded { url: String, sha256: String },
+    Downloaded {
+        url: String,
+        #[serde(default)]
+        sha256: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sha512: Option<String>,
+    },
     /// A folder the user pointed at.
     Manual,
 }
