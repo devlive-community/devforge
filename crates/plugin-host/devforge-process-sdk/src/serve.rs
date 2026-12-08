@@ -332,6 +332,10 @@ impl Host {
 /// ended as cancelled by then, so the plugin only stops the work.
 pub const TASK_CANCELLED: &str = "platform.task.cancelled";
 
+/// The event a plugin gets (`{window, project}`) when a window shows a project: on opening,
+/// and again when the window's page reloads.
+pub const PROJECT_OPENED: &str = "platform.project.opened";
+
 /// One of the plugin's background tasks, shown in the IDE's tasks panel until it ends. Ending
 /// it is [`Task::succeed`] or [`Task::fail`]; dropping it unended fails it with
 /// `task.abandoned`.

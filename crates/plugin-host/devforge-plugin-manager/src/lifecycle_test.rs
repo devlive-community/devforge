@@ -266,6 +266,7 @@ fn installs_and_activates_on_startup_or_trigger() {
     assert_eq!(world.importers(), ["maven"]);
     assert!(world.runtime.take_log().is_empty());
 
+    assert!(world.manager.workspace_patterns().is_empty());
     let triggered = world
         .manager
         .triggered(&Trigger::Command("maven.reload".into()));
@@ -301,6 +302,24 @@ fn installs_and_activates_on_startup_or_trigger() {
             )
             .is_err()
     );
+}
+
+#[test]
+fn workspace_patterns_are_those_of_plugins_not_running_yet() {
+    let world = World::new();
+    world.install(manifest(
+        "maven",
+        "1.0.0",
+        "",
+        "[activation]\non = [\"workspaceContains:**/pom.xml\", \"command:maven.*\"]",
+    ));
+    let patterns = world.manager.workspace_patterns();
+    assert_eq!(
+        patterns.get(&id("maven")).map(Vec::as_slice),
+        Some(&["**/pom.xml".to_string()][..])
+    );
+    world.manager.activate(&id("maven")).expect("activate");
+    assert!(world.manager.workspace_patterns().is_empty());
 }
 
 #[test]

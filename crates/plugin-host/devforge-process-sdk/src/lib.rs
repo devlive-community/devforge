@@ -23,6 +23,9 @@
 //!   `task/progress` (`{key, fraction?, step?}`), `task/log` (`{key, level?, text}`) and
 //!   `task/end` (`{key, error?}`) show a task in the IDE's tasks panel ([`Task`]); the event
 //!   [`TASK_CANCELLED`] (`{key}`) says the user cancelled one.
+//! - **Projects**: the event [`PROJECT_OPENED`] (`{window, project}`) says a window shows a
+//!   project. A plugin with `workspaceContains:<glob>` activation events is started first when
+//!   the project has a matching file.
 //!
 //! The IDE side lives in `devforge-process-host`; a plugin's executable implements [`Plugin`]
 //! and calls [`serve`].
@@ -34,6 +37,6 @@ mod serve;
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serve::{
-    Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, PageRequest,
-    Plugin, REQUEST_TIMEOUT, TASK_CANCELLED, Task, UiCaller, serve, serve_on,
+    Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, PROJECT_OPENED,
+    PageRequest, Plugin, REQUEST_TIMEOUT, TASK_CANCELLED, Task, UiCaller, serve, serve_on,
 };

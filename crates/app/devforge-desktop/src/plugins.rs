@@ -63,6 +63,8 @@ pub const SETTINGS_PAGE_POINT: &str = "org.devlive.devforge.platform.settingsPag
 
 /// Sent to every session when plugins changed.
 pub const CHANGED: &str = "plugins/changed";
+/// The event running plugins get (`{window, project}`) when a window shows a project.
+pub const PROJECT_OPENED: &str = "platform.project.opened";
 
 /// Where a plugin's own messages live, one file per locale.
 const LOCALES_DIR: &str = "locales";
@@ -528,6 +530,25 @@ impl Plugins {
                 tracing::warn!(plugin = %id, %error, topic, "a plugin missed an event");
             }
         }
+    }
+
+    /// Window `window` shows the project at `root`: the plugins waiting for one of its files
+    /// (`workspaceContains:<glob>`) start, then every running plugin gets
+    /// [`PROJECT_OPENED`] (`{window, project}`). Reads the project's folders: call it off the
+    /// thread that answers the window.
+    pub fn project_opened(&self, window: &str, root: &Path) {
+        if let Ok(manager) = self.manager() {
+            let wanted = crate::project_scan::matching(root, &manager.workspace_patterns());
+            for id in wanted {
+                if let Err(error) = self.running(&id) {
+                    tracing::warn!(plugin = %id, %error, "a plugin did not start for a project");
+                }
+            }
+        }
+        self.broadcast(
+            PROJECT_OPENED,
+            &serde_json::json!({ "window": window, "project": root.display().to_string() }),
+        );
     }
 
     /// Hands an event of the IDE to plugin `id`'s code, if it runs.

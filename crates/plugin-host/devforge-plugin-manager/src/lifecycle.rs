@@ -225,6 +225,25 @@ impl PluginManager {
         self.activate_locked(id)
     }
 
+    /// The `workspaceContains` globs of plugins that could still activate (resolved, not
+    /// running), to look for in a project that opens.
+    pub fn workspace_patterns(&self) -> BTreeMap<PluginId, Vec<String>> {
+        let loaded = lock(&self.operation);
+        let running = self.running_ids();
+        loaded
+            .activation
+            .workspace_patterns()
+            .into_iter()
+            .filter(|(id, _)| !running.contains(id))
+            .filter(|(id, _)| {
+                matches!(
+                    self.plugins.state(id),
+                    Some(PluginState::Resolved | PluginState::Unloaded)
+                )
+            })
+            .collect()
+    }
+
     /// Plugins that `trigger` should activate now: resolved, not running, with a matching
     /// event.
     pub fn triggered(&self, trigger: &Trigger) -> BTreeSet<PluginId> {

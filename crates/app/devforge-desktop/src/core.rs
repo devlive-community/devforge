@@ -350,6 +350,15 @@ impl Core {
         self.settings.listen(endpoint.clone());
         self.plugins.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
+        if let Some(root) = self.projects.shell().project_of(window) {
+            let (plugins, window) = (Arc::clone(&self.plugins), window.to_string());
+            let started = std::thread::Builder::new()
+                .name("project-opened".into())
+                .spawn(move || plugins.project_opened(&window, &root));
+            if let Err(error) = started {
+                tracing::warn!(%error, "plugins were not told a project opened");
+            }
+        }
         (
             session,
             self.router(window)

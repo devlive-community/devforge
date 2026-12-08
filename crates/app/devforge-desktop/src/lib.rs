@@ -21,6 +21,7 @@ mod onboarding;
 mod plugin_files;
 mod plugin_network;
 mod plugins;
+mod project_scan;
 mod project_watch;
 mod projects;
 mod quit;
