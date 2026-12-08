@@ -205,18 +205,65 @@ fn saving_a_watched_file_names_its_project() {
 #[test]
 fn plugins_read_a_model_by_its_project() {
     let dir = tempfile::tempdir().expect("temp");
-    let workspaces = Workspaces::new(None).expect("workspaces");
+    let workspaces = Arc::new(Workspaces::new(None).expect("workspaces"));
     workspaces.open(dir.path());
     let answer = workspaces
-        .plugin_request("workspace/get", json!({ "project": dir.path() }))
+        .plugin_request(&plugin(), "workspace/get", json!({ "project": dir.path() }))
         .expect("get");
     assert_eq!(answer["project"]["modules"], json!({}));
     let unknown = workspaces
-        .plugin_request("workspace/get", json!({ "project": "/not/open" }))
+        .plugin_request(
+            &plugin(),
+            "workspace/get",
+            json!({ "project": "/not/open" }),
+        )
         .expect("get");
     assert_eq!(unknown, Value::Null);
     let error = workspaces
-        .plugin_request("workspace/set", json!({}))
+        .plugin_request(&plugin(), "workspace/set", json!({}))
         .expect_err("unknown");
     assert_eq!(error.code(), "process.rpc.method-not-found");
+}
+
+#[test]
+fn an_importer_asks_for_its_project_to_be_imported_again() {
+    let dir = tempfile::tempdir().expect("temp");
+    std::fs::write(dir.path().join("sample.build"), "").expect("write");
+    let workspaces = Arc::new(Workspaces::new(None).expect("workspaces"));
+    workspaces.add(importer(&["sample.build"], &[]));
+    let answers = Arc::new(Mutex::new(Some(vec!["app"])));
+    let calls = answering(&workspaces, Arc::clone(&answers));
+    workspaces.open(dir.path());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    // It learned more in the background.
+    *answers.lock().expect("answers") = Some(vec!["app", "core"]);
+    let answer = workspaces
+        .plugin_request(
+            &plugin(),
+            "workspace/reimport",
+            json!({ "project": dir.path() }),
+        )
+        .expect("reimport");
+    assert_eq!(answer, Value::Null);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while workspaces
+        .get(dir.path())
+        .is_some_and(|info| info.project.modules.len() < 2)
+    {
+        assert!(std::time::Instant::now() < deadline, "not imported again");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+    // Only a plugin with an importer may ask.
+    let stranger = PluginId::parse("com.example.other").expect("id");
+    let error = workspaces
+        .plugin_request(
+            &stranger,
+            "workspace/reimport",
+            json!({ "project": dir.path() }),
+        )
+        .expect_err("not an importer");
+    assert_eq!(error.code(), "workspace.not-importer");
 }

@@ -126,7 +126,7 @@ impl HostHandler for BackendEvents {
         }
         if method.starts_with("workspace/") {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;
-            return workspaces.plugin_request(method, params);
+            return workspaces.plugin_request(plugin, method, params);
         }
         if method == "net/fetch" || method == "net/download" {
             let network = self.network.as_ref().ok_or_else(not_found)?;

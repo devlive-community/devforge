@@ -19,7 +19,9 @@
 //!
 //! The page reads the model with `workspace/get` and hears `workspace/changed`
 //! (`{project, diff}`); plugins read it with `workspace/get` (`{project}`) and get the
-//! [`CHANGED_EVENT`] event.
+//! [`CHANGED_EVENT`] event. An importer that finds out more in the background (a full
+//! dependency resolution, say) asks for `workspace/reimport` (`{project}`) and answers the
+//! next `import` with what it learned.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -484,12 +486,34 @@ impl Workspaces {
         Ok(())
     }
 
-    /// Answers a plugin's own `workspace/get` request (`{project}`).
-    pub fn plugin_request(&self, method: &str, params: Value) -> Result<Value> {
+    /// Answers a plugin's own `workspace/*` request: `get` (`{project}`) reads a project's
+    /// model; `reimport` (`{project}`), for a plugin with an importer, imports an open
+    /// project again in the background, as when one of its watched files is saved. An
+    /// importer that learns more later (in the background) uses it to hand over the rest.
+    pub fn plugin_request(
+        self: &Arc<Self>,
+        plugin: &PluginId,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
         match method {
             "workspace/get" => {
                 let ProjectParams { project } = from_value(params)?;
                 to_value(&self.get(&project))
+            }
+            "workspace/reimport" => {
+                let ProjectParams { project } = from_value(params)?;
+                if !self.importers().iter().any(|d| &d.plugin == plugin) {
+                    return Err(
+                        Error::new("workspace.not-importer").with("plugin", plugin.as_str())
+                    );
+                }
+                let this = Arc::clone(self);
+                std::thread::Builder::new()
+                    .name("workspace-reimport".into())
+                    .spawn(move || this.import(&project))
+                    .map_err(|e| Error::new("workspace.io").with("reason", e.to_string()))?;
+                Ok(Value::Null)
             }
             _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
         }
