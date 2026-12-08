@@ -1,0 +1,28 @@
+# The toolchains plugin's own code: the model of a toolchain and the registry of those on this
+# machine. Built into the plugin package as `bin/<target>/devforge-toolchains`; the IDE starts it
+# as a process plugin.
+[package]
+name = "devforge-toolchains-backend"
+description = "The toolchains plugin's process: toolchain model and registry"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-toolchains"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+devforge-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

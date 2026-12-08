@@ -1,0 +1,14 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.toolchains"
+name = "plugin.toolchains.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It keeps the
+# registry of the JDKs, build tools and runtimes on this machine in the plugin's data folder.
+runtime = "process"
+entry = "bin/{target}/devforge-toolchains{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"

@@ -1,0 +1,12 @@
+{
+  "plugin.toolchains.name": "Toolchains",
+  "error.unknown": "Something went wrong ({code})",
+  "error.toolchains.no-data": "The toolchains have no place to be kept",
+  "error.toolchain.kind-invalid": "\"{kind}\" is not a toolchain kind",
+  "error.toolchain.version-invalid": "\"{version}\" is not a version",
+  "error.toolchain.requirement-invalid": "\"{requirement}\" is not a version requirement",
+  "error.toolchain.arch-unknown": "Unknown architecture \"{arch}\"",
+  "error.toolchain.id-invalid": "\"{id}\" is not a toolchain id",
+  "error.toolchain.home-missing": "The folder {home} does not exist",
+  "error.toolchain.unknown": "The toolchain {id} is not known"
+}

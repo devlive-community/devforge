@@ -1,0 +1,12 @@
+{
+  "plugin.toolchains.name": "工具链",
+  "error.unknown": "出了点问题（{code}）",
+  "error.toolchains.no-data": "工具链没有可以保存的位置",
+  "error.toolchain.kind-invalid": "“{kind}”不是工具链类型",
+  "error.toolchain.version-invalid": "“{version}”不是有效的版本号",
+  "error.toolchain.requirement-invalid": "“{requirement}”不是有效的版本要求",
+  "error.toolchain.arch-unknown": "未知的架构“{arch}”",
+  "error.toolchain.id-invalid": "“{id}”不是有效的工具链标识",
+  "error.toolchain.home-missing": "文件夹 {home} 不存在",
+  "error.toolchain.unknown": "找不到工具链 {id}"
+}
