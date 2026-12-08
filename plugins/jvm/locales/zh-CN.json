@@ -1,0 +1,4 @@
+{
+  "plugin.jvm.name": "JVM",
+  "error.unknown": "出了点问题（{code}）"
+}

@@ -1,0 +1,11 @@
+//! The JVM plugin's process. The IDE starts it when another plugin first asks it something,
+//! such as the toolchains plugin looking for JDKs.
+
+use devforge_jvm_backend::JvmPlugin;
+
+fn main() {
+    if let Err(error) = devforge_process_sdk::serve(JvmPlugin::new()) {
+        eprintln!("devforge-jvm: {error}");
+        std::process::exit(1);
+    }
+}

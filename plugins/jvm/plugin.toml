@@ -1,0 +1,22 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.jvm"
+name = "plugin.jvm.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-jvm{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+# Finds the JDKs on this machine for the toolchains plugin, which calls `detect`.
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "jdk"
+impl = "jdk"
+kind = "jdk"
