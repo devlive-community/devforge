@@ -143,6 +143,16 @@
       "key": {
         "taken": "A task by that name is already running"
       }
+    },
+    "download": {
+      "checksum-invalid": "The {algorithm} checksum {checksum} is not valid",
+      "checksum-mismatch": "The downloaded file is damaged or was changed: its {algorithm} checksum does not match",
+      "size-mismatch": "The downloaded file has {actual} bytes instead of {expected}",
+      "io": "The file {path} could not be written ({reason})",
+      "network": "The download from {url} failed ({reason})",
+      "incomplete": "The download from {url} stopped after {actual} of {expected} bytes",
+      "range-rejected": "The server would not continue the download from {url}; it starts over",
+      "http-status": "The server answered {status} for {url}"
     }
   },
   "menu": {

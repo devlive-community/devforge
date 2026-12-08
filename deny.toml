@@ -35,6 +35,9 @@ exceptions = [
     { allow = ["MPL-2.0"], crate = "dtoa-short" },
     { allow = ["MPL-2.0"], crate = "option-ext" },
     { allow = ["MPL-2.0"], crate = "selectors" },
+    # The Mozilla root certificate list as data (permissive, no copyleft). The downloader's
+    # certificate verifier falls back to it where the system offers no trust store.
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
 ]
 
 [bans]

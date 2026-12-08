@@ -19,6 +19,8 @@ homepage = "https://devforge.devlive.org"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 sha2 = "0.10"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 getrandom = "0.4"
 devforge-base = { path = "crates/base/devforge-base" }
@@ -30,6 +32,7 @@ devforge-store = { path = "crates/platform/devforge-store" }
 devforge-ext = { path = "crates/platform/devforge-ext" }
 devforge-core = { path = "crates/platform/devforge-core" }
 devforge-tasks = { path = "crates/platform/devforge-tasks" }
+devforge-download = { path = "crates/platform/devforge-download" }
 devforge-settings = { path = "crates/platform/devforge-settings" }
 devforge-protocol = { path = "crates/platform/devforge-protocol" }
 devforge-i18n = { path = "crates/platform/devforge-i18n" }

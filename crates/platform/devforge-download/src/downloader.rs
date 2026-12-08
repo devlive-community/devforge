@@ -1,0 +1,423 @@
+//! The downloader: one file over HTTP, resumed across attempts and verified at the end.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use devforge_base::{CancellationToken, Error, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::checksum::{Checksum, io_error};
+
+/// How often progress is reported at most.
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+const CHUNK: usize = 64 * 1024;
+
+#[derive(Debug, Clone)]
+pub struct DownloadConfig {
+    pub user_agent: String,
+    pub connect_timeout: Duration,
+    /// How long to wait for the response headers.
+    pub response_timeout: Duration,
+    /// Attempts in all, the first included; each later one resumes.
+    pub attempts: u32,
+    /// The pause before the second attempt; it doubles for each further one.
+    pub retry_delay: Duration,
+    /// Bytes per second, if limited.
+    pub rate_limit: Option<u64>,
+}
+
+impl Default for DownloadConfig {
+    fn default() -> Self {
+        Self {
+            user_agent: concat!("DevForge/", env!("CARGO_PKG_VERSION")).to_string(),
+            connect_timeout: Duration::from_secs(20),
+            response_timeout: Duration::from_secs(60),
+            attempts: 4,
+            retry_delay: Duration::from_secs(1),
+            rate_limit: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadRequest {
+    pub url: String,
+    /// Where the verified file ends up.
+    pub dest: PathBuf,
+    pub checksum: Option<Checksum>,
+    /// The expected size, when the catalog knows it.
+    pub size: Option<u64>,
+}
+
+impl DownloadRequest {
+    pub fn new(url: impl Into<String>, dest: impl Into<PathBuf>) -> Self {
+        Self {
+            url: url.into(),
+            dest: dest.into(),
+            checksum: None,
+            size: None,
+        }
+    }
+
+    #[must_use]
+    pub fn checksum(mut self, checksum: Checksum) -> Self {
+        self.checksum = Some(checksum);
+        self
+    }
+
+    #[must_use]
+    pub fn size(mut self, size: u64) -> Self {
+        self.size = Some(size);
+        self
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    /// Bytes on disk so far, earlier attempts included.
+    pub downloaded: u64,
+    /// The full size, once known.
+    pub total: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Downloaded {
+    pub path: PathBuf,
+    pub size: u64,
+    /// Bytes that were already on disk from an earlier attempt or run.
+    pub resumed_from: u64,
+    /// Whether the destination was already there and verified, so nothing was fetched.
+    pub cached: bool,
+}
+
+/// What `<dest>.part.json` keeps about the partial file.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct PartState {
+    url: String,
+    /// `ETag` (strong only) or `Last-Modified`, for `If-Range`.
+    validator: Option<String>,
+    total: Option<u64>,
+}
+
+#[derive(Debug)]
+pub struct Downloader {
+    agent: ureq::Agent,
+    config: DownloadConfig,
+}
+
+impl Downloader {
+    pub fn new(config: DownloadConfig) -> Self {
+        // Certificates are checked against the system's trust store, so certificates an
+        // organisation installs (for its proxy or internal mirror) are trusted as well.
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+            .unversioned_rustls_crypto_provider(Arc::new(
+                rustls::crypto::aws_lc_rs::default_provider(),
+            ))
+            .build();
+        let agent = ureq::Agent::config_builder()
+            .tls_config(tls)
+            .http_status_as_error(false)
+            .user_agent(config.user_agent.as_str())
+            .timeout_connect(Some(config.connect_timeout))
+            .timeout_recv_response(Some(config.response_timeout))
+            .build()
+            .into();
+        Self { agent, config }
+    }
+
+    /// Where a download into `dest` keeps its bytes until it is verified.
+    pub fn part_path(dest: &Path) -> PathBuf {
+        suffixed(dest, ".part")
+    }
+
+    fn state_path(dest: &Path) -> PathBuf {
+        suffixed(dest, ".part.json")
+    }
+
+    /// Throws away what a download into `dest` has so far.
+    pub fn discard(dest: &Path) {
+        let _ = fs::remove_file(Self::part_path(dest));
+        let _ = fs::remove_file(Self::state_path(dest));
+    }
+
+    /// Downloads `request`, resuming what an earlier attempt left. A cancel keeps the partial
+    /// file for later; a checksum or size mismatch throws it away.
+    pub fn download(
+        &self,
+        request: &DownloadRequest,
+        cancel: &CancellationToken,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<Downloaded> {
+        if let Some(cached) = self.cached(request) {
+            return Ok(cached);
+        }
+        if let Some(parent) = request.dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| io_error(&e, parent))?;
+        }
+        let part = Self::part_path(&request.dest);
+        let resumed_from = file_len(&part);
+        let mut attempt = 1;
+        loop {
+            cancel.check()?;
+            match self.attempt(request, cancel, progress) {
+                Ok(()) => break,
+                Err(error) if attempt < self.config.attempts && retryable(&error) => {
+                    tracing::info!(code = error.code(), %error, attempt, url = %request.url, "download attempt failed; retrying");
+                    let pause = self.config.retry_delay * 2u32.saturating_pow(attempt - 1);
+                    sleep_unless_cancelled(pause, cancel)?;
+                    attempt += 1;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let size = file_len(&part);
+        if let Some(expected) = request.size
+            && size != expected
+        {
+            Self::discard(&request.dest);
+            return Err(Error::new("download.size-mismatch")
+                .with("url", request.url.as_str())
+                .with("expected", expected)
+                .with("actual", size));
+        }
+        if let Some(checksum) = &request.checksum
+            && let Err(error) = checksum.verify_file(&part)
+        {
+            Self::discard(&request.dest);
+            return Err(error.with("url", request.url.as_str()));
+        }
+        if request.dest.exists() {
+            fs::remove_file(&request.dest).map_err(|e| io_error(&e, &request.dest))?;
+        }
+        fs::rename(&part, &request.dest).map_err(|e| io_error(&e, &request.dest))?;
+        let _ = fs::remove_file(Self::state_path(&request.dest));
+        Ok(Downloaded {
+            path: request.dest.clone(),
+            size,
+            resumed_from,
+            cached: false,
+        })
+    }
+
+    /// The destination, when it is already there and matches the checksum.
+    fn cached(&self, request: &DownloadRequest) -> Option<Downloaded> {
+        let checksum = request.checksum.as_ref()?;
+        if !request.dest.is_file() || checksum.verify_file(&request.dest).is_err() {
+            return None;
+        }
+        let size = file_len(&request.dest);
+        Some(Downloaded {
+            path: request.dest.clone(),
+            size,
+            resumed_from: size,
+            cached: true,
+        })
+    }
+
+    /// One request: fetches what the partial file is missing.
+    fn attempt(
+        &self,
+        request: &DownloadRequest,
+        cancel: &CancellationToken,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<()> {
+        let part = Self::part_path(&request.dest);
+        let state_path = Self::state_path(&request.dest);
+        let state = read_state(&state_path).filter(|s| s.url == request.url);
+        let mut have = file_len(&part);
+        let validator = state.as_ref().and_then(|s| s.validator.clone());
+        if have > 0 && validator.is_none() {
+            // Nothing tells whether the server's file is still the same: start over.
+            have = 0;
+        }
+        let known_total = request.size.or(state.as_ref().and_then(|s| s.total));
+        if have > 0 && known_total == Some(have) {
+            return Ok(());
+        }
+        if known_total.is_some_and(|total| have > total) {
+            have = 0;
+        }
+
+        let mut call = self.agent.get(&request.url);
+        if have > 0
+            && let Some(validator) = &validator
+        {
+            call = call
+                .header("Range", format!("bytes={have}-"))
+                .header("If-Range", validator.as_str());
+        }
+        let mut response = call.call().map_err(|e| network_error(&request.url, &e))?;
+        let status = response.status().as_u16();
+        let headers = response.headers();
+        let header = |name: &str| {
+            headers
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+        };
+        let length = header("content-length").and_then(|v| v.trim().parse::<u64>().ok());
+        let (start, total) = match status {
+            206 => match header("content-range").as_deref().and_then(content_range) {
+                Some((start, total)) if start == have => (have, total.or(known_total)),
+                _ => {
+                    // Not the range asked for: fetch it whole next time.
+                    Self::discard(&request.dest);
+                    return Err(
+                        Error::new("download.range-rejected").with("url", request.url.as_str())
+                    );
+                }
+            },
+            200 => (0, length.or(request.size)),
+            416 => {
+                Self::discard(&request.dest);
+                return Err(Error::new("download.range-rejected").with("url", request.url.as_str()));
+            }
+            _ => {
+                return Err(Error::new("download.http-status")
+                    .with("url", request.url.as_str())
+                    .with("status", u32::from(status)));
+            }
+        };
+        let validator = header("etag")
+            .filter(|tag| !tag.starts_with("W/"))
+            .or_else(|| header("last-modified"));
+        let next = PartState {
+            url: request.url.clone(),
+            validator,
+            total,
+        };
+        if state.as_ref() != Some(&next) {
+            write_state(&state_path, &next)?;
+        }
+
+        let mut file = if start == 0 {
+            File::create(&part)
+        } else {
+            OpenOptions::new().append(true).open(&part)
+        }
+        .map_err(|e| io_error(&e, &part))?;
+        let mut downloaded = start;
+        progress(Progress { downloaded, total });
+        let mut reader = response.body_mut().as_reader();
+        let mut buffer = vec![0; CHUNK];
+        let began = Instant::now();
+        let mut reported = Instant::now();
+        let mut fetched: u64 = 0;
+        loop {
+            if cancel.is_cancelled() {
+                let _ = file.flush();
+                return Err(Error::cancelled());
+            }
+            let read = reader.read(&mut buffer).map_err(|e| {
+                Error::new("download.network")
+                    .with("url", request.url.as_str())
+                    .with("reason", e.kind().to_string())
+            })?;
+            if read == 0 {
+                break;
+            }
+            file.write_all(&buffer[..read])
+                .map_err(|e| io_error(&e, &part))?;
+            downloaded += read as u64;
+            fetched += read as u64;
+            if reported.elapsed() >= PROGRESS_EVERY {
+                progress(Progress { downloaded, total });
+                reported = Instant::now();
+            }
+            if let Some(rate) = self.config.rate_limit.filter(|r| *r > 0) {
+                let due = Duration::from_secs_f64(fetched as f64 / rate as f64);
+                if let Some(ahead) = due.checked_sub(began.elapsed()) {
+                    thread::sleep(ahead);
+                }
+            }
+        }
+        file.sync_all().map_err(|e| io_error(&e, &part))?;
+        progress(Progress { downloaded, total });
+        if let Some(total) = total
+            && downloaded < total
+        {
+            return Err(Error::new("download.incomplete")
+                .with("url", request.url.as_str())
+                .with("expected", total)
+                .with("actual", downloaded));
+        }
+        Ok(())
+    }
+}
+
+/// Whether another attempt may succeed.
+fn retryable(error: &Error) -> bool {
+    match error.code() {
+        "download.network" | "download.incomplete" | "download.range-rejected" => true,
+        "download.http-status" => matches!(
+            error.param("status"),
+            Some(devforge_base::ParamValue::Int(408 | 429 | 500..=599))
+        ),
+        _ => false,
+    }
+}
+
+fn network_error(url: &str, error: &ureq::Error) -> Error {
+    let reason = match error {
+        ureq::Error::Timeout(_) => "timeout".to_string(),
+        ureq::Error::HostNotFound => "host-not-found".to_string(),
+        ureq::Error::ConnectionFailed => "connection-failed".to_string(),
+        ureq::Error::Io(e) => e.kind().to_string(),
+        other => other.to_string(),
+    };
+    Error::new("download.network")
+        .with("url", url)
+        .with("reason", reason)
+}
+
+/// The start and total of `bytes <start>-<end>/<total|*>`.
+pub(crate) fn content_range(value: &str) -> Option<(u64, Option<u64>)> {
+    let rest = value.trim().strip_prefix("bytes")?.trim_start();
+    let (range, total) = rest.split_once('/')?;
+    let (start, _end) = range.split_once('-')?;
+    let total = match total.trim() {
+        "*" => None,
+        total => Some(total.parse().ok()?),
+    };
+    Some((start.trim().parse().ok()?, total))
+}
+
+fn sleep_unless_cancelled(pause: Duration, cancel: &CancellationToken) -> Result<()> {
+    let until = Instant::now() + pause;
+    while Instant::now() < until {
+        cancel.check()?;
+        thread::sleep(Duration::from_millis(20).min(until - Instant::now()));
+    }
+    cancel.check()
+}
+
+fn suffixed(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+fn file_len(path: &Path) -> u64 {
+    fs::metadata(path).map_or(0, |m| m.len())
+}
+
+fn read_state(path: &Path) -> Option<PartState> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+fn write_state(path: &Path, state: &PartState) -> Result<()> {
+    let bytes = serde_json::to_vec(state).map_err(|_| Error::new("download.io"))?;
+    fs::write(path, bytes).map_err(|e| io_error(&e, path))
+}
+
+#[cfg(test)]
+#[path = "downloader_test.rs"]
+mod tests;

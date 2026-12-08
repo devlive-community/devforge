@@ -143,6 +143,16 @@
       "key": {
         "taken": "同名任务已在运行"
       }
+    },
+    "download": {
+      "checksum-invalid": "{algorithm} 校验值 {checksum} 无效",
+      "checksum-mismatch": "下载的文件已损坏或被修改：{algorithm} 校验值不匹配",
+      "size-mismatch": "下载的文件大小为 {actual} 字节，应为 {expected} 字节",
+      "io": "无法写入文件 {path}（{reason}）",
+      "network": "从 {url} 下载失败（{reason}）",
+      "incomplete": "从 {url} 的下载在 {actual}/{expected} 字节处中断",
+      "range-rejected": "服务器无法从中断处继续下载 {url}，将重新开始",
+      "http-status": "服务器对 {url} 返回了 {status}"
     }
   },
   "menu": {

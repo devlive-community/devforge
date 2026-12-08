@@ -1,0 +1,464 @@
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use devforge_base::CancellationToken;
+
+use super::{
+    DownloadConfig, DownloadRequest, Downloaded, Downloader, PartState, content_range, write_state,
+};
+use crate::{Algorithm, Checksum, Hasher};
+
+/// What the test server does.
+#[derive(Debug, Default)]
+struct Behavior {
+    body: Vec<u8>,
+    etag: Option<String>,
+    /// Answers `Range` requests (honouring `If-Range`).
+    ranges: bool,
+    /// Every request is answered with this status and no body.
+    status: Option<u16>,
+    /// The next responses that fail with 503.
+    failures: AtomicUsize,
+    /// Closes the next full or partial response after this many body bytes.
+    drop_after: Mutex<Option<usize>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Hit {
+    range: Option<String>,
+    if_range: Option<String>,
+}
+
+struct Server {
+    url: String,
+    hits: Arc<Mutex<Vec<Hit>>>,
+}
+
+impl Server {
+    fn start(behavior: Behavior) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!("http://{}/file.bin", listener.local_addr().expect("addr"));
+        let hits = Arc::new(Mutex::new(Vec::new()));
+        let behavior = Arc::new(behavior);
+        let log = Arc::clone(&hits);
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let behavior = Arc::clone(&behavior);
+                let log = Arc::clone(&log);
+                thread::spawn(move || serve(stream, &behavior, &log));
+            }
+        });
+        Self { url, hits }
+    }
+
+    fn hits(&self) -> Vec<Hit> {
+        self.hits.lock().expect("hits").clone()
+    }
+}
+
+fn serve(stream: TcpStream, behavior: &Behavior, hits: &Mutex<Vec<Hit>>) {
+    let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+    let mut hit = Hit::default();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            return;
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            match name.trim().to_ascii_lowercase().as_str() {
+                "range" => hit.range = Some(value.trim().to_string()),
+                "if-range" => hit.if_range = Some(value.trim().to_string()),
+                _ => {}
+            }
+        }
+    }
+    hits.lock().expect("hits").push(hit.clone());
+    let mut out = stream;
+    if let Some(status) = behavior.status {
+        let _ = write!(
+            out,
+            "HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        return;
+    }
+    if behavior
+        .failures
+        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+        .is_ok()
+    {
+        let _ = write!(
+            out,
+            "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        return;
+    }
+    let len = behavior.body.len();
+    let start = hit
+        .range
+        .as_deref()
+        .filter(|_| behavior.ranges)
+        .filter(|_| hit.if_range.is_none() || hit.if_range == behavior.etag)
+        .and_then(|r| {
+            r.strip_prefix("bytes=")?
+                .strip_suffix('-')?
+                .parse::<usize>()
+                .ok()
+        });
+    let mut head = match start {
+        Some(start) => format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{}/{len}\r\nContent-Length: {}\r\n",
+            len - 1,
+            len - start
+        ),
+        None => format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\n"),
+    };
+    if let Some(etag) = &behavior.etag {
+        head.push_str(&format!("ETag: {etag}\r\n"));
+    }
+    head.push_str("Connection: close\r\n\r\n");
+    let body = &behavior.body[start.unwrap_or(0)..];
+    let cut = behavior.drop_after.lock().expect("drop").take();
+    let _ = out.write_all(head.as_bytes());
+    let _ = out.write_all(&body[..cut.unwrap_or(body.len()).min(body.len())]);
+    let _ = out.flush();
+}
+
+fn body(len: usize) -> Vec<u8> {
+    (0..len).map(|i| (i * 31 % 251) as u8).collect()
+}
+
+fn sha256(bytes: &[u8]) -> Checksum {
+    let mut hasher = Hasher::new(Algorithm::Sha256);
+    hasher.update(bytes);
+    Checksum::new(Algorithm::Sha256, &hasher.finish()).expect("checksum")
+}
+
+fn quick(attempts: u32) -> Downloader {
+    Downloader::new(DownloadConfig {
+        attempts,
+        retry_delay: Duration::from_millis(5),
+        ..DownloadConfig::default()
+    })
+}
+
+fn fetch(downloader: &Downloader, request: &DownloadRequest) -> devforge_base::Result<Downloaded> {
+    downloader.download(request, &CancellationToken::new(), &mut |_| {})
+}
+
+fn leftovers(dest: &Path) -> (bool, bool) {
+    (
+        Downloader::part_path(dest).exists(),
+        dest.with_file_name(format!(
+            "{}.part.json",
+            dest.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+        ))
+        .exists(),
+    )
+}
+
+#[test]
+fn a_file_is_downloaded_and_verified() {
+    let data = body(300_000);
+    let server = Server::start(Behavior {
+        body: data.clone(),
+        etag: Some("\"v1\"".into()),
+        ranges: true,
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("jdk").join("jdk.tar.gz");
+    let request = DownloadRequest::new(&server.url, &dest)
+        .checksum(sha256(&data))
+        .size(300_000);
+
+    let mut seen = Vec::new();
+    let done = quick(1)
+        .download(&request, &CancellationToken::new(), &mut |p| seen.push(p))
+        .expect("download");
+    assert_eq!(done.size, 300_000);
+    assert_eq!((done.resumed_from, done.cached), (0, false));
+    assert_eq!(fs::read(&dest).expect("read"), data);
+    assert_eq!(leftovers(&dest), (false, false), "partial files are gone");
+    let last = seen.last().expect("progress");
+    assert_eq!((last.downloaded, last.total), (300_000, Some(300_000)));
+    assert_eq!(server.hits(), [Hit::default()]);
+
+    let again = fetch(&quick(1), &request).expect("again");
+    assert!(again.cached, "a verified file is not fetched again");
+    assert_eq!(server.hits().len(), 1);
+}
+
+#[test]
+fn a_dropped_connection_resumes_where_it_stopped() {
+    let data = body(200_000);
+    let server = Server::start(Behavior {
+        body: data.clone(),
+        etag: Some("\"v1\"".into()),
+        ranges: true,
+        drop_after: Mutex::new(Some(80_000)),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("file.bin");
+    let request = DownloadRequest::new(&server.url, &dest).checksum(sha256(&data));
+
+    fetch(&quick(3), &request).expect("download");
+    assert_eq!(fs::read(&dest).expect("read"), data);
+    let hits = server.hits();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[1].range.as_deref(), Some("bytes=80000-"));
+    assert_eq!(hits[1].if_range.as_deref(), Some("\"v1\""));
+}
+
+#[test]
+fn a_later_run_resumes_what_an_earlier_one_left() {
+    let data = body(200_000);
+    let server = Server::start(Behavior {
+        body: data.clone(),
+        etag: Some("\"v1\"".into()),
+        ranges: true,
+        drop_after: Mutex::new(Some(50_000)),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("file.bin");
+    let request = DownloadRequest::new(&server.url, &dest).checksum(sha256(&data));
+
+    let error = fetch(&quick(1), &request).expect_err("dropped");
+    assert_eq!(error.code(), "download.network");
+    assert_eq!(
+        fs::metadata(Downloader::part_path(&dest))
+            .expect("part")
+            .len(),
+        50_000
+    );
+
+    let done = fetch(&quick(1), &request).expect("resumed");
+    assert_eq!(done.resumed_from, 50_000);
+    assert_eq!(fs::read(&dest).expect("read"), data);
+}
+
+#[test]
+fn a_server_without_ranges_or_a_changed_file_starts_over() {
+    for (ranges, etag) in [(false, "\"v1\""), (true, "\"v2\"")] {
+        let data = body(120_000);
+        let server = Server::start(Behavior {
+            body: data.clone(),
+            etag: Some(etag.into()),
+            ranges,
+            ..Behavior::default()
+        });
+        let temp = tempfile::tempdir().expect("temp");
+        let dest = temp.path().join("file.bin");
+        fs::write(Downloader::part_path(&dest), vec![0xAA; 40_000]).expect("part");
+        let state = PartState {
+            url: server.url.clone(),
+            validator: Some("\"v1\"".into()),
+            total: Some(120_000),
+        };
+        write_state(&Downloader::state_path(&dest), &state).expect("state");
+
+        fetch(
+            &quick(1),
+            &DownloadRequest::new(&server.url, &dest).checksum(sha256(&data)),
+        )
+        .expect("download");
+        assert_eq!(
+            fs::read(&dest).expect("read"),
+            data,
+            "ranges {ranges}, etag {etag}"
+        );
+        assert_eq!(server.hits()[0].range.as_deref(), Some("bytes=40000-"));
+    }
+}
+
+#[test]
+fn a_partial_file_without_a_validator_is_not_resumed() {
+    let data = body(10_000);
+    let server = Server::start(Behavior {
+        body: data.clone(),
+        ranges: true,
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("file.bin");
+    fs::write(Downloader::part_path(&dest), vec![0xAA; 4_000]).expect("part");
+
+    fetch(&quick(1), &DownloadRequest::new(&server.url, &dest)).expect("download");
+    assert_eq!(fs::read(&dest).expect("read"), data);
+    assert_eq!(server.hits(), [Hit::default()]);
+}
+
+#[test]
+fn a_checksum_mismatch_throws_the_file_away() {
+    let server = Server::start(Behavior {
+        body: body(5_000),
+        etag: Some("\"v1\"".into()),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("file.bin");
+    let request = DownloadRequest::new(&server.url, &dest).checksum(sha256(b"something else"));
+
+    let error = fetch(&quick(3), &request).expect_err("mismatch");
+    assert_eq!(error.code(), "download.checksum-mismatch");
+    assert!(error.param("url").is_some());
+    assert!(!dest.exists());
+    assert_eq!(leftovers(&dest), (false, false));
+    assert_eq!(server.hits().len(), 1, "not retried");
+}
+
+#[test]
+fn a_size_mismatch_throws_the_file_away() {
+    let server = Server::start(Behavior {
+        body: body(5_000),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("file.bin");
+    let error = fetch(
+        &quick(1),
+        &DownloadRequest::new(&server.url, &dest).size(6_000),
+    )
+    .expect_err("size");
+    assert_eq!(error.code(), "download.size-mismatch");
+    assert!(!dest.exists());
+    assert_eq!(leftovers(&dest), (false, false));
+}
+
+#[test]
+fn server_errors_are_retried_and_client_errors_are_not() {
+    let data = body(1_000);
+    let busy = Server::start(Behavior {
+        body: data.clone(),
+        failures: AtomicUsize::new(2),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("file.bin");
+    fetch(&quick(3), &DownloadRequest::new(&busy.url, &dest)).expect("third time");
+    assert_eq!(busy.hits().len(), 3);
+    assert_eq!(fs::read(&dest).expect("read"), data);
+
+    let gone = Server::start(Behavior {
+        status: Some(404),
+        ..Behavior::default()
+    });
+    let error = fetch(
+        &quick(3),
+        &DownloadRequest::new(&gone.url, temp.path().join("gone")),
+    )
+    .expect_err("404");
+    assert_eq!(error.code(), "download.http-status");
+    assert_eq!(
+        error.param("status").map(ToString::to_string).as_deref(),
+        Some("404")
+    );
+    assert_eq!(gone.hits().len(), 1);
+
+    let down = Server::start(Behavior {
+        status: Some(503),
+        ..Behavior::default()
+    });
+    let error = fetch(
+        &quick(2),
+        &DownloadRequest::new(&down.url, temp.path().join("down")),
+    )
+    .expect_err("503");
+    assert_eq!(error.code(), "download.http-status");
+    assert_eq!(down.hits().len(), 2, "gives up after the attempts");
+}
+
+#[test]
+fn a_cancel_keeps_the_partial_file_for_later() {
+    let data = body(400_000);
+    let server = Server::start(Behavior {
+        body: data.clone(),
+        etag: Some("\"v1\"".into()),
+        ranges: true,
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("file.bin");
+    let request = DownloadRequest::new(&server.url, &dest).checksum(sha256(&data));
+    let slow = Downloader::new(DownloadConfig {
+        rate_limit: Some(1_000_000),
+        ..DownloadConfig::default()
+    });
+
+    let cancel = CancellationToken::new();
+    let error = slow
+        .download(&request, &cancel, &mut |p| {
+            if p.downloaded > 0 {
+                cancel.cancel();
+            }
+        })
+        .expect_err("cancelled");
+    assert!(error.is_cancelled());
+    let kept = fs::metadata(Downloader::part_path(&dest))
+        .expect("part")
+        .len();
+    assert!(kept > 0 && kept < 400_000, "kept {kept}");
+
+    let done = fetch(&quick(1), &request).expect("resume");
+    assert_eq!(done.resumed_from, kept);
+    assert_eq!(fs::read(&dest).expect("read"), data);
+}
+
+#[test]
+fn the_rate_limit_slows_the_download_down() {
+    let data = body(200_000);
+    let server = Server::start(Behavior {
+        body: data,
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let limited = Downloader::new(DownloadConfig {
+        rate_limit: Some(1_000_000),
+        ..DownloadConfig::default()
+    });
+    let began = Instant::now();
+    fetch(
+        &limited,
+        &DownloadRequest::new(&server.url, temp.path().join("file.bin")),
+    )
+    .expect("download");
+    assert!(
+        began.elapsed() >= Duration::from_millis(150),
+        "took {:?}",
+        began.elapsed()
+    );
+}
+
+#[test]
+fn content_ranges_are_parsed() {
+    assert_eq!(content_range("bytes 100-199/200"), Some((100, Some(200))));
+    assert_eq!(content_range("bytes 0-9/*"), Some((0, None)));
+    assert_eq!(content_range("items 0-9/10"), None);
+    assert_eq!(content_range("bytes */200"), None);
+}
+
+/// Needs the network: `cargo test -p devforge-download -- --ignored`.
+#[test]
+#[ignore = "needs the network"]
+fn a_file_is_downloaded_over_https() {
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("maven.sha512");
+    let url = "https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz.sha512";
+    let done = fetch(&quick(2), &DownloadRequest::new(url, &dest)).expect("https");
+    let text = fs::read_to_string(&dest).expect("read");
+    Checksum::from_file_text(Algorithm::Sha512, &text).expect("a sha512 checksum file");
+    assert_eq!(done.size, text.len() as u64);
+}
