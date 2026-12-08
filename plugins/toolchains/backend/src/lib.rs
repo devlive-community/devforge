@@ -10,10 +10,18 @@
 //! - `toolchains/remove {id}`, `toolchains/setDefault {id}`;
 //! - `toolchains/find {requirement}` → the best `Toolchain` for it on this machine, or `null`;
 //! - `toolchains/detect {kind?}` → asks every provider (of `kind`) what it finds on this machine
-//!   and records it: `{found, added, updated, problems: [{plugin, id?, error: {code, params}}]}`.
+//!   and records it: `{found, added, updated, problems: [{plugin, id?, error: {code, params}}]}`;
+//! - `toolchains/remoteOptions {kind}` → what each provider of `kind` offers for download, to
+//!   choose from: `{providers: [{plugin, id, options}], problems}`;
+//! - `toolchains/listRemote {kind, query?}` → the packages the providers of `kind` offer for the
+//!   provider's `query`: `{packages: [{provider: {plugin, id}, ..}], problems}`;
+//! - `toolchains/resolve {provider: {plugin, id?}, package}` → where that provider downloads
+//!   `package` from and how it is checked.
 //!
 //! Providers are other plugins: they contribute to [`PROVIDER_POINT`] an extension with code
-//! (`impl`) and the `kind` it provides, and answer `detect` with `{toolchains: [Toolchain]}`.
+//! (`impl`) and the `kind` it provides, and answer `detect` with `{toolchains: [Toolchain]}`,
+//! `remoteOptions`, `listRemote` (with the query) with `{packages}`, and `resolve` (`{id}`).
+//! What their options, queries and packages hold is theirs to define.
 //!
 //! Every change is announced to the plugin's UI modules in all windows as
 //! [`CHANGED`] (`{kind}`). Errors: those of [`model`] and [`registry`], and
@@ -68,6 +76,10 @@ struct Detected {
     toolchains: Vec<Value>,
 }
 
+/// What the providers answered, each with who it was (`{plugin, id}`), and the problems the
+/// others had.
+type Asked = (Vec<(Value, Value)>, Vec<Value>);
+
 /// What `toolchains/detect` did.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,6 +88,26 @@ struct Detection {
     added: usize,
     updated: usize,
     problems: Vec<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RemoteParams {
+    kind: ToolchainKind,
+    #[serde(default)]
+    query: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProviderRef {
+    plugin: String,
+    #[serde(default)]
+    id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ResolveParams {
+    provider: ProviderRef,
+    package: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -121,6 +153,78 @@ impl ToolchainsPlugin {
     fn changed(host: &Host, kind: &ToolchainKind) {
         // Only the UI listens; a closed connection is noticed elsewhere.
         let _ = host.emit(None, CHANGED, json!({ "kind": kind }));
+    }
+
+    /// Calls `method` of every provider of `kind`: each answer, or the problem it had.
+    fn ask_providers(
+        host: &Host,
+        kind: &ToolchainKind,
+        method: &str,
+        args: &Value,
+    ) -> Result<Asked> {
+        let mut answers = Vec::new();
+        let mut problems = Vec::new();
+        for provider in host
+            .extensions(PROVIDER_POINT)?
+            .iter()
+            .filter(|p| p.callable)
+        {
+            if provider.data.get("kind").and_then(Value::as_str) != Some(kind.as_str()) {
+                continue;
+            }
+            let who = json!({ "plugin": provider.plugin, "id": provider.id });
+            match host.call_extension(
+                PROVIDER_POINT,
+                &provider.plugin,
+                provider.id.as_deref(),
+                method,
+                args.clone(),
+            ) {
+                Ok(answer) => answers.push((who, answer)),
+                Err(error) => problems.push(json!({
+                    "plugin": provider.plugin,
+                    "id": provider.id,
+                    "error": { "code": error.code(), "params": error.params() },
+                })),
+            }
+        }
+        Ok((answers, problems))
+    }
+
+    /// What each provider of `kind` offers for download, to choose from.
+    fn remote_options(host: &Host, kind: &ToolchainKind) -> Result<Value> {
+        let (answers, problems) = Self::ask_providers(host, kind, "remoteOptions", &json!({}))?;
+        let providers: Vec<Value> = answers
+            .into_iter()
+            .map(|(who, options)| {
+                json!({ "plugin": who["plugin"], "id": who["id"], "options": options })
+            })
+            .collect();
+        Ok(json!({ "providers": providers, "problems": problems }))
+    }
+
+    /// The packages the providers of `kind` offer for `query`, each saying its provider.
+    fn list_remote(host: &Host, kind: &ToolchainKind, query: &Value) -> Result<Value> {
+        let (answers, mut problems) = Self::ask_providers(host, kind, "listRemote", query)?;
+        let mut packages = Vec::new();
+        for (who, answer) in answers {
+            match answer.get("packages") {
+                Some(Value::Array(list)) => {
+                    packages.extend(list.iter().cloned().map(|mut package| {
+                        if let Value::Object(fields) = &mut package {
+                            fields.insert("provider".into(), who.clone());
+                        }
+                        package
+                    }));
+                }
+                _ => problems.push(json!({
+                    "plugin": who["plugin"],
+                    "id": who["id"],
+                    "error": { "code": "toolchains.provider-invalid", "params": {} },
+                })),
+            }
+        }
+        Ok(json!({ "packages": packages, "problems": problems }))
     }
 
     /// Asks the providers of `kind` (all when `None`) what they find and records it.
@@ -223,6 +327,24 @@ impl ToolchainsPlugin {
             "toolchains/find" => {
                 let FindParams { requirement } = parse(params)?;
                 to_value(self.registry()?.find(&requirement, Arch::host())?)
+            }
+            "toolchains/remoteOptions" => {
+                let RemoteParams { kind, .. } = parse(params)?;
+                Self::remote_options(host, &kind)
+            }
+            "toolchains/listRemote" => {
+                let RemoteParams { kind, query } = parse(params)?;
+                Self::list_remote(host, &kind, &query)
+            }
+            "toolchains/resolve" => {
+                let ResolveParams { provider, package } = parse(params)?;
+                host.call_extension(
+                    PROVIDER_POINT,
+                    &provider.plugin,
+                    provider.id.as_deref(),
+                    "resolve",
+                    json!({ "id": package }),
+                )
             }
             "toolchains/detect" => {
                 let KindParams { kind } = parse(params)?;

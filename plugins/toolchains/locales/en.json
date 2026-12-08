@@ -8,5 +8,6 @@
   "error.toolchain.arch-unknown": "Unknown architecture \"{arch}\"",
   "error.toolchain.id-invalid": "\"{id}\" is not a toolchain id",
   "error.toolchain.home-missing": "The folder {home} does not exist",
-  "error.toolchain.unknown": "The toolchain {id} is not known"
+  "error.toolchain.unknown": "The toolchain {id} is not known",
+  "error.toolchains.provider-invalid": "A toolchain provider sent an answer that could not be read"
 }

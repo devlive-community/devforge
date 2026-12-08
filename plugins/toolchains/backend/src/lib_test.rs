@@ -265,3 +265,66 @@ fn detection_asks_each_provider_and_records_what_it_finds() {
     );
     assert!(listed[0].toolchain.features.contains("javafx"));
 }
+
+#[test]
+fn remote_packages_come_from_the_providers_of_the_kind_with_their_provider() {
+    let data = tempfile::tempdir().expect("data");
+    let mut ide = Ide::start(ToolchainsPlugin::with_data(Some(data.path().to_path_buf())));
+    ide.send(&RpcMessage::request(
+        1,
+        "plugin/uiRequest",
+        json!({
+            "caller": { "window": "main" },
+            "method": "toolchains/listRemote",
+            "params": { "kind": "jdk", "query": { "version": "21" } },
+        }),
+    ));
+    ide.answer(
+        "extensions/list",
+        Ok(json!([
+            { "plugin": "org.example.jvm", "id": "jdk", "callable": true, "data": { "kind": "jdk" } },
+            { "plugin": "org.example.node", "id": "node", "callable": true, "data": { "kind": "node" } },
+            { "plugin": "org.example.odd", "id": "jdk2", "callable": true, "data": { "kind": "jdk" } },
+        ])),
+    );
+    let asked = ide.answer(
+        "extensions/call",
+        Ok(json!({ "packages": [{ "id": "p1", "version": "21.0.5+11" }] })),
+    );
+    assert_eq!(asked["method"], "listRemote");
+    assert_eq!(asked["args"], json!({ "version": "21" }));
+    // The node provider is not asked; this one answers something unreadable.
+    let asked = ide.answer("extensions/call", Ok(json!({ "nothing": true })));
+    assert_eq!(asked["plugin"], "org.example.odd");
+
+    let answer = ide.next();
+    let result = &answer["result"];
+    assert_eq!(
+        result["packages"],
+        json!([{ "id": "p1", "version": "21.0.5+11",
+                 "provider": { "plugin": "org.example.jvm", "id": "jdk" } }])
+    );
+    assert_eq!(
+        result["problems"][0]["error"]["code"],
+        "toolchains.provider-invalid"
+    );
+
+    // Resolving goes to the package's provider.
+    ide.send(&RpcMessage::request(
+        2,
+        "plugin/uiRequest",
+        json!({
+            "caller": { "window": "main" },
+            "method": "toolchains/resolve",
+            "params": { "provider": { "plugin": "org.example.jvm", "id": "jdk" }, "package": "p1" },
+        }),
+    ));
+    let asked = ide.answer(
+        "extensions/call",
+        Ok(json!({ "url": "https://example.com/p1" })),
+    );
+    assert_eq!(asked["method"], "resolve");
+    assert_eq!(asked["args"], json!({ "id": "p1" }));
+    assert_eq!(ide.next()["result"]["url"], "https://example.com/p1");
+    ide.finish();
+}

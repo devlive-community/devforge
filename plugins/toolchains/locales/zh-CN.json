@@ -8,5 +8,6 @@
   "error.toolchain.arch-unknown": "未知的架构“{arch}”",
   "error.toolchain.id-invalid": "“{id}”不是有效的工具链标识",
   "error.toolchain.home-missing": "文件夹 {home} 不存在",
-  "error.toolchain.unknown": "找不到工具链 {id}"
+  "error.toolchain.unknown": "找不到工具链 {id}",
+  "error.toolchains.provider-invalid": "工具链提供者返回的内容无法读取"
 }
