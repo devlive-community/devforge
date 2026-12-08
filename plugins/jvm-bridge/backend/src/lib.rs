@@ -9,19 +9,26 @@
 //! [`JvmBridgePlugin::sidecar`] answers a running JVM sidecar (see [`sidecar`]) for a purpose,
 //! started on that runtime with the package's `lib/sidecar.jar` and the services' jars; sidecars
 //! left idle for [`IDLE`] are stopped, and all of them when the plugin stops.
+//!
+//! Plugins that depend on this one run their own Java code on it through its service (see
+//! [`service`]).
 
 pub mod adoptium;
 pub mod archive;
 pub mod runtime;
+pub mod service;
 pub mod sidecar;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{DownloadRequest, Host, Plugin, TASK_CANCELLED, Task};
+use devforge_process_sdk::{
+    DownloadRequest, Host, Plugin, Reply, ServiceCall, TASK_CANCELLED, Task,
+};
 use serde_json::{Value, json};
 
 use crate::adoptium::{FEATURE, Machine, Release};
@@ -60,15 +67,19 @@ pub enum Prepared {
     Installing(String),
 }
 
-/// The JVM Bridge plugin as the IDE runs it.
-#[derive(Debug)]
+/// Service calls in progress that may be cancelled, by caller and key.
+type Cancels = Arc<Mutex<HashMap<(String, String), Arc<AtomicBool>>>>;
+
+/// The JVM Bridge plugin as the IDE runs it. Clones share everything.
+#[derive(Debug, Clone)]
 pub struct JvmBridgePlugin {
     data: Option<PathBuf>,
     /// The plugin's package folder, which holds `lib/sidecar.jar`.
     dir: Option<PathBuf>,
     shared: Arc<Shared>,
     pool: Arc<Pool>,
-    reaping: AtomicBool,
+    reaping: Arc<AtomicBool>,
+    cancels: Cancels,
 }
 
 impl Default for JvmBridgePlugin {
@@ -98,7 +109,8 @@ impl JvmBridgePlugin {
             dir,
             shared: Arc::default(),
             pool: Arc::new(Pool::new(IDLE, notes)),
-            reaping: AtomicBool::new(false),
+            reaping: Arc::default(),
+            cancels: Arc::default(),
         }
     }
 
@@ -124,6 +136,7 @@ impl JvmBridgePlugin {
         let key = Key {
             purpose: purpose.to_string(),
             java: runtime.java.clone(),
+            classpath: services.to_vec(),
         };
         self.pool.get(&key, || {
             let mut classpath = vec![jar];
@@ -236,6 +249,65 @@ impl JvmBridgePlugin {
             }),
         }
     }
+
+    /// The runtime in use, installed first (as the task [`TASK`]) when there is none. Waits:
+    /// only on a thread of its own.
+    pub fn ensure_runtime(&self, host: &Host) -> Result<Runtime> {
+        match self.prepare(host)? {
+            Prepared::Ready(runtime) => Ok(runtime),
+            Prepared::Installing(_) => self.wait(),
+        }
+    }
+
+    /// Answers a call to the service `sidecar` (see [`service`]) on a thread of its own.
+    fn serve(&self, host: &Host, call: &ServiceCall) -> Result<Value> {
+        match call.method.as_str() {
+            "call" => {
+                let args: service::CallArgs = service::parse(call.args.clone())?;
+                let classpath = service::classpath(&call.caller.dir, &args.classpath)?;
+                let cancelled = Arc::new(AtomicBool::new(false));
+                let entry = args
+                    .key
+                    .as_ref()
+                    .map(|key| (call.caller.plugin.clone(), key.clone()));
+                if let Some(entry) = &entry {
+                    self.cancels_lock()
+                        .insert(entry.clone(), Arc::clone(&cancelled));
+                }
+                let outcome = self.ensure_runtime(host).and_then(|_| {
+                    if cancelled.load(Ordering::SeqCst) {
+                        return Err(Error::cancelled());
+                    }
+                    let purpose = service::purpose_of(&call.caller.plugin, &args.purpose);
+                    let sidecar = self.sidecar(&purpose, &classpath)?;
+                    sidecar.call(&args.method, args.params.clone(), args.timeout(), &|| {
+                        cancelled.load(Ordering::SeqCst)
+                    })
+                });
+                if let Some(entry) = &entry {
+                    self.cancels_lock().remove(entry);
+                }
+                outcome
+            }
+            "cancel" => {
+                let args: service::CancelArgs = service::parse(call.args.clone())?;
+                if let Some(flag) = self
+                    .cancels_lock()
+                    .get(&(call.caller.plugin.clone(), args.key))
+                {
+                    flag.store(true, Ordering::SeqCst);
+                }
+                Ok(Value::Null)
+            }
+            other => Err(Error::new("bridge.service-method").with("method", other)),
+        }
+    }
+
+    fn cancels_lock(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<(String, String), Arc<AtomicBool>>> {
+        self.cancels.lock().unwrap_or_else(|p| p.into_inner())
+    }
 }
 
 /// Provisioning through the IDE: the catalog and the download go through its network settings,
@@ -289,6 +361,20 @@ impl Plugin for JvmBridgePlugin {
     fn deactivate(&mut self, _host: &Host) -> Result<()> {
         self.pool.shutdown();
         Ok(())
+    }
+
+    fn call_service(&mut self, host: &Host, call: ServiceCall, reply: Reply) {
+        if call.implementation != service::IMPLEMENTATION {
+            reply.send(Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation)));
+            return;
+        }
+        let (this, host) = (self.clone(), host.clone());
+        // Calls take long (installing the runtime, the service's own work): never on the
+        // worker. A failed spawn drops `reply`, which answers the caller.
+        let _ = std::thread::Builder::new()
+            .name("jvm-bridge-service".into())
+            .spawn(move || reply.send(this.serve(&host, &call)));
     }
 
     fn event(&mut self, _host: &Host, topic: &str, event: Value) {

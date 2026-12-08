@@ -379,6 +379,8 @@ fn read_messages(mut reader: impl BufRead, waiting: &Mutex<Waiting>, notes: &Not
 pub struct Key {
     pub purpose: String,
     pub java: PathBuf,
+    /// The services' jars: other jars need another sidecar.
+    pub classpath: Vec<PathBuf>,
 }
 
 /// The running sidecars, one per [`Key`].

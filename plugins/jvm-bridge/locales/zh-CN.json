@@ -24,5 +24,7 @@
   "error.bridge.protocol": "JVM sidecar 使用的协议版本是 {found}，而不是 {expected}",
   "error.bridge.method-unknown": "JVM sidecar 没有 {method}",
   "error.bridge.params-invalid": "发送给 JVM sidecar 的参数无效（{reason}）",
-  "error.bridge.failed": "JVM sidecar 出错：{type} {message}"
+  "error.bridge.failed": "JVM sidecar 出错：{type} {message}",
+  "error.bridge.classpath-invalid": "JVM sidecar 的 jar 不在调用插件的目录中：{path}",
+  "error.bridge.service-method": "JVM Bridge 服务没有 {method}"
 }

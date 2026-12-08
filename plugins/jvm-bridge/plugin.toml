@@ -13,6 +13,12 @@ entry = "bin/{target}/devforge-jvm-bridge{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# Plugins that depend on this one run their own Java code (a BridgeService in their jars) in a
+# sidecar on its runtime: `call` and `cancel` (see backend/src/service.rs).
+[[services]]
+interface = "devforge:jvm-bridge/sidecar@1.0.0"
+impl = "sidecar"
+
 # The sidecar's Java runtime is the latest Eclipse Temurin JRE of one Java version, found
 # through the Adoptium API and downloaded from the GitHub releases it points at.
 [permissions]

@@ -1,0 +1,90 @@
+//! The service other plugins use: `devforge:jvm-bridge/sidecar@1.0.0`, implementation
+//! `sidecar`. A plugin that depends on this one runs its own Java code (a `BridgeService` in its
+//! own jars, see the sidecar) on the plugin's Java runtime:
+//!
+//! - `call` (`{purpose, classpath, method, params?, timeoutMs?, key?}`): calls `method` of a
+//!   sidecar for the caller's `purpose`, started with the caller's jars (`classpath`, paths
+//!   relative to the caller's install folder) and kept for later calls. The runtime is
+//!   installed first when there is none (as the task `runtime`). `timeoutMs` bounds the call
+//!   ([`DEFAULT_TIMEOUT`] when not given); `key` names it for `cancel`.
+//! - `cancel` (`{key}`): stops the caller's call `key`, which then fails with `task.cancelled`.
+//!
+//! Errors: `bridge.classpath-invalid` (`path`) for a jar outside the caller's folder or not
+//! there, `bridge.service-method` (`method`) for another method, and the sidecar's.
+
+use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
+
+use devforge_base::{Error, Result};
+use serde::Deserialize;
+use serde_json::Value;
+
+/// The interface's name in `plugin.toml`.
+pub const INTERFACE: &str = "devforge:jvm-bridge/sidecar@1.0.0";
+/// The implementation's name in `plugin.toml`.
+pub const IMPLEMENTATION: &str = "sidecar";
+/// How long a call may take when it does not say.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// What `call` is asked.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallArgs {
+    pub purpose: String,
+    pub classpath: Vec<String>,
+    pub method: String,
+    #[serde(default)]
+    pub params: Value,
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+    #[serde(default)]
+    pub key: Option<String>,
+}
+
+impl CallArgs {
+    pub fn timeout(&self) -> Duration {
+        self.timeout_ms
+            .map_or(DEFAULT_TIMEOUT, Duration::from_millis)
+    }
+}
+
+/// What `cancel` is asked.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CancelArgs {
+    pub key: String,
+}
+
+pub fn parse<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
+    serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))
+}
+
+/// The jars `entries` name inside `dir`, the caller's folder: each a relative path without
+/// `..` to a file that is there.
+pub fn classpath(dir: &Path, entries: &[String]) -> Result<Vec<PathBuf>> {
+    entries
+        .iter()
+        .map(|entry| {
+            let relative = Path::new(entry);
+            let plain = !entry.is_empty()
+                && relative
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_)));
+            let path = dir.join(relative);
+            if plain && path.is_file() {
+                Ok(path)
+            } else {
+                Err(Error::new("bridge.classpath-invalid").with("path", entry.as_str()))
+            }
+        })
+        .collect()
+}
+
+/// The pool's name for a caller's purpose, so callers never share a sidecar.
+pub fn purpose_of(caller: &str, purpose: &str) -> String {
+    format!("{caller}/{purpose}")
+}
+
+#[cfg(test)]
+#[path = "service_test.rs"]
+mod tests;
