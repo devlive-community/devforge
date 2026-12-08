@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
+import { KEYMAP_PAGE, KeymapPage } from "../keymap/KeymapPage.tsx";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { closeSettings, useSettings } from "./store.ts";
 
@@ -181,12 +182,12 @@ export function SettingsDialog() {
   }, []);
 
   useEffect(() => {
-    if (open && current) void loadPage(current);
+    if (open && current && current !== KEYMAP_PAGE) void loadPage(current);
   }, [open, current, loadPage]);
 
   // Changes made elsewhere (another window, a file) show at once.
   useEffect(() => {
-    if (!open || !current) return;
+    if (!open || !current || current === KEYMAP_PAGE) return;
     let stop: (() => void) | undefined;
     void core()?.then((client) => {
       stop = client.subscribe("settings/changed", () => void loadPage(current));
@@ -222,9 +223,22 @@ export function SettingsDialog() {
               <span className="truncate">{pluginText(page.plugin, page.title)}</span>
             </button>
           ))}
+          <button
+            type="button"
+            aria-current={current === KEYMAP_PAGE ? "page" : undefined}
+            onClick={() => setCurrent(KEYMAP_PAGE)}
+            className={cn(
+              "flex h-control-md w-full cursor-default items-center rounded-control px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              current === KEYMAP_PAGE ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
+            )}
+          >
+            <span className="truncate">{t("keymap.title")}</span>
+          </button>
         </nav>
         <ScrollArea className="flex-1 px-5">
-          {!content ? (
+          {current === KEYMAP_PAGE ? (
+            <KeymapPage />
+          ) : !content ? (
             <div className="flex h-full items-center justify-center">
               <Spinner className="size-4" />
             </div>

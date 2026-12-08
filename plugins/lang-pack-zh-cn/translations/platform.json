@@ -111,6 +111,17 @@
       "project": {
         "none": "请先打开一个项目再搜索文件"
       }
+    },
+    "keymap": {
+      "keystroke": {
+        "invalid": "“{keystroke}” 不是可用的按键"
+      },
+      "sequence": {
+        "invalid": "“{sequence}” 不是有效的按键序列"
+      },
+      "file": {
+        "invalid": "无法读取快捷键文件 {path}，请修正或删除它"
+      }
     }
   },
   "menu": {
@@ -256,5 +267,23 @@
     "nothing": "未找到结果",
     "typeToSearch": "输入以搜索项目中的文件",
     "hint": "↑↓ 移动 · Enter 打开"
+  },
+  "keymap": {
+    "title": "快捷键",
+    "search": "搜索操作或按键",
+    "nothing": "没有匹配的操作",
+    "modified": "已修改",
+    "conflict": "与其他操作的快捷键冲突",
+    "conflicts": "{count} 处快捷键冲突：只有其中一个操作会执行",
+    "remove": "移除 {keys}",
+    "addFor": "为「{action}」添加快捷键",
+    "add": "添加",
+    "reset": "恢复默认",
+    "resetAll": "全部恢复默认",
+    "clear": "清除",
+    "recordLabel": "要添加的按键",
+    "recordHint": "请按下按键",
+    "chordHint": "再按一个键组成组合键，或直接添加",
+    "alsoUsedBy": "也被「{actions}」使用"
   }
 }

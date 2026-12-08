@@ -2,6 +2,8 @@
 //! items, so copy and paste work in every text field and the shortcuts are the system's.
 
 use devforge_core::MenuNode;
+
+use crate::menus::menu_accelerator;
 use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
@@ -74,7 +76,8 @@ fn item<R: Runtime>(app: &AppHandle<R>, node: &MenuNode) -> tauri::Result<Option
                 id.as_str(),
                 text,
                 *enabled,
-                keybinding.as_deref(),
+                // What the menu bar cannot run, the page does (see `Menus::bindings`).
+                keybinding.as_deref().and_then(menu_accelerator),
             )?),
         },
     }))

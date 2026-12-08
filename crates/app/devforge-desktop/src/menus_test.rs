@@ -297,3 +297,34 @@ fn the_user_rebinds_actions_and_sees_conflicts() {
     other.reset_keybindings(None).expect("reset");
     assert_eq!(std::fs::read_to_string(&file).expect("file"), "{");
 }
+
+#[test]
+fn the_menu_bar_runs_only_single_keystrokes_it_knows() {
+    use super::menu_accelerator;
+    assert_eq!(menu_accelerator("Cmd+Shift+O"), Some("Cmd+Shift+O"));
+    assert_eq!(menu_accelerator("Ctrl+K Ctrl+C"), None);
+    assert_eq!(menu_accelerator("Ctrl+Plus"), None);
+
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    let dir = tempfile::tempdir().expect("dir");
+    menus
+        .load_keymap(dir.path().join("keymap.json"))
+        .expect("load");
+    menus
+        .set_keybindings("platform.saveAll", &["Ctrl+K S".into()])
+        .expect("set");
+    let bindings = menus.bindings("project-1");
+    let save = bindings
+        .iter()
+        .find(|b| b.action == "platform.saveAll")
+        .expect("save");
+    // A chord is the page's to carry out, even where the menu bar runs the others.
+    assert_eq!(save.sequence, "Ctrl+K S");
+    assert!(!save.native);
+    let open = bindings
+        .iter()
+        .find(|b| b.action == "platform.openProject")
+        .expect("open");
+    assert_eq!(open.native, cfg!(target_os = "macos"));
+}

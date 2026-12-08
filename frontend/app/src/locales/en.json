@@ -111,6 +111,17 @@
       "project": {
         "none": "Open a project to search its files"
       }
+    },
+    "keymap": {
+      "keystroke": {
+        "invalid": "“{keystroke}” is not a key this keymap knows"
+      },
+      "sequence": {
+        "invalid": "“{sequence}” is not a valid key sequence"
+      },
+      "file": {
+        "invalid": "The keymap file {path} cannot be read; fix or remove it"
+      }
     }
   },
   "menu": {
@@ -256,5 +267,23 @@
     "nothing": "Nothing found",
     "typeToSearch": "Type to search the files of the project",
     "hint": "↑↓ moves · Enter opens"
+  },
+  "keymap": {
+    "title": "Keymap",
+    "search": "Search actions or keys",
+    "nothing": "No actions match",
+    "modified": "Changed from the default",
+    "conflict": "Clashes with another action's keys",
+    "conflicts": "{count} key clashes: only one of the actions runs",
+    "remove": "Remove {keys}",
+    "addFor": "Add keys for {action}",
+    "add": "Add",
+    "reset": "Reset to default",
+    "resetAll": "Reset all",
+    "clear": "Clear",
+    "recordLabel": "Keys to add",
+    "recordHint": "Press the keys",
+    "chordHint": "Press another key for a chord, or add these",
+    "alsoUsedBy": "Also used by {actions}"
   }
 }

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
 import { boot } from "../boot.ts";
-import { formatKeybinding } from "../chrome/format.ts";
+import { keystrokes } from "../chrome/format.ts";
 import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
@@ -237,7 +237,7 @@ export function SearchPopup() {
                     <Highlighted text={hit.title} positions={hit.positions} />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs text-fg-subtle">{hit.detail}</span>
-                  {hit.keybinding && <Kbd keys={hit.keybinding.split("+").map((part) => formatKeybinding(part, mac))} />}
+                  {hit.keybinding && <Kbd keys={keystrokes(hit.keybinding, mac)} />}
                 </li>
               </Fragment>
             );

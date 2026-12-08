@@ -416,8 +416,10 @@ impl Menus {
                             role: None,
                             keybinding: Some(keys),
                             ..
-                        } if !keys.contains(' ') => {
-                            out.insert(id.clone(), keys.clone());
+                        } => {
+                            if let Some(keys) = menu_accelerator(keys) {
+                                out.insert(id.clone(), keys.to_string());
+                            }
                         }
                         MenuNode::Submenu { children, .. } => walk(children, out),
                         _ => {}
@@ -613,6 +615,12 @@ impl Menus {
         })?;
         Ok(())
     }
+}
+
+/// `keys` as the system's menu bar can show and run it: one keystroke, with a key it knows.
+/// Chords and other keys are left to the page.
+pub fn menu_accelerator(keys: &str) -> Option<&str> {
+    (!keys.contains(' ') && !keys.ends_with("Plus")).then_some(keys)
 }
 
 fn translate(

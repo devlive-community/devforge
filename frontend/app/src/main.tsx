@@ -6,6 +6,7 @@ import { boot } from "./boot.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
 import { connectEditor } from "./editor/store.ts";
+import { connectKeymap } from "./keymap/connect.ts";
 import { connectPluginsDialog } from "./plugins/PluginsDialog.tsx";
 import { connectFindInFiles } from "./search/FindInFiles.tsx";
 import { connectSearch } from "./search/SearchPopup.tsx";
@@ -44,6 +45,7 @@ if (root) {
   void connectSettings();
   void connectPluginsDialog();
   void connectSearch();
+  void connectKeymap();
   if (boot().view.kind === "project") {
     void connectWorkbench();
     void connectEditor();
