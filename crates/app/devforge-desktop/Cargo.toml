@@ -21,6 +21,7 @@ tauri-build.workspace = true
 [dependencies]
 devforge-base.workspace = true
 devforge-core.workspace = true
+devforge-download.workspace = true
 devforge-ext.workspace = true
 devforge-tasks.workspace = true
 devforge-i18n.workspace = true

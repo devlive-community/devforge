@@ -4,6 +4,8 @@ export type Control =
   | { kind: "switch" }
   /** The color theme: the platform's and those plugins contribute. */
   | { kind: "theme" }
+  /** An address and a button that checks the network settings reach it. */
+  | { kind: "networkCheck" }
   | { kind: "select"; options: { value: string; title: string | null }[] }
   | { kind: "number"; integer: boolean; minimum: number | null; maximum: number | null }
   | { kind: "text" }
@@ -22,6 +24,7 @@ function types(schema: Schema): string[] {
 /** The control for a schema; anything unusual is edited as JSON. */
 export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "theme") return { kind: "theme" };
+  if (schema["x-control"] === "networkCheck") return { kind: "networkCheck" };
   if (Array.isArray(schema.enum) && schema.enum.every((v) => typeof v === "string")) {
     const titles = Array.isArray(schema["x-enumTitles"]) ? (schema["x-enumTitles"] as unknown[]) : [];
     return {

@@ -3,7 +3,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,6 +10,8 @@ use devforge_base::{CancellationToken, Error, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::checksum::{Checksum, io_error};
+use crate::mirrors::Mirrors;
+use crate::network::{Agents, NetworkConfig, Timeouts};
 
 /// How often progress is reported at most.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
@@ -28,6 +29,8 @@ pub struct DownloadConfig {
     pub retry_delay: Duration,
     /// Bytes per second, if limited.
     pub rate_limit: Option<u64>,
+    pub network: NetworkConfig,
+    pub mirrors: Mirrors,
 }
 
 impl Default for DownloadConfig {
@@ -39,6 +42,8 @@ impl Default for DownloadConfig {
             attempts: 4,
             retry_delay: Duration::from_secs(1),
             rate_limit: None,
+            network: NetworkConfig::default(),
+            mirrors: Mirrors::default(),
         }
     }
 }
@@ -94,6 +99,19 @@ pub struct Downloaded {
     pub resumed_from: u64,
     /// Whether the destination was already there and verified, so nothing was fetched.
     pub cached: bool,
+    /// Where it came from (a mirror's address when one served it).
+    pub url: String,
+    pub mirror: bool,
+}
+
+/// What a [`Downloader::probe`] found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Probe {
+    pub status: u16,
+    pub millis: u64,
+    /// The proxy it went through (`host:port`), if any.
+    pub proxy: Option<String>,
 }
 
 /// What `<dest>.part.json` keeps about the partial file.
@@ -107,30 +125,22 @@ struct PartState {
 
 #[derive(Debug)]
 pub struct Downloader {
-    agent: ureq::Agent,
+    agents: Agents,
     config: DownloadConfig,
 }
 
 impl Downloader {
-    pub fn new(config: DownloadConfig) -> Self {
-        // Certificates are checked against the system's trust store, so certificates an
-        // organisation installs (for its proxy or internal mirror) are trusted as well.
-        let tls = ureq::tls::TlsConfig::builder()
-            .provider(ureq::tls::TlsProvider::Rustls)
-            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(Arc::new(
-                rustls::crypto::aws_lc_rs::default_provider(),
-            ))
-            .build();
-        let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
-            .http_status_as_error(false)
-            .user_agent(config.user_agent.as_str())
-            .timeout_connect(Some(config.connect_timeout))
-            .timeout_recv_response(Some(config.response_timeout))
-            .build()
-            .into();
-        Self { agent, config }
+    /// A downloader for `config`; fails when the proxy or a certificate file is invalid.
+    pub fn new(config: DownloadConfig) -> Result<Self> {
+        let agents = Agents::new(
+            &config.network,
+            &Timeouts {
+                user_agent: config.user_agent.clone(),
+                connect: config.connect_timeout,
+                response: config.response_timeout,
+            },
+        )?;
+        Ok(Self { agents, config })
     }
 
     /// Where a download into `dest` keeps its bytes until it is verified.
@@ -149,7 +159,8 @@ impl Downloader {
     }
 
     /// Downloads `request`, resuming what an earlier attempt left. A cancel keeps the partial
-    /// file for later; a checksum or size mismatch throws it away.
+    /// file for later; a checksum or size mismatch throws it away. Mirrors are tried first;
+    /// when one fails the next source is tried.
     pub fn download(
         &self,
         request: &DownloadRequest,
@@ -162,6 +173,39 @@ impl Downloader {
         if let Some(parent) = request.dest.parent() {
             fs::create_dir_all(parent).map_err(|e| io_error(&e, parent))?;
         }
+        let sources = self
+            .config
+            .mirrors
+            .sources(&request.url, request.checksum.is_some())?;
+        let mut failure = None;
+        for source in sources {
+            let from = DownloadRequest {
+                url: source.url.clone(),
+                ..request.clone()
+            };
+            match self.fetch(&from, cancel, progress) {
+                Ok(mut done) => {
+                    done.mirror = source.mirror;
+                    return Ok(done);
+                }
+                Err(error) if error.is_cancelled() => return Err(error),
+                Err(error) => {
+                    tracing::info!(code = error.code(), %error, url = %source.url, proxy = ?self.agents.proxy_for(&source.url), "download source failed");
+                    failure = Some(error);
+                }
+            }
+        }
+        Err(failure
+            .unwrap_or_else(|| Error::new("download.no-mirror").with("url", request.url.as_str())))
+    }
+
+    /// Downloads `request` from its own address, retrying.
+    fn fetch(
+        &self,
+        request: &DownloadRequest,
+        cancel: &CancellationToken,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<Downloaded> {
         let part = Self::part_path(&request.dest);
         let resumed_from = file_len(&part);
         let mut attempt = 1;
@@ -204,6 +248,32 @@ impl Downloader {
             size,
             resumed_from,
             cached: false,
+            url: request.url.clone(),
+            mirror: false,
+        })
+    }
+
+    /// Asks for the first byte of `url` the way a download would (proxy, certificates; no
+    /// mirrors), to check the network settings.
+    pub fn probe(&self, url: &str) -> Result<Probe> {
+        let began = Instant::now();
+        let response = self
+            .agents
+            .for_url(url)
+            .get(url)
+            .header("Range", "bytes=0-0")
+            .call()
+            .map_err(|e| network_error(url, &e))?;
+        let status = response.status().as_u16();
+        if status >= 400 {
+            return Err(Error::new("download.http-status")
+                .with("url", url)
+                .with("status", u32::from(status)));
+        }
+        Ok(Probe {
+            status,
+            millis: u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
+            proxy: self.agents.proxy_for(url),
         })
     }
 
@@ -219,6 +289,8 @@ impl Downloader {
             size,
             resumed_from: size,
             cached: true,
+            url: request.url.clone(),
+            mirror: false,
         })
     }
 
@@ -246,7 +318,7 @@ impl Downloader {
             have = 0;
         }
 
-        let mut call = self.agent.get(&request.url);
+        let mut call = self.agents.for_url(&request.url).get(&request.url);
         if have > 0
             && let Some(validator) = &validator
         {

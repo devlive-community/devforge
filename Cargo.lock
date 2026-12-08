@@ -1338,6 +1338,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-core",
+ "devforge-download",
  "devforge-ext",
  "devforge-i18n",
  "devforge-plugin-manager",
@@ -1374,8 +1375,10 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "toml",
  "tracing",
  "ureq",
+ "webpki-root-certs",
 ]
 
 [[package]]

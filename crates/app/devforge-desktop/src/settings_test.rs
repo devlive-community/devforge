@@ -15,7 +15,7 @@ fn platform() -> PluginId {
 fn platform_pages_list_their_settings_in_order() {
     let service = SettingsService::new(&platform(), None).expect("service");
     let ids: Vec<String> = service.pages().into_iter().map(|p| p.id).collect();
-    assert_eq!(ids, ["appearance", "editor", "system"]);
+    assert_eq!(ids, ["appearance", "editor", "system", "network"]);
     let editor = service.page("editor").expect("editor");
     let keys: Vec<&str> = editor.properties.iter().map(|p| p.key.as_str()).collect();
     assert_eq!(

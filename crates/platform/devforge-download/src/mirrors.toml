@@ -1,0 +1,41 @@
+# Mirror presets. Each rule replaces a URL prefix; a download tries the mirror first and the
+# original address after, so a mirror that lacks a file (many keep only current releases)
+# costs one failed request. Presets are third-party sites: they apply only to downloads with a
+# checksum. Checked 2026-12: Huawei Cloud keeps older Maven releases; the others keep current
+# ones. JDK downloads use other layouts and come with their catalog (P4-05).
+
+[[preset]]
+id = "huaweicloud"
+rules = [
+  { from = "https://archive.apache.org/dist/", to = "https://mirrors.huaweicloud.com/apache/" },
+  { from = "https://dlcdn.apache.org/", to = "https://mirrors.huaweicloud.com/apache/" },
+  { from = "https://services.gradle.org/distributions/", to = "https://mirrors.huaweicloud.com/gradle/" },
+  { from = "https://repo1.maven.org/maven2/", to = "https://mirrors.huaweicloud.com/repository/maven/" },
+  { from = "https://repo.maven.apache.org/maven2/", to = "https://mirrors.huaweicloud.com/repository/maven/" },
+]
+
+[[preset]]
+id = "aliyun"
+rules = [
+  { from = "https://archive.apache.org/dist/", to = "https://mirrors.aliyun.com/apache/" },
+  { from = "https://dlcdn.apache.org/", to = "https://mirrors.aliyun.com/apache/" },
+  { from = "https://repo1.maven.org/maven2/", to = "https://maven.aliyun.com/repository/public/" },
+  { from = "https://repo.maven.apache.org/maven2/", to = "https://maven.aliyun.com/repository/public/" },
+]
+
+[[preset]]
+id = "tencent"
+rules = [
+  { from = "https://archive.apache.org/dist/", to = "https://mirrors.cloud.tencent.com/apache/" },
+  { from = "https://dlcdn.apache.org/", to = "https://mirrors.cloud.tencent.com/apache/" },
+  { from = "https://services.gradle.org/distributions/", to = "https://mirrors.cloud.tencent.com/gradle/" },
+  { from = "https://repo1.maven.org/maven2/", to = "https://mirrors.cloud.tencent.com/nexus/repository/maven-public/" },
+  { from = "https://repo.maven.apache.org/maven2/", to = "https://mirrors.cloud.tencent.com/nexus/repository/maven-public/" },
+]
+
+[[preset]]
+id = "tuna"
+rules = [
+  { from = "https://archive.apache.org/dist/", to = "https://mirrors.tuna.tsinghua.edu.cn/apache/" },
+  { from = "https://dlcdn.apache.org/", to = "https://mirrors.tuna.tsinghua.edu.cn/apache/" },
+]

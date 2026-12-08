@@ -7,8 +7,17 @@
 //! When the file is complete its checksum is compared with the expected one; only a verified
 //! file is renamed to the destination. Failures are error codes with parameters, never text.
 
+//!
+//! Where a download comes from is configurable: mirror rules rewrite URL prefixes (tried before
+//! the original address, or instead of it), and connections may go through a proxy and trust
+//! extra certificate authorities.
+
 mod checksum;
 mod downloader;
+mod mirrors;
+mod network;
 
 pub use checksum::{Algorithm, Checksum, Hasher};
-pub use downloader::{DownloadConfig, DownloadRequest, Downloaded, Downloader, Progress};
+pub use downloader::{DownloadConfig, DownloadRequest, Downloaded, Downloader, Probe, Progress};
+pub use mirrors::{MirrorPreset, MirrorRule, Mirrors, Source, presets};
+pub use network::{NetworkConfig, ProxyConfig, bypasses};

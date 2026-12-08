@@ -152,7 +152,14 @@
       "network": "The download from {url} failed ({reason})",
       "incomplete": "The download from {url} stopped after {actual} of {expected} bytes",
       "range-rejected": "The server would not continue the download from {url}; it starts over",
-      "http-status": "The server answered {status} for {url}"
+      "http-status": "The server answered {status} for {url}",
+      "proxy-invalid": "The proxy address {proxy} is not valid",
+      "proxy-missing": "A manual proxy needs an address",
+      "ca-unreadable": "The certificate file {path} could not be read ({reason})",
+      "ca-invalid": "The file {path} contains no valid PEM certificate",
+      "no-mirror": "No mirror rule covers {url}, and downloads from the original address are turned off",
+      "mirror-invalid": "The mirror rule from {from} to {to} needs http:// or https:// addresses",
+      "url-invalid": "{url} is not an http:// or https:// address"
     }
   },
   "menu": {
@@ -212,7 +219,8 @@
     "pages": {
       "appearance": "Appearance",
       "editor": "Editor",
-      "system": "System"
+      "system": "System",
+      "network": "Network"
     },
     "appearance": {
       "theme": "Theme",
@@ -242,6 +250,41 @@
       "reopenProjects": "Reopen projects at startup",
       "hotExit": "Keep unsaved changes when quitting",
       "hotExitHint": "Quitting or closing a window never asks to save; open files and their unsaved changes come back next time."
+    },
+    "network": {
+      "proxyMode": "Proxy",
+      "proxyModeHint": "How downloads (JDKs, build tools, plugins) connect to the internet",
+      "proxy": {
+        "none": "No proxy",
+        "environment": "From environment variables",
+        "manual": "Manual"
+      },
+      "proxyUrl": "Proxy address",
+      "proxyUrlHint": "For a manual proxy: http://, https://, socks4:// or socks5://, optionally with user:password@",
+      "noProxy": "No proxy for",
+      "noProxyHint": "One host per line; .example.com also covers its subdomains, * covers all",
+      "caFiles": "Extra certificate authorities",
+      "caFilesHint": "PEM files, one per line, for a company proxy or internal repository. Leave empty to use the system's certificates",
+      "mirror": "Download mirror",
+      "mirrorHint": "Tried before the official site for Apache, Maven Central and Gradle downloads that have a checksum; the official site is the fallback",
+      "mirrors": {
+        "none": "None (official sites)",
+        "huaweicloud": "Huawei Cloud",
+        "aliyun": "Alibaba Cloud",
+        "tencent": "Tencent Cloud",
+        "tuna": "Tsinghua TUNA"
+      },
+      "mirrorRules": "Custom mirror rules",
+      "mirrorRulesHint": "A JSON list of objects with \"from\" (a URL prefix) and \"to\" (its replacement), such as an internal Nexus or Artifactory; tried first for every download",
+      "mirrorsOnly": "Use mirrors only",
+      "mirrorsOnlyHint": "Never download from the original address; downloads without a matching rule fail",
+      "rateLimit": "Download speed limit (KB/s)",
+      "rateLimitHint": "0 means no limit",
+      "check": "Check connection",
+      "checkHint": "Checks that this address can be reached with the settings above",
+      "checkNow": "Check",
+      "checkDirect": "Reached (HTTP {status}, {millis} ms)",
+      "checkViaProxy": "Reached through {proxy} (HTTP {status}, {millis} ms)"
     }
   },
   "plugins": {

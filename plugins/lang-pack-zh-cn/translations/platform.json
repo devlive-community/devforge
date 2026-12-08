@@ -152,7 +152,14 @@
       "network": "从 {url} 下载失败（{reason}）",
       "incomplete": "从 {url} 的下载在 {actual}/{expected} 字节处中断",
       "range-rejected": "服务器无法从中断处继续下载 {url}，将重新开始",
-      "http-status": "服务器对 {url} 返回了 {status}"
+      "http-status": "服务器对 {url} 返回了 {status}",
+      "proxy-invalid": "代理地址 {proxy} 无效",
+      "proxy-missing": "手动代理需要填写地址",
+      "ca-unreadable": "无法读取证书文件 {path}（{reason}）",
+      "ca-invalid": "文件 {path} 中没有有效的 PEM 证书",
+      "no-mirror": "没有镜像规则覆盖 {url}，且已禁止从原始地址下载",
+      "mirror-invalid": "从 {from} 到 {to} 的镜像规则需要 http:// 或 https:// 地址",
+      "url-invalid": "{url} 不是 http:// 或 https:// 地址"
     }
   },
   "menu": {
@@ -212,7 +219,8 @@
     "pages": {
       "appearance": "外观",
       "editor": "编辑器",
-      "system": "系统"
+      "system": "系统",
+      "network": "网络"
     },
     "appearance": {
       "theme": "主题",
@@ -242,6 +250,41 @@
       "reopenProjects": "启动时重新打开上次的项目",
       "hotExit": "退出时保留未保存的更改",
       "hotExitHint": "退出或关闭窗口时不再要求保存；下次打开时恢复打开的文件和未保存的更改。"
+    },
+    "network": {
+      "proxyMode": "代理",
+      "proxyModeHint": "下载（JDK、构建工具、插件）连接互联网的方式",
+      "proxy": {
+        "none": "不使用代理",
+        "environment": "读取环境变量",
+        "manual": "手动配置"
+      },
+      "proxyUrl": "代理地址",
+      "proxyUrlHint": "手动代理时填写：http://、https://、socks4:// 或 socks5://，可带 用户名:密码@",
+      "noProxy": "不走代理的主机",
+      "noProxyHint": "每行一个主机；.example.com 同时匹配其子域名，* 匹配全部",
+      "caFiles": "额外的证书颁发机构",
+      "caFilesHint": "PEM 文件，每行一个，用于公司代理或内部仓库。留空则使用系统证书",
+      "mirror": "下载镜像",
+      "mirrorHint": "对带校验值的 Apache、Maven Central、Gradle 下载先尝试镜像，失败再回退到官方站点",
+      "mirrors": {
+        "none": "不使用（官方站点）",
+        "huaweicloud": "华为云",
+        "aliyun": "阿里云",
+        "tencent": "腾讯云",
+        "tuna": "清华大学 TUNA"
+      },
+      "mirrorRules": "自定义镜像规则",
+      "mirrorRulesHint": "JSON 列表，每项包含 \"from\"（URL 前缀）和 \"to\"（替换地址），例如内部 Nexus 或 Artifactory；对所有下载优先尝试",
+      "mirrorsOnly": "仅使用镜像",
+      "mirrorsOnlyHint": "永不从原始地址下载；没有匹配规则的下载会失败",
+      "rateLimit": "下载限速（KB/s）",
+      "rateLimitHint": "0 表示不限速",
+      "check": "检查连接",
+      "checkHint": "用上面的设置检查能否访问这个地址",
+      "checkNow": "检查",
+      "checkDirect": "可以访问（HTTP {status}，{millis} 毫秒）",
+      "checkViaProxy": "通过 {proxy} 可以访问（HTTP {status}，{millis} 毫秒）"
     }
   },
   "plugins": {

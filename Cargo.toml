@@ -19,7 +19,8 @@ homepage = "https://devforge.devlive.org"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 sha2 = "0.10"
-ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "socks-proxy"] }
+webpki-root-certs = "1"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 getrandom = "0.4"

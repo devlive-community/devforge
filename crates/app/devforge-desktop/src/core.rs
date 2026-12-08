@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::backends::{BackendEvents, BackendProviders, Backends};
 use crate::decorations::Decorations;
 use crate::documents::Documents;
+use crate::downloads::Downloads;
 use crate::find_in_files::FindInFiles;
 use crate::grammars::Grammars;
 use crate::hot_exit::{self, HotExit};
@@ -62,6 +63,7 @@ pub struct Core {
     documents: Arc<Documents>,
     hot_exit: Arc<HotExit>,
     onboarding: Arc<Onboarding>,
+    downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
     menus: Arc<Menus>,
@@ -198,6 +200,7 @@ impl Core {
             }
         });
         let onboarding = Arc::new(Onboarding::new(store, Arc::clone(&plugins))?);
+        let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),
@@ -217,6 +220,7 @@ impl Core {
             documents,
             hot_exit,
             onboarding,
+            downloads,
             decorations,
             windows,
             menus,
@@ -241,6 +245,11 @@ impl Core {
     /// Keeps unsaved changes across runs (see [`HotExit`]).
     pub fn hot_exit(&self) -> &Arc<HotExit> {
         &self.hot_exit
+    }
+
+    /// Downloads with the network settings (proxy, certificates, mirrors).
+    pub fn downloads(&self) -> &Arc<Downloads> {
+        &self.downloads
     }
 
     pub fn decorations(&self) -> &Arc<Decorations> {
@@ -349,6 +358,7 @@ impl Core {
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
         self.onboarding.serve(&mut router)?;
+        self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.themes.serve(&mut router)?;
         self.tasks.serve(&mut router)?;

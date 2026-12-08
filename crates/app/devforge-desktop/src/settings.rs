@@ -33,6 +33,8 @@ pub const CONFIRM_QUIT: &str = "system.confirmQuit";
 pub const HOT_EXIT: &str = "system.hotExit";
 /// Whether the projects open at quit open again at start.
 pub const REOPEN_PROJECTS: &str = "system.reopenProjects";
+/// The network section: proxy, certificates and mirrors for downloads (see `downloads.rs`).
+pub const NETWORK: &str = "network";
 
 /// A page of the settings dialog.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -181,6 +183,80 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "type": "boolean", "default": true,
                         "title": "settings.system.hotExit",
                         "description": "settings.system.hotExitHint", "x-order": 3
+                    }
+                }
+            }),
+        ),
+        (
+            // How downloads (JDKs, build tools, plugins) reach the network; see downloads.rs.
+            "network",
+            "settings.pages.network",
+            json!({
+                "type": "object",
+                "properties": {
+                    "proxyMode": {
+                        "type": "string", "enum": ["none", "environment", "manual"], "default": "none",
+                        "x-enumTitles": ["settings.network.proxy.none", "settings.network.proxy.environment", "settings.network.proxy.manual"],
+                        "title": "settings.network.proxyMode",
+                        "description": "settings.network.proxyModeHint", "x-order": 1
+                    },
+                    "proxyUrl": {
+                        "type": "string", "default": "",
+                        "title": "settings.network.proxyUrl",
+                        "description": "settings.network.proxyUrlHint", "x-order": 2
+                    },
+                    "noProxy": {
+                        "type": "array", "items": { "type": "string" },
+                        "default": ["localhost", "127.0.0.1", "::1"],
+                        "title": "settings.network.noProxy",
+                        "description": "settings.network.noProxyHint", "x-order": 3
+                    },
+                    "caFiles": {
+                        "type": "array", "items": { "type": "string" }, "default": [],
+                        "title": "settings.network.caFiles",
+                        "description": "settings.network.caFilesHint", "x-order": 4
+                    },
+                    "mirror": {
+                        "type": "string",
+                        "enum": ["none", "huaweicloud", "aliyun", "tencent", "tuna"], "default": "none",
+                        "x-enumTitles": [
+                            "settings.network.mirrors.none", "settings.network.mirrors.huaweicloud",
+                            "settings.network.mirrors.aliyun", "settings.network.mirrors.tencent",
+                            "settings.network.mirrors.tuna"
+                        ],
+                        "title": "settings.network.mirror",
+                        "description": "settings.network.mirrorHint", "x-order": 5
+                    },
+                    "mirrorRules": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "from": { "type": "string", "minLength": 1 },
+                                "to": { "type": "string", "minLength": 1 }
+                            },
+                            "required": ["from", "to"],
+                            "additionalProperties": false
+                        },
+                        "default": [],
+                        "title": "settings.network.mirrorRules",
+                        "description": "settings.network.mirrorRulesHint", "x-order": 6
+                    },
+                    "mirrorsOnly": {
+                        "type": "boolean", "default": false,
+                        "title": "settings.network.mirrorsOnly",
+                        "description": "settings.network.mirrorsOnlyHint", "x-order": 7
+                    },
+                    "rateLimit": {
+                        "type": "integer", "minimum": 0, "default": 0,
+                        "title": "settings.network.rateLimit",
+                        "description": "settings.network.rateLimitHint", "x-order": 8
+                    },
+                    "checkUrl": {
+                        "type": "string", "minLength": 1, "default": "https://repo1.maven.org/maven2/",
+                        "x-control": "networkCheck",
+                        "title": "settings.network.check",
+                        "description": "settings.network.checkHint", "x-order": 9
                     }
                 }
             }),

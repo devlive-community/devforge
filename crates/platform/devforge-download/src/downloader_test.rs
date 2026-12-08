@@ -12,7 +12,7 @@ use devforge_base::CancellationToken;
 use super::{
     DownloadConfig, DownloadRequest, Downloaded, Downloader, PartState, content_range, write_state,
 };
-use crate::{Algorithm, Checksum, Hasher};
+use crate::{Algorithm, Checksum, Hasher, MirrorRule, Mirrors, NetworkConfig, ProxyConfig};
 
 /// What the test server does.
 #[derive(Debug, Default)]
@@ -31,6 +31,8 @@ struct Behavior {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Hit {
+    /// The request target: a path, or a whole URL when the server acts as a proxy.
+    target: String,
     range: Option<String>,
     if_range: Option<String>,
 }
@@ -65,6 +67,7 @@ impl Server {
 fn serve(stream: TcpStream, behavior: &Behavior, hits: &Mutex<Vec<Hit>>) {
     let mut reader = BufReader::new(stream.try_clone().expect("clone"));
     let mut hit = Hit::default();
+    let mut first = true;
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line).unwrap_or(0) == 0 {
@@ -73,6 +76,17 @@ fn serve(stream: TcpStream, behavior: &Behavior, hits: &Mutex<Vec<Hit>>) {
         let line = line.trim_end();
         if line.is_empty() {
             break;
+        }
+        if std::mem::take(&mut first) {
+            let mut words = line.split(' ');
+            let method = words.next().unwrap_or_default();
+            let target = words.next().unwrap_or_default();
+            hit.target = if method == "CONNECT" {
+                format!("CONNECT {target}")
+            } else {
+                target.to_string()
+            };
+            continue;
         }
         if let Some((name, value)) = line.split_once(':') {
             match name.trim().to_ascii_lowercase().as_str() {
@@ -84,6 +98,11 @@ fn serve(stream: TcpStream, behavior: &Behavior, hits: &Mutex<Vec<Hit>>) {
     }
     hits.lock().expect("hits").push(hit.clone());
     let mut out = stream;
+    if hit.target.starts_with("CONNECT ") {
+        // Acting as a proxy: open the tunnel, then answer the request sent through it.
+        let _ = out.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n");
+        return serve(out, behavior, hits);
+    }
     if let Some(status) = behavior.status {
         let _ = write!(
             out,
@@ -144,11 +163,23 @@ fn sha256(bytes: &[u8]) -> Checksum {
 }
 
 fn quick(attempts: u32) -> Downloader {
-    Downloader::new(DownloadConfig {
+    with(DownloadConfig {
         attempts,
-        retry_delay: Duration::from_millis(5),
         ..DownloadConfig::default()
     })
+}
+
+fn with(config: DownloadConfig) -> Downloader {
+    Downloader::new(DownloadConfig {
+        retry_delay: Duration::from_millis(5),
+        ..config
+    })
+    .expect("downloader")
+}
+
+/// The `Range` headers of the requests.
+fn ranges(server: &Server) -> Vec<Option<String>> {
+    server.hits().into_iter().map(|hit| hit.range).collect()
 }
 
 fn fetch(downloader: &Downloader, request: &DownloadRequest) -> devforge_base::Result<Downloaded> {
@@ -193,7 +224,7 @@ fn a_file_is_downloaded_and_verified() {
     assert_eq!(leftovers(&dest), (false, false), "partial files are gone");
     let last = seen.last().expect("progress");
     assert_eq!((last.downloaded, last.total), (300_000, Some(300_000)));
-    assert_eq!(server.hits(), [Hit::default()]);
+    assert_eq!(ranges(&server), [None]);
 
     let again = fetch(&quick(1), &request).expect("again");
     assert!(again.cached, "a verified file is not fetched again");
@@ -298,7 +329,7 @@ fn a_partial_file_without_a_validator_is_not_resumed() {
 
     fetch(&quick(1), &DownloadRequest::new(&server.url, &dest)).expect("download");
     assert_eq!(fs::read(&dest).expect("read"), data);
-    assert_eq!(server.hits(), [Hit::default()]);
+    assert_eq!(ranges(&server), [None]);
 }
 
 #[test]
@@ -393,7 +424,7 @@ fn a_cancel_keeps_the_partial_file_for_later() {
     let temp = tempfile::tempdir().expect("temp");
     let dest = temp.path().join("file.bin");
     let request = DownloadRequest::new(&server.url, &dest).checksum(sha256(&data));
-    let slow = Downloader::new(DownloadConfig {
+    let slow = with(DownloadConfig {
         rate_limit: Some(1_000_000),
         ..DownloadConfig::default()
     });
@@ -425,7 +456,7 @@ fn the_rate_limit_slows_the_download_down() {
         ..Behavior::default()
     });
     let temp = tempfile::tempdir().expect("temp");
-    let limited = Downloader::new(DownloadConfig {
+    let limited = with(DownloadConfig {
         rate_limit: Some(1_000_000),
         ..DownloadConfig::default()
     });
@@ -461,4 +492,284 @@ fn a_file_is_downloaded_over_https() {
     let text = fs::read_to_string(&dest).expect("read");
     Checksum::from_file_text(Algorithm::Sha512, &text).expect("a sha512 checksum file");
     assert_eq!(done.size, text.len() as u64);
+}
+
+fn rule(from: &str, to: &str) -> MirrorRule {
+    MirrorRule {
+        from: from.into(),
+        to: to.into(),
+    }
+}
+
+#[test]
+fn a_mirror_serves_the_download_and_the_original_is_the_fallback() {
+    let data = body(20_000);
+    let origin = Server::start(Behavior {
+        body: data.clone(),
+        ..Behavior::default()
+    });
+    let mirror = Server::start(Behavior {
+        body: data.clone(),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let origin_base = origin.url.trim_end_matches("file.bin").to_string();
+    let mirror_base = format!("{}cache/", mirror.url.trim_end_matches("file.bin"));
+    let mirrors = Mirrors {
+        custom: vec![rule(&origin_base, &mirror_base)],
+        ..Mirrors::default()
+    };
+    let downloader = with(DownloadConfig {
+        mirrors: mirrors.clone(),
+        ..DownloadConfig::default()
+    });
+
+    let done = fetch(
+        &downloader,
+        &DownloadRequest::new(&origin.url, temp.path().join("a")),
+    )
+    .expect("mirror");
+    assert!(done.mirror);
+    assert_eq!(done.url, format!("{mirror_base}file.bin"));
+    assert_eq!(mirror.hits()[0].target, "/cache/file.bin");
+    assert!(origin.hits().is_empty());
+
+    let gone = Server::start(Behavior {
+        status: Some(404),
+        ..Behavior::default()
+    });
+    let mirrors = Mirrors {
+        custom: vec![rule(&origin_base, gone.url.trim_end_matches("file.bin"))],
+        ..Mirrors::default()
+    };
+    let downloader = with(DownloadConfig {
+        mirrors,
+        ..DownloadConfig::default()
+    });
+    let done = fetch(
+        &downloader,
+        &DownloadRequest::new(&origin.url, temp.path().join("b")),
+    )
+    .expect("fallback");
+    assert!(!done.mirror, "the original served it");
+    assert_eq!(gone.hits().len(), 1);
+    assert_eq!(fs::read(temp.path().join("b")).expect("read"), data);
+}
+
+#[test]
+fn mirrors_only_never_falls_back_to_the_original() {
+    let origin = Server::start(Behavior {
+        body: body(1_000),
+        ..Behavior::default()
+    });
+    let gone = Server::start(Behavior {
+        status: Some(404),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let origin_base = origin.url.trim_end_matches("file.bin").to_string();
+    let only = |custom: Vec<MirrorRule>| {
+        with(DownloadConfig {
+            mirrors: Mirrors {
+                custom,
+                only: true,
+                ..Mirrors::default()
+            },
+            ..DownloadConfig::default()
+        })
+    };
+
+    let error = fetch(
+        &only(vec![rule(
+            &origin_base,
+            gone.url.trim_end_matches("file.bin"),
+        )]),
+        &DownloadRequest::new(&origin.url, temp.path().join("a")),
+    )
+    .expect_err("mirror failed");
+    assert_eq!(error.code(), "download.http-status");
+    let error = fetch(
+        &only(Vec::new()),
+        &DownloadRequest::new(&origin.url, temp.path().join("b")),
+    )
+    .expect_err("no rule");
+    assert_eq!(error.code(), "download.no-mirror");
+    assert!(origin.hits().is_empty());
+}
+
+#[test]
+fn a_bad_file_from_a_preset_mirror_falls_back_to_the_original() {
+    let data = body(3_000);
+    let origin = Server::start(Behavior {
+        body: data.clone(),
+        ..Behavior::default()
+    });
+    let tampered = Server::start(Behavior {
+        body: body(2_000),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let mirrors = Mirrors {
+        preset: vec![rule(
+            origin.url.trim_end_matches("file.bin"),
+            tampered.url.trim_end_matches("file.bin"),
+        )],
+        ..Mirrors::default()
+    };
+    let downloader = with(DownloadConfig {
+        mirrors,
+        ..DownloadConfig::default()
+    });
+
+    let unverified = fetch(
+        &downloader,
+        &DownloadRequest::new(&origin.url, temp.path().join("a")),
+    )
+    .expect("no checksum");
+    assert!(!unverified.mirror, "presets only serve verified downloads");
+    assert!(tampered.hits().is_empty());
+
+    let done = fetch(
+        &downloader,
+        &DownloadRequest::new(&origin.url, temp.path().join("b")).checksum(sha256(&data)),
+    )
+    .expect("verified");
+    assert!(!done.mirror);
+    assert_eq!(tampered.hits().len(), 1);
+    assert_eq!(fs::read(temp.path().join("b")).expect("read"), data);
+}
+
+#[test]
+fn downloads_go_through_the_proxy_except_for_bypassed_hosts() {
+    let data = body(4_000);
+    let proxy = Server::start(Behavior {
+        body: data.clone(),
+        ..Behavior::default()
+    });
+    let proxy_url = proxy.url.trim_end_matches("/file.bin").to_string();
+    let temp = tempfile::tempdir().expect("temp");
+    let through = |no_proxy: Vec<String>| {
+        with(DownloadConfig {
+            attempts: 1,
+            network: NetworkConfig {
+                proxy: ProxyConfig::Manual {
+                    url: proxy_url.clone(),
+                    no_proxy,
+                },
+                ca_files: Vec::new(),
+            },
+            ..DownloadConfig::default()
+        })
+    };
+
+    let url = "http://downloads.example.invalid/jdk/file.bin";
+    fetch(
+        &through(Vec::new()),
+        &DownloadRequest::new(url, temp.path().join("a")),
+    )
+    .expect("proxied");
+    let targets: Vec<String> = proxy.hits().into_iter().map(|hit| hit.target).collect();
+    assert_eq!(
+        targets,
+        ["CONNECT downloads.example.invalid:80", "/jdk/file.bin"],
+        "tunnelled"
+    );
+    assert_eq!(fs::read(temp.path().join("a")).expect("read"), data);
+
+    let error = fetch(
+        &through(vec![".example.invalid".into()]),
+        &DownloadRequest::new(url, temp.path().join("b")),
+    )
+    .expect_err("direct");
+    assert_eq!(error.code(), "download.network");
+    assert_eq!(proxy.hits().len(), 2, "bypassed");
+}
+
+#[test]
+fn an_invalid_proxy_or_certificate_file_is_reported() {
+    let config = |network| DownloadConfig {
+        network,
+        ..DownloadConfig::default()
+    };
+    let error = Downloader::new(config(NetworkConfig {
+        proxy: ProxyConfig::Manual {
+            url: "ftp://user:secret@proxy:21".into(),
+            no_proxy: Vec::new(),
+        },
+        ca_files: Vec::new(),
+    }))
+    .expect_err("proxy");
+    assert_eq!(error.code(), "download.proxy-invalid");
+    assert!(
+        !error.to_string().contains("secret"),
+        "no password in errors"
+    );
+
+    let temp = tempfile::tempdir().expect("temp");
+    let missing = temp.path().join("missing.pem");
+    let error = Downloader::new(config(NetworkConfig {
+        proxy: ProxyConfig::None,
+        ca_files: vec![missing],
+    }))
+    .expect_err("missing");
+    assert_eq!(error.code(), "download.ca-unreadable");
+    let junk = temp.path().join("junk.pem");
+    fs::write(&junk, "not a certificate").expect("write");
+    let error = Downloader::new(config(NetworkConfig {
+        proxy: ProxyConfig::None,
+        ca_files: vec![junk],
+    }))
+    .expect_err("junk");
+    assert_eq!(error.code(), "download.ca-invalid");
+}
+
+#[test]
+fn a_probe_reports_the_status_and_the_proxy() {
+    let server = Server::start(Behavior {
+        body: body(10),
+        ranges: true,
+        etag: Some("\"v\"".into()),
+        ..Behavior::default()
+    });
+    let probe = quick(1).probe(&server.url).expect("probe");
+    assert_eq!(
+        (probe.status, probe.proxy),
+        (200, None),
+        "this server answers ranges it understands only"
+    );
+    assert_eq!(ranges(&server), [Some("bytes=0-0".to_string())]);
+
+    let gone = Server::start(Behavior {
+        status: Some(404),
+        ..Behavior::default()
+    });
+    assert_eq!(
+        quick(1).probe(&gone.url).expect_err("404").code(),
+        "download.http-status"
+    );
+
+    let proxy = Server::start(Behavior {
+        body: body(10),
+        ..Behavior::default()
+    });
+    let through = with(DownloadConfig {
+        network: NetworkConfig {
+            proxy: ProxyConfig::Manual {
+                url: proxy.url.trim_end_matches("/file.bin").to_string(),
+                no_proxy: Vec::new(),
+            },
+            ca_files: Vec::new(),
+        },
+        ..DownloadConfig::default()
+    });
+    let probe = through
+        .probe("http://repo.example.invalid/")
+        .expect("through the proxy");
+    assert_eq!(
+        probe.proxy.as_deref(),
+        proxy
+            .url
+            .trim_start_matches("http://")
+            .strip_suffix("/file.bin")
+    );
 }

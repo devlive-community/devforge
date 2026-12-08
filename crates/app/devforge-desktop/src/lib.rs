@@ -8,6 +8,7 @@ mod bridge;
 mod core;
 mod decorations;
 mod documents;
+mod downloads;
 mod find_in_files;
 mod fuzzy;
 mod grammars;
