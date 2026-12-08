@@ -99,10 +99,72 @@ pub trait Plugin: Send + 'static {
             .with("implementation", implementation)
             .with("method", method))
     }
+
+    /// A call to a service the plugin declares (`[[services]]` with `impl =
+    /// "<implementation>"`), made by a plugin that depends on it (see [`Host::call_service`]).
+    /// A service may take long: answer through `reply`, later and from another thread, so
+    /// the plugin keeps serving meanwhile.
+    fn call_service(&mut self, _host: &Host, call: ServiceCall, reply: Reply) {
+        reply.send(Err(Error::new("plugin.service.unsupported")
+            .with("implementation", call.implementation)
+            .with("method", call.method)));
+    }
+}
+
+/// The plugin calling one of this plugin's services, as the IDE vouches for it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ServiceCaller {
+    pub plugin: String,
+    /// Where it is installed.
+    pub dir: PathBuf,
+}
+
+/// A call to one of the plugin's services.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ServiceCall {
+    pub implementation: String,
+    pub method: String,
+    #[serde(default)]
+    pub args: Value,
+    pub caller: ServiceCaller,
+}
+
+/// The answer to a [`ServiceCall`]: sent once, from any thread. Dropping it unsent answers
+/// `plugin.service.unanswered`.
+#[derive(Debug)]
+pub struct Reply {
+    host: Host,
+    id: Option<RpcId>,
+}
+
+impl Reply {
+    pub fn send(mut self, outcome: Result<Value>) {
+        self.answer(outcome);
+    }
+
+    fn answer(&mut self, outcome: Result<Value>) {
+        if let Some(id) = self.id.take() {
+            let reply = RpcMessage::Response {
+                id: Some(id),
+                outcome: outcome.map_err(|error| RpcError::from_error(&error)),
+            };
+            // The IDE went away; nobody waits for the answer.
+            let _ = self.host.send(&reply);
+        }
+    }
+}
+
+impl Drop for Reply {
+    fn drop(&mut self) {
+        self.answer(Err(Error::new("plugin.service.unanswered")));
+    }
 }
 
 /// How long [`Host::request`] waits for the IDE.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The longest a service call may take.
+pub const SERVICE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// One extension contributed to a point, as [`Host::extensions`] lists it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -271,6 +333,25 @@ impl Host {
         self.request(
             "extensions/call",
             json!({ "point": point, "plugin": plugin, "id": id, "method": method, "args": args }),
+        )
+    }
+
+    /// Calls `method` of the service `interface` that a plugin this plugin depends on declares,
+    /// waiting at most `timeout` (the IDE allows at most [`SERVICE_TIMEOUT`]). Errors: the
+    /// service's, `services.not-found` (`interface`) when no dependency offers it.
+    pub fn call_service(
+        &self,
+        interface: &str,
+        method: &str,
+        args: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        let timeout = timeout.min(SERVICE_TIMEOUT);
+        let millis = u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX);
+        self.request_within(
+            timeout + Duration::from_secs(5),
+            "services/call",
+            json!({ "interface": interface, "method": method, "args": args, "timeoutMs": millis }),
         )
     }
 
@@ -555,6 +636,16 @@ pub fn serve_on(
             .spawn(move || {
                 for item in work {
                     match item {
+                        Work::Request { id, method, params } if method == "plugin/callService" => {
+                            let reply = Reply {
+                                host: host.clone(),
+                                id: Some(id),
+                            };
+                            match parse::<ServiceCall>(params) {
+                                Ok(call) => plugin.call_service(&host, call, reply),
+                                Err(error) => reply.send(Err(error)),
+                            }
+                        }
                         Work::Request { id, method, params } => {
                             let outcome = answer(&mut plugin, &host, &method, params);
                             let reply = RpcMessage::Response {

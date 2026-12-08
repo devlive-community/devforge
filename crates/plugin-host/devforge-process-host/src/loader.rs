@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_ext::Scope;
@@ -187,6 +188,18 @@ impl PluginInstance for ProcessInstance {
 
     fn call_extension(&self, implementation: &str, method: &str, args: &Value) -> Result<Value> {
         self.live()?.call_extension(implementation, method, args)
+    }
+
+    fn call_service(
+        &self,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+        caller: &Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        self.live()?
+            .call_service(implementation, method, args, caller, timeout)
     }
 }
 

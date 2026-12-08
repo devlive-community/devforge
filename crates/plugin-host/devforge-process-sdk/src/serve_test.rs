@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use super::{Host, PageRequest, Plugin, UiCaller, serve_on};
+use super::{Host, PageRequest, Plugin, Reply, ServiceCall, UiCaller, serve_on};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcId, RpcMessage};
 
@@ -462,5 +462,137 @@ fn fetching_asks_the_ide() {
         panic!("expected the answer");
     };
     assert_eq!(outcome.expect("ok"), json!({ "status": 200, "text": "hi" }));
+    ide.finish();
+}
+
+/// Answers `slow` from another thread once `go` arrives, `fast` at once, drops `never`
+/// unanswered, and calls a service of a dependency for its UI.
+#[derive(Default)]
+struct Servicer {
+    go: Option<std::sync::mpsc::Sender<()>>,
+}
+
+impl Plugin for Servicer {
+    fn ui_request(
+        &mut self,
+        host: &Host,
+        _caller: &UiCaller,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        match method {
+            "go" => {
+                if let Some(go) = self.go.take() {
+                    let _ = go.send(());
+                }
+                Ok(Value::Null)
+            }
+            "use" => host.call_service(
+                "devforge:sample/echo@1",
+                "echo",
+                params,
+                std::time::Duration::from_secs(90),
+            ),
+            _ => Err(Error::new("nope")),
+        }
+    }
+
+    fn call_service(&mut self, _host: &Host, call: ServiceCall, reply: Reply) {
+        match call.method.as_str() {
+            "slow" => {
+                let (go, wait) = std::sync::mpsc::channel();
+                self.go = Some(go);
+                std::thread::spawn(move || {
+                    let _ = wait.recv();
+                    reply.send(Ok(json!({ "late": true })));
+                });
+            }
+            "fast" => reply.send(Ok(json!({
+                "caller": call.caller.plugin,
+                "dir": call.caller.dir,
+                "args": call.args,
+            }))),
+            _ => drop(reply),
+        }
+    }
+}
+
+fn service(id: i64, method: &str) -> RpcMessage {
+    RpcMessage::request(
+        id,
+        "plugin/callService",
+        json!({
+            "implementation": "svc",
+            "method": method,
+            "args": { "n": 1 },
+            "caller": { "plugin": "a.b.c", "dir": "/plugins/a.b.c" },
+        }),
+    )
+}
+
+#[test]
+fn services_answer_later_without_blocking_the_plugin() {
+    let mut ide = Ide::start(Servicer::default());
+    ide.send(&service(1, "slow"));
+    // The slow call does not hold up the next ones.
+    ide.send(&service(2, "fast"));
+    let RpcMessage::Response { id, outcome } = ide.next() else {
+        panic!("expected the fast answer");
+    };
+    assert_eq!(id, Some(RpcId::Number(2)));
+    assert_eq!(
+        outcome.expect("ok"),
+        json!({ "caller": "a.b.c", "dir": "/plugins/a.b.c", "args": { "n": 1 } })
+    );
+    ide.send(&service(3, "never"));
+    let RpcMessage::Response { id, outcome } = ide.next() else {
+        panic!("expected the dropped answer");
+    };
+    assert_eq!(id, Some(RpcId::Number(3)));
+    assert_eq!(
+        outcome.expect_err("dropped").into_error().code(),
+        "plugin.service.unanswered"
+    );
+    ide.ui(4, "go", json!({}));
+    let mut answers = vec![ide.next(), ide.next()];
+    answers.sort_by_key(|message| match message {
+        RpcMessage::Response {
+            id: Some(RpcId::Number(id)),
+            ..
+        } => *id,
+        _ => 0,
+    });
+    assert_eq!(
+        answers,
+        vec![
+            RpcMessage::response(RpcId::Number(1), Ok(json!({ "late": true }))),
+            RpcMessage::response(RpcId::Number(4), Ok(Value::Null)),
+        ]
+    );
+    ide.finish();
+}
+
+#[test]
+fn services_of_dependencies_are_called_through_the_ide() {
+    let mut ide = Ide::start(Servicer::default());
+    ide.ui(1, "use", json!({ "text": "hi" }));
+    let RpcMessage::Request { id, method, params } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    assert_eq!(method, "services/call");
+    assert_eq!(
+        params,
+        json!({
+            "interface": "devforge:sample/echo@1",
+            "method": "echo",
+            "args": { "text": "hi" },
+            "timeoutMs": 90_000,
+        })
+    );
+    ide.send(&RpcMessage::response(id, Ok(json!("hi"))));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(outcome.expect("ok"), json!("hi"));
     ide.finish();
 }

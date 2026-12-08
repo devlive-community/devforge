@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::time::Duration;
 
 #[path = "quarantine.rs"]
 mod quarantine;
@@ -88,6 +89,22 @@ pub trait PluginInstance: Send + Sync {
     /// Calls a method of an extension implementation the plugin contributes.
     fn call_extension(&self, implementation: &str, method: &str, _args: &Value) -> Result<Value> {
         Err(Error::new("plugin.extension.unsupported")
+            .with("implementation", implementation)
+            .with("method", method))
+    }
+
+    /// Calls a method of a service the plugin declares (`[[services]]` with `impl =
+    /// "<implementation>"`) for `caller` (`{plugin, dir}`), the plugin that depends on it.
+    /// The call may take up to `timeout`: a service can do long work.
+    fn call_service(
+        &self,
+        implementation: &str,
+        method: &str,
+        _args: &Value,
+        _caller: &Value,
+        _timeout: Duration,
+    ) -> Result<Value> {
+        Err(Error::new("plugin.service.unsupported")
             .with("implementation", implementation)
             .with("method", method))
     }

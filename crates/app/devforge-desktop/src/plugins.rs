@@ -1398,6 +1398,9 @@ pub mod packs;
 #[path = "plugin_extensions.rs"]
 pub mod extension_calls;
 
+#[path = "plugin_services.rs"]
+pub mod service_calls;
+
 #[cfg(test)]
 #[path = "plugins_test.rs"]
 pub(crate) mod tests;

@@ -27,6 +27,7 @@ pub enum CallKind {
     Command,
     Event,
     Extension,
+    Service,
     ExportState,
     ImportState,
     MigrateSettings,
@@ -41,6 +42,7 @@ impl CallKind {
             Self::Command => "command",
             Self::Event => "event",
             Self::Extension => "extension",
+            Self::Service => "service",
             Self::ExportState => "exportState",
             Self::ImportState => "importState",
             Self::MigrateSettings => "migrateSettings",
@@ -406,6 +408,20 @@ impl PluginInstance for MeasuredInstance {
         let target = format!("{implementation}.{method}");
         self.measure(CallKind::Extension, Some(&target), |i| {
             i.call_extension(implementation, method, args)
+        })
+    }
+
+    fn call_service(
+        &self,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+        caller: &Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        let target = format!("{implementation}.{method}");
+        self.measure(CallKind::Service, Some(&target), |i| {
+            i.call_service(implementation, method, args, caller, timeout)
         })
     }
 }

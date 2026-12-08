@@ -183,6 +183,13 @@ impl<R: BufRead> Plugin<R> {
                     "method": params["method"],
                     "args": params["args"],
                 })),
+                "plugin/callService" => Ok(json!({
+                    "plugin": std::env::var("DEVFORGE_PLUGIN_ID").unwrap_or_default(),
+                    "implementation": params["implementation"],
+                    "method": params["method"],
+                    "args": params["args"],
+                    "caller": params["caller"],
+                })),
                 "plugin/exportState" => Ok(state.clone()),
                 "plugin/importState" => {
                     state = params["state"].clone();

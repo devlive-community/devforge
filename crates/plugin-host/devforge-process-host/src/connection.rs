@@ -268,6 +268,28 @@ impl ProcessPlugin {
         )
     }
 
+    /// Calls a service the plugin declares for `caller` (`{plugin, dir}`), waiting at most
+    /// `timeout`.
+    pub fn call_service(
+        &self,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+        caller: &Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        self.request_within(
+            timeout,
+            "plugin/callService",
+            json!({
+                "implementation": implementation,
+                "method": method,
+                "args": args,
+                "caller": caller,
+            }),
+        )
+    }
+
     /// State to hand to the next instance; `None` when the plugin keeps none.
     pub fn export_state(&self) -> Result<Option<Value>> {
         self.request("plugin/exportState", json!({}))

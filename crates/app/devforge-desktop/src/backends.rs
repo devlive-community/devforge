@@ -12,7 +12,8 @@
 //! the platform does not offer is asked of the view's own plugin, and the plugin's
 //! `view/changed` (`{provider}`) makes those views load again. Its `task/*` notifications run
 //! background tasks (see [`crate::tasks`]). Its `extensions/*` requests reach the plugins that
-//! contribute to its extension points (see `plugin_extensions.rs`).
+//! contribute to its extension points (see `plugin_extensions.rs`), its `services/*` requests
+//! the services of the plugins it depends on (see `plugin_services.rs`).
 //!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
 //! module makes; a plugin's UI module reaches its own plugin's code only.
@@ -119,6 +120,9 @@ impl HostHandler for BackendEvents {
             .ok_or_else(|| Error::new("plugins.not-loaded"))?;
         if method.starts_with("extensions/") {
             return plugins.extension_request(plugin, method, params);
+        }
+        if method.starts_with("services/") {
+            return plugins.service_request(plugin, method, params);
         }
         if method.starts_with("workspace/") {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;
