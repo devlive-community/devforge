@@ -265,3 +265,18 @@ fn a_required_vendor_is_offered_only() {
         [json!({ "version": "21", "vendors": ["zulu"] })]
     );
 }
+
+#[test]
+fn any_version_offers_the_newest_release() {
+    let fake = Fake {
+        packages: vec![
+            json!({ "id": "g9", "vendor": "gradle", "vendorName": "Gradle", "version": "9.9.3", "provider": {} }),
+        ],
+        ..Fake::default()
+    };
+    let requirement =
+        serde_json::from_value(json!({ "kind": "gradle", "version": "*" })).expect("requirement");
+    let found = offer(&fake, &requirement).expect("an offer");
+    assert_eq!(found.package, "g9");
+    assert_eq!(*fake.queries.borrow(), [json!({})], "no version asked for");
+}

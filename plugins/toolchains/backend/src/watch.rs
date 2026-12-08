@@ -261,7 +261,9 @@ pub fn notice(
         None
     }
     .unwrap_or_else(|| requirement.requirement.version.to_string());
-    let message = if requirement.at_least() {
+    let message = if requirement.any_version() {
+        "notice.missing-any"
+    } else if requirement.at_least() {
         "notice.missing-at-least"
     } else {
         "notice.missing"

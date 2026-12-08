@@ -68,6 +68,11 @@ impl ProjectRequirement {
         Some(digits)
     }
 
+    /// Whether any version will do (`*`).
+    pub fn any_version(&self) -> bool {
+        self.requirement.version.to_string() == "*"
+    }
+
     /// Whether it asks for a version or any later one (`>=17`).
     pub fn at_least(&self) -> bool {
         self.requirement.version.to_string().starts_with(">=")
@@ -258,22 +263,32 @@ fn best(registry: &Registry, requirement: &ProjectRequirement) -> Result<Option<
         .map(|entry| entry.toolchain.clone()))
 }
 
-/// A download that meets `requirement`: the first package offered for its version, of the
-/// required or preferred vendor when there is one.
+/// A download that meets `requirement`: the first package offered for its version (the
+/// newest release when it names none), of the required or preferred vendor when there is one.
 pub fn offer(providers: &dyn Providers, requirement: &ProjectRequirement) -> Option<Offer> {
     let kind = &requirement.requirement.kind;
-    let version = requirement.download_version()?;
+    let version = requirement.download_version();
     let vendor = requirement
         .requirement
         .vendor
         .clone()
         .or_else(|| requirement.preferred_vendor.clone());
+    let query = |vendor: Option<&String>| {
+        let mut query = serde_json::Map::new();
+        if let Some(version) = &version {
+            query.insert("version".into(), json!(version));
+        }
+        if let Some(vendor) = vendor {
+            query.insert("vendors".into(), json!([vendor]));
+        }
+        Value::Object(query)
+    };
     let mut queries = Vec::new();
     if let Some(vendor) = &vendor {
-        queries.push(json!({ "version": version, "vendors": [vendor] }));
+        queries.push(query(Some(vendor)));
     }
     if requirement.requirement.vendor.is_none() {
-        queries.push(json!({ "version": version }));
+        queries.push(query(None));
     }
     for query in queries {
         let Ok(packages) = providers.list_remote(kind, &query) else {
