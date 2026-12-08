@@ -21,6 +21,19 @@ id = "jdk"
 impl = "jdk"
 kind = "jdk"
 
-# The catalog of downloadable JDKs, read through the IDE's network settings.
+# The catalog of downloadable JDKs, read through the IDE's network settings, and the vendors'
+# download hosts the catalog points at: the toolchains plugin downloads from those on this
+# plugin's behalf, so only the hosts listed here are reachable for a JDK download.
 [permissions]
-network = ["api.foojay.io"]
+network = [
+    "api.foojay.io",
+    "github.com",
+    "cdn.azul.com",
+    "corretto.aws",
+    "download.bell-sw.com",
+    "aka.ms",
+    "download.oracle.com",
+    "gds.oracle.com",
+    "download.java.net",
+    "cache-redirector.jetbrains.com", # df-allow: forbidden-words the vendor's download host
+]

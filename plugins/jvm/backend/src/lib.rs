@@ -8,7 +8,8 @@
 //! - `detect` → `{toolchains: [..]}` in the toolchains plugin's shape;
 //! - `remoteOptions` → `{vendors: [{id, name}], versions: [{major, support, earlyAccess}]}`;
 //! - `listRemote` (a [`catalog::Query`]) → `{packages: [..]}`;
-//! - `resolve` (`{id}`) → where the package is downloaded from and its checksum.
+//! - `resolve` (`{id}`) → where the package is downloaded from and its checksum;
+//! - `verify` (`{dir}`) → `{toolchain}`: the JDK unpacked in `dir`, once seen to run.
 
 pub mod catalog;
 pub mod detect;
@@ -27,6 +28,11 @@ pub struct JvmPlugin {
     /// Where to look; this machine's unless a test says otherwise.
     places: Option<Places>,
     catalog: Cache,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct DirArgs {
+    dir: std::path::PathBuf,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -100,6 +106,10 @@ impl Plugin for JvmPlugin {
                         Error::new("plugin.result.invalid").with("reason", e.to_string())
                     })?,
                 )
+            }
+            ("jdk", "verify") => {
+                let DirArgs { dir } = parse(args)?;
+                Ok(json!({ "toolchain": detect::verify(&dir)? }))
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

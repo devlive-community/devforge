@@ -2,5 +2,9 @@
   "plugin.jvm.name": "JVM",
   "error.unknown": "Something went wrong ({code})",
   "error.jdk.catalog-invalid": "The JDK catalog sent an answer that could not be read ({reason})",
-  "error.jdk.package-unknown": "The JDK catalog does not know the package {id}"
+  "error.jdk.package-unknown": "The JDK catalog does not know the package {id}",
+  "error.jdk.not-found": "No JDK was found in {dir}",
+  "error.jdk.ambiguous": "{dir} holds more than one JDK",
+  "error.jdk.release-invalid": "The JDK at {home} does not say its version",
+  "error.jdk.broken": "The JDK at {home} does not run ({reason})"
 }

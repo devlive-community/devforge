@@ -204,3 +204,26 @@ fn this_machine() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn an_unpacked_jdk_is_verified_by_running_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("dir");
+    let home = jdk(&dir.path().join("jdk-21/Contents/Home"), &temurin("21.0.5"));
+    let java = home.join("bin/java");
+    fs::write(&java, "#!/bin/sh\necho 'openjdk 21' >&2\n").expect("java");
+    fs::set_permissions(&java, fs::Permissions::from_mode(0o755)).expect("mode");
+    let found = super::verify(&dir.path().join("jdk-21")).expect("verified");
+    assert_eq!(found.home, home);
+    assert_eq!(found.vendor.as_deref(), Some("temurin"));
+
+    fs::write(&java, "#!/bin/sh\necho 'bad cpu type' >&2\nexit 1\n").expect("java");
+    let broken = super::verify(&dir.path().join("jdk-21")).expect_err("broken");
+    assert_eq!(broken.code(), "jdk.broken");
+    assert_eq!(broken.params()["reason"], "bad cpu type".into());
+
+    let empty = tempfile::tempdir().expect("empty");
+    let none = super::verify(empty.path()).expect_err("none");
+    assert_eq!(none.code(), "jdk.not-found");
+}

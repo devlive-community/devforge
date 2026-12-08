@@ -207,6 +207,42 @@ pub fn describe(home: &Path, how: &str) -> Option<FoundJdk> {
     })
 }
 
+/// The one JDK unpacked in `dir` (at its top, or in `Contents/Home` and the like), once it is
+/// seen to run: `bin/java -version` must succeed.
+///
+/// Errors: `jdk.not-found` (`dir`), `jdk.ambiguous` (`dir`), `jdk.release-invalid` (`home`),
+/// `jdk.broken` (`home`, `reason`).
+pub fn verify(dir: &Path) -> devforge_base::Result<FoundJdk> {
+    use devforge_base::Error;
+    let shown = || dir.display().to_string();
+    let home = match jdk_homes(dir).as_slice() {
+        [] => return Err(Error::new("jdk.not-found").with("dir", shown())),
+        [home] => home.clone(),
+        _ => return Err(Error::new("jdk.ambiguous").with("dir", shown())),
+    };
+    let jdk = describe(&home, "download").ok_or_else(|| {
+        Error::new("jdk.release-invalid").with("home", home.display().to_string())
+    })?;
+    let java = home
+        .join("bin")
+        .join(format!("java{}", std::env::consts::EXE_SUFFIX));
+    let broken = |reason: String| {
+        Error::new("jdk.broken")
+            .with("home", home.display().to_string())
+            .with("reason", reason)
+    };
+    let output = std::process::Command::new(&java)
+        .arg("-version")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|error| broken(error.to_string()))?;
+    if !output.status.success() {
+        let said = String::from_utf8_lossy(&output.stderr);
+        return Err(broken(said.lines().next().unwrap_or_default().to_string()));
+    }
+    Ok(jdk)
+}
+
 /// The toolchains plugin's name for an architecture.
 fn arch_name(arch: &str) -> String {
     match arch.to_ascii_lowercase().as_str() {

@@ -2,5 +2,9 @@
   "plugin.jvm.name": "JVM",
   "error.unknown": "出了点问题（{code}）",
   "error.jdk.catalog-invalid": "JDK 目录返回的内容无法读取（{reason}）",
-  "error.jdk.package-unknown": "JDK 目录中没有安装包 {id}"
+  "error.jdk.package-unknown": "JDK 目录中没有安装包 {id}",
+  "error.jdk.not-found": "{dir} 中没有找到 JDK",
+  "error.jdk.ambiguous": "{dir} 中有不止一个 JDK",
+  "error.jdk.release-invalid": "{home} 处的 JDK 没有说明版本",
+  "error.jdk.broken": "{home} 处的 JDK 无法运行（{reason}）"
 }
