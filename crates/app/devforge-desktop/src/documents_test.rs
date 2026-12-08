@@ -140,6 +140,22 @@ fn undo_comes_from_the_core_and_saving_is_announced() {
 }
 
 #[test]
+fn undo_and_redo_past_the_history_do_nothing() {
+    let f = fixture("one");
+    let opened = f.documents.open("project-1", &f.file).expect("open");
+    f.documents.undo(opened.id).expect("undo with no history");
+    f.documents.redo(opened.id).expect("redo with no history");
+    f.documents
+        .edit("project-1", opened.id, 0, &[change(3, 3, " two")], None)
+        .expect("edit");
+    let _typed = next_change(&f.page);
+    f.documents.undo(opened.id).expect("undo");
+    let _undone = next_change(&f.page);
+    f.documents.undo(opened.id).expect("second undo");
+    assert_eq!(f.documents.get(opened.id).expect("get").version, 2);
+}
+
+#[test]
 fn a_document_lives_while_any_window_has_it_open() {
     let f = fixture("text");
     let first = f.documents.open("project-1", &f.file).expect("first");

@@ -377,13 +377,22 @@ impl Documents {
         result
     }
 
+    /// Undoes the last change; with nothing left to undo it does nothing, as the key press
+    /// past the start of the history is not a mistake worth reporting.
     pub fn undo(&self, id: DocumentId) -> Result<()> {
         let _editing = lock(&self.editing);
+        if !self.manager.undo_manager().can_undo(&id.to_string()) {
+            return Ok(());
+        }
         self.manager.undo(id)
     }
 
+    /// Redoes the last undone change; with nothing left to redo it does nothing.
     pub fn redo(&self, id: DocumentId) -> Result<()> {
         let _editing = lock(&self.editing);
+        if !self.manager.undo_manager().can_redo(&id.to_string()) {
+            return Ok(());
+        }
         self.manager.redo(id)
     }
 
