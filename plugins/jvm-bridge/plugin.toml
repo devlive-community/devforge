@@ -1,0 +1,19 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.jvm-bridge"
+name = "plugin.jvm-bridge.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It runs the JVM
+# sidecar that build tools and test runners use, on a Java runtime of its own.
+runtime = "process"
+entry = "bin/{target}/devforge-jvm-bridge{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The sidecar's Java runtime is the latest Eclipse Temurin JRE of one Java version, found
+# through the Adoptium API and downloaded from the GitHub releases it points at.
+[permissions]
+network = ["api.adoptium.net", "github.com"]

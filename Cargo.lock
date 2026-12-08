@@ -1424,6 +1424,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-jvm-bridge-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "flate2",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "devforge-log"
 version = "0.1.0"
 dependencies = [

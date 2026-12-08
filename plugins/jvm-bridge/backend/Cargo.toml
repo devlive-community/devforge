@@ -1,0 +1,29 @@
+# The JVM Bridge plugin's own code: the Java runtime the sidecar runs on. Built into the plugin
+# package as `bin/<target>/devforge-jvm-bridge`; the IDE starts it as a process plugin.
+[package]
+name = "devforge-jvm-bridge-backend"
+description = "The JVM Bridge plugin's process: the sidecar's Java runtime"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-jvm-bridge"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tar.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

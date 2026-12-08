@@ -1,0 +1,19 @@
+{
+  "plugin.jvm-bridge.name": "JVM Bridge",
+  "task.runtime": "Preparing the Java runtime for build tools",
+  "task.runtime.resolve": "Finding the download",
+  "task.runtime.download": "Downloading",
+  "task.runtime.unpack": "Unpacking",
+  "task.runtime.verify": "Checking",
+  "error.unknown": "Something went wrong ({code})",
+  "error.bridge.no-data": "The plugin has no data folder to keep its Java runtime in",
+  "error.bridge.catalog-invalid": "The list of Java runtimes could not be read ({reason})",
+  "error.bridge.catalog-unreachable": "The list of Java runtimes could not be fetched ({status})",
+  "error.bridge.runtime-unavailable": "No Java runtime is published for {os} on {arch}",
+  "error.bridge.runtime-invalid": "No Java runtime was found in {dir}",
+  "error.bridge.runtime-broken": "The Java runtime does not start ({reason})",
+  "error.bridge.archive-unsupported": "{name} is not a .tar.gz or .zip archive",
+  "error.bridge.archive-invalid": "The archive could not be read ({reason})",
+  "error.bridge.archive-entry": "The archive holds an unsafe entry: {path}",
+  "error.bridge.io": "{path}: {reason}"
+}

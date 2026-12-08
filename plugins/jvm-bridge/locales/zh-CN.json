@@ -1,0 +1,19 @@
+{
+  "plugin.jvm-bridge.name": "JVM 桥接",
+  "task.runtime": "正在准备构建工具使用的 Java 运行时",
+  "task.runtime.resolve": "查找下载地址",
+  "task.runtime.download": "下载",
+  "task.runtime.unpack": "解压",
+  "task.runtime.verify": "检查",
+  "error.unknown": "出了点问题（{code}）",
+  "error.bridge.no-data": "插件没有用于存放 Java 运行时的数据目录",
+  "error.bridge.catalog-invalid": "无法读取 Java 运行时列表（{reason}）",
+  "error.bridge.catalog-unreachable": "无法获取 Java 运行时列表（{status}）",
+  "error.bridge.runtime-unavailable": "没有发布适用于 {os}（{arch}）的 Java 运行时",
+  "error.bridge.runtime-invalid": "{dir} 中没有找到 Java 运行时",
+  "error.bridge.runtime-broken": "Java 运行时无法启动（{reason}）",
+  "error.bridge.archive-unsupported": "{name} 不是 .tar.gz 或 .zip 压缩包",
+  "error.bridge.archive-invalid": "无法读取压缩包（{reason}）",
+  "error.bridge.archive-entry": "压缩包里有不安全的条目：{path}",
+  "error.bridge.io": "{path}：{reason}"
+}
