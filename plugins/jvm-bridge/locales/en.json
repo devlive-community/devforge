@@ -15,5 +15,14 @@
   "error.bridge.archive-unsupported": "{name} is not a .tar.gz or .zip archive",
   "error.bridge.archive-invalid": "The archive could not be read ({reason})",
   "error.bridge.archive-entry": "The archive holds an unsafe entry: {path}",
-  "error.bridge.io": "{path}: {reason}"
+  "error.bridge.io": "{path}: {reason}",
+  "error.bridge.runtime-missing": "The Java runtime for build tools is not installed yet",
+  "error.bridge.sidecar-missing": "The plugin package lacks its JVM sidecar ({path})",
+  "error.bridge.sidecar-start": "The JVM sidecar could not start ({reason})",
+  "error.bridge.sidecar-exited": "The JVM sidecar stopped unexpectedly",
+  "error.bridge.sidecar-timeout": "The JVM sidecar did not answer {method} in time",
+  "error.bridge.protocol": "The JVM sidecar speaks protocol {found}, not {expected}",
+  "error.bridge.method-unknown": "The JVM sidecar has no {method}",
+  "error.bridge.params-invalid": "The JVM sidecar was sent invalid parameters ({reason})",
+  "error.bridge.failed": "The JVM sidecar failed: {type} {message}"
 }

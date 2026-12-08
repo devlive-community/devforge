@@ -4,16 +4,21 @@
 //!
 //! [`JvmBridgePlugin::prepare`] answers the runtime in use, or starts installing one in the
 //! background as the cancellable task `runtime` (steps resolve, download, unpack, verify) and
-//! answers its key; [`JvmBridgePlugin::wait`] waits for that to end. The sidecar (P4-11) uses
-//! them before it starts.
+//! answers its key; [`JvmBridgePlugin::wait`] waits for that to end.
+//!
+//! [`JvmBridgePlugin::sidecar`] answers a running JVM sidecar (see [`sidecar`]) for a purpose,
+//! started on that runtime with the package's `lib/sidecar.jar` and the services' jars; sidecars
+//! left idle for [`IDLE`] are stopped, and all of them when the plugin stops.
 
 pub mod adoptium;
 pub mod archive;
 pub mod runtime;
+pub mod sidecar;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{DownloadRequest, Host, Plugin, TASK_CANCELLED, Task};
@@ -21,9 +26,14 @@ use serde_json::{Value, json};
 
 use crate::adoptium::{FEATURE, Machine, Release};
 use crate::runtime::{Runtime, Steps};
+use crate::sidecar::{Key, Launch, Notes, Pool, Sidecar};
 
 /// The key of the installing task.
 pub const TASK: &str = "runtime";
+/// How long a sidecar may sit unused before it is stopped.
+pub const IDLE: Duration = Duration::from_secs(5 * 60);
+/// How often idle sidecars are looked for.
+const REAP_EVERY: Duration = Duration::from_secs(30);
 
 /// Where provisioning is.
 #[derive(Debug, Clone, Default)]
@@ -51,22 +61,102 @@ pub enum Prepared {
 }
 
 /// The JVM Bridge plugin as the IDE runs it.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct JvmBridgePlugin {
     data: Option<PathBuf>,
+    /// The plugin's package folder, which holds `lib/sidecar.jar`.
+    dir: Option<PathBuf>,
     shared: Arc<Shared>,
+    pool: Arc<Pool>,
+    reaping: AtomicBool,
+}
+
+impl Default for JvmBridgePlugin {
+    fn default() -> Self {
+        Self::with_dirs(None, None)
+    }
 }
 
 impl JvmBridgePlugin {
     pub fn new() -> Self {
-        Self::with_data(std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from))
+        let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        Self::with_dirs(var("DEVFORGE_PLUGIN_DATA"), var("DEVFORGE_PLUGIN_DIR"))
     }
 
     /// The plugin keeping its runtime in `data`.
     pub fn with_data(data: Option<PathBuf>) -> Self {
+        Self::with_dirs(data, None)
+    }
+
+    /// The plugin keeping its runtime in `data`, installed in `dir`.
+    pub fn with_dirs(data: Option<PathBuf>, dir: Option<PathBuf>) -> Self {
+        // A service's notes about a call go to whoever made it (P4-14 on); log lines already
+        // reached the IDE's log.
+        let notes: Notes = Arc::new(|_method: &str, _params: &Value| {});
         Self {
             data,
+            dir,
             shared: Arc::default(),
+            pool: Arc::new(Pool::new(IDLE, notes)),
+            reaping: AtomicBool::new(false),
+        }
+    }
+
+    /// A running sidecar for `purpose`, with `services` (jars) on its class path; started on
+    /// the runtime in use when none runs. Fails with `bridge.runtime-missing` before a runtime
+    /// is installed (see [`Self::prepare`]) and `bridge.sidecar-missing` (`path`) when the
+    /// package lacks the sidecar.
+    pub fn sidecar(&self, purpose: &str, services: &[PathBuf]) -> Result<Arc<Sidecar>> {
+        let runtime = self
+            .installed()
+            .ok_or_else(|| Error::new("bridge.runtime-missing"))?;
+        let jar = self
+            .dir
+            .as_deref()
+            .map(|dir| dir.join("lib").join("sidecar.jar"))
+            .unwrap_or_default();
+        if !jar.is_file() {
+            return Err(
+                Error::new("bridge.sidecar-missing").with("path", jar.display().to_string())
+            );
+        }
+        self.start_reaping();
+        let key = Key {
+            purpose: purpose.to_string(),
+            java: runtime.java.clone(),
+        };
+        self.pool.get(&key, || {
+            let mut classpath = vec![jar];
+            classpath.extend(services.iter().cloned());
+            Ok(Launch {
+                java: runtime.java.clone(),
+                classpath,
+                jvm_args: Vec::new(),
+            })
+        })
+    }
+
+    /// Looks for idle sidecars every [`REAP_EVERY`] from now on.
+    fn start_reaping(&self) {
+        if self.reaping.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let pool = Arc::downgrade(&self.pool);
+        let started = std::thread::Builder::new()
+            .name("jvm-bridge-reaper".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(REAP_EVERY);
+                    match pool.upgrade() {
+                        Some(pool) => {
+                            pool.reap();
+                        }
+                        None => return,
+                    }
+                }
+            });
+        if started.is_err() {
+            self.reaping.store(false, Ordering::SeqCst);
         }
     }
 
@@ -196,6 +286,11 @@ impl Steps for HostSteps<'_> {
 }
 
 impl Plugin for JvmBridgePlugin {
+    fn deactivate(&mut self, _host: &Host) -> Result<()> {
+        self.pool.shutdown();
+        Ok(())
+    }
+
     fn event(&mut self, _host: &Host, topic: &str, event: Value) {
         if topic == TASK_CANCELLED && event.get("key").and_then(Value::as_str) == Some(TASK) {
             self.shared.cancelled.store(true, Ordering::SeqCst);

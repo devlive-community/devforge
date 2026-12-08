@@ -15,5 +15,14 @@
   "error.bridge.archive-unsupported": "{name} 不是 .tar.gz 或 .zip 压缩包",
   "error.bridge.archive-invalid": "无法读取压缩包（{reason}）",
   "error.bridge.archive-entry": "压缩包里有不安全的条目：{path}",
-  "error.bridge.io": "{path}：{reason}"
+  "error.bridge.io": "{path}：{reason}",
+  "error.bridge.runtime-missing": "构建工具使用的 Java 运行时尚未安装",
+  "error.bridge.sidecar-missing": "插件包里缺少 JVM sidecar（{path}）",
+  "error.bridge.sidecar-start": "JVM sidecar 无法启动（{reason}）",
+  "error.bridge.sidecar-exited": "JVM sidecar 意外退出",
+  "error.bridge.sidecar-timeout": "JVM sidecar 没有及时响应 {method}",
+  "error.bridge.protocol": "JVM sidecar 使用的协议版本是 {found}，而不是 {expected}",
+  "error.bridge.method-unknown": "JVM sidecar 没有 {method}",
+  "error.bridge.params-invalid": "发送给 JVM sidecar 的参数无效（{reason}）",
+  "error.bridge.failed": "JVM sidecar 出错：{type} {message}"
 }
