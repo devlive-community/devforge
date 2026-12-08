@@ -5,12 +5,11 @@
 //! 1. the Gradle Wrapper: the version in `distributionUrl` of
 //!    `gradle/wrapper/gradle-wrapper.properties`;
 //! 2. version files: `.sdkmanrc` (`gradle=8.10`), `.tool-versions` (`gradle 8.10`) and
-//!    `mise.toml` / `.mise.toml` (`[tools] gradle = "8.10"`);
-//! 3. a build script (`settings.gradle(.kts)` or `build.gradle(.kts)`) alone: any Gradle.
+//!    `mise.toml` / `.mise.toml` (`[tools] gradle = "8.10"`).
 //!
 //! A pinned version is asked for as written (`8.10` is 8.10 and its patches, `8` any 8.x) and
-//! is the one recommended for download; with only a build script, nothing is recommended and
-//! the newest release is offered. A project with none of these files asks for nothing.
+//! is the one recommended for download. A project that names no Gradle version (a build script
+//! alone) asks for nothing.
 
 use std::fs;
 use std::path::Path;
@@ -32,22 +31,14 @@ pub struct Source {
 #[serde(rename_all = "camelCase")]
 pub struct Requirement {
     pub kind: &'static str,
-    /// `8.10`, `8` or `*`.
+    /// `8.10` or `8`.
     pub version: String,
     /// The version to download when none installed meets it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub recommended: Option<String>,
+    pub recommended: String,
     pub source: Source,
 }
 
 const WRAPPER: &str = "gradle/wrapper/gradle-wrapper.properties";
-const BUILD_SCRIPTS: [&str; 4] = [
-    "settings.gradle.kts",
-    "settings.gradle",
-    "build.gradle.kts",
-    "build.gradle",
-];
-
 /// What the project at `root` asks for, strongest first.
 pub fn read(root: &Path) -> Vec<Requirement> {
     let text = |name: &str| fs::read_to_string(root.join(name)).ok();
@@ -66,26 +57,13 @@ pub fn read(root: &Path) -> Vec<Requirement> {
             found.push(pinned(name, version, detail));
         }
     }
-    if found.is_empty()
-        && let Some(script) = BUILD_SCRIPTS.iter().find(|name| root.join(name).is_file())
-    {
-        found.push(Requirement {
-            kind: "gradle",
-            version: "*".into(),
-            recommended: None,
-            source: Source {
-                file: (*script).to_string(),
-                detail: (*script).to_string(),
-            },
-        });
-    }
     found
 }
 
 fn pinned(file: &str, version: String, detail: String) -> Requirement {
     Requirement {
         kind: "gradle",
-        recommended: Some(version.clone()),
+        recommended: version.clone(),
         version,
         source: Source {
             file: file.to_string(),

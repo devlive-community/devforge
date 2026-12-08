@@ -10,7 +10,7 @@ fn write(root: &Path, name: &str, text: &str) {
 }
 
 /// `(file, version, recommended)` of each requirement.
-fn summary(root: &Path) -> Vec<(String, String, Option<String>)> {
+fn summary(root: &Path) -> Vec<(String, String, String)> {
     read(root)
         .into_iter()
         .map(|r| (r.source.file, r.version, r.recommended))
@@ -64,9 +64,9 @@ fn requirements_come_strongest_first() {
             (
                 "gradle/wrapper/gradle-wrapper.properties".to_string(),
                 "8.10".to_string(),
-                Some("8.10".to_string())
+                "8.10".to_string()
             ),
-            (".tool-versions".into(), "8.9".into(), Some("8.9".into())),
+            (".tool-versions".into(), "8.9".into(), "8.9".into()),
         ]
     );
     let json = serde_json::to_value(&found[0]).expect("json");
@@ -75,16 +75,11 @@ fn requirements_come_strongest_first() {
 }
 
 #[test]
-fn a_build_script_alone_asks_for_any_gradle_and_nothing_for_nothing() {
+fn a_project_naming_no_version_asks_for_nothing() {
     let temp = tempfile::tempdir().expect("temp");
     assert!(read(temp.path()).is_empty());
-    write(temp.path(), "pom.xml", "<project/>");
-    assert!(read(temp.path()).is_empty());
     write(temp.path(), "settings.gradle", "rootProject.name = 'x'");
-    assert_eq!(
-        summary(temp.path()),
-        vec![("settings.gradle".to_string(), "*".to_string(), None)]
-    );
-    let json = serde_json::to_value(&read(temp.path())[0]).expect("json");
-    assert!(json.get("recommended").is_none(), "nothing recommended");
+    write(temp.path(), "build.gradle.kts", "plugins { java }");
+    write(temp.path(), ".sdkmanrc", "java=21\n");
+    assert!(read(temp.path()).is_empty());
 }
