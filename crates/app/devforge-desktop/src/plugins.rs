@@ -152,6 +152,8 @@ pub struct PackageInfo {
     pub added_permissions: Vec<String>,
     /// `unsigned`, `selfSigned`, `trustedAuthor` or `marketplace`.
     pub trust: String,
+    /// What a pack brings; `None` for other plugins.
+    pub pack: Option<packs::PackReview>,
 }
 
 /// Disabling a plugin also disables these.
@@ -181,6 +183,15 @@ struct TokenParams {
     token: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InstallParams {
+    token: String,
+    /// Optional pack members to leave out.
+    #[serde(default)]
+    skip: Vec<PluginId>,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct ListParams {
@@ -203,6 +214,10 @@ pub struct Plugins {
     /// Plugins whose contributions could not be applied, and why.
     failures: Mutex<BTreeMap<PluginId, Error>>,
     staged: Mutex<BTreeMap<String, StagedPlugin>>,
+    /// The members a staged pack brings, staged with it, by the pack's token.
+    staged_members: Mutex<BTreeMap<String, packs::StagedMembers>>,
+    /// Folders of package files plugins and packs can be installed from (see `plugin_packs.rs`).
+    catalog: OnceLock<Vec<PathBuf>>,
     next_token: AtomicU64,
     /// One change at a time.
     changing: Mutex<()>,
@@ -284,6 +299,8 @@ impl Plugins {
             contributed: Mutex::new(BTreeMap::new()),
             failures: Mutex::new(BTreeMap::new()),
             staged: Mutex::new(BTreeMap::new()),
+            staged_members: Mutex::new(BTreeMap::new()),
+            catalog: OnceLock::new(),
             next_token: AtomicU64::new(1),
             changing: Mutex::new(()),
             listeners: Listeners::default(),
@@ -607,20 +624,28 @@ impl Plugins {
 
     /// Unpacks and checks the package at `path`, keeping it staged until the user decides.
     pub fn inspect(&self, path: &Path) -> Result<PackageInfo> {
-        let dirs = self.user_dirs()?;
-        let staging = Staging::new(dirs.staging());
-        let staged = staging.stage(path, &Target::current(environment()))?;
-        let verified = match verify_package(
-            &staged.digests,
-            staged.author_signature.as_deref(),
-            staged.marketplace_signature.as_deref(),
-            &TrustStore::new(),
-        ) {
-            Ok(verified) => verified,
-            Err(error) => {
-                let _ = staging.discard(&staged);
-                return Err(error);
+        let (staged, level) = self.stage_checked(path)?;
+        let token = format!("pkg-{}", self.next_token.fetch_add(1, Ordering::Relaxed));
+        let pack = if staged.manifest.is_pack() {
+            match self.review_pack(&staged) {
+                Ok((review, members)) => {
+                    let absent = review
+                        .members
+                        .iter()
+                        .filter(|m| m.optional && !m.state.can_install())
+                        .map(|m| m.id.clone())
+                        .collect();
+                    lock(&self.staged_members)
+                        .insert(token.clone(), packs::StagedMembers { members, absent });
+                    Some(review)
+                }
+                Err(error) => {
+                    let _ = self.discard_staged(&staged);
+                    return Err(error);
+                }
             }
+        } else {
+            None
         };
         let manifest = &staged.manifest;
         let installed = self.registry.get(manifest.id());
@@ -633,7 +658,6 @@ impl Plugins {
                 ))
             })
             .unwrap_or_else(|| permission_lines(&manifest.permissions));
-        let token = format!("pkg-{}", self.next_token.fetch_add(1, Ordering::Relaxed));
         let info = PackageInfo {
             token: token.clone(),
             id: manifest.id().clone(),
@@ -642,7 +666,8 @@ impl Plugins {
             installed: installed.map(|old| old.manifest.plugin.version.to_string()),
             permissions: permission_lines(&manifest.permissions),
             added_permissions: added,
-            trust: trust_name(verified.level).to_string(),
+            trust: trust_name(level).to_string(),
+            pack,
         };
         lock(&self.staged).insert(token, staged);
         Ok(info)
@@ -662,20 +687,53 @@ impl Plugins {
 
     /// Throws a staged package away.
     pub fn discard(&self, token: &str) -> Result<()> {
+        let members = lock(&self.staged_members).remove(token).unwrap_or_default();
+        for member in &members.members {
+            self.discard_staged(member)?;
+        }
         let staged = lock(&self.staged).remove(token);
-        if let (Some(staged), Ok(dirs)) = (staged, self.user_dirs()) {
-            Staging::new(dirs.staging()).discard(&staged)?;
+        if let Some(staged) = staged {
+            self.discard_staged(&staged)?;
         }
         Ok(())
     }
 
+    /// Unpacks the package at `path` and checks its signatures.
+    fn stage_checked(&self, path: &Path) -> Result<(StagedPlugin, TrustLevel)> {
+        let dirs = self.user_dirs()?;
+        let staging = Staging::new(dirs.staging());
+        let staged = staging.stage(path, &Target::current(environment()))?;
+        match verify_package(
+            &staged.digests,
+            staged.author_signature.as_deref(),
+            staged.marketplace_signature.as_deref(),
+            &TrustStore::new(),
+        ) {
+            Ok(verified) => Ok((staged, verified.level)),
+            Err(error) => {
+                let _ = staging.discard(&staged);
+                Err(error)
+            }
+        }
+    }
+
+    fn discard_staged(&self, staged: &StagedPlugin) -> Result<()> {
+        Staging::new(self.user_dirs()?.staging()).discard(staged)
+    }
+
     /// Installs a staged package: a new plugin, or an update of an installed one whose previous
     /// version is kept for a rollback.
-    pub fn install(&self, token: &str) -> Result<ChangeReport> {
+    /// Optional members of a pack in `skip` are left out.
+    pub fn install(&self, token: &str, skip: &BTreeSet<PluginId>) -> Result<ChangeReport> {
         let _changing = lock(&self.changing);
         let staged = lock(&self.staged)
             .remove(token)
             .ok_or_else(|| Error::new("plugin.package.unknown").with("token", token))?;
+        if staged.manifest.is_pack() {
+            let members = lock(&self.staged_members).remove(token).unwrap_or_default();
+            let skip = skip.union(&members.absent).cloned().collect();
+            return self.install_pack(staged, members.members, &skip);
+        }
         let dirs = self.user_dirs()?.clone();
         let manifest = staged.manifest.clone();
         let id = manifest.id().clone();
@@ -859,9 +917,10 @@ impl Plugins {
         })?;
         let this = Arc::clone(self);
         router.request("plugins/install", move |params, _context| {
-            let params: TokenParams = from_value(params)?;
-            to_value(&this.install(&params.token)?)
+            let params: InstallParams = from_value(params)?;
+            to_value(&this.install(&params.token, &params.skip.into_iter().collect())?)
         })?;
+        self.serve_catalog(router)?;
         let this = Arc::clone(self);
         router.request("plugins/discard", move |params, _context| {
             let params: TokenParams = from_value(params)?;
@@ -1201,6 +1260,9 @@ pub fn theme_def(plugin: &PluginId, location: &Path, payload: &Value) -> Result<
     })
 }
 
+#[path = "plugin_packs.rs"]
+pub mod packs;
+
 #[cfg(test)]
 #[path = "plugins_test.rs"]
-mod tests;
+pub(crate) mod tests;

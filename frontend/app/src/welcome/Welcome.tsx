@@ -9,6 +9,7 @@ import { QuitDialog } from "../quit/QuitDialog.tsx";
 import { SearchPopup } from "../search/SearchPopup.tsx";
 import { SettingsDialog } from "../settings/SettingsDialog.tsx";
 import { VersionBadge } from "../chrome/VersionBadge.tsx";
+import { StackPicker } from "./StackPicker.tsx";
 import {
   connectRecent,
   openProject,
@@ -163,6 +164,7 @@ export function Welcome() {
       <SearchPopup />
       <PluginsDialog />
       <QuitDialog />
+      <StackPicker />
       <Toaster closeLabel={t("common.close")} />
     </div>
   );

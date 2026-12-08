@@ -91,6 +91,17 @@
       },
       "manifest": {
         "invalid": "插件的描述文件无效"
+      },
+      "pack": {
+        "member-missing": "插件包 {pack} 需要 {member}，但找不到它",
+        "member-required": "{member} 是插件包 {pack} 的必需成员",
+        "member-version": "插件包 {pack} 需要另一个版本的 {member}",
+        "install-failed": "插件包 {pack} 安装失败",
+        "not-a-pack": "{plugin} 不是插件包",
+        "member-conflict": "插件包 {pack} 中的 {member} 已经安装"
+      },
+      "catalog": {
+        "unknown": "该插件包不在插件目录中"
       }
     },
     "settings": {
@@ -253,7 +264,21 @@
     "rollbackTo": "回滚到 {version}",
     "uninstall": "卸载",
     "uninstallTitle": "卸载 {name}？",
-    "uninstallHint": "插件及其文件会被删除，设置会保留。"
+    "uninstallHint": "插件及其文件会被删除，设置会保留。",
+    "pack": {
+      "badge": "插件包",
+      "members": "{count} 个插件",
+      "size": "下载 {size}",
+      "optional": "可选",
+      "state": {
+        "installed": "已安装",
+        "available": "将安装",
+        "incompatible": "版本不符",
+        "missing": "未找到",
+        "left": "不安装"
+      },
+      "missing": "以下插件是必需的，但找不到或版本不符：{plugins}"
+    }
   },
   "search": {
     "title": "搜索全部",
@@ -327,5 +352,14 @@
     "saveAndQuit": "全部保存并退出",
     "dontAskAgain": "不再询问",
     "dontAskAgainUnsaved": "有未保存的更改时仍会询问。"
+  },
+  "onboarding": {
+    "title": "选择你的技术栈",
+    "description": "安装你常用的语言和框架对应的插件。之后可以随时在“插件”中调整。",
+    "members": "{count} 个插件",
+    "skip": "跳过",
+    "install": "{count, plural, =0 {安装} other {安装 {count} 项}}",
+    "installed": "已安装 {count} 个技术栈",
+    "incomplete": "{name} 未安装：找不到 {plugins}"
   }
 }

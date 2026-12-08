@@ -91,6 +91,17 @@
       },
       "manifest": {
         "invalid": "The plugin's manifest is not valid"
+      },
+      "pack": {
+        "member-missing": "The pack {pack} needs {member}, which cannot be found",
+        "member-required": "{member} is required by the pack {pack}",
+        "member-version": "The pack {pack} needs another version of {member}",
+        "install-failed": "The pack {pack} could not be installed",
+        "not-a-pack": "{plugin} is not a pack",
+        "member-conflict": "{member} from the pack {pack} is already installed"
+      },
+      "catalog": {
+        "unknown": "The package is not in the plugin catalog"
       }
     },
     "settings": {
@@ -253,7 +264,21 @@
     "rollbackTo": "Roll back to {version}",
     "uninstall": "Uninstall",
     "uninstallTitle": "Uninstall {name}?",
-    "uninstallHint": "The plugin and its files are removed. Its settings are kept."
+    "uninstallHint": "The plugin and its files are removed. Its settings are kept.",
+    "pack": {
+      "badge": "Pack",
+      "members": "{count, plural, one {# plugin} other {# plugins}}",
+      "size": "Download {size}",
+      "optional": "Optional",
+      "state": {
+        "installed": "Installed",
+        "available": "Included",
+        "incompatible": "Wrong version",
+        "missing": "Not found",
+        "left": "Left out"
+      },
+      "missing": "These plugins are needed but cannot be found or have the wrong version: {plugins}"
+    }
   },
   "search": {
     "title": "Search everywhere",
@@ -327,5 +352,14 @@
     "saveAndQuit": "Save All and Quit",
     "dontAskAgain": "Don't ask again",
     "dontAskAgainUnsaved": "Unsaved changes are still asked about."
+  },
+  "onboarding": {
+    "title": "Pick your stacks",
+    "description": "Install the plugins for the languages and frameworks you work with. You can change them any time in Plugins.",
+    "members": "{count, plural, one {# plugin} other {# plugins}}",
+    "skip": "Skip",
+    "install": "{count, plural, =0 {Install} other {Install {count}}}",
+    "installed": "{count, plural, one {# stack installed} other {# stacks installed}}",
+    "incomplete": "{name} was not installed: {plugins} cannot be found"
   }
 }

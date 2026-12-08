@@ -1,4 +1,4 @@
-import { Badge, Button, ConfirmDialog, IconButton, Input, Modal, ScrollArea, Spinner, Switch, toast } from "@devforge/ui";
+import { Badge, Button, Checkbox, ConfirmDialog, IconButton, Input, Modal, ScrollArea, Spinner, Switch, toast } from "@devforge/ui";
 import { History, PackagePlus, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,6 +35,110 @@ interface PackageInfo {
   permissions: string[];
   addedPermissions: string[];
   trust: "unsigned" | "selfSigned" | "trustedAuthor" | "marketplace";
+  pack: PackReview | null;
+}
+
+type MemberState = "installed" | "available" | "incompatible" | "missing";
+
+interface PackMember {
+  id: string;
+  name: string;
+  label: string | null;
+  version: string | null;
+  requires: string;
+  optional: boolean;
+  state: MemberState;
+  size: number;
+  permissions: string[];
+}
+
+interface PackReview {
+  members: PackMember[];
+  size: number;
+  permissions: string[];
+  missing: string[];
+}
+
+/** A size in bytes, in the interface language. */
+export function sizeText(bytes: number): string {
+  const units = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return new Intl.NumberFormat(i18n.language, { style: "unit", unit: units[unit], unitDisplay: "short", maximumFractionDigits: 1 }).format(value);
+}
+
+const MEMBER_TONES = { installed: "neutral", available: "primary", incompatible: "danger", missing: "danger" } as const;
+
+/** The members of a pack: what comes with it, and the optional ones to leave out. */
+function PackMembers({ pack, skip, onSkip }: { pack: PackReview; skip: Set<string>; onSkip: (id: string, left: boolean) => void }) {
+  const { t } = useTranslation();
+  const chosen = pack.members.filter((m) => m.state === "available" && !skip.has(m.id));
+  const size = chosen.reduce((sum, m) => sum + m.size, 0);
+  const permissions = [...new Set([...pack.permissions.filter((p) => !pack.members.some((m) => m.permissions.includes(p))), ...chosen.flatMap((m) => m.permissions)])].sort();
+  return (
+    <>
+      <div>
+        <div className="mb-1 flex items-center justify-between text-xs font-medium text-fg-muted">
+          <span>{t("plugins.pack.members", { count: pack.members.length })}</span>
+          <span>{t("plugins.pack.size", { size: sizeText(size) })}</span>
+        </div>
+        <ul className="flex flex-col divide-y divide-border rounded-control border border-border">
+          {pack.members.map((member) => {
+            const name = member.label ?? pluginText(member.id, member.name);
+            const choosable = member.optional && member.state === "available";
+            const left = choosable && skip.has(member.id);
+            return (
+              <li key={member.id} className="flex items-center gap-2 px-2 py-1.5 text-xs">
+                {choosable ? (
+                  <Checkbox checked={!skip.has(member.id)} onCheckedChange={(on) => onSkip(member.id, !on)} label={name} className="flex-1" />
+                ) : (
+                  <span className="flex-1 text-[13px] text-fg">{name}</span>
+                )}
+                {member.optional && <Badge tone="neutral">{t("plugins.pack.optional")}</Badge>}
+                <span className="w-16 text-right font-mono text-fg-muted">{member.version ?? member.requires}</span>
+                <span className="w-16 text-right text-fg-muted">{member.state === "available" ? sizeText(member.size) : ""}</span>
+                <Badge tone={left ? "neutral" : MEMBER_TONES[member.state]} className="w-24 justify-center">
+                  {t(left ? "plugins.pack.state.left" : `plugins.pack.state.${member.state}`)}
+                </Badge>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {pack.missing.length > 0 && (
+        <div className="flex items-start gap-2 rounded-control bg-danger-soft p-2 text-xs text-danger">
+          <ShieldAlert size={14} className="mt-0.5 shrink-0" />
+          {t("plugins.pack.missing", { plugins: pack.missing.join(", ") })}
+        </div>
+      )}
+      <Permissions permissions={permissions} />
+    </>
+  );
+}
+
+function Permissions({ permissions, added }: { permissions: string[]; added?: string[] | undefined }) {
+  const { t } = useTranslation();
+  return (
+    <div>
+      <div className="mb-1 text-xs font-medium text-fg-muted">{t("plugins.permissions")}</div>
+      {permissions.length === 0 ? (
+        <p className="text-xs text-fg-muted">{t("plugins.noPermissions")}</p>
+      ) : (
+        <ul className="flex flex-col gap-0.5 font-mono text-xs text-fg">
+          {permissions.map((permission) => (
+            <li key={permission} className="flex items-center gap-2">
+              {permission}
+              {added?.includes(permission) && <Badge tone="warning">{t("plugins.newPermission")}</Badge>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /** Whether the plugin manager is open. */
@@ -80,13 +184,18 @@ function StateBadge({ plugin }: { plugin: PluginSummary }) {
   }
 }
 
-function PackageReview({ info, busy, onInstall, onCancel }: { info: PackageInfo; busy: boolean; onInstall: () => void; onCancel: () => void }) {
+function PackageReview({ info, busy, onInstall, onCancel }: { info: PackageInfo; busy: boolean; onInstall: (skip: string[]) => void; onCancel: () => void }) {
   const { t } = useTranslation();
+  const [skip, setSkip] = useState<Set<string>>(new Set());
   const trusted = info.trust === "trustedAuthor" || info.trust === "marketplace";
+  const blocked = (info.pack?.missing.length ?? 0) > 0;
   return (
     <div className="flex flex-col gap-3 py-2">
       <div>
-        <div className="text-sm font-semibold text-fg">{pluginText(info.id, info.name)}</div>
+        <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+          {pluginText(info.id, info.name)}
+          {info.pack && <Badge tone="primary">{t("plugins.pack.badge")}</Badge>}
+        </div>
         <div className="font-mono text-xs text-fg-muted">
           {info.id} · {info.installed ? t("plugins.updateFrom", { from: info.installed, to: info.version }) : info.version}
         </div>
@@ -97,26 +206,27 @@ function PackageReview({ info, busy, onInstall, onCancel }: { info: PackageInfo;
           {t(info.trust === "selfSigned" ? "plugins.trust.selfSigned" : "plugins.trust.unsigned")}
         </div>
       )}
-      <div>
-        <div className="mb-1 text-xs font-medium text-fg-muted">{t("plugins.permissions")}</div>
-        {info.permissions.length === 0 ? (
-          <p className="text-xs text-fg-muted">{t("plugins.noPermissions")}</p>
-        ) : (
-          <ul className="flex flex-col gap-0.5 font-mono text-xs text-fg">
-            {info.permissions.map((permission) => (
-              <li key={permission} className="flex items-center gap-2">
-                {permission}
-                {info.installed && info.addedPermissions.includes(permission) && <Badge tone="warning">{t("plugins.newPermission")}</Badge>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {info.pack ? (
+        <PackMembers
+          pack={info.pack}
+          skip={skip}
+          onSkip={(id, left) =>
+            setSkip((current) => {
+              const next = new Set(current);
+              if (left) next.add(id);
+              else next.delete(id);
+              return next;
+            })
+          }
+        />
+      ) : (
+        <Permissions permissions={info.permissions} added={info.installed ? info.addedPermissions : undefined} />
+      )}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel} disabled={busy}>
           {t("common.cancel")}
         </Button>
-        <Button variant="primary" onClick={onInstall} loading={busy}>
+        <Button variant="primary" onClick={() => onInstall([...skip])} loading={busy} disabled={blocked}>
           {info.installed ? t("plugins.update") : t("plugins.install")}
         </Button>
       </div>
@@ -193,7 +303,7 @@ export function PluginsDialog() {
       const { package: found } = await call<{ package: PackageInfo | null }>("plugins/pickPackage", null);
       if (found) {
         const client = await core();
-        if (client) await loadNamespaces(client, [found.id]);
+        if (client) await loadNamespaces(client, [found.id, ...(found.pack?.members.filter((m) => m.state === "installed").map((m) => m.id) ?? [])]);
         setReview(found);
       }
     } catch (reason) {
@@ -220,8 +330,8 @@ export function PluginsDialog() {
               void call("plugins/discard", { token: review.token }).catch(() => {});
               setReview(null);
             }}
-            onInstall={async () => {
-              await change("plugins/install", { token: review.token });
+            onInstall={async (skip) => {
+              await change("plugins/install", { token: review.token, skip });
               setReview(null);
             }}
           />

@@ -16,6 +16,7 @@ mod i18n;
 mod keymaps;
 mod menus;
 mod native_menu;
+mod onboarding;
 mod plugin_files;
 mod plugins;
 mod project_watch;
@@ -273,6 +274,15 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         }),
         None => DisabledList::default(),
     };
+    // Packages to install from: shipped with the application, and the user's own.
+    let mut catalog = Vec::new();
+    if let Ok(data) = app.path().data_dir() {
+        catalog.push(data.join("devforge").join("plugin-catalog"));
+    }
+    if let Ok(resources) = app.path().resource_dir() {
+        catalog.push(resources.join("plugin-catalog"));
+    }
+    core.plugins().set_catalog(catalog);
     for problem in core.load_plugins(&roots, &disabled) {
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
     }

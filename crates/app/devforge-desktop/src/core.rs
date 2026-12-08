@@ -19,6 +19,7 @@ use crate::grammars::Grammars;
 use crate::hot_exit::{self, HotExit};
 use crate::i18n::Translations;
 use crate::menus::Menus;
+use crate::onboarding::Onboarding;
 use crate::plugin_files::PluginFiles;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
@@ -60,6 +61,7 @@ pub struct Core {
     projects: Arc<Projects>,
     documents: Arc<Documents>,
     hot_exit: Arc<HotExit>,
+    onboarding: Arc<Onboarding>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
     menus: Arc<Menus>,
@@ -90,7 +92,7 @@ impl Core {
         let documents = Arc::new(Documents::new()?);
         // Unsaved changes outlive the application.
         let hot_exit = HotExit::new(
-            store,
+            Arc::clone(&store),
             Arc::clone(&documents),
             Arc::clone(projects.shell()),
             Arc::clone(&settings),
@@ -195,6 +197,7 @@ impl Core {
                 quit.quit(window);
             }
         });
+        let onboarding = Arc::new(Onboarding::new(store, Arc::clone(&plugins))?);
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),
@@ -213,6 +216,7 @@ impl Core {
             projects,
             documents,
             hot_exit,
+            onboarding,
             decorations,
             windows,
             menus,
@@ -344,6 +348,7 @@ impl Core {
         self.hot_exit.serve(window, &mut router)?;
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
+        self.onboarding.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.themes.serve(&mut router)?;
         self.tasks.serve(&mut router)?;

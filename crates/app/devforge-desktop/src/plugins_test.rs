@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use devforge_plugin_manager::{DisabledList, Origin, PluginDirs, PluginState};
 use devforge_plugin_manifest::Manifest;
 use serde_json::json;
 
-use super::{Plugins, Targets, group_def, status_bar_widget, tool_window};
+use super::{Plugins, Targets, group_def, packs, status_bar_widget, tool_window};
 use crate::grammars::Grammars;
 use crate::i18n::Translations;
 use crate::plugin_files::PluginFiles;
@@ -87,24 +87,24 @@ fn install(dirs: &PluginDirs, plugin: &str, files: &[(&str, String)]) {
     write(&dir, &files);
 }
 
-struct Fixture {
-    _temp: tempfile::TempDir,
-    user: PluginDirs,
+pub(crate) struct Fixture {
+    pub(crate) _temp: tempfile::TempDir,
+    pub(crate) user: PluginDirs,
     bundled: PluginDirs,
     translations: Arc<Translations>,
     menus: Arc<MenuRegistry>,
     workbench: Arc<Workbench>,
-    plugins: Plugins,
+    pub(crate) plugins: Arc<Plugins>,
 }
 
-fn fixture(system: &str) -> Fixture {
+pub(crate) fn fixture(system: &str) -> Fixture {
     let temp = tempfile::tempdir().expect("temp");
     let user = PluginDirs::new(temp.path().join("user"));
     let bundled = PluginDirs::new(temp.path().join("bundled"));
     let translations = Arc::new(Translations::new(vec![system.into()]).expect("translations"));
     let menus = Arc::new(MenuRegistry::new());
     let workbench = Arc::new(Workbench::new());
-    let plugins = Plugins::new(Targets {
+    let plugins = Arc::new(Plugins::new(Targets {
         translations: Arc::clone(&translations),
         menus: Arc::clone(&menus),
         workbench: Arc::clone(&workbench),
@@ -116,7 +116,7 @@ fn fixture(system: &str) -> Fixture {
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)
                 .expect("settings"),
         ),
-    });
+    }));
     Fixture {
         _temp: temp,
         user,
@@ -129,7 +129,7 @@ fn fixture(system: &str) -> Fixture {
 }
 
 impl Fixture {
-    fn load(&self, disabled: &DisabledList) -> Vec<String> {
+    pub(crate) fn load(&self, disabled: &DisabledList) -> Vec<String> {
         fs::create_dir_all(self.user.root()).expect("user root");
         self.plugins
             .load(
@@ -749,7 +749,10 @@ fn installs_updates_rolls_back_and_uninstalls_packages() {
     assert_eq!(first.id.as_str(), MAVEN);
     assert_eq!(first.installed, None);
     assert_eq!(first.trust, "unsigned");
-    let report = f.plugins.install(&first.token).expect("install");
+    let report = f
+        .plugins
+        .install(&first.token, &BTreeSet::new())
+        .expect("install");
     assert!(report.applied);
     assert_eq!(tool_windows(&f), [format!("{MAVEN}.projects")]);
     assert!(f.user.live(&id(MAVEN)).join("plugin.toml").is_file());
@@ -761,7 +764,12 @@ fn installs_updates_rolls_back_and_uninstalls_packages() {
         .expect("inspect update");
     assert_eq!(second.installed.as_deref(), Some("1.0.0"));
     assert_eq!(second.added_permissions, ["ui: toolwindow"]);
-    assert!(f.plugins.install(&second.token).expect("update").applied);
+    assert!(
+        f.plugins
+            .install(&second.token, &BTreeSet::new())
+            .expect("update")
+            .applied
+    );
     let listed = f.plugins.list("maven");
     assert_eq!(listed[0].version, "2.0.0");
     assert_eq!(listed[0].rollback.as_deref(), Some("1.0.0"));
@@ -785,7 +793,10 @@ fn installs_updates_rolls_back_and_uninstalls_packages() {
         .expect("inspect");
     f.plugins.discard(&third.token).expect("discard");
     assert_eq!(
-        f.plugins.install(&third.token).expect_err("gone").code(),
+        f.plugins
+            .install(&third.token, &BTreeSet::new())
+            .expect_err("gone")
+            .code(),
         "plugin.package.unknown"
     );
 
@@ -886,4 +897,144 @@ fn a_theme_with_a_bad_color_is_refused() {
     let problems = f.load(&DisabledList::default());
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(f.plugins.targets.themes.list().is_empty());
+}
+
+/// Writes a package of `files` to `file`.
+fn package_of(file: &Path, files: &[(&str, String)]) -> std::path::PathBuf {
+    let mut builder = devforge_plugin_manager::PackageBuilder::new();
+    for (path, text) in files {
+        builder.file(path, text.clone().into_bytes()).expect("file");
+    }
+    fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+    builder
+        .write(fs::File::create(file).expect("create"))
+        .expect("write");
+    file.to_path_buf()
+}
+
+fn simple_plugin(plugin: &str, name: &str) -> Vec<(&'static str, String)> {
+    vec![
+        (
+            "plugin.toml",
+            format!(
+                "schema = 1\n[plugin]\nid = \"{plugin}\"\nname = \"plugin.name\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n"
+            ),
+        ),
+        ("locales/en.json", format!(r#"{{"plugin.name": "{name}"}}"#)),
+    ]
+}
+
+pub(crate) const WEB_PACK: &str = "org.example.pack.web";
+const HTML: &str = "org.example.html";
+const CSS: &str = "org.example.css";
+
+fn web_pack(members: &str) -> Vec<(&'static str, String)> {
+    vec![
+        (
+            "plugin.toml",
+            format!(
+                "schema = 1\n[plugin]\nid = \"{WEB_PACK}\"\nname = \"pack.web.name\"\nversion = \"1.0.0\"\nkind = \"pack\"\n[compatibility]\nplatform = \">=0.1.0\"\n[pack]\nmembers = [{members}]\n"
+            ),
+        ),
+        (
+            "locales/en.json",
+            r#"{"pack.web.name": "Web Pack", "pack.web.description": "HTML and CSS"}"#.to_string(),
+        ),
+        (
+            "locales/zh-CN.json",
+            r#"{"pack.web.name": "Web 开发包"}"#.to_string(),
+        ),
+    ]
+}
+
+/// A catalog with the web pack (`members`) and the HTML and CSS plugins.
+pub(crate) fn catalog(f: &Fixture, members: &str) -> std::path::PathBuf {
+    let folder = f.user.root().parent().expect("root").join("catalog");
+    package_of(&folder.join("web.dfp"), &web_pack(members));
+    package_of(&folder.join("html.dfp"), &simple_plugin(HTML, "HTML"));
+    package_of(&folder.join("css.dfp"), &simple_plugin(CSS, "CSS"));
+    f.plugins.set_catalog(vec![folder.clone()]);
+    folder
+}
+
+#[test]
+fn a_pack_from_the_catalog_installs_with_its_members_in_one_go() {
+    let f = fixture("zh-CN");
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let folder = catalog(
+        &f,
+        &format!(
+            r#"{{ id = "{HTML}", version = "^1" }}, {{ id = "{CSS}", version = "^1", optional = true }}, {{ id = "org.example.extra", version = "^1", optional = true }}"#
+        ),
+    );
+
+    let packs = f.plugins.catalog_packs();
+    assert_eq!(packs.len(), 1, "only packs, and only ones not installed");
+    assert_eq!(packs[0].id.as_str(), WEB_PACK);
+    assert_eq!(
+        packs[0].label, "Web Pack",
+        "in the language the interface shows"
+    );
+    assert_eq!(packs[0].description.as_deref(), Some("HTML and CSS"));
+    assert_eq!(packs[0].members, 3);
+    assert!(f.plugins.in_catalog(&folder.join("web.dfp")));
+    assert!(!f.plugins.in_catalog(&package(&f, "1.0.0", false)));
+
+    let info = f.plugins.inspect(&folder.join("web.dfp")).expect("inspect");
+    let review = info.pack.expect("a pack");
+    let members: Vec<(&str, packs::MemberState, bool)> = review
+        .members
+        .iter()
+        .map(|m| (m.id.as_str(), m.state, m.optional))
+        .collect();
+    assert_eq!(
+        members,
+        [
+            (HTML, packs::MemberState::Available, false),
+            (CSS, packs::MemberState::Available, true),
+            ("org.example.extra", packs::MemberState::Missing, true),
+        ]
+    );
+    assert_eq!(review.members[0].label.as_deref(), Some("HTML"));
+    assert!(review.missing.is_empty());
+    assert!(review.size > 0);
+
+    let report = f
+        .plugins
+        .install(&info.token, &BTreeSet::from([id(CSS)]))
+        .expect("install");
+    assert!(report.applied);
+    assert!(f.user.live(&id(WEB_PACK)).join("plugin.toml").is_file());
+    assert!(f.user.live(&id(HTML)).join("plugin.toml").is_file());
+    assert!(!f.user.live(&id(CSS)).exists(), "left out");
+    assert!(f.state(HTML).is_some() && f.state(CSS).is_none());
+    assert!(f.plugins.catalog_packs().is_empty(), "installed now");
+    let staging = fs::read_dir(f.user.staging()).map_or(0, Iterator::count);
+    assert_eq!(staging, 0, "nothing left staged");
+}
+
+#[test]
+fn a_pack_missing_a_required_member_installs_nothing() {
+    let f = fixture("en-US");
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let folder = catalog(
+        &f,
+        &format!(
+            r#"{{ id = "{HTML}", version = "^1" }}, {{ id = "org.example.gone", version = "^1" }}"#
+        ),
+    );
+    let info = f.plugins.inspect(&folder.join("web.dfp")).expect("inspect");
+    let review = info.pack.expect("a pack");
+    assert_eq!(review.missing, [id("org.example.gone")]);
+
+    let error = f
+        .plugins
+        .install(&info.token, &BTreeSet::new())
+        .expect_err("missing member");
+    assert_eq!(error.code(), "plugin.pack.install-failed");
+    assert!(!f.user.live(&id(WEB_PACK)).exists());
+    assert!(!f.user.live(&id(HTML)).exists());
+    assert!(f.state(HTML).is_none());
+    let staging = fs::read_dir(f.user.staging()).map_or(0, Iterator::count);
+    assert_eq!(staging, 0, "nothing left staged");
 }
