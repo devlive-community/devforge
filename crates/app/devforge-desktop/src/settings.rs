@@ -29,6 +29,8 @@ pub const CHANGED: &str = "settings/changed";
 pub const THEME: &str = "appearance.theme";
 /// Whether quitting asks first (unsaved changes are always asked about).
 pub const CONFIRM_QUIT: &str = "system.confirmQuit";
+/// Whether unsaved changes are kept when quitting or closing a window (see `hot_exit.rs`).
+pub const HOT_EXIT: &str = "system.hotExit";
 /// Whether the projects open at quit open again at start.
 pub const REOPEN_PROJECTS: &str = "system.reopenProjects";
 
@@ -174,6 +176,11 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                     "reopenProjects": {
                         "type": "boolean", "default": true,
                         "title": "settings.system.reopenProjects", "x-order": 2
+                    },
+                    "hotExit": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.system.hotExit",
+                        "description": "settings.system.hotExitHint", "x-order": 3
                     }
                 }
             }),

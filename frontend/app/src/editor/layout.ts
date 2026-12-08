@@ -186,3 +186,91 @@ export function setRatio(layout: EditorLayout, id: string, ratio: number): Edito
 export function allTabs(layout: EditorLayout): Tab[] {
   return Object.values(layout.groups).flatMap((group) => group.tabs);
 }
+
+// --- Sessions: the layout kept between runs (hot_exit.rs), by file path ---
+
+export interface SavedTab {
+  path: string;
+  preview: boolean;
+}
+
+export interface SavedGroup {
+  tabs: SavedTab[];
+  /** Index of the active tab, if any. */
+  active: number | null;
+}
+
+export type SavedNode =
+  | { kind: "group"; group: number }
+  | { kind: "split"; direction: Direction; ratio: number; first: SavedNode; second: SavedNode };
+
+export interface SavedLayout {
+  version: 1;
+  groups: SavedGroup[];
+  root: SavedNode;
+  activeGroup: number;
+}
+
+/** The layout as kept between runs. */
+export function toSaved(layout: EditorLayout): SavedLayout {
+  const order: string[] = [];
+  const node = (n: Node): SavedNode => {
+    if (n.kind === "group") {
+      order.push(n.id);
+      return { kind: "group", group: order.length - 1 };
+    }
+    return { kind: "split", direction: n.direction, ratio: n.ratio, first: node(n.first), second: node(n.second) };
+  };
+  const root = node(layout.root);
+  const groups = order.map((id): SavedGroup => {
+    const group = layout.groups[id] ?? { id, tabs: [], active: null };
+    const active = group.tabs.findIndex((tab) => tab.key === group.active);
+    return {
+      tabs: group.tabs.map((tab) => ({ path: tab.document.path, preview: tab.preview })),
+      active: active < 0 ? null : active,
+    };
+  });
+  return { version: 1, groups, root, activeGroup: Math.max(0, order.indexOf(layout.activeGroup)) };
+}
+
+/** Whether `value` is a layout [`toSaved`] wrote. */
+export function isSaved(value: unknown): value is SavedLayout {
+  const saved = value as SavedLayout | null;
+  return typeof saved === "object" && saved !== null && saved.version === 1 && Array.isArray(saved.groups) && typeof saved.root === "object";
+}
+
+/**
+ * The layout `saved` describes, with `tabs[i]` the tabs that could be opened again for group
+ * `i` (files that are gone are left out). Groups left without tabs go away, unless none is
+ * left; `ids` names the new groups and splits.
+ */
+export function fromSaved(saved: SavedLayout, tabs: Tab[][], ids: () => string): EditorLayout {
+  const groups: Record<string, Group> = {};
+  const groupIds = new Map<number, string>();
+  saved.groups.forEach((group, index) => {
+    const opened = tabs[index] ?? [];
+    if (opened.length === 0) return;
+    const id = ids();
+    groupIds.set(index, id);
+    // The active tab is the saved one if it opened, else the first.
+    const wanted = group.active === null ? undefined : group.tabs[group.active]?.path;
+    const active = opened.find((tab) => tab.document.path === wanted) ?? opened[0];
+    groups[id] = { id, tabs: opened, active: active?.key ?? null };
+  });
+  const node = (n: SavedNode): Node | null => {
+    if (n.kind === "group") {
+      const id = groupIds.get(n.group);
+      return id ? { kind: "group", id } : null;
+    }
+    const first = node(n.first);
+    const second = node(n.second);
+    if (!first) return second;
+    if (!second) return first;
+    const ratio = Math.min(1 - MIN_RATIO, Math.max(MIN_RATIO, n.ratio));
+    return { kind: "split", id: ids(), direction: n.direction === "column" ? "column" : "row", ratio, first, second };
+  };
+  const root = node(saved.root);
+  if (!root) return initial(ids());
+  const activeGroup = groupIds.get(saved.activeGroup) ?? firstGroup(root);
+  return { groups, root, activeGroup };
+}

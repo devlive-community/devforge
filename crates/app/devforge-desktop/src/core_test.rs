@@ -16,6 +16,7 @@ fn core() -> Core {
         Workbench::new(),
         projects(&Arc::new(FakeShell::default())),
         SettingsService::new(&PluginId::parse(PLATFORM).expect("id"), None).expect("settings"),
+        Arc::new(devforge_store::Store::in_memory().expect("store")),
     )
     .expect("core")
 }

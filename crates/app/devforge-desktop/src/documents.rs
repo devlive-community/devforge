@@ -114,7 +114,36 @@ pub struct Documents {
     editing: Mutex<()>,
     listeners: Arc<Listeners>,
     closed: ClosedHooks,
+    recovery: Recovery,
     _scope: Arc<Scope>,
+}
+
+/// An open document, for whoever keeps its unsaved changes (see `hot_exit.rs`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenDocument {
+    pub id: DocumentId,
+    pub path: String,
+    pub version: u64,
+    pub dirty: bool,
+    /// The windows that have it open.
+    pub windows: Vec<String>,
+}
+
+type Restorer = Box<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
+type Discarded = Box<dyn Fn(&str, &str) + Send + Sync>;
+
+/// Where unsaved changes kept from an earlier run come from, and who hears that a document
+/// was closed without saving.
+#[derive(Default)]
+struct Recovery {
+    restorer: std::sync::OnceLock<Restorer>,
+    discarded: std::sync::OnceLock<Discarded>,
+}
+
+impl std::fmt::Debug for Recovery {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Recovery")
+    }
 }
 
 /// Called with every document that closed for good.
@@ -206,6 +235,7 @@ impl Documents {
             editing: Mutex::new(()),
             listeners,
             closed: ClosedHooks::default(),
+            recovery: Recovery::default(),
             _scope: scope,
         })
     }
@@ -214,21 +244,91 @@ impl Documents {
         &self.manager
     }
 
-    /// Opens the file at `path` for `window`.
+    /// Opens the file at `path` for `window`. A document opened for the first time takes the
+    /// unsaved changes kept for it, if any (see [`Documents::set_restorer`]).
     pub fn open(&self, window: &str, path: &Path) -> Result<DocumentInfo> {
         let path = VfsPath::from_local(path)?;
         let snapshot = self.manager.open(&path, FALLBACK_ENCODING)?;
-        let mut shadows = lock(&self.shadows);
-        shadows
-            .texts
-            .entry(snapshot.id)
-            .or_insert_with(|| snapshot.text.clone());
-        shadows
+        let first = {
+            let mut shadows = lock(&self.shadows);
+            let first = !shadows.texts.contains_key(&snapshot.id);
+            shadows
+                .texts
+                .entry(snapshot.id)
+                .or_insert_with(|| snapshot.text.clone());
+            shadows
+                .opened
+                .entry(window.to_string())
+                .or_default()
+                .push(snapshot.id);
+            first
+        };
+        let document = info(&snapshot);
+        if first
+            && !snapshot.dirty
+            && let Some(restorer) = self.recovery.restorer.get()
+            && let Some(text) = restorer(window, &document.path)
+            && text != document.text
+        {
+            let _editing = lock(&self.editing);
+            let whole = TextRange::up_to(snapshot.text.len());
+            self.manager.edit(
+                snapshot.id,
+                Some(snapshot.version),
+                vec![TextEdit::replace(whole, text)],
+                EditOrigin::Reload,
+                None,
+            )?;
+            return self.get(snapshot.id);
+        }
+        Ok(document)
+    }
+
+    /// Has `restorer(window, path)` give the unsaved text to open a document with.
+    pub fn set_restorer(
+        &self,
+        restorer: impl Fn(&str, &str) -> Option<String> + Send + Sync + 'static,
+    ) {
+        let _ = self.recovery.restorer.set(Box::new(restorer));
+    }
+
+    /// Calls `hook(window, path)` when `window` closes a document for good without saving
+    /// it; a window closing is not that.
+    pub fn on_discarded(&self, hook: impl Fn(&str, &str) + Send + Sync + 'static) {
+        let _ = self.recovery.discarded.set(Box::new(hook));
+    }
+
+    /// Every open document.
+    pub fn open_documents(&self) -> Vec<OpenDocument> {
+        let opened: Vec<(String, Vec<DocumentId>)> = lock(&self.shadows)
             .opened
-            .entry(window.to_string())
-            .or_default()
-            .push(snapshot.id);
-        Ok(info(&snapshot))
+            .iter()
+            .map(|(window, ids)| (window.clone(), ids.clone()))
+            .collect();
+        let mut documents: Vec<OpenDocument> = Vec::new();
+        for (window, ids) in opened {
+            for id in ids {
+                if let Some(document) = documents.iter_mut().find(|d| d.id == id) {
+                    if !document.windows.contains(&window) {
+                        document.windows.push(window.clone());
+                    }
+                    continue;
+                }
+                let Some(snapshot) = self.manager.snapshot(id) else {
+                    continue;
+                };
+                let path = info(&snapshot).path;
+                documents.push(OpenDocument {
+                    id,
+                    path,
+                    version: snapshot.version,
+                    dirty: snapshot.dirty,
+                    windows: vec![window.clone()],
+                });
+            }
+        }
+        documents.sort_by_key(|document| document.id);
+        documents
     }
 
     /// The text of the open document of the file at `path`, if it is open.
@@ -316,7 +416,16 @@ impl Documents {
             };
             opened.remove(index);
         }
-        self.release(id)
+        let path = self
+            .manager
+            .snapshot(id)
+            .map(|snapshot| info(&snapshot).path);
+        if self.release(id)?
+            && let (Some(path), Some(hook)) = (path, self.recovery.discarded.get())
+        {
+            hook(window, &path);
+        }
+        Ok(())
     }
 
     /// Releases everything `window` had open.
@@ -332,14 +441,16 @@ impl Documents {
         }
     }
 
-    fn release(&self, id: DocumentId) -> Result<()> {
-        if self.manager.close(id)? {
-            lock(&self.shadows).texts.remove(&id);
-            for hook in lock(&self.closed.0).iter() {
-                hook(id);
-            }
+    /// Releases one open of `id`; whether that closed it for good.
+    fn release(&self, id: DocumentId) -> Result<bool> {
+        if !self.manager.close(id)? {
+            return Ok(false);
         }
-        Ok(())
+        lock(&self.shadows).texts.remove(&id);
+        for hook in lock(&self.closed.0).iter() {
+            hook(id);
+        }
+        Ok(true)
     }
 
     /// Calls `hook` with every document that closes for good.

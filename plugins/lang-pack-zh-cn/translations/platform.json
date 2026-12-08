@@ -218,7 +218,9 @@
     "system": {
       "confirmQuit": "退出前确认",
       "confirmQuitHint": "有未保存的更改时总会询问。",
-      "reopenProjects": "启动时重新打开上次的项目"
+      "reopenProjects": "启动时重新打开上次的项目",
+      "hotExit": "退出时保留未保存的更改",
+      "hotExitHint": "退出或关闭窗口时不再要求保存；下次打开时恢复打开的文件和未保存的更改。"
     }
   },
   "plugins": {

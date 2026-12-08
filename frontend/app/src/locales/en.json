@@ -218,7 +218,9 @@
     "system": {
       "confirmQuit": "Confirm before quitting",
       "confirmQuitHint": "Unsaved changes are always asked about.",
-      "reopenProjects": "Reopen projects at startup"
+      "reopenProjects": "Reopen projects at startup",
+      "hotExit": "Keep unsaved changes when quitting",
+      "hotExitHint": "Quitting or closing a window never asks to save; open files and their unsaved changes come back next time."
     }
   },
   "plugins": {

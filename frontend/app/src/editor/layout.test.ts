@@ -7,11 +7,14 @@ import {
   activate,
   activeTab,
   close,
+  fromSaved,
   initial,
+  isSaved,
   open,
   pinDocument,
   setRatio,
   split,
+  toSaved,
   type EditorLayout,
   type Tab,
 } from "./layout.ts";
@@ -104,4 +107,40 @@ test("splits nest and keep their ratio in bounds", () => {
   });
   layout = setRatio(layout, "s2", 0.99);
   assert.equal(layout.root.kind === "split" && layout.root.second.kind === "split" && layout.root.second.ratio, 0.9);
+});
+
+test("a layout is kept by file path and comes back with the tabs that still open", () => {
+  let layout = initial("g1");
+  layout = open(layout, tab("/a")).layout;
+  layout = open(layout, tab("/b", true)).layout;
+  layout = split(layout, "g1", "row", { group: "g2", split: "s1" }, tab("/c"));
+  layout = setRatio(layout, "s1", 0.3);
+  const saved = toSaved(layout);
+  assert.deepEqual(saved, {
+    version: 1,
+    groups: [
+      { tabs: [{ path: "/a", preview: false }, { path: "/b", preview: true }], active: 1 },
+      { tabs: [{ path: "/c", preview: false }], active: 0 },
+    ],
+    root: { kind: "split", direction: "row", ratio: 0.3, first: { kind: "group", group: 0 }, second: { kind: "group", group: 1 } },
+    activeGroup: 1,
+  });
+  assert.ok(isSaved(JSON.parse(JSON.stringify(saved))));
+  assert.ok(!isSaved(null) && !isSaved({ version: 2 }));
+
+  let n = 0;
+  const ids = () => `n${++n}`;
+  const restored = fromSaved(saved, [[tab("/a"), tab("/b", true)], [tab("/c")]], ids);
+  assert.equal(toSaved(restored).root.kind, "split");
+  assert.deepEqual(toSaved(restored), saved);
+
+  // /c is gone: its group goes and the other takes the whole area.
+  const without = fromSaved(saved, [[tab("/a")], []], ids);
+  assert.equal(without.root.kind, "group");
+  assert.equal(names(without), "/a");
+  assert.equal(activeTab(without)?.document.path, "/a", "the saved active tab is gone; the first is shown");
+
+  // Nothing opens: an empty area.
+  const empty = fromSaved(saved, [[], []], ids);
+  assert.equal(Object.values(empty.groups)[0]?.tabs.length, 0);
 });

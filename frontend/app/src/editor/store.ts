@@ -15,12 +15,15 @@ import {
   allTabs,
   close,
   focusGroup,
+  fromSaved,
   initial,
+  isSaved,
   open,
   pin,
   pinDocument,
   setRatio,
   split,
+  toSaved,
   type Direction,
   type EditorLayout,
   type Tab,
@@ -106,13 +109,25 @@ async function request<T>(method: string, params: unknown): Promise<T | undefine
   }
 }
 
+/** A request whose failure is expected and not worth telling the user about. */
+async function quietRequest<T>(method: string, params: unknown): Promise<T | undefined> {
+  const client = await core();
+  if (!client) return undefined;
+  try {
+    return await client.request<T>(method, params);
+  } catch (reason) {
+    console.warn(method, reason);
+    return undefined;
+  }
+}
+
 /** Releases the documents of tabs that left the screen. */
 function release(tabs: Tab[]): void {
   for (const tab of tabs) void request("document/close", { id: tab.document.id });
 }
 
-async function newTab(path: string, preview: boolean): Promise<Tab | undefined> {
-  const document = await request<DocumentInfo>("document/open", { path });
+async function newTab(path: string, preview: boolean, quiet = false): Promise<Tab | undefined> {
+  const document = quiet ? await quietRequest<DocumentInfo>("document/open", { path }) : await request<DocumentInfo>("document/open", { path });
   if (!document) return undefined;
   useEditor.setState((state) => ({ dirty: { ...state.dirty, [document.id]: document.dirty } }));
   return { key: nextId("t"), document, preview };
@@ -214,6 +229,69 @@ export async function documentCall(method: string, id: number): Promise<void> {
   await request(method, { id });
 }
 
+/** What `editor/session` answers (hot_exit.rs). */
+interface Session {
+  layout: unknown;
+  /** Files with unsaved changes kept from the last run. */
+  unsaved: string[];
+}
+
+/** How long the layout stays unchanged before it is kept. */
+const SAVE_DELAY_MS = 500;
+
+/** Whether the last run's layout came back; nothing is kept over it before. */
+let restored = false;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleSave(): void {
+  if (!restored) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    void quietRequest("editor/saveSession", { layout: toSaved(useEditor.getState().layout) });
+  }, SAVE_DELAY_MS);
+}
+
+/**
+ * Brings back the tabs of the last run, and every file whose unsaved changes were kept (the
+ * core opens those with their changes). Files that are gone are left out.
+ */
+async function restoreSession(): Promise<void> {
+  try {
+    const session = await quietRequest<Session>("editor/session", null);
+    if (!session) return;
+    const saved = isSaved(session.layout) ? session.layout : null;
+    const tabs: Tab[][] = [];
+    for (const group of saved?.groups ?? []) {
+      const opened: Tab[] = [];
+      for (const kept of group.tabs) {
+        const tab = await newTab(kept.path, kept.preview, true);
+        if (tab) opened.push(tab);
+      }
+      tabs.push(opened);
+    }
+    let layout = saved ? fromSaved(saved, tabs, () => nextId("r")) : useEditor.getState().layout;
+    const extra: Tab[] = [];
+    for (const path of session.unsaved) {
+      if (allTabs(layout).some((tab) => tab.document.path === path)) continue;
+      const tab = await newTab(path, false, true);
+      if (!tab) continue;
+      const outcome = open(layout, tab);
+      layout = outcome.layout;
+      extra.push(...outcome.closed);
+    }
+    release(extra);
+    const current = useEditor.getState().layout;
+    if (allTabs(current).length > 0) {
+      // The user opened files meanwhile; their tabs stay and the old ones are let go.
+      release(allTabs(layout));
+      return;
+    }
+    useEditor.setState({ layout });
+  } finally {
+    restored = true;
+  }
+}
+
 /** Follows the core's document notifications and its requests to open files. */
 export async function connectEditor(): Promise<void> {
   const client = await core();
@@ -252,4 +330,8 @@ export async function connectEditor(): Promise<void> {
     const id = (params as { id?: unknown } | null)?.id;
     if (typeof id === "number") useEditor.setState((state) => ({ dirty: { ...state.dirty, [id]: false } }));
   });
+  useEditor.subscribe((state, previous) => {
+    if (state.layout !== previous.layout) scheduleSave();
+  });
+  await restoreSession();
 }

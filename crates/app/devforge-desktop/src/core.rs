@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use devforge_base::{Error, Result};
 use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
 use devforge_protocol::{Endpoint, Router, Session};
+use devforge_store::Store;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -15,6 +16,7 @@ use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::find_in_files::FindInFiles;
 use crate::grammars::Grammars;
+use crate::hot_exit::{self, HotExit};
 use crate::i18n::Translations;
 use crate::menus::Menus;
 use crate::plugin_files::PluginFiles;
@@ -57,6 +59,7 @@ pub struct Core {
     workbench: Arc<Workbench>,
     projects: Arc<Projects>,
     documents: Arc<Documents>,
+    hot_exit: Arc<HotExit>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
     menus: Arc<Menus>,
@@ -79,11 +82,20 @@ impl Core {
         workbench: Workbench,
         projects: Projects,
         settings: SettingsService,
+        store: Arc<Store>,
     ) -> Result<Self> {
         let settings = Arc::new(settings);
         let translations = Arc::new(translations);
         let projects = Arc::new(projects);
         let documents = Arc::new(Documents::new()?);
+        // Unsaved changes outlive the application.
+        let hot_exit = HotExit::new(
+            store,
+            Arc::clone(&documents),
+            Arc::clone(projects.shell()),
+            Arc::clone(&settings),
+        )?;
+        hot_exit.start(hot_exit::INTERVAL);
         let decorations = Arc::new(Decorations::new());
         let forget = Arc::clone(&decorations);
         documents.on_closed(move |id| forget.forget(id));
@@ -152,14 +164,23 @@ impl Core {
             Arc::clone(&tasks),
         )));
         // Quitting asks first, telling what it would drop.
-        let (dirty, running) = (Arc::clone(&documents), Arc::clone(&tasks));
+        let (dirty, running, kept) = (
+            Arc::clone(&documents),
+            Arc::clone(&tasks),
+            Arc::clone(&hot_exit),
+        );
         let saver = Arc::clone(&documents);
         let quit = Arc::new(QuitGuard::new(
             Arc::clone(projects.shell()),
             Arc::clone(&windows),
             Arc::clone(&settings),
             move || Pending {
-                unsaved: dirty.manager().dirty_documents().len(),
+                // Kept unsaved changes are not lost by quitting.
+                unsaved: if kept.enabled() {
+                    0
+                } else {
+                    dirty.manager().dirty_documents().len()
+                },
                 tasks: running
                     .list()
                     .iter()
@@ -191,6 +212,7 @@ impl Core {
             workbench,
             projects,
             documents,
+            hot_exit,
             decorations,
             windows,
             menus,
@@ -210,6 +232,11 @@ impl Core {
 
     pub fn documents(&self) -> &Arc<Documents> {
         &self.documents
+    }
+
+    /// Keeps unsaved changes across runs (see [`HotExit`]).
+    pub fn hot_exit(&self) -> &Arc<HotExit> {
+        &self.hot_exit
     }
 
     pub fn decorations(&self) -> &Arc<Decorations> {
@@ -260,6 +287,8 @@ impl Core {
     /// Forgets what the core kept for a window that closed.
     pub fn window_closed(&self, window: &str) {
         self.workbench.forget(window);
+        // Its unsaved changes are kept before its documents are let go.
+        self.hot_exit.flush();
         self.documents.window_closed(window);
         self.windows.remove(window);
         self.search.window_closed(window);
@@ -312,6 +341,7 @@ impl Core {
         self.projects.serve(&mut router)?;
         self.menus.serve(window, &mut router)?;
         self.documents.serve(window, &mut router)?;
+        self.hot_exit.serve(window, &mut router)?;
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
         self.grammars.serve(&mut router)?;

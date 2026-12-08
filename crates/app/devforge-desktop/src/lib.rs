@@ -11,6 +11,7 @@ mod documents;
 mod find_in_files;
 mod fuzzy;
 mod grammars;
+mod hot_exit;
 mod i18n;
 mod keymaps;
 mod menus;
@@ -242,7 +243,7 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         WindowStates::new(Arc::new(Store::in_memory()?))
     })?;
     app.manage(Arc::new(states));
-    let recent = RecentProjects::new(store, app.path().home_dir().ok())?;
+    let recent = RecentProjects::new(Arc::clone(&store), app.path().home_dir().ok())?;
     let platform = devforge_base::PluginId::parse(i18n::PLATFORM)?;
     let settings_file = app
         .path()
@@ -255,6 +256,7 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         Workbench::new(),
         Projects::new(recent, shell),
         settings,
+        store,
     )?;
     // The user's plugins first: their copy of a plugin wins over the shipped one.
     let mut roots = Vec::new();
@@ -459,6 +461,7 @@ fn track_place(window: &tauri::Window) {
 
 /// Writes where the windows are and, when quitting, which projects are open.
 fn remember_session(app: &AppHandle) {
+    app.state::<Arc<Core>>().hot_exit().flush();
     let states = app.state::<Arc<WindowStates>>();
     if let Err(error) = states.flush() {
         tracing::warn!(code = error.code(), %error, "window places were not saved");
