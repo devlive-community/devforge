@@ -64,7 +64,7 @@ define_id! {
     pub struct ModuleId(u32);
 }
 
-/// Reverse-DNS plugin identity, e.g. `org.devlive.devforge.maven`.
+/// Reverse-DNS plugin identity, e.g. `com.example.sample`.
 ///
 /// At least two segments separated by `.`; each segment starts with a lowercase letter or digit
 /// and continues with lowercase letters, digits or `-`.

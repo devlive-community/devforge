@@ -4,7 +4,7 @@
 //! ```text
 //! # DevForge plugins that stay off
 //! org.devlive.devforge.lombok
-//! quarantined org.devlive.devforge.maven
+//! quarantined com.example.sample
 //! ```
 //!
 //! Blank lines and `#` comments are ignored, and so is a line that does not parse (with a

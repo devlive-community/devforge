@@ -3,7 +3,7 @@
 //! `pending-actions.jsonl` is append-only. Each line is one transaction at one point in time:
 //!
 //! ```json
-//! {"txid":"01JF…","op":"update","id":"org.devlive.devforge.maven","from":"1.4.1","to":"1.4.2","staged":"staging/…","state":"prepared","at":1733450000000}
+//! {"txid":"01JF…","op":"update","id":"com.example.sample","from":"1.4.1","to":"1.4.2","staged":"staging/…","state":"prepared","at":1733450000000}
 //! ```
 //!
 //! A transaction moves `prepared → applying → committed` (or `rolledBack`), or from `prepared`

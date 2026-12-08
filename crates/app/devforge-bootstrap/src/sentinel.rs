@@ -5,7 +5,7 @@
 //! the start in progress:
 //!
 //! ```json
-//! {"phase":"starting","failures":1,"loading":"org.devlive.devforge.maven"}
+//! {"phase":"starting","failures":1,"loading":"com.example.sample"}
 //! ```
 //!
 //! [`Sentinel::begin`] reads what the previous start left. A start still `starting` never

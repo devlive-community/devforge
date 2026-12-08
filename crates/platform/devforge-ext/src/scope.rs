@@ -45,7 +45,7 @@ impl DisposeReport {
 }
 
 pub struct Scope {
-    /// Slash-separated path from the root, e.g. `app/org.devlive.devforge.maven/project-1`.
+    /// Slash-separated path from the root, e.g. `app/com.example.sample/project-1`.
     path: String,
     token: CancellationToken,
     inner: Mutex<Inner>,
