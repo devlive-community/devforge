@@ -284,6 +284,10 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         catalog.push(resources.join("plugin-catalog"));
     }
     core.plugins().set_catalog(catalog);
+    if let Ok(data) = app.path().data_dir() {
+        core.plugins()
+            .set_data_root(data.join("devforge").join("plugin-data"));
+    }
     for problem in core.load_plugins(&roots, &disabled) {
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
     }

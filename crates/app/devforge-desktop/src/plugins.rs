@@ -208,6 +208,8 @@ pub struct Plugins {
     shell: OnceLock<Arc<dyn Shell>>,
     /// Where process plugins call back into the IDE.
     backend_host: OnceLock<Arc<dyn HostHandler>>,
+    /// Under which each process plugin gets its own data folder (`<root>/<plugin id>`).
+    data_root: OnceLock<PathBuf>,
     targets: Targets,
     /// Plugins whose contributions are applied, with the version and folder they came from.
     contributed: Mutex<BTreeMap<PluginId, (Version, PathBuf)>>,
@@ -295,6 +297,7 @@ impl Plugins {
             user: OnceLock::new(),
             shell: OnceLock::new(),
             backend_host: OnceLock::new(),
+            data_root: OnceLock::new(),
             targets,
             contributed: Mutex::new(BTreeMap::new()),
             failures: Mutex::new(BTreeMap::new()),
@@ -312,6 +315,12 @@ impl Plugins {
         let _ = self.backend_host.set(host);
     }
 
+    /// Where process plugins keep their own data, each in `<root>/<plugin id>` (handed to them
+    /// as `DEVFORGE_PLUGIN_DATA`); set before [`Self::load`].
+    pub fn set_data_root(&self, root: PathBuf) {
+        let _ = self.data_root.set(root);
+    }
+
     /// The shell, for picking packages to install.
     pub fn set_shell(&self, shell: Arc<dyn Shell>) {
         let _ = self.shell.set(shell);
@@ -324,7 +333,11 @@ impl Plugins {
             .get()
             .cloned()
             .unwrap_or_else(|| Arc::new(NoHost));
-        RuntimeLoaders::new().with(Runtime::Process, Arc::new(ProcessLoader::new(host)))
+        let mut process = ProcessLoader::new(host);
+        if let Some(root) = self.data_root.get() {
+            process = process.with_data_root(root.clone());
+        }
+        RuntimeLoaders::new().with(Runtime::Process, Arc::new(process))
     }
 
     pub fn registry(&self) -> &Arc<PluginRegistry> {
