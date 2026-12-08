@@ -9,5 +9,20 @@
   "error.toolchain.id-invalid": "“{id}”不是有效的工具链标识",
   "error.toolchain.home-missing": "文件夹 {home} 不存在",
   "error.toolchain.unknown": "找不到工具链 {id}",
-  "error.toolchains.provider-invalid": "工具链提供者返回的内容无法读取"
+  "error.toolchains.provider-invalid": "工具链提供者返回的内容无法读取",
+  "error.toolchains.no-home": "没有可安装工具链的用户文件夹",
+  "error.toolchain.archive-unsupported": "{name} 不是可解压的压缩包",
+  "error.toolchain.archive-invalid": "无法读取压缩包（{reason}）",
+  "error.toolchain.archive-entry": "压缩包中的 {path} 会被解压到目标文件夹之外",
+  "error.toolchain.io": "无法写入 {path}（{reason}）",
+  "error.toolchain.download-invalid": "提供者给出的下载信息无法使用（{reason}）",
+  "error.toolchain.checksum-missing": "下载没有可用于校验的 SHA-256 校验值",
+  "error.toolchain.checksum-unsupported": "不支持 {algorithm} 校验",
+  "error.toolchain.verify-invalid": "提供者无法确认解压后的工具链（{reason}）",
+  "error.toolchain.install-exists": "{path} 已存在",
+  "task.install": "正在安装 {name}",
+  "task.install.resolve": "正在查找下载地址",
+  "task.install.download": "正在下载",
+  "task.install.unpack": "正在解压",
+  "task.install.verify": "正在校验"
 }

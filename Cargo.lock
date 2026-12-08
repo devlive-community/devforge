@@ -1629,9 +1629,12 @@ dependencies = [
  "devforge-base",
  "devforge-process-sdk",
  "devforge-store",
+ "flate2",
  "serde",
  "serde_json",
+ "tar",
  "tempfile",
+ "zip",
 ]
 
 [[package]]

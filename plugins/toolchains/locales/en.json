@@ -9,5 +9,20 @@
   "error.toolchain.id-invalid": "\"{id}\" is not a toolchain id",
   "error.toolchain.home-missing": "The folder {home} does not exist",
   "error.toolchain.unknown": "The toolchain {id} is not known",
-  "error.toolchains.provider-invalid": "A toolchain provider sent an answer that could not be read"
+  "error.toolchains.provider-invalid": "A toolchain provider sent an answer that could not be read",
+  "error.toolchains.no-home": "There is no user folder to install toolchains into",
+  "error.toolchain.archive-unsupported": "{name} is not an archive that can be unpacked",
+  "error.toolchain.archive-invalid": "The archive could not be read ({reason})",
+  "error.toolchain.archive-entry": "The archive holds {path}, which would land outside its folder",
+  "error.toolchain.io": "Could not write {path} ({reason})",
+  "error.toolchain.download-invalid": "The provider gave an unusable download ({reason})",
+  "error.toolchain.checksum-missing": "The download has no SHA-256 checksum to check it against",
+  "error.toolchain.checksum-unsupported": "{algorithm} checksums are not supported",
+  "error.toolchain.verify-invalid": "The provider could not confirm the unpacked toolchain ({reason})",
+  "error.toolchain.install-exists": "{path} already exists",
+  "task.install": "Installing {name}",
+  "task.install.resolve": "Finding the download",
+  "task.install.download": "Downloading",
+  "task.install.unpack": "Unpacking",
+  "task.install.verify": "Checking"
 }

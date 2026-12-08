@@ -16,24 +16,34 @@
 //! - `toolchains/listRemote {kind, query?}` → the packages the providers of `kind` offer for the
 //!   provider's `query`: `{packages: [{provider: {plugin, id}, ..}], problems}`;
 //! - `toolchains/resolve {provider: {plugin, id?}, package}` → where that provider downloads
-//!   `package` from and how it is checked.
+//!   `package` from and how it is checked;
+//! - `toolchains/install {kind, provider, package, name?, size?, dir?}` → `{task}`: installs the
+//!   package in the background (see [`install`]) as a cancellable task, into `dir` or
+//!   `~/.devforge/toolchains/<kind>`, and records it; `name` is what the task shows.
 //!
 //! Providers are other plugins: they contribute to [`PROVIDER_POINT`] an extension with code
 //! (`impl`) and the `kind` it provides, and answer `detect` with `{toolchains: [Toolchain]}`,
-//! `remoteOptions`, `listRemote` (with the query) with `{packages}`, and `resolve` (`{id}`).
+//! `remoteOptions`, `listRemote` (with the query) with `{packages}`, `resolve` (`{id}`), and
+//! `verify` (`{dir}`) with `{toolchain}` for a folder it was unpacked to.
 //! What their options, queries and packages hold is theirs to define.
 //!
 //! Every change is announced to the plugin's UI modules in all windows as
 //! [`CHANGED`] (`{kind}`). Errors: those of [`model`] and [`registry`], and
-//! `toolchains.no-data` when the IDE gave the plugin no data folder.
+//! `toolchains.no-data` when the IDE gave the plugin no data folder, `toolchains.no-home` when
+//! there is no user folder to install into.
 
+pub mod archive;
+pub mod install;
 pub mod model;
 pub mod registry;
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, Plugin, UiCaller};
+use devforge_process_sdk::{DownloadRequest, Host, Plugin, TASK_CANCELLED, Task, UiCaller};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -52,7 +62,10 @@ pub const DATABASE: &str = "toolchains.db";
 #[derive(Debug, Default)]
 pub struct ToolchainsPlugin {
     data: Option<PathBuf>,
-    registry: Option<Registry>,
+    registry: Option<Arc<Registry>>,
+    /// Installs running in the background, by task key: set when the user cancels.
+    installs: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    next_install: AtomicU64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -97,7 +110,7 @@ struct RemoteParams {
     query: Value,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct ProviderRef {
     plugin: String,
     #[serde(default)]
@@ -108,6 +121,88 @@ struct ProviderRef {
 struct ResolveParams {
     provider: ProviderRef,
     package: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct InstallParams {
+    kind: ToolchainKind,
+    provider: ProviderRef,
+    package: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    dir: Option<PathBuf>,
+}
+
+/// An install's way to its provider and the IDE.
+struct HostSteps {
+    host: Host,
+    provider: ProviderRef,
+    package: String,
+    task: Task,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl install::Steps for HostSteps {
+    fn resolve(&self) -> Result<Value> {
+        self.call("resolve", json!({ "id": self.package }))
+    }
+
+    fn fetch_text(&self, url: &str) -> Result<String> {
+        self.host
+            .fetch_on_behalf(url, None, Some(&self.provider.plugin))
+            .map(|read| read.text)
+    }
+
+    fn download(&self, url: &str, path: &str, sha256: &str, size: Option<u64>) -> Result<PathBuf> {
+        let done = self.host.download(&DownloadRequest {
+            url: url.to_string(),
+            path: path.to_string(),
+            checksum: Some(json!({ "algorithm": "sha256", "value": sha256 })),
+            size,
+            task: Some(self.task.key().to_string()),
+            on_behalf_of: Some(self.provider.plugin.clone()),
+        })?;
+        let _ = self
+            .task
+            .log("info", &format!("{} ({} bytes)", done.url, done.size));
+        Ok(PathBuf::from(done.path))
+    }
+
+    fn verify(&self, dir: &Path) -> Result<Value> {
+        self.call("verify", json!({ "dir": dir }))
+    }
+
+    fn step(&self, key: &str) {
+        let _ = self.task.progress(None, Some(key));
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+}
+
+impl HostSteps {
+    fn call(&self, method: &str, args: Value) -> Result<Value> {
+        self.host.call_extension(
+            PROVIDER_POINT,
+            &self.provider.plugin,
+            self.provider.id.as_deref(),
+            method,
+            args,
+        )
+    }
+}
+
+/// Where toolchains of `kind` are installed unless the user says otherwise.
+fn default_root(kind: &ToolchainKind) -> Result<PathBuf> {
+    let home = std::env::home_dir().ok_or_else(|| Error::new("toolchains.no-home"))?;
+    Ok(home
+        .join(".devforge")
+        .join("toolchains")
+        .join(kind.as_str()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -135,19 +230,76 @@ impl ToolchainsPlugin {
     pub fn with_data(data: Option<PathBuf>) -> Self {
         Self {
             data,
-            registry: None,
+            ..Self::default()
         }
     }
 
     fn registry(&mut self) -> Result<&Registry> {
+        self.shared_registry()?;
+        Ok(self.registry.as_deref().expect("opened above"))
+    }
+
+    fn shared_registry(&mut self) -> Result<Arc<Registry>> {
         if self.registry.is_none() {
             let data = self
                 .data
                 .as_ref()
                 .ok_or_else(|| Error::new("toolchains.no-data"))?;
-            self.registry = Some(Registry::open(&data.join(DATABASE))?);
+            self.registry = Some(Arc::new(Registry::open(&data.join(DATABASE))?));
         }
-        Ok(self.registry.as_ref().expect("opened above"))
+        Ok(Arc::clone(self.registry.as_ref().expect("opened above")))
+    }
+
+    /// Starts installing a package in the background; answers its task's key.
+    fn start_install(&mut self, host: &Host, params: InstallParams) -> Result<Value> {
+        let registry = self.shared_registry()?;
+        let root = match params.dir {
+            Some(dir) => dir,
+            None => default_root(&params.kind)?,
+        };
+        let number = self.next_install.fetch_add(1, Ordering::SeqCst) + 1;
+        let key = format!("install-{number}");
+        let name = params.name.unwrap_or_else(|| params.package.clone());
+        let task = host.start_task(&key, "task.install", json!({ "name": name }), true)?;
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.installs
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(key.clone(), Arc::clone(&cancelled));
+        let installs = Arc::clone(&self.installs);
+        let steps = HostSteps {
+            host: host.clone(),
+            provider: params.provider,
+            package: params.package,
+            task,
+            cancelled,
+        };
+        let kind = params.kind;
+        let running = key.clone();
+        std::thread::Builder::new()
+            .name("toolchain-install".into())
+            .spawn(move || {
+                let outcome = std::fs::create_dir_all(&root)
+                    .map_err(|e| archive::io_error(&root, &e))
+                    .and_then(|()| install::install(&steps, &kind, &root, params.size))
+                    .and_then(|toolchain| registry.add(toolchain));
+                installs
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .remove(&running);
+                let HostSteps { host, task, .. } = steps;
+                match outcome {
+                    Ok(_) => {
+                        Self::changed(&host, &kind);
+                        let _ = task.succeed();
+                    }
+                    Err(error) => {
+                        let _ = task.fail(&error);
+                    }
+                }
+            })
+            .map_err(|e| Error::new("process.spawn.failed").with("reason", e.to_string()))?;
+        Ok(json!({ "task": key }))
     }
 
     fn changed(host: &Host, kind: &ToolchainKind) {
@@ -346,6 +498,10 @@ impl ToolchainsPlugin {
                     json!({ "id": package }),
                 )
             }
+            "toolchains/install" => {
+                let params: InstallParams = parse(params)?;
+                self.start_install(host, params)
+            }
             "toolchains/detect" => {
                 let KindParams { kind } = parse(params)?;
                 to_value(self.detect(host, kind.as_ref())?)
@@ -356,6 +512,21 @@ impl ToolchainsPlugin {
 }
 
 impl Plugin for ToolchainsPlugin {
+    fn event(&mut self, _host: &Host, topic: &str, event: Value) {
+        if topic != TASK_CANCELLED {
+            return;
+        }
+        let key = event.get("key").and_then(Value::as_str).unwrap_or_default();
+        if let Some(flag) = self
+            .installs
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(key)
+        {
+            flag.store(true, Ordering::SeqCst);
+        }
+    }
+
     fn deactivate(&mut self, _host: &Host) -> Result<()> {
         self.registry = None;
         Ok(())
