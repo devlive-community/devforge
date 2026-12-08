@@ -6,11 +6,13 @@ import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
-import i18n, { loadNamespaces, pluginText } from "../i18n.ts";
+import i18n from "../i18n.ts";
 
 interface PluginSummary {
   id: string;
   name: string;
+  /** The name in the active locale, from the core; never show `name`, it is a key. */
+  label: string;
   version: string;
   state: "installed" | "resolved" | "resolveFailed" | "active" | "unloaded" | "disabled" | "pendingRestart" | "quarantined";
   origin: "bundled" | "user";
@@ -30,6 +32,7 @@ interface PackageInfo {
   token: string;
   id: string;
   name: string;
+  label: string;
   version: string;
   installed: string | null;
   permissions: string[];
@@ -88,7 +91,7 @@ function PackMembers({ pack, skip, onSkip }: { pack: PackReview; skip: Set<strin
         </div>
         <ul className="flex flex-col divide-y divide-border rounded-control border border-border">
           {pack.members.map((member) => {
-            const name = member.label ?? pluginText(member.id, member.name);
+            const name = member.label ?? member.id;
             const choosable = member.optional && member.state === "available";
             const left = choosable && skip.has(member.id);
             return (
@@ -193,7 +196,7 @@ function PackageReview({ info, busy, onInstall, onCancel }: { info: PackageInfo;
     <div className="flex flex-col gap-3 py-2">
       <div>
         <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-          {pluginText(info.id, info.name)}
+          {info.label}
           {info.pack && <Badge tone="primary">{t("plugins.pack.badge")}</Badge>}
         </div>
         <div className="font-mono text-xs text-fg-muted">
@@ -236,7 +239,7 @@ function PackageReview({ info, busy, onInstall, onCancel }: { info: PackageInfo;
 
 /** The plugin manager: what is installed, and installing, updating, switching off and removing. */
 export function PluginsDialog() {
-  const { t } = useTranslation();
+  const { t, i18n: active } = useTranslation();
   const open = usePluginsDialog((state) => state.open);
   const [query, setQuery] = useState("");
   const [plugins, setPlugins] = useState<PluginSummary[] | null>(null);
@@ -247,8 +250,6 @@ export function PluginsDialog() {
   const load = useCallback(async () => {
     try {
       const found = await call<PluginSummary[]>("plugins/list", { query });
-      const client = await core();
-      if (client) await loadNamespaces(client, found.map((p) => p.id));
       setPlugins(found);
     } catch (reason) {
       toast({ title: errorText(reason), tone: "danger" });
@@ -257,7 +258,8 @@ export function PluginsDialog() {
 
   useEffect(() => {
     if (open) void load();
-  }, [open, load]);
+    // Names come translated from the core: ask again when the language changes.
+  }, [open, load, active.language]);
 
   useEffect(() => {
     if (!open) return;
@@ -286,7 +288,7 @@ export function PluginsDialog() {
       const impact = await call<{ requiredBy: string[] }>("plugins/disableImpact", { id: plugin.id });
       if (impact.requiredBy.length === 0) return change("plugins/setEnabled", { id: plugin.id, enabled });
       setConfirm({
-        title: t("plugins.disableTitle", { name: pluginText(plugin.id, plugin.name) }),
+        title: t("plugins.disableTitle", { name: plugin.label }),
         message: t("plugins.disableCascade", { plugins: impact.requiredBy.join(", ") }),
         label: t("plugins.disable"),
         danger: false,
@@ -302,8 +304,6 @@ export function PluginsDialog() {
     try {
       const { package: found } = await call<{ package: PackageInfo | null }>("plugins/pickPackage", null);
       if (found) {
-        const client = await core();
-        if (client) await loadNamespaces(client, [found.id, ...(found.pack?.members.filter((m) => m.state === "installed").map((m) => m.id) ?? [])]);
         setReview(found);
       }
     } catch (reason) {
@@ -362,7 +362,7 @@ export function PluginsDialog() {
                 <ul aria-label={t("plugins.installed")}>
                   {plugins.map((plugin) => {
                     const enabled = plugin.state !== "disabled" && plugin.state !== "quarantined";
-                    const name = pluginText(plugin.id, plugin.name);
+                    const name = plugin.label;
                     return (
                       <li key={plugin.id} className="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0">
                         <div className="min-w-0 flex-1">

@@ -298,6 +298,29 @@ fn the_user_s_copy_wins_and_disabled_or_unresolved_plugins_stay_out() {
 }
 
 #[test]
+fn a_disabled_plugin_is_listed_by_its_translated_name() {
+    let f = fixture("en-US");
+    let mut files = maven_files("1.0.0", ">=0.1.0");
+    files[1].1 = r#"{"plugin.maven.name": "Maven Build"}"#.to_string();
+    install(&f.bundled, MAVEN, &files);
+    let list = f.user.disabled_list();
+    fs::create_dir_all(list.parent().expect("parent")).expect("dir");
+    fs::write(&list, format!("{MAVEN}\n")).expect("disabled");
+    let disabled = DisabledList::load(list).expect("load");
+    assert!(f.load(&disabled).is_empty());
+    assert_eq!(f.state(MAVEN), Some(PluginState::Disabled));
+
+    let listed = f.plugins.list("");
+    assert_eq!(listed[0].name, "plugin.maven.name");
+    assert_eq!(listed[0].label, "Maven Build", "never the bare key");
+    assert_eq!(
+        f.plugins.list("build").len(),
+        1,
+        "the search matches the name"
+    );
+}
+
+#[test]
 fn withdrawing_takes_every_contribution_back() {
     let f = fixture("en-US");
     install(&f.bundled, MAVEN, &maven_files("1.0.0", ">=0.1.0"));

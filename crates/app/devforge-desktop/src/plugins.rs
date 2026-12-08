@@ -87,6 +87,8 @@ pub struct PluginSummary {
     pub id: PluginId,
     /// Translation key in the plugin's messages.
     pub name: String,
+    /// The name in the active locale; never the bare key while the plugin ships the text.
+    pub label: String,
     pub version: String,
     pub state: PluginState,
     pub origin: Origin,
@@ -145,6 +147,8 @@ pub struct PackageInfo {
     pub token: String,
     pub id: PluginId,
     pub name: String,
+    /// The name in the active locale.
+    pub label: String,
     pub version: String,
     /// The installed version this would replace.
     pub installed: Option<String>,
@@ -557,15 +561,21 @@ impl Plugins {
         self.registry
             .list()
             .into_iter()
-            .filter(|record| {
+            .map(|record| {
+                let label = self.label(record.id(), &record.location, &record.manifest.plugin.name);
+                (record, label)
+            })
+            .filter(|(record, label)| {
                 query.is_empty()
                     || record.id().as_str().to_lowercase().contains(&query)
+                    || label.to_lowercase().contains(&query)
                     || record.manifest.plugin.version.to_string().contains(&query)
             })
-            .map(|record| {
+            .map(|(record, label)| {
                 let id = record.id().clone();
                 PluginSummary {
                     name: record.manifest.plugin.name.clone(),
+                    label,
                     version: record.manifest.plugin.version.to_string(),
                     state: record.state,
                     origin: record.origin,
@@ -582,6 +592,23 @@ impl Plugins {
                 }
             })
             .collect()
+    }
+
+    /// `key` of `plugin` in the active locale: from its registered messages (with what
+    /// language packs add), else from the locales in `location`, else the key itself.
+    /// Disabled and staged plugins have no registered messages, so their own files answer.
+    pub(crate) fn label(&self, plugin: &PluginId, location: &Path, key: &str) -> String {
+        let locale = self.targets.translations.state().locale;
+        if let Some(text) = self
+            .targets
+            .translations
+            .bundle(plugin, &locale)
+            .messages
+            .get(key)
+        {
+            return text.clone();
+        }
+        packs::text(&packs::folder_messages(location), &locale, key)
     }
 
     /// What disabling `id` also disables.
@@ -682,6 +709,7 @@ impl Plugins {
             token: token.clone(),
             id: manifest.id().clone(),
             name: manifest.plugin.name.clone(),
+            label: self.label(manifest.id(), &staged.dir, &manifest.plugin.name),
             version: manifest.plugin.version.to_string(),
             installed: installed.map(|old| old.manifest.plugin.version.to_string()),
             permissions: permission_lines(&manifest.permissions),

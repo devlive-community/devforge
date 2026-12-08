@@ -75,7 +75,7 @@ pub struct MemberInfo {
     pub id: PluginId,
     /// Translation key of its name in its own messages (installed members).
     pub name: String,
-    /// Its name in the active language, for members not installed yet.
+    /// Its name in the active language; `None` only for members found nowhere.
     pub label: Option<String>,
     /// The version installed or to install.
     pub version: Option<String>,
@@ -109,7 +109,7 @@ struct PathParams {
 }
 
 /// A message of `messages` in `locale`, else in the source language, else the key.
-fn text(messages: &BTreeMap<String, Messages>, locale: &str, key: &str) -> String {
+pub(super) fn text(messages: &BTreeMap<String, Messages>, locale: &str, key: &str) -> String {
     [locale, SOURCE_LOCALE]
         .iter()
         .find_map(|locale| messages.get(*locale)?.get(key).cloned())
@@ -124,7 +124,7 @@ fn description_key(name: &str) -> Option<String> {
 }
 
 /// The messages of an unpacked plugin, by locale.
-fn folder_messages(location: &Path) -> BTreeMap<String, Messages> {
+pub(super) fn folder_messages(location: &Path) -> BTreeMap<String, Messages> {
     let Ok(listing) = fs::read_dir(location.join(LOCALES_DIR)) else {
         return BTreeMap::new();
     };
@@ -303,6 +303,11 @@ impl Plugins {
             };
             if let Some(installed) = self.registry.get(&member.id) {
                 info.name.clone_from(&installed.manifest.plugin.name);
+                info.label = Some(self.label(
+                    &member.id,
+                    &installed.location,
+                    &installed.manifest.plugin.name,
+                ));
                 info.version = Some(installed.manifest.plugin.version.to_string());
                 info.state = if member.version.matches(&installed.manifest.plugin.version) {
                     MemberState::Installed
