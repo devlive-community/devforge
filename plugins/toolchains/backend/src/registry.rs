@@ -5,6 +5,9 @@
 //! Toolchains whose folder has gone are kept (an unplugged drive comes back) and listed as
 //! missing; they never answer a requirement.
 //!
+//! A project (by its folder) has at most one toolchain of each kind ([`Registry::bind`]); the
+//! binding outlives the toolchain, which answers nothing once it is gone.
+//!
 //! Errors: `toolchain.home-missing` (`home`), `toolchain.unknown` (`id`), and the storage's
 //! `store.*` codes.
 
@@ -20,9 +23,10 @@ use crate::model::{Arch, Toolchain, ToolchainId, ToolchainKind, ToolchainRequire
 /// The plugin's namespace in its database.
 const NAMESPACE: &str = "toolchains";
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: "CREATE TABLE toolchains (
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: "CREATE TABLE toolchains (
               id   TEXT PRIMARY KEY,
               kind TEXT NOT NULL,
               home TEXT NOT NULL,
@@ -33,7 +37,17 @@ const MIGRATIONS: &[Migration] = &[Migration {
               kind TEXT PRIMARY KEY,
               id   TEXT NOT NULL
           );",
-}];
+    },
+    Migration {
+        version: 2,
+        sql: "CREATE TABLE project_toolchains (
+                  project TEXT NOT NULL,
+                  kind    TEXT NOT NULL,
+                  id      TEXT NOT NULL,
+                  PRIMARY KEY (project, kind)
+              );",
+    },
+];
 
 /// A toolchain as listed: with whether its folder is still there and whether it is its kind's
 /// default.
@@ -257,6 +271,39 @@ impl Registry {
                 .query_row(
                     "SELECT id FROM toolchain_defaults WHERE kind = ?1",
                     params![kind.as_str()],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(|e| sql_error(&e))
+        })?;
+        match id {
+            Some(id) => self.get(&ToolchainId::parse(&id)?),
+            None => Ok(None),
+        }
+    }
+
+    /// Gives `project` toolchain `id` for its kind.
+    pub fn bind(&self, project: &str, id: &ToolchainId) -> Result<()> {
+        let toolchain = self.get(id)?.ok_or_else(|| unknown(id))?;
+        self.store.with(|connection| {
+            connection
+                .execute(
+                    "INSERT INTO project_toolchains (project, kind, id) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (project, kind) DO UPDATE SET id = excluded.id",
+                    params![project, toolchain.kind.as_str(), id.as_str()],
+                )
+                .map_err(|e| sql_error(&e))
+        })?;
+        Ok(())
+    }
+
+    /// The toolchain of `kind` given to `project`, while it is known.
+    pub fn bound(&self, project: &str, kind: &ToolchainKind) -> Result<Option<Toolchain>> {
+        let id = self.store.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT id FROM project_toolchains WHERE project = ?1 AND kind = ?2",
+                    params![project, kind.as_str()],
                     |row| row.get::<_, String>(0),
                 )
                 .optional()

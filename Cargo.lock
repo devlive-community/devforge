@@ -1634,6 +1634,7 @@ dependencies = [
  "serde_json",
  "tar",
  "tempfile",
+ "toml",
  "zip",
 ]
 

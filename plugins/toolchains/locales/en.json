@@ -62,5 +62,13 @@
   "download.where": "Installed under .devforge/toolchains in your home folder, checked before use.",
   "download.notFreeNotice": "This vendor's terms require a paid license for production use.",
   "download.start": "Download",
-  "download.started": "Downloading {name}; follow it in Tasks"
+  "download.started": "Downloading {name}; follow it in Tasks",
+  "notice.missing": "This project needs {{product}} {{version}} ({{file}}), which is not on this machine.",
+  "notice.missing-at-least": "This project needs {{product}} {{version}} or later ({{file}}), which is not on this machine.",
+  "notice.download": "Download {{name}}",
+  "notice.choose": "Choose…",
+  "error.toolchains.no-project": "This window shows no project",
+  "error.toolchains.project-file-invalid": "{file} cannot be read: {reason}",
+  "error.toolchains.offer-gone": "The offered download is no longer available",
+  "error.toolchains.notice-unknown": "Unknown notice {id}"
 }

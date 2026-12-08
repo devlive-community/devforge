@@ -1,0 +1,300 @@
+//! The projects open in the IDE's windows and the notices the plugin shows them: "This project
+//! needs JDK 21, which is not on this machine. [Download Eclipse Temurin 21.0.9] [Choose…]".
+//!
+//! A window that shows a project ([`devforge_process_sdk::PROJECT_OPENED`]) has its project
+//! checked ([`crate::project::check`]) off the plugin's thread. For each kind nothing installed
+//! meets, the window gets the notice `missing-<kind>`:
+//!
+//! - **Download** installs the offered package as a background task; when it is in, the
+//!   windows still missing something are checked again, which gives them the new toolchain and
+//!   takes the notice away.
+//! - **Choose…** opens the plugin's settings page (`toolchains`).
+//! - Closing the notice keeps it away from that window until the project opens again.
+//!
+//! New toolchains (added, detected, installed) check the windows still missing one again.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use devforge_base::{Error, Result};
+use devforge_process_sdk::Host;
+use serde_json::{Value, json};
+
+use crate::model::ToolchainKind;
+use crate::project::{self, Offer, Outcome, Provider, Providers};
+use crate::registry::Registry;
+
+/// The settings page the plugin contributes.
+pub const SETTINGS_PAGE: &str = "toolchains";
+
+/// The notice of a kind missing in a window.
+pub fn notice_id(kind: &ToolchainKind) -> String {
+    format!("missing-{kind}")
+}
+
+/// A kind missing in a window: what the notice offers.
+#[derive(Debug, Clone)]
+struct Missing {
+    offer: Option<Offer>,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    /// The project of each window.
+    open: BTreeMap<String, PathBuf>,
+    /// What each window is missing, by kind.
+    missing: BTreeMap<(String, ToolchainKind), Missing>,
+    /// Notices the user closed, until the project opens again.
+    dismissed: BTreeSet<(String, ToolchainKind)>,
+    /// Kinds detected in this run of the plugin.
+    detected: BTreeSet<ToolchainKind>,
+}
+
+/// The plugin's view of the open projects; shared with its background threads.
+#[derive(Debug, Default, Clone)]
+pub struct Watch {
+    state: Arc<Mutex<State>>,
+}
+
+/// The providers, reached through the IDE.
+#[derive(Debug)]
+pub struct HostProviders<'a> {
+    pub host: &'a Host,
+    pub registry: &'a Registry,
+}
+
+impl HostProviders<'_> {
+    fn all(&self) -> Result<Vec<(Provider, Value)>> {
+        Ok(self
+            .host
+            .extensions(crate::PROVIDER_POINT)?
+            .into_iter()
+            .filter(|p| p.callable)
+            .filter_map(|p| {
+                let kind = ToolchainKind::new(p.data.get("kind")?.as_str()?).ok()?;
+                let provider = Provider {
+                    plugin: p.plugin,
+                    id: p.id,
+                    kind,
+                };
+                Some((provider, p.data))
+            })
+            .collect())
+    }
+
+    /// How the providers of `kind` call what they provide (`product` in their contribution:
+    /// `JDK`, `Maven`), else the kind.
+    pub fn product(&self, kind: &ToolchainKind) -> String {
+        self.all()
+            .ok()
+            .and_then(|all| {
+                all.into_iter().find_map(|(provider, data)| {
+                    (provider.kind == *kind)
+                        .then(|| data.get("product")?.as_str().map(String::from))
+                        .flatten()
+                })
+            })
+            .unwrap_or_else(|| kind.to_string())
+    }
+}
+
+impl Providers for HostProviders<'_> {
+    fn list(&self) -> Result<Vec<Provider>> {
+        Ok(self
+            .all()?
+            .into_iter()
+            .map(|(provider, _)| provider)
+            .collect())
+    }
+
+    fn requirements(&self, provider: &Provider, project: &Path) -> Result<Value> {
+        self.host.call_extension(
+            crate::PROVIDER_POINT,
+            &provider.plugin,
+            provider.id.as_deref(),
+            "requirements",
+            json!({ "project": project }),
+        )
+    }
+
+    fn detect(&self, kind: &ToolchainKind) -> Result<()> {
+        crate::detect_into(self.host, self.registry, Some(kind)).map(|_| ())
+    }
+
+    fn list_remote(&self, kind: &ToolchainKind, query: &Value) -> Result<Vec<Value>> {
+        let found = crate::ToolchainsPlugin::list_remote(self.host, kind, query)?;
+        Ok(found
+            .get("packages")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default())
+    }
+}
+
+impl Watch {
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Window `window` shows `project`: checks it in the background.
+    pub fn opened(
+        &self,
+        host: &Host,
+        registry: Option<Arc<Registry>>,
+        window: &str,
+        project: PathBuf,
+    ) {
+        {
+            let mut state = self.state();
+            state.open.insert(window.to_string(), project);
+            state.dismissed.retain(|(w, _)| w != window);
+        }
+        let Some(registry) = registry else {
+            return;
+        };
+        let (watch, host, window) = (self.clone(), host.clone(), window.to_string());
+        let started = std::thread::Builder::new()
+            .name("toolchains-project".into())
+            .spawn(move || watch.check(&host, &registry, &window));
+        if let Err(error) = started {
+            log(&format!("project check not started: {error}"));
+        }
+    }
+
+    /// The window closed.
+    pub fn closed(&self, window: &str) {
+        let mut state = self.state();
+        state.open.remove(window);
+        state.missing.retain(|(w, _), _| w != window);
+        state.dismissed.retain(|(w, _)| w != window);
+    }
+
+    /// Checks the project of `window` and shows or takes away its notices.
+    pub fn check(&self, host: &Host, registry: &Registry, window: &str) {
+        let Some(project) = self.state().open.get(window).cloned() else {
+            return;
+        };
+        let providers = HostProviders { host, registry };
+        let mut detected = std::mem::take(&mut self.state().detected);
+        let outcomes = project::check(registry, &providers, &project, &mut detected);
+        self.state().detected.extend(detected);
+        let outcomes = match outcomes {
+            Ok(outcomes) => outcomes,
+            Err(error) => {
+                log(&format!("project check failed: {}", error.code()));
+                return;
+            }
+        };
+        for outcome in outcomes {
+            let kind = outcome.requirement().requirement.kind.clone();
+            let key = (window.to_string(), kind.clone());
+            match outcome {
+                Outcome::Kept { .. } | Outcome::Bound { .. } => {
+                    let had = self.state().missing.remove(&key).is_some();
+                    if had {
+                        let _ = host.clear_notice(window, &notice_id(&kind));
+                    }
+                }
+                Outcome::Missing { requirement, offer } => {
+                    if self.state().dismissed.contains(&key) {
+                        continue;
+                    }
+                    let product = providers.product(&kind);
+                    let _ = host.notice(
+                        window,
+                        notice(&kind, &product, &requirement, offer.as_ref()),
+                    );
+                    self.state().missing.insert(key, Missing { offer });
+                }
+            }
+        }
+    }
+
+    /// Checks again every window still missing a toolchain.
+    pub fn recheck(&self, host: &Host, registry: &Registry) {
+        let windows: BTreeSet<String> = self
+            .state()
+            .missing
+            .keys()
+            .map(|(window, _)| window.clone())
+            .collect();
+        for window in windows {
+            self.check(host, registry, &window);
+        }
+    }
+
+    /// The download a window's notice for `kind` offers, if it is still shown.
+    pub fn offer(&self, window: &str, kind: &ToolchainKind) -> Option<Offer> {
+        self.state()
+            .missing
+            .get(&(window.to_string(), kind.clone()))
+            .and_then(|missing| missing.offer.clone())
+    }
+
+    /// The user closed the notice of `kind` in `window`.
+    pub fn dismissed(&self, window: &str, kind: ToolchainKind) {
+        let mut state = self.state();
+        state.missing.remove(&(window.to_string(), kind.clone()));
+        state.dismissed.insert((window.to_string(), kind));
+    }
+}
+
+/// The kind a notice id is about.
+pub fn notice_kind(id: &str) -> Result<ToolchainKind> {
+    let kind = id
+        .strip_prefix("missing-")
+        .ok_or_else(|| Error::new("toolchains.notice-unknown").with("id", id))?;
+    ToolchainKind::new(kind)
+}
+
+/// The notice for a kind nothing installed meets.
+pub fn notice(
+    kind: &ToolchainKind,
+    product: &str,
+    requirement: &project::ProjectRequirement,
+    offer: Option<&Offer>,
+) -> Value {
+    let version = if requirement.at_least() {
+        requirement.download_version()
+    } else {
+        None
+    }
+    .unwrap_or_else(|| requirement.requirement.version.to_string());
+    let message = if requirement.at_least() {
+        "notice.missing-at-least"
+    } else {
+        "notice.missing"
+    };
+    let file = requirement
+        .source
+        .as_ref()
+        .map(|source| source.file.clone())
+        .unwrap_or_default();
+    let mut actions = Vec::new();
+    if offer.is_some() {
+        actions.push(json!({ "id": "download", "label": "notice.download", "primary": true }));
+    }
+    actions.push(json!({ "id": "choose", "label": "notice.choose", "settings": SETTINGS_PAGE }));
+    json!({
+        "id": notice_id(kind),
+        "tone": "warning",
+        "message": message,
+        "params": {
+            "product": product,
+            "version": version,
+            "file": file,
+            "name": offer.map(|o| o.name.clone()).unwrap_or_default(),
+        },
+        "actions": actions,
+    })
+}
+
+/// The plugin's stderr goes to the IDE's log.
+fn log(text: &str) {
+    eprintln!("toolchains: {text}");
+}
+
+#[cfg(test)]
+#[path = "watch_test.rs"]
+mod tests;

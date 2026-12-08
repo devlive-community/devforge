@@ -248,3 +248,41 @@ fn the_registry_survives_reopening() {
     assert_eq!(entries[0].toolchain.id, id);
     assert!(entries[0].default);
 }
+
+#[test]
+fn a_project_keeps_one_toolchain_per_kind() {
+    let f = fixture();
+    let old = f.add("jdk", Some("temurin"), "17.0.9", Arch::host());
+    let new = f.add("jdk", Some("zulu"), "21.0.2", Arch::host());
+    let jdk = ToolchainKind::new("jdk").expect("kind");
+    assert!(
+        f.registry
+            .bound("/work/app", &jdk)
+            .expect("bound")
+            .is_none()
+    );
+    f.registry.bind("/work/app", &old).expect("bind");
+    f.registry.bind("/work/app", &new).expect("rebind");
+    let bound = f
+        .registry
+        .bound("/work/app", &jdk)
+        .expect("bound")
+        .expect("one");
+    assert_eq!(bound.id, new);
+    assert!(
+        f.registry
+            .bound("/work/other", &jdk)
+            .expect("bound")
+            .is_none()
+    );
+    // A toolchain the registry forgot answers nothing.
+    f.registry.remove(&new).expect("remove");
+    assert!(
+        f.registry
+            .bound("/work/app", &jdk)
+            .expect("bound")
+            .is_none()
+    );
+    let unknown = ToolchainId::parse("jdk:x:1:x64").expect("id");
+    assert!(f.registry.bind("/work/app", &unknown).is_err());
+}

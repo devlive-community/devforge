@@ -13,8 +13,14 @@ entry = "bin/{target}/devforge-toolchains{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
-# Other plugins provide toolchains: an extension with code (`impl`) and the `kind` it provides,
-# whose `detect` answers `{toolchains: [..]}` with what it finds on this machine.
+# Every project that opens is checked for the toolchains it asks for (its providers read its
+# files), so the plugin starts with any project that has a file at its root.
+[activation]
+on = ["workspaceContains:*"]
+
+# Other plugins provide toolchains: an extension with code (`impl`), the `kind` it provides and
+# optionally the `product` name shown for it (`JDK`); its `detect` answers `{toolchains: [..]}`
+# with what it finds on this machine, and `requirements {project}` what a project asks for.
 [[extension-points]]
 name = "provider"
 dynamic = true

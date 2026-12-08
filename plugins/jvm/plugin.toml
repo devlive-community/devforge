@@ -15,11 +15,13 @@ platform = ">=0.1.0, <2.0.0"
 [dependencies]
 "org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
 
-# Finds the JDKs on this machine for the toolchains plugin, which calls `detect`.
+# Finds the JDKs on this machine for the toolchains plugin, which calls `detect`, and reads
+# which one a project asks for (`requirements`).
 [[extensions."org.devlive.devforge.toolchains.provider"]]
 id = "jdk"
 impl = "jdk"
 kind = "jdk"
+product = "JDK"
 
 # The catalog of downloadable JDKs, read through the IDE's network settings, and the vendors'
 # download hosts the catalog points at: the toolchains plugin downloads from those on this

@@ -20,10 +20,16 @@
 //!   `package` from and how it is checked;
 //! - `toolchains/install {kind, provider, package, name?, size?, dir?}` → `{task}`: installs the
 //!   package in the background (see [`install`]) as a cancellable task, into `dir` or
-//!   `~/.devforge/toolchains/<kind>`, and records it; `name` is what the task shows.
+//!   `~/.devforge/toolchains/<kind>`, and records it; `name` is what the task shows;
+//! - `toolchains/project` → `{project, toolchains: [Outcome]}`: the toolchains the caller's
+//!   project asks for and gets (see [`project`]).
+//!
+//! Projects that open are checked in the background, and a window whose project needs a
+//! toolchain this machine lacks gets a notice offering a download (see [`watch`]).
 //!
 //! Providers are other plugins: they contribute to [`PROVIDER_POINT`] an extension with code
-//! (`impl`) and the `kind` it provides, and answer `detect` with `{toolchains: [Toolchain]}`,
+//! (`impl`), the `kind` it provides and optionally its `product` name, and answer `detect` with
+//! `{toolchains: [Toolchain]}`, `requirements` (`{project}`) with what a project asks for,
 //! `remoteOptions`, `listRemote` (with the query) with `{packages}`, `resolve` (`{id}`), and
 //! `verify` (`{dir}`) with `{toolchain}` for a folder it was unpacked to.
 //! What their options, queries and packages hold is theirs to define.
@@ -31,12 +37,16 @@
 //! Every change is announced to the plugin's UI modules in all windows as
 //! [`CHANGED`] (`{kind}`). Errors: those of [`model`] and [`registry`], and
 //! `toolchains.no-data` when the IDE gave the plugin no data folder, `toolchains.no-home` when
-//! there is no user folder to install into.
+//! there is no user folder to install into, `toolchains.no-project` when the caller's window
+//! shows no project, `toolchains.project-file-invalid` (`file`, `reason`) for a team file that
+//! does not read.
 
 pub mod archive;
 pub mod install;
 pub mod model;
+pub mod project;
 pub mod registry;
+pub mod watch;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -44,18 +54,24 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{DownloadRequest, Host, Plugin, TASK_CANCELLED, Task, UiCaller};
+use devforge_process_sdk::{
+    DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, TASK_CANCELLED,
+    Task, UiCaller,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::model::{Arch, Toolchain, ToolchainId, ToolchainKind, ToolchainRequirement};
 use crate::registry::Registry;
+use crate::watch::Watch;
 
 /// The topic the plugin's UI modules get when toolchains change (`{kind}`).
 pub const CHANGED: &str = "toolchains.changed";
 /// The extension point toolchain providers contribute to.
 pub const PROVIDER_POINT: &str = "org.devlive.devforge.toolchains.provider";
+/// The event running plugins get when a window closed (`{window}`).
+pub const WINDOW_CLOSED: &str = "platform.window.closed";
 /// The registry's file in the plugin's data folder.
 pub const DATABASE: &str = "toolchains.db";
 
@@ -67,6 +83,8 @@ pub struct ToolchainsPlugin {
     /// Installs running in the background, by task key: set when the user cancels.
     installs: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     next_install: AtomicU64,
+    /// The open projects and their notices.
+    watch: Watch,
 }
 
 #[derive(Debug, Deserialize)]
@@ -251,6 +269,27 @@ impl ToolchainsPlugin {
         Ok(Arc::clone(self.registry.as_ref().expect("opened above")))
     }
 
+    /// Installs what the notice `id` of `window` offers.
+    fn download_offer(&mut self, host: &Host, window: &str, id: &str) -> Result<Value> {
+        let kind = watch::notice_kind(id)?;
+        let offer = self
+            .watch
+            .offer(window, &kind)
+            .ok_or_else(|| Error::new("toolchains.offer-gone").with("id", id))?;
+        let provider: ProviderRef = parse(offer.provider)?;
+        self.start_install(
+            host,
+            InstallParams {
+                kind,
+                provider,
+                package: offer.package,
+                name: Some(offer.name),
+                size: offer.size,
+                dir: None,
+            },
+        )
+    }
+
     /// Starts installing a package in the background; answers its task's key.
     fn start_install(&mut self, host: &Host, params: InstallParams) -> Result<Value> {
         let registry = self.shared_registry()?;
@@ -277,6 +316,7 @@ impl ToolchainsPlugin {
         };
         let kind = params.kind;
         let running = key.clone();
+        let watch = self.watch.clone();
         std::thread::Builder::new()
             .name("toolchain-install".into())
             .spawn(move || {
@@ -293,6 +333,7 @@ impl ToolchainsPlugin {
                     Ok(_) => {
                         Self::changed(&host, &kind);
                         let _ = task.succeed();
+                        watch.recheck(&host, &registry);
                     }
                     Err(error) => {
                         let _ = task.fail(&error);
@@ -357,7 +398,7 @@ impl ToolchainsPlugin {
     }
 
     /// The packages the providers of `kind` offer for `query`, each saying its provider.
-    fn list_remote(host: &Host, kind: &ToolchainKind, query: &Value) -> Result<Value> {
+    pub(crate) fn list_remote(host: &Host, kind: &ToolchainKind, query: &Value) -> Result<Value> {
         let (answers, mut problems) = Self::ask_providers(host, kind, "listRemote", query)?;
         let mut packages = Vec::new();
         for (who, answer) in answers {
@@ -380,60 +421,13 @@ impl ToolchainsPlugin {
         Ok(json!({ "packages": packages, "problems": problems }))
     }
 
-    /// Asks the providers of `kind` (all when `None`) what they find and records it.
+    /// Asks the providers of `kind` (all when `None`) what they find and records it; windows
+    /// still missing a toolchain are checked again.
     fn detect(&mut self, host: &Host, kind: Option<&ToolchainKind>) -> Result<Detection> {
-        let mut detection = Detection::default();
-        let mut changed = std::collections::BTreeSet::new();
-        let providers = host.extensions(PROVIDER_POINT)?;
-        for provider in providers.iter().filter(|p| p.callable) {
-            let provides = provider.data.get("kind").and_then(Value::as_str);
-            if kind.is_some_and(|kind| provides != Some(kind.as_str())) {
-                continue;
-            }
-            let problem = |error: &Error| {
-                json!({
-                    "plugin": provider.plugin,
-                    "id": provider.id,
-                    "error": { "code": error.code(), "params": error.params() },
-                })
-            };
-            let answer = host
-                .call_extension(
-                    PROVIDER_POINT,
-                    &provider.plugin,
-                    provider.id.as_deref(),
-                    "detect",
-                    json!({}),
-                )
-                .and_then(parse::<Detected>);
-            let found = match answer {
-                Ok(found) => found.toolchains,
-                Err(error) => {
-                    detection.problems.push(problem(&error));
-                    continue;
-                }
-            };
-            for toolchain in found {
-                detection.found += 1;
-                let added = parse::<Toolchain>(toolchain).and_then(|toolchain| {
-                    let kind = toolchain.kind.clone();
-                    self.registry()?.add(toolchain).map(|added| (kind, added))
-                });
-                match added {
-                    Ok((kind, added)) => {
-                        if added.updated {
-                            detection.updated += 1;
-                        } else {
-                            detection.added += 1;
-                        }
-                        changed.insert(kind);
-                    }
-                    Err(error) => detection.problems.push(problem(&error)),
-                }
-            }
-        }
-        for kind in &changed {
-            Self::changed(host, kind);
+        let registry = self.shared_registry()?;
+        let detection = detect_into(host, &registry, kind)?;
+        if detection.added > 0 {
+            self.watch.recheck(host, &registry);
         }
         Ok(detection)
     }
@@ -452,8 +446,10 @@ impl ToolchainsPlugin {
             "toolchains/add" => {
                 let AddParams { toolchain } = parse(params)?;
                 let kind = toolchain.kind.clone();
-                let added = self.registry()?.add(toolchain)?;
+                let registry = self.shared_registry()?;
+                let added = registry.add(toolchain)?;
                 Self::changed(host, &kind);
+                self.watch.recheck(host, &registry);
                 to_value(added)
             }
             "toolchains/remove" => {
@@ -525,9 +521,38 @@ impl ToolchainsPlugin {
 }
 
 impl Plugin for ToolchainsPlugin {
-    fn event(&mut self, _host: &Host, topic: &str, event: Value) {
-        if topic != TASK_CANCELLED {
-            return;
+    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+        let text = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
+        match topic {
+            PROJECT_OPENED => {
+                let registry = self.shared_registry().ok();
+                let project = PathBuf::from(text("project"));
+                self.watch.opened(host, registry, text("window"), project);
+                return;
+            }
+            WINDOW_CLOSED => {
+                self.watch.closed(text("window"));
+                return;
+            }
+            NOTICE_ACTION => {
+                if text("action") == "download"
+                    && let Err(error) = self.download_offer(host, text("window"), text("id"))
+                {
+                    eprintln!(
+                        "toolchains: the offered download did not start: {}",
+                        error.code()
+                    );
+                }
+                return;
+            }
+            NOTICE_DISMISSED => {
+                if let Ok(kind) = watch::notice_kind(text("id")) {
+                    self.watch.dismissed(text("window"), kind);
+                }
+                return;
+            }
+            TASK_CANCELLED => {}
+            _ => return,
         }
         let key = event.get("key").and_then(Value::as_str).unwrap_or_default();
         if let Some(flag) = self
@@ -548,12 +573,88 @@ impl Plugin for ToolchainsPlugin {
     fn ui_request(
         &mut self,
         host: &Host,
-        _caller: &UiCaller,
+        caller: &UiCaller,
         method: &str,
         params: Value,
     ) -> Result<Value> {
+        if method == "toolchains/project" {
+            let project = caller
+                .project
+                .clone()
+                .ok_or_else(|| Error::new("toolchains.no-project"))?;
+            let registry = self.shared_registry()?;
+            let providers = watch::HostProviders {
+                host,
+                registry: &registry,
+            };
+            let mut detected = std::collections::BTreeSet::new();
+            let outcomes = project::check(&registry, &providers, &project, &mut detected)?;
+            return Ok(json!({ "project": project, "toolchains": to_value(outcomes)? }));
+        }
         self.handle(host, method, params)
     }
+}
+
+/// Asks the providers of `kind` (all when `None`) what they find and records it in `registry`.
+fn detect_into(
+    host: &Host,
+    registry: &Registry,
+    kind: Option<&ToolchainKind>,
+) -> Result<Detection> {
+    let mut detection = Detection::default();
+    let mut changed = std::collections::BTreeSet::new();
+    let providers = host.extensions(PROVIDER_POINT)?;
+    for provider in providers.iter().filter(|p| p.callable) {
+        let provides = provider.data.get("kind").and_then(Value::as_str);
+        if kind.is_some_and(|kind| provides != Some(kind.as_str())) {
+            continue;
+        }
+        let problem = |error: &Error| {
+            json!({
+                "plugin": provider.plugin,
+                "id": provider.id,
+                "error": { "code": error.code(), "params": error.params() },
+            })
+        };
+        let answer = host
+            .call_extension(
+                PROVIDER_POINT,
+                &provider.plugin,
+                provider.id.as_deref(),
+                "detect",
+                json!({}),
+            )
+            .and_then(parse::<Detected>);
+        let found = match answer {
+            Ok(found) => found.toolchains,
+            Err(error) => {
+                detection.problems.push(problem(&error));
+                continue;
+            }
+        };
+        for toolchain in found {
+            detection.found += 1;
+            let added = parse::<Toolchain>(toolchain).and_then(|toolchain| {
+                let kind = toolchain.kind.clone();
+                registry.add(toolchain).map(|added| (kind, added))
+            });
+            match added {
+                Ok((kind, added)) => {
+                    if added.updated {
+                        detection.updated += 1;
+                    } else {
+                        detection.added += 1;
+                    }
+                    changed.insert(kind);
+                }
+                Err(error) => detection.problems.push(problem(&error)),
+            }
+        }
+    }
+    for kind in &changed {
+        ToolchainsPlugin::changed(host, kind);
+    }
+    Ok(detection)
 }
 
 #[cfg(test)]
