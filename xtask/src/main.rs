@@ -1,5 +1,6 @@
 //! Repository automation for DevForge. Run with `cargo xtask <command>`.
 
+mod bench;
 mod bundle;
 mod check;
 mod codegen;
@@ -18,6 +19,7 @@ fn main() -> ExitCode {
             print_usage();
             Ok(())
         }
+        Some("bench") => bench::run(&rest),
         Some("bundle-plugins") => bundle::run_command(&rest),
         Some("check") => check::run(&rest),
         Some("api-parity") => parity::run(&rest),
@@ -38,6 +40,9 @@ fn print_usage() {
     println!("usage: cargo xtask <command>");
     println!();
     println!("commands:");
+    println!(
+        "  bench [--quick] [--baseline <results.json>] [--fail-on-regression]  run the editor benchmarks against perf-budgets.toml"
+    );
     println!("  bundle-plugins [--release]  assemble the shipped plugins' packages");
     println!("  check [--rust-only]   run every pre-commit check in order");
     println!("  api-parity            check that the WIT and Rust plugin APIs are paired");

@@ -1,0 +1,82 @@
+# Performance budgets, checked by `cargo xtask bench` on every platform (nightly CI).
+#
+# Each budget names one benchmark: `<group>/<name>` from the Rust criterion benches
+# (crates/base/devforge-text/benches, crates/platform/devforge-core/benches) or `editor-web/<name>`
+# from the page's benches (frontend/editor/bench). Times are microseconds per operation:
+# `mean_us` bounds the mean, `p95_us` (optional) the 95th percentile of the samples.
+#
+# Budgets leave room for slow CI machines and catch order-of-magnitude regressions. Smaller
+# regressions show against the previous run's results (`--baseline`): over 5 % is reported,
+# over 10 % fails with `--fail-on-regression`.
+#
+# The product's targets behind them (00 §6, 10 §3.3): a keystroke reaches the screen in
+# under 16 ms, highlighting follows within 30 ms (p95), and a 100 000-line file stays fluent.
+
+# --- The document text in the core ---
+
+[[budget]]
+id = "text/open_100k_lines"
+mean_us = 20_000
+note = "Opening a 100 000-line file builds its buffer."
+
+[[budget]]
+id = "text/type_char_100k_lines"
+mean_us = 50
+note = "One typed and one erased character in a 100 000-line buffer."
+
+[[budget]]
+id = "text/apply_100_edits_100k_lines"
+mean_us = 2_000
+note = "A rename or a formatter applying 100 edits at once."
+
+[[budget]]
+id = "text/utf16_round_trip_100k_lines"
+mean_us = 50
+note = "Converting a position between the page's UTF-16 and the core's UTF-8 offsets."
+
+[[budget]]
+id = "text/line_index_100k_lines"
+mean_us = 50_000
+note = "Building the line index a parser or the protocol works with."
+
+[[budget]]
+id = "text/line_col_round_trip_100k_lines"
+mean_us = 10
+note = "Offset to line and column and back, done for every protocol position."
+
+# --- Documents: versioning, undo and change events ---
+
+[[budget]]
+id = "document/type_char_100k_lines"
+mean_us = 200
+note = "A keystroke as the core records it: new version, undo entry, change event."
+
+[[budget]]
+id = "document/undo_redo_100k_lines"
+mean_us = 200
+note = "Undoing and redoing an edit."
+
+# --- The editor in the page ---
+
+[[budget]]
+id = "editor-web/tokenize_java_10k_lines"
+mean_us = 1_500_000
+note = "Highlighting a whole 10 000-line Java file with the TextMate tokenizer."
+
+[[budget]]
+id = "editor-web/tokenize_line_java"
+mean_us = 1_000
+p95_us = 2_000
+note = "Highlighting the line a keystroke changed."
+
+[[budget]]
+id = "editor-web/rebase_remote_change_100_local"
+mean_us = 100
+p95_us = 500
+note = "Rebasing unconfirmed typing over a change from another window or a plugin."
+
+[[budget]]
+id = "editor-web/map_layer_5k_highlights"
+mean_us = 3_000
+p95_us = 5_000
+note = "Moving a semantic highlight layer over typing the core has not seen yet."
