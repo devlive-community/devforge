@@ -7,11 +7,14 @@ import { useTranslation } from "react-i18next";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
+import { openSettings } from "../settings/store.ts";
 
 interface NoticeAction {
   id: string;
   label: string;
   primary: boolean;
+  /** A settings page to open instead of telling the plugin. */
+  settings?: string;
 }
 
 interface Notice {
@@ -74,7 +77,11 @@ export function NoticeBar() {
               key={action.id}
               size="sm"
               variant={action.primary ? "primary" : "secondary"}
-              onClick={() => void call("notices/act", { plugin: notice.plugin, id: notice.id, action: action.id })}
+              onClick={() =>
+                action.settings
+                  ? openSettings(action.settings)
+                  : void call("notices/act", { plugin: notice.plugin, id: notice.id, action: action.id })
+              }
             >
               {pluginText(notice.plugin, action.label, notice.params)}
             </Button>

@@ -4,7 +4,8 @@
 //! A plugin's code shows one with the notification `ui/notice`
 //! (`{window, id, tone?, message, params?, actions?: [{id, label, primary?}]}`); the same `id`
 //! replaces it, and `ui/clearNotice` (`{window, id}`) takes it away. `message` and `label` are
-//! keys in the plugin's messages, `params` fill their placeholders.
+//! keys in the plugin's messages, `params` fill their placeholders. An action with
+//! `settings: <page id>` opens that settings page and leaves the notice where it is.
 //!
 //! The page lists them with `notices/list` (`[{plugin, id, tone, message, params, actions}]`)
 //! and hears of changes from `notices/changed`. A button press is `notices/act`
@@ -49,6 +50,9 @@ pub struct NoticeAction {
     pub label: String,
     #[serde(default)]
     pub primary: bool,
+    /// A settings page the button opens (its id) instead of telling the plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

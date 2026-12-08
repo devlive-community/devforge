@@ -329,8 +329,10 @@ impl Host {
 
     /// Shows a notice at the top of `window`'s editor area, or replaces the plugin's notice
     /// with the same `notice["id"]`. `notice` is
-    /// `{id, tone?: info|warning|danger, message, params?, actions?: [{id, label, primary?}]}`
-    /// with `message` and `label` keys in the plugin's messages; at most three actions. The
+    /// `{id, tone?: info|warning|danger, message, params?, actions?: [{id, label, primary?,
+    /// settings?}]}`
+    /// with `message` and `label` keys in the plugin's messages; at most three actions. An
+    /// action with `settings` (a settings page id) opens that page and tells nobody. The
     /// plugin hears of a button with [`NOTICE_ACTION`] and of closing with
     /// [`NOTICE_DISMISSED`].
     pub fn notice(&self, window: &str, mut notice: Value) -> Result<()> {

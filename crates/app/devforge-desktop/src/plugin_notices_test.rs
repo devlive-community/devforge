@@ -37,7 +37,10 @@ fn notice(id: &str, message: &str) -> Value {
         "tone": "warning",
         "message": message,
         "params": { "version": "21" },
-        "actions": [{ "id": "download", "label": "notice.download", "primary": true }],
+        "actions": [
+            { "id": "download", "label": "notice.download", "primary": true },
+            { "id": "choose", "label": "notice.choose", "settings": "toolchains" },
+        ],
     })
 }
 
@@ -51,6 +54,7 @@ fn a_notice_is_shown_replaced_and_cleared() {
     assert_eq!(shown[0].message, "notice.other");
     assert_eq!(shown[0].tone, Tone::Warning);
     assert_eq!(shown[0].params["version"], "21");
+    assert_eq!(shown[0].actions[1].settings.as_deref(), Some("toolchains"));
     assert!(notices.list("w2").is_empty());
 
     assert!(notices.plugin_notification(
