@@ -1,4 +1,6 @@
 {
   "plugin.jvm.name": "JVM",
-  "error.unknown": "Something went wrong ({code})"
+  "error.unknown": "Something went wrong ({code})",
+  "error.jdk.catalog-invalid": "The JDK catalog sent an answer that could not be read ({reason})",
+  "error.jdk.package-unknown": "The JDK catalog does not know the package {id}"
 }

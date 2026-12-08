@@ -1,10 +1,16 @@
 //! The JVM plugin's code. For now: the JDK provider of the toolchains plugin, which finds the
-//! JDKs installed on this machine (see [`detect`]).
+//! JDKs installed on this machine (see [`detect`]) and those that can be downloaded (see
+//! [`catalog`]).
 //!
 //! It contributes the extension `jdk` (implementation `jdk`) to the toolchains plugin's point
-//! `org.devlive.devforge.toolchains.provider`; the toolchains plugin calls its `detect` method,
-//! answered with `{toolchains: [..]}` in the toolchains plugin's shape.
+//! `org.devlive.devforge.toolchains.provider`. The toolchains plugin calls:
+//!
+//! - `detect` → `{toolchains: [..]}` in the toolchains plugin's shape;
+//! - `remoteOptions` → `{vendors: [{id, name}], versions: [{major, support, earlyAccess}]}`;
+//! - `listRemote` (a [`catalog::Query`]) → `{packages: [..]}`;
+//! - `resolve` (`{id}`) → where the package is downloaded from and its checksum.
 
+pub mod catalog;
 pub mod detect;
 pub mod release;
 
@@ -12,6 +18,7 @@ use devforge_base::{Error, Result};
 use devforge_process_sdk::{Host, Plugin};
 use serde_json::{Value, json};
 
+use crate::catalog::{Cache, Machine, Query};
 use crate::detect::{Places, detect};
 
 /// The JVM plugin as the IDE runs it.
@@ -19,6 +26,22 @@ use crate::detect::{Places, detect};
 pub struct JvmPlugin {
     /// Where to look; this machine's unless a test says otherwise.
     places: Option<Places>,
+    catalog: Cache,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct IdArgs {
+    id: String,
+}
+
+fn parse<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
+    serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))
+}
+
+/// Reads a catalog address through the IDE.
+fn fetch(host: &Host, url: &str) -> Result<String> {
+    host.fetch(url, None).map(|read| read.text)
 }
 
 impl JvmPlugin {
@@ -30,6 +53,7 @@ impl JvmPlugin {
     pub fn with_places(places: Places) -> Self {
         Self {
             places: Some(places),
+            ..Self::default()
         }
     }
 }
@@ -37,15 +61,45 @@ impl JvmPlugin {
 impl Plugin for JvmPlugin {
     fn call_extension(
         &mut self,
-        _host: &Host,
+        host: &Host,
         implementation: &str,
         method: &str,
-        _args: Value,
+        args: Value,
     ) -> Result<Value> {
         match (implementation, method) {
             ("jdk", "detect") => {
                 let places = self.places.clone().unwrap_or_else(Places::current);
                 Ok(json!({ "toolchains": detect(&places) }))
+            }
+            ("jdk", "remoteOptions") => {
+                let text = self
+                    .catalog
+                    .get(&catalog::majors_url(), |url| fetch(host, url))?;
+                Ok(json!({
+                    "vendors": catalog::vendors(),
+                    "versions": catalog::parse_majors(&text)?,
+                }))
+            }
+            ("jdk", "listRemote") => {
+                let query: Query = if args.is_null() {
+                    Query::default()
+                } else {
+                    parse(args)?
+                };
+                let url = catalog::packages_url(&query, &Machine::current());
+                let text = self.catalog.get(&url, |url| fetch(host, url))?;
+                Ok(json!({ "packages": catalog::parse_packages(&text, query.lts_only)? }))
+            }
+            ("jdk", "resolve") => {
+                let IdArgs { id } = parse(args)?;
+                let text = self
+                    .catalog
+                    .get(&catalog::resolve_url(&id), |url| fetch(host, url))?;
+                Ok(
+                    serde_json::to_value(catalog::parse_resolved(&id, &text)?).map_err(|e| {
+                        Error::new("plugin.result.invalid").with("reason", e.to_string())
+                    })?,
+                )
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

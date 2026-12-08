@@ -1,4 +1,6 @@
 {
   "plugin.jvm.name": "JVM",
-  "error.unknown": "出了点问题（{code}）"
+  "error.unknown": "出了点问题（{code}）",
+  "error.jdk.catalog-invalid": "JDK 目录返回的内容无法读取（{reason}）",
+  "error.jdk.package-unknown": "JDK 目录中没有安装包 {id}"
 }
