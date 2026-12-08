@@ -2,6 +2,7 @@
 // they never use native form controls, raw colors or `dark:` variants.
 
 export { cn } from "./cn.ts";
+export { popupItem, popupMuted, popupPanel, popupSeparator } from "./popup.ts";
 export { toast, toasts, type ToastInput, type ToastTone } from "./toasts.ts";
 
 export { Badge, type BadgeProps } from "./components/Badge.tsx";

@@ -42,7 +42,7 @@ export function Popover({ children, content, label, placement = "bottom-start", 
     onOpenChange: setOpen,
     placement,
     whileElementsMounted: autoUpdate,
-    middleware: [offset(6), flip(), shift({ padding: 8 })],
+    middleware: [offset(4), flip(), shift({ padding: 8 })],
   });
   const { getReferenceProps, getFloatingProps } = useInteractions([useClick(context), useDismiss(context), useRole(context, { role: "dialog" })]);
   if (!isValidElement(children)) return children;
@@ -57,7 +57,7 @@ export function Popover({ children, content, label, placement = "bottom-start", 
               style={floatingStyles}
               aria-label={label}
               {...getFloatingProps()}
-              className={cn("z-dropdown animate-pop-in rounded-popover bg-elevated shadow-popover outline-none", className)}
+              className={cn("z-dropdown animate-fade-in rounded-popover bg-elevated shadow-popover outline-none", className)}
             >
               {content}
             </div>

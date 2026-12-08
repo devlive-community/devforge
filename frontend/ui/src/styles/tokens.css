@@ -73,11 +73,11 @@
   --df-ansi-bright-white: #ffffff;
 
   --df-radius-control: 5px;
-  --df-radius-popover: 8px;
+  --df-radius-popover: 6px;
   --df-radius-card: 10px;
 
   --df-shadow-card: 0 1px 2px rgb(16 20 28 / 0.05);
-  --df-shadow-popover: 0 8px 24px rgb(16 20 28 / 0.12), 0 0 0 1px var(--df-border);
+  --df-shadow-popover: 0 0 0 1px rgb(16 20 28 / 0.1), 0 2px 4px rgb(16 20 28 / 0.05), 0 6px 16px -4px rgb(16 20 28 / 0.16);
   --df-shadow-modal: 0 24px 64px rgb(16 20 28 / 0.22), 0 0 0 1px var(--df-border);
 }
 
@@ -144,7 +144,7 @@
   --df-ansi-bright-white: #f3f4f6;
 
   --df-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
-  --df-shadow-popover: 0 8px 24px rgb(0 0 0 / 0.45), 0 0 0 1px var(--df-border);
+  --df-shadow-popover: 0 0 0 1px rgb(255 255 255 / 0.09), 0 2px 4px rgb(0 0 0 / 0.25), 0 8px 20px -4px rgb(0 0 0 / 0.5);
   --df-shadow-modal: 0 24px 64px rgb(0 0 0 / 0.55), 0 0 0 1px var(--df-border);
 }
 

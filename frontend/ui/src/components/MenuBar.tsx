@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "../cn.ts";
+import { popupItem, popupMuted, popupPanel, popupSeparator } from "../popup.ts";
 
 export type MenuEntry =
   | {
@@ -33,8 +34,7 @@ export interface MenuBarProps {
 /** Marks every element belonging to an open menu, so outside clicks can be told apart. */
 const MENU_ATTRIBUTE = "data-df-menu";
 
-const itemClass =
-  "flex h-7 w-full cursor-default items-center gap-6 rounded-control px-2 text-left text-[13px] text-fg outline-none focus:bg-hover data-[open]:bg-hover aria-disabled:text-fg-subtle aria-disabled:focus:bg-transparent";
+const itemClass = cn(popupItem, "gap-6 pr-1.5");
 
 function focusable(menu: HTMLElement | null): HTMLElement[] {
   if (!menu) return [];
@@ -123,11 +123,11 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
         {...{ [MENU_ATTRIBUTE]: "" }}
         style={floatingStyles}
         onKeyDown={onKeyDown}
-        className="z-dropdown min-w-52 animate-pop-in rounded-popover bg-elevated p-1 shadow-popover"
+        className={cn(popupPanel, "min-w-52 overflow-visible")}
       >
         {entries.map((entry, index) => {
           if (entry.kind === "separator") {
-            return <div key={`separator-${index}`} role="separator" className="mx-1 my-1 h-px bg-border" />;
+            return <div key={`separator-${index}`} role="separator" className={popupSeparator} />;
           }
           if (entry.kind === "submenu") {
             const open = openSub?.id === entry.id;
@@ -142,11 +142,14 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
                 data-open={open ? "" : undefined}
                 tabIndex={-1}
                 className={itemClass}
-                onPointerEnter={(event) => setOpenSub({ id: entry.id, element: event.currentTarget, keyboard: false })}
+                onPointerEnter={(event) => {
+                  event.currentTarget.focus();
+                  setOpenSub({ id: entry.id, element: event.currentTarget, keyboard: false });
+                }}
                 onClick={(event) => setOpenSub({ id: entry.id, element: event.currentTarget, keyboard: false })}
               >
                 <span className="flex-1 truncate">{entry.label}</span>
-                <ChevronRight size={14} className="text-fg-muted" />
+                <ChevronRight size={14} className={popupMuted} />
               </button>
             );
           }
@@ -167,7 +170,7 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
               }}
             >
               <span className="flex-1 truncate">{entry.label}</span>
-              {entry.shortcut && <span className="text-xs text-fg-muted">{entry.shortcut}</span>}
+              {entry.shortcut && <span className={cn("text-xs", popupMuted)}>{entry.shortcut}</span>}
             </button>
           );
         })}

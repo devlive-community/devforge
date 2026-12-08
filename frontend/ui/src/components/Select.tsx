@@ -18,6 +18,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
 import { cn } from "../cn.ts";
+import { popupItem, popupPanel } from "../popup.ts";
 
 export interface SelectOption<T> {
   value: T;
@@ -69,7 +70,7 @@ export function Select<T extends string | number>({
     placement: "bottom-start",
     whileElementsMounted: autoUpdate,
     middleware: [
-      offset(4),
+      offset(2),
       flip(),
       shift({ padding: 8 }),
       fitSize({
@@ -128,7 +129,7 @@ export function Select<T extends string | number>({
         </span>
         <ChevronDown
           size={14}
-          className={cn("shrink-0 text-fg-muted transition-transform duration-150", open && "rotate-180")}
+          className="shrink-0 text-fg-muted"
         />
       </button>
       {open && (
@@ -138,7 +139,7 @@ export function Select<T extends string | number>({
               ref={refs.setFloating}
               style={floatingStyles}
               {...getFloatingProps()}
-              className="z-dropdown animate-pop-in overflow-auto rounded-popover bg-elevated p-1 shadow-popover outline-none"
+              className={popupPanel}
             >
               {options.map((option, index) => (
                 <div
@@ -159,17 +160,14 @@ export function Select<T extends string | number>({
                       }
                     },
                   })}
-                  className={cn(
-                    "flex cursor-default items-center justify-between gap-3 rounded-[calc(var(--df-radius-popover)-3px)] px-2 py-1 text-[13px] text-fg outline-none",
-                    index === activeIndex && "bg-hover",
-                    option.disabled && "pointer-events-none opacity-50",
-                  )}
+                  data-active={index === activeIndex ? "" : undefined}
+                  className={cn(popupItem, "gap-1.5 pl-1.5", option.disabled && "pointer-events-none")}
                 >
-                  <span className="flex min-w-0 items-center gap-1.5 truncate">
+                  <span className="flex w-4 shrink-0 justify-center">{index === selectedIndex && <Check size={13} strokeWidth={2.5} />}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 truncate pr-2">
                     {option.icon}
                     {option.label}
                   </span>
-                  {index === selectedIndex && <Check size={14} className="shrink-0 text-primary" />}
                 </div>
               ))}
             </div>
