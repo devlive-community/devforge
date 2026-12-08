@@ -1,0 +1,18 @@
+{
+  "plugin.xml.name": "XML",
+  "error.unknown": "出了点问题（{code}）",
+  "xml.unclosed": "元素 <{name}> 未闭合",
+  "xml.unexpected-close": "结束标签 </{name}> 没有对应的开始标签",
+  "xml.multiple-roots": "XML 文档只能有一个根元素",
+  "xml.text-outside-root": "根元素之外不允许出现文本",
+  "xml.name-expected": "< 之后应为标签名",
+  "xml.tag-unterminated": "标签 <{name}> 缺少结尾的 >",
+  "xml.unexpected-character": "标签中不允许出现此字符",
+  "xml.duplicate-attribute": "属性 {name} 重复出现",
+  "xml.attribute-value-missing": "属性 {name} 缺少带引号的值",
+  "xml.attribute-unterminated": "属性 {name} 的值缺少结尾引号",
+  "xml.comment-unterminated": "注释缺少结尾的 -->",
+  "xml.cdata-unterminated": "CDATA 段缺少结尾的 ]]>",
+  "xml.instruction-unterminated": "处理指令缺少结尾的 ?>",
+  "xml.declaration-unterminated": "声明缺少结尾的 >"
+}

@@ -1,0 +1,20 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.xml"
+name = "plugin.xml.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-xml{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The structure of XML files for the editor: folds, the outline, matching tags, the ranges
+# selection expands through and well-formedness problems.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "xml"
+impl = "xml"
+extensions = [".xml", ".pom", ".xsd", ".xsl", ".xslt", ".wsdl", ".svg", ".fxml", ".jnlp", ".plist", ".iml", ".csproj", ".props", ".targets", ".resx", ".xaml", ".tld"]

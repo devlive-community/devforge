@@ -1,0 +1,18 @@
+{
+  "plugin.xml.name": "XML",
+  "error.unknown": "Something went wrong ({code})",
+  "xml.unclosed": "Element <{name}> is not closed",
+  "xml.unexpected-close": "Closing tag </{name}> matches no open element",
+  "xml.multiple-roots": "An XML document has only one root element",
+  "xml.text-outside-root": "Text is not allowed outside the root element",
+  "xml.name-expected": "A tag name is expected after <",
+  "xml.tag-unterminated": "The tag <{name}> is not finished with >",
+  "xml.unexpected-character": "This character is not allowed in a tag",
+  "xml.duplicate-attribute": "Attribute {name} appears twice",
+  "xml.attribute-value-missing": "Attribute {name} has no quoted value",
+  "xml.attribute-unterminated": "The value of attribute {name} has no closing quote",
+  "xml.comment-unterminated": "The comment is not closed with -->",
+  "xml.cdata-unterminated": "The CDATA section is not closed with ]]>",
+  "xml.instruction-unterminated": "The processing instruction is not closed with ?>",
+  "xml.declaration-unterminated": "The declaration is not closed with >"
+}

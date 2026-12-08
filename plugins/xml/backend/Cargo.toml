@@ -1,0 +1,24 @@
+# The XML plugin's own code: the structure of XML files (folds, outline, tag pairs, selection
+# ranges, well-formedness problems). Built into the plugin package as `bin/<target>/devforge-xml`;
+# the IDE starts it as a process plugin.
+[package]
+name = "devforge-xml-backend"
+description = "The XML plugin's process: the structure of XML files"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-xml"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
