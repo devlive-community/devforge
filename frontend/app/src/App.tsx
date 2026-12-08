@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ProjectInfo } from "./boot.ts";
 import { EditorArea } from "./editor/EditorArea.tsx";
+import { FileStructure } from "./editor/FileStructure.tsx";
 import { PluginsDialog } from "./plugins/PluginsDialog.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
@@ -21,6 +22,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <SettingsDialog />
       <SearchPopup />
       <FindInFiles />
+      <FileStructure />
       <PluginsDialog />
       <QuitDialog />
       <Toaster closeLabel={t("common.close")} />

@@ -9,3 +9,15 @@ export { textmateHighlighting } from "./textmate/highlight.ts";
 export { styleOf } from "./textmate/styles.ts";
 export { LineState, Registry, sameState } from "./textmate/tokenizer.ts";
 export type { RawGrammar, RawRule, Token } from "./textmate/tokenizer.ts";
+export {
+  currentStructure,
+  editorStructure,
+  expandSelection,
+  foldAt,
+  grow,
+  mapStructure,
+  pairAt,
+  shrinkSelection,
+  structure,
+} from "./structure.ts";
+export type { EditorStructure, OutlineNode, Pair, Span, StructureDiagnostic, StructureParams } from "./structure.ts";

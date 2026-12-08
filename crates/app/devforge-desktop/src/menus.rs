@@ -67,10 +67,13 @@ pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 3] = [
+const EDITOR_COMMANDS: [(&str, &str); 6] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
+    ("platform.editor.expandSelection", "expandSelection"),
+    ("platform.editor.shrinkSelection", "shrinkSelection"),
+    ("platform.editor.fileStructure", "fileStructure"),
 ];
 
 /// An action as search finds it.
@@ -800,6 +803,30 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("CmdOrCtrl+Shift+F")
             .when("window.kind == 'project'")
             .in_group("Edit.Find"),
+        command(
+            "platform.expandSelection",
+            "action.expandSelection",
+            "platform.editor.expandSelection",
+        )
+        .keys("Alt+Up")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Select@after:platform.selectAll"),
+        command(
+            "platform.shrinkSelection",
+            "action.shrinkSelection",
+            "platform.editor.shrinkSelection",
+        )
+        .keys("Alt+Down")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Select@after:platform.expandSelection"),
+        command(
+            "platform.fileStructure",
+            "action.fileStructure",
+            "platform.editor.fileStructure",
+        )
+        .keys("CmdOrCtrl+F12")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Search"),
         command(
             "platform.closeTab",
             "action.closeTab",

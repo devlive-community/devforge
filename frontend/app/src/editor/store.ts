@@ -1,7 +1,7 @@
 // This window's editors: tabs and splits (layout.ts) over documents the core owns, and the
 // routing of the core's document notifications to every editor showing a document.
 
-import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams } from "@devforge/editor";
+import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams, OutlineNode } from "@devforge/editor";
 import { toast } from "@devforge/ui";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -9,6 +9,7 @@ import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import { showFileStructure } from "./FileStructure.tsx";
 import {
   activate,
   activeTab,
@@ -158,6 +159,31 @@ export function attachRevealer(key: string, reveal: Revealer): () => void {
   return () => {
     if (revealers.get(key) === reveal) revealers.delete(key);
   };
+}
+
+/** What an editor on screen does for the window's editor commands. */
+export interface EditorCommands {
+  /** Runs `expandSelection` or `shrinkSelection`. */
+  run(command: string): boolean;
+  outline(): OutlineNode[];
+  goTo(pos: number): void;
+}
+
+/** The commands of each mounted editor, by tab key. */
+const commanders = new Map<string, EditorCommands>();
+
+/** Lets the editor of tab `key` take the window's editor commands until the returned call. */
+export function attachCommands(key: string, commands: EditorCommands): () => void {
+  commanders.set(key, commands);
+  return () => {
+    if (commanders.get(key) === commands) commanders.delete(key);
+  };
+}
+
+/** The commands of the editor of the active tab, if it has one on screen. */
+export function activeCommands(): EditorCommands | undefined {
+  const tab = activeTab(useEditor.getState().layout);
+  return tab ? commanders.get(tab.key) : undefined;
 }
 
 /** Opens `path` in the active group; a preview is replaced by the next preview. */
@@ -311,6 +337,10 @@ export async function connectEditor(): Promise<void> {
       void splitActive("row");
     } else if (command === "splitDown") {
       void splitActive("column");
+    } else if (command === "expandSelection" || command === "shrinkSelection") {
+      activeCommands()?.run(command);
+    } else if (command === "fileStructure") {
+      showFileStructure();
     }
   });
   client.subscribe("document/changed", (params) => {

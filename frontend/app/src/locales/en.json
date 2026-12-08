@@ -206,7 +206,10 @@
     "settings": "Settings…",
     "plugins": "Plugins…",
     "searchEverywhere": "Search Everywhere…",
-    "findInFiles": "Find in Files…"
+    "findInFiles": "Find in Files…",
+    "expandSelection": "Expand Selection",
+    "shrinkSelection": "Shrink Selection",
+    "fileStructure": "File Structure…"
   },
   "appMenu": {
     "services": "Services",
@@ -364,6 +367,11 @@
     "nothing": "Nothing found",
     "typeToSearch": "Type to search",
     "hint": "Tab switches · Shift Shift opens"
+  },
+  "fileStructure": {
+    "placeholder": "Filter the structure",
+    "empty": "Nothing to show for this file",
+    "none": "No match"
   },
   "findInFiles": {
     "title": "Find in Files",

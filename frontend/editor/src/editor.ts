@@ -3,7 +3,7 @@
 
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
+import { bracketMatching, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Annotation, ChangeSet, Compartment, EditorState, type Extension, Transaction } from "@codemirror/state";
 import {
@@ -21,7 +21,18 @@ import {
 
 import { lintGutter } from "@codemirror/lint";
 
-import { DecorationLayers, decorations } from "./decorations.ts";
+import { DecorationLayers, admission, decorations } from "./decorations.ts";
+import {
+  type OutlineNode,
+  type StructureDiagnostic,
+  type StructureParams,
+  currentStructure,
+  editorStructure,
+  expandSelection,
+  showStructure,
+  shrinkSelection,
+  structure,
+} from "./structure.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
@@ -83,6 +94,17 @@ export interface Editor {
   setOptions(options: EditorOptionsValues): void;
   /** Selects `[from, to)` of zero-based `line` (UTF-16 columns), centred on screen. */
   reveal(line: number, from: number, to: number): void;
+  /**
+   * Takes a structure answer from the core, when it is for the version the editor has
+   * confirmed (or once it gets there); `message` words its diagnostics.
+   */
+  applyStructure(params: StructureParams, message: (diagnostic: StructureDiagnostic) => string): void;
+  /** The outline the editor shows now, in positions of its current text. */
+  outline(): OutlineNode[];
+  /** Puts the cursor at `pos`, centred on screen. */
+  goTo(pos: number): void;
+  /** Runs an editor command: `expandSelection` or `shrinkSelection`. */
+  run(command: string): boolean;
   destroy(): void;
 }
 
@@ -135,6 +157,17 @@ const theme = EditorView.theme({
   ".cm-diagnostic-warning": { borderLeftColor: "var(--df-warning)" },
   ".cm-diagnostic-info": { borderLeftColor: "var(--df-info)" },
   ".cm-diagnosticSource": { color: "var(--df-fg-muted)" },
+  ".cm-df-matchingTag": { backgroundColor: "var(--df-active)", borderRadius: "2px" },
+  ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", color: "var(--df-fg-subtle)", cursor: "pointer" },
+  ".cm-foldGutter .cm-gutterElement:hover": { color: "var(--df-fg)" },
+  ".cm-foldPlaceholder": {
+    backgroundColor: "var(--df-active)",
+    color: "var(--df-fg-muted)",
+    border: "none",
+    borderRadius: "4px",
+    padding: "0 4px",
+    margin: "0 2px",
+  },
   ".cm-panels": { backgroundColor: "var(--df-surface-2)", color: "var(--df-fg)", borderColor: "var(--df-border)" },
 });
 
@@ -192,6 +225,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     lineNumbers(),
     lintGutter(),
     decorations(),
+    structure(),
     highlighting.of([]),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
@@ -211,6 +245,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       { key: "Mod-y", run: () => (options.redo(), true), preventDefault: true },
       { key: "Mod-s", run: () => (options.save(), true), preventDefault: true },
       ...closeBracketsKeymap,
+      ...foldKeymap,
       ...searchKeymap,
       ...defaultKeymap,
       indentWithTab,
@@ -231,6 +266,34 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   });
 
   const layers = new DecorationLayers(view, sync);
+  /** A structure answer for a version the editor has not reached yet. */
+  let waiting: { params: StructureParams; message: (d: StructureDiagnostic) => string } | null = null;
+  const showAnswer = (params: StructureParams, message: (d: StructureDiagnostic) => string) => {
+    if (!view) return;
+    showStructure(view, editorStructure(params, sync.unconfirmed()));
+    layers.apply({
+      id: params.id,
+      layer: "structure",
+      version: params.version,
+      highlights: [],
+      diagnostics: params.diagnostics.map((d) => ({
+        from: d.from,
+        to: d.to,
+        severity: d.severity,
+        message: message(d),
+        source: null,
+        code: d.key,
+      })),
+    });
+  };
+  const stopWaiting = sync.onVersion((version) => {
+    if (!waiting) return;
+    const decision = admission(waiting.params.version, version);
+    if (decision === "wait") return;
+    const { params, message } = waiting;
+    waiting = null;
+    if (decision === "show") showAnswer(params, message);
+  });
   return {
     view,
     sync,
@@ -250,7 +313,28 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       view.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
       view.focus();
     },
+    applyStructure(params, message) {
+      const decision = admission(params.version, sync.version);
+      waiting = decision === "wait" ? { params, message } : null;
+      if (decision === "show") showAnswer(params, message);
+    },
+    outline() {
+      return view ? currentStructure(view.state).outline : [];
+    },
+    goTo(pos) {
+      if (!view) return;
+      const anchor = Math.min(Math.max(pos, 0), view.state.doc.length);
+      view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
+      view.focus();
+    },
+    run(command) {
+      if (!view) return false;
+      if (command === "expandSelection") return expandSelection(view);
+      if (command === "shrinkSelection") return shrinkSelection(view);
+      return false;
+    },
     destroy() {
+      stopWaiting();
       layers.dispose();
       sync.dispose();
       view?.destroy();

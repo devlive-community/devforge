@@ -1,13 +1,17 @@
-import { createEditor, textmateHighlighting, type DocumentInfo } from "@devforge/editor";
+import { createEditor, textmateHighlighting, type DocumentInfo, type StructureParams } from "@devforge/editor";
 import { cn, toast } from "@devforge/ui";
 import { useEffect, useRef } from "react";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import { loadNamespaces, pluginText } from "../i18n.ts";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { editorOptions, useSettings } from "../settings/store.ts";
-import { attachEditor, attachRevealer, documentCall, editorSource, loadDecorations } from "./store.ts";
+import { attachCommands, attachEditor, attachRevealer, documentCall, editorSource, loadDecorations } from "./store.ts";
+
+/** How long the text rests before its structure is asked for again. */
+const STRUCTURE_PAUSE_MS = 300;
 
 /** Tabs whose editor was created before: if one is created again, its text may be stale. */
 const shownBefore = new Set<string>();
@@ -45,7 +49,46 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     const detach = attachEditor(id, { sync: created.sync, layers: created.layers });
     const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) => created.reveal(line, from, to));
     void loadDecorations(id, created.layers);
+    const detachCommands = attachCommands(tab.key, {
+      run: (command) => created.run(command),
+      outline: () => created.outline(),
+      goTo: (pos) => created.goTo(pos),
+    });
     let live = true;
+    // The structure (folds, tag pairs, outline, problems) follows the text after a pause; one
+    // question at a time, asked again once if the text changed meanwhile.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let asking = false;
+    let again = false;
+    const fetchStructure = async () => {
+      asking = true;
+      try {
+        const client = await core();
+        if (!client || !live) return;
+        const answer = await client.request<StructureParams>("structure/get", { id });
+        if (answer.plugin && answer.diagnostics.length > 0) await loadNamespaces(client, [answer.plugin]);
+        if (!live) return;
+        const plugin = answer.plugin ?? "";
+        created.applyStructure(answer, (d) => pluginText(plugin, d.key, d.params));
+      } catch (reason) {
+        console.warn("structure/get", reason);
+      } finally {
+        asking = false;
+        if (again && live) {
+          again = false;
+          askStructure();
+        }
+      }
+    };
+    const askStructure = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (asking) again = true;
+        else void fetchStructure();
+      }, STRUCTURE_PAUSE_MS);
+    };
+    const stopStructure = created.sync.onVersion(askStructure);
+    askStructure();
     void grammarFor(tab.document.path).then((grammar) => {
       if (live && grammar) created.setHighlighting(textmateHighlighting(grammar.registry, grammar.scopeName));
     });
@@ -54,6 +97,9 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     shownBefore.add(tab.key);
     return () => {
       live = false;
+      clearTimeout(timer);
+      stopStructure();
+      detachCommands();
       detach();
       detachRevealer();
       created.destroy();

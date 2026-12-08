@@ -55,7 +55,7 @@ fn every_window_has_file_edit_and_window_menus() {
     assert_eq!(
         shape(&menus.main_menu("project-1")),
         format!(
-            "File[Open… Open File… - Save All - Settings… Plugins… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All - Find in Files…] Navigate[Search Everywhere…] Window[Minimize Zoom - Split Right Split Down]"
+            "File[Open… Open File… - Save All - Settings… Plugins… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files…] Navigate[Search Everywhere… File Structure…] Window[Minimize Zoom - Split Right Split Down]"
         )
     );
 }

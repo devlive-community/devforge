@@ -206,7 +206,10 @@
     "settings": "设置…",
     "plugins": "插件…",
     "searchEverywhere": "搜索全部…",
-    "findInFiles": "在文件中查找…"
+    "findInFiles": "在文件中查找…",
+    "expandSelection": "扩展选区",
+    "shrinkSelection": "收缩选区",
+    "fileStructure": "文件结构…"
   },
   "appMenu": {
     "services": "服务",
@@ -364,6 +367,11 @@
     "nothing": "没有找到",
     "typeToSearch": "输入以搜索",
     "hint": "Tab 切换 · 连按两次 Shift 打开"
+  },
+  "fileStructure": {
+    "placeholder": "筛选结构",
+    "empty": "此文件没有可显示的结构",
+    "none": "没有匹配项"
   },
   "findInFiles": {
     "title": "在文件中查找",
