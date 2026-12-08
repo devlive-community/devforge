@@ -12,3 +12,9 @@ entry = "bin/{target}/devforge-toolchains{exe}"
 
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
+
+# Other plugins provide toolchains: an extension with code (`impl`) and the `kind` it provides,
+# whose `detect` answers `{toolchains: [..]}` with what it finds on this machine.
+[[extension-points]]
+name = "provider"
+dynamic = true

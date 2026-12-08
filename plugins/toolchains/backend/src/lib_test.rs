@@ -128,3 +128,140 @@ fn without_a_data_folder_the_registry_is_unavailable() {
         "toolchains.no-data"
     );
 }
+
+/// The IDE's end of the plugin served on pipes, for calls that ask the IDE back.
+struct Ide {
+    to_plugin: std::io::PipeWriter,
+    from_plugin: std::io::BufReader<std::io::PipeReader>,
+    served: std::thread::JoinHandle<devforge_base::Result<()>>,
+}
+
+impl Ide {
+    fn start(plugin: ToolchainsPlugin) -> Self {
+        let (input, to_plugin) = std::io::pipe().expect("pipe");
+        let (from_plugin, output) = std::io::pipe().expect("pipe");
+        let served =
+            std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
+        Self {
+            to_plugin,
+            from_plugin: std::io::BufReader::new(from_plugin),
+            served,
+        }
+    }
+
+    fn send(&mut self, message: &RpcMessage) {
+        write_frame(&mut self.to_plugin, &message.encode()).expect("send");
+    }
+
+    /// The next message, skipping UI events.
+    fn next(&mut self) -> Value {
+        loop {
+            let frame = read_frame(&mut self.from_plugin)
+                .expect("read")
+                .expect("a message");
+            let message = RpcMessage::decode(&frame).expect("message").to_json();
+            if message["method"] != "ui/emit" {
+                return message;
+            }
+        }
+    }
+
+    /// Answers the plugin's next request, which must be `method`.
+    fn answer(&mut self, method: &str, result: devforge_base::Result<Value>) -> Value {
+        let request = self.next();
+        assert_eq!(request["method"], method, "{request}");
+        let id = request["id"].as_i64().expect("id");
+        self.send(&RpcMessage::response(
+            devforge_process_sdk::RpcId::Number(id),
+            result,
+        ));
+        request["params"].clone()
+    }
+
+    fn finish(self) {
+        drop(self.to_plugin);
+        self.served.join().expect("join").expect("served");
+    }
+}
+
+#[test]
+fn detection_asks_each_provider_and_records_what_it_finds() {
+    let data = tempfile::tempdir().expect("data");
+    let jdk = data.path().join("jdk-21");
+    std::fs::create_dir(&jdk).expect("jdk");
+    let mut ide = Ide::start(ToolchainsPlugin::with_data(Some(data.path().to_path_buf())));
+    let detect = RpcMessage::request(
+        1,
+        "plugin/uiRequest",
+        json!({ "caller": { "window": "main" }, "method": "toolchains/detect", "params": {} }),
+    );
+    ide.send(&detect);
+
+    let asked = ide.answer(
+        "extensions/list",
+        Ok(json!([
+            { "plugin": "org.example.jvm", "id": "jdk", "callable": true, "data": { "kind": "jdk" } },
+            { "plugin": "org.example.broken", "id": "x", "callable": true, "data": { "kind": "node" } },
+            { "plugin": "org.example.notes", "id": "n", "callable": false, "data": {} },
+        ])),
+    );
+    assert_eq!(asked, json!({ "point": super::PROVIDER_POINT }));
+
+    let called = ide.answer(
+        "extensions/call",
+        Ok(json!({ "toolchains": [
+            {
+                "kind": "jdk", "vendor": "temurin", "version": "21.0.5+11", "arch": "aarch64",
+                "home": jdk, "source": { "type": "detected", "how": "sdkman" },
+                "features": ["javafx"]
+            },
+            // Its folder is gone: reported, not recorded.
+            {
+                "kind": "jdk", "version": "17", "arch": "x64", "home": data.path().join("gone"),
+                "source": { "type": "detected", "how": "PATH" }
+            },
+            { "kind": "jdk", "version": "not a version" },
+        ] })),
+    );
+    assert_eq!(called["plugin"], "org.example.jvm");
+    assert_eq!(called["id"], "jdk");
+    assert_eq!(called["method"], "detect");
+
+    // A provider that fails is reported; the others still count.
+    ide.answer(
+        "extensions/call",
+        Err(devforge_base::Error::new("node.broken")),
+    );
+
+    let answer = ide.next();
+    let result = &answer["result"];
+    assert_eq!(result["found"], 3, "{answer}");
+    assert_eq!(result["added"], 1);
+    assert_eq!(result["updated"], 0);
+    let codes: Vec<&str> = result["problems"]
+        .as_array()
+        .expect("problems")
+        .iter()
+        .map(|p| p["error"]["code"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        codes,
+        vec![
+            "toolchain.home-missing",
+            "plugin.params.invalid",
+            "node.broken"
+        ]
+    );
+    ide.finish();
+
+    // What was found is in the registry.
+    let registry =
+        super::registry::Registry::open(&data.path().join(super::DATABASE)).expect("open");
+    let listed = registry.list(None).expect("list");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        listed[0].toolchain.id.as_str(),
+        "jdk:temurin:21.0.5+11:aarch64"
+    );
+    assert!(listed[0].toolchain.features.contains("javafx"));
+}

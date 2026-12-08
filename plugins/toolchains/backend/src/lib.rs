@@ -8,7 +8,12 @@
 //! - `toolchains/get {id}` → `Toolchain` or `null`;
 //! - `toolchains/add {toolchain}` → `{id, updated, replaced}`;
 //! - `toolchains/remove {id}`, `toolchains/setDefault {id}`;
-//! - `toolchains/find {requirement}` → the best `Toolchain` for it on this machine, or `null`.
+//! - `toolchains/find {requirement}` → the best `Toolchain` for it on this machine, or `null`;
+//! - `toolchains/detect {kind?}` → asks every provider (of `kind`) what it finds on this machine
+//!   and records it: `{found, added, updated, problems: [{plugin, id?, error: {code, params}}]}`.
+//!
+//! Providers are other plugins: they contribute to [`PROVIDER_POINT`] an extension with code
+//! (`impl`) and the `kind` it provides, and answer `detect` with `{toolchains: [Toolchain]}`.
 //!
 //! Every change is announced to the plugin's UI modules in all windows as
 //! [`CHANGED`] (`{kind}`). Errors: those of [`model`] and [`registry`], and
@@ -21,8 +26,8 @@ use std::path::PathBuf;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Host, Plugin, UiCaller};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::model::{Arch, Toolchain, ToolchainId, ToolchainKind, ToolchainRequirement};
@@ -30,6 +35,8 @@ use crate::registry::Registry;
 
 /// The topic the plugin's UI modules get when toolchains change (`{kind}`).
 pub const CHANGED: &str = "toolchains.changed";
+/// The extension point toolchain providers contribute to.
+pub const PROVIDER_POINT: &str = "org.devlive.devforge.toolchains.provider";
 /// The registry's file in the plugin's data folder.
 pub const DATABASE: &str = "toolchains.db";
 
@@ -54,6 +61,21 @@ struct IdParams {
 #[derive(Debug, Deserialize)]
 struct AddParams {
     toolchain: Toolchain,
+}
+
+#[derive(Debug, Deserialize)]
+struct Detected {
+    toolchains: Vec<Value>,
+}
+
+/// What `toolchains/detect` did.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Detection {
+    found: usize,
+    added: usize,
+    updated: usize,
+    problems: Vec<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,6 +123,64 @@ impl ToolchainsPlugin {
         let _ = host.emit(None, CHANGED, json!({ "kind": kind }));
     }
 
+    /// Asks the providers of `kind` (all when `None`) what they find and records it.
+    fn detect(&mut self, host: &Host, kind: Option<&ToolchainKind>) -> Result<Detection> {
+        let mut detection = Detection::default();
+        let mut changed = std::collections::BTreeSet::new();
+        let providers = host.extensions(PROVIDER_POINT)?;
+        for provider in providers.iter().filter(|p| p.callable) {
+            let provides = provider.data.get("kind").and_then(Value::as_str);
+            if kind.is_some_and(|kind| provides != Some(kind.as_str())) {
+                continue;
+            }
+            let problem = |error: &Error| {
+                json!({
+                    "plugin": provider.plugin,
+                    "id": provider.id,
+                    "error": { "code": error.code(), "params": error.params() },
+                })
+            };
+            let answer = host
+                .call_extension(
+                    PROVIDER_POINT,
+                    &provider.plugin,
+                    provider.id.as_deref(),
+                    "detect",
+                    json!({}),
+                )
+                .and_then(parse::<Detected>);
+            let found = match answer {
+                Ok(found) => found.toolchains,
+                Err(error) => {
+                    detection.problems.push(problem(&error));
+                    continue;
+                }
+            };
+            for toolchain in found {
+                detection.found += 1;
+                let added = parse::<Toolchain>(toolchain).and_then(|toolchain| {
+                    let kind = toolchain.kind.clone();
+                    self.registry()?.add(toolchain).map(|added| (kind, added))
+                });
+                match added {
+                    Ok((kind, added)) => {
+                        if added.updated {
+                            detection.updated += 1;
+                        } else {
+                            detection.added += 1;
+                        }
+                        changed.insert(kind);
+                    }
+                    Err(error) => detection.problems.push(problem(&error)),
+                }
+            }
+        }
+        for kind in &changed {
+            Self::changed(host, kind);
+        }
+        Ok(detection)
+    }
+
     /// Handles one request of the plugin's UI.
     fn handle(&mut self, host: &Host, method: &str, params: Value) -> Result<Value> {
         match method {
@@ -143,6 +223,10 @@ impl ToolchainsPlugin {
             "toolchains/find" => {
                 let FindParams { requirement } = parse(params)?;
                 to_value(self.registry()?.find(&requirement, Arch::host())?)
+            }
+            "toolchains/detect" => {
+                let KindParams { kind } = parse(params)?;
+                to_value(self.detect(host, kind.as_ref())?)
             }
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }
