@@ -1,0 +1,10 @@
+{
+  "plugin.maven.name": "Maven",
+  "error.unknown": "Something went wrong ({code})",
+  "error.maven.catalog-invalid": "The list of Maven releases could not be read ({reason})",
+  "error.maven.catalog-unreachable": "The list of Maven releases could not be fetched ({status})",
+  "error.maven.checksum-unavailable": "No checksum is published for Maven {version}",
+  "error.maven.not-found": "No Maven distribution was found in {dir}",
+  "error.maven.ambiguous": "{dir} holds more than one Maven distribution",
+  "error.maven.package-unknown": "No Maven release {id} is known"
+}

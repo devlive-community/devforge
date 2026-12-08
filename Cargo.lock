@@ -1423,6 +1423,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-maven-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-plugin-api"
 version = "0.1.0"
 dependencies = [

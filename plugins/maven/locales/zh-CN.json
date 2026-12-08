@@ -1,0 +1,10 @@
+{
+  "plugin.maven.name": "Maven",
+  "error.unknown": "出了点问题（{code}）",
+  "error.maven.catalog-invalid": "无法读取 Maven 版本列表（{reason}）",
+  "error.maven.catalog-unreachable": "无法获取 Maven 版本列表（{status}）",
+  "error.maven.checksum-unavailable": "Maven {version} 没有发布校验值",
+  "error.maven.not-found": "{dir} 中没有找到 Maven 发行版",
+  "error.maven.ambiguous": "{dir} 中有多个 Maven 发行版",
+  "error.maven.package-unknown": "没有已知的 Maven 版本 {id}"
+}

@@ -1,0 +1,30 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.maven"
+name = "plugin.maven.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-maven{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+# Maven distributions for the toolchains plugin: the ones on this machine (`detect`), the
+# releases to download (`remoteOptions`, `listRemote`, `resolve`, `verify`) and the version a
+# project asks for (`requirements`).
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "maven"
+impl = "maven"
+kind = "maven"
+product = "Maven"
+
+# The releases are listed and downloaded from Maven Central; their SHA-512 checksums come from
+# Maven Central or, for older releases, the Apache archive.
+[permissions]
+network = ["repo.maven.apache.org", "archive.apache.org"]
