@@ -1,0 +1,30 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.gradle"
+name = "plugin.gradle.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-gradle{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+# Gradle distributions for the toolchains plugin: the ones on this machine (`detect`), the
+# releases to download (`remoteOptions`, `listRemote`, `resolve`, `verify`) and the version a
+# project asks for (`requirements`).
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "gradle"
+impl = "gradle"
+kind = "gradle"
+product = "Gradle"
+
+# The releases and their SHA-256 checksums are listed by services.gradle.org, which also serves
+# the downloads; it redirects them to the distributions GitHub publishes.
+[permissions]
+network = ["services.gradle.org", "github.com"]

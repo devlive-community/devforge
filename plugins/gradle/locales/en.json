@@ -1,0 +1,9 @@
+{
+  "plugin.gradle.name": "Gradle",
+  "error.unknown": "Something went wrong ({code})",
+  "error.gradle.catalog-invalid": "The list of Gradle releases could not be read ({reason})",
+  "error.gradle.catalog-unreachable": "The list of Gradle releases could not be fetched ({status})",
+  "error.gradle.package-unknown": "No Gradle release {id} is known",
+  "error.gradle.not-found": "No Gradle distribution was found in {dir}",
+  "error.gradle.ambiguous": "{dir} holds more than one Gradle distribution"
+}

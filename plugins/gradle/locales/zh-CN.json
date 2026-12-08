@@ -1,0 +1,9 @@
+{
+  "plugin.gradle.name": "Gradle",
+  "error.unknown": "出了点问题（{code}）",
+  "error.gradle.catalog-invalid": "无法读取 Gradle 版本列表（{reason}）",
+  "error.gradle.catalog-unreachable": "无法获取 Gradle 版本列表（{status}）",
+  "error.gradle.package-unknown": "没有已知的 Gradle 版本 {id}",
+  "error.gradle.not-found": "{dir} 中没有找到 Gradle 发行版",
+  "error.gradle.ambiguous": "{dir} 中有多个 Gradle 发行版"
+}
