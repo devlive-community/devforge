@@ -71,6 +71,7 @@ fn fixture() -> Fixture {
         Arc::clone(&windows),
         Arc::clone(&views),
         Arc::new(Tasks::new()),
+        Arc::downgrade(&plugins),
     )));
     let user = PluginDirs::new(temp.path().join("user"));
     fs::create_dir_all(user.root()).expect("user root");

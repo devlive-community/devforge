@@ -1276,6 +1276,9 @@ pub fn theme_def(plugin: &PluginId, location: &Path, payload: &Value) -> Result<
 #[path = "plugin_packs.rs"]
 pub mod packs;
 
+#[path = "plugin_extensions.rs"]
+pub mod extension_calls;
+
 #[cfg(test)]
 #[path = "plugins_test.rs"]
 pub(crate) mod tests;

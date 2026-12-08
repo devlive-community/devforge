@@ -166,6 +166,7 @@ impl Core {
             Arc::clone(&windows),
             Arc::clone(&views),
             Arc::clone(&tasks),
+            Arc::downgrade(&plugins),
         )));
         // Quitting asks first, telling what it would drop.
         let (dirty, running, kept) = (

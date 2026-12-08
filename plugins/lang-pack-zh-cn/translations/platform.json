@@ -160,6 +160,13 @@
       "no-mirror": "没有镜像规则覆盖 {url}，且已禁止从原始地址下载",
       "mirror-invalid": "从 {from} 到 {to} 的镜像规则需要 http:// 或 https:// 地址",
       "url-invalid": "{url} 不是 http:// 或 https:// 地址"
+    },
+    "extensions": {
+      "point-unknown": "扩展点 {point} 不存在",
+      "not-owner": "插件 {plugin} 无权使用 {point} 的扩展",
+      "not-found": "插件 {plugin} 没有向 {point} 贡献名为 {id} 的扩展",
+      "not-callable": "插件 {plugin} 的贡献 {id} 没有可调用的代码",
+      "ambiguous": "插件 {plugin} 向 {point} 贡献了多个扩展，需要指明是哪一个"
     }
   },
   "menu": {

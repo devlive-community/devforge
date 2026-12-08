@@ -261,3 +261,166 @@ fn reports_background_tasks() {
         ]
     );
 }
+
+/// Asks the IDE while answering a UI call, and serves its extension.
+struct Asker;
+
+impl Plugin for Asker {
+    fn ui_request(
+        &mut self,
+        host: &Host,
+        _caller: &UiCaller,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        match method {
+            "ask" => host.request("ide/echo", params),
+            "list" => Ok(serde_json::to_value(
+                host.extensions("p.point")?
+                    .into_iter()
+                    .map(|c| c.plugin)
+                    .collect::<Vec<_>>(),
+            )
+            .expect("json")),
+            "short" => {
+                host.request_within(std::time::Duration::from_millis(50), "ide/slow", params)
+            }
+            _ => Err(Error::new("nope")),
+        }
+    }
+
+    fn call_extension(
+        &mut self,
+        _host: &Host,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        Ok(json!({ "implementation": implementation, "method": method, "args": args }))
+    }
+}
+
+/// The IDE's end of a plugin served on pipes.
+struct Ide {
+    to_plugin: std::io::PipeWriter,
+    from_plugin: std::io::BufReader<std::io::PipeReader>,
+    served: std::thread::JoinHandle<Result<()>>,
+}
+
+impl Ide {
+    fn start(plugin: impl Plugin) -> Self {
+        let (input, to_plugin) = std::io::pipe().expect("pipe");
+        let (from_plugin, output) = std::io::pipe().expect("pipe");
+        let served =
+            std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
+        Self {
+            to_plugin,
+            from_plugin: std::io::BufReader::new(from_plugin),
+            served,
+        }
+    }
+
+    fn send(&mut self, message: &RpcMessage) {
+        write_frame(&mut self.to_plugin, &message.encode()).expect("send");
+    }
+
+    fn next(&mut self) -> RpcMessage {
+        let frame = read_frame(&mut self.from_plugin)
+            .expect("read")
+            .expect("a message");
+        RpcMessage::decode(&frame).expect("message")
+    }
+
+    fn ui(&mut self, id: i64, method: &str, params: Value) {
+        self.send(&RpcMessage::request(
+            id,
+            "plugin/uiRequest",
+            json!({ "caller": { "window": "w" }, "method": method, "params": params }),
+        ));
+    }
+
+    fn finish(self) {
+        drop(self.to_plugin);
+        self.served.join().expect("join").expect("served");
+    }
+}
+
+#[test]
+fn the_plugin_asks_the_ide_and_gets_the_answer() {
+    let mut ide = Ide::start(Asker);
+    ide.ui(1, "ask", json!({ "n": 7 }));
+    let RpcMessage::Request { id, method, params } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    assert_eq!(method, "ide/echo");
+    assert_eq!(params, json!({ "n": 7 }));
+    ide.send(&RpcMessage::response(id, Ok(json!({ "echoed": 7 }))));
+    let RpcMessage::Response { id, outcome } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(id, Some(RpcId::Number(1)));
+    assert_eq!(outcome.expect("ok"), json!({ "echoed": 7 }));
+
+    // The IDE's errors come back as the plugin's errors, with their code.
+    ide.ui(2, "ask", json!({}));
+    let RpcMessage::Request { id, .. } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    ide.send(&RpcMessage::response(id, Err(Error::new("ide.refused"))));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(
+        outcome.expect_err("refused").into_error().code(),
+        "ide.refused"
+    );
+    ide.finish();
+}
+
+#[test]
+fn extensions_are_listed_and_called() {
+    let mut ide = Ide::start(Asker);
+    ide.ui(1, "list", json!({}));
+    let RpcMessage::Request { id, method, params } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    assert_eq!(method, "extensions/list");
+    assert_eq!(params, json!({ "point": "p.point" }));
+    let listed = json!([{ "plugin": "a.b.c", "id": "x", "callable": true, "data": {} }]);
+    ide.send(&RpcMessage::response(id, Ok(listed)));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(outcome.expect("ok"), json!(["a.b.c"]));
+
+    ide.send(&RpcMessage::request(
+        2,
+        "plugin/callExtension",
+        json!({ "implementation": "jdk", "method": "detect", "args": { "deep": true } }),
+    ));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(
+        outcome.expect("ok"),
+        json!({ "implementation": "jdk", "method": "detect", "args": { "deep": true } })
+    );
+    ide.finish();
+}
+
+#[test]
+fn an_unanswered_request_times_out() {
+    let mut ide = Ide::start(Asker);
+    ide.ui(1, "short", json!({}));
+    let RpcMessage::Request { id, .. } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    let error = outcome.expect_err("timed out").into_error();
+    assert_eq!(error.code(), "process.request.timeout");
+    // A late answer is dropped quietly.
+    ide.send(&RpcMessage::response(id, Ok(json!(null))));
+    ide.finish();
+}

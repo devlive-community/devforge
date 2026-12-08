@@ -160,6 +160,13 @@
       "no-mirror": "No mirror rule covers {url}, and downloads from the original address are turned off",
       "mirror-invalid": "The mirror rule from {from} to {to} needs http:// or https:// addresses",
       "url-invalid": "{url} is not an http:// or https:// address"
+    },
+    "extensions": {
+      "point-unknown": "The extension point {point} does not exist",
+      "not-owner": "The plugin {plugin} may not use the extensions of {point}",
+      "not-found": "The plugin {plugin} contributes nothing called {id} to {point}",
+      "not-callable": "The contribution {id} of {plugin} has no code to call",
+      "ambiguous": "The plugin {plugin} contributes more than one extension to {point}; say which"
     }
   },
   "menu": {

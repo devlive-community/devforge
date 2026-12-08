@@ -1,9 +1,12 @@
 //! The plugin side: reads the IDE's messages, hands them to a [`Plugin`] and answers.
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use serde::Deserialize;
@@ -82,12 +85,73 @@ pub trait Plugin: Send + 'static {
     ) -> Result<Value> {
         Err(Error::new("plugin.view-provider.unsupported").with("provider", provider))
     }
+
+    /// A call to an extension the plugin contributes with `impl = "<implementation>"`, made by
+    /// the plugin owning the extension point (see [`Host::call_extension`]).
+    fn call_extension(
+        &mut self,
+        _host: &Host,
+        implementation: &str,
+        method: &str,
+        _args: Value,
+    ) -> Result<Value> {
+        Err(Error::new("plugin.extension.unsupported")
+            .with("implementation", implementation)
+            .with("method", method))
+    }
+}
+
+/// How long [`Host::request`] waits for the IDE.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// One extension contributed to a point, as [`Host::extensions`] lists it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Contribution {
+    /// The contributing plugin.
+    pub plugin: String,
+    /// The extension's `id`, when it has one.
+    #[serde(default)]
+    pub id: Option<String>,
+    /// Whether it names code (`impl`) that [`Host::call_extension`] can reach.
+    pub callable: bool,
+    /// The manifest entry.
+    pub data: Value,
+}
+
+/// Where the answer to each waiting request goes, by request id; `None` once the IDE is gone.
+type Waiting = Option<HashMap<i64, mpsc::Sender<std::result::Result<Value, RpcError>>>>;
+
+/// Answers the plugin waits for, by request id.
+#[derive(Default)]
+struct Calls {
+    next: AtomicI64,
+    waiting: Mutex<Waiting>,
+}
+
+impl Calls {
+    fn waiting(&self) -> std::sync::MutexGuard<'_, Waiting> {
+        self.waiting.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Hands an answer to whoever waits for it.
+    fn answered(&self, id: i64, outcome: std::result::Result<Value, RpcError>) {
+        if let Some(reply) = self.waiting().as_mut().and_then(|map| map.remove(&id)) {
+            let _ = reply.send(outcome);
+        }
+    }
+
+    /// The IDE is gone: nothing more will be answered.
+    fn close(&self) {
+        *self.waiting() = None;
+    }
 }
 
 /// The plugin's way back to the IDE. Cheap to clone and usable from any thread.
 #[derive(Clone)]
 pub struct Host {
     out: Arc<Mutex<Box<dyn Write + Send>>>,
+    calls: Arc<Calls>,
 }
 
 impl std::fmt::Debug for Host {
@@ -100,6 +164,67 @@ impl Host {
     fn send(&self, message: &RpcMessage) -> Result<()> {
         let mut out = self.out.lock().unwrap_or_else(|p| p.into_inner());
         write_frame(&mut *out, &message.encode())
+    }
+
+    /// Asks the IDE and waits for its answer, at most [`REQUEST_TIMEOUT`]. Errors: the IDE's,
+    /// `process.request.timeout` (`method`, `millis`), or `process.host.gone` when the IDE
+    /// stopped talking.
+    ///
+    /// The plugin keeps receiving while it waits, but handles one request at a time: a call
+    /// that comes back to this plugin before the answer waits until the timeout.
+    pub fn request(&self, method: &str, params: Value) -> Result<Value> {
+        self.request_within(REQUEST_TIMEOUT, method, params)
+    }
+
+    /// [`Self::request`], waiting at most `timeout`.
+    pub fn request_within(&self, timeout: Duration, method: &str, params: Value) -> Result<Value> {
+        let id = self.calls.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let (reply, answer) = mpsc::channel();
+        match self.calls.waiting().as_mut() {
+            Some(waiting) => waiting.insert(id, reply),
+            None => return Err(Error::new("process.host.gone")),
+        };
+        if let Err(error) = self.send(&RpcMessage::request(id, method, params)) {
+            self.calls.waiting().as_mut().map(|map| map.remove(&id));
+            return Err(error);
+        }
+        match answer.recv_timeout(timeout) {
+            Ok(outcome) => outcome.map_err(RpcError::into_error),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                self.calls.waiting().as_mut().map(|map| map.remove(&id));
+                Err(Error::new("process.request.timeout")
+                    .with("method", method)
+                    .with(
+                        "millis",
+                        u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
+                    ))
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err(Error::new("process.host.gone")),
+        }
+    }
+
+    /// The extensions contributed to `point`, which this plugin declares.
+    pub fn extensions(&self, point: &str) -> Result<Vec<Contribution>> {
+        let listed = self.request("extensions/list", json!({ "point": point }))?;
+        serde_json::from_value(listed)
+            .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
+    }
+
+    /// Calls `method` of the extension `plugin` contributes to `point` (the one with `id`, or
+    /// its only callable one), starting that plugin first if needed. Only the plugin that
+    /// declares `point` may call its extensions.
+    pub fn call_extension(
+        &self,
+        point: &str,
+        plugin: &str,
+        id: Option<&str>,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        self.request(
+            "extensions/call",
+            json!({ "point": point, "plugin": plugin, "id": id, "method": method, "args": args }),
+        )
     }
 
     /// Sends a notification to the IDE.
@@ -224,6 +349,14 @@ struct ViewParams {
 }
 
 #[derive(Deserialize)]
+struct ExtensionParams {
+    implementation: String,
+    method: String,
+    #[serde(default)]
+    args: Value,
+}
+
+#[derive(Deserialize)]
 struct UiParams {
     caller: UiCaller,
     method: String,
@@ -264,6 +397,8 @@ fn answer(
             .and_then(|p| plugin.ui_request(host, &p.caller, &p.method, p.params)),
         "plugin/viewPage" => parse::<ViewParams>(params)
             .and_then(|p| plugin.view_page(host, &p.caller, &p.provider, p.request)),
+        "plugin/callExtension" => parse::<ExtensionParams>(params)
+            .and_then(|p| plugin.call_extension(host, &p.implementation, &p.method, p.args)),
         _ => return Err(not_found(method)),
     };
     outcome.map_err(|error| RpcError::from_error(&error))
@@ -293,8 +428,11 @@ pub fn serve_on(
     output: impl Write + Send + 'static,
     mut plugin: impl Plugin,
 ) -> Result<()> {
+    let calls = Arc::new(Calls::default());
+    *calls.waiting() = Some(HashMap::new());
     let host = Host {
         out: Arc::new(Mutex::new(Box::new(output))),
+        calls: Arc::clone(&calls),
     };
     let (queue, work) = mpsc::channel::<Work>();
     let worker = {
@@ -342,13 +480,19 @@ pub fn serve_on(
                 },
                 _ => continue,
             },
-            // The SDK sends no requests of its own.
-            RpcMessage::Response { .. } => continue,
+            RpcMessage::Response { id, outcome } => {
+                if let Some(RpcId::Number(id)) = id {
+                    calls.answered(id, outcome);
+                }
+                continue;
+            }
         };
         if queue.send(item).is_err() {
             break Ok(());
         }
     };
+    // Nothing more will be answered; a request the worker waits on ends now.
+    calls.close();
     drop(queue);
     let _ = worker.join();
     outcome

@@ -11,12 +11,13 @@
 //! A plugin's declarative views may also take their data from the plugin's code: a provider
 //! the platform does not offer is asked of the view's own plugin, and the plugin's
 //! `view/changed` (`{provider}`) makes those views load again. Its `task/*` notifications run
-//! background tasks (see [`crate::tasks`]).
+//! background tasks (see [`crate::tasks`]). Its `extensions/*` requests reach the plugins that
+//! contribute to its extension points (see `plugin_extensions.rs`).
 //!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
 //! module makes; a plugin's UI module reaches its own plugin's code only.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_process_host::HostHandler;
@@ -41,14 +42,23 @@ pub struct BackendEvents {
     windows: Arc<Windows>,
     views: Arc<Views>,
     tasks: Arc<Tasks>,
+    /// For plugins calling each other (see `plugin_extensions.rs`); weak, as the plugins hold
+    /// this.
+    plugins: Weak<Plugins>,
 }
 
 impl BackendEvents {
-    pub fn new(windows: Arc<Windows>, views: Arc<Views>, tasks: Arc<Tasks>) -> Self {
+    pub fn new(
+        windows: Arc<Windows>,
+        views: Arc<Views>,
+        tasks: Arc<Tasks>,
+        plugins: Weak<Plugins>,
+    ) -> Self {
         Self {
             windows,
             views,
             tasks,
+            plugins,
         }
     }
 }
@@ -68,6 +78,17 @@ struct Emitted {
 }
 
 impl HostHandler for BackendEvents {
+    fn request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
+        if !method.starts_with("extensions/") {
+            return Err(Error::new("process.rpc.method-not-found").with("method", method));
+        }
+        let plugins = self
+            .plugins
+            .upgrade()
+            .ok_or_else(|| Error::new("plugins.not-loaded"))?;
+        plugins.extension_request(plugin, method, params)
+    }
+
     fn notification(&self, plugin: &PluginId, method: &str, params: Value) {
         if method.starts_with("task/") {
             self.tasks.plugin_notification(plugin, method, params);

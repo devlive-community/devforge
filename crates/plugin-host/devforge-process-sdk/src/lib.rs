@@ -13,6 +13,10 @@
 //! - **To the plugin's UI**: the `ui/emit` notification (`{window?, topic, data}`) reaches the
 //!   plugin's UI modules, in one window or in all; `view/changed` (`{provider}`) makes the
 //!   plugin's declarative views that show `provider` load again.
+//! - **To the IDE**: the plugin may ask too ([`Host::request`]): `extensions/list`
+//!   (`{point}`) lists the extensions contributed to a point the plugin declares, and
+//!   `extensions/call` (`{point, plugin, id?, method, args}`) calls one, which reaches the
+//!   contributing plugin as `plugin/callExtension` (`{implementation, method, args}`).
 //! - **Background tasks**: `task/start` (`{key, title, params?, cancellable?}`),
 //!   `task/progress` (`{key, fraction?, step?}`), `task/log` (`{key, level?, text}`) and
 //!   `task/end` (`{key, error?}`) show a task in the IDE's tasks panel ([`Task`]); the event
@@ -27,4 +31,7 @@ mod serve;
 
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
-pub use serve::{Host, PageRequest, Plugin, TASK_CANCELLED, Task, UiCaller, serve, serve_on};
+pub use serve::{
+    Contribution, Host, PageRequest, Plugin, REQUEST_TIMEOUT, TASK_CANCELLED, Task, UiCaller,
+    serve, serve_on,
+};

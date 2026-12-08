@@ -137,6 +137,15 @@ impl<R: BufRead> Plugin<R> {
                     let method = params["method"].as_str().unwrap_or_default().to_string();
                     if method == "lastEvent" {
                         Ok(state.clone())
+                    } else if method == "host" {
+                        // Asks the IDE on the UI's behalf: `{method, params}`.
+                        let asked = params["params"].clone();
+                        let method = asked["method"].as_str().unwrap_or_default().to_string();
+                        let answer = self.call_host(&method, asked["params"].clone());
+                        match answer.get("result") {
+                            Some(result) => Ok(result.clone()),
+                            None => Err(answer["error"].clone()),
+                        }
                     } else {
                         write_frame(&json!({
                             "jsonrpc": "2.0",
@@ -167,6 +176,13 @@ impl<R: BufRead> Plugin<R> {
                         "total": 1,
                     }))
                 }
+                // A call to an extension it contributes: answered with what arrived.
+                "plugin/callExtension" => Ok(json!({
+                    "plugin": std::env::var("DEVFORGE_PLUGIN_ID").unwrap_or_default(),
+                    "implementation": params["implementation"],
+                    "method": params["method"],
+                    "args": params["args"],
+                })),
                 "plugin/exportState" => Ok(state.clone()),
                 "plugin/importState" => {
                     state = params["state"].clone();

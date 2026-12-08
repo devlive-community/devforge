@@ -70,13 +70,12 @@ fn initializes_and_calls_the_plugin() {
         .handle_command("nope", &Value::Null)
         .expect_err("unknown");
     assert_eq!(unknown.code(), "echo.unknown-command");
-    assert_eq!(
-        plugin
-            .call_extension("a", "b", &Value::Null)
-            .expect_err("not implemented")
-            .code(),
-        "process.rpc.method-not-found"
-    );
+    let called = plugin
+        .call_extension("a", "b", &json!([1]))
+        .expect("extension");
+    assert_eq!(called["implementation"], "a");
+    assert_eq!(called["method"], "b");
+    assert_eq!(called["args"], json!([1]));
 
     assert_eq!(plugin.export_state().expect("export"), None);
     plugin
