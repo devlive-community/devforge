@@ -424,6 +424,61 @@ fn a_tool_window_with_a_view_serves_it() {
 }
 
 #[test]
+fn a_settings_page_drawn_by_a_ui_module_needs_its_permission() {
+    let f = fixture("en-US");
+    let mut files = maven_files("1.0.0", ">=0.1.0");
+    files[0].1.push_str(
+        "\n[[extensions.\"org.devlive.devforge.platform.settingsPage\"]]\nid = \"maven-homes\"\ntitle = \"page.homes\"\nmodule = \"ui/homes.js\"\n",
+    );
+    files.push((
+        "ui/homes.js",
+        "export default () => () => null;".to_string(),
+    ));
+    install(&f.bundled, MAVEN, &files);
+    assert_eq!(
+        f.load(&DisabledList::default()),
+        ["plugin.ui-module.not-permitted"]
+    );
+
+    let g = fixture("en-US");
+    files[0].1 = files[0].1.replace(
+        "[activation]",
+        "[permissions]\nui = [\"ui-module\"]\n[activation]",
+    );
+    install(&g.bundled, MAVEN, &files);
+    assert!(g.load(&DisabledList::default()).is_empty());
+    let page = g
+        .plugins
+        .targets
+        .settings
+        .pages()
+        .into_iter()
+        .find(|page| page.id == "maven-homes")
+        .expect("page");
+    let module = page.module.expect("module");
+    assert_eq!(module.path, "ui/homes.js");
+    assert_eq!(module.version, "1.0.0");
+    assert!(
+        g.plugins
+            .targets
+            .settings
+            .page("maven-homes")
+            .expect("content")
+            .properties
+            .is_empty()
+    );
+    g.plugins.withdraw(&PluginId::parse(MAVEN).expect("id"));
+    assert!(
+        g.plugins
+            .targets
+            .settings
+            .pages()
+            .iter()
+            .all(|page| page.id != "maven-homes")
+    );
+}
+
+#[test]
 fn a_ui_module_needs_its_permission_and_is_served() {
     let f = fixture("en-US");
     let mut files = maven_files("1.0.0", ">=0.1.0");

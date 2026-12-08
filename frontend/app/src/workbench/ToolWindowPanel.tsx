@@ -24,7 +24,7 @@ export function ToolWindowPanel({ window, onHide }: { window: ToolWindow; onHide
         </div>
       ) : window.module ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <PluginModule window={window} />
+          <PluginModule plugin={window.plugin} module={window.module} version={window.version} />
         </div>
       ) : window.hasView ? (
         <div className="flex min-h-0 flex-1 flex-col">

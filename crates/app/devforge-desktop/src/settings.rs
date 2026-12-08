@@ -46,6 +46,18 @@ pub struct PageInfo {
     pub title: String,
     /// The page it sits under, if any.
     pub parent: Option<String>,
+    /// A page the plugin draws itself: its UI module (under `ui/`) and the plugin's version,
+    /// instead of settings from a schema.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<PageModule>,
+}
+
+/// The UI module a plugin draws one of its settings pages with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageModule {
+    pub path: String,
+    pub version: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -351,11 +363,26 @@ impl SettingsService {
                 plugin: plugin.clone(),
                 title: title.to_string(),
                 parent: parent.map(ToString::to_string),
+                module: None,
             },
             section: section.to_string(),
             schema: schema.clone(),
         });
         Ok(())
+    }
+
+    /// Shows page `id`, which `plugin` draws itself with `module`; it declares no settings.
+    pub fn add_module_page(&self, plugin: &PluginId, info: PageInfo) {
+        let mut pages = self.pages.write().unwrap_or_else(|p| p.into_inner());
+        pages.retain(|page| page.info.id != info.id);
+        pages.push(Page {
+            info: PageInfo {
+                plugin: plugin.clone(),
+                ..info
+            },
+            section: String::new(),
+            schema: Value::Null,
+        });
     }
 
     /// Takes a plugin's pages and declarations away. Its stored values stay in the file, so

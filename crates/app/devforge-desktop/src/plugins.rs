@@ -47,7 +47,7 @@ use crate::i18n::Translations;
 use crate::plugin_files::PluginFiles;
 use crate::projects::Shell;
 use crate::sessions::{Listeners, from_value, lock, to_value};
-use crate::settings::SettingsService;
+use crate::settings::{PageInfo, PageModule, SettingsService};
 use crate::themes::{ThemeDef, ThemeInfo, Themes};
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
@@ -58,6 +58,8 @@ pub const TOOL_WINDOW_POINT: &str = "org.devlive.devforge.platform.toolWindow";
 pub const STATUS_BAR_WIDGET_POINT: &str = "org.devlive.devforge.platform.statusBarWidget";
 pub const THEME_POINT: &str = "org.devlive.devforge.platform.theme";
 pub const TEXTMATE_GRAMMAR_POINT: &str = "org.devlive.devforge.platform.textmateGrammar";
+/// A settings page a plugin draws with its own UI module.
+pub const SETTINGS_PAGE_POINT: &str = "org.devlive.devforge.platform.settingsPage";
 
 /// Sent to every session when plugins changed.
 pub const CHANGED: &str = "plugins/changed";
@@ -883,6 +885,11 @@ impl Plugins {
                 .workbench
                 .add_status_bar_widget(status_bar_widget(&id, payload)?);
         }
+        for payload in extensions(manifest, SETTINGS_PAGE_POINT) {
+            self.targets
+                .settings
+                .add_module_page(&id, module_page(manifest, payload)?);
+        }
         Ok(())
     }
 
@@ -1082,6 +1089,61 @@ pub const UI_MODULE_PERMISSION: &str = "ui-module";
 /// The permission a plugin needs to show its own pages in a sandboxed frame.
 pub const WEBVIEW_PERMISSION: &str = "webview";
 
+/// Fails unless `file` lies under the plugin's `ui/` folder and the plugin holds `permission`
+/// (`ui-module` or `webview`) to show it.
+fn check_ui_file(manifest: &Manifest, point: &str, file: &str, permission: &str) -> Result<()> {
+    let plugin = manifest.id();
+    check_path(file).map_err(|e| invalid(plugin, point, file.to_string()).caused_by(e))?;
+    if !file.starts_with("ui/") {
+        return Err(invalid(plugin, point, "panel files live under ui/"));
+    }
+    if !manifest.permissions.ui.iter().any(|p| p == permission) {
+        let refusal = if permission == WEBVIEW_PERMISSION {
+            "plugin.webview.not-permitted"
+        } else {
+            "plugin.ui-module.not-permitted"
+        };
+        return Err(Error::new(refusal)
+            .with("plugin", plugin.as_str())
+            .with("file", file));
+    }
+    Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ModulePagePayload {
+    id: String,
+    title: String,
+    #[serde(default)]
+    parent: Option<String>,
+    module: String,
+}
+
+/// A `settingsPage` extension: a page of the settings dialog the plugin draws with its UI
+/// module, which needs the `ui-module` permission.
+pub fn module_page(manifest: &Manifest, payload: &Value) -> Result<PageInfo> {
+    let plugin = manifest.id();
+    let page: ModulePagePayload = serde_json::from_value(payload.clone())
+        .map_err(|e| invalid(plugin, SETTINGS_PAGE_POINT, e.to_string()))?;
+    check_ui_file(
+        manifest,
+        SETTINGS_PAGE_POINT,
+        &page.module,
+        UI_MODULE_PERMISSION,
+    )?;
+    Ok(PageInfo {
+        id: page.id,
+        plugin: plugin.clone(),
+        title: page.title,
+        parent: page.parent,
+        module: Some(PageModule {
+            path: page.module,
+            version: manifest.plugin.version.to_string(),
+        }),
+    })
+}
+
 /// A `toolWindow` extension and the view it shows, read from `location` (the plugin's
 /// directory). The id is qualified with the plugin's; an icon given as a file path waits for
 /// plugin resources and is dropped for now.
@@ -1104,33 +1166,11 @@ pub fn tool_window(
             "one of view, module and webview",
         ));
     }
-    for (file, permission, refusal) in [
-        (
-            &window.module,
-            UI_MODULE_PERMISSION,
-            "plugin.ui-module.not-permitted",
-        ),
-        (
-            &window.webview,
-            WEBVIEW_PERMISSION,
-            "plugin.webview.not-permitted",
-        ),
-    ] {
-        let Some(file) = file else { continue };
-        check_path(file)
-            .map_err(|e| invalid(plugin, TOOL_WINDOW_POINT, file.clone()).caused_by(e))?;
-        if !file.starts_with("ui/") {
-            return Err(invalid(
-                plugin,
-                TOOL_WINDOW_POINT,
-                "panel files live under ui/",
-            ));
-        }
-        if !manifest.permissions.ui.iter().any(|p| p == permission) {
-            return Err(Error::new(refusal)
-                .with("plugin", plugin.as_str())
-                .with("file", file.as_str()));
-        }
+    if let Some(file) = &window.module {
+        check_ui_file(manifest, TOOL_WINDOW_POINT, file, UI_MODULE_PERMISSION)?;
+    }
+    if let Some(file) = &window.webview {
+        check_ui_file(manifest, TOOL_WINDOW_POINT, file, WEBVIEW_PERMISSION)?;
     }
     let view = match &window.view {
         Some(file) => {

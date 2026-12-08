@@ -7,6 +7,7 @@ import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
 import { KEYMAP_PAGE, KeymapPage } from "../keymap/KeymapPage.tsx";
+import { PluginModule } from "../workbench/PluginModule.tsx";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { closeSettings, useSettings } from "./store.ts";
 import { NetworkCheck } from "./NetworkCheck.tsx";
@@ -17,6 +18,8 @@ interface PageInfo {
   plugin: string;
   title: string;
   parent: string | null;
+  /** A page the plugin draws with its own UI module. */
+  module?: { path: string; version: string };
 }
 
 interface Property {
@@ -189,9 +192,11 @@ export function SettingsDialog() {
     }
   }, []);
 
+  const drawn = pages.find((page) => page.id === current && page.module);
+
   useEffect(() => {
-    if (open && current && current !== KEYMAP_PAGE) void loadPage(current);
-  }, [open, current, loadPage]);
+    if (open && current && current !== KEYMAP_PAGE && !drawn) void loadPage(current);
+  }, [open, current, loadPage, drawn]);
 
   // Changes made elsewhere (another window, a file) show at once.
   useEffect(() => {
@@ -243,6 +248,11 @@ export function SettingsDialog() {
             <span className="truncate">{t("keymap.title")}</span>
           </button>
         </nav>
+        {drawn?.module ? (
+          <div className="flex min-w-0 flex-1 flex-col">
+            <PluginModule key={drawn.id} plugin={drawn.plugin} module={drawn.module.path} version={drawn.module.version} />
+          </div>
+        ) : (
         <ScrollArea className="flex-1 px-5">
           {current === KEYMAP_PAGE ? (
             <KeymapPage />
@@ -261,6 +271,7 @@ export function SettingsDialog() {
             </div>
           )}
         </ScrollArea>
+        )}
       </div>
     </Modal>
   );

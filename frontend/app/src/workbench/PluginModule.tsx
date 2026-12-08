@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import i18n, { pluginText } from "../i18n.ts";
-import type { ToolWindow } from "./types.ts";
 
 /** Where the page loads a plugin's file from (crates/app/devforge-desktop/src/plugin_files.rs). */
 export function pluginFileUrl(plugin: string, path: string, version: string): string {
@@ -66,27 +65,35 @@ function describe(error: unknown): string {
   return i18n.t("errors.plugin.ui-module.crashed");
 }
 
-/** A plugin's own component in tool window `window`, behind an error boundary. */
-export function PluginModule({ window }: { window: ToolWindow }) {
+/** Which module of which plugin to mount. */
+export interface ModuleRef {
+  plugin: string;
+  /** Its path in the plugin's package, under `ui/`. */
+  module: string;
+  /** The plugin's version, so a new one is loaded afresh. */
+  version: string;
+}
+
+/** A plugin's own component (a tool window, a settings page), behind an error boundary. */
+export function PluginModule({ plugin, module, version }: ModuleRef) {
   const { t } = useTranslation();
   const [state, setState] = useState<{ component: ComponentType | null; error: unknown }>({ component: null, error: null });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!window.module) return;
     let live = true;
     setState({ component: null, error: null });
-    loadModule(pluginFileUrl(window.plugin, window.module, `${window.version}-${attempt}`), sdkFor(window.plugin)).then(
+    loadModule(pluginFileUrl(plugin, module, `${version}-${attempt}`), sdkFor(plugin)).then(
       (component) => live && setState({ component, error: null }),
       (error: unknown) => {
-        console.warn("a plugin UI module failed to load", window.plugin, error);
+        console.warn("a plugin UI module failed to load", plugin, error);
         if (live) setState({ component: null, error });
       },
     );
     return () => {
       live = false;
     };
-  }, [window.plugin, window.module, window.version, attempt]);
+  }, [plugin, module, version, attempt]);
 
   const retry = () => setAttempt((n) => n + 1);
   const Loaded = state.component;
@@ -96,7 +103,7 @@ export function PluginModule({ window }: { window: ToolWindow }) {
       describe={describe}
       retryLabel={t("view.retry")}
       onRetry={retry}
-      onError={(error) => console.warn("a plugin UI module crashed", window.plugin, error)}
+      onError={(error) => console.warn("a plugin UI module crashed", plugin, error)}
     >
       {state.error ? (
         <ui.Empty
