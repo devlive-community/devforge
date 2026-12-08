@@ -321,7 +321,7 @@ export function PluginsDialog() {
 
   return (
     <>
-      <Modal open={open} onOpenChange={(next) => !next && close()} title={t("plugins.title")} closeLabel={t("common.close")} size="lg" busy={busy}>
+      <Modal open={open} onOpenChange={(next) => !next && close()} title={t("plugins.title")} closeLabel={t("common.close")} size="xl" busy={busy} dismissible={false}>
         {review ? (
           <PackageReview
             info={review}
@@ -336,7 +336,7 @@ export function PluginsDialog() {
             }}
           />
         ) : (
-          <div className="flex h-[440px] flex-col">
+          <div className="flex h-[min(580px,calc(100vh-120px))] flex-col">
             <div className="flex items-center gap-2 pb-2">
               <Input
                 type="search"

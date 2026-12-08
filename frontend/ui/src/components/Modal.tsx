@@ -17,10 +17,13 @@ import { useId, type ReactNode } from "react";
 import { cn } from "../cn.ts";
 import { IconButton } from "./IconButton.tsx";
 
+/** Each width gives way to a small window: the overlay's padding (24px a side) stays free. */
 const widths = {
-  sm: "w-[380px]",
-  md: "w-[520px]",
-  lg: "w-[720px]",
+  sm: "w-[min(380px,calc(100vw-48px))]",
+  md: "w-[min(520px,calc(100vw-48px))]",
+  lg: "w-[min(720px,calc(100vw-48px))]",
+  /** Pages the user works in, such as settings and plugins. */
+  xl: "w-[min(960px,calc(100vw-48px))]",
 } as const;
 
 export interface ModalProps {
@@ -34,6 +37,12 @@ export interface ModalProps {
   size?: keyof typeof widths;
   /** While true, Escape, the backdrop and the close button do nothing (e.g. while submitting). */
   busy?: boolean | undefined;
+  /**
+   * Whether Escape and a click on the backdrop close it (the default). Pages the user works in,
+   * such as settings, pass false: only the close button closes them, so a stray click or key
+   * never throws the work away.
+   */
+  dismissible?: boolean | undefined;
   children?: ReactNode;
   className?: string | undefined;
 }
@@ -62,6 +71,7 @@ function ModalNode({
   footer,
   size = "md",
   busy,
+  dismissible = true,
   children,
   className,
 }: ModalProps) {
@@ -76,7 +86,7 @@ function ModalNode({
     },
   });
   const { getFloatingProps } = useInteractions([
-    useDismiss(context, { outsidePressEvent: "mousedown", bubbles: false }),
+    useDismiss(context, { enabled: dismissible, outsidePressEvent: "mousedown", bubbles: false }),
     useRole(context, { role: "dialog" }),
   ]);
   return <FloatingNode id={nodeId}>{open && (
