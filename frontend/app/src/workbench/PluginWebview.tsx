@@ -39,7 +39,8 @@ export function PluginWebview({ window: toolWindow }: { window: ToolWindow }) {
     };
     window.addEventListener("message", onMessage);
     const themeWatch = new MutationObserver(sendTheme);
-    themeWatch.observe(root, { attributes: true, attributeFilter: ["class"] });
+    // A theme switches the dark class and sets its colors on the root.
+    themeWatch.observe(root, { attributes: true, attributeFilter: ["class", "style"] });
     const onLanguage = (language: string) => bridge.locale(language);
     i18n.on("languageChanged", onLanguage);
     return () => {

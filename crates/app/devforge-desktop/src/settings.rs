@@ -113,17 +113,15 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             json!({
                 "type": "object",
                 "properties": {
+                    // `system`, `light`, `dark` or a contributed theme (see themes.rs); the
+                    // page offers the themes there are.
                     "theme": {
                         "type": "string",
-                        "enum": ["system", "light", "dark"],
+                        "minLength": 1,
                         "default": "system",
                         "title": "settings.appearance.theme",
                         "description": "settings.appearance.themeHint",
-                        "x-enumTitles": [
-                            "settings.appearance.themeSystem",
-                            "settings.appearance.themeLight",
-                            "settings.appearance.themeDark"
-                        ],
+                        "x-control": "theme",
                         "x-order": 1
                     }
                 }

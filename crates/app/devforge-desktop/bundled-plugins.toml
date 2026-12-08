@@ -1,4 +1,4 @@
 # The plugins the desktop application ships with, by folder under plugins/. `cargo xtask
 # bundle-plugins` assembles each one's package into target/bundled-plugins/<plugin id>/, which
 # tauri.conf.json bundles as the application's plugins.
-plugins = ["lang-pack-zh-cn", "textmate", "project-view", "terminal"]
+plugins = ["lang-pack-zh-cn", "textmate", "project-view", "terminal", "theme-high-contrast"]

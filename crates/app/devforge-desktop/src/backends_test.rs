@@ -58,6 +58,7 @@ fn fixture() -> Fixture {
         menus: Arc::default(),
         workbench: Arc::new(Workbench::new()),
         grammars: Arc::new(Grammars::new()),
+        themes: Arc::default(),
         views: Arc::clone(&views),
         files: Arc::new(PluginFiles::new()),
         settings: Arc::new(

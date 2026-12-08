@@ -109,6 +109,7 @@ fn fixture(system: &str) -> Fixture {
         menus: Arc::clone(&menus),
         workbench: Arc::clone(&workbench),
         grammars: Arc::new(Grammars::new()),
+        themes: Arc::default(),
         views: Arc::new(Views::new()),
         files: Arc::new(PluginFiles::new()),
         settings: Arc::new(
@@ -836,4 +837,53 @@ fn disabling_withdraws_and_enabling_restores_contributions() {
         "plugin.uninstall.bundled"
     );
     assert!(!f.plugins.list("")[0].removable);
+}
+
+/// The bundled high contrast themes (plugins/theme-high-contrast) give the tokens new colors.
+#[test]
+fn the_high_contrast_plugin_contributes_its_themes() {
+    let f = fixture("en-US");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/theme-high-contrast");
+    let id = "org.devlive.devforge.theme-high-contrast";
+    let target = f.bundled.root().join(id);
+    for file in [
+        "plugin.toml",
+        "locales/en.json",
+        "themes/high-contrast-dark.json",
+        "themes/high-contrast-light.json",
+    ] {
+        fs::create_dir_all(target.join(file).parent().expect("parent")).expect("dir");
+        fs::copy(source.join(file), target.join(file)).expect("copy");
+    }
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let themes = &f.plugins.targets.themes;
+    let ids: Vec<String> = themes.list().into_iter().map(|theme| theme.id).collect();
+    assert_eq!(ids, [format!("{id}.dark"), format!("{id}.light")]);
+    let dark = themes.colors(&format!("{id}.dark")).expect("dark");
+    assert_eq!(dark.base, crate::themes::Base::Dark);
+    assert_eq!(dark.colors["bg"], "#000000");
+
+    // Taking the plugin's contributions back takes its themes away.
+    f.plugins.withdraw(&PluginId::parse(id).expect("id"));
+    assert!(themes.list().is_empty());
+}
+
+#[test]
+fn a_theme_with_a_bad_color_is_refused() {
+    let f = fixture("en-US");
+    let dir = f.bundled.root().join("org.example.bad-theme");
+    fs::create_dir_all(dir.join("themes")).expect("dir");
+    fs::write(
+        dir.join("plugin.toml"),
+        "schema = 1\n[plugin]\nid = \"org.example.bad-theme\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n[[extensions.\"org.devlive.devforge.platform.theme\"]]\nid = \"x\"\nlabel = \"x\"\nbase = \"dark\"\nfile = \"themes/x.json\"\n",
+    )
+    .expect("manifest");
+    fs::write(
+        dir.join("themes/x.json"),
+        r#"{"colors": {"bg": "red; color: blue"}}"#,
+    )
+    .expect("theme");
+    let problems = f.load(&DisabledList::default());
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(f.plugins.targets.themes.list().is_empty());
 }

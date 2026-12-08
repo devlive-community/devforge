@@ -34,3 +34,7 @@ test("turns typed text into values", () => {
   assert.equal(parseText(json, "{"), undefined);
   assert.equal(textOf(controlFor({ type: "string" }), null), "");
 });
+
+test("offers the theme picker where the schema asks for it", () => {
+  assert.deepEqual(controlFor({ type: "string", "x-control": "theme" }), { kind: "theme" });
+});

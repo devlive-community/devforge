@@ -1,12 +1,13 @@
 use tauri::Theme;
 
-use super::{BOOT_GLOBAL, Boot, ThemePreference, View, background, boot_script};
+use super::{BOOT_GLOBAL, Boot, ThemePreference, View, WindowTheme, background, boot_script};
 use crate::projects::ProjectInfo;
 
 fn boot(theme: ThemePreference) -> Boot {
     Boot {
         os: "linux".into(),
         theme,
+        colors: None,
         view: View::Welcome,
     }
 }
@@ -74,8 +75,47 @@ fn the_theme_setting_picks_the_preference() {
     assert_eq!(Boot::theme_from(None), ThemePreference::System);
     assert_eq!(
         Boot::new(View::Welcome)
-            .with_theme(ThemePreference::Dark)
+            .with_theme(WindowTheme {
+                preference: ThemePreference::Dark,
+                colors: None,
+            })
             .theme,
         ThemePreference::Dark
+    );
+}
+
+#[test]
+fn a_contributed_theme_colors_the_first_frame() {
+    use crate::themes::{Base, ThemeDef, ThemeInfo, Themes};
+    use serde_json::json;
+    let themes = Themes::new();
+    themes.add(ThemeDef {
+        info: ThemeInfo {
+            id: "org.example.t.contrast".into(),
+            plugin: devforge_base::PluginId::parse("org.example.t").expect("id"),
+            label: "t".into(),
+            base: Base::Dark,
+        },
+        colors: [("bg".to_string(), "#010203".to_string())].into(),
+    });
+    let theme = WindowTheme::resolve(Some(&json!("org.example.t.contrast")), &themes);
+    assert_eq!(theme.preference, ThemePreference::Dark);
+    let boot = Boot::new(View::Welcome).with_theme(theme);
+    assert_eq!(
+        boot.background(Theme::Light),
+        tauri::window::Color(1, 2, 3, 0xff)
+    );
+    let script = boot_script(&boot);
+    assert!(script.contains(r##""colors":{"bg":"#010203"}"##));
+    assert!(script.contains(r#"style.setProperty("--df-" + name"#));
+
+    // A theme that is gone, or a platform one, carries no colors.
+    for setting in [json!("org.example.gone"), json!("light")] {
+        let theme = WindowTheme::resolve(Some(&setting), &themes);
+        assert_eq!(theme.colors, None);
+    }
+    assert_eq!(
+        WindowTheme::resolve(Some(&json!("org.example.gone")), &themes).preference,
+        ThemePreference::System
     );
 }

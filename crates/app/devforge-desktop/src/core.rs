@@ -23,6 +23,7 @@ use crate::projects::Projects;
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
+use crate::themes::Themes;
 use crate::views::Views;
 use crate::workbench::Workbench;
 
@@ -59,6 +60,7 @@ pub struct Core {
     menus: Arc<Menus>,
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
+    themes: Arc<Themes>,
     views: Arc<Views>,
     files: Arc<PluginFiles>,
     settings: Arc<SettingsService>,
@@ -97,6 +99,7 @@ impl Core {
         });
         let workbench = Arc::new(workbench);
         let grammars = Arc::new(Grammars::new());
+        let themes = Arc::new(Themes::new());
         let views = Arc::new(Views::new());
         let files = Arc::new(PluginFiles::new());
         let plugins = Arc::new(Plugins::new(Targets {
@@ -104,6 +107,7 @@ impl Core {
             menus: Arc::clone(menus.registry()),
             workbench: Arc::clone(&workbench),
             grammars: Arc::clone(&grammars),
+            themes: Arc::clone(&themes),
             views: Arc::clone(&views),
             files: Arc::clone(&files),
             settings: Arc::clone(&settings),
@@ -146,6 +150,7 @@ impl Core {
             menus,
             plugins,
             grammars,
+            themes,
             views,
             files,
             settings,
@@ -166,6 +171,10 @@ impl Core {
     /// Files plugins hand to the page.
     pub fn plugin_files(&self) -> &Arc<PluginFiles> {
         &self.files
+    }
+
+    pub fn themes(&self) -> &Arc<Themes> {
+        &self.themes
     }
 
     pub fn settings(&self) -> &Arc<SettingsService> {
@@ -228,6 +237,7 @@ impl Core {
         self.documents.listen(endpoint.clone());
         self.decorations.listen(endpoint.clone());
         self.views.listen(endpoint.clone());
+        self.themes.listen(endpoint.clone());
         self.settings.listen(endpoint.clone());
         self.plugins.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
@@ -251,6 +261,7 @@ impl Core {
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
+        self.themes.serve(&mut router)?;
         self.views.serve(window, &mut router)?;
         self.settings.serve(&mut router)?;
         self.search.serve(window, &mut router)?;

@@ -48,6 +48,7 @@ use crate::plugin_files::PluginFiles;
 use crate::projects::Shell;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::SettingsService;
+use crate::themes::{ThemeDef, ThemeInfo, Themes};
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
 
@@ -55,6 +56,7 @@ use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench
 pub const ACTION_GROUP_POINT: &str = "org.devlive.devforge.platform.actionGroup";
 pub const TOOL_WINDOW_POINT: &str = "org.devlive.devforge.platform.toolWindow";
 pub const STATUS_BAR_WIDGET_POINT: &str = "org.devlive.devforge.platform.statusBarWidget";
+pub const THEME_POINT: &str = "org.devlive.devforge.platform.theme";
 pub const TEXTMATE_GRAMMAR_POINT: &str = "org.devlive.devforge.platform.textmateGrammar";
 
 /// Sent to every session when plugins changed.
@@ -70,6 +72,7 @@ pub struct Targets {
     pub menus: Arc<MenuRegistry>,
     pub workbench: Arc<Workbench>,
     pub grammars: Arc<Grammars>,
+    pub themes: Arc<Themes>,
     pub views: Arc<Views>,
     pub files: Arc<PluginFiles>,
     pub settings: Arc<SettingsService>,
@@ -775,6 +778,11 @@ impl Plugins {
                 .grammars
                 .add(grammar_def(&id, &record.location, payload)?);
         }
+        for payload in extensions(manifest, THEME_POINT) {
+            self.targets
+                .themes
+                .add(theme_def(&id, &record.location, payload)?);
+        }
         for payload in extensions(manifest, STATUS_BAR_WIDGET_POINT) {
             self.targets
                 .workbench
@@ -789,6 +797,7 @@ impl Plugins {
         self.targets.menus.remove_plugin(plugin);
         self.targets.workbench.remove_plugin(plugin);
         self.targets.grammars.remove_plugin(plugin);
+        self.targets.themes.remove_plugin(plugin);
         self.targets.views.remove_plugin(plugin);
         self.targets.files.remove_plugin(plugin);
         self.targets.settings.remove_plugin(plugin);
@@ -1142,6 +1151,34 @@ pub fn grammar_def(plugin: &PluginId, location: &Path, payload: &Value) -> Resul
         file: location.join(&grammar.grammar),
         extensions: grammar.extensions,
         filenames: grammar.filenames,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ThemePayload {
+    id: String,
+    label: String,
+    base: crate::themes::Base,
+    file: String,
+}
+
+/// A `theme` extension; its colors are read now from the plugin's directory.
+pub fn theme_def(plugin: &PluginId, location: &Path, payload: &Value) -> Result<ThemeDef> {
+    let theme: ThemePayload = serde_json::from_value(payload.clone())
+        .map_err(|e| invalid(plugin, THEME_POINT, e.to_string()))?;
+    check_path(&theme.file)
+        .map_err(|e| invalid(plugin, THEME_POINT, theme.file.clone()).caused_by(e))?;
+    let colors = crate::themes::read_colors(&location.join(&theme.file))
+        .map_err(|e| invalid(plugin, THEME_POINT, theme.id.clone()).caused_by(e))?;
+    Ok(ThemeDef {
+        info: ThemeInfo {
+            id: format!("{plugin}.{}", theme.id),
+            plugin: plugin.clone(),
+            label: theme.label,
+            base: theme.base,
+        },
+        colors,
     })
 }
 

@@ -25,6 +25,7 @@ mod sessions;
 mod settings;
 #[cfg(test)]
 mod testing;
+mod themes;
 mod views;
 mod window;
 mod workbench;
@@ -317,11 +318,12 @@ pub fn run() {
 }
 
 /// The theme the user chose, for a new window's first frame.
-fn theme_of(app: &AppHandle) -> window::ThemePreference {
-    let setting = app
-        .try_state::<Arc<Core>>()
-        .and_then(|core| core.settings().settings().get(settings::THEME));
-    Boot::theme_from(setting.as_ref())
+fn theme_of(app: &AppHandle) -> window::WindowTheme {
+    let Some(core) = app.try_state::<Arc<Core>>() else {
+        return window::WindowTheme::default();
+    };
+    let setting = core.settings().settings().get(settings::THEME);
+    window::WindowTheme::resolve(setting.as_ref(), core.themes())
 }
 
 /// Answers a `devforge-plugin` request: a file of a plugin's `ui/` folder, or 404.

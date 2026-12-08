@@ -13,6 +13,8 @@ export type View = { kind: "welcome" } | { kind: "project"; project: ProjectInfo
 export interface Boot {
   os: string;
   theme: ThemePreference;
+  /** A plugin's theme colors over the platform's, by token name (see themes.rs). */
+  colors?: Record<string, string>;
   view: View;
 }
 

@@ -11,12 +11,15 @@
 //! lights) with the title bar drawn by the page underneath; elsewhere the window has no
 //! decorations and the page draws its own window controls.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use tauri::webview::PageLoadEvent;
 use tauri::window::Color;
 use tauri::{AppHandle, Theme, WebviewUrl, WebviewWindowBuilder};
 
 use crate::projects::ProjectInfo;
+use crate::themes::{Base, Themes};
 
 pub const WELCOME_WINDOW: &str = "welcome";
 /// Project windows are labelled `project-<n>`.
@@ -49,7 +52,42 @@ pub struct Boot {
     /// `macos`, `windows`, `linux`, …
     pub os: String,
     pub theme: ThemePreference,
+    /// A contributed theme's colors over the platform's (see [`crate::themes`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colors: Option<BTreeMap<String, String>>,
     pub view: View,
+}
+
+/// The theme a new window starts with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WindowTheme {
+    pub preference: ThemePreference,
+    pub colors: Option<BTreeMap<String, String>>,
+}
+
+impl WindowTheme {
+    /// The theme the setting `appearance.theme` names: a platform theme, or a contributed
+    /// theme on its base; the system's for anything else.
+    pub fn resolve(setting: Option<&serde_json::Value>, themes: &Themes) -> Self {
+        let preference = Boot::theme_from(setting);
+        let contributed = setting
+            .and_then(serde_json::Value::as_str)
+            .filter(|_| preference == ThemePreference::System)
+            .and_then(|id| themes.colors(id).ok());
+        match contributed {
+            Some(theme) => Self {
+                preference: match theme.base {
+                    Base::Light => ThemePreference::Light,
+                    Base::Dark => ThemePreference::Dark,
+                },
+                colors: Some(theme.colors),
+            },
+            None => Self {
+                preference,
+                colors: None,
+            },
+        }
+    }
 }
 
 impl Boot {
@@ -59,14 +97,27 @@ impl Boot {
         Self {
             os: std::env::consts::OS.to_string(),
             theme: ThemePreference::System,
+            colors: None,
             view,
         }
     }
 
     /// The same boot data with the user's theme.
-    pub fn with_theme(mut self, theme: ThemePreference) -> Self {
-        self.theme = theme;
+    pub fn with_theme(mut self, theme: WindowTheme) -> Self {
+        self.theme = theme.preference;
+        self.colors = theme.colors;
         self
+    }
+
+    /// The page background of the first frame, given the system theme.
+    pub fn background(&self, system: Theme) -> Color {
+        self.colors
+            .as_ref()
+            .and_then(crate::themes::background)
+            .map_or_else(
+                || background(self.is_dark(system)),
+                |(r, g, b)| Color(r, g, b, 0xff),
+            )
     }
 
     /// The theme the setting `appearance.theme` names; the system's for anything else.
@@ -97,6 +148,8 @@ pub fn boot_script(boot: &Boot) -> String {
   var theme = window.{BOOT_GLOBAL}.theme;
   var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
+  var colors = window.{BOOT_GLOBAL}.colors || {{}};
+  for (var name in colors) document.documentElement.style.setProperty("--df-" + name, colors[name]);
   document.documentElement.dataset.os = window.{BOOT_GLOBAL}.os;
 }})();"#
     )
@@ -113,7 +166,7 @@ pub fn background(dark: bool) -> Color {
 }
 
 /// Opens the welcome window.
-pub fn create_welcome(app: &AppHandle, theme: ThemePreference) -> tauri::Result<()> {
+pub fn create_welcome(app: &AppHandle, theme: WindowTheme) -> tauri::Result<()> {
     create(
         app,
         WELCOME_WINDOW,
@@ -129,7 +182,7 @@ pub fn create_project(
     app: &AppHandle,
     label: &str,
     project: &ProjectInfo,
-    theme: ThemePreference,
+    theme: WindowTheme,
 ) -> tauri::Result<()> {
     let title = format!("{} - DevForge", project.name);
     let boot = Boot::new(View::Project {
@@ -153,7 +206,7 @@ fn create(
         .min_inner_size(min.0, min.1)
         .center()
         .visible(false)
-        .background_color(background(boot.is_dark(Theme::Light)))
+        .background_color(boot.background(Theme::Light))
         .initialization_script(boot_script(boot))
         .on_page_load(|window, payload| {
             if payload.event() == PageLoadEvent::Finished {
@@ -174,7 +227,7 @@ fn create(
     let window = builder.build()?;
     // The system theme is only known once the window exists.
     if let Ok(system) = window.theme() {
-        let _ = window.set_background_color(Some(background(boot.is_dark(system))));
+        let _ = window.set_background_color(Some(boot.background(system)));
     }
     Ok(())
 }

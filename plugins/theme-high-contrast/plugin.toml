@@ -1,0 +1,23 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.theme-high-contrast"
+name = "plugin.theme-high-contrast.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# Each theme gives the platform's design tokens new colors over its base theme.
+[[extensions."org.devlive.devforge.platform.theme"]]
+id = "dark"
+label = "theme.highContrastDark"
+base = "dark"
+file = "themes/high-contrast-dark.json"
+
+[[extensions."org.devlive.devforge.platform.theme"]]
+id = "light"
+label = "theme.highContrastLight"
+base = "light"
+file = "themes/high-contrast-light.json"

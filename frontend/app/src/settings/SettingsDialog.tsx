@@ -9,6 +9,7 @@ import { loadNamespaces, pluginText } from "../i18n.ts";
 import { KEYMAP_PAGE, KeymapPage } from "../keymap/KeymapPage.tsx";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { closeSettings, useSettings } from "./store.ts";
+import { ThemeSelect } from "./ThemeSelect.tsx";
 
 interface PageInfo {
   id: string;
@@ -98,6 +99,9 @@ function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Pr
   switch (control.kind) {
     case "switch":
       field = <Switch checked={property.value === true} disabled={disabled} onCheckedChange={(checked) => onSet(property.key, checked)} />;
+      break;
+    case "theme":
+      field = <ThemeSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "select":
       field = (
