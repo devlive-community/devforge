@@ -14,9 +14,15 @@
 //! shows the progress, and cancelling it stops the download, keeping what arrived for later.
 //! The host must be granted as for `net/fetch`.
 //!
+//! Both take `onBehalfOf` (a plugin id): the hosts granted to that plugin then count instead of
+//! the caller's, when that plugin contributes an extension to a point the caller declares. So a
+//! plugin that installs what its contributors offer reaches the hosts each contributor asked for,
+//! and no others.
+//!
 //! Errors: `net.url-invalid` (`url`), `net.denied` (`plugin`, `host`), `net.limit-invalid`
 //! (`limit`), `net.path-outside` (`path`), `net.no-data` (`plugin`), `net.checksum-unknown`
-//! (`algorithm`), `task.cancelled`, and the downloader's `download.*` codes.
+//! (`algorithm`), `net.not-contributor` (`plugin`, `contributor`), `task.cancelled`, and the
+//! downloader's `download.*` codes.
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -208,6 +214,14 @@ impl PluginNetwork {
             "contentType": read.content_type,
             "text": String::from_utf8_lossy(&read.body),
         }))
+    }
+}
+
+/// Whose network grants count for `caller`'s request: `onBehalfOf` when it names a plugin.
+pub fn granted_to(caller: &PluginId, params: &Value) -> Result<PluginId> {
+    match params.get("onBehalfOf").and_then(Value::as_str) {
+        Some(other) => PluginId::parse(other),
+        None => Ok(caller.clone()),
     }
 }
 

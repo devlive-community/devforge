@@ -100,9 +100,15 @@ impl HostHandler for BackendEvents {
         }
         if method == "net/fetch" || method == "net/download" {
             let network = self.network.as_ref().ok_or_else(not_found)?;
+            let granted = crate::plugin_network::granted_to(plugin, &params)?;
+            if &granted != plugin && !plugins.contributes_to(plugin, &granted) {
+                return Err(Error::new("net.not-contributor")
+                    .with("plugin", plugin.as_str())
+                    .with("contributor", granted.as_str()));
+            }
             let grants = plugins
                 .registry()
-                .get(plugin)
+                .get(&granted)
                 .map(|record| record.manifest.permissions.network.clone())
                 .unwrap_or_default();
             if method == "net/download" {

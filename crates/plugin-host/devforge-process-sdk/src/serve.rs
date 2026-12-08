@@ -150,6 +150,9 @@ pub struct DownloadRequest {
     /// The key of the plugin's task that shows the progress; cancelling it stops the download.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
+    /// A plugin contributing to one of this plugin's points, whose granted hosts count instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_behalf_of: Option<String>,
 }
 
 /// A file [`Host::download`] put in place.
@@ -275,7 +278,22 @@ impl Host {
     /// `max_bytes` (the IDE's default when `None`). The host must be granted in the plugin's
     /// `[permissions] network`; errors are the IDE's (`net.denied`, `download.*`…).
     pub fn fetch(&self, url: &str, max_bytes: Option<u64>) -> Result<Fetched> {
-        let read = self.request("net/fetch", json!({ "url": url, "maxBytes": max_bytes }))?;
+        self.fetch_on_behalf(url, max_bytes, None)
+    }
+
+    /// [`Host::fetch`] with the hosts granted to `on_behalf_of`, a plugin contributing to one of
+    /// this plugin's extension points.
+    pub fn fetch_on_behalf(
+        &self,
+        url: &str,
+        max_bytes: Option<u64>,
+        on_behalf_of: Option<&str>,
+    ) -> Result<Fetched> {
+        let mut params = json!({ "url": url, "maxBytes": max_bytes });
+        if let Some(plugin) = on_behalf_of {
+            params["onBehalfOf"] = json!(plugin);
+        }
+        let read = self.request("net/fetch", params)?;
         serde_json::from_value(read)
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }

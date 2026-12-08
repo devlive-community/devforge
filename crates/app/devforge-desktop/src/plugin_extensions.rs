@@ -67,6 +67,21 @@ impl Plugins {
         Ok(())
     }
 
+    /// Whether `contributor` contributes an extension to a point `owner` declares: then `owner`
+    /// may act for it, such as reaching the hosts it was granted (see `plugin_network.rs`).
+    pub fn contributes_to(&self, owner: &PluginId, contributor: &PluginId) -> bool {
+        self.extensions.points().iter().any(|point| {
+            self.extensions
+                .descriptor(point)
+                .is_some_and(|descriptor| &descriptor.owner == owner)
+                && self
+                    .extensions
+                    .extensions(point)
+                    .iter()
+                    .any(|extension| &extension.plugin == contributor)
+        })
+    }
+
     /// The extensions contributed to `point`, which `caller` declares, in the point's order.
     pub fn contributions(&self, caller: &PluginId, point: &str) -> Result<Vec<Contribution>> {
         self.check_owner(caller, point)?;

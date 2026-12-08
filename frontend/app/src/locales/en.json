@@ -175,7 +175,8 @@
       "limit-invalid": "{limit} bytes is not a size that can be read",
       "path-outside": "{path} is not a place inside the plugin's own folder",
       "no-data": "The plugin {plugin} has no folder of its own to download into",
-      "checksum-unknown": "{algorithm} is not a supported checksum"
+      "checksum-unknown": "{algorithm} is not a supported checksum",
+      "not-contributor": "The plugin {plugin} cannot use the network for {contributor}, which does not contribute to it"
     }
   },
   "menu": {

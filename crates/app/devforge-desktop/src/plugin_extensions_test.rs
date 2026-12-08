@@ -233,6 +233,20 @@ fn only_the_owner_reaches_the_extensions_and_only_callable_ones() {
 }
 
 #[test]
+fn a_point_owner_acts_only_for_its_contributors() {
+    let f = fixture();
+    assert!(f.plugins.contributes_to(&id(OWNER), &id(PROVIDER)));
+    assert!(f.plugins.contributes_to(&id(OWNER), &id(OTHER)));
+    assert!(!f.plugins.contributes_to(&id(PROVIDER), &id(OWNER)));
+    assert!(!f.plugins.contributes_to(&id(OTHER), &id(PROVIDER)));
+    let own = crate::plugin_network::granted_to(&id(OWNER), &json!({ "url": "u" })).expect("own");
+    assert_eq!(own, id(OWNER));
+    let other = crate::plugin_network::granted_to(&id(OWNER), &json!({ "onBehalfOf": PROVIDER }))
+        .expect("other");
+    assert_eq!(other, id(PROVIDER));
+}
+
+#[test]
 fn a_plugin_process_calls_another_through_the_ide() {
     let f = fixture();
     // The owner's UI asks the owner's process to ask the IDE.
