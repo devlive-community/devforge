@@ -1,9 +1,13 @@
 import {
   FloatingFocusManager,
+  FloatingNode,
   FloatingOverlay,
   FloatingPortal,
+  FloatingTree,
   useDismiss,
   useFloating,
+  useFloatingNodeId,
+  useFloatingParentNodeId,
   useInteractions,
   useRole,
 } from "@floating-ui/react";
@@ -34,8 +38,22 @@ export interface ModalProps {
   className?: string | undefined;
 }
 
-/** A dialog that holds focus until it closes; focus returns to where it was. */
-export function Modal({
+/**
+ * A dialog that holds focus until it closes; focus returns to where it was. A dialog opened
+ * from inside another one stacks on it: Escape and clicks outside close only the top one.
+ */
+export function Modal(props: ModalProps) {
+  const parent = useFloatingParentNodeId();
+  return parent === null ? (
+    <FloatingTree>
+      <ModalNode {...props} />
+    </FloatingTree>
+  ) : (
+    <ModalNode {...props} />
+  );
+}
+
+function ModalNode({
   open,
   onOpenChange,
   title,
@@ -49,18 +67,19 @@ export function Modal({
 }: ModalProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const nodeId = useFloatingNodeId();
   const { refs, context } = useFloating({
+    nodeId,
     open,
     onOpenChange: (next) => {
       if (!busy) onOpenChange(next);
     },
   });
   const { getFloatingProps } = useInteractions([
-    useDismiss(context, { outsidePressEvent: "mousedown" }),
+    useDismiss(context, { outsidePressEvent: "mousedown", bubbles: false }),
     useRole(context, { role: "dialog" }),
   ]);
-  if (!open) return null;
-  return (
+  return <FloatingNode id={nodeId}>{open && (
     <FloatingPortal>
       {/* The page never scrolls, so the overlay leaves the body's overflow alone. */}
       <FloatingOverlay className="z-modal grid animate-fade-in place-items-center bg-overlay p-6">
@@ -104,5 +123,5 @@ export function Modal({
         </FloatingFocusManager>
       </FloatingOverlay>
     </FloatingPortal>
-  );
+  )}</FloatingNode>;
 }
