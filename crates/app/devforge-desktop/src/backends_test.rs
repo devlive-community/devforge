@@ -62,6 +62,7 @@ fn fixture() -> Fixture {
         themes: Arc::default(),
         views: Arc::clone(&views),
         files: Arc::new(PluginFiles::new()),
+        structures: Arc::default(),
         settings: Arc::new(
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)
                 .expect("settings"),

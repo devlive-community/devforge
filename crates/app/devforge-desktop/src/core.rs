@@ -30,6 +30,7 @@ use crate::quit::{Pending, QuitGuard};
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
+use crate::structure::Structures;
 use crate::tasks::{self, Tasks};
 use crate::themes::Themes;
 use crate::views::Views;
@@ -71,6 +72,7 @@ pub struct Core {
     menus: Arc<Menus>,
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
+    structures: Arc<Structures>,
     themes: Arc<Themes>,
     tasks: Arc<Tasks>,
     quit: Arc<QuitGuard>,
@@ -125,6 +127,7 @@ impl Core {
         let themes = Arc::new(Themes::new());
         let views = Arc::new(Views::new());
         let files = Arc::new(PluginFiles::new());
+        let structures = Arc::new(Structures::new());
         let plugins = Arc::new(Plugins::new(Targets {
             translations: Arc::clone(&translations),
             menus: Arc::clone(menus.registry()),
@@ -134,7 +137,15 @@ impl Core {
             views: Arc::clone(&views),
             files: Arc::clone(&files),
             settings: Arc::clone(&settings),
+            structures: Arc::clone(&structures),
         }));
+        let reach = Arc::downgrade(&plugins);
+        structures.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("structure.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
         plugins.set_shell(Arc::clone(projects.shell()));
         let search = Arc::new(Search::new(
             Arc::clone(projects.shell()),
@@ -251,6 +262,7 @@ impl Core {
             menus,
             plugins,
             grammars,
+            structures,
             themes,
             tasks,
             quit,
@@ -396,6 +408,7 @@ impl Core {
         self.onboarding.serve(&mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
+        self.structures.serve(&self.documents, &mut router)?;
         self.themes.serve(&mut router)?;
         self.tasks.serve(&mut router)?;
         self.quit.serve(&mut router)?;

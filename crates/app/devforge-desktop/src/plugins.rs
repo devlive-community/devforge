@@ -48,6 +48,7 @@ use crate::plugin_files::PluginFiles;
 use crate::projects::Shell;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::{PageInfo, PageModule, SettingsService};
+use crate::structure::{STRUCTURE_POINT, Structures, provider_def};
 use crate::themes::{ThemeDef, ThemeInfo, Themes};
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
@@ -80,6 +81,7 @@ pub struct Targets {
     pub views: Arc<Views>,
     pub files: Arc<PluginFiles>,
     pub settings: Arc<SettingsService>,
+    pub structures: Arc<Structures>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -492,6 +494,19 @@ impl Plugins {
         manager
             .instance(id)
             .ok_or_else(|| Error::new("plugin.not-running").with("plugin", id.as_str()))
+    }
+
+    /// Calls `method` of the code `implementation` plugin `id` contributes to a point of the
+    /// platform, starting the plugin first if it is not running.
+    pub fn call_code(
+        &self,
+        id: &PluginId,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+    ) -> Result<Value> {
+        self.running(id)?
+            .call_extension(implementation, method, args)
     }
 
     /// A call from plugin `id`'s own UI module to the plugin's code. `caller` is
@@ -924,6 +939,9 @@ impl Plugins {
                 .grammars
                 .add(grammar_def(&id, &record.location, payload)?);
         }
+        for payload in extensions(manifest, STRUCTURE_POINT) {
+            self.targets.structures.add(provider_def(&id, payload)?);
+        }
         for payload in extensions(manifest, THEME_POINT) {
             self.targets
                 .themes
@@ -952,6 +970,7 @@ impl Plugins {
         self.targets.views.remove_plugin(plugin);
         self.targets.files.remove_plugin(plugin);
         self.targets.settings.remove_plugin(plugin);
+        self.targets.structures.remove_plugin(plugin);
     }
 
     /// Adds the `plugins/*` methods to `router`.

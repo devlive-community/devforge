@@ -112,6 +112,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         themes: Arc::default(),
         views: Arc::new(Views::new()),
         files: Arc::new(PluginFiles::new()),
+        structures: Arc::default(),
         settings: Arc::new(
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)
                 .expect("settings"),

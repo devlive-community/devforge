@@ -30,6 +30,7 @@ mod recent;
 mod search;
 mod sessions;
 mod settings;
+mod structure;
 mod tasks;
 #[cfg(test)]
 mod testing;

@@ -1,0 +1,416 @@
+//! Language structure: the shape of a file as a plugin reads it, without a full language
+//! service. Where the text folds, its outline, which tags pair up, the ranges a selection grows
+//! through, and the problems a quick parse finds.
+//!
+//! A plugin offers it for some files by contributing to [`STRUCTURE_POINT`] with code:
+//!
+//! ```toml
+//! [[extensions."org.devlive.devforge.platform.languageStructure"]]
+//! id = "sample"
+//! extensions = [".sample"]
+//! filenames = ["sample.conf"]
+//! impl = "structure"
+//! ```
+//!
+//! For a document the page asks `structure/get` (`{id}`); the core picks the provider for the
+//! document's file (a whole-name match first, then the longest ending), calls its `analyze`
+//! method with `{path, version, text}` and converts the byte offsets of the answer to the
+//! UTF-16 offsets of the page. Provider answer, every range a `[start, end]` of bytes:
+//!
+//! - `folds`: ranges that fold, from the end of their first line to their `end`;
+//! - `outline`: `[{name, detail?, kind, start, end, children}]`, `start` and `end` in bytes;
+//! - `pairs`: `[{open, close}]`, the names of tags or keywords that belong together;
+//! - `ranges`: the ranges selection expands through, any order;
+//! - `diagnostics`: `[{start, end, severity, key, params}]`, `key` a message of the provider,
+//!   `start` and `end` in bytes.
+//!
+//! The answer is for the version it names; the page drops it if it has moved past that. Items
+//! with offsets outside the text are left out. Files larger than [`MAX_BYTES`] get no
+//! structure.
+
+use std::path::Path;
+use std::sync::{Arc, OnceLock, RwLock};
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_core::{DocumentId, DocumentSnapshot};
+use devforge_protocol::Router;
+use devforge_text::{TextBuffer, TextSize};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::decorations::Severity;
+use crate::documents::Documents;
+use crate::sessions::{from_value, to_value};
+
+/// The platform's extension point for structure providers.
+pub const STRUCTURE_POINT: &str = "org.devlive.devforge.platform.languageStructure";
+/// The method a provider answers.
+pub const ANALYZE: &str = "analyze";
+/// Larger files are not analyzed.
+pub const MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// One provider, as its plugin's manifest contributes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderDef {
+    pub plugin: PluginId,
+    /// The name of the code to call.
+    pub implementation: String,
+    /// File name endings, such as `.xml`, matched ignoring case.
+    pub extensions: Vec<String>,
+    /// Whole file names, matched ignoring case.
+    pub filenames: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderPayload {
+    #[serde(rename = "impl")]
+    implementation: String,
+    #[serde(default)]
+    extensions: Vec<String>,
+    #[serde(default)]
+    filenames: Vec<String>,
+}
+
+/// A structure extension of `plugin`.
+pub fn provider_def(plugin: &PluginId, payload: &Value) -> Result<ProviderDef> {
+    let parsed: ProviderPayload = serde_json::from_value(payload.clone()).map_err(|e| {
+        Error::new("plugin.contribution.invalid")
+            .with("plugin", plugin.as_str())
+            .with("contribution", STRUCTURE_POINT)
+            .with("reason", e.to_string())
+    })?;
+    Ok(ProviderDef {
+        plugin: plugin.clone(),
+        implementation: parsed.implementation,
+        extensions: parsed.extensions,
+        filenames: parsed.filenames,
+    })
+}
+
+/// A range in UTF-16 offsets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Span {
+    pub from: usize,
+    pub to: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutlineNode {
+    pub name: String,
+    pub detail: Option<String>,
+    /// What it is, such as `element`; the page picks an icon by it.
+    pub kind: String,
+    pub from: usize,
+    pub to: usize,
+    pub children: Vec<OutlineNode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pair {
+    pub open: Span,
+    pub close: Span,
+}
+
+/// A problem, its message still to translate: `key` in the messages of the provider.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureDiagnostic {
+    pub from: usize,
+    pub to: usize,
+    pub severity: Severity,
+    pub key: String,
+    pub params: Map<String, Value>,
+}
+
+/// What `structure/get` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Structure {
+    pub id: DocumentId,
+    /// The document version the offsets refer to.
+    pub version: u64,
+    /// The provider, whose messages the diagnostics name; `None` when no plugin offers one.
+    pub plugin: Option<PluginId>,
+    pub folds: Vec<Span>,
+    pub outline: Vec<OutlineNode>,
+    pub pairs: Vec<Pair>,
+    pub ranges: Vec<Span>,
+    pub diagnostics: Vec<StructureDiagnostic>,
+}
+
+impl Structure {
+    fn empty(snapshot: &DocumentSnapshot) -> Self {
+        Self {
+            id: snapshot.id,
+            version: snapshot.version,
+            plugin: None,
+            folds: Vec::new(),
+            outline: Vec::new(),
+            pairs: Vec::new(),
+            ranges: Vec::new(),
+            diagnostics: Vec::new(),
+        }
+    }
+}
+
+/// Calls `method` of the code `implementation` of a plugin with `args`.
+pub type Caller = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync;
+
+#[derive(Default)]
+pub struct Structures {
+    providers: RwLock<Vec<ProviderDef>>,
+    caller: OnceLock<Box<Caller>>,
+}
+
+impl std::fmt::Debug for Structures {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Structures")
+            .field("providers", &self.providers)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Structures {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How providers' code is reached; set once.
+    pub fn set_caller(
+        &self,
+        caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
+    ) {
+        let _ = self.caller.set(Box::new(caller));
+    }
+
+    pub fn add(&self, def: ProviderDef) {
+        self.providers
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(def);
+    }
+
+    pub fn remove_plugin(&self, plugin: &PluginId) {
+        self.providers
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|d| &d.plugin != plugin);
+    }
+
+    /// The provider for the file at `path`: a whole-name match first, then the longest ending.
+    pub fn provider_for(&self, path: &Path) -> Option<ProviderDef> {
+        let name = path.file_name()?.to_string_lossy().to_lowercase();
+        let defs = self.providers.read().unwrap_or_else(|p| p.into_inner());
+        if let Some(def) = defs
+            .iter()
+            .find(|d| d.filenames.iter().any(|f| f.to_lowercase() == name))
+        {
+            return Some(def.clone());
+        }
+        defs.iter()
+            .filter_map(|d| {
+                d.extensions
+                    .iter()
+                    .map(|e| e.to_lowercase())
+                    .filter(|e| name.ends_with(e.as_str()) && name.len() > e.len())
+                    .map(|e| e.len())
+                    .max()
+                    .map(|len| (len, d))
+            })
+            .max_by_key(|(len, _)| *len)
+            .map(|(_, d)| d.clone())
+    }
+
+    /// The structure of `snapshot`, empty when no provider takes its file.
+    pub fn analyze(&self, snapshot: &DocumentSnapshot) -> Result<Structure> {
+        let path = snapshot
+            .path
+            .to_local()
+            .unwrap_or_else(|| Path::new(snapshot.path.path()).to_path_buf());
+        let Some(provider) = self.provider_for(&path) else {
+            return Ok(Structure::empty(snapshot));
+        };
+        let text = snapshot.text.to_string();
+        if text.len() > MAX_BYTES {
+            return Ok(Structure::empty(snapshot));
+        }
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("structure.unavailable"))?;
+        let args = json!({
+            "path": path.display().to_string(),
+            "version": snapshot.version,
+            "text": text,
+        });
+        let answer = caller(&provider.plugin, &provider.implementation, ANALYZE, &args)?;
+        let raw: RawStructure = serde_json::from_value(answer).map_err(|e| {
+            Error::new("structure.answer-invalid")
+                .with("plugin", provider.plugin.as_str())
+                .with("reason", e.to_string())
+        })?;
+        Ok(convert(snapshot, provider.plugin, raw))
+    }
+
+    /// Adds the `structure/*` methods to `router`.
+    pub fn serve(self: &Arc<Self>, documents: &Arc<Documents>, router: &mut Router) -> Result<()> {
+        let (this, documents) = (Arc::clone(self), Arc::clone(documents));
+        router.request("structure/get", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            let snapshot = documents
+                .manager()
+                .snapshot(params.id)
+                .ok_or_else(|| Error::new("structure.document-unknown").with("id", params.id.0))?;
+            to_value(&this.analyze(&snapshot)?)
+        })?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct IdParams {
+    id: DocumentId,
+}
+
+/// `[start, end]` of bytes.
+type RawSpan = (u32, u32);
+
+#[derive(Debug, Deserialize)]
+struct RawNode {
+    name: String,
+    #[serde(default)]
+    detail: Option<String>,
+    #[serde(default)]
+    kind: String,
+    start: u32,
+    end: u32,
+    #[serde(default)]
+    children: Vec<RawNode>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawPair {
+    open: RawSpan,
+    close: RawSpan,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawDiagnostic {
+    start: u32,
+    end: u32,
+    severity: Severity,
+    key: String,
+    #[serde(default)]
+    params: Map<String, Value>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RawStructure {
+    folds: Vec<RawSpan>,
+    outline: Vec<RawNode>,
+    pairs: Vec<RawPair>,
+    ranges: Vec<RawSpan>,
+    diagnostics: Vec<RawDiagnostic>,
+}
+
+/// Converts byte offsets of one text to UTF-16 offsets; for ASCII text they are the same.
+struct Offsets<'a> {
+    text: &'a TextBuffer,
+    ascii: bool,
+}
+
+impl<'a> Offsets<'a> {
+    fn new(text: &'a TextBuffer) -> Self {
+        Self {
+            text,
+            ascii: text.len_utf16() == text.len().to_usize(),
+        }
+    }
+
+    fn utf16(&self, offset: u32) -> Option<usize> {
+        if self.ascii {
+            return usize::try_from(offset).ok();
+        }
+        self.text.utf16_of_offset(TextSize::new(offset)).ok()
+    }
+
+    /// `[start, end)` of bytes in UTF-16 offsets, if it is a range of the text on character
+    /// boundaries.
+    fn span(&self, start: u32, end: u32) -> Option<Span> {
+        if start > end || end > self.text.len().raw() {
+            return None;
+        }
+        Some(Span {
+            from: self.utf16(start)?,
+            to: self.utf16(end)?,
+        })
+    }
+}
+
+fn node(text: &Offsets<'_>, raw: RawNode) -> Option<OutlineNode> {
+    let Span { from, to } = text.span(raw.start, raw.end)?;
+    Some(OutlineNode {
+        name: raw.name,
+        detail: raw.detail,
+        kind: raw.kind,
+        from,
+        to,
+        children: raw
+            .children
+            .into_iter()
+            .filter_map(|child| node(text, child))
+            .collect(),
+    })
+}
+
+fn convert(snapshot: &DocumentSnapshot, plugin: PluginId, raw: RawStructure) -> Structure {
+    let text = &Offsets::new(&snapshot.text);
+    let spans = |list: Vec<RawSpan>| -> Vec<Span> {
+        list.into_iter()
+            .filter_map(|(start, end)| text.span(start, end))
+            .collect()
+    };
+    Structure {
+        id: snapshot.id,
+        version: snapshot.version,
+        plugin: Some(plugin),
+        folds: spans(raw.folds),
+        outline: raw
+            .outline
+            .into_iter()
+            .filter_map(|n| node(text, n))
+            .collect(),
+        pairs: raw
+            .pairs
+            .into_iter()
+            .filter_map(|p| {
+                Some(Pair {
+                    open: text.span(p.open.0, p.open.1)?,
+                    close: text.span(p.close.0, p.close.1)?,
+                })
+            })
+            .collect(),
+        ranges: spans(raw.ranges),
+        diagnostics: raw
+            .diagnostics
+            .into_iter()
+            .filter_map(|d| {
+                let Span { from, to } = text.span(d.start, d.end)?;
+                Some(StructureDiagnostic {
+                    from,
+                    to,
+                    severity: d.severity,
+                    key: d.key,
+                    params: d.params,
+                })
+            })
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+#[path = "structure_test.rs"]
+mod tests;
