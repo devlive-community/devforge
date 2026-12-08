@@ -6,5 +6,7 @@
   "error.maven.checksum-unavailable": "Maven {version} 没有发布校验值",
   "error.maven.not-found": "{dir} 中没有找到 Maven 发行版",
   "error.maven.ambiguous": "{dir} 中有多个 Maven 发行版",
-  "error.maven.package-unknown": "没有已知的 Maven 版本 {id}"
+  "error.maven.package-unknown": "没有已知的 Maven 版本 {id}",
+  "error.maven.pom-missing": "{dir} 中没有 pom.xml",
+  "error.maven.pom-invalid": "{file} 不是 Maven POM 文件"
 }

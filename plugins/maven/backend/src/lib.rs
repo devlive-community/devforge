@@ -11,10 +11,17 @@
 //! - `resolve` (`{id}`) → where the release is downloaded from and its SHA-512;
 //! - `verify` (`{dir}`) → `{toolchain}`: the Maven unpacked in `dir`;
 //! - `requirements` (`{project}`) → `{requirements: [..]}`, strongest first.
+//!
+//! It also imports Maven projects: the extension `maven` (implementation `maven-import`) of the
+//! platform's point `org.devlive.devforge.platform.projectImporter` answers `import`
+//! (`{project}`) with the project's model read from its POM files (see [`import`]).
 
 pub mod catalog;
 pub mod detect;
+pub mod import;
+pub mod pom;
 pub mod requirements;
+pub mod xml;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Host, Plugin};
@@ -129,6 +136,13 @@ impl Plugin for MavenPlugin {
             ("maven", "verify") => {
                 let DirArgs { dir } = parse(args)?;
                 Ok(json!({ "toolchain": detect::verify(&dir)? }))
+            }
+            ("maven-import", "import") => {
+                let ProjectArgs { project } = parse(args)?;
+                let home = std::env::var_os("HOME")
+                    .or_else(|| std::env::var_os("USERPROFILE"))
+                    .map(std::path::PathBuf::from);
+                import::import_project(&project, home.as_deref())
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

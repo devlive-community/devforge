@@ -6,5 +6,7 @@
   "error.maven.checksum-unavailable": "No checksum is published for Maven {version}",
   "error.maven.not-found": "No Maven distribution was found in {dir}",
   "error.maven.ambiguous": "{dir} holds more than one Maven distribution",
-  "error.maven.package-unknown": "No Maven release {id} is known"
+  "error.maven.package-unknown": "No Maven release {id} is known",
+  "error.maven.pom-missing": "No pom.xml was found in {dir}",
+  "error.maven.pom-invalid": "{file} is not a Maven POM"
 }
