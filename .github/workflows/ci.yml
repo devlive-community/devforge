@@ -71,6 +71,11 @@ jobs:
           # The WASM host tests build their plugin component for this target.
           targets: wasm32-wasip2
       - uses: Swatinem/rust-cache@v2
+      # Plugins with Java code (the JVM sidecar) are compiled and run by their tests.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Install desktop shell libraries
         if: runner.os == 'Linux'
         run: |
