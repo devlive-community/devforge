@@ -16,7 +16,7 @@
   "error.toolchain.archive-entry": "压缩包中的 {path} 会被解压到目标文件夹之外",
   "error.toolchain.io": "无法写入 {path}（{reason}）",
   "error.toolchain.download-invalid": "提供者给出的下载信息无法使用（{reason}）",
-  "error.toolchain.checksum-missing": "下载没有可用于校验的 SHA-256 校验值",
+  "error.toolchain.checksum-missing": "下载没有可用于校验的 SHA-256 或 SHA-512 校验值",
   "error.toolchain.checksum-unsupported": "不支持 {algorithm} 校验",
   "error.toolchain.verify-invalid": "提供者无法确认解压后的工具链（{reason}）",
   "error.toolchain.install-exists": "{path} 已存在",

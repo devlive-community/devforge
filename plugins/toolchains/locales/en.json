@@ -16,7 +16,7 @@
   "error.toolchain.archive-entry": "The archive holds {path}, which would land outside its folder",
   "error.toolchain.io": "Could not write {path} ({reason})",
   "error.toolchain.download-invalid": "The provider gave an unusable download ({reason})",
-  "error.toolchain.checksum-missing": "The download has no SHA-256 checksum to check it against",
+  "error.toolchain.checksum-missing": "The download has no SHA-256 or SHA-512 checksum to check it against",
   "error.toolchain.checksum-unsupported": "{algorithm} checksums are not supported",
   "error.toolchain.verify-invalid": "The provider could not confirm the unpacked toolchain ({reason})",
   "error.toolchain.install-exists": "{path} already exists",
