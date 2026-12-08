@@ -208,10 +208,118 @@ pub struct JarSpec {
     /// The class its manifest names to run (`java -jar`).
     #[serde(default)]
     pub main: Option<String>,
+    /// Jars from Maven Central it is compiled against and that ship next to it in `lib/`.
+    #[serde(default)]
+    pub libraries: Vec<Library>,
+}
+
+/// A jar from Maven Central, pinned by its checksum.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Library {
+    /// `group:artifact:version`.
+    pub coordinates: String,
+    /// The jar's SHA-256, in hex.
+    pub sha256: String,
+}
+
+/// Where Maven Central keeps jars.
+const MAVEN_CENTRAL: &str = "https://repo.maven.apache.org/maven2";
+
+impl Library {
+    /// `(group, artifact, version)`, each a plain name.
+    pub fn parts(&self) -> Result<(&str, &str, &str), String> {
+        let parts: Vec<&str> = self.coordinates.split(':').collect();
+        let plain = |part: &str| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+                && !part.contains("..")
+        };
+        match parts[..] {
+            [group, artifact, version] if [group, artifact, version].into_iter().all(plain) => {
+                Ok((group, artifact, version))
+            }
+            _ => Err(format!(
+                "library `{}` is not group:artifact:version",
+                self.coordinates
+            )),
+        }
+    }
+
+    /// `<artifact>-<version>.jar`, its name in `lib/`.
+    pub fn file_name(&self) -> Result<String, String> {
+        let (_, artifact, version) = self.parts()?;
+        Ok(format!("{artifact}-{version}.jar"))
+    }
+
+    pub fn url(&self) -> Result<String, String> {
+        let (group, artifact, version) = self.parts()?;
+        Ok(format!(
+            "{MAVEN_CENTRAL}/{}/{artifact}/{version}/{}",
+            group.replace('.', "/"),
+            self.file_name()?
+        ))
+    }
 }
 
 pub fn parse_jar_spec(text: &str) -> Result<JarSpec, String> {
-    toml::from_str(text).map_err(|e| e.to_string())
+    let spec: JarSpec = toml::from_str(text).map_err(|e| e.to_string())?;
+    for library in &spec.libraries {
+        library.parts()?;
+        if library.sha256.len() != 64 || !library.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(format!(
+                "library `{}` needs its sha256 in hex",
+                library.coordinates
+            ));
+        }
+    }
+    Ok(spec)
+}
+
+fn sha256_of(path: &Path) -> Result<String, String> {
+    use sha2::Digest;
+    let bytes = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    Ok(sha2::Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
+/// The library's jar in the cache under `target/jvm-libraries`, downloaded with `curl` when
+/// it is not there yet. Fails when its checksum is not the pinned one.
+fn fetch_library(root: &Path, library: &Library) -> Result<PathBuf, String> {
+    let (group, _, _) = library.parts()?;
+    let cached = root
+        .join("target/jvm-libraries")
+        .join(group)
+        .join(library.file_name()?);
+    if cached.is_file() && sha256_of(&cached)?.eq_ignore_ascii_case(&library.sha256) {
+        return Ok(cached);
+    }
+    if let Some(parent) = cached.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+    }
+    let partial = cached.with_extension("part");
+    let url = library.url()?;
+    let partial_name = partial.display().to_string();
+    run(
+        "curl",
+        &["-fsSL", "--retry", "3", "-o", &partial_name, &url],
+    )
+    .map_err(|e| format!("{e} (downloading {})", library.coordinates))?;
+    let found = sha256_of(&partial)?;
+    if !found.eq_ignore_ascii_case(&library.sha256) {
+        let _ = fs::remove_file(&partial);
+        return Err(format!(
+            "{} has sha256 {found}, not the pinned {}",
+            library.coordinates, library.sha256
+        ));
+    }
+    fs::rename(&partial, &cached).map_err(|e| format!("cannot move {}: {e}", partial.display()))?;
+    Ok(cached)
 }
 
 /// A JDK tool (`javac`, `jar`): from `JAVA_HOME` when it is set, else the `PATH`'s.
@@ -245,7 +353,8 @@ fn files_under(dir: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// Compiles each `jvm/<name>/` of the plugin (by name: `src/` holds the Java sources and
 /// resources such as `META-INF/services`, `jar.toml` the [`JarSpec`]) into `lib/<name>.jar` of
-/// its package, with the jars built before it on the class path. Needs a JDK.
+/// its package, with the jars built before it and its libraries on the class path; the
+/// libraries ship in `lib/` too. Needs a JDK, and `curl` for libraries not cached yet.
 fn build_jvm(
     root: &Path,
     source: &Path,
@@ -316,6 +425,15 @@ fn build_jvm(
             "-d".into(),
             classes.display().to_string(),
         ];
+        for library in &spec.libraries {
+            let fetched = fetch_library(root, library)?;
+            let shipped = lib.join(library.file_name()?);
+            fs::copy(&fetched, &shipped)
+                .map_err(|e| format!("cannot copy {}: {e}", fetched.display()))?;
+            if !built.contains(&shipped) {
+                built.push(shipped);
+            }
+        }
         if !built.is_empty() {
             let separator = if cfg!(windows) { ";" } else { ":" };
             let path: Vec<String> = built.iter().map(|p| p.display().to_string()).collect();

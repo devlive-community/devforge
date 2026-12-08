@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    DEVELOPMENT, JarSpec, PackageManifest, jdk_tool, parse_jar_spec, parse_manifest, resolve_entry,
+    DEVELOPMENT, JarSpec, Library, PackageManifest, jdk_tool, parse_jar_spec, parse_manifest,
+    resolve_entry,
 };
 
 #[test]
@@ -45,6 +46,7 @@ fn reads_how_a_jar_is_built() {
         JarSpec {
             release: 21,
             main: Some("org.example.Main".into()),
+            libraries: Vec::new(),
         }
     );
     assert_eq!(parse_jar_spec("release = 17").expect("spec").main, None);
@@ -63,4 +65,34 @@ fn jdk_tools_come_from_java_home_or_the_path() {
         Path::new("/jdk/bin").join(format!("javac{exe}"))
     );
     assert_eq!(jdk_tool("jar", None), PathBuf::from(format!("jar{exe}")));
+}
+
+#[test]
+fn libraries_are_pinned_maven_central_jars() {
+    let sum = "ab".repeat(32);
+    let spec = parse_jar_spec(&format!(
+        "release = 21\n[[libraries]]\ncoordinates = \"org.example.deep:lib-x:1.2.3\"\nsha256 = \"{sum}\"\n"
+    ))
+    .expect("spec");
+    let library = &spec.libraries[0];
+    assert_eq!(
+        library,
+        &Library {
+            coordinates: "org.example.deep:lib-x:1.2.3".into(),
+            sha256: sum.clone(),
+        }
+    );
+    assert_eq!(library.file_name().expect("name"), "lib-x-1.2.3.jar");
+    assert_eq!(
+        library.url().expect("url"),
+        "https://repo.maven.apache.org/maven2/org/example/deep/lib-x/1.2.3/lib-x-1.2.3.jar"
+    );
+    for coordinates in ["a:b", "a:b:c:d", "a:../b:1", "a:b/c:1", "a::1"] {
+        let text = format!(
+            "release = 21\n[[libraries]]\ncoordinates = \"{coordinates}\"\nsha256 = \"{sum}\"\n"
+        );
+        assert!(parse_jar_spec(&text).is_err(), "{coordinates}");
+    }
+    let text = "release = 21\n[[libraries]]\ncoordinates = \"a:b:1\"\nsha256 = \"abc\"\n";
+    assert!(parse_jar_spec(text).is_err(), "a short checksum");
 }
