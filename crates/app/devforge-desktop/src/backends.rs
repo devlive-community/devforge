@@ -25,6 +25,7 @@ use devforge_protocol::Router;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::plugin_network::PluginNetwork;
 use crate::plugins::Plugins;
 use crate::projects::Shell;
 use crate::sessions::{Windows, from_value};
@@ -45,6 +46,8 @@ pub struct BackendEvents {
     /// For plugins calling each other (see `plugin_extensions.rs`); weak, as the plugins hold
     /// this.
     plugins: Weak<Plugins>,
+    /// For plugins reading from the network (see `plugin_network.rs`).
+    network: Option<Arc<PluginNetwork>>,
 }
 
 impl BackendEvents {
@@ -59,7 +62,15 @@ impl BackendEvents {
             views,
             tasks,
             plugins,
+            network: None,
         }
+    }
+
+    /// Lets plugins read from the network with `net/fetch`.
+    #[must_use]
+    pub fn with_network(mut self, network: Arc<PluginNetwork>) -> Self {
+        self.network = Some(network);
+        self
     }
 }
 
@@ -79,14 +90,24 @@ struct Emitted {
 
 impl HostHandler for BackendEvents {
     fn request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
-        if !method.starts_with("extensions/") {
-            return Err(Error::new("process.rpc.method-not-found").with("method", method));
-        }
+        let not_found = || Error::new("process.rpc.method-not-found").with("method", method);
         let plugins = self
             .plugins
             .upgrade()
             .ok_or_else(|| Error::new("plugins.not-loaded"))?;
-        plugins.extension_request(plugin, method, params)
+        if method.starts_with("extensions/") {
+            return plugins.extension_request(plugin, method, params);
+        }
+        if method == "net/fetch" {
+            let network = self.network.as_ref().ok_or_else(not_found)?;
+            let grants = plugins
+                .registry()
+                .get(plugin)
+                .map(|record| record.manifest.permissions.network.clone())
+                .unwrap_or_default();
+            return network.fetch(plugin, &grants, params);
+        }
+        Err(not_found())
     }
 
     fn notification(&self, plugin: &PluginId, method: &str, params: Value) {

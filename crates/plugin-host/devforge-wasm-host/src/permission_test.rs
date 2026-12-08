@@ -5,7 +5,9 @@ use devforge_plugin_manifest::{Capabilities, FsScope, Permissions};
 use devforge_vfs::VfsPath;
 use serde_json::{Value, json};
 
-use super::{Guard, url_host};
+use devforge_plugin_manifest::url_host;
+
+use super::Guard;
 use crate::bindings::wit;
 use crate::fixture::hello_plugin;
 use crate::{HostApi, Limits, WasmEngine, WasmPlugin};

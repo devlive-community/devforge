@@ -22,6 +22,7 @@ use crate::i18n::Translations;
 use crate::menus::Menus;
 use crate::onboarding::Onboarding;
 use crate::plugin_files::PluginFiles;
+use crate::plugin_network::PluginNetwork;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::quit::{Pending, QuitGuard};
@@ -162,12 +163,19 @@ impl Core {
                 tasks.retain_plugins(&plugins.running_plugins());
             }
         });
-        plugins.set_backend_host(Arc::new(BackendEvents::new(
-            Arc::clone(&windows),
-            Arc::clone(&views),
-            Arc::clone(&tasks),
-            Arc::downgrade(&plugins),
-        )));
+        let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
+        plugins.set_backend_host(Arc::new(
+            BackendEvents::new(
+                Arc::clone(&windows),
+                Arc::clone(&views),
+                Arc::clone(&tasks),
+                Arc::downgrade(&plugins),
+            )
+            .with_network(Arc::new(PluginNetwork::new(
+                Arc::clone(&downloads),
+                Arc::clone(&settings),
+            ))),
+        ));
         // Quitting asks first, telling what it would drop.
         let (dirty, running, kept) = (
             Arc::clone(&documents),
@@ -201,7 +209,6 @@ impl Core {
             }
         });
         let onboarding = Arc::new(Onboarding::new(store, Arc::clone(&plugins))?);
-        let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),

@@ -3,6 +3,8 @@
 
 use std::collections::BTreeSet;
 
+use serde_json::Value;
+
 use crate::model::Permissions;
 
 /// Read-only or read-write access.
@@ -155,6 +157,63 @@ impl HostGrant {
             Self::Setting(_) => false,
         }
     }
+}
+
+/// The lowercase host of an `http`/`https` URL, `None` for anything else. Backslashes end the
+/// authority as HTTP clients treat them like `/`.
+pub fn url_host(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
+        return None;
+    }
+    let authority = rest.split(['/', '\\', '?', '#']).next()?;
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    host_of(authority)
+}
+
+/// The host of `host[:port]` or `[ipv6]:port`, validated and lowercased.
+fn host_of(authority: &str) -> Option<String> {
+    let host = match authority.strip_prefix('[') {
+        Some(rest) => {
+            let (ip, _) = rest.split_once(']')?;
+            return (!ip.is_empty() && ip.chars().all(|c| c.is_ascii_hexdigit() || c == ':'))
+                .then(|| format!("[{}]", ip.to_ascii_lowercase()));
+        }
+        None => authority.split(':').next()?,
+    };
+    let host = host.trim_end_matches('.');
+    let valid = !host.is_empty()
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+    valid.then(|| host.to_ascii_lowercase())
+}
+
+/// Hosts named by a setting value: a string or a list of strings, each a URL or a host.
+pub fn setting_hosts(value: Option<Value>) -> Vec<String> {
+    let entries = match value {
+        Some(Value::String(text)) => vec![text],
+        Some(Value::Array(items)) => items
+            .into_iter()
+            .filter_map(|item| match item {
+                Value::String(text) => Some(text),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    entries
+        .iter()
+        .filter_map(|entry| {
+            if entry.contains("://") {
+                url_host(entry)
+            } else {
+                host_of(entry.trim())
+            }
+        })
+        .collect()
 }
 
 pub const WORKSPACE_PERMISSIONS: &[&str] = &[

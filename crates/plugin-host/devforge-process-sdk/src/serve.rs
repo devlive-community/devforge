@@ -122,6 +122,16 @@ pub struct Contribution {
 /// Where the answer to each waiting request goes, by request id; `None` once the IDE is gone.
 type Waiting = Option<HashMap<i64, mpsc::Sender<std::result::Result<Value, RpcError>>>>;
 
+/// A response read by [`Host::fetch`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fetched {
+    pub status: u16,
+    #[serde(default)]
+    pub content_type: Option<String>,
+    pub text: String,
+}
+
 /// Answers the plugin waits for, by request id.
 #[derive(Default)]
 struct Calls {
@@ -225,6 +235,15 @@ impl Host {
             "extensions/call",
             json!({ "point": point, "plugin": plugin, "id": id, "method": method, "args": args }),
         )
+    }
+
+    /// Reads `url` from the network as the user set it up (proxy, certificates), at most
+    /// `max_bytes` (the IDE's default when `None`). The host must be granted in the plugin's
+    /// `[permissions] network`; errors are the IDE's (`net.denied`, `download.*`…).
+    pub fn fetch(&self, url: &str, max_bytes: Option<u64>) -> Result<Fetched> {
+        let read = self.request("net/fetch", json!({ "url": url, "maxBytes": max_bytes }))?;
+        serde_json::from_value(read)
+            .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 
     /// Sends a notification to the IDE.

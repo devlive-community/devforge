@@ -11,7 +11,7 @@ mod validate;
 
 pub use capability::{
     Access, Capabilities, FsGrant, FsScope, HostGrant, ProcessGrant, UI_PERMISSIONS,
-    WORKSPACE_PERMISSIONS,
+    WORKSPACE_PERMISSIONS, setting_hosts, url_host,
 };
 pub use model::{
     ANY_PLATFORM, ActionDecl, Activation, Compatibility, DynamicMode, Edition, ExtensionPointDecl,

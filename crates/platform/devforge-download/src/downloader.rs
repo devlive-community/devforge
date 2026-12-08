@@ -114,6 +114,15 @@ pub struct Probe {
     pub proxy: Option<String>,
 }
 
+/// A small response read whole (see [`Downloader::read_small`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fetched {
+    pub status: u16,
+    pub content_type: Option<String>,
+    pub body: Vec<u8>,
+}
+
 /// What `<dest>.part.json` keeps about the partial file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct PartState {
@@ -274,6 +283,51 @@ impl Downloader {
             status,
             millis: u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
             proxy: self.agents.proxy_for(url),
+        })
+    }
+
+    /// Reads `url` whole with the network settings (proxy, certificates), without mirrors:
+    /// for small documents such as catalogs, not for files to keep. Errors: `download.network`,
+    /// `download.http-status` (`url`, `status`) for 4xx/5xx, `download.too-large` (`url`,
+    /// `limit`) past `limit` bytes, `download.io`.
+    pub fn read_small(&self, url: &str, limit: u64) -> Result<Fetched> {
+        let mut response = self
+            .agents
+            .for_url(url)
+            .get(url)
+            .call()
+            .map_err(|e| network_error(url, &e))?;
+        let status = response.status().as_u16();
+        if status >= 400 {
+            return Err(Error::new("download.http-status")
+                .with("url", url)
+                .with("status", u32::from(status)));
+        }
+        let content_type = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let mut body = Vec::new();
+        response
+            .body_mut()
+            .as_reader()
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut body)
+            .map_err(|e| {
+                Error::new("download.network")
+                    .with("url", url)
+                    .with("reason", e.kind().to_string())
+            })?;
+        if body.len() as u64 > limit {
+            return Err(Error::new("download.too-large")
+                .with("url", url)
+                .with("limit", limit));
+        }
+        Ok(Fetched {
+            status,
+            content_type,
+            body,
         })
     }
 

@@ -159,7 +159,8 @@
       "ca-invalid": "文件 {path} 中没有有效的 PEM 证书",
       "no-mirror": "没有镜像规则覆盖 {url}，且已禁止从原始地址下载",
       "mirror-invalid": "从 {from} 到 {to} 的镜像规则需要 http:// 或 https:// 地址",
-      "url-invalid": "{url} 不是 http:// 或 https:// 地址"
+      "url-invalid": "{url} 不是 http:// 或 https:// 地址",
+      "too-large": "{url} 超过了可读取的 {limit} 字节"
     },
     "extensions": {
       "point-unknown": "扩展点 {point} 不存在",
@@ -167,6 +168,11 @@
       "not-found": "插件 {plugin} 没有向 {point} 贡献名为 {id} 的扩展",
       "not-callable": "插件 {plugin} 的贡献 {id} 没有可调用的代码",
       "ambiguous": "插件 {plugin} 向 {point} 贡献了多个扩展，需要指明是哪一个"
+    },
+    "net": {
+      "url-invalid": "{url} 不是网址",
+      "denied": "插件 {plugin} 无权访问 {host}",
+      "limit-invalid": "{limit} 字节不是可读取的大小"
     }
   },
   "menu": {

@@ -16,7 +16,9 @@
 //! - **To the IDE**: the plugin may ask too ([`Host::request`]): `extensions/list`
 //!   (`{point}`) lists the extensions contributed to a point the plugin declares, and
 //!   `extensions/call` (`{point, plugin, id?, method, args}`) calls one, which reaches the
-//!   contributing plugin as `plugin/callExtension` (`{implementation, method, args}`).
+//!   contributing plugin as `plugin/callExtension` (`{implementation, method, args}`);
+//!   `net/fetch` (`{url, maxBytes?}` → `{status, contentType, text}`) reads from the network
+//!   through the IDE's network settings, to hosts the plugin's manifest grants.
 //! - **Background tasks**: `task/start` (`{key, title, params?, cancellable?}`),
 //!   `task/progress` (`{key, fraction?, step?}`), `task/log` (`{key, level?, text}`) and
 //!   `task/end` (`{key, error?}`) show a task in the IDE's tasks panel ([`Task`]); the event
@@ -32,6 +34,6 @@ mod serve;
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serve::{
-    Contribution, Host, PageRequest, Plugin, REQUEST_TIMEOUT, TASK_CANCELLED, Task, UiCaller,
-    serve, serve_on,
+    Contribution, Fetched, Host, PageRequest, Plugin, REQUEST_TIMEOUT, TASK_CANCELLED, Task,
+    UiCaller, serve, serve_on,
 };

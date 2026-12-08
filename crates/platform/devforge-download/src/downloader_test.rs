@@ -773,3 +773,24 @@ fn a_probe_reports_the_status_and_the_proxy() {
             .strip_suffix("/file.bin")
     );
 }
+
+#[test]
+fn small_documents_are_read_whole_up_to_a_limit() {
+    let server = Server::start(Behavior {
+        body: b"{\"ok\":true}".to_vec(),
+        ..Behavior::default()
+    });
+    let read = quick(1).read_small(&server.url, 1024).expect("read");
+    assert_eq!(read.status, 200);
+    assert_eq!(read.body, b"{\"ok\":true}");
+
+    let error = quick(1).read_small(&server.url, 4).expect_err("too large");
+    assert_eq!(error.code(), "download.too-large");
+
+    let gone = Server::start(Behavior {
+        status: Some(404),
+        ..Behavior::default()
+    });
+    let error = quick(1).read_small(&gone.url, 1024).expect_err("404");
+    assert_eq!(error.code(), "download.http-status");
+}

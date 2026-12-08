@@ -424,3 +424,43 @@ fn an_unanswered_request_times_out() {
     ide.send(&RpcMessage::response(id, Ok(json!(null))));
     ide.finish();
 }
+
+/// Fetches through the IDE when its UI asks.
+struct Fetcher;
+
+impl Plugin for Fetcher {
+    fn ui_request(
+        &mut self,
+        host: &Host,
+        _caller: &UiCaller,
+        _method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        let url = params["url"].as_str().unwrap_or_default();
+        let read = host.fetch(url, Some(10))?;
+        Ok(json!({ "status": read.status, "text": read.text }))
+    }
+}
+
+#[test]
+fn fetching_asks_the_ide() {
+    let mut ide = Ide::start(Fetcher);
+    ide.ui(1, "get", json!({ "url": "https://example.com/a" }));
+    let RpcMessage::Request { id, method, params } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    assert_eq!(method, "net/fetch");
+    assert_eq!(
+        params,
+        json!({ "url": "https://example.com/a", "maxBytes": 10 })
+    );
+    ide.send(&RpcMessage::response(
+        id,
+        Ok(json!({ "status": 200, "contentType": "text/plain", "text": "hi" })),
+    ));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(outcome.expect("ok"), json!({ "status": 200, "text": "hi" }));
+    ide.finish();
+}

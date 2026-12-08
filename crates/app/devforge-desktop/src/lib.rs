@@ -19,6 +19,7 @@ mod menus;
 mod native_menu;
 mod onboarding;
 mod plugin_files;
+mod plugin_network;
 mod plugins;
 mod project_watch;
 mod projects;

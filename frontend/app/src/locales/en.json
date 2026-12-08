@@ -159,7 +159,8 @@
       "ca-invalid": "The file {path} contains no valid PEM certificate",
       "no-mirror": "No mirror rule covers {url}, and downloads from the original address are turned off",
       "mirror-invalid": "The mirror rule from {from} to {to} needs http:// or https:// addresses",
-      "url-invalid": "{url} is not an http:// or https:// address"
+      "url-invalid": "{url} is not an http:// or https:// address",
+      "too-large": "{url} is larger than the {limit} bytes that can be read"
     },
     "extensions": {
       "point-unknown": "The extension point {point} does not exist",
@@ -167,6 +168,11 @@
       "not-found": "The plugin {plugin} contributes nothing called {id} to {point}",
       "not-callable": "The contribution {id} of {plugin} has no code to call",
       "ambiguous": "The plugin {plugin} contributes more than one extension to {point}; say which"
+    },
+    "net": {
+      "url-invalid": "{url} is not a web address",
+      "denied": "The plugin {plugin} is not allowed to contact {host}",
+      "limit-invalid": "{limit} bytes is not a size that can be read"
     }
   },
   "menu": {
