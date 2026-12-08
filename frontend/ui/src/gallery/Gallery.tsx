@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 
 import {
   Badge,
+  Banner,
   Button,
   Card,
   Checkbox,
@@ -209,7 +210,27 @@ export default function Gallery() {
           </div>
         </Section>
 
-        <Section title="Tooltip">
+        <Section title="Banner">
+        <div className="overflow-hidden rounded-card border border-border">
+          <Banner
+            tone="warning"
+            closeLabel="Close"
+            onClose={() => undefined}
+            actions={
+              <>
+                <Button size="sm" variant="primary">Download Temurin 21</Button>
+                <Button size="sm">Choose…</Button>
+              </>
+            }
+          >
+            This project needs JDK 21, which is not installed.
+          </Banner>
+          <Banner tone="info">Indexing is paused while the project imports.</Banner>
+          <Banner tone="danger" closeLabel="Close" onClose={() => undefined}>The build server stopped.</Banner>
+        </div>
+      </Section>
+
+      <Section title="Tooltip">
           <Tooltip content="Builds the project incrementally">
             <Button>Hover me</Button>
           </Tooltip>

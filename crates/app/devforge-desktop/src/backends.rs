@@ -26,6 +26,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::plugin_network::PluginNetwork;
+use crate::plugin_notices::Notices;
 use crate::plugins::Plugins;
 use crate::projects::Shell;
 use crate::sessions::{Windows, from_value};
@@ -48,6 +49,8 @@ pub struct BackendEvents {
     plugins: Weak<Plugins>,
     /// For plugins reading from the network (see `plugin_network.rs`).
     network: Option<Arc<PluginNetwork>>,
+    /// For plugins showing notices (see `plugin_notices.rs`).
+    notices: Option<Arc<Notices>>,
 }
 
 impl BackendEvents {
@@ -63,7 +66,15 @@ impl BackendEvents {
             tasks,
             plugins,
             network: None,
+            notices: None,
         }
+    }
+
+    /// Lets plugins show notices with `ui/notice`.
+    #[must_use]
+    pub fn with_notices(mut self, notices: Arc<Notices>) -> Self {
+        self.notices = Some(notices);
+        self
     }
 
     /// Lets plugins read from the network with `net/fetch`.
@@ -123,6 +134,12 @@ impl HostHandler for BackendEvents {
     fn notification(&self, plugin: &PluginId, method: &str, params: Value) {
         if method.starts_with("task/") {
             self.tasks.plugin_notification(plugin, method, params);
+            return;
+        }
+        if let Some(notices) = &self.notices
+            && matches!(method, "ui/notice" | "ui/clearNotice")
+        {
+            notices.plugin_notification(plugin, method, params);
             return;
         }
         if method == "view/changed" {

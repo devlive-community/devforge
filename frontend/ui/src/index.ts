@@ -6,6 +6,7 @@ export { popupItem, popupMuted, popupPanel, popupSeparator } from "./popup.ts";
 export { toast, toasts, type ToastInput, type ToastTone } from "./toasts.ts";
 
 export { Badge, type BadgeProps } from "./components/Badge.tsx";
+export { Banner, type BannerProps, type BannerTone } from "./components/Banner.tsx";
 export { Button, buttonVariants, type ButtonProps } from "./components/Button.tsx";
 export { CaptionButton, type CaptionButtonProps } from "./components/CaptionButton.tsx";
 export { Card, type CardProps } from "./components/Card.tsx";

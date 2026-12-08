@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { TitleBar } from "../chrome/TitleBar.tsx";
+import { NoticeBar } from "../notices/NoticeBar.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import { Splitter } from "./Splitter.tsx";
 import { Stripe } from "./Stripe.tsx";
@@ -81,7 +82,10 @@ export function Workbench({ title, children }: { title: string; children: ReactN
         <div ref={area} className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1">
             {panel("left")}
-            <main className="flex min-w-0 flex-1 bg-bg">{children}</main>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <NoticeBar />
+              <main className="flex min-h-0 min-w-0 flex-1 bg-bg">{children}</main>
+            </div>
             {panel("right")}
           </div>
           {panel("bottom")}

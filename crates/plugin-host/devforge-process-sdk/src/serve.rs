@@ -326,7 +326,32 @@ impl Host {
             json!({ "window": window, "topic": topic, "data": data }),
         )
     }
+
+    /// Shows a notice at the top of `window`'s editor area, or replaces the plugin's notice
+    /// with the same `notice["id"]`. `notice` is
+    /// `{id, tone?: info|warning|danger, message, params?, actions?: [{id, label, primary?}]}`
+    /// with `message` and `label` keys in the plugin's messages; at most three actions. The
+    /// plugin hears of a button with [`NOTICE_ACTION`] and of closing with
+    /// [`NOTICE_DISMISSED`].
+    pub fn notice(&self, window: &str, mut notice: Value) -> Result<()> {
+        if let Some(fields) = notice.as_object_mut() {
+            fields.insert("window".into(), json!(window));
+        }
+        self.notify("ui/notice", notice)
+    }
+
+    /// Takes the plugin's notice `id` away from `window`.
+    pub fn clear_notice(&self, window: &str, id: &str) -> Result<()> {
+        self.notify("ui/clearNotice", json!({ "window": window, "id": id }))
+    }
 }
+
+/// The event a plugin gets (`{window, id, action}`) when the user presses a button of one of
+/// its notices; the notice is gone by then.
+pub const NOTICE_ACTION: &str = "platform.notice.action";
+
+/// The event a plugin gets (`{window, id}`) when the user closes one of its notices.
+pub const NOTICE_DISMISSED: &str = "platform.notice.dismissed";
 
 /// The event a plugin gets (`{key}`) when the user cancels one of its tasks; the task has
 /// ended as cancelled by then, so the plugin only stops the work.

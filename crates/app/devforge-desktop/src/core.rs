@@ -23,6 +23,7 @@ use crate::menus::Menus;
 use crate::onboarding::Onboarding;
 use crate::plugin_files::PluginFiles;
 use crate::plugin_network::PluginNetwork;
+use crate::plugin_notices::Notices;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::quit::{Pending, QuitGuard};
@@ -79,6 +80,7 @@ pub struct Core {
     search: Arc<Search>,
     find_in_files: Arc<FindInFiles>,
     backends: Arc<Backends>,
+    notices: Arc<Notices>,
 }
 
 impl Core {
@@ -172,6 +174,15 @@ impl Core {
                 tasks.retain_plugins(&plugins.running_plugins());
             }
         });
+        let notices = Arc::new(Notices::new(Arc::clone(&windows)));
+        notices.set_plugins(Arc::downgrade(&plugins));
+        let (weak_plugins, kept_notices) = (Arc::downgrade(&plugins), Arc::downgrade(&notices));
+        plugins.observe(move || {
+            if let (Some(plugins), Some(notices)) = (weak_plugins.upgrade(), kept_notices.upgrade())
+            {
+                notices.retain_plugins(&plugins.running_plugins());
+            }
+        });
         plugins.set_backend_host(Arc::new(
             BackendEvents::new(
                 Arc::clone(&windows),
@@ -179,7 +190,8 @@ impl Core {
                 Arc::clone(&tasks),
                 Arc::downgrade(&plugins),
             )
-            .with_network(network),
+            .with_network(network)
+            .with_notices(Arc::clone(&notices)),
         ));
         // Quitting asks first, telling what it would drop.
         let (dirty, running, kept) = (
@@ -248,6 +260,7 @@ impl Core {
             search,
             find_in_files,
             backends,
+            notices,
         })
     }
 
@@ -319,6 +332,7 @@ impl Core {
         self.windows.remove(window);
         self.search.window_closed(window);
         self.backends.window_closed(window);
+        self.notices.window_closed(window);
     }
 
     pub fn translations(&self) -> &Translations {
@@ -390,6 +404,7 @@ impl Core {
         self.search.serve(window, &mut router)?;
         self.find_in_files.serve(window, &mut router)?;
         self.backends.serve(window, &mut router)?;
+        self.notices.serve(window, &mut router)?;
         Ok(router)
     }
 }
