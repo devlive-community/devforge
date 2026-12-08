@@ -11,6 +11,7 @@ import { connectPluginsDialog } from "./plugins/PluginsDialog.tsx";
 import { connectFindInFiles } from "./search/FindInFiles.tsx";
 import { connectSearch } from "./search/SearchPopup.tsx";
 import { connectSettings } from "./settings/store.ts";
+import { connectTasks } from "./tasks/store.ts";
 import { Welcome } from "./welcome/Welcome.tsx";
 import { connectWorkbench } from "./workbench/store.ts";
 import "./styles.css";
@@ -50,6 +51,7 @@ if (root) {
     void connectWorkbench();
     void connectEditor();
     void connectFindInFiles();
+    void connectTasks();
   }
   createRoot(root).render(
     <StrictMode>

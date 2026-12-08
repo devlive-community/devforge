@@ -1,0 +1,149 @@
+// The status bar's background tasks entry and the panel it opens: every task with its
+// progress, step, log and a way to cancel it.
+
+import { Button, IconButton, Popover, Progress, ScrollArea, Spinner, cn } from "@devforge/ui";
+import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, Clock, ListChecks, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { errorMessage } from "../errors.ts";
+import { pluginText } from "../i18n.ts";
+import { duration, isActive, summary, type TaskInfo } from "./model.ts";
+import { cancelTask, clearFinished, hideLog, showLog, useTasks } from "./store.ts";
+
+/** Re-renders every second while `on`, for running times. */
+function useTicking(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
+}
+
+const title = (task: TaskInfo) => pluginText(task.spec.plugin, task.spec.title, task.spec.params);
+
+function StateIcon({ task }: { task: TaskInfo }) {
+  switch (task.state.state) {
+    case "queued":
+      return <Clock size={13} className="text-fg-subtle" />;
+    case "running":
+      return <Spinner className="size-3.5" />;
+    case "succeeded":
+      return <CircleCheck size={13} className="text-success" />;
+    case "failed":
+      return <CircleX size={13} className="text-danger" />;
+    case "cancelled":
+      return <CircleSlash size={13} className="text-fg-subtle" />;
+  }
+}
+
+function TaskRow({ task, now }: { task: TaskInfo; now: number }) {
+  const { t } = useTranslation();
+  const log = useTasks((state) => state.logs[task.id]);
+  const active = isActive(task);
+  const end = task.finishedMs ?? now;
+  let detail: string;
+  switch (task.state.state) {
+    case "queued":
+      detail = t("tasks.queued");
+      break;
+    case "running":
+      detail = task.step ? pluginText(task.spec.plugin, task.step) : t("tasks.running");
+      break;
+    case "succeeded":
+      detail = t("tasks.succeeded");
+      break;
+    case "failed":
+      detail = errorMessage(task.state.error);
+      break;
+    case "cancelled":
+      detail = t("tasks.cancelled");
+      break;
+  }
+  return (
+    <li className="border-b border-border px-3 py-2 last:border-b-0">
+      <div className="flex items-center gap-2">
+        <StateIcon task={task} />
+        <span className="min-w-0 flex-1 truncate text-[13px] text-fg">{title(task)}</span>
+        {task.startedMs !== null && <span className="shrink-0 text-[11px] text-fg-subtle tabular-nums">{duration(end - task.startedMs)}</span>}
+        {active && task.spec.cancellable && (
+          <IconButton size="sm" label={t("tasks.cancel", { task: title(task) })} icon={<X size={12} />} onClick={() => cancelTask(task.id)} />
+        )}
+        <IconButton
+          size="sm"
+          label={log ? t("tasks.hideLog") : t("tasks.showLog")}
+          icon={log ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          disabled={task.logCount === 0}
+          onClick={() => (log ? hideLog(task.id) : void showLog(task.id))}
+        />
+      </div>
+      <p className={cn("mt-0.5 truncate pl-5 text-xs", task.state.state === "failed" ? "text-danger" : "text-fg-muted")}>{detail}</p>
+      {active && <Progress value={task.state.state === "running" ? task.progress : null} label={title(task)} className="mt-1.5 ml-5 w-auto" />}
+      {log && (
+        <pre className="mt-1.5 ml-5 max-h-40 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-fg-muted">
+          {log.map((line) => (
+            <div key={line.seq} className={cn(line.level === "error" && "text-danger", line.level === "warn" && "text-warning")}>
+              {line.text}
+            </div>
+          ))}
+        </pre>
+      )}
+    </li>
+  );
+}
+
+function TasksPanel() {
+  const { t } = useTranslation();
+  const tasks = useTasks((state) => state.tasks);
+  const now = useTicking(tasks.some(isActive));
+  return (
+    <div className="flex max-h-[60vh] w-96 flex-col">
+      <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+        <h2 className="text-[13px] font-semibold text-fg">{t("tasks.title")}</h2>
+        <Button size="sm" variant="ghost" disabled={!tasks.some((task) => !isActive(task))} onClick={() => void clearFinished()}>
+          {t("tasks.clear")}
+        </Button>
+      </header>
+      {tasks.length === 0 ? (
+        <p className="px-3 py-6 text-center text-[13px] text-fg-muted">{t("tasks.none")}</p>
+      ) : (
+        <ScrollArea className="min-h-0 flex-1">
+          <ul>
+            {tasks.map((task) => (
+              <TaskRow key={task.id} task={task} now={now} />
+            ))}
+          </ul>
+        </ScrollArea>
+      )}
+    </div>
+  );
+}
+
+/** The status bar entry: what runs now, and the panel of all tasks. */
+export function TasksIndicator() {
+  const { t } = useTranslation();
+  const tasks = useTasks((state) => state.tasks);
+  const { active, lead, progress } = summary(tasks);
+  return (
+    <Popover content={<TasksPanel />} label={t("tasks.title")} placement="top-end">
+      <button
+        type="button"
+        aria-label={active > 0 ? t("tasks.runningCount", { count: active }) : t("tasks.title")}
+        className="flex h-5 min-w-0 cursor-default items-center gap-1.5 rounded-control px-1.5 text-fg-muted outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {lead ? (
+          <>
+            <Spinner className="size-3" />
+            <span className="max-w-48 truncate">{title(lead)}</span>
+            <Progress value={progress} label={title(lead)} className="w-16" />
+            {active > 1 && <span className="tabular-nums">+{active - 1}</span>}
+          </>
+        ) : (
+          <ListChecks size={13} />
+        )}
+      </button>
+    </Popover>
+  );
+}

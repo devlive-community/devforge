@@ -1,0 +1,347 @@
+//! Background tasks, for the tasks panel: the platform's and those plugins run.
+//!
+//! Every change reaches the pages as `tasks/changed` (`{task}`) and every log line as
+//! `tasks/log` (`{id, line}`). The page lists tasks (`tasks/list`), reads a task's log
+//! (`tasks/logs {id, from}`), cancels one (`tasks/cancel {id}`) and forgets finished ones
+//! (`tasks/clear`). Only the newest finished tasks are kept.
+//!
+//! A process plugin runs a task of its own by notifications, naming it with a key of its
+//! choice: `task/start {key, title, params?, cancellable?}` (title and steps are the plugin's
+//! text keys), `task/progress {key, fraction?, step?}`, `task/log {key, level?, text}` and
+//! `task/end {key, error?}`. When the user cancels it, the plugin gets the event
+//! `platform.task.cancelled` (`{key}`) and the task ends as cancelled. A plugin that stops
+//! leaves its tasks failed with `task.plugin-stopped`.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_ext::{MessageBus, Scope};
+use devforge_protocol::{Endpoint, Router};
+use devforge_tasks::{LogLevel, TASK_EVENTS, TaskEvent, TaskId, TaskInfo, TaskManager, TaskSpec};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::sessions::{Listeners, from_value, lock, to_value};
+
+pub const CHANGED: &str = "tasks/changed";
+pub const LOG: &str = "tasks/log";
+/// The event a plugin gets when the user cancels one of its tasks.
+pub const CANCELLED_EVENT: &str = "platform.task.cancelled";
+/// Finished tasks kept for the panel.
+const KEEP_FINISHED: usize = 50;
+/// Tasks running at once.
+const MAX_PARALLEL: usize = 4;
+/// How often a plugin's task looks for cancellation while it waits for the plugin.
+const POLL: Duration = Duration::from_millis(100);
+
+type CancelHook = Box<dyn Fn(&PluginId, &str) + Send + Sync>;
+
+/// What a plugin says about one of its tasks.
+#[derive(Debug)]
+enum Remote {
+    Progress {
+        fraction: Option<f32>,
+        step: Option<String>,
+    },
+    Log {
+        level: LogLevel,
+        text: String,
+    },
+    End(Result<Value>),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StartParams {
+    key: String,
+    title: String,
+    /// `null` (what a plugin without parameters sends) reads as none.
+    #[serde(default)]
+    params: Option<BTreeMap<String, Value>>,
+    #[serde(default = "yes")]
+    cancellable: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgressParams {
+    key: String,
+    #[serde(default)]
+    fraction: Option<f32>,
+    #[serde(default)]
+    step: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LogParams {
+    key: String,
+    #[serde(default = "info")]
+    level: LogLevel,
+    text: String,
+}
+
+fn info() -> LogLevel {
+    LogLevel::Info
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EndParams {
+    key: String,
+    #[serde(default)]
+    error: Option<Error>,
+}
+
+#[derive(Debug, Deserialize)]
+struct IdParams {
+    id: TaskId,
+}
+
+#[derive(Debug, Deserialize)]
+struct LogsParams {
+    id: TaskId,
+    #[serde(default)]
+    from: u64,
+}
+
+type Running = Arc<Mutex<HashMap<(PluginId, String), Sender<Remote>>>>;
+
+pub struct Tasks {
+    manager: TaskManager,
+    /// Owns the event subscription and the tasks.
+    scope: Arc<Scope>,
+    listeners: Arc<Listeners>,
+    /// Plugins' tasks still running, by plugin and key.
+    remote: Running,
+    on_cancel: Arc<OnceLock<CancelHook>>,
+}
+
+impl std::fmt::Debug for Tasks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tasks")
+            .field("tasks", &self.manager.list().len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for Tasks {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Tasks {
+    pub fn new() -> Self {
+        let bus = MessageBus::new("tasks");
+        let scope = Scope::root("tasks");
+        let listeners = Arc::new(Listeners::default());
+        let manager = TaskManager::new(Arc::clone(&bus), MAX_PARALLEL);
+        let (sink, pruning) = (Arc::clone(&listeners), manager.clone());
+        let subscribed =
+            bus.subscribe(&TASK_EVENTS, &scope, move |event: &TaskEvent| match event {
+                TaskEvent::Changed { task } => {
+                    sink.notify(CHANGED, json!({ "task": task }));
+                    if task.state.is_finished() {
+                        pruning.prune_finished(KEEP_FINISHED);
+                    }
+                }
+                TaskEvent::Log { id, line } => sink.notify(LOG, json!({ "id": id, "line": line })),
+            });
+        if let Err(error) = subscribed {
+            tracing::warn!(code = error.code(), %error, "task events do not reach the pages");
+        }
+        Self {
+            manager,
+            scope,
+            listeners,
+            remote: Arc::default(),
+            on_cancel: Arc::default(),
+        }
+    }
+
+    /// Who tells a plugin that the user cancelled one of its tasks.
+    pub fn set_cancel_hook(&self, hook: impl Fn(&PluginId, &str) + Send + Sync + 'static) {
+        let _ = self.on_cancel.set(Box::new(hook));
+    }
+
+    /// Runs `work` as a task of the platform's.
+    #[cfg(test)]
+    pub fn spawn(
+        &self,
+        spec: TaskSpec,
+        work: impl FnOnce(&devforge_tasks::TaskContext) -> Result<Value> + Send + 'static,
+    ) -> Result<TaskId> {
+        self.manager.spawn(spec, &self.scope, work)
+    }
+
+    /// Every task, newest first.
+    pub fn list(&self) -> Vec<TaskInfo> {
+        let mut tasks = self.manager.list();
+        tasks.sort_by_key(|t| std::cmp::Reverse(t.id));
+        tasks
+    }
+
+    pub fn cancel(&self, id: TaskId) -> Result<()> {
+        self.manager.cancel(id)
+    }
+
+    pub fn logs(&self, id: TaskId, from: u64) -> Vec<devforge_tasks::LogLine> {
+        self.manager.logs(id, from)
+    }
+
+    /// Forgets every finished task.
+    pub fn clear(&self) {
+        if !self.manager.take_finished().is_empty() {
+            self.listeners.notify(CHANGED, json!({}));
+        }
+    }
+
+    #[cfg(test)]
+    pub fn wait(&self, id: TaskId) -> Option<TaskInfo> {
+        self.manager.wait(id)
+    }
+
+    /// Starts `plugin`'s task `key`; `task.key.taken` (`key`) while one by that key runs.
+    fn start_remote(&self, plugin: &PluginId, start: StartParams) -> Result<TaskId> {
+        let entry = (plugin.clone(), start.key.clone());
+        let (send, receive) = mpsc::channel::<Remote>();
+        {
+            let mut remote = lock(&self.remote);
+            if remote.contains_key(&entry) {
+                return Err(Error::new("task.key.taken").with("key", start.key.as_str()));
+            }
+            remote.insert(entry.clone(), send);
+        }
+        let mut spec = TaskSpec::new(&start.title, plugin.clone());
+        spec.params = start.params.unwrap_or_default();
+        spec.cancellable = start.cancellable;
+        let (running, hook) = (Arc::clone(&self.remote), Arc::clone(&self.on_cancel));
+        let finished_entry = entry.clone();
+        let spawned = self.manager.spawn(spec, &self.scope, move |context| {
+            let outcome = loop {
+                match receive.recv_timeout(POLL) {
+                    Ok(Remote::Progress { fraction, step }) => {
+                        context.progress(fraction, step.as_deref());
+                    }
+                    Ok(Remote::Log { level, text }) => context.log(level, text),
+                    Ok(Remote::End(outcome)) => break outcome,
+                    Err(RecvTimeoutError::Timeout) if context.token().is_cancelled() => {
+                        if let Some(hook) = hook.get() {
+                            hook(&entry.0, &entry.1);
+                        }
+                        break Err(Error::cancelled());
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => {
+                        break Err(
+                            Error::new("task.plugin-stopped").with("plugin", entry.0.as_str())
+                        );
+                    }
+                }
+            };
+            lock(&running).remove(&entry);
+            outcome
+        });
+        if spawned.is_err() {
+            lock(&self.remote).remove(&finished_entry);
+        }
+        spawned
+    }
+
+    fn tell(&self, plugin: &PluginId, key: &str, message: Remote) {
+        let sender = lock(&self.remote)
+            .get(&(plugin.clone(), key.to_string()))
+            .cloned();
+        match sender {
+            // A task that just ended no longer listens.
+            Some(sender) => {
+                let _ = sender.send(message);
+            }
+            None => tracing::debug!(%plugin, key, "a plugin spoke of a task that is not running"),
+        }
+    }
+
+    /// Handles a plugin's `task/*` notification; `false` if `method` is not one.
+    pub fn plugin_notification(&self, plugin: &PluginId, method: &str, params: Value) -> bool {
+        let handled: Result<()> = match method {
+            "task/start" => from_value::<StartParams>(params)
+                .and_then(|start| self.start_remote(plugin, start).map(|_| ())),
+            "task/progress" => from_value::<ProgressParams>(params).map(|p| {
+                self.tell(
+                    plugin,
+                    &p.key,
+                    Remote::Progress {
+                        fraction: p.fraction,
+                        step: p.step,
+                    },
+                );
+            }),
+            "task/log" => from_value::<LogParams>(params).map(|p| {
+                self.tell(
+                    plugin,
+                    &p.key,
+                    Remote::Log {
+                        level: p.level,
+                        text: p.text,
+                    },
+                );
+            }),
+            "task/end" => from_value::<EndParams>(params).map(|p| {
+                let outcome = p.error.map_or(Ok(Value::Null), Err);
+                self.tell(plugin, &p.key, Remote::End(outcome));
+            }),
+            _ => return false,
+        };
+        if let Err(error) = handled {
+            tracing::warn!(%plugin, method, code = error.code(), %error, "a plugin's task message failed");
+        }
+        true
+    }
+
+    /// Fails the tasks of plugins that no longer run.
+    pub fn retain_plugins(&self, running: &[PluginId]) {
+        lock(&self.remote).retain(|(plugin, _), _| running.contains(plugin));
+    }
+
+    /// Tells the session behind `endpoint` about task changes and log lines.
+    pub fn listen(&self, endpoint: Endpoint) {
+        self.listeners.listen(endpoint);
+    }
+
+    /// Adds the `tasks/*` methods to `router`.
+    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
+        let this = Arc::clone(self);
+        router.request("tasks/list", move |_params, _context| {
+            to_value(&this.list())
+        })?;
+        let this = Arc::clone(self);
+        router.request("tasks/cancel", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            this.cancel(params.id)?;
+            Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        router.request("tasks/logs", move |params, _context| {
+            let params: LogsParams = from_value(params)?;
+            to_value(&this.logs(params.id, params.from))
+        })?;
+        let this = Arc::clone(self);
+        router.request("tasks/clear", move |_params, _context| {
+            this.clear();
+            Ok(Value::Null)
+        })?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "tasks_test.rs"]
+mod tests;

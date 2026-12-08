@@ -186,3 +186,40 @@ fn queued_tasks_end_when_their_scope_is_disposed() {
     release_tx.send(()).expect("release");
     manager.wait(busy).expect("done");
 }
+
+#[test]
+fn prunes_the_oldest_finished_tasks() {
+    let bus = MessageBus::new("app");
+    let scope = Scope::root("app");
+    let manager = TaskManager::new(bus, 2);
+    let ids: Vec<_> = (0..4)
+        .map(|n| {
+            let id = manager
+                .spawn(spec("task.n"), &scope, move |_| Ok(json!(n)))
+                .expect("spawn");
+            manager.wait(id).expect("finished");
+            // Finishing times differ, so "oldest" is well defined.
+            std::thread::sleep(Duration::from_millis(3));
+            id
+        })
+        .collect();
+    let (release, gate) = mpsc::channel::<()>();
+    let running = manager
+        .spawn(spec("task.running"), &scope, move |_| {
+            let _ = gate.recv();
+            Ok(json!(null))
+        })
+        .expect("spawn");
+
+    let pruned: Vec<_> = manager
+        .prune_finished(2)
+        .into_iter()
+        .map(|(info, _)| info.id)
+        .collect();
+    assert_eq!(pruned, [ids[1], ids[0]]);
+    let mut left: Vec<_> = manager.list().into_iter().map(|info| info.id).collect();
+    left.sort();
+    assert_eq!(left, [ids[2], ids[3], running]);
+    release.send(()).expect("release");
+    manager.wait(running).expect("finished");
+}

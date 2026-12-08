@@ -196,6 +196,7 @@
   --animate-fade-in: df-fade-in 120ms ease-out;
   --animate-pop-in: df-pop-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-spin: spin 0.8s linear infinite;
+  --animate-indeterminate: df-indeterminate 1.2s ease-in-out infinite;
 
   @keyframes df-fade-in {
     from {
@@ -206,6 +207,14 @@
     from {
       opacity: 0;
       transform: scale(0.97) translateY(-4px);
+    }
+  }
+  @keyframes df-indeterminate {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
     }
   }
 }

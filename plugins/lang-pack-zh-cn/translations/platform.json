@@ -122,6 +122,16 @@
       "file": {
         "invalid": "无法读取快捷键文件 {path}，请修正或删除它"
       }
+    },
+    "task": {
+      "not-found": "此任务已不存在",
+      "not-cancellable": "此任务不能取消",
+      "plugin-stopped": "运行它的插件已停止",
+      "abandoned": "插件没有完成它",
+      "panicked": "它意外中止了",
+      "key": {
+        "taken": "同名任务已在运行"
+      }
     }
   },
   "menu": {
@@ -285,5 +295,18 @@
     "recordHint": "请按下按键",
     "chordHint": "再按一个键组成组合键，或直接添加",
     "alsoUsedBy": "也被「{actions}」使用"
+  },
+  "tasks": {
+    "title": "后台任务",
+    "none": "没有后台任务",
+    "clear": "清除已完成",
+    "queued": "等待开始",
+    "running": "运行中",
+    "succeeded": "已完成",
+    "cancelled": "已取消",
+    "cancel": "取消{task}",
+    "showLog": "显示日志",
+    "hideLog": "隐藏日志",
+    "runningCount": "{count} 个后台任务正在运行"
   }
 }

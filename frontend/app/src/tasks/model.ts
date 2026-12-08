@@ -1,0 +1,72 @@
+// Background tasks as the core reports them (crates/app/devforge-desktop/src/tasks.rs) and what
+// the panel works out from them; kept free of page APIs so it can be tested.
+
+import type { DfpError } from "@devforge/protocol";
+
+export type TaskState =
+  | { state: "queued" }
+  | { state: "running" }
+  | { state: "succeeded"; result: unknown }
+  | { state: "failed"; error: DfpError }
+  | { state: "cancelled" };
+
+export interface TaskInfo {
+  id: number;
+  spec: {
+    /** A text key of the task's plugin. */
+    title: string;
+    params: Record<string, unknown>;
+    plugin: string;
+    cancellable: boolean;
+  };
+  state: TaskState;
+  /** 0–1, null while unknown. */
+  progress: number | null;
+  /** A text key of the task's plugin. */
+  step: string | null;
+  createdMs: number;
+  startedMs: number | null;
+  finishedMs: number | null;
+  logCount: number;
+}
+
+export interface LogLine {
+  seq: number;
+  atMs: number;
+  level: "debug" | "info" | "warn" | "error";
+  text: string;
+}
+
+export function isActive(task: TaskInfo): boolean {
+  return task.state.state === "queued" || task.state.state === "running";
+}
+
+/** `tasks` with `task` added or replaced, newest first. */
+export function upsert(tasks: readonly TaskInfo[], task: TaskInfo): TaskInfo[] {
+  return [task, ...tasks.filter((other) => other.id !== task.id)].sort((a, b) => b.id - a.id);
+}
+
+/** What the status bar shows: the tasks still to finish, the oldest running one, and how far they got together. */
+export function summary(tasks: readonly TaskInfo[]): { active: number; lead: TaskInfo | null; progress: number | null } {
+  const active = tasks.filter(isActive);
+  const lead = [...active].sort((a, b) => a.id - b.id).find((task) => task.state.state === "running") ?? active[active.length - 1] ?? null;
+  const running = active.filter((task) => task.state.state === "running");
+  const known = running.every((task) => task.progress !== null) && running.length > 0;
+  const progress = known ? running.reduce((sum, task) => sum + (task.progress ?? 0), 0) / running.length : null;
+  return { active: active.length, lead, progress };
+}
+
+/** A duration as `4s`, `1m 05s` or `2h 03m`. */
+export function duration(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+/** `lines` with `line` added in order; a line already there is not added twice. */
+export function appendLog(lines: readonly LogLine[], line: LogLine): LogLine[] {
+  if (lines.some((other) => other.seq === line.seq)) return [...lines];
+  return [...lines, line].sort((a, b) => a.seq - b.seq);
+}

@@ -13,6 +13,10 @@
 //! - **To the plugin's UI**: the `ui/emit` notification (`{window?, topic, data}`) reaches the
 //!   plugin's UI modules, in one window or in all; `view/changed` (`{provider}`) makes the
 //!   plugin's declarative views that show `provider` load again.
+//! - **Background tasks**: `task/start` (`{key, title, params?, cancellable?}`),
+//!   `task/progress` (`{key, fraction?, step?}`), `task/log` (`{key, level?, text}`) and
+//!   `task/end` (`{key, error?}`) show a task in the IDE's tasks panel ([`Task`]); the event
+//!   [`TASK_CANCELLED`] (`{key}`) says the user cancelled one.
 //!
 //! The IDE side lives in `devforge-process-host`; a plugin's executable implements [`Plugin`]
 //! and calls [`serve`].
@@ -23,4 +27,4 @@ mod serve;
 
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
-pub use serve::{Host, PageRequest, Plugin, UiCaller, serve, serve_on};
+pub use serve::{Host, PageRequest, Plugin, TASK_CANCELLED, Task, UiCaller, serve, serve_on};

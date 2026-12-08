@@ -65,6 +65,16 @@ impl Plugin for Echo {
                 host.emit(Some(&caller.window), "echoed", params.clone())?;
                 Ok(json!({ "window": caller.window, "params": params }))
             }
+            "build" => {
+                let task =
+                    host.start_task("build", "task.build", json!({ "module": "app" }), true)?;
+                task.progress(Some(0.5), Some("task.compile"))?;
+                task.log("warn", "deprecated")?;
+                task.fail(&Error::new("build.failed").with("errors", 2))?;
+                // Dropped without ending: the IDE hears it was abandoned.
+                let _left = host.start_task("lint", "task.lint", Value::Null, false)?;
+                Ok(Value::Null)
+            }
             _ => Err(Error::new("echo.unknown").with("method", method)),
         }
     }
@@ -203,6 +213,51 @@ fn serves_view_pages_and_reloads_views() {
                 RpcId::Number(1),
                 Ok(json!({ "window": "w1", "parent": "/p/src", "limit": 100 }))
             ),
+        ]
+    );
+}
+
+#[test]
+fn reports_background_tasks() {
+    let sink = Sink::default();
+    serve_on(
+        input(&[RpcMessage::request(
+            1,
+            "plugin/uiRequest",
+            json!({ "caller": { "window": "w1" }, "method": "build", "params": null }),
+        )]),
+        sink.clone(),
+        Echo::default(),
+    )
+    .expect("served");
+    assert_eq!(
+        sink.messages(),
+        [
+            RpcMessage::notification(
+                "task/start",
+                json!({ "key": "build", "title": "task.build", "params": { "module": "app" }, "cancellable": true })
+            ),
+            RpcMessage::notification(
+                "task/progress",
+                json!({ "key": "build", "fraction": 0.5, "step": "task.compile" })
+            ),
+            RpcMessage::notification(
+                "task/log",
+                json!({ "key": "build", "level": "warn", "text": "deprecated" })
+            ),
+            RpcMessage::notification(
+                "task/end",
+                json!({ "key": "build", "error": { "code": "build.failed", "params": { "errors": 2 } } })
+            ),
+            RpcMessage::notification(
+                "task/start",
+                json!({ "key": "lint", "title": "task.lint", "params": null, "cancellable": false })
+            ),
+            RpcMessage::notification(
+                "task/end",
+                json!({ "key": "lint", "error": { "code": "task.abandoned" } })
+            ),
+            RpcMessage::response(RpcId::Number(1), Ok(Value::Null)),
         ]
     );
 }

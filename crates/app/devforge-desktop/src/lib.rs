@@ -23,6 +23,7 @@ mod recent;
 mod search;
 mod sessions;
 mod settings;
+mod tasks;
 #[cfg(test)]
 mod testing;
 mod themes;

@@ -16,6 +16,8 @@ export { Input, type InputProps } from "./components/Input.tsx";
 export { Kbd } from "./components/Kbd.tsx";
 export { MenuBar, type MenuBarProps, type MenuEntry, type TopMenu } from "./components/MenuBar.tsx";
 export { Modal, type ModalProps } from "./components/Modal.tsx";
+export { Popover, type PopoverProps } from "./components/Popover.tsx";
+export { Progress, type ProgressProps } from "./components/Progress.tsx";
 export { ScrollArea, type ScrollAreaProps } from "./components/ScrollArea.tsx";
 export { Select, type SelectOption, type SelectProps } from "./components/Select.tsx";
 export { Spinner } from "./components/Spinner.tsx";

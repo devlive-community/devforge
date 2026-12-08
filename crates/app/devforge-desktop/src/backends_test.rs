@@ -15,6 +15,7 @@ use crate::plugin_files::PluginFiles;
 use crate::plugins::{Plugins, Targets};
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
+use crate::tasks::Tasks;
 use crate::testing::{FakeShell, echo_plugin};
 use crate::views::Views;
 use crate::workbench::Workbench;
@@ -69,6 +70,7 @@ fn fixture() -> Fixture {
     plugins.set_backend_host(Arc::new(BackendEvents::new(
         Arc::clone(&windows),
         Arc::clone(&views),
+        Arc::new(Tasks::new()),
     )));
     let user = PluginDirs::new(temp.path().join("user"));
     fs::create_dir_all(user.root()).expect("user root");

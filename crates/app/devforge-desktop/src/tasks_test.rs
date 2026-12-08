@@ -1,0 +1,183 @@
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use devforge_base::PluginId;
+use devforge_protocol::{Frame, Message, decode, in_proc_pair};
+use devforge_tasks::{TaskId, TaskInfo, TaskSpec, TaskState};
+use serde_json::{Value, json};
+
+use super::{CHANGED, LOG, Tasks};
+
+fn plugin() -> PluginId {
+    PluginId::parse("org.example.builder").expect("id")
+}
+
+/// The task the plugin started last, once it is in `state`.
+fn wait_for(tasks: &Tasks, done: impl Fn(&TaskInfo) -> bool) -> TaskInfo {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(task) = tasks.list().into_iter().find(|task| done(task)) {
+            return task;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no such task: {:?}",
+            tasks.list()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn notifications(page: &devforge_protocol::Endpoint) -> Vec<(String, Value)> {
+    let mut out = Vec::new();
+    while let Ok(Some(Frame::Text(text))) = page.recv_frame(Some(Duration::from_millis(200))) {
+        if let Message::Notification { method, params } = decode(&text).expect("decode") {
+            out.push((method, params));
+        }
+    }
+    out
+}
+
+#[test]
+fn platform_tasks_reach_the_pages() {
+    let tasks = Tasks::new();
+    let (page, core) = in_proc_pair();
+    tasks.listen(core);
+    let id = tasks
+        .spawn(
+            TaskSpec::new("task.index", PluginId::platform()),
+            |context| {
+                context.progress(Some(0.5), Some("task.step.scan"));
+                context.info("12 files");
+                Ok(json!(12))
+            },
+        )
+        .expect("spawn");
+    let done = tasks.wait(id).expect("done");
+    assert!(matches!(done.state, TaskState::Succeeded { .. }));
+    let seen = notifications(&page);
+    assert!(
+        seen.iter()
+            .any(|(method, params)| method == LOG && params["line"]["text"] == "12 files")
+    );
+    assert!(seen.iter().any(
+        |(method, params)| method == CHANGED && params["task"]["state"]["state"] == "succeeded"
+    ));
+    assert_eq!(tasks.logs(id, 0).len(), 1);
+
+    tasks.clear();
+    assert!(tasks.list().is_empty());
+}
+
+#[test]
+fn a_plugin_runs_reports_and_ends_its_task() {
+    let tasks = Tasks::new();
+    let me = plugin();
+    assert!(tasks.plugin_notification(
+        &me,
+        "task/start",
+        json!({ "key": "build", "title": "task.build", "params": { "module": "app" } })
+    ));
+    let running = wait_for(&tasks, |task| task.state == TaskState::Running);
+    assert_eq!(running.spec.plugin, me);
+    assert_eq!(running.spec.params["module"], "app");
+    // The same key cannot run twice; the second start is refused, not a second task.
+    tasks.plugin_notification(
+        &me,
+        "task/start",
+        json!({ "key": "build", "title": "task.build" }),
+    );
+    tasks.plugin_notification(
+        &me,
+        "task/progress",
+        json!({ "key": "build", "fraction": 0.25, "step": "task.compile" }),
+    );
+    tasks.plugin_notification(
+        &me,
+        "task/log",
+        json!({ "key": "build", "level": "warn", "text": "deprecated API" }),
+    );
+    let progressed = wait_for(&tasks, |task| task.progress == Some(0.25));
+    assert_eq!(progressed.step.as_deref(), Some("task.compile"));
+    tasks.plugin_notification(&me, "task/end", json!({ "key": "build", "error": null }));
+    let done = wait_for(&tasks, |task| task.state.is_finished());
+    assert!(matches!(done.state, TaskState::Succeeded { .. }));
+    assert_eq!(tasks.list().len(), 1);
+    assert_eq!(tasks.logs(done.id, 0)[0].text, "deprecated API");
+
+    // A failure carries the plugin's error.
+    tasks.plugin_notification(
+        &me,
+        "task/start",
+        json!({ "key": "build", "title": "task.build" }),
+    );
+    wait_for(&tasks, |task| task.state == TaskState::Running);
+    tasks.plugin_notification(
+        &me,
+        "task/end",
+        json!({ "key": "build", "error": { "code": "build.failed", "params": { "errors": 3 } } }),
+    );
+    let failed = wait_for(&tasks, |task| {
+        matches!(task.state, TaskState::Failed { .. })
+    });
+    let TaskState::Failed { error } = failed.state else {
+        unreachable!()
+    };
+    assert_eq!(error.code(), "build.failed");
+
+    assert!(!tasks.plugin_notification(&me, "ui/emit", json!({})));
+}
+
+#[test]
+fn cancelling_tells_the_plugin_and_a_stopped_plugin_fails_its_tasks() {
+    let tasks = Tasks::new();
+    let told: Arc<Mutex<Vec<(PluginId, String)>>> = Arc::default();
+    let sink = Arc::clone(&told);
+    tasks.set_cancel_hook(move |plugin, key| {
+        sink.lock()
+            .expect("told")
+            .push((plugin.clone(), key.to_string()))
+    });
+    let me = plugin();
+
+    // As the SDK sends it: no parameters is null.
+    tasks.plugin_notification(
+        &me,
+        "task/start",
+        json!({ "key": "download", "title": "task.download", "params": null, "cancellable": true }),
+    );
+    let running = wait_for(&tasks, |task| task.state == TaskState::Running);
+    tasks.cancel(running.id).expect("cancel");
+    let cancelled = wait_for(&tasks, |task| task.state == TaskState::Cancelled);
+    assert_eq!(cancelled.id, running.id);
+    assert_eq!(
+        *told.lock().expect("told"),
+        [(me.clone(), "download".to_string())]
+    );
+
+    tasks.plugin_notification(
+        &me,
+        "task/start",
+        json!({ "key": "sync", "title": "task.sync", "cancellable": false }),
+    );
+    let running = wait_for(&tasks, |task| task.state == TaskState::Running);
+    assert_eq!(
+        tasks
+            .cancel(running.id)
+            .expect_err("not cancellable")
+            .code(),
+        "task.not-cancellable"
+    );
+    tasks.retain_plugins(&[PluginId::platform()]);
+    let failed = wait_for(&tasks, |task| {
+        task.id == running.id && task.state.is_finished()
+    });
+    let TaskState::Failed { error } = failed.state else {
+        panic!("{:?}", failed.state)
+    };
+    assert_eq!(error.code(), "task.plugin-stopped");
+    assert_eq!(
+        tasks.cancel(TaskId(999)).expect_err("unknown").code(),
+        "task.not-found"
+    );
+}

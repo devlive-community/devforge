@@ -23,6 +23,7 @@ use crate::projects::Projects;
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
+use crate::tasks::{self, Tasks};
 use crate::themes::Themes;
 use crate::views::Views;
 use crate::workbench::Workbench;
@@ -61,6 +62,7 @@ pub struct Core {
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
     themes: Arc<Themes>,
+    tasks: Arc<Tasks>,
     views: Arc<Views>,
     files: Arc<PluginFiles>,
     settings: Arc<SettingsService>,
@@ -124,9 +126,28 @@ impl Core {
             Arc::clone(&documents),
         ));
         // Plugins' own code, behind their UI modules.
+        // Background tasks: the platform's and those plugins run.
+        let tasks = Arc::new(Tasks::new());
+        let cancelled = Arc::downgrade(&plugins);
+        tasks.set_cancel_hook(move |plugin, key| {
+            if let Some(plugins) = cancelled.upgrade() {
+                plugins.send_event(
+                    plugin,
+                    tasks::CANCELLED_EVENT,
+                    &serde_json::json!({ "key": key }),
+                );
+            }
+        });
+        let (weak_plugins, stopped) = (Arc::downgrade(&plugins), Arc::downgrade(&tasks));
+        plugins.observe(move || {
+            if let (Some(plugins), Some(tasks)) = (weak_plugins.upgrade(), stopped.upgrade()) {
+                tasks.retain_plugins(&plugins.running_plugins());
+            }
+        });
         plugins.set_backend_host(Arc::new(BackendEvents::new(
             Arc::clone(&windows),
             Arc::clone(&views),
+            Arc::clone(&tasks),
         )));
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
@@ -151,6 +172,7 @@ impl Core {
             plugins,
             grammars,
             themes,
+            tasks,
             views,
             files,
             settings,
@@ -238,6 +260,7 @@ impl Core {
         self.decorations.listen(endpoint.clone());
         self.views.listen(endpoint.clone());
         self.themes.listen(endpoint.clone());
+        self.tasks.listen(endpoint.clone());
         self.settings.listen(endpoint.clone());
         self.plugins.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
@@ -262,6 +285,7 @@ impl Core {
         self.plugins.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.themes.serve(&mut router)?;
+        self.tasks.serve(&mut router)?;
         self.views.serve(window, &mut router)?;
         self.settings.serve(&mut router)?;
         self.search.serve(window, &mut router)?;

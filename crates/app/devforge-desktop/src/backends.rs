@@ -10,7 +10,8 @@
 //!
 //! A plugin's declarative views may also take their data from the plugin's code: a provider
 //! the platform does not offer is asked of the view's own plugin, and the plugin's
-//! `view/changed` (`{provider}`) makes those views load again.
+//! `view/changed` (`{provider}`) makes those views load again. Its `task/*` notifications run
+//! background tasks (see [`crate::tasks`]).
 //!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
 //! module makes; a plugin's UI module reaches its own plugin's code only.
@@ -26,6 +27,7 @@ use serde_json::{Value, json};
 use crate::plugins::Plugins;
 use crate::projects::Shell;
 use crate::sessions::{Windows, from_value};
+use crate::tasks::Tasks;
 use crate::views::{Page, PluginProviders, Views};
 
 /// Sent to pages for what a plugin's code emits.
@@ -38,11 +40,16 @@ pub const WINDOW_CLOSED: &str = "platform.window.closed";
 pub struct BackendEvents {
     windows: Arc<Windows>,
     views: Arc<Views>,
+    tasks: Arc<Tasks>,
 }
 
 impl BackendEvents {
-    pub fn new(windows: Arc<Windows>, views: Arc<Views>) -> Self {
-        Self { windows, views }
+    pub fn new(windows: Arc<Windows>, views: Arc<Views>, tasks: Arc<Tasks>) -> Self {
+        Self {
+            windows,
+            views,
+            tasks,
+        }
     }
 }
 
@@ -62,6 +69,10 @@ struct Emitted {
 
 impl HostHandler for BackendEvents {
     fn notification(&self, plugin: &PluginId, method: &str, params: Value) {
+        if method.starts_with("task/") {
+            self.tasks.plugin_notification(plugin, method, params);
+            return;
+        }
         if method == "view/changed" {
             match serde_json::from_value::<ViewChanged>(params) {
                 Ok(changed) => self

@@ -355,6 +355,26 @@ impl TaskManager {
         }
     }
 
+    /// Drops the oldest finished tasks past the newest `keep` and returns them with their
+    /// retained logs.
+    pub fn prune_finished(&self, keep: usize) -> Vec<(TaskInfo, Vec<LogLine>)> {
+        let mut state = self.shared.lock();
+        let mut finished: Vec<(i64, TaskId)> = state
+            .tasks
+            .iter()
+            .filter(|(_, r)| r.info.state.is_finished())
+            .map(|(id, r)| (r.info.finished_ms.unwrap_or_default(), *id))
+            .collect();
+        // Newest first; ties broken by the later id.
+        finished.sort_by(|a, b| b.cmp(a));
+        finished
+            .into_iter()
+            .skip(keep)
+            .filter_map(|(_, id)| state.tasks.remove(&id))
+            .map(|record| (record.info, record.logs.into_iter().collect()))
+            .collect()
+    }
+
     /// Drops finished tasks from memory and returns them with their retained logs.
     pub fn take_finished(&self) -> Vec<(TaskInfo, Vec<LogLine>)> {
         let mut state = self.shared.lock();

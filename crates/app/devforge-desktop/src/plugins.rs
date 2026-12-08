@@ -489,6 +489,25 @@ impl Plugins {
         }
     }
 
+    /// Hands an event of the IDE to plugin `id`'s code, if it runs.
+    pub fn send_event(&self, id: &PluginId, topic: &str, event: &Value) {
+        let Ok(manager) = self.manager() else {
+            return;
+        };
+        if let Some(instance) = manager.instance(id)
+            && let Err(error) = instance.handle_event(topic, event)
+        {
+            tracing::warn!(plugin = %id, %error, topic, "a plugin missed an event");
+        }
+    }
+
+    /// The plugins whose code runs now.
+    pub fn running_plugins(&self) -> Vec<PluginId> {
+        self.manager()
+            .map(|manager| manager.running_ids().into_iter().collect())
+            .unwrap_or_default()
+    }
+
     pub fn listen(&self, endpoint: Endpoint) {
         self.listeners.listen(endpoint);
     }

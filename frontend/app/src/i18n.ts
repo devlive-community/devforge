@@ -75,8 +75,8 @@ export async function loadNamespaces(client: DfpClient, plugins: string[]): Prom
 }
 
 /** Translates `key` in the messages of `plugin`. */
-export function pluginText(plugin: string, key: string): string {
-  return i18next.t(key as never, { ns: plugin as never });
+export function pluginText(plugin: string, key: string, params: Record<string, unknown> = {}): string {
+  return String(i18next.t(key as never, { ...params, ns: plugin as never } as never));
 }
 
 /**

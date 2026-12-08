@@ -121,6 +121,87 @@ impl Host {
     }
 }
 
+/// The event a plugin gets (`{key}`) when the user cancels one of its tasks; the task has
+/// ended as cancelled by then, so the plugin only stops the work.
+pub const TASK_CANCELLED: &str = "platform.task.cancelled";
+
+/// One of the plugin's background tasks, shown in the IDE's tasks panel until it ends. Ending
+/// it is [`Task::succeed`] or [`Task::fail`]; dropping it unended fails it with
+/// `task.abandoned`.
+#[derive(Debug)]
+pub struct Task {
+    host: Host,
+    key: String,
+    ended: bool,
+}
+
+impl Host {
+    /// Starts the task `key` (unique among the plugin's running tasks), titled with the
+    /// plugin's text `title` and its `params`.
+    pub fn start_task(
+        &self,
+        key: &str,
+        title: &str,
+        params: Value,
+        cancellable: bool,
+    ) -> Result<Task> {
+        self.notify(
+            "task/start",
+            json!({ "key": key, "title": title, "params": params, "cancellable": cancellable }),
+        )?;
+        Ok(Task {
+            host: self.clone(),
+            key: key.to_string(),
+            ended: false,
+        })
+    }
+}
+
+impl Task {
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// How far it got (0–1, `None` while unknown) and the step it is at (a text key).
+    pub fn progress(&self, fraction: Option<f32>, step: Option<&str>) -> Result<()> {
+        self.host.notify(
+            "task/progress",
+            json!({ "key": self.key, "fraction": fraction, "step": step }),
+        )
+    }
+
+    /// A line of its log; `level` is `debug`, `info`, `warn` or `error`.
+    pub fn log(&self, level: &str, text: &str) -> Result<()> {
+        self.host.notify(
+            "task/log",
+            json!({ "key": self.key, "level": level, "text": text }),
+        )
+    }
+
+    pub fn succeed(mut self) -> Result<()> {
+        self.end(None)
+    }
+
+    /// Ends it failed with `error` (its code and parameters, which the IDE translates).
+    pub fn fail(mut self, error: &Error) -> Result<()> {
+        self.end(Some(error))
+    }
+
+    fn end(&mut self, error: Option<&Error>) -> Result<()> {
+        self.ended = true;
+        self.host
+            .notify("task/end", json!({ "key": self.key, "error": error }))
+    }
+}
+
+impl Drop for Task {
+    fn drop(&mut self) {
+        if !self.ended {
+            let _ = self.end(Some(&Error::new("task.abandoned")));
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct CommandParams {
     id: String,

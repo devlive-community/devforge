@@ -122,6 +122,16 @@
       "file": {
         "invalid": "The keymap file {path} cannot be read; fix or remove it"
       }
+    },
+    "task": {
+      "not-found": "This task no longer exists",
+      "not-cancellable": "This task cannot be cancelled",
+      "plugin-stopped": "The plugin running it stopped",
+      "abandoned": "The plugin left it unfinished",
+      "panicked": "It stopped unexpectedly",
+      "key": {
+        "taken": "A task by that name is already running"
+      }
     }
   },
   "menu": {
@@ -285,5 +295,18 @@
     "recordHint": "Press the keys",
     "chordHint": "Press another key for a chord, or add these",
     "alsoUsedBy": "Also used by {actions}"
+  },
+  "tasks": {
+    "title": "Background tasks",
+    "none": "No background tasks",
+    "clear": "Clear finished",
+    "queued": "Waiting to start",
+    "running": "Running",
+    "succeeded": "Done",
+    "cancelled": "Cancelled",
+    "cancel": "Cancel {task}",
+    "showLog": "Show log",
+    "hideLog": "Hide log",
+    "runningCount": "{count} background tasks running"
   }
 }

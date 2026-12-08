@@ -1237,6 +1237,7 @@ dependencies = [
  "devforge-protocol",
  "devforge-settings",
  "devforge-store",
+ "devforge-tasks",
  "devforge-text",
  "devforge-vfs",
  "regex",
