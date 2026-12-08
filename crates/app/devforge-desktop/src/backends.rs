@@ -32,6 +32,7 @@ use crate::projects::Shell;
 use crate::sessions::{Windows, from_value};
 use crate::tasks::Tasks;
 use crate::views::{Page, PluginProviders, Views};
+use crate::workspace::Workspaces;
 
 /// Sent to pages for what a plugin's code emits.
 pub const EVENT: &str = "pluginBackend/event";
@@ -51,6 +52,8 @@ pub struct BackendEvents {
     network: Option<Arc<PluginNetwork>>,
     /// For plugins showing notices (see `plugin_notices.rs`).
     notices: Option<Arc<Notices>>,
+    /// For plugins reading project models (see `workspace.rs`).
+    workspaces: Option<Arc<Workspaces>>,
 }
 
 impl BackendEvents {
@@ -67,6 +70,7 @@ impl BackendEvents {
             plugins,
             network: None,
             notices: None,
+            workspaces: None,
         }
     }
 
@@ -74,6 +78,13 @@ impl BackendEvents {
     #[must_use]
     pub fn with_notices(mut self, notices: Arc<Notices>) -> Self {
         self.notices = Some(notices);
+        self
+    }
+
+    /// Lets plugins read project models with `workspace/get`.
+    #[must_use]
+    pub fn with_workspaces(mut self, workspaces: Arc<Workspaces>) -> Self {
+        self.workspaces = Some(workspaces);
         self
     }
 
@@ -108,6 +119,10 @@ impl HostHandler for BackendEvents {
             .ok_or_else(|| Error::new("plugins.not-loaded"))?;
         if method.starts_with("extensions/") {
             return plugins.extension_request(plugin, method, params);
+        }
+        if method.starts_with("workspace/") {
+            let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;
+            return workspaces.plugin_request(method, params);
         }
         if method == "net/fetch" || method == "net/download" {
             let network = self.network.as_ref().ok_or_else(not_found)?;

@@ -39,6 +39,7 @@ mod views;
 mod window;
 mod window_state;
 mod workbench;
+mod workspace;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

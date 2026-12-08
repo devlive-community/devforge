@@ -114,6 +114,7 @@ pub struct Documents {
     editing: Mutex<()>,
     listeners: Arc<Listeners>,
     closed: ClosedHooks,
+    saved: SavedHooks,
     recovery: Recovery,
     _scope: Arc<Scope>,
 }
@@ -149,6 +150,17 @@ impl std::fmt::Debug for Recovery {
 /// Called with every document that closed for good.
 #[derive(Default)]
 struct ClosedHooks(Mutex<Vec<ClosedHook>>);
+
+#[derive(Default)]
+struct SavedHooks(Mutex<Vec<SavedHook>>);
+
+type SavedHook = Box<dyn Fn(&Path) + Send + Sync>;
+
+impl std::fmt::Debug for SavedHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} hooks", lock(&self.0).len())
+    }
+}
 
 type ClosedHook = Box<dyn Fn(DocumentId) + Send + Sync>;
 
@@ -235,6 +247,7 @@ impl Documents {
             editing: Mutex::new(()),
             listeners,
             closed: ClosedHooks::default(),
+            saved: SavedHooks::default(),
             recovery: Recovery::default(),
             _scope: scope,
         })
@@ -401,7 +414,17 @@ impl Documents {
         let version = self.manager.snapshot(id).map_or(0, |s| s.version);
         self.listeners
             .notify(SAVED, json!({ "id": id, "version": version }));
+        if let Some(path) = self.manager.snapshot(id).and_then(|s| s.path.to_local()) {
+            for hook in lock(&self.saved.0).iter() {
+                hook(&path);
+            }
+        }
         Ok(())
+    }
+
+    /// Calls `hook` with the file of every document saved.
+    pub fn on_saved(&self, hook: impl Fn(&Path) + Send + Sync + 'static) {
+        lock(&self.saved.0).push(Box::new(hook));
     }
 
     /// Saves every document with unsaved changes; returns how many were saved.

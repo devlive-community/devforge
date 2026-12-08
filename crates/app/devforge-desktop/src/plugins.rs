@@ -52,6 +52,7 @@ use crate::structure::{STRUCTURE_POINT, Structures, provider_def};
 use crate::themes::{ThemeDef, ThemeInfo, Themes};
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
+use crate::workspace::{PROJECT_IMPORTER_POINT, Workspaces, importer_def};
 
 /// Extension points of the platform that take declarative contributions.
 pub const ACTION_GROUP_POINT: &str = "org.devlive.devforge.platform.actionGroup";
@@ -82,6 +83,7 @@ pub struct Targets {
     pub files: Arc<PluginFiles>,
     pub settings: Arc<SettingsService>,
     pub structures: Arc<Structures>,
+    pub workspaces: Arc<Workspaces>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -939,6 +941,9 @@ impl Plugins {
                 .grammars
                 .add(grammar_def(&id, &record.location, payload)?);
         }
+        for payload in extensions(manifest, PROJECT_IMPORTER_POINT) {
+            self.targets.workspaces.add(importer_def(&id, payload)?);
+        }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
         }
@@ -971,6 +976,7 @@ impl Plugins {
         self.targets.files.remove_plugin(plugin);
         self.targets.settings.remove_plugin(plugin);
         self.targets.structures.remove_plugin(plugin);
+        self.targets.workspaces.remove_plugin(plugin);
     }
 
     /// Adds the `plugins/*` methods to `router`.

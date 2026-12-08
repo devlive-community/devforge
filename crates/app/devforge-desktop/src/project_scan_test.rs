@@ -46,5 +46,11 @@ fn finds_files_at_any_depth_and_skips_output_and_hidden_folders() {
 
 #[test]
 fn nothing_to_look_for_reads_nothing() {
-    assert!(matching(std::path::Path::new("/does/not/exist"), &BTreeMap::new()).is_empty());
+    assert!(
+        matching(
+            std::path::Path::new("/does/not/exist"),
+            &BTreeMap::<(), Vec<String>>::new()
+        )
+        .is_empty()
+    );
 }

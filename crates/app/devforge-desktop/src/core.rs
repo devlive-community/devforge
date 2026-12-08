@@ -35,6 +35,7 @@ use crate::tasks::{self, Tasks};
 use crate::themes::Themes;
 use crate::views::Views;
 use crate::workbench::Workbench;
+use crate::workspace::{self, Workspaces};
 
 /// What `app/info` answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,6 +74,7 @@ pub struct Core {
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
     structures: Arc<Structures>,
+    workspaces: Arc<Workspaces>,
     themes: Arc<Themes>,
     tasks: Arc<Tasks>,
     quit: Arc<QuitGuard>,
@@ -128,6 +130,8 @@ impl Core {
         let views = Arc::new(Views::new());
         let files = Arc::new(PluginFiles::new());
         let structures = Arc::new(Structures::new());
+        // Projects' models, imported by plugins and kept across runs.
+        let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
         let plugins = Arc::new(Plugins::new(Targets {
             translations: Arc::clone(&translations),
             menus: Arc::clone(menus.registry()),
@@ -138,6 +142,7 @@ impl Core {
             files: Arc::clone(&files),
             settings: Arc::clone(&settings),
             structures: Arc::clone(&structures),
+            workspaces: Arc::clone(&workspaces),
         }));
         let reach = Arc::downgrade(&plugins);
         structures.set_caller(move |plugin, implementation, method, args| {
@@ -145,6 +150,38 @@ impl Core {
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("structure.unavailable"))?
                 .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
+        workspaces.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("workspace.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let told = Arc::downgrade(&plugins);
+        workspaces.on_changed(move |root, diff| {
+            if let Some(plugins) = told.upgrade() {
+                plugins.broadcast(
+                    workspace::CHANGED_EVENT,
+                    &serde_json::json!({ "project": root.display().to_string(), "diff": diff }),
+                );
+            }
+        });
+        // Saving a build file imports its project again, off the thread that saved it.
+        let reimport = Arc::downgrade(&workspaces);
+        documents.on_saved(move |path| {
+            let Some(workspaces) = reimport.upgrade() else {
+                return;
+            };
+            for root in workspaces.affected_by(path) {
+                let workspaces = Arc::clone(&workspaces);
+                let started = std::thread::Builder::new()
+                    .name("project-import".into())
+                    .spawn(move || workspaces.import(&root));
+                if let Err(error) = started {
+                    tracing::warn!(%error, "a project was not imported again");
+                }
+            }
         });
         plugins.set_shell(Arc::clone(projects.shell()));
         let search = Arc::new(Search::new(
@@ -202,7 +239,8 @@ impl Core {
                 Arc::downgrade(&plugins),
             )
             .with_network(network)
-            .with_notices(Arc::clone(&notices)),
+            .with_notices(Arc::clone(&notices))
+            .with_workspaces(Arc::clone(&workspaces)),
         ));
         // Quitting asks first, telling what it would drop.
         let (dirty, running, kept) = (
@@ -263,6 +301,7 @@ impl Core {
             plugins,
             grammars,
             structures,
+            workspaces,
             themes,
             tasks,
             quit,
@@ -370,6 +409,7 @@ impl Core {
         self.menus.listen(endpoint.clone());
         self.documents.listen(endpoint.clone());
         self.decorations.listen(endpoint.clone());
+        self.workspaces.listen(endpoint.clone());
         self.views.listen(endpoint.clone());
         self.themes.listen(endpoint.clone());
         self.tasks.listen(endpoint.clone());
@@ -377,10 +417,17 @@ impl Core {
         self.plugins.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
         if let Some(root) = self.projects.shell().project_of(window) {
-            let (plugins, window) = (Arc::clone(&self.plugins), window.to_string());
+            let (plugins, workspaces, window) = (
+                Arc::clone(&self.plugins),
+                Arc::clone(&self.workspaces),
+                window.to_string(),
+            );
             let started = std::thread::Builder::new()
                 .name("project-opened".into())
-                .spawn(move || plugins.project_opened(&window, &root));
+                .spawn(move || {
+                    plugins.project_opened(&window, &root);
+                    workspaces.open(&root);
+                });
             if let Err(error) = started {
                 tracing::warn!(%error, "plugins were not told a project opened");
             }
@@ -409,6 +456,8 @@ impl Core {
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
+        self.workspaces
+            .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;
         self.tasks.serve(&mut router)?;
         self.quit.serve(&mut router)?;

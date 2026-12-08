@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-use devforge_base::PluginId;
 use devforge_plugin_manager::glob_matches;
 
 /// Entries looked at, at most, in one project.
@@ -26,8 +25,9 @@ const SKIPPED: &[&str] = &[
     "obj",
 ];
 
-/// The plugins of `patterns` with a file of `root` matching one of their globs.
-pub fn matching(root: &Path, patterns: &BTreeMap<PluginId, Vec<String>>) -> BTreeSet<PluginId> {
+/// The keys (plugins, or anything else) of `patterns` with a file of `root` matching one of
+/// their globs.
+pub fn matching<K: Ord + Clone>(root: &Path, patterns: &BTreeMap<K, Vec<String>>) -> BTreeSet<K> {
     let mut found = BTreeSet::new();
     if patterns.is_empty() {
         return found;
