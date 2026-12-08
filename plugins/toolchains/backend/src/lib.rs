@@ -9,6 +9,7 @@
 //! - `toolchains/add {toolchain}` → `{id, updated, replaced}`;
 //! - `toolchains/remove {id}`, `toolchains/setDefault {id}`;
 //! - `toolchains/find {requirement}` → the best `Toolchain` for it on this machine, or `null`;
+//! - `toolchains/providers` → `[{plugin, id, kind}]`, the providers whose code can be called;
 //! - `toolchains/detect {kind?}` → asks every provider (of `kind`) what it finds on this machine
 //!   and records it: `{found, added, updated, problems: [{plugin, id?, error: {code, params}}]}`;
 //! - `toolchains/remoteOptions {kind}` → what each provider of `kind` offers for download, to
@@ -479,6 +480,18 @@ impl ToolchainsPlugin {
             "toolchains/find" => {
                 let FindParams { requirement } = parse(params)?;
                 to_value(self.registry()?.find(&requirement, Arch::host())?)
+            }
+            "toolchains/providers" => {
+                let providers: Vec<Value> = host
+                    .extensions(PROVIDER_POINT)?
+                    .into_iter()
+                    .filter(|provider| provider.callable)
+                    .filter_map(|provider| {
+                        let kind = provider.data.get("kind")?.as_str()?.to_string();
+                        Some(json!({ "plugin": provider.plugin, "id": provider.id, "kind": kind }))
+                    })
+                    .collect();
+                Ok(Value::Array(providers))
             }
             "toolchains/remoteOptions" => {
                 let RemoteParams { kind, .. } = parse(params)?;

@@ -18,3 +18,13 @@ platform = ">=0.1.0, <2.0.0"
 [[extension-points]]
 name = "provider"
 dynamic = true
+
+# The settings page listing the toolchains on this machine, with detection and downloads; drawn
+# by the plugin's own UI module.
+[permissions]
+ui = ["ui-module"]
+
+[[extensions."org.devlive.devforge.platform.settingsPage"]]
+id = "toolchains"
+title = "settings.toolchains"
+module = "ui/toolchains.js"

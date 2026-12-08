@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { byKind, defaultVersion, displayName, megabytes, mergeOptions } from "../ui/toolchains.js";
+
+test("options of several providers merge without repeats", () => {
+  const merged = mergeOptions([
+    { options: { vendors: [{ id: "zulu", name: "Azul Zulu" }], versions: [{ major: 21, support: "lts" }] } },
+    {
+      options: {
+        vendors: [
+          { id: "temurin", name: "Eclipse Temurin" },
+          { id: "zulu", name: "Zulu again" },
+        ],
+        versions: [{ major: 25, support: "lts" }, { major: 21 }],
+      },
+    },
+    { options: {} },
+  ]);
+  assert.deepEqual(
+    merged.vendors.map((v) => v.name),
+    ["Azul Zulu", "Eclipse Temurin"],
+  );
+  assert.deepEqual(
+    merged.versions.map((v) => v.major),
+    [25, 21],
+  );
+});
+
+test("downloads start at the newest long-term release", () => {
+  assert.equal(
+    defaultVersion([
+      { major: 27, earlyAccess: true },
+      { major: 26, support: "sts" },
+      { major: 25, support: "lts" },
+      { major: 21, support: "lts" },
+    ]),
+    25,
+  );
+  assert.equal(defaultVersion([{ major: 26, support: "sts" }]), 26);
+  assert.equal(defaultVersion([{ major: 27, earlyAccess: true }]), 27);
+  assert.equal(defaultVersion([]), null);
+});
+
+test("toolchains group by kind and sizes read in megabytes", () => {
+  const entry = (/** @type {string} */ kind, /** @type {string} */ id) =>
+    /** @type {any} */ ({ id, kind, vendor: null, version: "1", arch: "x64", home: "/", source: { type: "manual" }, features: [], missing: false, default: false });
+  const groups = byKind([entry("maven", "m"), entry("jdk", "a"), entry("jdk", "b")]);
+  assert.deepEqual(
+    groups.map(([kind, list]) => [kind, list.map((e) => e.id)]),
+    [
+      ["jdk", ["a", "b"]],
+      ["maven", ["m"]],
+    ],
+  );
+  assert.equal(megabytes(205_789_624), 196);
+  assert.equal(megabytes(10), 1);
+  assert.equal(megabytes(undefined), null);
+});
+
+test("names show the vendor capitalized", () => {
+  assert.equal(displayName({ vendor: "temurin", version: "21.0.5+11" }), "Temurin 21.0.5+11");
+  assert.equal(displayName({ vendor: null, version: "3.9.9" }), "3.9.9");
+});

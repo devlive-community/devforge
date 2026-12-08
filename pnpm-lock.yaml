@@ -205,6 +205,21 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  plugins/toolchains:
+    devDependencies:
+      '@devforge/plugin-ui':
+        specifier: workspace:*
+        version: link:../../frontend/plugin-ui
+      '@types/node':
+        specifier: ^22
+        version: 22.20.7
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
 packages:
 
   '@codemirror/autocomplete@6.20.4':

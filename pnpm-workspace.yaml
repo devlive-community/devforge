@@ -1,3 +1,4 @@
 packages:
   - frontend/*
   - plugins/terminal
+  - plugins/toolchains
