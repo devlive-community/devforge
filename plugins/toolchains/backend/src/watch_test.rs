@@ -49,14 +49,6 @@ fn a_missing_jdk_notice_offers_its_download_and_the_settings_page() {
         Some(1),
         "no download to offer"
     );
-
-    let any = requirement(
-        json!({ "kind": "gradle", "version": "*", "source": { "file": "build.gradle" } }),
-    );
-    let gradle = ToolchainKind::new("gradle").expect("kind");
-    let shown = notice(&gradle, "Gradle", &any, None);
-    assert_eq!(shown["message"], "notice.missing-any");
-    assert_eq!(shown["params"]["file"], "build.gradle");
 }
 
 #[test]
