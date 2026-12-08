@@ -19,6 +19,7 @@ mod plugin_files;
 mod plugins;
 mod project_watch;
 mod projects;
+mod quit;
 mod recent;
 mod search;
 mod sessions;
@@ -29,6 +30,7 @@ mod testing;
 mod themes;
 mod views;
 mod window;
+mod window_state;
 mod workbench;
 
 use std::collections::HashMap;
@@ -46,6 +48,7 @@ use projects::{ProjectInfo, Projects, Shell};
 use recent::RecentProjects;
 use settings::SettingsService;
 use window::{PROJECT_WINDOW_PREFIX, WELCOME_WINDOW};
+use window_state::WindowStates;
 
 pub use bridge::{Bridge, Outbound, bulk_frame};
 pub use core::{AppInfo, Core};
@@ -127,6 +130,32 @@ impl TauriShell {
     fn set_focused(&self, label: &str) {
         *self.focused.lock().unwrap_or_else(|p| p.into_inner()) = label.to_string();
     }
+
+    /// The key of the place of window `label` (see [`window_state`]).
+    fn state_key(&self, label: &str) -> Option<String> {
+        if label == WELCOME_WINDOW {
+            return Some(window_state::WELCOME_KEY.to_string());
+        }
+        self.project_of(label)
+            .map(|path| window_state::project_key(&path.to_string_lossy()))
+    }
+
+    /// The open projects, in the order their windows opened.
+    fn open_projects(&self) -> Vec<String> {
+        let number = |label: &str| {
+            label
+                .strip_prefix(PROJECT_WINDOW_PREFIX)
+                .and_then(|n| n.parse::<u64>().ok())
+                .unwrap_or(u64::MAX)
+        };
+        let mut open: Vec<(u64, String)> = self
+            .lock()
+            .iter()
+            .map(|(path, label)| (number(label), path.clone()))
+            .collect();
+        open.sort();
+        open.into_iter().map(|(_, path)| path).collect()
+    }
 }
 
 impl Shell for TauriShell {
@@ -207,7 +236,13 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         }),
         Err(_) => Store::in_memory()?,
     };
-    let recent = RecentProjects::new(Arc::new(store), app.path().home_dir().ok())?;
+    let store = Arc::new(store);
+    let states = WindowStates::new(Arc::clone(&store)).or_else(|error| {
+        tracing::error!(code = error.code(), %error, "window places are unavailable");
+        WindowStates::new(Arc::new(Store::in_memory()?))
+    })?;
+    app.manage(Arc::new(states));
+    let recent = RecentProjects::new(store, app.path().home_dir().ok())?;
     let platform = devforge_base::PluginId::parse(i18n::PLATFORM)?;
     let settings_file = app
         .path()
@@ -275,7 +310,9 @@ pub fn run() {
             app.manage(core);
             app.manage(shell);
             refresh_menu(app.handle());
-            window::create_welcome(app.handle(), theme_of(app.handle()))?;
+            if !reopen_projects(app.handle()) {
+                window::create_welcome(app.handle(), theme_of(app.handle()))?;
+            }
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -292,6 +329,9 @@ pub fn run() {
         .on_window_event({
             let exiting = Arc::clone(&exiting);
             move |window, event| match event {
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+                    track_place(window);
+                }
                 tauri::WindowEvent::Destroyed => {
                     window_destroyed(window.app_handle(), window.label(), &exiting);
                 }
@@ -311,9 +351,18 @@ pub fn run() {
             std::process::exit(1);
         }
     };
-    app.run(move |_app, event| {
-        if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+    app.run(move |app, event| {
+        if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+            // The system's quit (not ours, which carries a code) asks first too.
+            if code.is_none() {
+                let window = app.state::<Arc<TauriShell>>().focused();
+                if !app.state::<Arc<Core>>().quit().request(&window) {
+                    api.prevent_exit();
+                    return;
+                }
+            }
             exiting.store(true, Ordering::SeqCst);
+            remember_session(app);
         }
     });
 }
@@ -390,8 +439,66 @@ fn refresh_menu(app: &AppHandle) {
     }
 }
 
+/// Follows where a window is, for the next time it opens.
+fn track_place(window: &tauri::Window) {
+    let app = window.app_handle();
+    let Some(key) = app.state::<Arc<TauriShell>>().state_key(window.label()) else {
+        return;
+    };
+    let Some(bounds) = window::bounds_of(window) else {
+        return;
+    };
+    let states = app.state::<Arc<WindowStates>>();
+    if bounds.maximized {
+        // The place to go back to is the one before maximizing.
+        states.track_maximized(&key, true);
+    } else {
+        states.track(&key, bounds);
+    }
+}
+
+/// Writes where the windows are and, when quitting, which projects are open.
+fn remember_session(app: &AppHandle) {
+    let states = app.state::<Arc<WindowStates>>();
+    if let Err(error) = states.flush() {
+        tracing::warn!(code = error.code(), %error, "window places were not saved");
+    }
+    let open = app.state::<Arc<TauriShell>>().open_projects();
+    if let Err(error) = states.set_open_projects(&open) {
+        tracing::warn!(code = error.code(), %error, "the open projects were not saved");
+    }
+}
+
+/// Opens the projects open when the application last quit, if the user wants that; whether
+/// any opened.
+fn reopen_projects(app: &AppHandle) -> bool {
+    let core = app.state::<Arc<Core>>();
+    let wanted = core
+        .settings()
+        .settings()
+        .get(settings::REOPEN_PROJECTS)
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    if !wanted {
+        return false;
+    }
+    let mut opened = false;
+    for path in app.state::<Arc<WindowStates>>().open_projects() {
+        match core.projects().open(std::path::Path::new(&path)) {
+            Ok(_) => opened = true,
+            Err(error) => {
+                tracing::warn!(code = error.code(), %error, path, "a project did not reopen");
+            }
+        }
+    }
+    opened
+}
+
 /// Ends the window's session; closing the last project window brings the welcome window back.
 fn window_destroyed(app: &AppHandle, label: &str, exiting: &AtomicBool) {
+    if let Err(error) = app.state::<Arc<WindowStates>>().flush() {
+        tracing::warn!(code = error.code(), %error, "window places were not saved");
+    }
     app.state::<Bridge>().disconnect(label);
     app.state::<Arc<Core>>().window_closed(label);
     if !label.starts_with(PROJECT_WINDOW_PREFIX) {

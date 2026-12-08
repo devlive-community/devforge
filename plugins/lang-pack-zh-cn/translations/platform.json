@@ -190,7 +190,8 @@
   "settings": {
     "pages": {
       "appearance": "外观",
-      "editor": "编辑器"
+      "editor": "编辑器",
+      "system": "系统"
     },
     "appearance": {
       "theme": "主题",
@@ -213,7 +214,12 @@
     "invalidStored": "保存的值无效，正在使用默认值",
     "modified": "已修改",
     "noSettings": "此页面没有设置项",
-    "listHint": "每行一项"
+    "listHint": "每行一项",
+    "system": {
+      "confirmQuit": "退出前确认",
+      "confirmQuitHint": "有未保存的更改时总会询问。",
+      "reopenProjects": "启动时重新打开上次的项目"
+    }
   },
   "plugins": {
     "title": "插件",
@@ -308,5 +314,16 @@
     "showLog": "显示日志",
     "hideLog": "隐藏日志",
     "runningCount": "{count} 个后台任务正在运行"
+  },
+  "quit": {
+    "title": "退出 {app}？",
+    "hint": "所有窗口都会关闭。",
+    "unsaved": "{count} 个文件有未保存的更改，不保存就退出会丢失这些更改。",
+    "tasks": "还有 {count} 个后台任务在运行，退出会停止它们。",
+    "quit": "退出",
+    "discard": "不保存并退出",
+    "saveAndQuit": "全部保存并退出",
+    "dontAskAgain": "不再询问",
+    "dontAskAgainUnsaved": "有未保存的更改时仍会询问。"
   }
 }

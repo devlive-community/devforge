@@ -20,6 +20,7 @@ use crate::menus::Menus;
 use crate::plugin_files::PluginFiles;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
+use crate::quit::{Pending, QuitGuard};
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
@@ -63,6 +64,7 @@ pub struct Core {
     grammars: Arc<Grammars>,
     themes: Arc<Themes>,
     tasks: Arc<Tasks>,
+    quit: Arc<QuitGuard>,
     views: Arc<Views>,
     files: Arc<PluginFiles>,
     settings: Arc<SettingsService>,
@@ -149,6 +151,29 @@ impl Core {
             Arc::clone(&views),
             Arc::clone(&tasks),
         )));
+        // Quitting asks first, telling what it would drop.
+        let (dirty, running) = (Arc::clone(&documents), Arc::clone(&tasks));
+        let saver = Arc::clone(&documents);
+        let quit = Arc::new(QuitGuard::new(
+            Arc::clone(projects.shell()),
+            Arc::clone(&windows),
+            Arc::clone(&settings),
+            move || Pending {
+                unsaved: dirty.manager().dirty_documents().len(),
+                tasks: running
+                    .list()
+                    .iter()
+                    .filter(|task| !task.state.is_finished())
+                    .count(),
+            },
+            move || saver.save_all(),
+        ));
+        let asker = Arc::downgrade(&quit);
+        menus.set_quit(move |window| {
+            if let Some(quit) = asker.upgrade() {
+                quit.quit(window);
+            }
+        });
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),
@@ -173,6 +198,7 @@ impl Core {
             grammars,
             themes,
             tasks,
+            quit,
             views,
             files,
             settings,
@@ -201,6 +227,11 @@ impl Core {
 
     pub fn settings(&self) -> &Arc<SettingsService> {
         &self.settings
+    }
+
+    /// Asks before quitting (see [`QuitGuard`]).
+    pub fn quit(&self) -> &Arc<QuitGuard> {
+        &self.quit
     }
 
     pub fn plugins(&self) -> &Arc<Plugins> {
@@ -286,6 +317,7 @@ impl Core {
         self.grammars.serve(&mut router)?;
         self.themes.serve(&mut router)?;
         self.tasks.serve(&mut router)?;
+        self.quit.serve(&mut router)?;
         self.views.serve(window, &mut router)?;
         self.settings.serve(&mut router)?;
         self.search.serve(window, &mut router)?;

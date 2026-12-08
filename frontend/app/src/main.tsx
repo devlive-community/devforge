@@ -8,6 +8,7 @@ import { loadTranslations } from "./i18n.ts";
 import { connectEditor } from "./editor/store.ts";
 import { connectKeymap } from "./keymap/connect.ts";
 import { connectPluginsDialog } from "./plugins/PluginsDialog.tsx";
+import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectFindInFiles } from "./search/FindInFiles.tsx";
 import { connectSearch } from "./search/SearchPopup.tsx";
 import { connectSettings } from "./settings/store.ts";
@@ -47,6 +48,7 @@ if (root) {
   void connectPluginsDialog();
   void connectSearch();
   void connectKeymap();
+  void connectQuit();
   if (boot().view.kind === "project") {
     void connectWorkbench();
     void connectEditor();

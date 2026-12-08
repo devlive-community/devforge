@@ -157,6 +157,16 @@ pub struct Menus {
     _scope: Arc<Scope>,
     listeners: Listeners,
     keymap: UserKeymap,
+    /// What the Quit action does for a window; quits at once until set.
+    quit: Arc<std::sync::OnceLock<QuitHook>>,
+}
+
+struct QuitHook(Box<dyn Fn(&str) + Send + Sync>);
+
+impl std::fmt::Debug for QuitHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("QuitHook")
+    }
 }
 
 /// What `when` conditions and commands see for `window`.
@@ -279,8 +289,13 @@ impl Menus {
             Ok(json!({ "saved": documents.save_all()? }))
         })?;
         let quitter = Arc::clone(&projects);
-        commands.register(QUIT, &platform, &scope, None, move |_, _| {
-            quitter.shell().quit();
+        let quit: Arc<std::sync::OnceLock<QuitHook>> = Arc::default();
+        let hook = Arc::clone(&quit);
+        commands.register(QUIT, &platform, &scope, None, move |context, _| {
+            match hook.get() {
+                Some(hook) => (hook.0)(&window_of(context)?),
+                None => quitter.shell().quit(),
+            }
             Ok(Value::Null)
         })?;
 
@@ -289,6 +304,7 @@ impl Menus {
             commands,
             translations,
             _scope: scope,
+            quit,
             listeners: Listeners::default(),
             keymap: UserKeymap::default(),
         })
@@ -528,6 +544,11 @@ impl Menus {
     }
 
     /// Runs the command of action `id` for `window`. Role actions are not run here.
+    /// Has the Quit action call `hook` with the window it was run for (to ask first).
+    pub fn set_quit(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
+        let _ = self.quit.set(QuitHook(Box::new(hook)));
+    }
+
     pub fn run(&self, window: &str, id: &str) -> Result<Value> {
         let action = self
             .menus

@@ -27,6 +27,10 @@ pub const CHANGED: &str = "settings/changed";
 
 /// Platform settings every window reads.
 pub const THEME: &str = "appearance.theme";
+/// Whether quitting asks first (unsaved changes are always asked about).
+pub const CONFIRM_QUIT: &str = "system.confirmQuit";
+/// Whether the projects open at quit open again at start.
+pub const REOPEN_PROJECTS: &str = "system.reopenProjects";
 
 /// A page of the settings dialog.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -152,6 +156,24 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                     "lineNumbers": {
                         "type": "boolean", "default": true,
                         "title": "settings.editor.lineNumbers", "x-order": 5
+                    }
+                }
+            }),
+        ),
+        (
+            "system",
+            "settings.pages.system",
+            json!({
+                "type": "object",
+                "properties": {
+                    "confirmQuit": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.system.confirmQuit",
+                        "description": "settings.system.confirmQuitHint", "x-order": 1
+                    },
+                    "reopenProjects": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.system.reopenProjects", "x-order": 2
                     }
                 }
             }),

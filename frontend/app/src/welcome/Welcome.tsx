@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { TitleBar } from "../chrome/TitleBar.tsx";
 import { PluginsDialog } from "../plugins/PluginsDialog.tsx";
+import { QuitDialog } from "../quit/QuitDialog.tsx";
 import { SearchPopup } from "../search/SearchPopup.tsx";
 import { SettingsDialog } from "../settings/SettingsDialog.tsx";
 import { VersionBadge } from "../chrome/VersionBadge.tsx";
@@ -161,6 +162,7 @@ export function Welcome() {
       <SettingsDialog />
       <SearchPopup />
       <PluginsDialog />
+      <QuitDialog />
       <Toaster closeLabel={t("common.close")} />
     </div>
   );

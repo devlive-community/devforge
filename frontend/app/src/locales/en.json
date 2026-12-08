@@ -190,7 +190,8 @@
   "settings": {
     "pages": {
       "appearance": "Appearance",
-      "editor": "Editor"
+      "editor": "Editor",
+      "system": "System"
     },
     "appearance": {
       "theme": "Theme",
@@ -213,7 +214,12 @@
     "invalidStored": "The saved value is not valid; the default applies",
     "modified": "Changed from the default",
     "noSettings": "This page has no settings",
-    "listHint": "One entry per line"
+    "listHint": "One entry per line",
+    "system": {
+      "confirmQuit": "Confirm before quitting",
+      "confirmQuitHint": "Unsaved changes are always asked about.",
+      "reopenProjects": "Reopen projects at startup"
+    }
   },
   "plugins": {
     "title": "Plugins",
@@ -308,5 +314,16 @@
     "showLog": "Show log",
     "hideLog": "Hide log",
     "runningCount": "{count} background tasks running"
+  },
+  "quit": {
+    "title": "Quit {app}?",
+    "hint": "All windows close.",
+    "unsaved": "{count, plural, one {1 file has unsaved changes. It is lost} other {# files have unsaved changes. They are lost}} if you quit without saving.",
+    "tasks": "{count, plural, one {1 background task is} other {# background tasks are}} still running and will be stopped.",
+    "quit": "Quit",
+    "discard": "Quit Without Saving",
+    "saveAndQuit": "Save All and Quit",
+    "dontAskAgain": "Don't ask again",
+    "dontAskAgainUnsaved": "Unsaved changes are still asked about."
   }
 }

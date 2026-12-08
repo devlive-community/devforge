@@ -12,14 +12,16 @@
 //! decorations and the page draws its own window controls.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::webview::PageLoadEvent;
 use tauri::window::Color;
-use tauri::{AppHandle, Theme, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
 
 use crate::projects::ProjectInfo;
 use crate::themes::{Base, Themes};
+use crate::window_state::{self, Area, Bounds, Placement, WindowStates};
 
 pub const WELCOME_WINDOW: &str = "welcome";
 /// Project windows are labelled `project-<n>`.
@@ -172,6 +174,7 @@ pub fn create_welcome(app: &AppHandle, theme: WindowTheme) -> tauri::Result<()> 
         WELCOME_WINDOW,
         "DevForge",
         &Boot::new(View::Welcome).with_theme(theme),
+        window_state::WELCOME_KEY,
         (880.0, 580.0),
         (720.0, 480.0),
     )
@@ -189,7 +192,16 @@ pub fn create_project(
         project: project.clone(),
     })
     .with_theme(theme);
-    create(app, label, &title, &boot, (1280.0, 800.0), (800.0, 560.0))
+    let key = window_state::project_key(&project.path);
+    create(
+        app,
+        label,
+        &title,
+        &boot,
+        &key,
+        (1280.0, 800.0),
+        (800.0, 560.0),
+    )
 }
 
 fn create(
@@ -197,14 +209,23 @@ fn create(
     label: &str,
     title: &str,
     boot: &Boot,
+    key: &str,
     size: (f64, f64),
     min: (f64, f64),
 ) -> tauri::Result<()> {
+    let saved = app
+        .try_state::<Arc<WindowStates>>()
+        .and_then(|states| states.get(key));
+    let placement = Placement::of(saved.as_ref(), &screens(app), size, min);
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .title(title)
-        .inner_size(size.0, size.1)
-        .min_inner_size(min.0, min.1)
-        .center()
+        .inner_size(placement.width, placement.height)
+        .min_inner_size(min.0, min.1);
+    let builder = match placement.position {
+        Some((x, y)) => builder.position(x, y),
+        None => builder.center(),
+    };
+    let builder = builder
         .visible(false)
         .background_color(boot.background(Theme::Light))
         .initialization_script(boot_script(boot))
@@ -225,11 +246,50 @@ fn create(
     let builder = builder.decorations(false);
 
     let window = builder.build()?;
+    if placement.maximized {
+        let _ = window.maximize();
+    }
     // The system theme is only known once the window exists.
     if let Ok(system) = window.theme() {
         let _ = window.set_background_color(Some(boot.background(system)));
     }
     Ok(())
+}
+
+/// The work areas of the screens, in logical pixels.
+fn screens(app: &AppHandle) -> Vec<Area> {
+    app.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|monitor| {
+            let scale = monitor.scale_factor();
+            let area = monitor.work_area();
+            Area {
+                x: f64::from(area.position.x) / scale,
+                y: f64::from(area.position.y) / scale,
+                width: f64::from(area.size.width) / scale,
+                height: f64::from(area.size.height) / scale,
+            }
+        })
+        .collect()
+}
+
+/// Where `window` is now, in logical pixels; `None` while it is minimized or full screen,
+/// when its place says nothing about where it goes next time.
+pub fn bounds_of<R: tauri::Runtime>(window: &tauri::Window<R>) -> Option<Bounds> {
+    if window.is_minimized().unwrap_or(true) || window.is_fullscreen().unwrap_or(true) {
+        return None;
+    }
+    let scale = window.scale_factor().ok()?;
+    let position = window.outer_position().ok()?.to_logical::<f64>(scale);
+    let size = window.inner_size().ok()?.to_logical::<f64>(scale);
+    Some(Bounds {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+        maximized: window.is_maximized().unwrap_or(false),
+    })
 }
 
 #[cfg(test)]

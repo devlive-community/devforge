@@ -7,6 +7,9 @@ use crate::menus::menu_accelerator;
 use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
+/// The action the application menu's Quit item runs.
+pub const QUIT_ACTION: &str = "platform.quit";
+
 /// Texts of the application menu, translated.
 #[derive(Debug, Clone)]
 pub struct AppMenuTexts {
@@ -36,7 +39,8 @@ pub fn build<R: Runtime>(
             &PredefinedMenuItem::hide_others(app, Some(&texts.hide_others))?,
             &PredefinedMenuItem::show_all(app, Some(&texts.show_all))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, Some(&texts.quit))?,
+            // Not the system's item, so quitting asks first (see `quit.rs`).
+            &MenuItem::with_id(app, QUIT_ACTION, &texts.quit, true, Some("CmdOrCtrl+Q"))?,
         ],
     )?;
     menu.append(&application)?;
