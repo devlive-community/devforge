@@ -215,7 +215,7 @@ export function SettingsDialog() {
   return (
     <Modal open={open} onOpenChange={(next) => !next && closeSettings()} title={t("settings.title")} closeLabel={t("common.close")} size="lg">
       <div className="-mx-5 -mb-2 flex h-[460px] border-t border-border">
-        <nav aria-label={t("settings.pageList")} className="w-48 shrink-0 overflow-auto border-r border-border bg-surface-2 p-2">
+        <nav aria-label={t("settings.pageList")} className="w-48 shrink-0 space-y-1 overflow-auto border-r border-border bg-surface-2 p-2">
           {ordered(pages).map(({ page, depth }) => (
             <button
               key={page.id}
