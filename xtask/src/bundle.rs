@@ -5,7 +5,8 @@
 //! A plugin's package is its folder without its development files (see [`DEVELOPMENT`]). A
 //! plugin with code of its own in `backend/` (a cargo package of the workspace) gets it
 //! compiled to the `entry` its manifest names, with `{target}` and `{exe}` filled in for
-//! this machine. Nothing here knows any plugin by name.
+//! this machine. A plugin with Java code gets each `jvm/<name>/` compiled into `lib/<name>.jar`
+//! (see [`build_jvm`]). Nothing here knows any plugin by name.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ const LIST: &str = "crates/app/devforge-desktop/bundled-plugins.toml";
 /// Files and folders of a plugin's folder that are for building it, not part of its package.
 pub const DEVELOPMENT: &[&str] = &[
     "backend",
+    "jvm",
     "node_modules",
     "scripts",
     "test",
@@ -48,6 +50,9 @@ pub fn run_command(args: &[String]) -> Result<(), String> {
         copy_package(&source, &target)?;
         if source.join("backend/Cargo.toml").is_file() {
             build_backend(&root, &source, &manifest, &target, release)?;
+        }
+        if source.join("jvm").is_dir() {
+            build_jvm(&root, &source, &manifest, &target)?;
         }
         println!("bundled {} -> {}", folder, target.display());
     }
@@ -192,6 +197,151 @@ fn build_backend(
     fs::copy(&built, &destination)
         .map(drop)
         .map_err(|e| format!("cannot copy {}: {e}", built.display()))
+}
+
+/// How a jar of a plugin's `jvm/<name>/jar.toml` is built.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JarSpec {
+    /// The Java version it is compiled for (`javac --release`).
+    pub release: u32,
+    /// The class its manifest names to run (`java -jar`).
+    #[serde(default)]
+    pub main: Option<String>,
+}
+
+pub fn parse_jar_spec(text: &str) -> Result<JarSpec, String> {
+    toml::from_str(text).map_err(|e| e.to_string())
+}
+
+/// A JDK tool (`javac`, `jar`): from `JAVA_HOME` when it is set, else the `PATH`'s.
+pub fn jdk_tool(name: &str, java_home: Option<&Path>) -> PathBuf {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    match java_home {
+        Some(home) => home.join("bin").join(file),
+        None => PathBuf::from(file),
+    }
+}
+
+/// Every file under `dir`, sorted.
+fn files_under(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut out = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        let entries =
+            fs::read_dir(&next).map_err(|e| format!("cannot read {}: {e}", next.display()))?;
+        for entry in entries {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// Compiles each `jvm/<name>/` of the plugin (by name: `src/` holds the Java sources and
+/// resources such as `META-INF/services`, `jar.toml` the [`JarSpec`]) into `lib/<name>.jar` of
+/// its package, with the jars built before it on the class path. Needs a JDK.
+fn build_jvm(
+    root: &Path,
+    source: &Path,
+    manifest: &PackageManifest,
+    target: &Path,
+) -> Result<(), String> {
+    let java_home = std::env::var_os("JAVA_HOME").map(PathBuf::from);
+    let javac = jdk_tool("javac", java_home.as_deref());
+    let jar = jdk_tool("jar", java_home.as_deref());
+    let mut names: Vec<PathBuf> = fs::read_dir(source.join("jvm"))
+        .map_err(|e| format!("cannot read {}/jvm: {e}", source.display()))?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| path.join("src").is_dir())
+        .collect();
+    names.sort();
+    let lib = target.join("lib");
+    fs::create_dir_all(&lib).map_err(|e| format!("cannot create {}: {e}", lib.display()))?;
+    let mut built: Vec<PathBuf> = Vec::new();
+    for folder in names {
+        let name = folder
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let spec_path = folder.join("jar.toml");
+        let spec_text = fs::read_to_string(&spec_path)
+            .map_err(|e| format!("cannot read {}: {e}", spec_path.display()))?;
+        let spec =
+            parse_jar_spec(&spec_text).map_err(|e| format!("{}: {e}", spec_path.display()))?;
+        let classes = root
+            .join("target/jvm-classes")
+            .join(&manifest.id)
+            .join(&name);
+        if classes.exists() {
+            fs::remove_dir_all(&classes)
+                .map_err(|e| format!("cannot clear {}: {e}", classes.display()))?;
+        }
+        fs::create_dir_all(&classes)
+            .map_err(|e| format!("cannot create {}: {e}", classes.display()))?;
+        let src = folder.join("src");
+        let mut sources = Vec::new();
+        for file in files_under(&src)? {
+            if file.extension().is_some_and(|e| e == "java") {
+                sources.push(file);
+            } else {
+                let relative = file.strip_prefix(&src).map_err(|e| e.to_string())?;
+                let to = classes.join(relative);
+                if let Some(parent) = to.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+                }
+                fs::copy(&file, &to).map_err(|e| format!("cannot copy {}: {e}", file.display()))?;
+            }
+        }
+        let list = classes.with_extension("sources");
+        let listed: Vec<String> = sources
+            .iter()
+            .map(|p| format!("\"{}\"", p.display().to_string().replace('\\', "/")))
+            .collect();
+        fs::write(&list, listed.join("\n"))
+            .map_err(|e| format!("cannot write {}: {e}", list.display()))?;
+        let mut args: Vec<String> = vec![
+            "--release".into(),
+            spec.release.to_string(),
+            "-encoding".into(),
+            "UTF-8".into(),
+            "-Xlint:all".into(),
+            "-Werror".into(),
+            "-d".into(),
+            classes.display().to_string(),
+        ];
+        if !built.is_empty() {
+            let separator = if cfg!(windows) { ";" } else { ":" };
+            let path: Vec<String> = built.iter().map(|p| p.display().to_string()).collect();
+            args.push("-cp".into());
+            args.push(path.join(separator));
+        }
+        args.push(format!("@{}", list.display()));
+        let javac_name = javac.display().to_string();
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        run(&javac_name, &refs).map_err(|e| format!("{e} (building {name}.jar needs a JDK)"))?;
+        let out = lib.join(format!("{name}.jar"));
+        let mut jar_args: Vec<String> = vec![
+            "--create".into(),
+            "--file".into(),
+            out.display().to_string(),
+        ];
+        if let Some(main) = &spec.main {
+            jar_args.push("--main-class".into());
+            jar_args.push(main.clone());
+        }
+        jar_args.extend(["-C".into(), classes.display().to_string(), ".".into()]);
+        let refs: Vec<&str> = jar_args.iter().map(String::as_str).collect();
+        run(&jar.display().to_string(), &refs)?;
+        built.push(out);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
