@@ -9,11 +9,14 @@
 //! - `remoteOptions` → `{vendors: [{id, name}], versions: [{major, support, earlyAccess}]}`;
 //! - `listRemote` (a [`catalog::Query`]) → `{packages: [..]}`;
 //! - `resolve` (`{id}`) → where the package is downloaded from and its checksum;
-//! - `verify` (`{dir}`) → `{toolchain}`: the JDK unpacked in `dir`, once seen to run.
+//! - `verify` (`{dir}`) → `{toolchain}`: the JDK unpacked in `dir`, once seen to run;
+//! - `requirements` (`{project}`) → `{requirements: [..]}`: what JDK the project asks for,
+//!   strongest first (see [`requirements`]).
 
 pub mod catalog;
 pub mod detect;
 pub mod release;
+pub mod requirements;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Host, Plugin};
@@ -33,6 +36,11 @@ pub struct JvmPlugin {
 #[derive(Debug, serde::Deserialize)]
 struct DirArgs {
     dir: std::path::PathBuf,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ProjectArgs {
+    project: std::path::PathBuf,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -106,6 +114,10 @@ impl Plugin for JvmPlugin {
                         Error::new("plugin.result.invalid").with("reason", e.to_string())
                     })?,
                 )
+            }
+            ("jdk", "requirements") => {
+                let ProjectArgs { project } = parse(args)?;
+                Ok(json!({ "requirements": requirements::read(&project) }))
             }
             ("jdk", "verify") => {
                 let DirArgs { dir } = parse(args)?;
