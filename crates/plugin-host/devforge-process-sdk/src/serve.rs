@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::framing::{read_frame, write_frame};
@@ -132,6 +132,40 @@ pub struct Fetched {
     pub text: String,
 }
 
+/// How long [`Host::download`] waits for the IDE: big files on slow links take a while.
+pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// What [`Host::download`] asks for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadRequest {
+    pub url: String,
+    /// Where the file goes, relative to the plugin's data folder.
+    pub path: String,
+    /// `{algorithm: "sha256" | "sha512", value: hex}`; also lets the IDE use mirrors.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checksum: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// The key of the plugin's task that shows the progress; cancelling it stops the download.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+}
+
+/// A file [`Host::download`] put in place.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Downloaded {
+    /// Its absolute path.
+    pub path: String,
+    pub size: u64,
+    /// Where it really came from.
+    pub url: String,
+    /// Whether that was a mirror.
+    #[serde(default)]
+    pub mirror: bool,
+}
+
 /// Answers the plugin waits for, by request id.
 #[derive(Default)]
 struct Calls {
@@ -243,6 +277,17 @@ impl Host {
     pub fn fetch(&self, url: &str, max_bytes: Option<u64>) -> Result<Fetched> {
         let read = self.request("net/fetch", json!({ "url": url, "maxBytes": max_bytes }))?;
         serde_json::from_value(read)
+            .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
+    }
+
+    /// Downloads a file into the plugin's data folder, as the user set the network up, waiting
+    /// at most [`DOWNLOAD_TIMEOUT`]. The host must be granted as for [`Host::fetch`]; errors are
+    /// the IDE's (`net.path-outside`, `task.cancelled`, `download.*`…).
+    pub fn download(&self, request: &DownloadRequest) -> Result<Downloaded> {
+        let params = serde_json::to_value(request)
+            .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))?;
+        let done = self.request_within(DOWNLOAD_TIMEOUT, "net/download", params)?;
+        serde_json::from_value(done)
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 

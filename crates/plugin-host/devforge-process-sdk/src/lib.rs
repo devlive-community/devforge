@@ -34,6 +34,6 @@ mod serve;
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serve::{
-    Contribution, Fetched, Host, PageRequest, Plugin, REQUEST_TIMEOUT, TASK_CANCELLED, Task,
-    UiCaller, serve, serve_on,
+    Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, PageRequest,
+    Plugin, REQUEST_TIMEOUT, TASK_CANCELLED, Task, UiCaller, serve, serve_on,
 };

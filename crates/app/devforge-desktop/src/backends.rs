@@ -98,13 +98,17 @@ impl HostHandler for BackendEvents {
         if method.starts_with("extensions/") {
             return plugins.extension_request(plugin, method, params);
         }
-        if method == "net/fetch" {
+        if method == "net/fetch" || method == "net/download" {
             let network = self.network.as_ref().ok_or_else(not_found)?;
             let grants = plugins
                 .registry()
                 .get(plugin)
                 .map(|record| record.manifest.permissions.network.clone())
                 .unwrap_or_default();
+            if method == "net/download" {
+                let data = plugins.data_dir(plugin);
+                return network.download(plugin, &grants, data.as_deref(), params);
+            }
             return network.fetch(plugin, &grants, params);
         }
         Err(not_found())

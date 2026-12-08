@@ -147,8 +147,17 @@ impl Core {
         // Plugins' own code, behind their UI modules.
         // Background tasks: the platform's and those plugins run.
         let tasks = Arc::new(Tasks::new());
+        let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
+        let network = Arc::new(
+            PluginNetwork::new(Arc::clone(&downloads), Arc::clone(&settings))
+                .with_tasks(Arc::clone(&tasks)),
+        );
         let cancelled = Arc::downgrade(&plugins);
+        let stopping = Arc::downgrade(&network);
         tasks.set_cancel_hook(move |plugin, key| {
+            if let Some(network) = stopping.upgrade() {
+                network.task_cancelled(plugin, key);
+            }
             if let Some(plugins) = cancelled.upgrade() {
                 plugins.send_event(
                     plugin,
@@ -163,7 +172,6 @@ impl Core {
                 tasks.retain_plugins(&plugins.running_plugins());
             }
         });
-        let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
         plugins.set_backend_host(Arc::new(
             BackendEvents::new(
                 Arc::clone(&windows),
@@ -171,10 +179,7 @@ impl Core {
                 Arc::clone(&tasks),
                 Arc::downgrade(&plugins),
             )
-            .with_network(Arc::new(PluginNetwork::new(
-                Arc::clone(&downloads),
-                Arc::clone(&settings),
-            ))),
+            .with_network(network),
         ));
         // Quitting asks first, telling what it would drop.
         let (dirty, running, kept) = (

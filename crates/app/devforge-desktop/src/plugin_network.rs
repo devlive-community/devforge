@@ -7,18 +7,35 @@
 //! `[permissions] network`: literally, as `*.domain`, or through a setting it names
 //! (`@settings:<key>`).
 //!
+//! A plugin downloads a file with `net/download`
+//! (`{url, path, checksum?: {algorithm, value}, size?, task?}` → `{path, size, url, mirror}`):
+//! resumably, through the mirrors too when a checksum is given, into `path` inside the plugin's
+//! own data folder only. With `task` (the key of one of the plugin's running tasks), the task
+//! shows the progress, and cancelling it stops the download, keeping what arrived for later.
+//! The host must be granted as for `net/fetch`.
+//!
 //! Errors: `net.url-invalid` (`url`), `net.denied` (`plugin`, `host`), `net.limit-invalid`
-//! (`limit`), and the downloader's `download.*` codes.
+//! (`limit`), `net.path-outside` (`path`), `net.no-data` (`plugin`), `net.checksum-unknown`
+//! (`algorithm`), `task.cancelled`, and the downloader's `download.*` codes.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use devforge_base::{Error, PluginId, Result};
+use devforge_base::{CancellationToken, Error, PluginId, Result};
+use devforge_download::{Algorithm, Checksum, DownloadRequest};
 use devforge_plugin_manifest::{HostGrant, setting_hosts, url_host};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::downloads::Downloads;
+use crate::sessions::lock;
 use crate::settings::SettingsService;
+use crate::tasks::Tasks;
+
+/// How often a download tells its task how far it got.
+const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 
 /// How much a response may hold unless the call says otherwise.
 pub const DEFAULT_LIMIT: u64 = 4 << 20;
@@ -33,10 +50,33 @@ struct FetchParams {
     max_bytes: Option<u64>,
 }
 
+#[derive(Debug, Deserialize)]
+struct ChecksumParams {
+    algorithm: String,
+    value: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DownloadParams {
+    url: String,
+    path: String,
+    #[serde(default)]
+    checksum: Option<ChecksumParams>,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    task: Option<String>,
+}
+
 #[derive(Debug)]
 pub struct PluginNetwork {
     downloads: Arc<Downloads>,
     settings: Arc<SettingsService>,
+    /// Where downloads report progress; none in tests that do not look.
+    tasks: Option<Arc<Tasks>>,
+    /// Downloads running for plugins' tasks, to stop when the task is cancelled.
+    running: Mutex<HashMap<(PluginId, String), CancellationToken>>,
 }
 
 impl PluginNetwork {
@@ -44,7 +84,90 @@ impl PluginNetwork {
         Self {
             downloads,
             settings,
+            tasks: None,
+            running: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Lets downloads show their progress on the plugin's task.
+    #[must_use]
+    pub fn with_tasks(mut self, tasks: Arc<Tasks>) -> Self {
+        self.tasks = Some(tasks);
+        self
+    }
+
+    /// The user cancelled `plugin`'s task `key`: stops the download running for it.
+    pub fn task_cancelled(&self, plugin: &PluginId, key: &str) {
+        if let Some(token) = lock(&self.running).get(&(plugin.clone(), key.to_string())) {
+            token.cancel();
+        }
+    }
+
+    /// Answers a plugin's `net/download`. `grants` are its `network` permissions and `data`
+    /// its own data folder.
+    pub fn download(
+        &self,
+        plugin: &PluginId,
+        grants: &[String],
+        data: Option<&Path>,
+        params: Value,
+    ) -> Result<Value> {
+        let params: DownloadParams = crate::sessions::from_value(params)?;
+        self.check(plugin, grants, &params.url)?;
+        let data = data.ok_or_else(|| Error::new("net.no-data").with("plugin", plugin.as_str()))?;
+        let dest = inside(data, &params.path)?;
+        let mut request = DownloadRequest::new(params.url.clone(), dest);
+        request.size = params.size;
+        if let Some(checksum) = &params.checksum {
+            let algorithm = match checksum.algorithm.to_ascii_lowercase().as_str() {
+                "sha256" | "sha-256" => Algorithm::Sha256,
+                "sha512" | "sha-512" => Algorithm::Sha512,
+                other => {
+                    return Err(Error::new("net.checksum-unknown").with("algorithm", other));
+                }
+            };
+            request.checksum = Some(Checksum::new(algorithm, &checksum.value)?);
+        }
+        let token = CancellationToken::new();
+        let key = params.task.clone().map(|task| (plugin.clone(), task));
+        if let Some(key) = &key {
+            lock(&self.running).insert(key.clone(), token.clone());
+        }
+        let mut last = Instant::now() - PROGRESS_EVERY;
+        let mut progress = |p: devforge_download::Progress| {
+            let (Some(tasks), Some(task)) = (&self.tasks, &params.task) else {
+                return;
+            };
+            let finished = p.total.is_some_and(|total| p.downloaded >= total);
+            if last.elapsed() < PROGRESS_EVERY && !finished {
+                return;
+            }
+            last = Instant::now();
+            #[allow(clippy::cast_precision_loss)]
+            let fraction = p
+                .total
+                .filter(|total| *total > 0)
+                .map(|total| (p.downloaded as f64 / total as f64).min(1.0) as f32);
+            tasks.plugin_notification(
+                plugin,
+                "task/progress",
+                json!({ "key": task, "fraction": fraction }),
+            );
+        };
+        let outcome = self
+            .downloads
+            .downloader()
+            .and_then(|downloader| downloader.download(&request, &token, &mut progress));
+        if let Some(key) = &key {
+            lock(&self.running).remove(key);
+        }
+        let downloaded = outcome?;
+        Ok(json!({
+            "path": downloaded.path,
+            "size": downloaded.size,
+            "url": downloaded.url,
+            "mirror": downloaded.mirror,
+        }))
     }
 
     /// Fails unless `grants` (the plugin's `network` permissions) cover `url`'s host.
@@ -85,6 +208,20 @@ impl PluginNetwork {
             "contentType": read.content_type,
             "text": String::from_utf8_lossy(&read.body),
         }))
+    }
+}
+
+/// `path` (relative, without `..`) inside `data`.
+fn inside(data: &Path, path: &str) -> Result<PathBuf> {
+    let relative = Path::new(path);
+    let plain = !path.is_empty()
+        && relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)));
+    if plain {
+        Ok(data.join(relative))
+    } else {
+        Err(Error::new("net.path-outside").with("path", path))
     }
 }
 

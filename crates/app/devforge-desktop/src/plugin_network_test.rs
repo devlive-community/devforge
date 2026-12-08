@@ -112,3 +112,86 @@ fn a_granted_url_is_read_and_others_are_not_contacted() {
         .expect_err("denied");
     assert_eq!(error.code(), "net.denied");
 }
+
+#[test]
+fn downloads_stay_inside_the_plugin_data_folder() {
+    let net = network(&[]);
+    let p = plugin();
+    let data = tempfile::tempdir().expect("dir");
+    let url = server(r#"{"ok":true}"#);
+    let host = url
+        .trim_start_matches("http://")
+        .split(':')
+        .next()
+        .expect("host");
+    let granted = grants(&[host]);
+    for path in ["../escape.bin", "/etc/x", "", "a/../../b"] {
+        let error = net
+            .download(
+                &p,
+                &granted,
+                Some(data.path()),
+                json!({ "url": format!("{url}/f"), "path": path }),
+            )
+            .expect_err(path);
+        assert_eq!(error.code(), "net.path-outside", "{path}");
+    }
+    let none = net
+        .download(&p, &granted, None, json!({ "url": url, "path": "f" }))
+        .expect_err("no data folder");
+    assert_eq!(none.code(), "net.no-data");
+    let algorithm = net
+        .download(
+            &p,
+            &granted,
+            Some(data.path()),
+            json!({ "url": url, "path": "f", "checksum": { "algorithm": "md5", "value": "00" } }),
+        )
+        .expect_err("md5");
+    assert_eq!(algorithm.code(), "net.checksum-unknown");
+}
+
+#[test]
+fn a_granted_file_is_downloaded_and_checked() {
+    let net = network(&[]);
+    let p = plugin();
+    let data = tempfile::tempdir().expect("dir");
+    let url = server(r#"{"ok":true}"#);
+    let host = url
+        .trim_start_matches("http://")
+        .split(':')
+        .next()
+        .expect("host");
+    let sha = "4062edaf750fb8074e7e83e0c9028c94e32468a8b6f1614774328ef045150f93";
+    let done = net
+        .download(
+            &p,
+            &grants(&[host]),
+            Some(data.path()),
+            json!({
+                "url": format!("{url}/f.json"),
+                "path": "cache/f.json",
+                "checksum": { "algorithm": "sha256", "value": sha },
+            }),
+        )
+        .expect("downloaded");
+    let path = data.path().join("cache").join("f.json");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("file"),
+        r#"{"ok":true}"#
+    );
+    assert_eq!(done["size"], json!(11));
+    let wrong = net
+        .download(
+            &p,
+            &grants(&[host]),
+            Some(data.path()),
+            json!({
+                "url": format!("{url}/g.json"),
+                "path": "g.json",
+                "checksum": { "algorithm": "sha256", "value": "00".repeat(32) },
+            }),
+        )
+        .expect_err("checksum");
+    assert!(wrong.code().starts_with("download."), "{}", wrong.code());
+}

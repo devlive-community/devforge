@@ -172,7 +172,10 @@
     "net": {
       "url-invalid": "{url} 不是网址",
       "denied": "插件 {plugin} 无权访问 {host}",
-      "limit-invalid": "{limit} 字节不是可读取的大小"
+      "limit-invalid": "{limit} 字节不是可读取的大小",
+      "path-outside": "{path} 不在插件自己的文件夹内",
+      "no-data": "插件 {plugin} 没有可下载到的专属文件夹",
+      "checksum-unknown": "不支持 {algorithm} 校验"
     }
   },
   "menu": {

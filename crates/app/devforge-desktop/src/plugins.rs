@@ -321,6 +321,11 @@ impl Plugins {
         let _ = self.data_root.set(root);
     }
 
+    /// Plugin `id`'s own data folder, when plugins have one.
+    pub fn data_dir(&self, id: &PluginId) -> Option<PathBuf> {
+        self.data_root.get().map(|root| root.join(id.as_str()))
+    }
+
     /// The shell, for picking packages to install.
     pub fn set_shell(&self, shell: Arc<dyn Shell>) {
         let _ = self.shell.set(shell);
