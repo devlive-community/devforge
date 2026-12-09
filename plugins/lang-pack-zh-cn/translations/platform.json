@@ -557,10 +557,18 @@
     "succeeded": "已完成",
     "cancelled": "已取消",
     "cancel": "取消{task}",
-    "showLog": "显示日志",
-    "hideLog": "隐藏日志",
     "runningCount": "{count} 个后台任务正在运行",
-    "retry": "重试“{task}”"
+    "retry": "重试“{task}”",
+    "showDetails": "显示详情",
+    "hideDetails": "隐藏详情",
+    "plugin": "插件",
+    "created": "创建于",
+    "started": "开始于",
+    "finished": "结束于",
+    "progress": "进度",
+    "step": "当前步骤",
+    "log": "日志",
+    "noLog": "暂无日志"
   },
   "quit": {
     "title": "退出 {app}？",

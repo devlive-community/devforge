@@ -3,12 +3,12 @@
 
 import { Button, IconButton, Popover, Progress, ScrollArea, Spinner, cn } from "@devforge/ui";
 import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, Clock, ListChecks, RotateCw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { pluginErrorMessage } from "../errors.ts";
 import { pluginText } from "../i18n.ts";
-import { duration, isActive, summary, type TaskInfo } from "./model.ts";
+import { duration, isActive, summary, type LogLine, type TaskInfo } from "./model.ts";
 import { cancelTask, clearFinished, hideLog, retryTask, showLog, useTasks } from "./store.ts";
 
 /** Re-renders every second while `on`, for running times. */
@@ -76,9 +76,8 @@ function TaskRow({ task, now }: { task: TaskInfo; now: number }) {
         )}
         <IconButton
           size="sm"
-          label={log ? t("tasks.hideLog") : t("tasks.showLog")}
+          label={log ? t("tasks.hideDetails") : t("tasks.showDetails")}
           icon={log ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          disabled={task.logCount === 0}
           onClick={() => (log ? hideLog(task.id) : void showLog(task.id))}
         />
       </div>
@@ -92,8 +91,51 @@ function TaskRow({ task, now }: { task: TaskInfo; now: number }) {
         {detail}
       </p>
       {active && <Progress value={task.state.state === "running" ? task.progress : null} label={title(task)} className="mt-1.5 ml-5 w-auto" />}
-      {log && (
-        <pre className="mt-1.5 ml-5 max-h-40 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-fg-muted">
+      {log && <TaskDetails task={task} log={log} />}
+    </li>
+  );
+}
+
+const clock = (ms: number) => new Date(ms).toLocaleTimeString();
+
+/** What a task is: where it comes from, when it ran, how far it got and what it logged. */
+function TaskDetails({ task, log }: { task: TaskInfo; log: LogLine[] }) {
+  const { t } = useTranslation();
+  const box = useRef<HTMLPreElement>(null);
+  const following = useRef(true);
+  // New lines keep the newest in view, unless the user scrolled up to read.
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (node && following.current) node.scrollTop = node.scrollHeight;
+  }, [log.length]);
+  const facts: [string, string][] = [[t("tasks.plugin"), task.spec.plugin], [t("tasks.created"), clock(task.createdMs)]];
+  if (task.startedMs !== null) facts.push([t("tasks.started"), clock(task.startedMs)]);
+  if (task.finishedMs !== null) facts.push([t("tasks.finished"), clock(task.finishedMs)]);
+  if (task.state.state === "running" && task.step) facts.push([t("tasks.step"), pluginText(task.spec.plugin, task.step)]);
+  if (task.state.state === "running" && task.progress !== null) facts.push([t("tasks.progress"), `${Math.round(task.progress * 100)}%`]);
+  return (
+    <div className="mt-1.5 ml-5 flex flex-col gap-1.5">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs" data-selectable>
+        {facts.map(([name, value]) => (
+          <div key={name} className="contents">
+            <dt className="text-fg-subtle">{name}</dt>
+            <dd className="min-w-0 truncate text-fg-muted">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="text-xs text-fg-subtle">{t("tasks.log")}</div>
+      {log.length === 0 ? (
+        <p className="text-xs text-fg-muted">{t("tasks.noLog")}</p>
+      ) : (
+        <pre
+          ref={box}
+          onScroll={(event) => {
+            const node = event.currentTarget;
+            following.current = node.scrollHeight - node.scrollTop - node.clientHeight < 8;
+          }}
+          data-selectable
+          className="max-h-40 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-fg-muted"
+        >
           {log.map((line) => (
             <div key={line.seq} className={cn(line.level === "error" && "text-danger", line.level === "warn" && "text-warning")}>
               {line.text}
@@ -101,7 +143,7 @@ function TaskRow({ task, now }: { task: TaskInfo; now: number }) {
           ))}
         </pre>
       )}
-    </li>
+    </div>
   );
 }
 

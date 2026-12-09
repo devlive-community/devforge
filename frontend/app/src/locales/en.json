@@ -557,10 +557,18 @@
     "succeeded": "Done",
     "cancelled": "Cancelled",
     "cancel": "Cancel {task}",
-    "showLog": "Show log",
-    "hideLog": "Hide log",
     "runningCount": "{count} background tasks running",
-    "retry": "Retry {task}"
+    "retry": "Retry {task}",
+    "showDetails": "Show details",
+    "hideDetails": "Hide details",
+    "plugin": "Plugin",
+    "created": "Created",
+    "started": "Started",
+    "finished": "Finished",
+    "progress": "Progress",
+    "step": "Step",
+    "log": "Log",
+    "noLog": "Nothing logged yet"
   },
   "quit": {
     "title": "Quit {app}?",
