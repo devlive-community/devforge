@@ -261,6 +261,64 @@ fn a_plugin_type_is_started_by_its_code() {
 
 #[cfg(unix)]
 #[test]
+fn a_plugin_runs_a_configuration_of_its_own_type_without_saving_it() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    f.types.add(
+        type_def(
+            &manifest,
+            &json!({ "id": "goal", "title": "t", "impl": "runner", "schema": { "type": "object" } }),
+        )
+        .expect("type"),
+    );
+    f.executions
+        .set_caller(|_plugin, _implementation, _method, args, _timeout| {
+            Ok(json!({ "command": "sh", "args": ["-c", format!("echo {}", args["configuration"]["options"]["goal"].as_str().unwrap_or_default())] }))
+        });
+    let own = PluginId::parse("com.example.sample").expect("id");
+    let started = f
+        .executions
+        .plugin_request(
+            &own,
+            "run/start",
+            json!({ "window": WINDOW, "configuration": { "name": "verify", "type": "goal", "options": { "goal": "verify" } } }),
+        )
+        .expect("start");
+    assert_eq!(started["name"], "verify");
+    let id = started["id"].as_u64().expect("id");
+    assert_eq!(finished(&f, id)["exitCode"], json!(0));
+    assert_eq!(text(&f, id, "stdout"), "verify\n");
+    assert!(
+        crate::run_configurations::find(f.dir.path(), "verify").is_err(),
+        "nothing is saved"
+    );
+
+    let other = PluginId::parse("com.example.other").expect("id");
+    let refused = f
+        .executions
+        .plugin_request(
+            &other,
+            "run/start",
+            json!({ "window": WINDOW, "configuration": { "name": "x", "type": "com.example.sample/goal" } }),
+        )
+        .expect_err("not its type");
+    assert_eq!(refused.code(), "run.type.not-own");
+    let unknown = f
+        .executions
+        .plugin_request(
+            &other,
+            "run/start",
+            json!({ "window": WINDOW, "configuration": { "name": "x", "type": "goal" } }),
+        )
+        .expect_err("unknown");
+    assert_eq!(unknown.code(), "run.type.unknown");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_test_type_reports_its_tests_as_a_tree() {
     let f = fixture();
     let manifest = devforge_plugin_manifest::Manifest::parse(

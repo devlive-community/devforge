@@ -278,6 +278,15 @@ struct StartParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct PluginStartParams {
+    window: String,
+    configuration: Configuration,
+    #[serde(default)]
+    debug: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct LocateParams {
     execution: u64,
     location: Value,
@@ -459,6 +468,40 @@ impl Executions {
     pub fn start(&self, window: &str, name: &str, debug: bool, tests: &[String]) -> Result<Value> {
         let root = self.root(window)?;
         let configuration = run_configurations::find(&root, name)?;
+        self.start_configuration(window, root, configuration, debug, tests)
+    }
+
+    /// What a plugin's code asks: `run/start {window, configuration: {name, type, options},
+    /// debug?}` runs a configuration of one of the plugin's own types (`type` is its id within
+    /// the plugin) in `window` without saving it, such as a goal a tool window offers.
+    pub fn plugin_request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
+        if method != "run/start" {
+            return Err(Error::new("process.rpc.method-not-found").with("method", method));
+        }
+        let params: PluginStartParams = from_value(params)?;
+        let mut configuration = params.configuration;
+        if !configuration.kind.contains('/') {
+            configuration.kind = format!("{plugin}/{}", configuration.kind);
+        }
+        let def = self.types.get(&configuration.kind).ok_or_else(|| {
+            Error::new("run.type.unknown").with("type", configuration.kind.clone())
+        })?;
+        if &def.plugin != plugin {
+            return Err(Error::new("run.type.not-own").with("type", configuration.kind.clone()));
+        }
+        let root = self.root(&params.window)?;
+        self.start_configuration(&params.window, root, configuration, params.debug, &[])
+    }
+
+    fn start_configuration(
+        &self,
+        window: &str,
+        root: PathBuf,
+        configuration: Configuration,
+        debug: bool,
+        tests: &[String],
+    ) -> Result<Value> {
+        let name = configuration.name.clone();
         let def = self.types.check(&configuration)?;
         let only: Vec<String> = if def.tests {
             tests.to_vec()
@@ -484,7 +527,7 @@ impl Executions {
         };
         // Its finished runs in this window make way.
         lock(&self.executions)
-            .retain(|_, e| !(e.window == window && e.name == name && e.finished()));
+            .retain(|_, e| !(e.window == window && e.name == *name && e.finished()));
         let execution = Arc::new(Execution {
             id: self.next.fetch_add(1, Ordering::Relaxed),
             window: window.to_string(),

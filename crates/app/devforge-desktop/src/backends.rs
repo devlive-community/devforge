@@ -14,7 +14,8 @@
 //! background tasks (see [`crate::tasks`]). Its `extensions/*` requests reach the plugins that
 //! contribute to its extension points (see `plugin_extensions.rs`), its `services/*` requests
 //! the services of the plugins it depends on (see `plugin_services.rs`), its `settings/*`
-//! requests the settings it declared (see `settings.rs`).
+//! requests the settings it declared (see `settings.rs`), its `run/start` requests run a
+//! configuration of one of its own run configuration types (see `executions.rs`).
 //!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
 //! module makes; a plugin's UI module reaches its own plugin's code only.
@@ -27,6 +28,7 @@ use devforge_protocol::Router;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::executions::Executions;
 use crate::plugin_network::PluginNetwork;
 use crate::plugin_notices::Notices;
 use crate::plugins::Plugins;
@@ -59,6 +61,8 @@ pub struct BackendEvents {
     workspaces: Option<Arc<Workspaces>>,
     /// For plugins reading and writing their settings (see `settings.rs`).
     settings: Option<Arc<SettingsService>>,
+    /// For plugins running configurations of their own types (see `executions.rs`).
+    executions: Option<Arc<Executions>>,
 }
 
 impl BackendEvents {
@@ -77,6 +81,7 @@ impl BackendEvents {
             notices: None,
             workspaces: None,
             settings: None,
+            executions: None,
         }
     }
 
@@ -84,6 +89,13 @@ impl BackendEvents {
     #[must_use]
     pub fn with_settings(mut self, settings: Arc<SettingsService>) -> Self {
         self.settings = Some(settings);
+        self
+    }
+
+    /// Lets plugins run configurations of their own types with `run/start`.
+    #[must_use]
+    pub fn with_executions(mut self, executions: Arc<Executions>) -> Self {
+        self.executions = Some(executions);
         self
     }
 
@@ -161,6 +173,10 @@ impl HostHandler for BackendEvents {
         if matches!(method, "settings/get" | "settings/set") {
             let settings = self.settings.as_ref().ok_or_else(not_found)?;
             return settings.plugin_request(plugin, method, params);
+        }
+        if method == "run/start" {
+            let executions = self.executions.as_ref().ok_or_else(not_found)?;
+            return executions.plugin_request(plugin, method, params);
         }
         if method.starts_with("workspace/") {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;

@@ -368,7 +368,8 @@ impl Core {
             .with_network(network)
             .with_notices(Arc::clone(&notices))
             .with_workspaces(Arc::clone(&workspaces))
-            .with_settings(Arc::clone(&settings)),
+            .with_settings(Arc::clone(&settings))
+            .with_executions(Arc::clone(&executions)),
         ));
         // A plugin hears of changes to its settings, wherever they come from.
         let (weak_plugins, weak_settings) = (Arc::downgrade(&plugins), Arc::downgrade(&settings));

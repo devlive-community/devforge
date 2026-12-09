@@ -149,10 +149,14 @@ function revealConsole(): void {
 /** Runs the configuration called `name`; `debug` debugs it; `tests`, when given, are the only tests to run. */
 export async function run(name: string, debug = false, tests: string[] = []): Promise<void> {
   const execution = await attempt<Execution>("run/start", { name, debug, tests });
-  if (!execution) return;
+  if (execution) adopt(execution);
+}
+
+/** Shows a run that just started, here or by a plugin (a goal of its tool window). */
+function adopt(execution: Execution): void {
   useRun.setState((state) => {
     // A finished run of it made way in the core.
-    const kept = state.executions.filter((e) => e.id === execution.id || e.name !== name || isActive(e));
+    const kept = state.executions.filter((e) => e.id === execution.id || e.name !== execution.name || isActive(e));
     const left = (record: Record<number, unknown>) => Object.entries(record).filter(([id]) => kept.some((e) => String(e.id) === id));
     const outputs = Object.fromEntries(left(state.outputs)) as Record<number, Output>;
     const testsKept = Object.fromEntries(left(state.tests)) as Record<number, TestNode[]>;
@@ -249,7 +253,11 @@ export async function connectRun(): Promise<void> {
   }
   client.subscribe("run/execution", (params) => {
     const execution = params as Execution;
-    useRun.setState((state) => ({ executions: upsert(state.executions, execution) }));
+    if (useRun.getState().executions.some((e) => e.id === execution.id)) {
+      useRun.setState((state) => ({ executions: upsert(state.executions, execution) }));
+    } else {
+      adopt(execution);
+    }
   });
   client.subscribe("run/output", (params) => {
     const { execution, stream, text } = params as { execution: number; stream: Stream; text: string };

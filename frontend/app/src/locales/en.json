@@ -228,7 +228,8 @@
         "unwritable": "{path} could not be written: {reason}"
       },
       "type": {
-        "unknown": "The configuration type {type} is not available; is its plugin installed and enabled?"
+        "unknown": "The configuration type {type} is not available; is its plugin installed and enabled?",
+        "not-own": "A plugin can only run configurations of its own types, not {type}"
       },
       "execution": {
         "unknown": "That run is no longer there"

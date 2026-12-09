@@ -228,7 +228,8 @@
         "unwritable": "无法写入 {path}：{reason}"
       },
       "type": {
-        "unknown": "配置类型 {type} 不可用；它的插件是否已安装并启用？"
+        "unknown": "配置类型 {type} 不可用；它的插件是否已安装并启用？",
+        "not-own": "插件只能运行自己类型的配置，不能运行 {type}"
       },
       "execution": {
         "unknown": "这次运行已不存在"
