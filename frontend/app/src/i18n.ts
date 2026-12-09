@@ -52,9 +52,16 @@ void i18next
 /** Plugins whose messages the page uses, besides the platform's. */
 const namespaces = new Set<string>();
 
+/**
+ * Stores the messages of `plugin` in `locale`. The platform's are nested, as its own English
+ * file is. A plugin's stay flat and are looked up by their whole key (see {@link pluginText}): its
+ * keys may be both a message and the start of others (`task.install`, `task.install.download`),
+ * which no nesting can hold.
+ */
 async function loadBundle(client: DfpClient, plugin: string, locale: string): Promise<void> {
   const bundle = await client.request<Bundle>("i18n/bundle", { plugin, locale });
-  i18next.addResourceBundle(locale, plugin, unflatten(bundle.messages), true, true);
+  const messages = plugin === PLATFORM ? unflatten(bundle.messages) : bundle.messages;
+  i18next.addResourceBundle(locale, plugin, messages, true, true);
 }
 
 /** Shows the interface in the core's active locale. */
@@ -76,7 +83,13 @@ export async function loadNamespaces(client: DfpClient, plugins: string[]): Prom
 
 /** Translates `key` in the messages of `plugin`. */
 export function pluginText(plugin: string, key: string, params: Record<string, unknown> = {}): string {
-  return String(i18next.t(key as never, { ...params, ns: plugin as never } as never));
+  const options = plugin === PLATFORM ? { ...params, ns: plugin } : { ...params, ns: plugin, keySeparator: false };
+  return String(i18next.t(key as never, options as never));
+}
+
+/** Whether `plugin` has a message `key`. */
+export function hasPluginText(plugin: string, key: string): boolean {
+  return i18next.exists(key, { ns: plugin, keySeparator: plugin === PLATFORM ? "." : false } as never);
 }
 
 /**

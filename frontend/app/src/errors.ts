@@ -1,7 +1,7 @@
 // Failures from the core arrive as codes with parameters; the page words them.
 import { RequestFailed, type DfpError } from "@devforge/protocol";
 
-import i18n, { pluginText } from "./i18n.ts";
+import i18n, { hasPluginText, pluginText } from "./i18n.ts";
 
 /** The message for a failed request, or a generic one for an unknown failure. */
 export function errorText(reason: unknown): string {
@@ -22,6 +22,6 @@ export function errorMessage({ code, params }: DfpError): string {
  */
 export function pluginErrorMessage(plugin: string, error: DfpError): string {
   const key = `error.${error.code}`;
-  if (i18n.exists(key, { ns: plugin as never })) return pluginText(plugin, key, error.params ?? {});
+  if (hasPluginText(plugin, key)) return pluginText(plugin, key, error.params ?? {});
   return errorMessage(error);
 }
