@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, Clock, Li
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorMessage } from "../errors.ts";
+import { pluginErrorMessage } from "../errors.ts";
 import { pluginText } from "../i18n.ts";
 import { duration, isActive, summary, type TaskInfo } from "./model.ts";
 import { cancelTask, clearFinished, hideLog, showLog, useTasks } from "./store.ts";
@@ -56,7 +56,7 @@ function TaskRow({ task, now }: { task: TaskInfo; now: number }) {
       detail = t("tasks.succeeded");
       break;
     case "failed":
-      detail = errorMessage(task.state.error);
+      detail = pluginErrorMessage(task.spec.plugin, task.state.error);
       break;
     case "cancelled":
       detail = t("tasks.cancelled");

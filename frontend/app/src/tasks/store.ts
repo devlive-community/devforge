@@ -5,6 +5,7 @@ import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import { loadNamespaces } from "../i18n.ts";
 import { appendLog, upsert, type LogLine, type TaskInfo } from "./model.ts";
 
 interface TasksStore {
@@ -26,9 +27,17 @@ async function call<T>(method: string, params: unknown = null): Promise<T | unde
   }
 }
 
+/** Loads the messages of the plugins running `tasks`, which word their titles and steps. */
+async function loadMessages(tasks: TaskInfo[]): Promise<void> {
+  const client = await core();
+  if (client && tasks.length > 0) await loadNamespaces(client, tasks.map((task) => task.spec.plugin));
+}
+
 async function reload(): Promise<void> {
   const tasks = await call<TaskInfo[]>("tasks/list");
-  if (tasks) useTasks.setState({ tasks });
+  if (!tasks) return;
+  await loadMessages(tasks);
+  useTasks.setState({ tasks });
 }
 
 /** Loads the tasks and follows their changes. */
@@ -38,7 +47,7 @@ export async function connectTasks(): Promise<void> {
   client.subscribe("tasks/changed", (params) => {
     const task = (params as { task?: TaskInfo } | null)?.task;
     // Without a task, several changed at once (finished ones forgotten).
-    if (task) useTasks.setState((state) => ({ tasks: upsert(state.tasks, task) }));
+    if (task) void loadMessages([task]).finally(() => useTasks.setState((state) => ({ tasks: upsert(state.tasks, task) })));
     else void reload();
   });
   client.subscribe("tasks/log", (params) => {
