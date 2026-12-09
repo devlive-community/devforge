@@ -1,0 +1,28 @@
+# The JVM repository plugin's own code: the artifacts on this machine and their sources. Built
+# into the plugin package as `bin/<target>/devforge-jvm-repository`; the IDE starts it as a
+# process plugin.
+[package]
+name = "devforge-jvm-repository-backend"
+description = "The JVM repository plugin's process: local artifact index and sources jars"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-jvm-repository"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+sha1.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

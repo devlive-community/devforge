@@ -1483,6 +1483,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-jvm-repository-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "sha1",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-log"
 version = "0.1.0"
 dependencies = [

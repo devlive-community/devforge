@@ -1,0 +1,10 @@
+{
+  "plugin.jvm-repository.name": "JVM 仓库",
+  "task.sources": "正在下载 {count} 个源码 jar",
+  "error.jvm-repository.no-home": "不知道用户主目录，无法找到本地仓库",
+  "error.jvm-repository.no-data": "插件没有用于保存下载的数据目录",
+  "error.jvm-repository.coordinates-invalid": "{coordinates} 不是有效的构件坐标",
+  "error.jvm-repository.checksum-unavailable": "Maven Central 没有给出源码 jar 的有效校验和",
+  "error.jvm-repository.checksum-mismatch": "下载的源码 jar 与校验和不符，已删除：{path}",
+  "error.jvm-repository.unreadable": "无法读取下载的源码 jar：{reason}"
+}

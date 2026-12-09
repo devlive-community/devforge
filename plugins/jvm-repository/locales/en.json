@@ -1,0 +1,10 @@
+{
+  "plugin.jvm-repository.name": "JVM Repository",
+  "task.sources": "Downloading {count, plural, one {# sources jar} other {# sources jars}}",
+  "error.jvm-repository.no-home": "The user's home folder is not known, so the local repositories cannot be found",
+  "error.jvm-repository.no-data": "The plugin has no data folder to keep downloads in",
+  "error.jvm-repository.coordinates-invalid": "{coordinates} are not valid artifact coordinates",
+  "error.jvm-repository.checksum-unavailable": "Maven Central did not give a valid checksum for the sources jar",
+  "error.jvm-repository.checksum-mismatch": "The downloaded sources jar does not match its checksum and was removed: {path}",
+  "error.jvm-repository.unreadable": "The downloaded sources jar could not be read: {reason}"
+}
