@@ -159,7 +159,8 @@
       "panicked": "它意外中止了",
       "key": {
         "taken": "同名任务已在运行"
-      }
+      },
+      "not-retryable": "这个任务不能重试"
     },
     "download": {
       "checksum-invalid": "{algorithm} 校验值 {checksum} 无效",
@@ -550,7 +551,8 @@
     "cancel": "取消{task}",
     "showLog": "显示日志",
     "hideLog": "隐藏日志",
-    "runningCount": "{count} 个后台任务正在运行"
+    "runningCount": "{count} 个后台任务正在运行",
+    "retry": "重试“{task}”"
   },
   "quit": {
     "title": "退出 {app}？",
