@@ -21,6 +21,14 @@ import {
 
 import { lintGutter } from "@codemirror/lint";
 
+import {
+  type BreakpointOptions,
+  type BreakpointSpec,
+  breakpoints,
+  setBreakpoints,
+  setExecutionLine,
+  toggleBreakpoint,
+} from "./breakpoints.ts";
 import { DecorationLayers, admission, decorations } from "./decorations.ts";
 import {
   type OutlineNode,
@@ -84,6 +92,8 @@ export interface EditorOptions {
   onError?: (reason: unknown) => void;
   /** The document's language servers, if the page reaches them. */
   language?: LanguageProvider;
+  /** Breakpoints in a gutter, if the page keeps them. */
+  breakpoints?: BreakpointOptions;
 }
 
 export interface Editor {
@@ -106,8 +116,12 @@ export interface Editor {
   outline(): OutlineNode[];
   /** Puts the cursor at `pos`, centred on screen. */
   goTo(pos: number): void;
-  /** Runs an editor command: `expandSelection` or `shrinkSelection`. */
+  /** Runs an editor command: `expandSelection`, `shrinkSelection` or `toggleBreakpoint`. */
   run(command: string): boolean;
+  /** Shows the file's breakpoints. */
+  setBreakpoints(list: BreakpointSpec[]): void;
+  /** Marks the line (1-based) where the debugged program stopped, or none. */
+  setExecutionLine(line: number | null): void;
   destroy(): void;
 }
 
@@ -188,6 +202,42 @@ const theme = EditorView.theme({
     margin: "0 2px",
   },
   ".cm-panels": { backgroundColor: "var(--df-surface-2)", color: "var(--df-fg)", borderColor: "var(--df-border)" },
+  ".cm-df-breakpoints .cm-gutterElement": {
+    width: "14px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+    cursor: "default",
+  },
+  ".cm-df-breakpoint": {
+    position: "absolute",
+    width: "10px",
+    height: "10px",
+    borderRadius: "50%",
+    backgroundColor: "var(--df-danger)",
+  },
+  ".cm-df-breakpoint-disabled": { backgroundColor: "transparent", border: "1.5px solid var(--df-danger)", opacity: "0.7" },
+  ".cm-df-breakpoint-invalid": { backgroundColor: "var(--df-fg-subtle)" },
+  ".cm-df-breakpoint-log": { borderRadius: "2px", transform: "rotate(45deg) scale(0.85)" },
+  ".cm-df-breakpoint-conditional::after": {
+    content: "''",
+    position: "absolute",
+    inset: "3px",
+    borderRadius: "50%",
+    backgroundColor: "var(--df-surface)",
+  },
+  ".cm-df-executionArrow": {
+    position: "absolute",
+    width: "0",
+    height: "0",
+    borderTop: "5px solid transparent",
+    borderBottom: "5px solid transparent",
+    borderLeft: "8px solid var(--df-warning)",
+    zIndex: "1",
+    filter: "drop-shadow(0 0 1px var(--df-surface))",
+  },
+  ".cm-df-executionLine": { backgroundColor: "var(--df-warning-soft)" },
 });
 
 /** The undo group of a transaction: typing and deleting group by pauses, the rest stands alone. */
@@ -242,6 +292,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
 
   const extensions: Extension[] = [
     lineNumbers(),
+    options.breakpoints ? breakpoints(options.breakpoints) : [],
     lintGutter(),
     decorations(),
     structure(),
@@ -351,7 +402,14 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (!view) return false;
       if (command === "expandSelection") return expandSelection(view);
       if (command === "shrinkSelection") return shrinkSelection(view);
+      if (command === "toggleBreakpoint") return toggleBreakpoint(view);
       return false;
+    },
+    setBreakpoints(list) {
+      view?.dispatch({ effects: setBreakpoints.of(list) });
+    },
+    setExecutionLine(line) {
+      view?.dispatch({ effects: setExecutionLine.of(line) });
     },
     destroy() {
       stopWaiting();

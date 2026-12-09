@@ -14,6 +14,8 @@ export {
 } from "./language.ts";
 export type { CompletionItem, Completions, HoverAnswer, LanguageInfo, LanguageProvider, Target, TextEdit } from "./language.ts";
 export { DecorationLayers, highlightClass, mapLayer } from "./decorations.ts";
+export { breakpointKind, breakpoints, currentBreakpoints, setBreakpoints, setExecutionLine, toggleBreakpoint, toggleLine } from "./breakpoints.ts";
+export type { BreakpointOptions, BreakpointSetting, BreakpointSpec } from "./breakpoints.ts";
 export type { Diagnostic, Highlight, LayerParams, Severity } from "./decorations.ts";
 export { textmateHighlighting } from "./textmate/highlight.ts";
 export { styleOf } from "./textmate/styles.ts";
