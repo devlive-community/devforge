@@ -1,0 +1,28 @@
+# The Java test plugin's runner: runs the JUnit Platform in the JVM of the tests and reports each
+# test to the IDE. Built into the plugin package as lib/junit-runner.jar. It runs on the
+# project's JDK, which may be Java 8.
+release = 8
+main = "org.devlive.devforge.test.Runner"
+
+# The JUnit Platform API it is compiled against. None of it ships: the run uses the project's
+# own JUnit, and a launcher of the same version (see backend/src/launcher.rs).
+[[libraries]]
+coordinates = "org.junit.platform:junit-platform-launcher:1.10.2"
+sha256 = "aed4f42fb90ada9b347c231f13656fc09121ba20dab6dc646a6bd9d4da31e4aa"
+ship = false
+[[libraries]]
+coordinates = "org.junit.platform:junit-platform-engine:1.10.2"
+sha256 = "905cba9b4998ccc29d1239085a7fb1fe0e28024d7526152356d810edec0a49a3"
+ship = false
+[[libraries]]
+coordinates = "org.junit.platform:junit-platform-commons:1.10.2"
+sha256 = "b56a5ec000a479df4973b18bba24c98fe0db8faa14c8907d3ef451d8c71fd8ae"
+ship = false
+[[libraries]]
+coordinates = "org.opentest4j:opentest4j:1.3.0"
+sha256 = "48e2df636cab6563ced64dcdff8abb2355627cb236ef0bf37598682ddf742f1b"
+ship = false
+[[libraries]]
+coordinates = "org.apiguardian:apiguardian-api:1.1.2"
+sha256 = "b509448ac506d607319f182537f0b35d71007582ec741832a1f111e5b5b70b38"
+ship = false

@@ -1,0 +1,46 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.java-test"
+name = "plugin.java-test.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. Its Java runner
+# (jvm/junit-runner) is built into lib/junit-runner.jar.
+runtime = "process"
+entry = "bin/{target}/devforge-java-test{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# A JUnit Platform launcher of the project's version, when the machine has none: downloaded from
+# Maven Central, checked against the SHA-256 published beside it.
+[permissions]
+network = ["repo.maven.apache.org"]
+
+# JUnit tests of a class, a method, a package or a module, on the JUnit Platform (JUnit 5 and 6,
+# JUnit 4 through the Vintage engine). The platform asks the implementation `tests` for `launch`
+# and `debug`, with `tests` when only some tests run again, and `locate` for where a test is
+# written; the runner reports each test, so the console shows them as a tree.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "junit"
+title = "run.junit.title"
+description = "run.junit.description"
+icon = "test"
+impl = "tests"
+debugger = "java"
+tests = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+scope = { type = "string", enum = ["class", "method", "package", "module"], "x-enumTitles" = ["run.junit.scope.class", "run.junit.scope.method", "run.junit.scope.package", "run.junit.scope.module"], default = "class", title = "run.junit.scope", description = "run.junit.scopeHint", "x-order" = 1 }
+className = { type = "string", default = "", title = "run.junit.className", description = "run.junit.classNameHint", "x-order" = 2 }
+methodName = { type = "string", default = "", title = "run.junit.methodName", description = "run.junit.methodNameHint", "x-order" = 3 }
+packageName = { type = "string", default = "", title = "run.junit.packageName", description = "run.junit.packageNameHint", "x-order" = 4 }
+module = { type = "string", default = "", title = "run.junit.module", description = "run.junit.moduleHint", "x-order" = 5 }
+vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.junit.vmOptions", description = "run.junit.vmOptionsHint", "x-order" = 6 }
+workingDirectory = { type = "string", default = "", title = "run.junit.workingDirectory", description = "run.junit.workingDirectoryHint", "x-order" = 7 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.junit.environment", description = "run.junit.environmentHint", "x-order" = 8 }
+jdk = { type = "string", default = "", title = "run.junit.jdk", description = "run.junit.jdkHint", "x-order" = 9 }

@@ -1,0 +1,173 @@
+//! The Java test plugin's code: the JUnit run configuration type (see [`launch`]).
+//!
+//! The platform asks `launch` (and `debug`) how to run a configuration: the plugin reads the
+//! project model (see [`model`]), makes sure a JUnit Platform launcher of the project's version
+//! is at hand (see [`launcher`]) and answers the `java` command running its runner
+//! (`lib/junit-runner.jar`), which reports each test as it runs. `locate` finds where a test
+//! the runner reported is written.
+
+pub mod launch;
+pub mod launcher;
+pub mod model;
+
+use std::path::{Path, PathBuf};
+
+use devforge_base::{Error, Result};
+use devforge_process_sdk::{DownloadRequest, Host, Plugin};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::launch::{IMPLEMENTATION, LaunchArgs};
+
+/// The runner's jar in the package.
+pub const RUNNER_JAR: &str = "lib/junit-runner.jar";
+
+/// The Java test plugin as the IDE runs it.
+#[derive(Debug, Clone, Default)]
+pub struct TestPlugin {
+    /// The plugin's package folder.
+    dir: Option<PathBuf>,
+    /// Its data folder, where downloaded launchers stay.
+    data: Option<PathBuf>,
+    /// The user's home, where builds keep their repositories.
+    home: Option<PathBuf>,
+}
+
+fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
+    serde_json::from_value(args)
+        .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))
+}
+
+impl TestPlugin {
+    pub fn new() -> Self {
+        let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        let home = var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+        Self::with_dirs(
+            var("DEVFORGE_PLUGIN_DIR"),
+            var("DEVFORGE_PLUGIN_DATA"),
+            home,
+        )
+    }
+
+    pub fn with_dirs(dir: Option<PathBuf>, data: Option<PathBuf>, home: Option<PathBuf>) -> Self {
+        Self { dir, data, home }
+    }
+
+    fn model(host: &Host, project: &Path) -> Result<Value> {
+        let info = host.request("workspace/get", json!({ "project": project }))?;
+        let model = info["project"].clone();
+        if model.is_null() {
+            return Err(Error::new("java-test.no-model"));
+        }
+        Ok(model)
+    }
+
+    /// The class path of a run: the tests' own, then the launcher if they lack one, then the
+    /// runner.
+    pub fn classpath(
+        &self,
+        host: Option<&Host>,
+        mut classpath: Vec<PathBuf>,
+    ) -> Result<Vec<PathBuf>> {
+        let version = launcher::platform_version(&classpath)
+            .ok_or_else(|| Error::new("java-test.no-junit-platform"))?;
+        if !launcher::has_launcher(&classpath) {
+            classpath.push(self.launcher(host, &version)?);
+        }
+        let runner = self
+            .dir
+            .as_deref()
+            .map(|dir| dir.join(RUNNER_JAR))
+            .filter(|jar| jar.is_file())
+            .ok_or_else(|| Error::new("java-test.runner-missing"))?;
+        classpath.push(runner);
+        Ok(classpath)
+    }
+
+    /// A launcher of `version`: on this machine, else downloaded.
+    fn launcher(&self, host: Option<&Host>, version: &str) -> Result<PathBuf> {
+        if !launcher::plain(version) {
+            return Err(Error::new("java-test.launcher-version").with("version", version));
+        }
+        let home = self.home.clone().unwrap_or_default();
+        let maven = launcher::maven_repository(&home);
+        if let Some(found) = launcher::local_launcher(version, &maven, &home, self.data.as_deref())
+        {
+            return Ok(found);
+        }
+        let host =
+            host.ok_or_else(|| Error::new("java-test.launcher-missing").with("version", version))?;
+        let url = launcher::url(version);
+        let digest = host.fetch(&format!("{url}.sha256"), Some(1024))?;
+        if digest.status != 200 {
+            return Err(Error::new("java-test.launcher-missing").with("version", version));
+        }
+        let done = host.download(&DownloadRequest {
+            url,
+            path: launcher::downloaded(version),
+            checksum: Some(
+                json!({ "algorithm": "sha256", "value": launcher::parse_sha256(&digest.text)? }),
+            ),
+            size: None,
+            task: None,
+            on_behalf_of: None,
+        })?;
+        Ok(PathBuf::from(done.path))
+    }
+
+    /// How to run a configuration.
+    fn launch(&self, host: &Host, args: LaunchArgs) -> Result<Value> {
+        let options = args.configuration.options;
+        let model = Self::model(host, &args.project)?;
+        let module = model::module_of(
+            &model,
+            &options.module,
+            &options.class_name,
+            &options.package_name,
+        )?;
+        let tests = model::test_classpath(&model, &module)?;
+        let classes = tests.first().cloned().unwrap_or_default();
+        let classpath = self.classpath(Some(host), tests)?;
+        let runner = launch::runner_args(&options, &args.tests, &classes)?;
+        let java_home = std::env::var_os("JAVA_HOME").map(PathBuf::from);
+        let java = launch::java(&options, java_home.as_deref())?;
+        launch::answer(&options, &java, &classpath, runner)
+    }
+
+    /// Where the test at `location` is written.
+    fn locate(host: &Host, args: &Value) -> Result<Value> {
+        let project = args["project"]
+            .as_str()
+            .ok_or_else(|| Error::new("plugin.params.invalid").with("reason", "no project"))?;
+        let model = Self::model(host, Path::new(project))?;
+        let (path, line) = model::locate(&model, &args["location"])
+            .ok_or_else(|| Error::new("java-test.source-not-found"))?;
+        Ok(json!({ "path": path, "line": line }))
+    }
+}
+
+impl Plugin for TestPlugin {
+    fn call_extension(
+        &mut self,
+        host: &Host,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        match (implementation, method) {
+            (IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
+            (IMPLEMENTATION, "debug") => {
+                let launch = self.launch(host, parse(args)?)?;
+                Ok(launch::debug_answer(launch, launch::free_port()?))
+            }
+            (IMPLEMENTATION, "locate") => Self::locate(host, &args),
+            _ => Err(Error::new("plugin.extension.unsupported")
+                .with("implementation", implementation)
+                .with("method", method)),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "lib_test.rs"]
+mod tests;
