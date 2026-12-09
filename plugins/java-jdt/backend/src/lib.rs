@@ -8,7 +8,8 @@
 //! `devforge:jvm-bridge/runtime@1.0.0`), installed then too if need be. Until both are there
 //! `launch` answers `waiting`, the task `prepare` shows how far it got, and the plugin starts
 //! the waiting servers (`language/start`) once they are. A failure is answered to the next
-//! `launch`, and the one after that prepares again.
+//! `launch`, and the one after that prepares again. The task can be retried from the tasks
+//! panel: preparing again, then starting the servers that could not start.
 //!
 //! The project model is the server's (see [`settings`]): handed over in `launch` and again
 //! with `language/configure` whenever the IDE's model of a project with a running server
@@ -70,6 +71,8 @@ struct State {
     failed: Option<Error>,
     /// Projects whose server waits for the preparation.
     waiting: BTreeSet<PathBuf>,
+    /// Projects whose server waited for a preparation that failed, started on a retry.
+    failed_projects: BTreeSet<PathBuf>,
     /// Projects whose server was started.
     launched: BTreeSet<PathBuf>,
 }
@@ -139,6 +142,7 @@ impl JdtPlugin {
                 Some(prepared) => prepared,
                 None => {
                     if let Some(error) = state.failed.take() {
+                        state.failed_projects.insert(root.to_path_buf());
                         return Err(error);
                     }
                     state.waiting.insert(root.to_path_buf());
@@ -166,7 +170,7 @@ impl JdtPlugin {
     /// Downloads the server and has the runtime installed, then starts the waiting servers.
     fn prepare(&self, host: &Host) {
         let outcome = host
-            .start_task(TASK, "task.prepare", json!({}), true)
+            .start_retryable_task(TASK, "task.prepare", json!({}), true)
             .and_then(|task| match Self::fetch(host, &task) {
                 Ok(prepared) => {
                     let _ = task.succeed();
@@ -180,11 +184,15 @@ impl JdtPlugin {
         let waiting = {
             let mut state = self.lock();
             state.preparing = false;
+            let waiting = std::mem::take(&mut state.waiting);
             match outcome {
                 Ok(prepared) => state.prepared = Some(prepared),
-                Err(error) => state.failed = Some(error),
+                Err(error) => {
+                    state.failed = Some(error);
+                    state.failed_projects.extend(waiting.iter().cloned());
+                }
             }
-            std::mem::take(&mut state.waiting)
+            waiting
         };
         // Each asks `launch` again, which now answers how to start it or why it cannot.
         for project in waiting {
@@ -285,6 +293,27 @@ impl JdtPlugin {
         }
     }
 
+    /// The user retried the failed preparation: it runs again, and the servers that could not
+    /// start are started once it succeeds.
+    fn retry(&self, host: &Host) {
+        let mut state = self.lock();
+        if state.preparing || state.prepared.is_some() {
+            return;
+        }
+        state.failed = None;
+        let failed = std::mem::take(&mut state.failed_projects);
+        state.waiting.extend(failed);
+        state.preparing = true;
+        let (this, host) = (self.clone(), host.clone());
+        let spawned = std::thread::Builder::new()
+            .name("jdt-prepare".into())
+            .spawn(move || this.prepare(&host));
+        if let Err(error) = spawned {
+            state.preparing = false;
+            log(&Error::new("jdt.io").with("reason", error.to_string()));
+        }
+    }
+
     /// The model of `root` changed: its running server gets it.
     fn workspace_changed(&self, host: &Host, root: PathBuf) {
         if !self.lock().launched.contains(&root) {
@@ -362,7 +391,9 @@ impl Plugin for JdtPlugin {
     }
 
     fn event(&mut self, host: &Host, topic: &str, event: Value) {
-        if topic == WORKSPACE_CHANGED
+        if topic == devforge_process_sdk::TASK_RETRY && event["key"] == TASK {
+            self.retry(host);
+        } else if topic == WORKSPACE_CHANGED
             && let Some(project) = event["project"].as_str()
         {
             self.workspace_changed(host, PathBuf::from(project));

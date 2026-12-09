@@ -78,6 +78,13 @@ fn a_prepared_server_starts_at_once_and_a_failure_is_told_once() {
     }
     assert!(plugin.lock().waiting.is_empty());
     assert!(plugin.lock().failed.take().is_some());
+    // A retry starts its server once preparing succeeds.
+    assert!(
+        plugin
+            .lock()
+            .failed_projects
+            .contains(std::path::Path::new("/work/app"))
+    );
 
     if crate::launch::config_name().is_none() {
         return;
