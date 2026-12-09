@@ -7,5 +7,6 @@
   "error.jdt.server-broken": "The downloaded Java language server is incomplete ({dir})",
   "error.jdt.platform-unsupported": "The Java language server does not run on {os} ({arch})",
   "error.jdt.runtime-invalid": "The Java runtime for the language server could not be found",
-  "error.jdt.io": "The Java language server could not be prepared ({reason})"
+  "error.jdt.io": "The Java language server could not be prepared ({reason})",
+  "error.jdt.runtime-too-old": "The Java language server needs Java {needed} or later, but its runtime is Java {version}"
 }

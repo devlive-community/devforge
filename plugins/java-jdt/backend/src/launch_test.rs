@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use super::{Bundle, Prepared, config_name, launch, launcher};
+use super::{Bundle, Prepared, check_runtime, config_name, launch, launcher};
 
 fn server(dir: &Path) {
     std::fs::create_dir_all(dir.join("plugins")).expect("plugins");
@@ -80,4 +80,14 @@ fn each_project_gets_a_workspace_of_its_own_in_the_data_folder() {
             .any(|a| a.starts_with("-Dosgi.sharedConfiguration.area=")
                 && a.ends_with(config_name().expect("config")))
     );
+}
+
+#[test]
+fn the_server_needs_java_25() {
+    check_runtime("25.0.5.1+2").expect("25");
+    check_runtime("26").expect("26");
+    for old in ["21.0.13.1+2", "", "x"] {
+        let error = check_runtime(old).expect_err(old);
+        assert_eq!(error.code(), "jdt.runtime-too-old");
+    }
 }

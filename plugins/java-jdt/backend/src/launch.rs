@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 /// The method of the plugin's code the IDE asks how to start the server.
 pub const LAUNCH: &str = "launch";
 
+/// The Java version the server needs at least.
+pub const JAVA_NEEDED: u32 = 25;
+
 /// The launcher jar's name starts with this and has the version after it.
 const LAUNCHER: &str = "org.eclipse.equinox.launcher_";
 
@@ -42,6 +45,21 @@ pub fn launcher(dir: &Path) -> Result<PathBuf> {
         .collect();
     found.sort();
     found.pop().ok_or_else(missing)
+}
+
+/// Checks that a runtime of Java `version` (`25.0.5.1+2`) runs the server: otherwise it would
+/// stop at once, unable to load its own modules.
+pub fn check_runtime(version: &str) -> Result<()> {
+    let feature = version
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .and_then(|major| major.parse::<u32>().ok());
+    match feature {
+        Some(feature) if feature >= JAVA_NEEDED => Ok(()),
+        _ => Err(Error::new("jdt.runtime-too-old")
+            .with("version", version)
+            .with("needed", JAVA_NEEDED.to_string())),
+    }
 }
 
 /// FNV-1a of `text`, naming a project's workspace.

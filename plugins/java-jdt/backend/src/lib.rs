@@ -23,7 +23,7 @@
 //! `workspace/executeCommand` does, the server started first if need be.
 //!
 //! Errors: `jdt.no-data`, `jdt.server-broken` (`dir`), `jdt.platform-unsupported` (`os`,
-//! `arch`), `jdt.runtime-invalid`, and those of the resource download and the runtime.
+//! `arch`), `jdt.runtime-invalid`, `jdt.runtime-too-old` (`version`, `needed`), and those of the resource download and the runtime.
 
 pub mod launch;
 pub mod settings;
@@ -218,6 +218,7 @@ impl JdtPlugin {
             .map(PathBuf::from)
             .filter(|java| java.is_file())
             .ok_or_else(|| Error::new("jdt.runtime-invalid"))?;
+        launch::check_runtime(runtime["version"].as_str().unwrap_or_default())?;
         let bundles = Self::bundles(host);
         Ok(Prepared {
             server,
