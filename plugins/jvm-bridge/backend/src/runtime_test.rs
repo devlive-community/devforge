@@ -27,7 +27,7 @@ fn tar_gz(path: &Path, files: &[(&str, &str)]) {
 fn release(name: &str) -> Release {
     Release {
         name: name.into(),
-        version: "21.0.13.1+2".into(),
+        version: "25.0.2.1+4".into(),
         url: "https://example.org/jre.tar.gz".into(),
         filename: "jre.tar.gz".into(),
         sha256: "ab".repeat(32),
@@ -50,7 +50,7 @@ impl Fake {
     fn new(data: &Path, files: &[(&str, &str)]) -> Self {
         Self {
             data: data.to_path_buf(),
-            release: release("jdk-21.0.13.1+2"),
+            release: release("jdk-25.0.2.1+4"),
             files: files
                 .iter()
                 .map(|(a, b)| (a.to_string(), b.to_string()))
@@ -97,19 +97,16 @@ impl Steps for Fake {
     }
 }
 
-const RELEASE_21: &str = "JAVA_VERSION=\"21.0.13\"\nJAVA_RUNTIME_VERSION=\"21.0.13.1+2-LTS\"\n";
+const RELEASE_25: &str = "JAVA_VERSION=\"25.0.2\"\nJAVA_RUNTIME_VERSION=\"25.0.2.1+4-LTS\"\n";
 
 fn mac_files() -> Vec<(String, &'static str)> {
     vec![
+        (format!("jdk-25.0.2.1+4-jre/Contents/Home/bin/{JAVA}"), "#!"),
         (
-            format!("jdk-21.0.13.1+2-jre/Contents/Home/bin/{JAVA}"),
-            "#!",
+            "jdk-25.0.2.1+4-jre/Contents/Home/release".into(),
+            RELEASE_25,
         ),
-        (
-            "jdk-21.0.13.1+2-jre/Contents/Home/release".into(),
-            RELEASE_21,
-        ),
-        ("jdk-21.0.13.1+2-jre/Contents/Info.plist".into(), "<plist/>"),
+        ("jdk-25.0.2.1+4-jre/Contents/Info.plist".into(), "<plist/>"),
     ]
 }
 
@@ -124,10 +121,10 @@ fn a_runtime_is_downloaded_unpacked_checked_and_recorded() {
     let files = mac_files();
     let fake = Fake::new(data, &borrowed(&files));
     let runtime = provision(&fake, data).expect("provisioned");
-    let folder = data.join("runtime").join(folder_name("jdk-21.0.13.1+2"));
+    let folder = data.join("runtime").join(folder_name("jdk-25.0.2.1+4"));
     assert_eq!(runtime.home, folder.join("Contents/Home"));
     assert_eq!(runtime.java, folder.join("Contents/Home/bin").join(JAVA));
-    assert_eq!(runtime.version, "21.0.13.1+2-LTS");
+    assert_eq!(runtime.version, "25.0.2.1+4-LTS");
     assert_eq!(
         *fake.steps.borrow(),
         [
@@ -155,19 +152,19 @@ fn a_newer_release_replaces_the_old_one() {
     let data = temp.path();
     let files = mac_files();
     provision(&Fake::new(data, &borrowed(&files)), data).expect("first");
-    let old = data.join("runtime").join(folder_name("jdk-21.0.13.1+2"));
+    let old = data.join("runtime").join(folder_name("jdk-25.0.2.1+4"));
     assert!(old.is_dir());
 
     let mut newer = Fake::new(
         data,
         &[
-            (&format!("jdk-21.0.14+7-jre/bin/{JAVA}"), "#!"),
-            ("jdk-21.0.14+7-jre/release", "JAVA_VERSION=\"21.0.14\"\n"),
+            (&format!("jdk-25.0.3+9-jre/bin/{JAVA}"), "#!"),
+            ("jdk-25.0.3+9-jre/release", "JAVA_VERSION=\"25.0.3\"\n"),
         ],
     );
-    newer.release = release("jdk-21.0.14+7");
+    newer.release = release("jdk-25.0.3+9");
     let runtime = provision(&newer, data).expect("second");
-    assert_eq!(runtime.version, "21.0.14");
+    assert_eq!(runtime.version, "25.0.3");
     assert!(!old.exists(), "the old runtime is removed");
     assert_eq!(installed(data), Some(runtime));
 }
@@ -197,11 +194,11 @@ fn a_broken_or_wrong_runtime_leaves_the_one_in_use() {
     let mut broken = Fake::new(
         data,
         &[
-            (&format!("jdk-21.0.14+7-jre/bin/{JAVA}"), "#!"),
-            ("jdk-21.0.14+7-jre/release", RELEASE_21),
+            (&format!("jdk-25.0.3+9-jre/bin/{JAVA}"), "#!"),
+            ("jdk-25.0.3+9-jre/release", RELEASE_25),
         ],
     );
-    broken.release = release("jdk-21.0.14+7");
+    broken.release = release("jdk-25.0.3+9");
     broken.broken = true;
     let error = provision(&broken, data).expect_err("broken");
     assert_eq!(error.code(), "bridge.runtime-broken");
@@ -218,12 +215,12 @@ fn a_broken_or_wrong_runtime_leaves_the_one_in_use() {
     assert_eq!(error.code(), "bridge.runtime-broken");
 
     let mut empty = Fake::new(data, &[("readme.txt", "no java here")]);
-    empty.release = release("jdk-21.0.15+1");
+    empty.release = release("jdk-25.0.4+1");
     let error = provision(&empty, data).expect_err("no runtime");
     assert_eq!(error.code(), "bridge.runtime-invalid");
 
     let mut cancelled = Fake::new(data, &borrowed(&files));
-    cancelled.release = release("jdk-21.0.16+1");
+    cancelled.release = release("jdk-25.0.5+1");
     cancelled.cancel = true;
     let error = provision(&cancelled, data).expect_err("cancelled");
     assert_eq!(error.code(), "task.cancelled");
@@ -265,6 +262,6 @@ fn homes_are_found_plain_or_in_a_mac_bundle() {
     assert_eq!(find_home(&temp.path().join("plain")).expect("plain"), plain);
     let error = find_home(temp.path()).expect_err("none");
     assert_eq!(error.code(), "bridge.runtime-invalid");
-    assert_eq!(folder_name("jdk-21.0.13.1+2"), "jdk-21.0.13.1-2-jre");
+    assert_eq!(folder_name("jdk-25.0.2.1+4"), "jdk-25.0.2.1-4-jre");
     assert_eq!(folder_name("../x"), "-x-jre");
 }

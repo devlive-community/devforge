@@ -16,12 +16,12 @@ fn without_a_data_folder_there_is_no_runtime() {
 #[test]
 fn the_recorded_runtime_is_the_one_in_use() {
     let temp = tempfile::tempdir().expect("temp");
-    let home = temp.path().join("runtime/jdk-21-jre");
+    let home = temp.path().join("runtime/jdk-25-jre");
     std::fs::create_dir_all(home.join("bin")).expect("bin");
     std::fs::write(home.join("bin").join(JAVA), "").expect("java");
     let runtime = Runtime {
-        name: "jdk-21.0.13.1+2".into(),
-        version: "21.0.13.1+2".into(),
+        name: "jdk-25.0.2.1+4".into(),
+        version: "25.0.2.1+4".into(),
         home: home.clone(),
         java: home.join("bin").join(JAVA),
     };
@@ -44,12 +44,12 @@ fn a_sidecar_needs_the_runtime_and_the_jar() {
     );
 
     let temp = tempfile::tempdir().expect("temp");
-    let home = temp.path().join("runtime/jdk-21-jre");
+    let home = temp.path().join("runtime/jdk-25-jre");
     std::fs::create_dir_all(home.join("bin")).expect("bin");
     std::fs::write(home.join("bin").join(JAVA), "").expect("java");
     let runtime = Runtime {
-        name: "jdk-21.0.13.1+2".into(),
-        version: "21.0.13.1+2".into(),
+        name: "jdk-25.0.2.1+4".into(),
+        version: "25.0.2.1+4".into(),
         home: home.clone(),
         java: home.join("bin").join(JAVA),
     };

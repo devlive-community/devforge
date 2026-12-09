@@ -16,14 +16,14 @@ fn answer(checksum: &str, name: &str) -> String {
             "image_type": "jre",
             "package": {
                 "checksum": checksum,
-                "link": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+                "link": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.2.1%2B4/OpenJDK25U-jre_aarch64_mac_hotspot_25.0.2.1_4.tar.gz",
                 "name": name,
                 "size": 47_946_379,
             },
         },
-        "release_name": "jdk-21.0.13.1+2",
+        "release_name": "jdk-25.0.2.1+4",
         "vendor": "eclipse",
-        "version": { "major": 21, "openjdk_version": "21.0.13.1+2-LTS" },
+        "version": { "major": 25, "openjdk_version": "25.0.2.1+4-LTS" },
     }])
     .to_string()
 }
@@ -31,8 +31,8 @@ fn answer(checksum: &str, name: &str) -> String {
 #[test]
 fn the_latest_jre_for_this_machine_is_asked_for() {
     assert_eq!(
-        latest_url(21, &mac()),
-        "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=aarch64&image_type=jre&os=mac&vendor=eclipse"
+        latest_url(25, &mac()),
+        "https://api.adoptium.net/v3/assets/latest/25/hotspot?architecture=aarch64&image_type=jre&os=mac&vendor=eclipse"
     );
     let current = Machine::current();
     assert!(["mac", "linux", "alpine-linux", "windows"].contains(&current.os));
@@ -43,16 +43,16 @@ fn the_answer_gives_the_download_and_its_checksum() {
     let release = parse_latest(
         &answer(
             &"AB".repeat(32),
-            "OpenJDK21U-jre_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+            "OpenJDK25U-jre_aarch64_mac_hotspot_25.0.2.1_4.tar.gz",
         ),
         &mac(),
     )
     .expect("release");
-    assert_eq!(release.name, "jdk-21.0.13.1+2");
-    assert_eq!(release.version, "21.0.13.1+2");
+    assert_eq!(release.name, "jdk-25.0.2.1+4");
+    assert_eq!(release.version, "25.0.2.1+4");
     assert_eq!(
         release.filename,
-        "OpenJDK21U-jre_aarch64_mac_hotspot_21.0.13.1_2.tar.gz"
+        "OpenJDK25U-jre_aarch64_mac_hotspot_25.0.2.1_4.tar.gz"
     );
     assert_eq!(release.sha256, "ab".repeat(32));
     assert_eq!(release.size, Some(47_946_379));

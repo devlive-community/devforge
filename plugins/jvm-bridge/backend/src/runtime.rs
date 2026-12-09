@@ -25,9 +25,9 @@ use crate::archive::{self, Format, io_error};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Runtime {
-    /// The release it came from: `jdk-21.0.13.1+2`.
+    /// The release it came from: `jdk-25.0.2.1+4`.
     pub name: String,
-    /// `21.0.13.1+2`.
+    /// `25.0.2.1+4`.
     pub version: String,
     pub home: PathBuf,
     pub java: PathBuf,
@@ -68,7 +68,7 @@ pub fn installed(data: &Path) -> Option<Runtime> {
         .then_some(runtime)
 }
 
-/// The Java version `version` starts with: `21.0.13.1+2` → 21.
+/// The Java version `version` starts with: `25.0.2.1+4` → 25.
 fn feature_of(version: &str) -> Option<u32> {
     let end = version
         .find(|c: char| !c.is_ascii_digit())
@@ -108,7 +108,7 @@ pub fn release_version(home: &Path) -> Option<String> {
     value("JAVA_RUNTIME_VERSION").or_else(|| value("JAVA_VERSION"))
 }
 
-/// A folder name for release `name`: `jdk-21.0.13.1+2` → `jdk-21.0.13.1-2-jre`.
+/// A folder name for release `name`: `jdk-25.0.2.1+4` → `jdk-25.0.2.1-4-jre`.
 pub fn folder_name(name: &str) -> String {
     let safe: String = name
         .chars()

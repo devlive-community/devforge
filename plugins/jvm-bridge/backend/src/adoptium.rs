@@ -11,8 +11,9 @@
 use devforge_base::{Error, Result};
 use serde::Deserialize;
 
-/// The Java version the sidecar runs on.
-pub const FEATURE: u32 = 21;
+/// The Java version the sidecar runs on, and what plugins borrowing the runtime get: Java 25,
+/// which Eclipse JDT LS needs.
+pub const FEATURE: u32 = 25;
 /// The Adoptium API.
 pub const API: &str = "https://api.adoptium.net/v3";
 
@@ -50,9 +51,9 @@ impl Machine {
 /// The runtime to download.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
-    /// `jdk-21.0.13.1+2`.
+    /// `jdk-25.0.2.1+4`.
     pub name: String,
-    /// `21.0.13.1+2`.
+    /// `25.0.2.1+4`.
     pub version: String,
     pub url: String,
     pub filename: String,
