@@ -332,6 +332,31 @@ fn a_service_tells_the_plugin_about_a_call() {
         .map(|(_, params)| params["data"]["step"].clone())
         .collect();
     assert_eq!(steps, [json!(1), json!(2), json!(3)]);
+
+    // With a listener, the notes of that call go to it, as their data, and nowhere else.
+    heard.lock().expect("heard").clear();
+    let (own, told) = listener();
+    let done = sidecar
+        .call_with("test/progress", json!({}), SECOND, &|| false, Some(own))
+        .expect("done");
+    assert_eq!(done, "done");
+    let steps: Vec<Value> = told
+        .lock()
+        .expect("told")
+        .iter()
+        .filter(|(method, _)| method == "$/progress")
+        .map(|(_, data)| data["step"].clone())
+        .collect();
+    assert_eq!(steps, [json!(1), json!(2), json!(3)]);
+    let elsewhere = heard
+        .lock()
+        .expect("heard")
+        .iter()
+        .any(|(m, _)| m == "$/progress");
+    assert!(
+        !elsewhere,
+        "the notes of a call with a listener stay with it"
+    );
     sidecar.shutdown(SECOND);
 }
 

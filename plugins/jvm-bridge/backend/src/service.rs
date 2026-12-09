@@ -6,7 +6,9 @@
 //!   sidecar for the caller's `purpose`, started with the caller's jars (`classpath`, paths
 //!   relative to the caller's install folder) and kept for later calls. The runtime is
 //!   installed first when there is none (as the task `runtime`). `timeoutMs` bounds the call
-//!   ([`DEFAULT_TIMEOUT`] when not given); `key` names it for `cancel`.
+//!   ([`DEFAULT_TIMEOUT`] when not given); `key` names it for `cancel`. While a call with a key
+//!   runs, what the service tells about it (`$/log {level, text}` lines among it) reaches the
+//!   caller as the event `platform.service.note` with `{key, method, data}`.
 //! - `cancel` (`{key}`): stops the caller's call `key`, which then fails with `task.cancelled`.
 //!
 //!

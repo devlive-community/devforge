@@ -117,8 +117,8 @@ impl JvmBridgePlugin {
 
     /// The plugin keeping its runtime in `data`, installed in `dir`.
     pub fn with_dirs(data: Option<PathBuf>, dir: Option<PathBuf>) -> Self {
-        // A service's notes about a call go to whoever made it (P4-14 on); log lines already
-        // reached the IDE's log.
+        // A service's notes about a call go to whoever made it (see `serve`); the sidecar's own
+        // log lines already reached the IDE's log.
         let notes: Notes = Arc::new(|_method: &str, _params: &Value| {});
         Self {
             data,
@@ -431,9 +431,22 @@ impl JvmBridgePlugin {
                     }
                     let purpose = service::purpose_of(&call.caller.plugin, &args.purpose);
                     let sidecar = self.sidecar(&purpose, &classpath)?;
-                    sidecar.call(&args.method, args.params.clone(), args.timeout(), &|| {
-                        cancelled.load(Ordering::SeqCst)
-                    })
+                    // What the service tells about a call with a key (its log among it) goes
+                    // to the caller, which shows it with that key's task.
+                    let listener = entry.clone().map(|(caller, key)| -> Notes {
+                        let host = host.clone();
+                        Arc::new(move |method: &str, data: &Value| {
+                            let note = json!({ "key": key, "method": method, "data": data });
+                            let _ = host.note_caller(&caller, note);
+                        })
+                    });
+                    sidecar.call_with(
+                        &args.method,
+                        args.params.clone(),
+                        args.timeout(),
+                        &|| cancelled.load(Ordering::SeqCst),
+                        listener,
+                    )
                 });
                 if let Some(entry) = &entry {
                     self.cancels_lock().remove(entry);

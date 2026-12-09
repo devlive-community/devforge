@@ -5,7 +5,8 @@
 //! The plugin talks to it over its standard streams with `Content-Length` frames and JSON-RPC
 //! 2.0, as the IDE talks to plugin processes: `<service>/<method>` requests; `$/cancel {id}` to
 //! give up on one; notifications from the sidecar (`$/log {level, text}` for the IDE's log, and
-//! a service's own about a call, `{id, data}`); `bridge/shutdown` and `exit` to stop it. Its
+//! a service's own about a call, `{id, data}`, which go to that call's listener, see
+//! [`Sidecar::call_with`]); `bridge/shutdown` and `exit` to stop it. Its
 //! errors carry the IDE's `{code, params}`. Right after starting, `bridge/info` checks that the
 //! sidecar speaks [`PROTOCOL`].
 //!
@@ -88,6 +89,9 @@ pub type Notes = Arc<dyn Fn(&str, &Value) + Send + Sync>;
 
 type Waiting = Option<HashMap<i64, Sender<Result<Value>>>>;
 
+/// Who hears the notifications about a call, by the call's id.
+type Listeners = Mutex<HashMap<i64, Notes>>;
+
 /// What `bridge/info` answers.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +109,7 @@ pub struct Sidecar {
     child: Mutex<Child>,
     input: Mutex<ChildStdin>,
     waiting: Arc<Mutex<Waiting>>,
+    listeners: Arc<Listeners>,
     next: AtomicI64,
     last_used: Mutex<Instant>,
     output: Arc<Mutex<VecDeque<String>>>,
@@ -134,6 +139,7 @@ impl Sidecar {
             .take()
             .ok_or_else(|| start_error("no stderr"))?;
         let waiting: Arc<Mutex<Waiting>> = Arc::new(Mutex::new(Some(HashMap::new())));
+        let listeners: Arc<Listeners> = Arc::default();
         let output = Arc::new(Mutex::new(VecDeque::new()));
         {
             let output = Arc::clone(&output);
@@ -153,9 +159,10 @@ impl Sidecar {
         }
         {
             let waiting = Arc::clone(&waiting);
+            let listeners = Arc::clone(&listeners);
             let output = Arc::clone(&output);
             spawn("jvm-bridge-reader", move || {
-                read_messages(BufReader::new(stdout), &waiting, &notes);
+                read_messages(BufReader::new(stdout), &waiting, &listeners, &notes);
                 // The sidecar is gone: whoever waits hears it.
                 let left = lock(&waiting).take().unwrap_or_default();
                 // Give the error output a moment to arrive for the explanation.
@@ -170,6 +177,7 @@ impl Sidecar {
             child: Mutex::new(child),
             input: Mutex::new(input),
             waiting,
+            listeners,
             next: AtomicI64::new(0),
             last_used: Mutex::new(Instant::now()),
             output,
@@ -216,6 +224,19 @@ impl Sidecar {
         timeout: Duration,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Value> {
+        self.call_with(method, params, timeout, cancelled, None)
+    }
+
+    /// [`Self::call`], handing what the service tells about the call (`$/log` lines among it)
+    /// to `listener` as `(method, data)` while it runs.
+    pub fn call_with(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        cancelled: &dyn Fn() -> bool,
+        listener: Option<Notes>,
+    ) -> Result<Value> {
         let id = self.next.fetch_add(1, Ordering::SeqCst) + 1;
         let (sender, answer) = mpsc::channel();
         match lock(&self.waiting).as_mut() {
@@ -223,6 +244,9 @@ impl Sidecar {
                 waiting.insert(id, sender);
             }
             None => return Err(exited(&self.output_lines())),
+        }
+        if let Some(listener) = listener {
+            lock(&self.listeners).insert(id, listener);
         }
         self.touch();
         let sent = self.send(&RpcMessage::request(id, method, params));
@@ -258,6 +282,7 @@ impl Sidecar {
         if let Some(waiting) = lock(&self.waiting).as_mut() {
             waiting.remove(&id);
         }
+        lock(&self.listeners).remove(&id);
     }
 
     fn touch(&self) {
@@ -337,9 +362,14 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
         .map_err(|e| Error::new("process.spawn.failed").with("reason", e.to_string()))
 }
 
-/// Hands each answer to the call waiting for it and each notification to `notes`, until the
-/// stream ends or breaks.
-fn read_messages(mut reader: impl BufRead, waiting: &Mutex<Waiting>, notes: &Notes) {
+/// Hands each answer to the call waiting for it, each notification about a call to its listener
+/// and every other to `notes`, until the stream ends or breaks.
+fn read_messages(
+    mut reader: impl BufRead,
+    waiting: &Mutex<Waiting>,
+    listeners: &Listeners,
+    notes: &Notes,
+) {
     while let Ok(Some(frame)) = read_frame(&mut reader) {
         let Ok(message) = RpcMessage::decode(&frame) else {
             continue;
@@ -356,7 +386,14 @@ fn read_messages(mut reader: impl BufRead, waiting: &Mutex<Waiting>, notes: &Not
                 }
             }
             RpcMessage::Notification { method, params } => {
-                if method == "$/log" {
+                let about = params.get("id").and_then(Value::as_i64);
+                // Its own statement: the guard must be gone before the listener runs.
+                let listener = about.and_then(|id| lock(listeners).get(&id).cloned());
+                if let Some(listener) = listener {
+                    listener(&method, params.get("data").unwrap_or(&Value::Null));
+                    continue;
+                }
+                if method == "$/log" && about.is_none() {
                     let level = params
                         .get("level")
                         .and_then(Value::as_str)
