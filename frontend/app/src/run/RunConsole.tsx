@@ -3,12 +3,12 @@
 
 import { Empty, IconButton, Input, Spinner, cn } from "@devforge/ui";
 import { Play, Square, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
 import { pluginErrorMessage } from "../errors.ts";
 import type { Style } from "./ansi.ts";
-import { isActive, type Execution } from "./model.ts";
+import { isActive, type Block, type Execution } from "./model.ts";
 import { closeExecution, run, sendInput, show, stop, useRun } from "./store.ts";
 import { TestDetails, TestTree } from "./TestPanel.tsx";
 
@@ -77,6 +77,25 @@ function Ending({ execution }: { execution: Execution }) {
   return <div className="py-1 text-fg-muted">{text}</div>;
 }
 
+/** One block of output; drawn again only when it changed (new output reaches the last ones). */
+const BlockView = memo(function BlockView({ block }: { block: Block }) {
+  return (
+    <span
+      className={cn(
+        block.stream === "stderr" && "text-danger",
+        block.stream === "command" && "text-fg-muted",
+        block.stream === "console" && "text-info",
+      )}
+    >
+      {block.pieces.map((piece, p) => (
+        <span key={p} style={css(piece.style)}>
+          {piece.text}
+        </span>
+      ))}
+    </span>
+  );
+});
+
 function Output({ execution }: { execution: Execution }) {
   const { t } = useTranslation();
   const output = useRun((state) => state.outputs[execution.id]);
@@ -100,19 +119,7 @@ function Output({ execution }: { execution: Execution }) {
     >
       {output?.trimmed && <div className="pb-1 text-fg-subtle">{t("run.console.trimmed")}</div>}
       <pre className="font-mono break-all whitespace-pre-wrap">
-        {output?.blocks.map((block, b) => (
-          <span key={b} className={cn(
-              block.stream === "stderr" && "text-danger",
-              block.stream === "command" && "text-fg-muted",
-              block.stream === "console" && "text-info",
-            )}>
-            {block.pieces.map((piece, p) => (
-              <span key={p} style={css(piece.style)}>
-                {piece.text}
-              </span>
-            ))}
-          </span>
-        ))}
+        {output?.blocks.map((block) => <BlockView key={block.id} block={block} />)}
       </pre>
       <Ending execution={execution} />
     </div>

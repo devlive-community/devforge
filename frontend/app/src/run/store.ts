@@ -241,6 +241,37 @@ async function reload(): Promise<void> {
   useRun.setState({ executions, outputs, tests, shown: executions[executions.length - 1]?.id ?? null });
 }
 
+interface Chunk {
+  execution: number;
+  stream: Stream;
+  text: string;
+}
+
+/** How often new output is drawn at most: a chatty process sends far more pieces than that. */
+const OUTPUT_EVERY_MS = 33;
+/** Output that came since it was last drawn, in order. */
+let pending: Chunk[] = [];
+let drawing: ReturnType<typeof setTimeout> | null = null;
+
+function drawOutput(): void {
+  drawing = null;
+  const chunks = pending;
+  pending = [];
+  useRun.setState((state) => {
+    const outputs = { ...state.outputs };
+    for (const chunk of chunks) outputs[chunk.execution] = append(outputs[chunk.execution] ?? EMPTY_OUTPUT, chunk.stream, chunk.text);
+    return { outputs };
+  });
+}
+
+/** Adds `chunk` to what the next drawing shows, joined to the one before when it continues it. */
+function queueOutput(chunk: Chunk): void {
+  const last = pending[pending.length - 1];
+  if (last && last.execution === chunk.execution && last.stream === chunk.stream) last.text += chunk.text;
+  else pending.push({ ...chunk });
+  drawing ??= setTimeout(drawOutput, OUTPUT_EVERY_MS);
+}
+
 /** Follows the window's executions and the menu's run commands. */
 export async function connectRun(): Promise<void> {
   const client = await core();
@@ -259,12 +290,7 @@ export async function connectRun(): Promise<void> {
       adopt(execution);
     }
   });
-  client.subscribe("run/output", (params) => {
-    const { execution, stream, text } = params as { execution: number; stream: Stream; text: string };
-    useRun.setState((state) => ({
-      outputs: { ...state.outputs, [execution]: append(state.outputs[execution] ?? EMPTY_OUTPUT, stream, text) },
-    }));
-  });
+  client.subscribe("run/output", (params) => queueOutput(params as Chunk));
   client.subscribe("run/test", (params) => {
     const { execution, node } = params as { execution: number; node: TestNode };
     useRun.setState((state) => ({ tests: { ...state.tests, [execution]: upsertNode(state.tests[execution] ?? [], node) } }));

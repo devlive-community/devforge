@@ -23,6 +23,8 @@ export interface Execution {
 export type Stream = "stdout" | "stderr" | "command" | "console";
 
 export interface Block {
+  /** Stable while the block is kept, for the page to render only blocks that changed. */
+  id: number;
   stream: Stream;
   pieces: Piece[];
 }
@@ -35,28 +37,63 @@ export interface Output {
   trimmed: boolean;
   /** The style each stream ends in, for its next text. */
   styles: Partial<Record<Stream, Style>>;
+  /** The id of the next block. */
+  next: number;
 }
 
 /** Characters of output the page keeps per execution. */
 export const OUTPUT_LIMIT = 1_000_000;
 
-export const EMPTY_OUTPUT: Output = { blocks: [], size: 0, trimmed: false, styles: {} };
+/**
+ * Pieces a block holds at most: output runs on in a new block of the same stream beyond it, so
+ * adding to it and drawing it again cost the same however long the output grows.
+ */
+export const BLOCK_PIECES = 200;
+
+export const EMPTY_OUTPUT: Output = { blocks: [], size: 0, trimmed: false, styles: {}, next: 0 };
+
+const length = (pieces: readonly Piece[]) => pieces.reduce((sum, piece) => sum + piece.text.length, 0);
 
 /** `output` with `text` of `stream` added, the oldest dropped beyond the limit. */
 export function append(output: Output, stream: Stream, text: string): Output {
   const { pieces, style } = parse(text, output.styles[stream] ?? PLAIN);
   const blocks = [...output.blocks];
+  let next = output.next;
+  let rest = pieces;
   const last = blocks[blocks.length - 1];
-  if (last && last.stream === stream) blocks[blocks.length - 1] = { stream, pieces: [...last.pieces, ...pieces] };
-  else blocks.push({ stream, pieces });
-  let size = output.size + text.length;
+  if (last && last.stream === stream && last.pieces.length < BLOCK_PIECES) {
+    const room = BLOCK_PIECES - last.pieces.length;
+    blocks[blocks.length - 1] = { ...last, pieces: [...last.pieces, ...rest.slice(0, room)] };
+    rest = rest.slice(room);
+  }
+  for (let at = 0; at < rest.length; at += BLOCK_PIECES) {
+    blocks.push({ id: next++, stream, pieces: rest.slice(at, at + BLOCK_PIECES) });
+  }
+  let size = output.size + length(pieces);
   let trimmed = output.trimmed;
   while (size > OUTPUT_LIMIT && blocks.length > 1) {
     const dropped = blocks.shift();
-    size -= dropped ? dropped.pieces.reduce((sum, piece) => sum + piece.text.length, 0) : 0;
+    size -= dropped ? length(dropped.pieces) : 0;
     trimmed = true;
   }
-  return { blocks, size, trimmed, styles: { ...output.styles, [stream]: style } };
+  // One block still too long (a few huge lines): its oldest text goes.
+  const first = blocks[0];
+  if (size > OUTPUT_LIMIT && first) {
+    let over = size - OUTPUT_LIMIT;
+    const kept: Piece[] = [];
+    for (const piece of first.pieces) {
+      if (over >= piece.text.length) {
+        over -= piece.text.length;
+        continue;
+      }
+      kept.push(over > 0 ? { ...piece, text: piece.text.slice(over) } : piece);
+      over = 0;
+    }
+    blocks[0] = { ...first, pieces: kept };
+    size = OUTPUT_LIMIT;
+    trimmed = true;
+  }
+  return { blocks, size, trimmed, styles: { ...output.styles, [stream]: style }, next };
 }
 
 /** `executions` with `execution` in it, replacing the one with its id. */
