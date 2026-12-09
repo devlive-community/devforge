@@ -26,6 +26,8 @@ const TEXT_FIELDS: &[&str] = &[
     "description",
     "tooltip",
     "placeholder",
+    // The names of a setting's values, one key per value.
+    "x-enumTitles",
 ];
 
 /// Top-level tables that hold ids, not texts.

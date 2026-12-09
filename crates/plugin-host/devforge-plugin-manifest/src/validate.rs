@@ -121,13 +121,50 @@ pub fn validate(manifest: &Manifest) -> Vec<Diagnostic> {
     check_activation(manifest, &mut report);
     check_contributions(manifest, &mut report);
     check_resources(manifest, &mut report);
-    if manifest.settings.as_ref().is_some_and(|s| s.version == 0) {
-        report.error("manifest.settings.invalid-version");
-    }
+    check_settings(manifest, &mut report);
     report
         .diagnostics
         .sort_by_key(|diagnostic| std::cmp::Reverse(diagnostic.severity));
     report.diagnostics
+}
+
+/// `[settings]`: a schema file or settings written in place, each with a unique `key` (letters,
+/// digits, `_` and `-`, starting with a letter) and a `type`.
+fn check_settings(manifest: &Manifest, report: &mut Report) {
+    let Some(settings) = &manifest.settings else {
+        return;
+    };
+    if settings.version == 0 {
+        report.error("manifest.settings.invalid-version");
+    }
+    if settings.schema.is_some() == !settings.properties.is_empty() {
+        report.error("manifest.settings.schema-or-properties");
+    }
+    let mut seen = BTreeSet::new();
+    for property in &settings.properties {
+        let key = property
+            .get("key")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let plain = key.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if !plain {
+            with(report.error("manifest.settings.invalid-key"), "key", key);
+            continue;
+        }
+        if !seen.insert(key) {
+            with(report.error("manifest.settings.duplicate-key"), "key", key);
+        }
+        if property
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .is_none()
+        {
+            with(report.error("manifest.settings.missing-type"), "key", key);
+        }
+    }
 }
 
 fn check_kind(manifest: &Manifest, report: &mut Report) {
@@ -580,8 +617,8 @@ pub fn validate_files(manifest: &Manifest, exists: &dyn Fn(&str) -> bool) -> Vec
     if let Some(entry) = &manifest.plugin.entry {
         referenced.push(entry);
     }
-    if let Some(settings) = &manifest.settings {
-        referenced.push(&settings.schema);
+    if let Some(schema) = manifest.settings.as_ref().and_then(|s| s.schema.as_deref()) {
+        referenced.push(schema);
     }
     if let Some(pack) = &manifest.language_pack {
         referenced.extend(pack.targets.iter().map(|target| target.file.as_str()));

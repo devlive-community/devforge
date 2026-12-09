@@ -1119,3 +1119,27 @@ fn a_pack_missing_a_required_member_installs_nothing() {
     let staging = fs::read_dir(f.user.staging()).map_or(0, Iterator::count);
     assert_eq!(staging, 0, "nothing left staged");
 }
+
+#[test]
+fn settings_written_in_the_manifest_make_a_page() {
+    let f = fixture("en-US");
+    let mut files = maven_files("1.0.0", ">=0.1.0");
+    files[0].1.push_str(
+        "\n[settings]\npage = { title = \"settings.maven\" }\n[[settings.properties]]\nkey = \"offline\"\ntype = \"boolean\"\ndefault = false\ntitle = \"settings.offline\"\n[[settings.properties]]\nkey = \"home\"\ntype = \"string\"\ndefault = \"\"\n",
+    );
+    install(&f.bundled, MAVEN, &files);
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let settings = &f.plugins.targets.settings;
+    let page = settings.page("maven").expect("page");
+    assert_eq!(page.info.title, "settings.maven");
+    let keys: Vec<&str> = page.properties.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(keys, ["maven.offline", "maven.home"]);
+    assert_eq!(page.properties[0].value, serde_json::json!(false));
+    settings
+        .set("maven.offline", serde_json::json!(true))
+        .expect("set");
+    assert_eq!(
+        settings.settings().get("maven.offline"),
+        Some(serde_json::json!(true))
+    );
+}

@@ -262,8 +262,16 @@ pub struct ActionDecl {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsDecl {
-    /// JSON Schema file inside the package.
-    pub schema: String,
+    /// JSON Schema file inside the package: an object schema whose `properties` are the
+    /// settings. Either this or `properties`.
+    #[serde(default)]
+    pub schema: Option<String>,
+    /// The settings written in the manifest, in the order the page shows them: each the JSON
+    /// Schema of one setting with its name as `key`, such as
+    /// `{key = "timeout", type = "integer", minimum = 1, default = 30, title = "settings.timeout"}`.
+    /// Either this or `schema`.
+    #[serde(default)]
+    pub properties: Vec<Value>,
     /// Version of the settings layout, raised when stored values need migrating.
     #[serde(default = "first_settings_version")]
     pub version: u32,
@@ -376,6 +384,31 @@ impl Manifest {
 
     pub fn id(&self) -> &PluginId {
         &self.plugin.id
+    }
+
+    /// The object schema of the settings written in the manifest (`[[settings.properties]]`),
+    /// each ordered by where it stands (`x-order`) unless it says otherwise; `None` when the
+    /// plugin has no such settings.
+    pub fn inline_settings_schema(&self) -> Option<Value> {
+        let settings = self.settings.as_ref()?;
+        if settings.properties.is_empty() {
+            return None;
+        }
+        let mut properties = serde_json::Map::new();
+        for (index, property) in settings.properties.iter().enumerate() {
+            let mut fields = property.as_object().cloned().unwrap_or_default();
+            let Some(key) = fields
+                .remove("key")
+                .and_then(|key| key.as_str().map(str::to_owned))
+            else {
+                continue;
+            };
+            fields
+                .entry("x-order")
+                .or_insert_with(|| Value::from(index));
+            properties.insert(key, Value::Object(fields));
+        }
+        Some(serde_json::json!({ "type": "object", "properties": properties }))
     }
 
     /// The settings layout version, when the plugin has settings.

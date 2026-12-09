@@ -343,3 +343,66 @@ fn settings_versions_start_at_one() {
     assert!(codes(&m).contains(&"manifest.settings.invalid-version".to_string()));
     assert_eq!(manifest("").settings_version(), None);
 }
+
+#[test]
+fn settings_may_be_written_in_the_manifest() {
+    let m = manifest(
+        r#"
+[settings]
+page = { title = "settings.page" }
+[[settings.properties]]
+key = "runtime"
+type = "string"
+enum = ["ask", "local"]
+default = "ask"
+title = "settings.runtime"
+[[settings.properties]]
+key = "javaHome"
+type = "string"
+default = ""
+x-order = 9
+"#,
+    );
+    assert!(codes(&m).is_empty(), "{:?}", codes(&m));
+    let schema = m.inline_settings_schema().expect("schema");
+    assert_eq!(schema["type"], "object");
+    assert_eq!(schema["properties"]["runtime"]["x-order"], 0);
+    assert_eq!(schema["properties"]["runtime"]["default"], "ask");
+    assert!(schema["properties"]["runtime"].get("key").is_none());
+    assert_eq!(schema["properties"]["javaHome"]["x-order"], 9);
+    assert!(validate_files(&m, &|_| false).is_empty());
+}
+
+#[test]
+fn settings_need_a_schema_or_well_formed_properties() {
+    let neither = manifest("[settings]\nversion = 1\n");
+    assert_eq!(codes(&neither), ["manifest.settings.schema-or-properties"]);
+    let both = manifest(
+        "[settings]\nschema = \"s.json\"\n[[settings.properties]]\nkey = \"a\"\ntype = \"string\"\n",
+    );
+    assert_eq!(codes(&both), ["manifest.settings.schema-or-properties"]);
+    let bad = manifest(
+        r#"
+[settings]
+[[settings.properties]]
+key = "a"
+type = "string"
+[[settings.properties]]
+key = "a"
+type = "string"
+[[settings.properties]]
+key = "1x"
+type = "string"
+[[settings.properties]]
+key = "b"
+"#,
+    );
+    assert_eq!(
+        codes(&bad),
+        [
+            "manifest.settings.duplicate-key",
+            "manifest.settings.invalid-key",
+            "manifest.settings.missing-type"
+        ]
+    );
+}

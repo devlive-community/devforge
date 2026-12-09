@@ -954,12 +954,19 @@ impl Plugins {
         if let Some(decl) = &manifest.settings {
             let (page, title, parent, section) =
                 settings_page(&id, &manifest.plugin.name, decl.page.as_ref())?;
-            check_path(&decl.schema)
-                .map_err(|e| invalid(&id, "settings", decl.schema.clone()).caused_by(e))?;
-            let text = fs::read_to_string(record.location.join(&decl.schema))
-                .map_err(|e| invalid(&id, "settings", e.to_string()))?;
-            let schema: Value =
-                serde_json::from_str(&text).map_err(|e| invalid(&id, "settings", e.to_string()))?;
+            // Written in the manifest, or in a schema file of the package.
+            let schema = match (manifest.inline_settings_schema(), &decl.schema) {
+                (Some(schema), _) => schema,
+                (None, Some(file)) => {
+                    check_path(file)
+                        .map_err(|e| invalid(&id, "settings", file.clone()).caused_by(e))?;
+                    let text = fs::read_to_string(record.location.join(file))
+                        .map_err(|e| invalid(&id, "settings", e.to_string()))?;
+                    serde_json::from_str(&text)
+                        .map_err(|e| invalid(&id, "settings", e.to_string()))?
+                }
+                (None, None) => return Err(invalid(&id, "settings", "no settings")),
+            };
             self.targets.settings.add_page(
                 &id,
                 &page,
