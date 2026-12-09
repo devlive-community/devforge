@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
-    DownloadRequest, Host, Plugin, Reply, ServiceCall, TASK_CANCELLED, Task,
+    DownloadRequest, Host, Plugin, Reply, ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
 };
 use serde_json::{Value, json};
 
@@ -194,7 +194,9 @@ impl JvmBridgePlugin {
         if matches!(*state, State::Running) {
             return Ok(Prepared::Installing(TASK.into()));
         }
-        let task = host.start_task(TASK, "task.runtime", json!({ "version": FEATURE }), true)?;
+        // The user may start it again from the tasks panel when it fails.
+        let task =
+            host.start_retryable_task(TASK, "task.runtime", json!({ "version": FEATURE }), true)?;
         self.shared.cancelled.store(false, Ordering::SeqCst);
         *state = State::Running;
         drop(state);
@@ -385,9 +387,17 @@ impl Plugin for JvmBridgePlugin {
             .spawn(move || reply.send(this.serve(&host, &call)));
     }
 
-    fn event(&mut self, _host: &Host, topic: &str, event: Value) {
-        if topic == TASK_CANCELLED && event.get("key").and_then(Value::as_str) == Some(TASK) {
+    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+        if event.get("key").and_then(Value::as_str) != Some(TASK) {
+            return;
+        }
+        if topic == TASK_CANCELLED {
             self.shared.cancelled.store(true, Ordering::SeqCst);
+        } else if topic == TASK_RETRY {
+            // Installs again on a thread of its own; those waiting for it hear the outcome.
+            if let Err(error) = self.prepare(host) {
+                eprintln!("devforge-jvm-bridge: {}: {error}", error.code());
+            }
         }
     }
 }
