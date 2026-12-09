@@ -39,8 +39,13 @@ export function Toaster({ closeLabel }: { closeLabel: string }) {
           >
             <Icon size={16} className={cn("mt-px shrink-0", toneText[item.tone])} />
             <div className="min-w-0 flex-1">
-              <div className="text-[13px] font-medium text-fg">{item.title}</div>
-              {item.description && <div className="mt-0.5 text-xs text-fg-muted">{item.description}</div>}
+              <div className="text-[13px] font-medium text-fg [overflow-wrap:anywhere]">{item.title}</div>
+              {/* Long words, such as addresses, wrap inside the toast. */}
+              {item.description && (
+                <div className="mt-0.5 max-h-40 overflow-y-auto text-xs text-fg-muted [overflow-wrap:anywhere]">
+                  {item.description}
+                </div>
+              )}
               {item.action && (
                 <Button
                   size="sm"
