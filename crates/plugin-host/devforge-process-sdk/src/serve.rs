@@ -456,6 +456,21 @@ impl Host {
     pub fn clear_notice(&self, window: &str, id: &str) -> Result<()> {
         self.notify("ui/clearNotice", json!({ "window": window, "id": id }))
     }
+
+    /// [`Host::notice`] in every window, those opened later too, for what concerns no window
+    /// in particular. A button or the close button in any window takes it away from all; the
+    /// events name the window it was pressed in.
+    pub fn notice_everywhere(&self, mut notice: Value) -> Result<()> {
+        if let Some(fields) = notice.as_object_mut() {
+            fields.remove("window");
+        }
+        self.notify("ui/notice", notice)
+    }
+
+    /// Takes the plugin's notice `id` shown in every window away.
+    pub fn clear_notice_everywhere(&self, id: &str) -> Result<()> {
+        self.notify("ui/clearNotice", json!({ "id": id }))
+    }
 }
 
 /// The event a plugin gets (`{window, id, action}`) when the user presses a button of one of

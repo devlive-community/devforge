@@ -108,3 +108,37 @@ fn a_stopped_plugin_takes_its_notices_and_a_closed_window_forgets_them() {
     notices.window_closed("w1");
     assert!(notices.list("w1").is_empty());
 }
+
+#[test]
+fn a_notice_without_a_window_shows_in_every_window_until_one_takes_it_away() {
+    let (notices, page) = fixture();
+    let mut everywhere = notice("runtime", "notice.runtime");
+    everywhere.as_object_mut().expect("object").remove("window");
+    assert!(notices.plugin_notification(&plugin(), "ui/notice", everywhere));
+    assert!(notices.plugin_notification(&plugin(), "ui/notice", notice("jdk", "notice.missing")));
+    assert_eq!(changes(&page), 2);
+    let ids =
+        |window: &str| -> Vec<String> { notices.list(window).into_iter().map(|n| n.id).collect() };
+    assert_eq!(ids("w1"), ["runtime", "jdk"]);
+    assert_eq!(ids("w2"), ["runtime"], "a window opened later sees it too");
+
+    notices.window_closed("w2");
+    notices
+        .act("w2", &plugin(), "runtime", "download")
+        .expect("pressed in another window");
+    assert_eq!(ids("w1"), ["jdk"]);
+    assert_eq!(changes(&page), 1);
+
+    let mut again = notice("runtime", "notice.runtime");
+    again.as_object_mut().expect("object").remove("window");
+    notices.plugin_notification(&plugin(), "ui/notice", again);
+    notices.dismiss("w1", &plugin(), "runtime");
+    assert_eq!(ids("w1"), ["jdk"]);
+    notices.plugin_notification(
+        &plugin(),
+        "ui/notice",
+        json!({"id": "x", "message": "notice.x"}),
+    );
+    notices.plugin_notification(&plugin(), "ui/clearNotice", json!({"id": "x"}));
+    assert_eq!(ids("w1"), ["jdk"]);
+}

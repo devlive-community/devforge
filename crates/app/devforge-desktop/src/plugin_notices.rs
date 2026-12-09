@@ -3,7 +3,9 @@
 //!
 //! A plugin's code shows one with the notification `ui/notice`
 //! (`{window, id, tone?, message, params?, actions?: [{id, label, primary?}]}`); the same `id`
-//! replaces it, and `ui/clearNotice` (`{window, id}`) takes it away. `message` and `label` are
+//! replaces it, and `ui/clearNotice` (`{window, id}`) takes it away. Without `window` the notice
+//! shows in every window, those opened later too, until a button or the close button in any of
+//! them takes it away (or `ui/clearNotice` without `window`). `message` and `label` are
 //! keys in the plugin's messages, `params` fill their placeholders. An action with
 //! `settings: <page id>` opens that settings page and leaves the notice where it is.
 //!
@@ -32,6 +34,8 @@ pub const ACTION_EVENT: &str = "platform.notice.action";
 pub const DISMISSED_EVENT: &str = "platform.notice.dismissed";
 /// Buttons one notice may have.
 pub const MAX_ACTIONS: usize = 3;
+/// Where notices shown in every window are kept.
+const EVERYWHERE: &str = "";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,7 +74,8 @@ pub struct Notice {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Shown {
-    window: String,
+    #[serde(default)]
+    window: Option<String>,
     id: String,
     #[serde(default)]
     tone: Tone,
@@ -83,7 +88,8 @@ struct Shown {
 
 #[derive(Debug, Deserialize)]
 struct Cleared {
-    window: String,
+    #[serde(default)]
+    window: Option<String>,
     id: String,
 }
 
@@ -127,7 +133,7 @@ impl Notices {
         let outcome = match method {
             "ui/notice" => self.show(plugin, params),
             "ui/clearNotice" => from_value::<Cleared>(params).map(|c| {
-                self.remove(&c.window, plugin, &c.id);
+                self.remove(c.window.as_deref().unwrap_or(EVERYWHERE), plugin, &c.id);
             }),
             _ => return false,
         };
@@ -150,9 +156,10 @@ impl Notices {
             params: shown.params,
             actions: shown.actions,
         };
+        let window = shown.window.unwrap_or_default();
         {
             let mut all = lock(&self.shown);
-            let list = all.entry(shown.window.clone()).or_default();
+            let list = all.entry(window.clone()).or_default();
             match list
                 .iter_mut()
                 .find(|n| n.plugin == notice.plugin && n.id == notice.id)
@@ -161,7 +168,7 @@ impl Notices {
                 None => list.push(notice),
             }
         }
-        self.changed(&shown.window);
+        self.changed(&window);
         Ok(())
     }
 
@@ -182,22 +189,40 @@ impl Notices {
         removed
     }
 
-    /// The notices of `window`, oldest first.
+    /// The notices of `window`, those shown in every window first, oldest first.
     pub fn list(&self, window: &str) -> Vec<Notice> {
-        lock(&self.shown).get(window).cloned().unwrap_or_default()
+        let all = lock(&self.shown);
+        let mut list = all.get(EVERYWHERE).cloned().unwrap_or_default();
+        if window != EVERYWHERE {
+            list.extend(all.get(window).cloned().unwrap_or_default());
+        }
+        list
+    }
+
+    /// Where `plugin`'s notice `id` seen in `window` is kept: that window, or everywhere.
+    fn holder(&self, window: &str, plugin: &PluginId, id: &str) -> Option<String> {
+        let all = lock(&self.shown);
+        [window, EVERYWHERE].into_iter().find_map(|holder| {
+            all.get(holder)?
+                .iter()
+                .any(|n| &n.plugin == plugin && n.id == id)
+                .then(|| holder.to_string())
+        })
     }
 
     /// The user pressed `action` of a notice in `window`.
     pub fn act(&self, window: &str, plugin: &PluginId, id: &str, action: &str) -> Result<()> {
-        let known = lock(&self.shown).get(window).is_some_and(|list| {
-            list.iter().any(|n| {
-                &n.plugin == plugin && n.id == id && n.actions.iter().any(|a| a.id == action)
+        let holder = self.holder(window, plugin, id).filter(|holder| {
+            lock(&self.shown).get(holder).is_some_and(|list| {
+                list.iter().any(|n| {
+                    &n.plugin == plugin && n.id == id && n.actions.iter().any(|a| a.id == action)
+                })
             })
         });
-        if !known {
+        let Some(holder) = holder else {
             return Err(Error::new("notice.not-found").with("id", id));
-        }
-        self.remove(window, plugin, id);
+        };
+        self.remove(&holder, plugin, id);
         self.tell(
             plugin,
             ACTION_EVENT,
@@ -208,7 +233,9 @@ impl Notices {
 
     /// The user closed a notice in `window`.
     pub fn dismiss(&self, window: &str, plugin: &PluginId, id: &str) {
-        if self.remove(window, plugin, id) {
+        if let Some(holder) = self.holder(window, plugin, id)
+            && self.remove(&holder, plugin, id)
+        {
             self.tell(
                 plugin,
                 DISMISSED_EVENT,
@@ -241,11 +268,17 @@ impl Notices {
     }
 
     pub fn window_closed(&self, window: &str) {
-        lock(&self.shown).remove(window);
+        if window != EVERYWHERE {
+            lock(&self.shown).remove(window);
+        }
     }
 
     fn changed(&self, window: &str) {
-        self.windows.notify(window, CHANGED, Value::Null);
+        if window == EVERYWHERE {
+            self.windows.notify_all(CHANGED, Value::Null);
+        } else {
+            self.windows.notify(window, CHANGED, Value::Null);
+        }
     }
 
     /// Adds `notices/*` of the session of `window` to `router`.

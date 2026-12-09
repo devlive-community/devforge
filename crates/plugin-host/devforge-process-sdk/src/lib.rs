@@ -32,7 +32,8 @@
 //!   project. A plugin with `workspaceContains:<glob>` activation events is started first when
 //!   the project has a matching file.
 //! - **Notices**: `ui/notice` (see [`Host::notice`]) shows a line with buttons at the top of a
-//!   window's editor area, `ui/clearNotice` takes it away; the events [`NOTICE_ACTION`]
+//!   window's editor area, or of every window without `window` ([`Host::notice_everywhere`]),
+//!   `ui/clearNotice` takes it away; the events [`NOTICE_ACTION`]
 //!   (`{window, id, action}`) and [`NOTICE_DISMISSED`] (`{window, id}`) say what the user did.
 //! - **Settings**: `settings/get` (`{keys?}` → `{key: value}`) and `settings/set`
 //!   (`{key, value}`) read and write the settings the plugin declares in its manifest
