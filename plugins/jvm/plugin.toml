@@ -41,13 +41,15 @@ network = [
 ]
 
 # Run configurations: a main class of the project and a JAR file. The platform asks the
-# implementation `run` for `launch`; the form is drawn from each schema.
+# implementation `run` for `launch`, and for `debug` when a `java` debugger (a debug adapter any
+# plugin declares) debugs one; the form is drawn from each schema.
 [[extensions."org.devlive.devforge.platform.runConfigurationType"]]
 id = "application"
 title = "run.application.title"
 description = "run.application.description"
 icon = "play"
 impl = "run"
+debugger = "java"
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"
@@ -68,6 +70,7 @@ title = "run.jar.title"
 description = "run.jar.description"
 icon = "package"
 impl = "run"
+debugger = "java"
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

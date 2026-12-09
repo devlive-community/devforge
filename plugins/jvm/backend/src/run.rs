@@ -14,6 +14,10 @@
 //! this machine (see [`crate::detect`]) that meets what the project asks for (see
 //! [`crate::requirements`]) or, failing that, the module's language level; with no requirement
 //! the one `JAVA_HOME` names, else the newest.
+//!
+//! The types are debugged by a `java` debugger (any plugin's debug adapter of that type): asked
+//! `debug`, the plugin answers the same command with the JVM waiting for a debugger on a free
+//! local port (JDWP), and the debugger attaches to it once the JVM says it listens.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -29,6 +33,13 @@ use crate::requirements::{Requirement, major};
 pub const IMPLEMENTATION: &str = "run";
 /// A classpath longer than this goes in `CLASSPATH`, out of the command line's way.
 pub const LONG_CLASSPATH: usize = 8_000;
+
+/// The debugger type that debugs the types.
+pub const DEBUGGER: &str = "java";
+/// What a JVM writes once it waits for a debugger.
+pub const DEBUG_READY: &str = "Listening for transport dt_socket at address:";
+/// How long the debugger may take to attach, in milliseconds.
+const ATTACH_TIMEOUT_MS: u64 = 30_000;
 
 /// A configuration's options, of either type.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -299,6 +310,32 @@ pub fn answer(kind: &str, options: &Options, java: &Path, classpath: &[PathBuf])
         answer["cwd"] = json!(options.working_directory.trim());
     }
     Ok(answer)
+}
+
+/// The answer to `debug`: `launch` (the answer to `launch`) with the JVM waiting for a
+/// debugger on the local `port`, attached to once it says it listens.
+pub fn debug_answer(mut launch: Value, port: u16) -> Value {
+    let agent =
+        format!("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:{port}");
+    if let Some(args) = launch["args"].as_array_mut() {
+        args.insert(0, json!(agent));
+    } else {
+        launch["args"] = json!([agent]);
+    }
+    json!({
+        "request": "attach",
+        "arguments": { "hostName": "127.0.0.1", "port": port, "timeout": ATTACH_TIMEOUT_MS },
+        "launch": launch,
+        "waitFor": DEBUG_READY,
+    })
+}
+
+/// A local port nobody listens on now.
+pub fn free_port() -> Result<u16> {
+    std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .map_err(|e| Error::new("run.debug.no-port").with("reason", e.to_string()))
 }
 
 #[cfg(test)]

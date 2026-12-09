@@ -40,5 +40,6 @@
   "error.run.no-main-class": "Name the main class to run",
   "error.run.no-jar": "Name the JAR file to run",
   "error.run.classpath-invalid": "The classpath cannot be passed on ({reason})",
-  "error.run.type-unknown": "This plugin cannot run configurations of type {type}"
+  "error.run.type-unknown": "This plugin cannot run configurations of type {type}",
+  "error.run.debug.no-port": "No free local port for the debugger: {reason}"
 }

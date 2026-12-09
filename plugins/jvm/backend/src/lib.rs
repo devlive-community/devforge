@@ -149,6 +149,10 @@ impl Plugin for JvmPlugin {
         match (implementation, method) {
             ("jdk", "detect") => Ok(json!({ "toolchains": detect(&self.places()) })),
             (run::IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
+            (run::IMPLEMENTATION, "debug") => {
+                let launch = self.launch(host, parse(args)?)?;
+                Ok(run::debug_answer(launch, run::free_port()?))
+            }
             ("jdk", "remoteOptions") => {
                 let text = self
                     .catalog

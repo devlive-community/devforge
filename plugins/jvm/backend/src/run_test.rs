@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{Options, Wanted, answer, choose, classpath, module_of, wanted};
+use super::{
+    DEBUG_READY, Options, Wanted, answer, choose, classpath, debug_answer, free_port, module_of,
+    wanted,
+};
 use crate::detect::{FoundJdk, Places, describe, detect};
 use crate::requirements::{Requirement, Source};
 
@@ -287,4 +290,27 @@ fn a_built_main_class_runs() {
         .output()
         .expect("java");
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hello you");
+}
+
+#[test]
+fn a_debugged_jvm_waits_for_the_debugger_on_a_free_port() {
+    let port = free_port().expect("port");
+    let launch = json!({ "command": "/jdk/bin/java", "args": ["-Xmx1g", "-cp", "out", "a.Main"] });
+    let answer = debug_answer(launch, port);
+    assert_eq!(answer["request"], json!("attach"));
+    assert_eq!(answer["arguments"]["port"], json!(port));
+    assert_eq!(answer["arguments"]["hostName"], json!("127.0.0.1"));
+    assert_eq!(answer["waitFor"], json!(DEBUG_READY));
+    let args = answer["launch"]["args"].as_array().expect("args");
+    assert_eq!(
+        args[0],
+        json!(format!(
+            "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:{port}"
+        ))
+    );
+    assert_eq!(
+        args[1..],
+        [json!("-Xmx1g"), json!("-cp"), json!("out"), json!("a.Main")]
+    );
+    assert_eq!(answer["launch"]["command"], json!("/jdk/bin/java"));
 }

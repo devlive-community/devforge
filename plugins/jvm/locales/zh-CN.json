@@ -40,5 +40,6 @@
   "error.run.no-main-class": "请填写要运行的主类",
   "error.run.no-jar": "请填写要运行的 JAR 文件",
   "error.run.classpath-invalid": "无法传递类路径（{reason}）",
-  "error.run.type-unknown": "这个插件不能运行 {type} 类型的配置"
+  "error.run.type-unknown": "这个插件不能运行 {type} 类型的配置",
+  "error.run.debug.no-port": "没有可供调试器使用的本地端口：{reason}"
 }
