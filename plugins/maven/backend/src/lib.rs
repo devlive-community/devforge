@@ -25,6 +25,8 @@
 //! - `setOffline` (`{offline}`), `setProfile` (`{id, chosen: true|false|null}`) → keeps the
 //!   user's choice for the project and reads it again with it.
 //!
+//! - `downloadSources` → asks the JVM repository plugin for the sources jars of the libraries
+//!   that have none, in the background, then imports again with them (see [`sources`]);
 //! - `runGoal` (`{pom, module, goals}`) → runs the goals of that module (see [`goal`]) with the
 //!   window's offline switch and profiles, as a run of the window that is not saved.
 //!
@@ -40,6 +42,7 @@ pub mod goal;
 pub mod import;
 pub mod pom;
 pub mod requirements;
+pub mod sources;
 pub mod window;
 pub mod xml;
 
@@ -171,6 +174,7 @@ impl MavenPlugin {
             .as_deref()
             .map(|data| window::load_options(data, project))
             .unwrap_or_default();
+        let kept = data.as_deref().map(sources::load).unwrap_or_default();
         let fingerprint = full::fingerprint(&poms, &settings, &options.fingerprint());
         let known = self.answer(project, data.as_deref());
         let current = known.as_ref().is_some_and(|(made, _)| *made == fingerprint);
@@ -191,10 +195,70 @@ impl MavenPlugin {
             start_full(host, &self.full, job);
         }
         // Until the new answer comes, the last one is closer than none.
-        Ok(match known {
+        let mut model = match known {
             Some((_, answer)) => full::refine(&fast, &answer),
             None => fast,
-        })
+        };
+        sources::attach(&mut model, &kept);
+        Ok(model)
+    }
+
+    /// The model last imported for `project`, as the IDE has it.
+    fn current(&self, project: &Path) -> Result<Value> {
+        let remembered = lock(&self.full.models).get(project).cloned();
+        let fast = match remembered {
+            Some(model) => model,
+            None => import::import_project(project, home().as_deref())?,
+        };
+        let data = env_dir("DEVFORGE_PLUGIN_DATA");
+        let mut model = match self.answer(project, data.as_deref()) {
+            Some((_, answer)) => full::refine(&fast, &answer),
+            None => fast,
+        };
+        if let Some(data) = data.as_deref() {
+            sources::attach(&mut model, &sources::load(data));
+        }
+        Ok(model)
+    }
+
+    /// Asks for the sources jars of `project`'s libraries that have none, in the background;
+    /// answers how many it asks for.
+    fn download_sources(&self, host: &Host, project: &Path) -> Result<Value> {
+        let data = env_dir("DEVFORGE_PLUGIN_DATA").ok_or_else(|| Error::new("maven.no-data"))?;
+        let missing = sources::missing(&self.current(project)?);
+        let count = missing.len();
+        if count == 0 {
+            return Ok(json!({ "count": 0 }));
+        }
+        let (host, project) = (host.clone(), project.to_path_buf());
+        // The service downloads for long: not on the worker.
+        let _ = std::thread::Builder::new()
+            .name("maven-sources".into())
+            .spawn(move || {
+                let answer = host.call_service(
+                    sources::INTERFACE,
+                    "sources",
+                    json!({ "artifacts": missing, "download": true }),
+                    std::time::Duration::from_secs(60 * 60),
+                );
+                let found = match answer {
+                    Ok(answer) => sources::found(&answer),
+                    Err(error) => {
+                        eprintln!("maven: sources could not be downloaded: {error}");
+                        return;
+                    }
+                };
+                if let Err(error) = sources::remember(&data, found) {
+                    eprintln!("maven: {error}");
+                }
+                if let Err(error) =
+                    host.request("workspace/reimport", json!({ "project": project }))
+                {
+                    eprintln!("maven: the project could not be imported again: {error}");
+                }
+                changed(&host, &project);
+            });
+        Ok(json!({ "count": count }))
     }
 
     /// The last full import's answer for `project` and its fingerprint: remembered, else kept
@@ -381,6 +445,7 @@ impl Plugin for MavenPlugin {
                 let ProfileArgs { id, chosen } = parse(params)?;
                 self.choose(host, &project, |options| options.set_profile(&id, chosen))
             }
+            "downloadSources" => self.download_sources(host, &project),
             "runGoal" => self.run_goal(host, &caller.window, &project, parse(params)?),
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }

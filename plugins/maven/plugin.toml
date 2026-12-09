@@ -16,6 +16,8 @@ platform = ">=0.1.0, <2.0.0"
 "org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
 # The full import runs the plugin's Java code (jvm/maven-bridge) on its sidecar.
 "org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
+# The artifacts on this machine and their sources jars, downloaded when the tool window asks.
+"org.devlive.devforge.jvm-repository" = ">=0.1.0, <1.0.0"
 
 # Maven distributions for the toolchains plugin: the ones on this machine (`detect`), the
 # releases to download (`remoteOptions`, `listRemote`, `resolve`, `verify`) and the version a

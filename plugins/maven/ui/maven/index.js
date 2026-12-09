@@ -4,8 +4,9 @@
 //
 // A phase or a goal runs in the run console on a double click or Enter (`runGoal`).
 // What it shows comes from the plugin's code (backend/src/window.rs) through `backend.call`:
-// `view`, `reimport`, `setOffline {offline}`, `setProfile {id, chosen}`. The code says
-// `changed {project}` when a full import starts or ends.
+// `view`, `reimport`, `setOffline {offline}`, `setProfile {id, chosen}`, `downloadSources`,
+// `runGoal {pom, module, goals}`. The code says `changed {project}` when a full import starts
+// or ends.
 
 export default function define(sdk) {
   const { React, ui } = sdk;
@@ -171,6 +172,8 @@ export default function define(sdk) {
     const [busy, setBusy] = useState(false);
     const [expanded, setExpanded] = useState(() => new Set(["profiles", "module:0"]));
     const [activeId, setActiveId] = useState(null);
+    // What "Download sources" said: how many it asked for, or that none was missing.
+    const [sourcesNote, setSourcesNote] = useState(null);
     const treeRef = useRef(null);
 
     const load = useCallback(() => {
@@ -203,6 +206,13 @@ export default function define(sdk) {
     const runGoal = useCallback(({ module, goals }) => {
       sdk.backend.call("runGoal", { pom: module.pom, module: module.displayName, goals }).then(
         () => setError(null),
+        (failed) => setError(failure(failed)),
+      );
+    }, []);
+
+    const downloadSources = useCallback(() => {
+      sdk.backend.call("downloadSources").then(
+        ({ count }) => setSourcesNote(count === 0 ? sdk.t("maven.sources.complete") : sdk.t("maven.sources.started", { count })),
         (failed) => setError(failure(failed)),
       );
     }, []);
@@ -288,6 +298,8 @@ export default function define(sdk) {
         onCheckedChange: (offline) => run("setOffline", { offline }),
         label: sdk.t("maven.offline"),
       }),
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: !view || view.modules.length === 0, onClick: downloadSources }, sdk.t("maven.sources.download")),
+      sourcesNote ? h("span", { style: { fontSize: 12, color: "var(--df-fg-muted)" } }, sourcesNote) : null,
       view && view.importing
         ? h(
             "span",

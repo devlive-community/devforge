@@ -57,5 +57,9 @@
   "error.maven.environment-invalid": "“{entry}”不是 NAME=value 的形式",
   "error.maven.home-invalid": "{home} 不是 Maven 目录：其中没有 bin/mvn",
   "error.maven.not-installed": "没有找到 Maven：请为项目添加 Maven Wrapper、安装 Maven，或指定 Maven 目录",
-  "error.maven.debug.no-port": "没有空闲的本地端口给调试器：{reason}"
+  "error.maven.debug.no-port": "没有空闲的本地端口给调试器：{reason}",
+  "maven.sources.download": "下载源码",
+  "maven.sources.started": "正在查找 {count} 个源码 jar",
+  "maven.sources.complete": "所有库都已有源码",
+  "error.maven.sources-unsaved": "无法保存找到的源码 jar：{reason}"
 }

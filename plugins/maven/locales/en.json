@@ -57,5 +57,9 @@
   "error.maven.environment-invalid": "\"{entry}\" is not of the form NAME=value",
   "error.maven.home-invalid": "{home} is not a Maven home: it has no bin/mvn",
   "error.maven.not-installed": "No Maven was found: add a Maven Wrapper to the project, install Maven, or name a Maven home",
-  "error.maven.debug.no-port": "No local port is free for the debugger: {reason}"
+  "error.maven.debug.no-port": "No local port is free for the debugger: {reason}",
+  "maven.sources.download": "Download sources",
+  "maven.sources.started": "Looking for {count, plural, one {# sources jar} other {# sources jars}}",
+  "maven.sources.complete": "Every library has its sources",
+  "error.maven.sources-unsaved": "The sources jars found could not be kept: {reason}"
 }
