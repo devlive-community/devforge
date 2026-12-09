@@ -25,11 +25,18 @@
 //! - `setOffline` (`{offline}`), `setProfile` (`{id, chosen: true|false|null}`) → keeps the
 //!   user's choice for the project and reads it again with it.
 //!
+//! - `runGoal` (`{pom, module, goals}`) → runs the goals of that module (see [`goal`]) with the
+//!   window's offline switch and profiles, as a run of the window that is not saved.
+//!
 //! The window hears [`window::CHANGED`] (`{project}`) when a full import starts or ends.
+//!
+//! Its run configuration type `goal` (implementation `goal`) runs Maven goals: the platform
+//! asks `launch` and `debug` (`{project, configuration}`) for the command (see [`goal`]).
 
 pub mod catalog;
 pub mod detect;
 pub mod full;
+pub mod goal;
 pub mod import;
 pub mod pom;
 pub mod requirements;
@@ -95,6 +102,13 @@ struct IdArgs {
 #[derive(Debug, serde::Deserialize)]
 struct OfflineArgs {
     offline: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct GoalArgs {
+    pom: PathBuf,
+    module: String,
+    goals: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -238,6 +252,43 @@ impl MavenPlugin {
         Ok(Value::Null)
     }
 
+    /// How to run a goal configuration.
+    fn launch_goal(&self, args: Value) -> Result<Value> {
+        let goal::LaunchArgs {
+            project,
+            configuration,
+        } = parse(args)?;
+        let options = configuration.options;
+        let folder = goal::working_folder(&project, &options);
+        let places = self.places.clone().unwrap_or_else(Places::current);
+        let mvn = goal::maven(&project, &folder, &options, || {
+            detect(&places)
+                .into_iter()
+                .find_map(|found| found.executables.get("mvn").cloned())
+        })?;
+        let inherited = env_dir("JAVA_HOME");
+        let java_home = goal::fallback_java_home(inherited.as_deref(), goal::located_java_home);
+        goal::answer(&options, &mvn, &folder, java_home.as_deref())
+    }
+
+    /// Runs `goals` of the module whose POM is `pom` in `window`.
+    fn run_goal(&self, host: &Host, window: &str, project: &Path, args: GoalArgs) -> Result<Value> {
+        let choices = env_dir("DEVFORGE_PLUGIN_DATA")
+            .map(|data| window::load_options(&data, project))
+            .unwrap_or_default();
+        let configuration = goal::from_window(
+            project,
+            &args.pom,
+            &args.module,
+            args.goals.trim(),
+            &choices,
+        );
+        host.request(
+            "run/start",
+            json!({ "window": window, "configuration": configuration }),
+        )
+    }
+
     fn versions(&mut self, host: &Host) -> Result<Vec<catalog::Version>> {
         let text = self
             .catalog
@@ -289,6 +340,11 @@ impl Plugin for MavenPlugin {
                 let DirArgs { dir } = parse(args)?;
                 Ok(json!({ "toolchain": detect::verify(&dir)? }))
             }
+            (goal::IMPLEMENTATION, "launch") => self.launch_goal(args),
+            (goal::IMPLEMENTATION, "debug") => {
+                let launch = self.launch_goal(args)?;
+                Ok(goal::debug_answer(launch, goal::free_port()?))
+            }
             ("maven-import", "import") => {
                 let ProjectArgs { project } = parse(args)?;
                 self.import(host, &project)
@@ -325,6 +381,7 @@ impl Plugin for MavenPlugin {
                 let ProfileArgs { id, chosen } = parse(params)?;
                 self.choose(host, &project, |options| options.set_profile(&id, chosen))
             }
+            "runGoal" => self.run_goal(host, &caller.window, &project, parse(params)?),
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }
     }

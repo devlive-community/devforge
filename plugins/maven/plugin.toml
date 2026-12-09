@@ -45,6 +45,33 @@ title = "toolwindow.maven"
 icon = "package"
 module = "ui/maven/index.js"
 
+# Maven goals as run configurations: the platform asks the implementation `goal` for `launch`,
+# and for `debug` when the `java` debugger debugs Maven's JVM. The tool window runs a module's
+# phases and goals the same way, without saving a configuration.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "goal"
+title = "run.goal.title"
+description = "run.goal.description"
+icon = "package"
+impl = "goal"
+debugger = "java"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["goals"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+goals = { type = "string", minLength = 1, title = "run.goal.goals", description = "run.goal.goalsHint", "x-order" = 1 }
+workingDirectory = { type = "string", default = "", title = "run.goal.workingDirectory", description = "run.goal.workingDirectoryHint", "x-order" = 2 }
+profiles = { type = "array", items = { type = "string" }, default = [], title = "run.goal.profiles", description = "run.goal.profilesHint", "x-order" = 3 }
+properties = { type = "array", items = { type = "string" }, default = [], title = "run.goal.properties", description = "run.goal.propertiesHint", "x-order" = 4 }
+offline = { type = "boolean", default = false, title = "run.goal.offline", "x-order" = 5 }
+skipTests = { type = "boolean", default = false, title = "run.goal.skipTests", "x-order" = 6 }
+vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.goal.vmOptions", description = "run.goal.vmOptionsHint", "x-order" = 7 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.goal.environment", description = "run.goal.environmentHint", "x-order" = 8 }
+jdk = { type = "string", default = "", title = "run.goal.jdk", description = "run.goal.jdkHint", "x-order" = 9 }
+mavenHome = { type = "string", default = "", title = "run.goal.mavenHome", description = "run.goal.mavenHomeHint", "x-order" = 10 }
+
 # The releases are listed and downloaded from Maven Central; their SHA-512 checksums come from
 # Maven Central or, for older releases, the Apache archive.
 [permissions]

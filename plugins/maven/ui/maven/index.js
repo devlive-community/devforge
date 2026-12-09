@@ -2,6 +2,7 @@
 // plugins and their goals, and its dependencies as Maven resolved them. A UI module: the host
 // passes its React and components; styling uses them and the design variables (`var(--df-…)`).
 //
+// A phase or a goal runs in the run console on a double click or Enter (`runGoal`).
 // What it shows comes from the plugin's code (backend/src/window.rs) through `backend.call`:
 // `view`, `reimport`, `setOffline {offline}`, `setProfile {id, chosen}`. The code says
 // `changed {project}` when a full import starts or ends.
@@ -87,7 +88,7 @@ export default function define(sdk) {
       });
       if (!open) return;
       group(`${base}/lifecycle`, 1, sdk.t("maven.lifecycle"), (depth) => {
-        for (const phase of view.lifecycle) rows.push({ id: `${base}/lifecycle/${phase}`, depth, kind: "phase", text: phase });
+        for (const phase of view.lifecycle) rows.push({ id: `${base}/lifecycle/${phase}`, depth, kind: "phase", text: phase, run: { module, goals: phase } });
       });
       group(`${base}/plugins`, 1, sdk.t("maven.plugins"), (depth) => {
         if (module.plugins === null) return note(`${base}/plugins/note`, depth, sdk.t("maven.unresolved"));
@@ -97,7 +98,10 @@ export default function define(sdk) {
           const pluginOpen = expanded.has(id);
           rows.push({ id, depth, kind: "plugin", text: plugin.prefix, detail: plugin.version, title: plugin.name, expandable: plugin.goals.length > 0, open: pluginOpen });
           if (pluginOpen) {
-            for (const goal of plugin.goals) rows.push({ id: `${id}/${goal}`, depth: depth + 1, kind: "goal", text: `${plugin.prefix}:${goal}` });
+            for (const goal of plugin.goals) {
+              const goals = `${plugin.prefix}:${goal}`;
+              rows.push({ id: `${id}/${goal}`, depth: depth + 1, kind: "goal", text: goals, run: { module, goals } });
+            }
           }
         });
       });
@@ -110,7 +114,7 @@ export default function define(sdk) {
     return rows;
   }
 
-  function Row({ row, active, onToggle, onProfile, onPick }) {
+  function Row({ row, active, onToggle, onProfile, onPick, onRun }) {
     const profile = row.profile;
     const muted = row.kind === "note";
     return h(
@@ -124,6 +128,7 @@ export default function define(sdk) {
         title: row.title,
         onMouseDown: () => onPick(row),
         onClick: () => (row.expandable ? onToggle(row) : profile ? onProfile(profile) : undefined),
+        onDoubleClick: () => (row.run ? onRun(row.run) : undefined),
         style: {
           display: "flex",
           alignItems: "center",
@@ -194,6 +199,14 @@ export default function define(sdk) {
       [load],
     );
 
+    /** Runs a phase or goal of a module in the run console. */
+    const runGoal = useCallback(({ module, goals }) => {
+      sdk.backend.call("runGoal", { pom: module.pom, module: module.displayName, goals }).then(
+        () => setError(null),
+        (failed) => setError(failure(failed)),
+      );
+    }, []);
+
     const rows = useMemo(() => (view ? rowsOf(view, expanded) : []), [view, expanded]);
     const activeIndex = rows.findIndex((row) => row.id === activeId);
 
@@ -257,6 +270,7 @@ export default function define(sdk) {
         case " ":
           event.preventDefault();
           if (row.profile) flipProfile(row.profile);
+          else if (row.run) runGoal(row.run);
           else if (row.expandable) toggle(row);
           return;
         default:
@@ -303,7 +317,7 @@ export default function define(sdk) {
           onKeyDown,
           style: { flex: 1, minHeight: 0, overflow: "auto", outline: "none", padding: "4px 0" },
         },
-        rows.map((row) => h(Row, { key: row.id, row, active: row.id === activeId, onToggle: toggle, onProfile: flipProfile, onPick: (picked) => setActiveId(picked.id) })),
+        rows.map((row) => h(Row, { key: row.id, row, active: row.id === activeId, onToggle: toggle, onProfile: flipProfile, onPick: (picked) => setActiveId(picked.id), onRun: runGoal })),
       );
     }
 
