@@ -1,0 +1,72 @@
+//! `file:` URIs, as language servers name documents and folders.
+
+use std::path::{Path, PathBuf};
+
+/// Bytes a path keeps as they are in a URI; the others are percent-encoded.
+fn keeps(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/')
+}
+
+/// The `file:` URI of an absolute path: `/a b/c` → `file:///a%20b/c`, `C:\a` → `file:///c%3A/a`
+/// as servers on Windows expect (drive letter lowercased, its colon encoded).
+pub fn file_uri(path: &Path) -> String {
+    let mut text = path.to_string_lossy().replace('\\', "/");
+    let bytes = text.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        text = format!("/{}{}", bytes[0].to_ascii_lowercase() as char, &text[1..]);
+    }
+    let mut uri = String::from("file://");
+    for byte in text.bytes() {
+        if keeps(byte) {
+            uri.push(byte as char);
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
+}
+
+fn hex(digit: u8) -> Option<u8> {
+    match digit {
+        b'0'..=b'9' => Some(digit - b'0'),
+        b'a'..=b'f' => Some(digit - b'a' + 10),
+        b'A'..=b'F' => Some(digit - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// The path of a `file:` URI; `None` for other schemes and for URIs that do not decode.
+pub fn file_path(uri: &str) -> Option<PathBuf> {
+    let rest = uri.strip_prefix("file://")?;
+    // `file://host/path` names another machine: not a path here.
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !rest.starts_with('/') {
+        return None;
+    }
+    let raw = rest.as_bytes();
+    let mut bytes = Vec::with_capacity(raw.len());
+    let mut index = 0;
+    while index < raw.len() {
+        if raw[index] == b'%' {
+            let high = hex(*raw.get(index + 1)?)?;
+            let low = hex(*raw.get(index + 2)?)?;
+            bytes.push(high * 16 + low);
+            index += 3;
+        } else {
+            bytes.push(raw[index]);
+            index += 1;
+        }
+    }
+    let text = String::from_utf8(bytes).ok()?;
+    let drive = text.as_bytes();
+    if drive.len() >= 3 && drive[2] == b':' && drive[1].is_ascii_alphabetic() {
+        // `/c:/a` → `C:/a`, on any system: the path came from Windows.
+        let letter = drive[1].to_ascii_uppercase() as char;
+        return Some(PathBuf::from(format!("{letter}{}", &text[2..])));
+    }
+    Some(PathBuf::from(text))
+}
+
+#[cfg(test)]
+#[path = "uri_test.rs"]
+mod tests;

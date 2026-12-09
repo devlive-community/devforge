@@ -1449,6 +1449,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-lsp-bridge"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "devforge-maven-backend"
 version = "0.1.0"
 dependencies = [

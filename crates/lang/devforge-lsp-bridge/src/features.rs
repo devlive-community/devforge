@@ -1,0 +1,416 @@
+//! What the IDE asks a language server about a document, and its answers turned into the
+//! editor's terms: UTF-16 offsets in the document, plain text to insert, Markdown to show.
+
+use std::path::PathBuf;
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::lines::{LineIndex, Position, Range};
+use crate::sync::SyncedDocument;
+use crate::uri::file_path;
+
+/// The params of a request at `offset` in `document`: `{textDocument, position}`.
+pub fn position_params(document: &SyncedDocument, offset: usize) -> Value {
+    json!({
+        "textDocument": { "uri": document.uri() },
+        "position": document.lines().position(offset),
+    })
+}
+
+/// `textDocument/completion`'s params, invoked by the user or by typing `trigger`.
+pub fn completion_params(document: &SyncedDocument, offset: usize, trigger: Option<&str>) -> Value {
+    let mut params = position_params(document, offset);
+    params["context"] = match trigger {
+        Some(character) => json!({ "triggerKind": 2, "triggerCharacter": character }),
+        None => json!({ "triggerKind": 1 }),
+    };
+    params
+}
+
+/// The characters that make the server offer completions on its own.
+pub fn trigger_characters(capabilities: &Value) -> Vec<String> {
+    capabilities["completionProvider"]["triggerCharacters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect()
+}
+
+/// A replacement in the document, in UTF-16 offsets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TextEdit {
+    pub from: usize,
+    pub to: usize,
+    pub insert: String,
+}
+
+/// A completion, ready to insert.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompletionItem {
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// The item's kind by name: `method`, `class`, `keyword`…
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<&'static str>,
+    /// What replaces `from..to`.
+    pub from: usize,
+    pub to: usize,
+    pub insert: String,
+    /// Other edits that come with it, such as an import.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub additional_edits: Vec<TextEdit>,
+    /// Markdown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub documentation: Option<String>,
+    /// What the item is ordered by, and filtered by.
+    pub sort: String,
+    pub filter: String,
+    pub deprecated: bool,
+}
+
+/// The server's completions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Completions {
+    pub items: Vec<CompletionItem>,
+    /// More typing should ask again rather than filter these.
+    pub incomplete: bool,
+}
+
+/// The protocol's completion kinds, by number.
+const KINDS: &[&str] = &[
+    "text",
+    "method",
+    "function",
+    "constructor",
+    "field",
+    "variable",
+    "class",
+    "interface",
+    "module",
+    "property",
+    "unit",
+    "value",
+    "enum",
+    "keyword",
+    "snippet",
+    "color",
+    "file",
+    "reference",
+    "folder",
+    "enumMember",
+    "constant",
+    "struct",
+    "event",
+    "operator",
+    "typeParameter",
+];
+
+fn kind(value: &Value) -> Option<&'static str> {
+    let number = usize::try_from(value.as_u64()?).ok()?;
+    KINDS.get(number.checked_sub(1)?).copied()
+}
+
+/// Where the word before `offset` starts: completions without a range of their own replace it.
+fn word_start(text: &str, lines: &LineIndex, offset: usize) -> usize {
+    let line_start = lines.offset(Position {
+        line: lines.position(offset).line,
+        character: 0,
+    });
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let before = &units[line_start.min(units.len())..offset.min(units.len())];
+    let chars: Vec<char> = char::decode_utf16(before.iter().copied())
+        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .collect();
+    let word: usize = chars
+        .iter()
+        .rev()
+        .take_while(|c| c.is_alphanumeric() || **c == '_' || **c == '$')
+        .map(|c| c.len_utf16())
+        .sum();
+    offset - word
+}
+
+/// The text a snippet inserts: placeholders keep their default text, tab stops go.
+pub fn plain_snippet(snippet: &str) -> String {
+    let mut out = String::with_capacity(snippet.len());
+    let mut chars = snippet.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                if let Some(next) = chars.next() {
+                    out.push(next);
+                }
+            }
+            '$' if chars.peek() == Some(&'{') => {
+                chars.next();
+                // `${1:text}` or `${1|a,b|}`: keep the text, or the first choice.
+                let mut inner = String::new();
+                let mut depth = 1;
+                for next in chars.by_ref() {
+                    match next {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    inner.push(next);
+                }
+                let rest = inner.trim_start_matches(|c: char| c.is_ascii_digit());
+                if let Some(text) = rest.strip_prefix(':') {
+                    out.push_str(&plain_snippet(text));
+                } else if let Some(choices) = rest.strip_prefix('|') {
+                    out.push_str(choices.split([',', '|']).next().unwrap_or_default());
+                }
+            }
+            '$' if chars.peek().is_some_and(char::is_ascii_digit) => {
+                while chars.peek().is_some_and(char::is_ascii_digit) {
+                    chars.next();
+                }
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn text_edit(lines: &LineIndex, value: &Value) -> Option<TextEdit> {
+    // A plain edit has `range`; an insert-or-replace edit has `insert` (the range we take).
+    let range = value.get("range").or_else(|| value.get("insert"))?;
+    let range: Range = serde_json::from_value(range.clone()).ok()?;
+    let (from, to) = lines.offsets(range);
+    Some(TextEdit {
+        from,
+        to,
+        insert: value["newText"].as_str()?.to_string(),
+    })
+}
+
+/// Markdown of the protocol's `MarkupContent`, `MarkedString` or a list of them.
+pub fn markdown(value: &Value) -> Option<String> {
+    let text = match value {
+        Value::String(text) => text.clone(),
+        Value::Array(items) => {
+            let parts: Vec<String> = items.iter().filter_map(markdown).collect();
+            parts.join("\n\n---\n\n")
+        }
+        Value::Object(object) => {
+            let value = object.get("value")?.as_str()?;
+            match (object.get("kind"), object.get("language")) {
+                (_, Some(language)) => {
+                    format!("```{}\n{value}\n```", language.as_str().unwrap_or_default())
+                }
+                (Some(kind), _) if kind == "plaintext" => {
+                    format!("```\n{value}\n```")
+                }
+                _ => value.to_string(),
+            }
+        }
+        _ => return None,
+    };
+    let text = text.trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+/// The completions of `answer` (`CompletionItem[]`, `CompletionList` or null) asked at
+/// `offset`.
+pub fn completions(document: &SyncedDocument, offset: usize, answer: &Value) -> Completions {
+    let (items, incomplete) = match answer {
+        Value::Array(items) => (items.as_slice(), false),
+        Value::Object(list) => (
+            list.get("items")
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice),
+            list.get("isIncomplete")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        ),
+        _ => (&[][..], false),
+    };
+    let defaults = &answer["itemDefaults"];
+    let lines = document.lines();
+    let start = word_start(document.text(), lines, offset);
+    let items = items
+        .iter()
+        .filter_map(|item| {
+            let label = item["label"].as_str()?.to_string();
+            let snippet = item["insertTextFormat"]
+                .as_u64()
+                .or_else(|| defaults["insertTextFormat"].as_u64())
+                == Some(2);
+            let edit = item
+                .get("textEdit")
+                .and_then(|e| text_edit(lines, e))
+                .or_else(|| {
+                    let range = defaults.get("editRange")?;
+                    let range = range.get("insert").unwrap_or(range);
+                    let range: Range = serde_json::from_value(range.clone()).ok()?;
+                    let (from, to) = lines.offsets(range);
+                    let text = item["textEditText"]
+                        .as_str()
+                        .or_else(|| item["insertText"].as_str())
+                        .unwrap_or(&label);
+                    Some(TextEdit {
+                        from,
+                        to,
+                        insert: text.to_string(),
+                    })
+                });
+            let TextEdit { from, to, insert } = edit.unwrap_or_else(|| TextEdit {
+                from: start,
+                to: offset,
+                insert: item["insertText"].as_str().unwrap_or(&label).to_string(),
+            });
+            let insert = if snippet {
+                plain_snippet(&insert)
+            } else {
+                insert
+            };
+            let mut detail = item["detail"].as_str().map(str::to_string);
+            if let Some(more) = item["labelDetails"]["description"].as_str()
+                && detail.is_none()
+            {
+                detail = Some(more.to_string());
+            }
+            let deprecated = item["deprecated"].as_bool().unwrap_or(false)
+                || item["tags"]
+                    .as_array()
+                    .is_some_and(|tags| tags.contains(&json!(1)));
+            Some(CompletionItem {
+                sort: item["sortText"].as_str().unwrap_or(&label).to_string(),
+                filter: item["filterText"].as_str().unwrap_or(&label).to_string(),
+                kind: kind(&item["kind"]),
+                additional_edits: item["additionalTextEdits"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| text_edit(lines, e))
+                    .collect(),
+                documentation: markdown(&item["documentation"]),
+                label,
+                detail,
+                from,
+                to,
+                insert,
+                deprecated,
+            })
+        })
+        .collect();
+    Completions { items, incomplete }
+}
+
+/// What a hover shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Hover {
+    pub markdown: String,
+    /// The range it is about, if the server said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<usize>,
+}
+
+/// The hover of `answer`; none for an empty one.
+pub fn hover(document: &SyncedDocument, answer: &Value) -> Option<Hover> {
+    let markdown = markdown(&answer["contents"])?;
+    let range: Option<Range> = answer
+        .get("range")
+        .and_then(|r| serde_json::from_value(r.clone()).ok());
+    let range = range.map(|r| document.lines().offsets(r));
+    Some(Hover {
+        markdown,
+        from: range.map(|r| r.0),
+        to: range.map(|r| r.1),
+    })
+}
+
+/// A place in a file, in the server's lines and characters: the editor maps them on the text
+/// it opens.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Target {
+    pub path: PathBuf,
+    pub range: Range,
+}
+
+/// The places of `answer` (`Location`, `Location[]`, `LocationLink[]` or null) in files.
+pub fn targets(answer: &Value) -> Vec<Target> {
+    let items = match answer {
+        Value::Array(items) => items.clone(),
+        Value::Object(_) => vec![answer.clone()],
+        _ => Vec::new(),
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let (uri, range) = match item.get("targetUri") {
+                Some(uri) => (
+                    uri,
+                    item.get("targetSelectionRange")
+                        .or_else(|| item.get("targetRange"))?,
+                ),
+                None => (item.get("uri")?, item.get("range")?),
+            };
+            Some(Target {
+                path: file_path(uri.as_str()?)?,
+                range: serde_json::from_value(range.clone()).ok()?,
+            })
+        })
+        .collect()
+}
+
+/// A problem the server reported, in UTF-16 offsets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Diagnostic {
+    pub from: usize,
+    pub to: usize,
+    /// `error`, `warning`, `info` or `hint`.
+    pub severity: &'static str,
+    pub message: String,
+    pub source: Option<String>,
+    pub code: Option<String>,
+}
+
+/// The problems of `textDocument/publishDiagnostics`'s `params` on `document`.
+pub fn diagnostics(document: &SyncedDocument, params: &Value) -> Vec<Diagnostic> {
+    params["diagnostics"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let range: Range = serde_json::from_value(item["range"].clone()).ok()?;
+            let (from, to) = document.lines().offsets(range);
+            let severity = match item["severity"].as_u64() {
+                Some(2) => "warning",
+                Some(3) => "info",
+                Some(4) => "hint",
+                _ => "error",
+            };
+            let code = match &item["code"] {
+                Value::String(code) => Some(code.clone()),
+                Value::Number(code) => Some(code.to_string()),
+                _ => None,
+            };
+            Some(Diagnostic {
+                from,
+                to,
+                severity,
+                message: item["message"].as_str()?.to_string(),
+                source: item["source"].as_str().map(str::to_string),
+                code,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "features_test.rs"]
+mod tests;
