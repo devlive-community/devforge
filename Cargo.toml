@@ -50,6 +50,7 @@ devforge-wasm-host = { path = "crates/plugin-host/devforge-wasm-host" }
 devforge-process-host = { path = "crates/plugin-host/devforge-process-host" }
 devforge-process-sdk = { path = "crates/plugin-host/devforge-process-sdk" }
 devforge-lsp-bridge = { path = "crates/lang/devforge-lsp-bridge" }
+devforge-dap-bridge = { path = "crates/lang/devforge-dap-bridge" }
 ropey = "1.6"
 portable-pty = "0.9"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode"] }
