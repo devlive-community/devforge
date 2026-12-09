@@ -5,5 +5,12 @@
   "error.gradle.catalog-unreachable": "The list of Gradle releases could not be fetched ({status})",
   "error.gradle.package-unknown": "No Gradle release {id} is known",
   "error.gradle.not-found": "No Gradle distribution was found in {dir}",
-  "error.gradle.ambiguous": "{dir} holds more than one Gradle distribution"
+  "error.gradle.ambiguous": "{dir} holds more than one Gradle distribution",
+  "task.import": "Importing the Gradle build {project}",
+  "error.gradle.build-missing": "{dir} holds no Gradle build",
+  "error.gradle.not-installed": "The build has no Gradle Wrapper and no Gradle was found on this machine",
+  "error.gradle.no-compatible-jdk": "No JDK on this machine runs Gradle {gradle}: it needs Java {min} to {max}",
+  "error.gradle.import-failed": "Gradle could not read the build: {reason}",
+  "error.gradle.project-missing": "{dir} is not a folder",
+  "error.gradle.io": "{path} could not be written: {reason}"
 }

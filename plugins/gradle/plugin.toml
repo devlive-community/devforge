@@ -14,6 +14,9 @@ platform = ">=0.1.0, <2.0.0"
 
 [dependencies]
 "org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+# The import runs the plugin's Java code (jvm/gradle-bridge, with Gradle's Tooling API) on its
+# sidecar.
+"org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
 
 # Gradle distributions for the toolchains plugin: the ones on this machine (`detect`), the
 # releases to download (`remoteOptions`, `listRemote`, `resolve`, `verify`) and the version a
@@ -23,6 +26,14 @@ id = "gradle"
 impl = "gradle"
 kind = "gradle"
 product = "Gradle"
+
+# Gradle builds for the project model, as Gradle itself sees them: asked through its Tooling API
+# on the JVM Bridge sidecar in the background, again when a build file changes.
+[[extensions."org.devlive.devforge.platform.projectImporter"]]
+id = "gradle"
+impl = "gradle-import"
+patterns = ["settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts"]
+watch = ["**/*.gradle", "**/*.gradle.kts", "**/gradle.properties", "gradle/*.versions.toml", "gradle/wrapper/gradle-wrapper.properties"]
 
 # The releases and their SHA-256 checksums are listed by services.gradle.org, which also serves
 # the downloads; it redirects them to the distributions GitHub publishes.

@@ -1,0 +1,18 @@
+# The Gradle plugin's import, run in the JVM Bridge plugin's sidecar: built into the plugin
+# package as lib/gradle-bridge.jar, with Gradle's Tooling API next to it.
+release = 21
+# The sidecar's service API; the JVM Bridge plugin puts it on the class path.
+provided = ["org.devlive.devforge.jvm-bridge:sidecar"]
+
+# Gradle publishes its Tooling API to its own repository, not to Maven Central.
+[[libraries]]
+coordinates = "org.gradle:gradle-tooling-api:9.9.3"
+sha256 = "fec1d0a9263a8d60c0c18fba8dd927101bd3c6c4839e3ff9d73dddffe28e97ab"
+repository = "https://repo.gradle.org/gradle/libs-releases"
+[[libraries]]
+coordinates = "org.slf4j:slf4j-api:2.0.17"
+sha256 = "7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832"
+# The Tooling API logs through SLF4J; nothing is to be printed on the sidecar's streams.
+[[libraries]]
+coordinates = "org.slf4j:slf4j-nop:2.0.17"
+sha256 = "3716f83649ec66161a2edefd4f49df34d1dd1c51cdcf941996c6987260f0a829"
