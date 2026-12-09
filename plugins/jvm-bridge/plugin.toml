@@ -29,3 +29,23 @@ impl = "runtime"
 # through the Adoptium API and downloaded from the GitHub releases it points at.
 [permissions]
 network = ["api.adoptium.net", "github.com"]
+
+# Where that runtime comes from. The first time one is needed, a suitable Java already on this
+# machine is offered before downloading; the answer is kept here and can be changed later.
+[settings]
+
+[[settings.properties]]
+key = "runtime"
+type = "string"
+enum = ["ask", "local", "download"]
+x-enumTitles = ["settings.runtime.ask", "settings.runtime.local", "settings.runtime.download"]
+default = "ask"
+title = "settings.runtime"
+description = "settings.runtime.hint"
+
+[[settings.properties]]
+key = "javaHome"
+type = "string"
+default = ""
+title = "settings.javaHome"
+description = "settings.javaHome.hint"

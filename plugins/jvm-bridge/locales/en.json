@@ -26,5 +26,16 @@
   "error.bridge.params-invalid": "The JVM sidecar was sent invalid parameters ({reason})",
   "error.bridge.failed": "The JVM sidecar failed: {type} {message}",
   "error.bridge.classpath-invalid": "A jar for the JVM sidecar is not in the calling plugin's folder: {path}",
-  "error.bridge.service-method": "The JVM Bridge service has no {method}"
+  "error.bridge.service-method": "The JVM Bridge service has no {method}",
+  "settings.runtime": "Java runtime",
+  "settings.runtime.hint": "What build tools and the Java language server run on. They need Java 25 or later.",
+  "settings.runtime.ask": "Ask when first needed",
+  "settings.runtime.local": "Java on this machine",
+  "settings.runtime.download": "Download Eclipse Temurin",
+  "settings.javaHome": "Java home on this machine",
+  "settings.javaHome.hint": "For “Java on this machine”: the folder of a Java 25 or later installation. Leave empty to use the newest one found.",
+  "notice.runtime": "Build tools and the Java language server need Java {version} or later. {name} is installed on this machine ({home}).",
+  "notice.runtime.local": "Use {name}",
+  "notice.runtime.download": "Download Temurin {version}",
+  "error.bridge.runtime-undecided": "No Java runtime was chosen for build tools; it is asked again the next time one is needed"
 }

@@ -1,10 +1,13 @@
-//! The JVM Bridge plugin's code. For now: the Java runtime the JVM sidecar runs on (see
-//! [`runtime`]), the latest Eclipse Temurin JRE of one Java version (see [`adoptium`]), kept in
-//! the plugin's data folder (`DEVFORGE_PLUGIN_DATA`) apart from the user's JDKs.
+//! The JVM Bridge plugin's code. For now: the Java runtime the JVM sidecar runs on, a Java of
+//! [`FEATURE`] or later already on this machine (see [`local`]) or the latest Eclipse Temurin
+//! JRE of that version (see [`adoptium`]), downloaded into the plugin's data folder
+//! (`DEVFORGE_PLUGIN_DATA`) apart from the user's JDKs (see [`runtime`]). Which one is the
+//! user's choice, kept in the plugin's settings (see [`choice`]).
 //!
-//! [`JvmBridgePlugin::prepare`] answers the runtime in use, or starts installing one in the
-//! background as the cancellable task `runtime` (steps resolve, download, unpack, verify) and
-//! answers its key; [`JvmBridgePlugin::wait`] waits for that to end.
+//! [`JvmBridgePlugin::prepare`] answers the runtime in use; or asks the user, with a notice in
+//! every window, whether to use the Java found on this machine or download one; or starts
+//! downloading in the background as the cancellable task `runtime` (steps resolve, download,
+//! unpack, verify). [`JvmBridgePlugin::wait`] waits for the answer or the download.
 //!
 //! [`JvmBridgePlugin::sidecar`] answers a running JVM sidecar (see [`sidecar`]) for a purpose,
 //! started on that runtime with the package's `lib/sidecar.jar` and the services' jars; sidecars
@@ -15,6 +18,8 @@
 
 pub mod adoptium;
 pub mod archive;
+pub mod choice;
+pub mod local;
 pub mod runtime;
 pub mod service;
 pub mod sidecar;
@@ -27,16 +32,21 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
-    DownloadRequest, Host, Plugin, Reply, ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
+    DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Plugin, Reply, SETTINGS_CHANGED,
+    ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
 };
 use serde_json::{Value, json};
 
 use crate::adoptium::{FEATURE, Machine, Release};
+use crate::choice::{Choice, Decision, JAVA_HOME_KEY, Mode, RUNTIME_KEY};
+use crate::local::LocalJava;
 use crate::runtime::{Runtime, Steps};
 use crate::sidecar::{Key, Launch, Notes, Pool, Sidecar};
 
 /// The key of the installing task.
 pub const TASK: &str = "runtime";
+/// The notice asking which runtime to use.
+pub const NOTICE: &str = "runtime-choice";
 /// How long a sidecar may sit unused before it is stopped.
 pub const IDLE: Duration = Duration::from_secs(5 * 60);
 /// How often idle sidecars are looked for.
@@ -48,6 +58,8 @@ enum State {
     #[default]
     Idle,
     Running,
+    /// Waiting for the user to choose between this Java of the machine and a download.
+    Asking(LocalJava),
     /// How the last run ended.
     Ended(std::result::Result<Runtime, Error>),
 }
@@ -57,6 +69,8 @@ struct Shared {
     state: Mutex<State>,
     ended: Condvar,
     cancelled: AtomicBool,
+    /// The runtime decided on, until the settings change.
+    in_use: Mutex<Option<Runtime>>,
 }
 
 /// What [`JvmBridgePlugin::prepare`] answers.
@@ -65,6 +79,8 @@ pub enum Prepared {
     Ready(Runtime),
     /// Installing, as the task with this key.
     Installing(String),
+    /// Waiting for the user to choose a runtime.
+    Asking,
 }
 
 /// Service calls in progress that may be cancelled, by caller and key.
@@ -120,7 +136,7 @@ impl JvmBridgePlugin {
     /// package lacks the sidecar.
     pub fn sidecar(&self, purpose: &str, services: &[PathBuf]) -> Result<Arc<Sidecar>> {
         let runtime = self
-            .installed()
+            .in_use()
             .ok_or_else(|| Error::new("bridge.runtime-missing"))?;
         let jar = self
             .dir
@@ -179,21 +195,94 @@ impl JvmBridgePlugin {
             .ok_or_else(|| Error::new("bridge.no-data"))
     }
 
-    /// The runtime in use, if any.
+    /// The runtime the plugin downloaded, if any.
     pub fn installed(&self) -> Option<Runtime> {
         runtime::installed(self.data.as_deref()?)
     }
 
-    /// The runtime in use, or the key of the task installing one (started now unless running).
+    /// The runtime decided on, else the one the plugin downloaded.
+    pub fn in_use(&self) -> Option<Runtime> {
+        lock(&self.shared.in_use)
+            .clone()
+            .or_else(|| self.installed())
+    }
+
+    /// What the plugin's settings say; the default when they cannot be read.
+    fn choice(host: &Host) -> Choice {
+        match host.settings(&[RUNTIME_KEY, JAVA_HOME_KEY]) {
+            Ok(values) => Choice::from_settings(&values),
+            Err(error) => {
+                eprintln!("devforge-jvm-bridge: {}: {error}", error.code());
+                Choice::default()
+            }
+        }
+    }
+
+    /// What to do now, as [`choice::decide`] says, looking at this machine only when needed.
+    fn decision(&self, choice: &Choice) -> Decision {
+        let own = self.installed();
+        let chosen = (choice.mode == Mode::Local && !choice.java_home.is_empty())
+            .then(|| local::inspect(Path::new(&choice.java_home)))
+            .flatten();
+        let looks = match choice.mode {
+            Mode::Ask => own.is_none(),
+            Mode::Local => chosen.is_none(),
+            Mode::Download => false,
+        };
+        // A Java that does not start is no choice.
+        let found: Vec<LocalJava> = if looks {
+            local::find()
+                .into_iter()
+                .filter(|java| runtime::run_java(&java.java).is_ok())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let chosen = chosen.filter(|java| runtime::run_java(&java.java).is_ok());
+        choice::decide(choice, own, chosen, &found)
+    }
+
+    /// The runtime in use; or the user asked which to use; or the key of the task installing
+    /// one (started now unless running).
     pub fn prepare(&self, host: &Host) -> Result<Prepared> {
-        let data = self.data()?.to_path_buf();
         let mut state = self.shared.state.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(runtime) = runtime::installed(&data) {
+        match &*state {
+            State::Running => return Ok(Prepared::Installing(TASK.into())),
+            State::Asking(_) => return Ok(Prepared::Asking),
+            _ => {}
+        }
+        if let Some(runtime) = lock(&self.shared.in_use).clone() {
             return Ok(Prepared::Ready(runtime));
         }
-        if matches!(*state, State::Running) {
-            return Ok(Prepared::Installing(TASK.into()));
+        match self.decision(&Self::choice(host)) {
+            Decision::Use(runtime) => {
+                *lock(&self.shared.in_use) = Some(runtime.clone());
+                // Those waiting for the user's choice have it.
+                *state = State::Ended(Ok(runtime.clone()));
+                self.shared.ended.notify_all();
+                return Ok(Prepared::Ready(runtime));
+            }
+            Decision::Ask(java) => {
+                host.notice_everywhere(json!({
+                    "id": NOTICE,
+                    "tone": "info",
+                    "message": "notice.runtime",
+                    "params": {
+                        "name": java.label(),
+                        "home": java.home.display().to_string(),
+                        "version": FEATURE,
+                    },
+                    "actions": [
+                        { "id": Mode::Local.as_str(), "label": "notice.runtime.local", "primary": true },
+                        { "id": Mode::Download.as_str(), "label": "notice.runtime.download" },
+                    ],
+                }))?;
+                *state = State::Asking(java);
+                return Ok(Prepared::Asking);
+            }
+            Decision::Download => {}
         }
+        let data = self.data()?.to_path_buf();
         // The user may start it again from the tasks panel when it fails.
         let task =
             host.start_retryable_task(TASK, "task.runtime", json!({ "version": FEATURE }), true)?;
@@ -212,7 +301,10 @@ impl JvmBridgePlugin {
                 };
                 let outcome = runtime::provision(&steps, &data);
                 let _ = match &outcome {
-                    Ok(_) => task.succeed(),
+                    Ok(runtime) => {
+                        *lock(&shared.in_use) = Some(runtime.clone());
+                        task.succeed()
+                    }
                     Err(error) => task.fail(error),
                 };
                 let mut state = shared.state.lock().unwrap_or_else(|p| p.into_inner());
@@ -226,11 +318,12 @@ impl JvmBridgePlugin {
         Ok(Prepared::Installing(TASK.into()))
     }
 
-    /// Waits for a running installation to end: its runtime, or why it failed. Not on the
-    /// plugin's worker (it would hold up the IDE's other calls), only on a thread of its own.
+    /// Waits for the user's choice and a running installation to end: the runtime, or why
+    /// there is none. Not on the plugin's worker (it would hold up the IDE's other calls), only
+    /// on a thread of its own.
     pub fn wait(&self) -> Result<Runtime> {
         let mut state = self.shared.state.lock().unwrap_or_else(|p| p.into_inner());
-        while matches!(*state, State::Running) {
+        while matches!(*state, State::Running | State::Asking(_)) {
             state = self
                 .shared
                 .ended
@@ -239,7 +332,7 @@ impl JvmBridgePlugin {
         }
         match &*state {
             State::Ended(outcome) => outcome.clone(),
-            _ => self.installed().ok_or_else(|| {
+            _ => self.in_use().ok_or_else(|| {
                 Error::new("bridge.runtime-invalid").with(
                     "dir",
                     self.data
@@ -257,8 +350,58 @@ impl JvmBridgePlugin {
     pub fn ensure_runtime(&self, host: &Host) -> Result<Runtime> {
         match self.prepare(host)? {
             Prepared::Ready(runtime) => Ok(runtime),
-            Prepared::Installing(_) => self.wait(),
+            Prepared::Installing(_) | Prepared::Asking => self.wait(),
         }
+    }
+
+    /// The user answered the notice with `mode`: remembered in the settings, whose change
+    /// carries on (see [`Self::settings_changed`]). On a thread of its own, as it asks the IDE.
+    fn chosen(&self, host: &Host, mode: Mode) {
+        let java = match &*self.shared.state.lock().unwrap_or_else(|p| p.into_inner()) {
+            State::Asking(java) => java.clone(),
+            _ => return,
+        };
+        let (this, host) = (self.clone(), host.clone());
+        let _ = std::thread::Builder::new()
+            .name("jvm-bridge-choice".into())
+            .spawn(move || {
+                let mut saved = host.set_setting(RUNTIME_KEY, json!(mode.as_str()));
+                if saved.is_ok() && mode == Mode::Local {
+                    saved = host.set_setting(JAVA_HOME_KEY, json!(java.home.display().to_string()));
+                }
+                if let Err(error) = saved {
+                    eprintln!("devforge-jvm-bridge: {}: {error}", error.code());
+                }
+                // Also when the settings already said so and nothing changed.
+                this.settings_changed(&host);
+            });
+    }
+
+    /// The runtime settings changed: the runtime is decided again on next use, at once if the
+    /// user was being asked and the settings now answer. On a thread of its own.
+    fn settings_changed(&self, host: &Host) {
+        let mut state = self.shared.state.lock().unwrap_or_else(|p| p.into_inner());
+        *lock(&self.shared.in_use) = None;
+        if !matches!(*state, State::Asking(_)) {
+            return;
+        }
+        let choice = Self::choice(host);
+        if choice.mode == Mode::Ask {
+            return;
+        }
+        let _ = host.clear_notice_everywhere(NOTICE);
+        *state = State::Idle;
+        drop(state);
+        if let Err(error) = self.prepare(host) {
+            self.end(Err(error));
+        }
+    }
+
+    /// Ends what those waiting wait for with `outcome`.
+    fn end(&self, outcome: Result<Runtime>) {
+        let mut state = self.shared.state.lock().unwrap_or_else(|p| p.into_inner());
+        *state = State::Ended(outcome);
+        self.shared.ended.notify_all();
     }
 
     /// Answers a call to the service `sidecar` (see [`service`]) on a thread of its own.
@@ -388,7 +531,37 @@ impl Plugin for JvmBridgePlugin {
     }
 
     fn event(&mut self, host: &Host, topic: &str, event: Value) {
-        if event.get("key").and_then(Value::as_str) != Some(TASK) {
+        let text = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
+        match topic {
+            NOTICE_ACTION if text("id") == NOTICE => {
+                let mode = if text("action") == Mode::Local.as_str() {
+                    Mode::Local
+                } else {
+                    Mode::Download
+                };
+                self.chosen(host, mode);
+                return;
+            }
+            NOTICE_DISMISSED if text("id") == NOTICE => {
+                // Asked again the next time a runtime is needed.
+                if matches!(
+                    *self.shared.state.lock().unwrap_or_else(|p| p.into_inner()),
+                    State::Asking(_)
+                ) {
+                    self.end(Err(Error::new("bridge.runtime-undecided")));
+                }
+                return;
+            }
+            SETTINGS_CHANGED => {
+                let (this, host) = (self.clone(), host.clone());
+                let _ = std::thread::Builder::new()
+                    .name("jvm-bridge-settings".into())
+                    .spawn(move || this.settings_changed(&host));
+                return;
+            }
+            _ => {}
+        }
+        if text("key") != TASK {
             return;
         }
         if topic == TASK_CANCELLED {
@@ -400,6 +573,10 @@ impl Plugin for JvmBridgePlugin {
             }
         }
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 #[cfg(test)]
