@@ -510,7 +510,9 @@ fn build_jvm(
             spec.release.to_string(),
             "-encoding".into(),
             "UTF-8".into(),
-            "-Xlint:all".into(),
+            // Every warning but the one that an older release (Java 8, for programs running in
+            // the user's JVM) will go away some day.
+            "-Xlint:all,-options".into(),
             "-Werror".into(),
             "-d".into(),
             classes.display().to_string(),
