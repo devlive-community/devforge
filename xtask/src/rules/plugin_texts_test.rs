@@ -58,3 +58,17 @@ fn a_plugin_without_english_texts_shows_every_key() {
 fn files_outside_plugins_are_not_manifests() {
     assert!(check(&[file("crates/x/plugin.toml", MANIFEST)]).is_empty());
 }
+
+#[test]
+fn messages_use_icu_placeholders() {
+    let files = [
+        file(
+            "plugins/maven/locales/zh-CN.json",
+            "{\n  \"a\": \"{name} ok\",\n  \"b\": \"needs {{product}}\"\n}",
+        ),
+        file("frontend/locales/en.json", "{\"x\": \"{{kept}}\"}"),
+    ];
+    let violations = check(&files);
+    assert_eq!(violations.len(), 1, "{violations:?}");
+    assert_eq!(violations[0].line, 3);
+}

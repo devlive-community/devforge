@@ -5,6 +5,9 @@
 //! find it: a disabled plugin, a package waiting for its install, the plugins page. The core
 //! looks a key up in the plugin's own locales, so the English file is the one place it must be.
 //!
+//! Messages use ICU MessageFormat (`{name}`): a message of a plugin's `locales/*.json` written
+//! with `{{name}}` would show its braces to the user, so it is reported too.
+//!
 //! Text fields are those named in [`TEXT_FIELDS`]; `extension-points` and `dependencies` hold
 //! ids, not texts, and are skipped. Language packs name only their own name here.
 
@@ -61,7 +64,28 @@ pub fn check(files: &[SourceFile]) -> Vec<Violation> {
             });
         }
     }
+    for locale in files.iter().filter(|file| is_locale(&file.path)) {
+        for (index, line) in locale.text.lines().enumerate() {
+            if line.contains("{{") {
+                violations.push(Violation {
+                    rule: RULE,
+                    path: locale.path.clone(),
+                    line: index + 1,
+                    message: "messages use ICU placeholders `{name}`, not `{{name}}`".into(),
+                });
+            }
+        }
+    }
     violations
+}
+
+fn is_locale(path: &Path) -> bool {
+    path.starts_with("plugins")
+        && path.extension().is_some_and(|e| e == "json")
+        && path
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name == "locales")
 }
 
 fn is_manifest(path: &Path) -> bool {
