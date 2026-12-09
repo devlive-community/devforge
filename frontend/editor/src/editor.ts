@@ -19,7 +19,6 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 
-import { lintGutter } from "@codemirror/lint";
 
 import {
   type BreakpointOptions,
@@ -146,7 +145,8 @@ const theme = EditorView.theme({
     color: "var(--df-fg-subtle)",
     border: "none",
   },
-  ".cm-lineNumbers .cm-gutterElement": { padding: "0 12px 0 16px" },
+  // Numbers, breakpoints and folding stay close to the code; problems show on the code itself.
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 4px 0 16px" },
   ".cm-activeLine": { backgroundColor: "var(--df-hover)" },
   ".cm-activeLineGutter": { backgroundColor: "var(--df-hover)", color: "var(--df-fg-muted)" },
   "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--df-active)", outline: "1px solid var(--df-border-strong)" },
@@ -191,7 +191,7 @@ const theme = EditorView.theme({
   ".cm-completionMatchedText": { textDecoration: "none", color: "var(--df-primary)", fontWeight: "600" },
   ".cm-completionInfo": { padding: "0" },
   ".cm-df-matchingTag": { backgroundColor: "var(--df-active)", borderRadius: "2px" },
-  ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", color: "var(--df-fg-subtle)", cursor: "pointer" },
+  ".cm-foldGutter .cm-gutterElement": { padding: "0 2px", color: "var(--df-fg-subtle)", cursor: "pointer" },
   ".cm-foldGutter .cm-gutterElement:hover": { color: "var(--df-fg)" },
   ".cm-foldPlaceholder": {
     backgroundColor: "var(--df-active)",
@@ -293,7 +293,6 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   const extensions: Extension[] = [
     lineNumbers(),
     options.breakpoints ? breakpoints(options.breakpoints) : [],
-    lintGutter(),
     decorations(),
     structure(),
     highlighting.of([]),
