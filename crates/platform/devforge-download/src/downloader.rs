@@ -291,6 +291,21 @@ impl Downloader {
     /// `download.http-status` (`url`, `status`) for 4xx/5xx, `download.too-large` (`url`,
     /// `limit`) past `limit` bytes, `download.io`.
     pub fn read_small(&self, url: &str, limit: u64) -> Result<Fetched> {
+        // A dropped connection or a busy server is tried again, as downloads are.
+        let mut attempt = 1;
+        loop {
+            match self.read_once(url, limit) {
+                Err(error) if attempt < self.config.attempts && retryable(&error) => {
+                    tracing::info!(code = error.code(), %error, attempt, url, "read failed; retrying");
+                    std::thread::sleep(self.config.retry_delay * 2u32.saturating_pow(attempt - 1));
+                    attempt += 1;
+                }
+                outcome => return outcome,
+            }
+        }
+    }
+
+    fn read_once(&self, url: &str, limit: u64) -> Result<Fetched> {
         let mut response = self
             .agents
             .for_url(url)

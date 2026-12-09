@@ -775,6 +775,26 @@ fn a_probe_reports_the_status_and_the_proxy() {
 }
 
 #[test]
+fn a_small_read_is_tried_again_when_the_server_is_busy() {
+    let busy = Server::start(Behavior {
+        body: b"{}".to_vec(),
+        failures: AtomicUsize::new(2),
+        ..Behavior::default()
+    });
+    let read = quick(3).read_small(&busy.url, 1024).expect("third time");
+    assert_eq!(read.body, b"{}");
+    assert_eq!(busy.hits().len(), 3);
+
+    let down = Server::start(Behavior {
+        status: Some(503),
+        ..Behavior::default()
+    });
+    let error = quick(2).read_small(&down.url, 1024).expect_err("503");
+    assert_eq!(error.code(), "download.http-status");
+    assert_eq!(down.hits().len(), 2, "gives up after the attempts");
+}
+
+#[test]
 fn small_documents_are_read_whole_up_to_a_limit() {
     let server = Server::start(Behavior {
         body: b"{\"ok\":true}".to_vec(),
