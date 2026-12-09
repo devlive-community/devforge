@@ -368,7 +368,10 @@
       "themeHint": "窗口的配色。“跟随系统”与操作系统保持一致。",
       "themeSystem": "跟随系统",
       "themeLight": "浅色",
-      "themeDark": "深色"
+      "themeDark": "深色",
+      "language": "语言",
+      "languageHint": "界面的语言。更多语言由语言包插件提供。",
+      "languageSystem": "跟随系统"
     },
     "editor": {
       "fontSize": "字号",

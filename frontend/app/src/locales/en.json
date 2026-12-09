@@ -368,7 +368,10 @@
       "themeHint": "How windows are colored. System follows the operating system.",
       "themeSystem": "System",
       "themeLight": "Light",
-      "themeDark": "Dark"
+      "themeDark": "Dark",
+      "language": "Language",
+      "languageHint": "The language of the interface. More languages come from language pack plugins.",
+      "languageSystem": "Same as the system"
     },
     "editor": {
       "fontSize": "Font size",

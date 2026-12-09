@@ -202,6 +202,19 @@ impl Translations {
         Ok(self.state())
     }
 
+    /// Follows the setting `appearance.language`: a locale, or `None` (`system`) for the
+    /// system's. A locale no pack provides (yet, or any more) shows the system's until one does.
+    pub fn prefer(&self, locale: Option<String>) {
+        {
+            let mut inner = lock(&self.inner);
+            if inner.preference == locale {
+                return;
+            }
+            inner.preference = locale;
+        }
+        self.changed();
+    }
+
     /// Tells the session behind `endpoint` about future changes.
     pub fn listen(&self, endpoint: Endpoint) {
         self.listeners.listen(endpoint);

@@ -100,3 +100,19 @@ fn every_session_has_its_own_id() {
     let (second, _) = core.session("welcome", &endpoint);
     assert_ne!(format!("{first:?}"), format!("{second:?}"));
 }
+
+#[test]
+fn the_interface_language_follows_its_setting() {
+    let core = core();
+    assert_eq!(core.translations().state().preference, None);
+    core.settings()
+        .set(crate::settings::LANGUAGE, serde_json::json!("zh-CN"))
+        .expect("set");
+    let state = core.translations().state();
+    assert_eq!(state.preference.as_deref(), Some("zh-CN"));
+    assert_eq!(state.locale, "en", "no pack provides it here");
+    core.settings()
+        .set(crate::settings::LANGUAGE, serde_json::json!("system"))
+        .expect("system");
+    assert_eq!(core.translations().state().preference, None);
+}

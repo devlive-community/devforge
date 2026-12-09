@@ -13,6 +13,7 @@ import { controlFor, parseText, textOf, type Control, type Schema } from "./sche
 import { closeSettings, useSettings } from "./store.ts";
 import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
+import { LanguageSelect } from "./LanguageSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
 
 interface PageInfo {
@@ -108,6 +109,9 @@ function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Pr
       break;
     case "theme":
       field = <ThemeSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      break;
+    case "language":
+      field = <LanguageSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "networkCheck":
       field = <NetworkCheck value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;

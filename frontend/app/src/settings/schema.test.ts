@@ -37,6 +37,7 @@ test("turns typed text into values", () => {
 
 test("offers the theme picker where the schema asks for it", () => {
   assert.deepEqual(controlFor({ type: "string", "x-control": "theme" }), { kind: "theme" });
+  assert.deepEqual(controlFor({ type: "string", "x-control": "language" }), { kind: "language" });
   assert.deepEqual(controlFor({ type: "string", "x-control": "networkCheck" }), { kind: "networkCheck" });
 });
 

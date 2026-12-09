@@ -130,6 +130,26 @@ impl Core {
             Arc::clone(&documents),
             Arc::clone(&windows),
         )?);
+        // The interface language follows its setting.
+        let language = |settings: &SettingsService| {
+            settings
+                .values(&[crate::settings::LANGUAGE.to_string()])
+                .into_values()
+                .next()
+                .and_then(|value| value.as_str().map(str::to_string))
+                .filter(|locale| locale != "system")
+        };
+        translations.prefer(language(&settings));
+        let (weak_translations, weak_settings) =
+            (Arc::downgrade(&translations), Arc::downgrade(&settings));
+        settings.observe_keys(move |keys| {
+            if keys.iter().any(|key| key == crate::settings::LANGUAGE)
+                && let (Some(translations), Some(settings)) =
+                    (weak_translations.upgrade(), weak_settings.upgrade())
+            {
+                translations.prefer(language(&settings));
+            }
+        });
         // Menu texts follow the language.
         let weak = Arc::downgrade(&menus);
         translations.observe(move || {

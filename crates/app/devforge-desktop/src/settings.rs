@@ -34,6 +34,8 @@ pub const PLUGIN_CHANGED_EVENT: &str = "platform.settings.changed";
 
 /// Platform settings every window reads.
 pub const THEME: &str = "appearance.theme";
+/// The interface language: `system`, or a locale an installed language pack provides.
+pub const LANGUAGE: &str = "appearance.language";
 /// Whether quitting asks first (unsaved changes are always asked about).
 pub const CONFIRM_QUIT: &str = "system.confirmQuit";
 /// Whether unsaved changes are kept when quitting or closing a window (see `hot_exit.rs`).
@@ -172,6 +174,16 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "description": "settings.appearance.themeHint",
                         "x-control": "theme",
                         "x-order": 1
+                    },
+                    // `system` or a locale; the page offers the languages packs provide.
+                    "language": {
+                        "type": "string",
+                        "minLength": 1,
+                        "default": "system",
+                        "title": "settings.appearance.language",
+                        "description": "settings.appearance.languageHint",
+                        "x-control": "language",
+                        "x-order": 2
                     }
                 }
             }),
