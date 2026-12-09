@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { byKind, defaultVersion, displayName, megabytes, mergeOptions, productName } from "../ui/toolchains.js";
+import { byKind, shownKinds, defaultVersion, displayName, megabytes, mergeOptions, productName } from "../ui/toolchains.js";
 
 test("options of several providers merge without repeats", () => {
   const merged = mergeOptions([
@@ -71,4 +71,15 @@ test("a kind is called by the product name its providers give", () => {
   assert.equal(productName("maven", providers), "Maven");
   assert.equal(productName("jdk", providers), null);
   assert.equal(productName("gradle", providers), null);
+});
+
+test("only kinds a running plugin provides are shown", () => {
+  const providers = [
+    { plugin: "org.devlive.devforge.maven", id: "maven", kind: "maven" },
+    { plugin: "org.devlive.devforge.jvm", id: "temurin", kind: "jdk" },
+    { plugin: "org.devlive.devforge.jvm", id: "zulu", kind: "jdk" },
+  ];
+  // Gradle toolchains are still recorded, but its plugin is disabled: no provider, no tab.
+  assert.deepEqual(shownKinds(providers), ["jdk", "maven"]);
+  assert.deepEqual(shownKinds([]), []);
 });

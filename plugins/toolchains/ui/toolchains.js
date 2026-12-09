@@ -73,6 +73,15 @@ export function byKind(entries) {
 }
 
 /**
+ * The kinds the page shows, in name order: those a running plugin provides. Toolchains of a kind
+ * whose provider is disabled stay recorded, and show again once it is enabled.
+ * @param {{ kind: string }[]} providers
+ */
+export function shownKinds(providers) {
+  return [...new Set(providers.map((p) => p.kind))].sort();
+}
+
+/**
  * The product name the providers of `kind` give it, if one does.
  * @param {string} kind
  * @param {{ kind: string, product?: string | null }[]} providers
@@ -340,6 +349,7 @@ export default function define(sdk) {
     const [opening, setOpening] = React.useState(/** @type {string | null} */ (null));
     const [dialog, setDialog] = React.useState(/** @type {{ kind: string, offer: { vendors: Vendor[], versions: Major[] } } | null} */ (null));
     const [removing, setRemoving] = React.useState(/** @type {Entry | null} */ (null));
+    const [tab, setTab] = React.useState(/** @type {string | null} */ (null));
 
     const load = React.useCallback(async () => {
       try {
@@ -410,8 +420,10 @@ export default function define(sdk) {
       return h("div", { style: { display: "flex", flex: 1, alignItems: "center", justifyContent: "center" } }, h(ui["Spinner"], null));
     }
 
-    const kinds = [...new Set([...providers.map((p) => p.kind), ...entries.map((e) => e.kind)])].sort();
+    const kinds = shownKinds(providers);
     const groups = new Map(byKind(entries));
+    const kind = tab !== null && kinds.includes(tab) ? tab : (kinds[0] ?? null);
+    const list = kind === null ? [] : (groups.get(kind) ?? []);
 
     return h(
       "div",
@@ -427,38 +439,43 @@ export default function define(sdk) {
         ),
         h(ui["Button"], { size: "sm", onClick: detect, loading: detecting }, t("action.detect")),
       ),
-      h(
-        "div",
-        { style: { flex: 1, minHeight: 0, overflow: "auto", padding: "0 20px 12px" } },
-        kinds.length === 0
-          ? h(ui["Empty"], {
-              title: t("empty.title"),
-              description: t("empty.noProviders"),
-            })
-          : kinds.map((kind) => {
-              const list = groups.get(kind) ?? [];
-              return h(
-                "section",
-                { key: kind, style: { marginTop: 12 } },
-                h(
-                  "div",
-                  { style: { display: "flex", alignItems: "center", gap: 8, paddingBottom: 4, borderBottom: "1px solid var(--df-border)" } },
-                  h("span", { style: { flex: 1, fontSize: 12, fontWeight: 600, color: "var(--df-fg-muted)" } }, kindName(kind, providers)),
-                  providers.some((p) => p.kind === kind) &&
-                    h(
-                      ui["Button"],
-                      { size: "sm", variant: "ghost", onClick: () => openDownload(kind), loading: opening === kind },
-                      t("action.download"),
-                    ),
+      kind === null
+        ? h(
+            "div",
+            { style: { flex: 1, minHeight: 0, padding: "0 20px 12px" } },
+            h(ui["Empty"], { title: t("empty.title"), description: t("empty.noProviders") }),
+          )
+        : h(
+            ui["Tabs"],
+            {
+              value: kind,
+              onValueChange: setTab,
+              "aria-label": t("settings.toolchains"),
+              className: "flex-1 px-4",
+              items: kinds.map((each) => ({
+                value: each,
+                label: h(
+                  "span",
+                  null,
+                  kindName(each, providers),
+                  h("span", { style: { ...text.muted, marginLeft: 6 } }, String(groups.get(each)?.length ?? 0)),
                 ),
-                list.length === 0
-                  ? h("p", { style: { ...text.muted, padding: "10px 0" } }, t("empty.kind", { kind: kindName(kind, providers) }))
-                  : list.map((entry) =>
-                      h(Row, { key: entry.id, entry, onDefault: () => makeDefault(entry), onRemove: () => setRemoving(entry) }),
-                    ),
-              );
-            }),
-      ),
+              })),
+            },
+            h(
+              ui["ScrollArea"],
+              { style: { height: "100%", padding: "0 4px 12px" } },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", gap: 8, padding: "8px 0 4px" } },
+                h("span", { style: { flex: 1 } }),
+                h(ui["Button"], { size: "sm", variant: "ghost", onClick: () => openDownload(kind), loading: opening === kind }, t("action.download")),
+              ),
+              list.length === 0
+                ? h("p", { style: { ...text.muted, padding: "10px 0" } }, t("empty.kind", { kind: kindName(kind, providers) }))
+                : list.map((entry) => h(Row, { key: entry.id, entry, onDefault: () => makeDefault(entry), onRemove: () => setRemoving(entry) })),
+            ),
+          ),
       dialog && h(DownloadDialog, { open: true, kind: dialog.kind, providers, offer: dialog.offer, onClose: () => setDialog(null) }),
       h(ui["ConfirmDialog"], {
         open: removing !== null,
