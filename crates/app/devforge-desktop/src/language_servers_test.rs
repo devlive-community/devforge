@@ -454,6 +454,48 @@ fn a_command_of_a_server_that_does_not_start_fails() {
 }
 
 #[test]
+fn the_windows_of_the_project_hear_that_a_server_did_not_start() {
+    use devforge_protocol::{Frame, Message, decode, in_proc_pair};
+
+    let f = fixture();
+    let windows: Arc<crate::sessions::Windows> = Arc::default();
+    let (page, core) = in_proc_pair();
+    windows.register(WINDOW, core);
+    f.servers.set_windows(windows);
+    let plugin = def().plugin;
+    f.servers.remove_plugin(&plugin);
+    f.servers.add(ServerDef {
+        launch: Launch::Code {
+            implementation: "server".into(),
+        },
+        ..def()
+    });
+    f.servers
+        .set_caller(|_plugin, _implementation, _method, _args| {
+            Err(devforge_base::Error::new("sample.broken").with("why", "old"))
+        });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "x").expect("write");
+    f.documents.open(WINDOW, &file).expect("open");
+    let told = loop {
+        match page.recv_frame(Some(Duration::from_secs(10))) {
+            Ok(Some(Frame::Text(text))) => {
+                if let Message::Notification { method, params } = decode(&text).expect("decode")
+                    && method == super::FAILED
+                {
+                    break params;
+                }
+            }
+            other => panic!("not told: {other:?}"),
+        }
+    };
+    assert_eq!(told["plugin"], json!(plugin.as_str()));
+    assert_eq!(told["server"], json!("fake"));
+    assert_eq!(told["error"]["code"], json!("sample.broken"));
+    assert_eq!(told["error"]["params"]["why"], json!("old"));
+}
+
+#[test]
 fn capabilities_go_where_their_route_says() {
     use crate::capability_routes::{ROUTES, RouteDef};
     use devforge_settings::Layer;

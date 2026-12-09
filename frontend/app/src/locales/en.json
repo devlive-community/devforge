@@ -342,7 +342,8 @@
     "unsavedTitle": "Save changes to {name}?",
     "unsavedHint": "Your changes are lost if you close without saving.",
     "discard": "Don't Save",
-    "save": "Save"
+    "save": "Save",
+    "languageFailed": "{name} did not start"
   },
   "view": {
     "loading": "Loading…",

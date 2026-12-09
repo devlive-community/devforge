@@ -2,13 +2,15 @@
 // routing of the core's document notifications to every editor showing a document.
 
 import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams, OutlineNode } from "@devforge/editor";
+import type { DfpError } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
-import { errorText } from "../errors.ts";
+import { errorText, pluginErrorMessage } from "../errors.ts";
+import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { showFileStructure } from "./FileStructure.tsx";
 import {
   activate,
@@ -357,6 +359,16 @@ export async function connectEditor(): Promise<void> {
   client.subscribe("decorations/changed", (params) => {
     const layer = params as LayerParams;
     for (const receiver of receivers.get(layer.id) ?? []) receiver.layers.apply(layer);
+  });
+  // A language server of the project did not start: its plugin's name and why.
+  client.subscribe("language/failed", (params) => {
+    const { plugin, name, error } = params as { plugin: string; name: string; error: DfpError };
+    const label = hasPluginText(plugin, name) ? pluginText(plugin, name, {}) : plugin;
+    toast({
+      title: i18n.t("editor.languageFailed", { name: label }),
+      description: pluginErrorMessage(plugin, error),
+      tone: "danger",
+    });
   });
   client.subscribe("language/changed", (params) => {
     const id = (params as { id?: unknown } | null)?.id;

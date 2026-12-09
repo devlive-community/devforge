@@ -240,6 +240,7 @@ impl Core {
         language_servers.follow(&documents);
         language_servers.set_settings(Arc::clone(&settings));
         let reach = Arc::downgrade(&plugins);
+        language_servers.set_windows(Arc::clone(&windows));
         language_servers.set_caller(move |plugin, implementation, method, args| {
             reach
                 .upgrade()

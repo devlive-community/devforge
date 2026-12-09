@@ -38,6 +38,9 @@
 //! [`crate::capability_routes`]) says which is asked first for what; `language/routes` lists
 //! the choices.
 //!
+//! A server that does not start is told to the windows of its project with `language/failed`
+//! (`{plugin, server, name, error}`, `name` the plugin's name text).
+//!
 //! Its problems become the document's decoration layer `lsp:<plugin>/<id>`. The page asks
 //! `language/info` (`{id}`), `language/completion` (`{id, version, offset, trigger?}`),
 //! `language/hover` and `language/definition` (`{id, version, offset}`), offsets in UTF-16
@@ -76,6 +79,8 @@ pub const LANGUAGE_SERVER_POINT: &str = "org.devlive.devforge.platform.languageS
 pub const LAUNCH: &str = "launch";
 /// Sent to every session when what a document's servers can do changes: `{id}`.
 pub const CHANGED: &str = "language/changed";
+/// Told to the windows of a project when one of its servers did not start.
+pub const FAILED: &str = "language/failed";
 /// How often a server that ends on its own is started again.
 pub const MAX_FAILURES: usize = 3;
 /// How long a server may take to start.
@@ -302,6 +307,8 @@ pub struct LanguageServers {
     routes: Routes,
     /// The user's routes and shadowing.
     settings: OnceLock<Arc<SettingsService>>,
+    /// The windows told when a server of their project does not start.
+    windows: OnceLock<Arc<crate::sessions::Windows>>,
     /// Itself, for the threads and server events that outlive a call.
     this: Weak<Self>,
 }
@@ -370,8 +377,14 @@ impl LanguageServers {
             listeners: Listeners::default(),
             routes: Routes::default(),
             settings: OnceLock::new(),
+            windows: OnceLock::new(),
             this: this.clone(),
         })
+    }
+
+    /// Where the windows are told of servers that do not start; set once.
+    pub fn set_windows(&self, windows: Arc<crate::sessions::Windows>) {
+        let _ = self.windows.set(windows);
     }
 
     /// How plugins' code is reached; set once.
@@ -573,9 +586,28 @@ impl LanguageServers {
             Ok(server) => server,
             Err(error) => {
                 tracing::warn!(plugin = %def.plugin, server = def.id, %error, "a language server did not start");
-                let mut state = lock(&self.state);
-                state.servers.remove(&key);
-                *state.failures.entry(key).or_default() += 1;
+                let windows: Vec<String> = {
+                    let mut state = lock(&self.state);
+                    state.servers.remove(&key);
+                    *state.failures.entry(key.clone()).or_default() += 1;
+                    state
+                        .windows
+                        .iter()
+                        .filter(|(_, root)| **root == key.0)
+                        .map(|(window, _)| window.clone())
+                        .collect()
+                };
+                if let Some(all) = self.windows.get() {
+                    let told = json!({
+                        "plugin": def.plugin.as_str(),
+                        "server": def.id,
+                        "name": def.plugin_name,
+                        "error": error,
+                    });
+                    for window in windows {
+                        all.notify(&window, FAILED, told.clone());
+                    }
+                }
                 return;
             }
         };
