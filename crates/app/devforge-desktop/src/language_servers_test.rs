@@ -1,0 +1,311 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use devforge_base::PluginId;
+use devforge_plugin_manifest::Manifest;
+use serde_json::{Value, json};
+
+use super::*;
+use crate::documents::Change as DocumentChange;
+use crate::testing::{FakeShell, fake_language_server};
+
+const WINDOW: &str = "main";
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    documents: Arc<Documents>,
+    decorations: Arc<Decorations>,
+    servers: Arc<LanguageServers>,
+}
+
+fn def() -> ServerDef {
+    ServerDef {
+        plugin: PluginId::parse("com.example.sample").expect("id"),
+        id: "fake".into(),
+        language_id: "plaintext".into(),
+        extensions: vec![".txt".into()],
+        filenames: vec!["NOTES".into()],
+        launch: Launch::Program {
+            program: fake_language_server().to_path_buf(),
+            args: Vec::new(),
+        },
+        initialization_options: json!({}),
+    }
+}
+
+fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().expect("temp");
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .projects
+        .lock()
+        .expect("projects")
+        .insert(WINDOW.into(), dir.path().to_path_buf());
+    let documents = Arc::new(Documents::new().expect("documents"));
+    let decorations = Arc::new(Decorations::new());
+    let servers = LanguageServers::new(
+        Arc::clone(&documents),
+        Arc::clone(&decorations),
+        Arc::clone(&shell) as Arc<dyn Shell>,
+    );
+    servers.follow(&documents);
+    servers.add(def());
+    Fixture {
+        dir,
+        documents,
+        decorations,
+        servers,
+    }
+}
+
+/// Waits up to ten seconds for `check` to hold.
+fn until(what: &str, mut check: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !check() {
+        assert!(start.elapsed() < Duration::from_secs(10), "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn ready(servers: &LanguageServers, id: DocumentId) -> Arc<Running> {
+    until("the server started and opened the document", || {
+        servers
+            .running()
+            .iter()
+            .any(|r| lock(&r.documents).contains_key(&id))
+    });
+    servers.running().remove(0)
+}
+
+fn server_text(running: &Running, path: &Path) -> Value {
+    running
+        .server
+        .request(
+            "fake/text",
+            json!({ "uri": file_uri(path) }),
+            Duration::from_secs(5),
+        )
+        .expect("text")
+}
+
+#[test]
+fn a_document_opened_in_a_project_window_reaches_its_server() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "hello TODO\n").expect("write");
+    let other = f.dir.path().join("b.rs");
+    std::fs::write(&other, "fn main() {}\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    f.documents.open(WINDOW, &other).expect("open other");
+    let running = ready(&f.servers, info.id);
+    assert_eq!(
+        f.servers.running().len(),
+        1,
+        "one server per project and declaration"
+    );
+    assert_eq!(lock(&running.documents).len(), 1, "it takes only its files");
+    assert_eq!(server_text(&running, &file), json!("hello TODO\n"));
+
+    // Its problems become the document's layer, in UTF-16 offsets.
+    until("problems arrived", || {
+        f.decorations
+            .get(info.id)
+            .iter()
+            .any(|l| l.layer == "lsp:com.example.sample/fake" && !l.diagnostics.is_empty())
+    });
+    let layer = f.decorations.get(info.id).remove(0);
+    assert_eq!(layer.diagnostics[0].from, 6);
+    assert_eq!(layer.diagnostics[0].to, 10);
+    assert_eq!(layer.diagnostics[0].severity, Severity::Warning);
+
+    // Edits follow it by ranges.
+    let version = f
+        .documents
+        .edit(
+            "editor",
+            info.id,
+            info.version,
+            &[DocumentChange {
+                from: 0,
+                to: 5,
+                insert: "bye".into(),
+            }],
+            None,
+        )
+        .expect("edit");
+    assert_eq!(server_text(&running, &file), json!("bye TODO\n"));
+    until("problems moved", || {
+        f.decorations.get(info.id).first().is_some_and(|l| {
+            l.version == version && l.diagnostics.first().is_some_and(|d| d.from == 4)
+        })
+    });
+
+    let info_now = f.servers.info(info.id);
+    assert_eq!(info_now["completion"], json!(true));
+    assert_eq!(info_now["hover"], json!(true));
+    let found = f
+        .servers
+        .completion(info.id, version, 2, None)
+        .expect("completion");
+    let labels: Vec<&str> = found.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels, ["alpha", "beta"]);
+    let hover = f.servers.hover(info.id, version, 5).expect("hover");
+    assert!(
+        hover["markdown"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("TODO"),
+        "{hover}"
+    );
+    let outdated = f
+        .servers
+        .completion(info.id, info.version, 2, None)
+        .expect_err("outdated");
+    assert_eq!(outdated.code(), "language.outdated");
+
+    // Closing it tells the server; the last window of the project stops it.
+    f.documents.close(WINDOW, info.id).expect("close");
+    assert_eq!(server_text(&running, &file), Value::Null);
+    f.servers.window_closed(WINDOW);
+    assert!(f.servers.running().is_empty());
+    until("the server stopped", || !running.server.is_running());
+}
+
+#[test]
+fn a_document_outside_any_project_window_starts_nothing() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "x").expect("write");
+    let info = f.documents.open("elsewhere", &file).expect("open");
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(f.servers.running().is_empty());
+    assert_eq!(f.servers.info(info.id)["servers"], json!([]));
+    let none = f
+        .servers
+        .completion(info.id, info.version, 0, None)
+        .expect("nothing");
+    assert!(none.items.is_empty());
+}
+
+#[test]
+fn a_server_that_cannot_start_is_given_up() {
+    let f = fixture();
+    f.servers.remove_plugin(&def().plugin);
+    f.servers.add(ServerDef {
+        launch: Launch::Program {
+            program: f.dir.path().join("missing"),
+            args: Vec::new(),
+        },
+        ..def()
+    });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "x").expect("write");
+    for _ in 0..MAX_FAILURES + 1 {
+        let info = f.documents.open(WINDOW, &file).expect("open");
+        until("the start failed", || {
+            lock(&f.servers.state).servers.is_empty()
+        });
+        f.documents.close(WINDOW, info.id).expect("close");
+    }
+    let key = (f.dir.path().to_path_buf(), def().plugin, "fake".to_string());
+    assert_eq!(
+        lock(&f.servers.state).failures.get(&key),
+        Some(&MAX_FAILURES)
+    );
+}
+
+fn manifest(process: &str) -> Manifest {
+    Manifest::parse(&format!(
+        r#"schema = 1
+[plugin]
+id = "com.example.sample"
+name = "plugin.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+[permissions]
+process = [{process}]
+"#
+    ))
+    .expect("manifest")
+}
+
+#[test]
+fn declarations_are_checked() {
+    let at = Path::new("/plugins/sample");
+    let manifest = manifest(r#""@plugin:bin/{target}/server{exe}""#);
+    let def = server_def(
+        &manifest,
+        at,
+        &json!({"id": "s", "languageId": "sample", "extensions": [".s"],
+                "command": "bin/{target}/server{exe}", "args": ["--stdio"]}),
+    )
+    .expect("def");
+    let Launch::Program { program, args } = &def.launch else {
+        panic!("a program")
+    };
+    assert!(program.starts_with(at));
+    assert_eq!(args, &["--stdio"]);
+    assert!(def.takes(Path::new("/p/A.S")));
+    assert!(!def.takes(Path::new("/p/.s")));
+
+    let code = server_def(
+        &manifest,
+        at,
+        &json!({"id": "s", "languageId": "sample", "filenames": ["x"], "impl": "server"}),
+    )
+    .expect("code");
+    assert_eq!(
+        code.launch,
+        Launch::Code {
+            implementation: "server".into()
+        }
+    );
+    for (payload, code) in [
+        (
+            json!({"id": "s", "languageId": "sample", "extensions": [".s"], "command": "bin/other"}),
+            "plugin.language-server.not-permitted",
+        ),
+        (
+            json!({"id": "s", "languageId": "sample", "command": "bin/{target}/server{exe}"}),
+            "plugin.contribution.invalid",
+        ),
+        (
+            json!({"id": "s", "languageId": "sample", "extensions": [".s"]}),
+            "plugin.contribution.invalid",
+        ),
+        (
+            json!({"id": "s", "languageId": "sample", "extensions": [".s"], "impl": "x", "args": ["a"]}),
+            "plugin.contribution.invalid",
+        ),
+        (
+            json!({"id": "", "languageId": "sample", "extensions": [".s"], "impl": "x"}),
+            "plugin.contribution.invalid",
+        ),
+    ] {
+        let error = server_def(&manifest, at, &payload).expect_err("refused");
+        assert_eq!(error.code(), code, "{payload}");
+    }
+}
+
+#[test]
+fn what_plugin_code_answers_is_checked() {
+    let root = Path::new("/p");
+    let (command, options) = launch_answer(
+        &def(),
+        root,
+        &json!({"command": "/bin/server", "env": {"B": "2", "A": "1"},
+                "initializationOptions": {"x": 1}}),
+    )
+    .expect("launch");
+    assert_eq!(command.cwd, root);
+    assert_eq!(
+        command.env,
+        [("A".into(), "1".into()), ("B".into(), "2".into())]
+    );
+    assert_eq!(options, json!({"x": 1}));
+    let relative =
+        launch_answer(&def(), root, &json!({"command": "server"})).expect_err("relative");
+    assert_eq!(relative.code(), "language.launch-invalid");
+}

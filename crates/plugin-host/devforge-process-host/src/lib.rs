@@ -34,7 +34,7 @@ pub use connection::{HostHandler, NoHost, ProcessPlugin};
 pub use devforge_process_sdk::{
     MAX_FRAME_BYTES, RpcError, RpcId, RpcMessage, read_frame, write_frame,
 };
-pub use launch::{LaunchSpec, PROTOCOL_VERSION, TARGET_TRIPLE};
+pub use launch::{LaunchSpec, PROTOCOL_VERSION, TARGET_TRIPLE, resolve_entry};
 pub use loader::ProcessLoader;
 pub use restart::{CrashHistory, RestartDecision, RestartPolicy};
 pub use supervisor::{Supervisor, SupervisorEvent};

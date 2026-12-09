@@ -44,6 +44,7 @@ use serde_json::{Value, json};
 
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
+use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
 use crate::plugin_files::PluginFiles;
 use crate::projects::Shell;
 use crate::sessions::{Listeners, from_value, lock, to_value};
@@ -218,6 +219,8 @@ pub struct Plugins {
     /// Where the user's plugins are installed.
     user: OnceLock<PluginDirs>,
     shell: OnceLock<Arc<dyn Shell>>,
+    /// Where plugins' language servers go.
+    language_servers: OnceLock<Arc<LanguageServers>>,
     /// Where process plugins call back into the IDE.
     backend_host: OnceLock<Arc<dyn HostHandler>>,
     /// Under which each process plugin gets its own data folder (`<root>/<plugin id>`).
@@ -308,6 +311,7 @@ impl Plugins {
             manager: OnceLock::new(),
             user: OnceLock::new(),
             shell: OnceLock::new(),
+            language_servers: OnceLock::new(),
             backend_host: OnceLock::new(),
             data_root: OnceLock::new(),
             targets,
@@ -341,6 +345,11 @@ impl Plugins {
     /// The shell, for picking packages to install.
     pub fn set_shell(&self, shell: Arc<dyn Shell>) {
         let _ = self.shell.set(shell);
+    }
+
+    /// Where plugins' language servers go; set once.
+    pub fn set_language_servers(&self, servers: Arc<LanguageServers>) {
+        let _ = self.language_servers.set(servers);
     }
 
     /// The runtimes plugin code runs on.
@@ -944,6 +953,11 @@ impl Plugins {
         for payload in extensions(manifest, PROJECT_IMPORTER_POINT) {
             self.targets.workspaces.add(importer_def(&id, payload)?);
         }
+        if let Some(servers) = self.language_servers.get() {
+            for payload in extensions(manifest, LANGUAGE_SERVER_POINT) {
+                servers.add(server_def(manifest, &record.location, payload)?);
+            }
+        }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
         }
@@ -976,6 +990,9 @@ impl Plugins {
         self.targets.files.remove_plugin(plugin);
         self.targets.settings.remove_plugin(plugin);
         self.targets.structures.remove_plugin(plugin);
+        if let Some(servers) = self.language_servers.get() {
+            servers.remove_plugin(plugin);
+        }
         self.targets.workspaces.remove_plugin(plugin);
     }
 

@@ -1341,6 +1341,7 @@ dependencies = [
  "devforge-download",
  "devforge-ext",
  "devforge-i18n",
+ "devforge-lsp-bridge",
  "devforge-plugin-manager",
  "devforge-plugin-manifest",
  "devforge-plugin-resolver",

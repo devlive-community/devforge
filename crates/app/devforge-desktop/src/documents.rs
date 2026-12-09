@@ -109,6 +109,8 @@ struct Shadows {
 #[derive(Debug)]
 pub struct Documents {
     manager: Arc<DocumentManager>,
+    opened: OpenedHooks,
+    changed: Arc<ChangedHooks>,
     shadows: Arc<Mutex<Shadows>>,
     /// One edit at a time, so an edit's offsets are converted against the text it applies to.
     editing: Mutex<()>,
@@ -163,6 +165,30 @@ impl std::fmt::Debug for SavedHooks {
 }
 
 type ClosedHook = Box<dyn Fn(DocumentId) + Send + Sync>;
+
+type OpenedHook = Box<dyn Fn(&str, &DocumentSnapshot) + Send + Sync>;
+
+/// Called with every open of a document by a window.
+#[derive(Default)]
+struct OpenedHooks(Mutex<Vec<OpenedHook>>);
+
+impl std::fmt::Debug for OpenedHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} hooks", lock(&self.0).len())
+    }
+}
+
+type ChangedHook = Box<dyn Fn(&ChangedParams) + Send + Sync>;
+
+/// Called with every change of an open document, in order, before the sessions hear of it.
+#[derive(Default)]
+struct ChangedHooks(Mutex<Vec<ChangedHook>>);
+
+impl std::fmt::Debug for ChangedHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} hooks", lock(&self.0).len())
+    }
+}
 
 impl std::fmt::Debug for ClosedHooks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -230,19 +256,23 @@ impl Documents {
         let manager = DocumentManager::new(Arc::new(Vfs::new()), Arc::clone(&bus));
         let shadows: Arc<Mutex<Shadows>> = Arc::default();
         let listeners: Arc<Listeners> = Arc::default();
-        let (sink, notify, weak) = (
+        let changed: Arc<ChangedHooks> = Arc::default();
+        let (sink, notify, weak, hooks) = (
             Arc::clone(&shadows),
             Arc::clone(&listeners),
             Arc::downgrade(&manager),
+            Arc::clone(&changed),
         );
         bus.subscribe(&DOCUMENT_CHANGED, &scope, move |change: &DocumentChange| {
             let Some(manager) = weak.upgrade() else {
                 return;
             };
-            forward(&manager, &sink, &notify, change);
+            forward(&manager, &sink, &notify, &hooks, change);
         })?;
         Ok(Self {
             manager,
+            opened: OpenedHooks::default(),
+            changed,
             shadows,
             editing: Mutex::new(()),
             listeners,
@@ -276,6 +306,9 @@ impl Documents {
                 .push(snapshot.id);
             first
         };
+        for hook in lock(&self.opened.0).iter() {
+            hook(window, &snapshot);
+        }
         let document = info(&snapshot);
         if first
             && !snapshot.dirty
@@ -485,6 +518,17 @@ impl Documents {
         Ok(true)
     }
 
+    /// Calls `hook` with the window and the document each time a window opens one.
+    pub fn on_opened(&self, hook: impl Fn(&str, &DocumentSnapshot) + Send + Sync + 'static) {
+        lock(&self.opened.0).push(Box::new(hook));
+    }
+
+    /// Calls `hook` with every change of an open document, in order, before the windows hear
+    /// of it.
+    pub fn on_changed(&self, hook: impl Fn(&ChangedParams) + Send + Sync + 'static) {
+        lock(&self.changed.0).push(Box::new(hook));
+    }
+
     /// Calls `hook` with every document that closes for good.
     pub fn on_closed(&self, hook: impl Fn(DocumentId) + Send + Sync + 'static) {
         lock(&self.closed.0).push(Box::new(hook));
@@ -553,6 +597,7 @@ fn forward(
     manager: &DocumentManager,
     shadows: &Mutex<Shadows>,
     listeners: &Listeners,
+    hooks: &ChangedHooks,
     change: &DocumentChange,
 ) {
     let params = {
@@ -582,6 +627,9 @@ fn forward(
             dirty: after.dirty,
         }
     };
+    for hook in lock(&hooks.0).iter() {
+        hook(&params);
+    }
     match serde_json::to_value(&params) {
         Ok(value) => listeners.notify(CHANGED, value),
         Err(error) => tracing::error!(%error, "a document change does not serialize"),

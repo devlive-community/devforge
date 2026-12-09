@@ -15,6 +15,7 @@ mod grammars;
 mod hot_exit;
 mod i18n;
 mod keymaps;
+mod language_servers;
 mod menus;
 mod native_menu;
 mod onboarding;
@@ -385,6 +386,7 @@ pub fn run() {
             }
             exiting.store(true, Ordering::SeqCst);
             remember_session(app);
+            app.state::<Arc<Core>>().exiting();
         }
     });
 }

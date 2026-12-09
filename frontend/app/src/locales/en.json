@@ -102,6 +102,9 @@
       },
       "catalog": {
         "unknown": "The package is not in the plugin catalog"
+      },
+      "language-server": {
+        "not-permitted": "The plugin may not start the language server {command}"
       }
     },
     "settings": {
@@ -177,6 +180,20 @@
       "no-data": "The plugin {plugin} has no folder of its own to download into",
       "checksum-unknown": "{algorithm} is not a supported checksum",
       "not-contributor": "The plugin {plugin} cannot use the network for {contributor}, which does not contribute to it"
+    },
+    "language": {
+      "outdated": "The document changed in the meantime; try again",
+      "launch-invalid": "The plugin did not say how to start its language server",
+      "unavailable": "Language services are not available"
+    },
+    "lsp": {
+      "spawn-failed": "The language server {server} could not be started",
+      "initialize-failed": "The language server {server} failed to start",
+      "exited": "The language server {server} has stopped",
+      "timeout": "The language server {server} took too long to answer",
+      "cancelled": "The request was cancelled",
+      "content-modified": "The document changed in the meantime; try again",
+      "request-failed": "The language server {server} could not answer: {message}"
     }
   },
   "menu": {

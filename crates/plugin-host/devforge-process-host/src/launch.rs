@@ -130,7 +130,7 @@ impl LaunchSpec {
 }
 
 /// Substitutes `{target}` and `{exe}` and keeps the result inside `install_dir`.
-pub(crate) fn resolve_entry(install_dir: &Path, entry: &str) -> Result<PathBuf> {
+pub fn resolve_entry(install_dir: &Path, entry: &str) -> Result<PathBuf> {
     let exe = std::env::consts::EXE_SUFFIX;
     let relative = entry
         .replace("{target}", TARGET_TRIPLE)

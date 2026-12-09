@@ -19,6 +19,7 @@ use crate::find_in_files::FindInFiles;
 use crate::grammars::Grammars;
 use crate::hot_exit::{self, HotExit};
 use crate::i18n::Translations;
+use crate::language_servers::LanguageServers;
 use crate::menus::Menus;
 use crate::onboarding::Onboarding;
 use crate::plugin_files::PluginFiles;
@@ -74,6 +75,7 @@ pub struct Core {
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
     structures: Arc<Structures>,
+    language_servers: Arc<LanguageServers>,
     workspaces: Arc<Workspaces>,
     themes: Arc<Themes>,
     tasks: Arc<Tasks>,
@@ -184,6 +186,21 @@ impl Core {
             }
         });
         plugins.set_shell(Arc::clone(projects.shell()));
+        // Language servers plugins declare, for the documents of projects' windows.
+        let language_servers = LanguageServers::new(
+            Arc::clone(&documents),
+            Arc::clone(&decorations),
+            Arc::clone(projects.shell()),
+        );
+        language_servers.follow(&documents);
+        let reach = Arc::downgrade(&plugins);
+        language_servers.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("language.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        plugins.set_language_servers(Arc::clone(&language_servers));
         let search = Arc::new(Search::new(
             Arc::clone(projects.shell()),
             Arc::clone(&menus),
@@ -301,6 +318,7 @@ impl Core {
             plugins,
             grammars,
             structures,
+            language_servers,
             workspaces,
             themes,
             tasks,
@@ -347,6 +365,11 @@ impl Core {
     }
 
     /// Asks before quitting (see [`QuitGuard`]).
+    /// Stops what runs outside the IDE before it ends.
+    pub fn exiting(&self) {
+        self.language_servers.stop_all();
+    }
+
     pub fn quit(&self) -> &Arc<QuitGuard> {
         &self.quit
     }
@@ -380,6 +403,7 @@ impl Core {
         // Its unsaved changes are kept before its documents are let go.
         self.hot_exit.flush();
         self.documents.window_closed(window);
+        self.language_servers.window_closed(window);
         self.windows.remove(window);
         self.search.window_closed(window);
         self.backends.window_closed(window);
@@ -409,6 +433,7 @@ impl Core {
         self.menus.listen(endpoint.clone());
         self.documents.listen(endpoint.clone());
         self.decorations.listen(endpoint.clone());
+        self.language_servers.listen(endpoint.clone());
         self.workspaces.listen(endpoint.clone());
         self.views.listen(endpoint.clone());
         self.themes.listen(endpoint.clone());
@@ -456,6 +481,7 @@ impl Core {
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
+        self.language_servers.serve(&mut router)?;
         self.workspaces
             .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;

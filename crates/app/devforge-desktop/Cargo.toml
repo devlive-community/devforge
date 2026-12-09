@@ -25,6 +25,7 @@ devforge-download.workspace = true
 devforge-ext.workspace = true
 devforge-tasks.workspace = true
 devforge-i18n.workspace = true
+devforge-lsp-bridge.workspace = true
 devforge-plugin-manager.workspace = true
 devforge-plugin-manifest.workspace = true
 devforge-plugin-resolver.workspace = true
