@@ -1,0 +1,5 @@
+{
+  "plugin.java-debug.name": "Java 调试器",
+  "error.java-debug.no-project": "调试器不知道要调试哪个项目",
+  "error.java-debug.no-port": "Java 语言服务器没有启动调试会话；Java 调试器是否已加载到其中？安装插件后请重启 IDE"
+}

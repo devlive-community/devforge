@@ -1,0 +1,23 @@
+# The Java debugger plugin's own code: has the Java language server start a java-debug session
+# for a project. Built into the plugin package as `bin/<target>/devforge-java-debug`; the IDE
+# starts it as a process plugin.
+[package]
+name = "devforge-java-debug-backend"
+description = "The Java debugger plugin's process: java-debug sessions in Eclipse JDT LS"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-java-debug"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,43 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.java-debug"
+name = "plugin.java-debug.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It has the Java
+# language server start a debug session and tells the IDE where to reach it.
+runtime = "process"
+entry = "bin/{target}/devforge-java-debug{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The debug adapter runs inside Eclipse JDT LS, which the Java language server plugin starts;
+# its service devforge:java-jdt/commands@1.0.0 runs the server's commands.
+[dependencies]
+"org.devlive.devforge.java-jdt" = ">=0.1.0, <1.0.0"
+
+# Microsoft's java-debug, an OSGi bundle JDT LS loads.
+[[extensions."org.devlive.devforge.java-jdt.bundles"]]
+id = "debug"
+resource = "debug"
+
+# Debugs what run configuration types name as debugged by `java`. The IDE asks the plugin's code
+# `adapter`, which starts a debug session in the project's language server and answers the
+# port it listens on.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "java"
+type = "java"
+impl = "adapter"
+
+# java-debug from Maven Central, downloaded with the language server the first time it is
+# prepared, not shipped with the plugin.
+[[resources]]
+id = "debug"
+version = "0.53.1"
+kind = "jar"
+url = "https://repo1.maven.org/maven2/com/microsoft/java/com.microsoft.java.debug.plugin/0.53.1/com.microsoft.java.debug.plugin-0.53.1.jar"
+sha256 = "4f4778d452a6a0665536f43ce4e32403a24be6593336b80dc85a322912859e24"
+size = 2960556
+license = "EPL-1.0"
