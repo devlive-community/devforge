@@ -19,6 +19,12 @@
 //! `console` (or `stdout` / `stderr`). Without a program of its own, the execution lasts as
 //! long as its session.
 //!
+//! An execution of a type that runs tests (see [`crate::test_events`]) keeps their tree:
+//! `run/test` (`{execution, node}`) tells the window of each change, `run/tests`
+//! (`{execution}` → `{nodes}`) gives the whole tree, `run/locate` (`{execution, location}` →
+//! `{path, line?}`) asks the type's plugin where a test is written. `run/start` may name the
+//! tests to run (`tests`, their ids), such as the ones that failed.
+//!
 //! Stopping asks the process and what it started to end, and ends them after [`GRACE`] if
 //! they have not. Starting a configuration again closes its finished executions in that window.
 //! Every execution of a window stops when the window closes, and every one when the IDE quits.
@@ -38,8 +44,11 @@ use serde_json::{Value, json};
 
 use crate::debugger::{DebugSink, DebugStart, Debugger};
 use crate::projects::Shell;
-use crate::run_configurations::{self, Configuration, DEBUG, LAUNCH, RunTypes, Starter, TypeDef};
+use crate::run_configurations::{
+    self, Configuration, DEBUG, LAUNCH, LOCATE, RunTypes, Starter, TypeDef,
+};
 use crate::sessions::{Windows, from_value, lock, to_value};
+use crate::test_events::{Node, Splitter, TestTree};
 
 /// Output kept per execution, in bytes; older output is dropped.
 pub const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
@@ -50,11 +59,17 @@ pub const GRACE: Duration = Duration::from_secs(3);
 pub const EXECUTION: &str = "run/execution";
 /// Sent to a window with an execution's new output.
 pub const OUTPUT: &str = "run/output";
+/// Sent to a window when a test of one of its executions changes.
+pub const TEST: &str = "run/test";
 /// How long a program being debugged may take to write that it is ready.
 pub const READY_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a type's code may take to say how to run a configuration: it may download what
+/// the run needs first.
+pub const LAUNCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
-/// How a plugin's code is reached: (plugin, implementation, method, arguments).
-pub type Caller = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync;
+/// How a plugin's code is reached, waiting at most the given time.
+pub type TimedCaller =
+    dyn Fn(&PluginId, &str, &str, &Value, Duration) -> Result<Value> + Send + Sync;
 
 /// What runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,7 +208,16 @@ struct Execution {
     started: u64,
     /// Whether it is debugged.
     debug: bool,
+    /// Its tests, for a type that runs tests.
+    tests: Option<Mutex<Tests>>,
     inner: Mutex<Inner>,
+}
+
+/// The tests of an execution, and what of its output is not shown yet.
+#[derive(Debug, Default)]
+struct Tests {
+    splitter: Splitter,
+    tree: TestTree,
 }
 
 impl Execution {
@@ -205,6 +229,7 @@ impl Execution {
             "type": self.kind,
             "started": self.started,
             "debug": self.debug,
+            "tests": self.tests.is_some(),
             "state": inner.phase,
             "exitCode": inner.exit_code,
             "signal": inner.signal,
@@ -246,6 +271,16 @@ struct StartParams {
     name: String,
     #[serde(default)]
     debug: bool,
+    /// The tests to run, by id; all when empty.
+    #[serde(default)]
+    tests: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocateParams {
+    execution: u64,
+    location: Value,
 }
 
 #[derive(Debug, Deserialize)]
@@ -274,7 +309,7 @@ pub struct Executions {
     types: Arc<RunTypes>,
     shell: Arc<dyn Shell>,
     windows: Arc<Windows>,
-    caller: OnceLock<Box<Caller>>,
+    caller: OnceLock<Box<TimedCaller>>,
     debugger: OnceLock<Arc<Debugger>>,
     executions: Mutex<BTreeMap<u64, Arc<Execution>>>,
     next: AtomicU64,
@@ -336,10 +371,14 @@ impl Executions {
         })
     }
 
-    /// How plugins' code is reached; set once.
+    /// How plugins' code is reached (plugin, implementation, method, arguments, how long it
+    /// may take); set once.
     pub fn set_caller(
         &self,
-        caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
+        caller: impl Fn(&PluginId, &str, &str, &Value, Duration) -> Result<Value>
+        + Send
+        + Sync
+        + 'static,
     ) {
         let _ = self.caller.set(Box::new(caller));
     }
@@ -367,6 +406,45 @@ impl Executions {
             .notify(&execution.window, EXECUTION, execution.summary());
     }
 
+    /// Output of `execution`'s program: event lines of its tests go to their tree, the rest
+    /// to the console.
+    fn output_of(&self, execution: &Execution, stream: &'static str, text: &str, end: bool) {
+        let Some(tests) = execution.tests.as_ref().filter(|_| stream == "stdout") else {
+            if !text.is_empty() {
+                self.emit(execution, stream, text);
+            }
+            return;
+        };
+        let (split, changed) = {
+            let mut tests = lock(tests);
+            let mut split = tests.splitter.push(text);
+            if end {
+                let rest = tests.splitter.finish();
+                split.text.push_str(&rest.text);
+                split.events.extend(rest.events);
+            }
+            let mut changed: Vec<Node> = split
+                .events
+                .iter()
+                .filter_map(|event| tests.tree.apply(event))
+                .collect();
+            if end {
+                changed.extend(tests.tree.abort_running());
+            }
+            (split.text, changed)
+        };
+        if !split.is_empty() {
+            self.emit(execution, stream, &split);
+        }
+        for node in changed {
+            self.windows.notify(
+                &execution.window,
+                TEST,
+                json!({ "execution": execution.id, "node": node }),
+            );
+        }
+    }
+
     fn emit(&self, execution: &Execution, stream: &'static str, text: &str) {
         execution.keep(stream, text);
         self.windows.notify(
@@ -376,11 +454,17 @@ impl Executions {
         );
     }
 
-    /// Starts the configuration called `name` of `window`'s project; `debug` debugs it.
-    pub fn start(&self, window: &str, name: &str, debug: bool) -> Result<Value> {
+    /// Starts the configuration called `name` of `window`'s project; `debug` debugs it;
+    /// `tests`, when not empty, are the ids of the only tests to run.
+    pub fn start(&self, window: &str, name: &str, debug: bool, tests: &[String]) -> Result<Value> {
         let root = self.root(window)?;
         let configuration = run_configurations::find(&root, name)?;
         let def = self.types.check(&configuration)?;
+        let only: Vec<String> = if def.tests {
+            tests.to_vec()
+        } else {
+            Vec::new()
+        };
         let debugger = if debug {
             let kind = def
                 .debugger
@@ -408,6 +492,7 @@ impl Executions {
             kind: configuration.kind.clone(),
             started: now_millis(),
             debug,
+            tests: def.tests.then(Mutex::default),
             inner: Mutex::new(Inner {
                 phase: Phase::Starting,
                 exit_code: None,
@@ -432,11 +517,17 @@ impl Executions {
             .name("run-start".into())
             .spawn(move || {
                 let outcome = match debugger {
-                    Some((debugger, kind)) => {
-                        this.debug(&root, &def, &configuration, &execution, &debugger, kind)
-                    }
+                    Some((debugger, kind)) => this.debug(
+                        &root,
+                        &def,
+                        &configuration,
+                        &only,
+                        &execution,
+                        &debugger,
+                        kind,
+                    ),
                     None => this
-                        .launch(&root, &def, &configuration)
+                        .launch(&root, &def, &configuration, &only)
                         .and_then(|launch| this.spawn(&execution, &launch)),
                 };
                 if let Err(error) = outcome {
@@ -454,8 +545,24 @@ impl Executions {
         Ok(summary)
     }
 
+    /// What the type's code is asked about `configuration`: with `tests`, the ids of the only
+    /// tests to run, when there are any.
+    fn arguments(root: &Path, configuration: &Configuration, tests: &[String]) -> Value {
+        let mut arguments = json!({ "project": root, "configuration": configuration });
+        if !tests.is_empty() {
+            arguments["tests"] = json!(tests);
+        }
+        arguments
+    }
+
     /// What runs for `configuration`, of type `def`, in the project at `root`.
-    fn launch(&self, root: &Path, def: &TypeDef, configuration: &Configuration) -> Result<Launch> {
+    fn launch(
+        &self,
+        root: &Path,
+        def: &TypeDef,
+        configuration: &Configuration,
+        tests: &[String],
+    ) -> Result<Launch> {
         match &def.starter {
             Starter::Command => command_launch(root, &configuration.options),
             Starter::Code { implementation } => {
@@ -467,7 +574,8 @@ impl Executions {
                     &def.plugin,
                     implementation,
                     LAUNCH,
-                    &json!({ "project": root, "configuration": configuration }),
+                    &Self::arguments(root, configuration, tests),
+                    LAUNCH_TIMEOUT,
                 )?;
                 let answer: LaunchAnswer = serde_json::from_value(answer).map_err(|e| {
                     Error::new("run.launch.invalid")
@@ -481,11 +589,13 @@ impl Executions {
 
     /// Debugs `configuration` as `execution`: starts its program if it has one, waits until
     /// it is ready, then the session.
+    #[allow(clippy::too_many_arguments)]
     fn debug(
         &self,
         root: &Path,
         def: &TypeDef,
         configuration: &Configuration,
+        tests: &[String],
         execution: &Arc<Execution>,
         debugger: &Arc<Debugger>,
         kind: String,
@@ -501,7 +611,8 @@ impl Executions {
             &def.plugin,
             implementation,
             DEBUG,
-            &json!({ "project": root, "configuration": configuration }),
+            &Self::arguments(root, configuration, tests),
+            LAUNCH_TIMEOUT,
         )?;
         let answer: DebugAnswer = serde_json::from_value(answer).map_err(|e| {
             Error::new("run.debug.invalid")
@@ -663,11 +774,9 @@ impl Executions {
                     }
                     let text = String::from_utf8_lossy(&pending[..whole]).into_owned();
                     pending.drain(..whole);
-                    this.emit(&execution, stream, &text);
+                    this.output_of(&execution, stream, &text, false);
                 }
-                if !pending.is_empty() {
-                    this.emit(&execution, stream, &String::from_utf8_lossy(&pending));
-                }
+                this.output_of(&execution, stream, &String::from_utf8_lossy(&pending), true);
             })
             .ok()
     }
@@ -801,6 +910,44 @@ impl Executions {
             .collect()
     }
 
+    /// The tests of execution `id`, in the order they started: `{nodes}`.
+    pub fn tests(&self, id: u64) -> Result<Value> {
+        let execution = self.get(id)?;
+        let nodes: Vec<Node> = execution
+            .tests
+            .as_ref()
+            .map(|tests| lock(tests).tree.nodes().to_vec())
+            .unwrap_or_default();
+        Ok(json!({ "nodes": nodes }))
+    }
+
+    /// Where the test at `location`, as execution `id`'s program reported it, is written:
+    /// `{path, line?}`, asked of the execution's type.
+    pub fn locate(&self, id: u64, location: &Value) -> Result<Value> {
+        let execution = self.get(id)?;
+        let def = self
+            .types
+            .get(&execution.kind)
+            .ok_or_else(|| Error::new("run.type.unknown").with("type", execution.kind.clone()))?;
+        let Starter::Code { implementation } = &def.starter else {
+            return Err(Error::new("run.locate.unsupported").with("type", def.id.clone()));
+        };
+        if !def.tests {
+            return Err(Error::new("run.locate.unsupported").with("type", def.id.clone()));
+        }
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        caller(
+            &def.plugin,
+            implementation,
+            LOCATE,
+            &json!({ "project": self.root(&execution.window)?, "location": location }),
+            Duration::from_secs(30),
+        )
+    }
+
     /// The output kept of execution `id`: `{chunks: [{stream, text}], trimmed}`.
     pub fn output(&self, id: u64) -> Result<Value> {
         let execution = self.get(id)?;
@@ -874,7 +1021,17 @@ impl Executions {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/start", move |params, _context| {
             let params: StartParams = from_value(params)?;
-            this.start(&label, &params.name, params.debug)
+            this.start(&label, &params.name, params.debug, &params.tests)
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/tests", move |params, _context| {
+            let params: ExecutionParams = from_value(params)?;
+            this.tests(params.execution)
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/locate", move |params, _context| {
+            let params: LocateParams = from_value(params)?;
+            this.locate(params.execution, &params.location)
         })?;
         let this = Arc::clone(self);
         router.request("run/stop", move |params, _context| {

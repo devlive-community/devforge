@@ -26,6 +26,13 @@
 //! shape, a program the platform starts first, such as one waiting for a debugger, and
 //! `waitFor`, text the program writes once the adapter can be reached.
 //!
+//! A type that runs tests says so (`tests = true`): its program reports them as it runs them
+//! (see [`crate::test_events`]) and the console shows them as a tree. `launch` and `debug` are
+//! then also given `tests`, the ids of the tests to run again (the failed ones of a previous
+//! run) when only those are wanted, and the code is asked `locate` (`{project, location}`, a
+//! test's `location` as the program reported it) for where the test is written: `{path,
+//! line?}`, the line counted from 1.
+//!
 //! A project keeps its configurations in `.devforge/run/`, one TOML file each, so they can be
 //! shared with the project:
 //!
@@ -60,6 +67,8 @@ pub const FOLDER: &str = ".devforge/run";
 pub const LAUNCH: &str = "launch";
 /// The method a type's code is asked to debug a configuration.
 pub const DEBUG: &str = "debug";
+/// The method a test type's code is asked where a test is written.
+pub const LOCATE: &str = "locate";
 
 /// How a type's configurations are started.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +92,8 @@ pub struct TypeDef {
     pub starter: Starter,
     /// The type of the debug adapter that debugs its configurations, if they can be.
     pub debugger: Option<String>,
+    /// Whether its configurations run tests and report them.
+    pub tests: bool,
 }
 
 impl TypeDef {
@@ -95,6 +106,7 @@ impl TypeDef {
             "icon": self.icon,
             "schema": self.schema,
             "debugger": self.debugger,
+            "tests": self.tests,
         })
     }
 }
@@ -113,6 +125,8 @@ struct TypePayload {
     implementation: String,
     #[serde(default)]
     debugger: Option<String>,
+    #[serde(default)]
+    tests: bool,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -147,6 +161,7 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
             implementation: parsed.implementation,
         },
         debugger: parsed.debugger.filter(|d| !d.trim().is_empty()),
+        tests: parsed.tests,
     })
 }
 
@@ -186,6 +201,7 @@ pub fn command_type() -> TypeDef {
         }),
         starter: Starter::Command,
         debugger: None,
+        tests: false,
     }
 }
 

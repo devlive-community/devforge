@@ -127,7 +127,10 @@ fn output_and_the_exit_code_are_kept() {
         "Hello",
         json!({ "program": "sh", "arguments": ["-c", "echo out; echo err >&2; printf 'caf\\303\\251'; exit 3"] }),
     );
-    let started = f.executions.start(WINDOW, "Hello", false).expect("start");
+    let started = f
+        .executions
+        .start(WINDOW, "Hello", false, &[])
+        .expect("start");
     let id = started["id"].as_u64().expect("id");
     let done = finished(&f, id);
     assert_eq!(done["state"], json!("exited"));
@@ -138,7 +141,10 @@ fn output_and_the_exit_code_are_kept() {
     assert!(text(&f, id, "command").starts_with("sh -c "));
 
     // Running it again replaces the finished run.
-    let again = f.executions.start(WINDOW, "Hello", false).expect("again");
+    let again = f
+        .executions
+        .start(WINDOW, "Hello", false, &[])
+        .expect("again");
     finished(&f, again["id"].as_u64().expect("id"));
     assert_eq!(f.executions.list(WINDOW).len(), 1);
     assert!(f.executions.list("other").is_empty());
@@ -153,7 +159,10 @@ fn input_reaches_the_process_and_stopping_ends_it() {
         "Echo",
         json!({ "program": "sh", "arguments": ["-c", "read line; echo got $line; sleep 30"] }),
     );
-    let id = f.executions.start(WINDOW, "Echo", false).expect("start")["id"]
+    let id = f
+        .executions
+        .start(WINDOW, "Echo", false, &[])
+        .expect("start")["id"]
         .as_u64()
         .expect("id");
     until("it runs", || summary(&f, id)["state"] == json!("running"));
@@ -179,7 +188,10 @@ fn a_program_that_cannot_start_fails_the_run() {
         "Missing",
         json!({ "program": "devforge-no-such-program" }),
     );
-    let id = f.executions.start(WINDOW, "Missing", false).expect("start")["id"]
+    let id = f
+        .executions
+        .start(WINDOW, "Missing", false, &[])
+        .expect("start")["id"]
         .as_u64()
         .expect("id");
     let done = finished(&f, id);
@@ -187,14 +199,14 @@ fn a_program_that_cannot_start_fails_the_run() {
     assert_eq!(done["error"]["code"], json!("run.start.failed"));
     assert_eq!(
         f.executions
-            .start(WINDOW, "Nope", false)
+            .start(WINDOW, "Nope", false, &[])
             .expect_err("unknown")
             .code(),
         "run.configuration.unknown"
     );
     assert_eq!(
         f.executions
-            .start("welcome", "Missing", false)
+            .start("welcome", "Missing", false, &[])
             .expect_err("no project")
             .code(),
         "run.project.none"
@@ -218,7 +230,7 @@ fn a_plugin_type_is_started_by_its_code() {
     );
     let project = f.dir.path().to_path_buf();
     f.executions
-        .set_caller(move |plugin, implementation, method, args| {
+        .set_caller(move |plugin, implementation, method, args, _timeout| {
             assert_eq!(plugin, &PluginId::parse("com.example.sample").expect("id"));
             assert_eq!((implementation, method), ("runner", "launch"));
             assert_eq!(args["project"], json!(project));
@@ -235,11 +247,87 @@ fn a_plugin_type_is_started_by_its_code() {
         options: json!({ "who": "you" }),
     };
     save(f.dir.path(), &configuration, None).expect("save");
-    let id = f.executions.start(WINDOW, "App", false).expect("start")["id"]
+    let id = f
+        .executions
+        .start(WINDOW, "App", false, &[])
+        .expect("start")["id"]
         .as_u64()
         .expect("id");
     assert_eq!(finished(&f, id)["exitCode"], json!(0));
     let out = text(&f, id, "stdout");
     let cwd = std::fs::canonicalize(f.dir.path()).expect("canonical");
     assert_eq!(out, format!("hello you\n{}\n", cwd.display()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_test_type_reports_its_tests_as_a_tree() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n",
+    )
+    .expect("manifest");
+    f.types.add(
+        type_def(
+            &manifest,
+            &json!({ "id": "tests", "title": "t", "impl": "runner", "tests": true,
+                "schema": { "type": "object" } }),
+        )
+        .expect("type"),
+    );
+    let asked = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let kept = Arc::clone(&asked);
+    f.executions
+        .set_caller(move |_plugin, implementation, method, args, _timeout| {
+            kept.lock().expect("lock").push(json!([method, args]));
+            match (implementation, method) {
+                ("runner", "launch") => Ok(json!({
+                    "command": "sh",
+                    "args": ["-c", concat!(
+                        "echo '##devforge-test {\"event\":\"started\",\"id\":\"s\",\"name\":\"S\",\"kind\":\"suite\"}';",
+                        "printf 'out ';",
+                        "echo '##devforge-test {\"event\":\"started\",\"id\":\"t\",\"parent\":\"s\",\"name\":\"T\",\"kind\":\"test\",\"location\":{\"class\":\"a.S\"}}';",
+                        "echo 'line';",
+                        "echo '##devforge-test {\"event\":\"finished\",\"id\":\"t\",\"status\":\"failed\",\"message\":\"m\",\"expected\":\"1\",\"actual\":\"2\"}'",
+                    )],
+                })),
+                ("runner", "locate") => Ok(json!({ "path": "/src/a/S.java", "line": 3 })),
+                other => panic!("unexpected call {other:?}"),
+            }
+        });
+    save(
+        f.dir.path(),
+        &Configuration {
+            name: "Tests".into(),
+            kind: "com.example.sample/tests".into(),
+            options: json!({}),
+        },
+        None,
+    )
+    .expect("save");
+    let started = f
+        .executions
+        .start(WINDOW, "Tests", false, &["t".to_string()])
+        .expect("start");
+    assert_eq!(started["tests"], json!(true));
+    let id = started["id"].as_u64().expect("id");
+    finished(&f, id);
+    assert_eq!(text(&f, id, "stdout"), "out line\n");
+    let nodes = f.executions.tests(id).expect("tests")["nodes"].clone();
+    assert_eq!(nodes[0]["id"], "s");
+    assert_eq!(nodes[0]["status"], "aborted", "never finished");
+    assert_eq!(nodes[1]["parent"], "s");
+    assert_eq!(nodes[1]["status"], "failed");
+    assert_eq!(nodes[1]["actual"], "2");
+    assert_eq!(asked.lock().expect("lock")[0][1]["tests"], json!(["t"]));
+
+    let found = f
+        .executions
+        .locate(id, &nodes[1]["location"])
+        .expect("locate");
+    assert_eq!(found["line"], 3);
+    assert_eq!(
+        asked.lock().expect("lock")[1][1]["location"],
+        json!({ "class": "a.S" })
+    );
 }

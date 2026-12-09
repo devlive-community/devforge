@@ -10,6 +10,7 @@ import { pluginErrorMessage } from "../errors.ts";
 import type { Style } from "./ansi.ts";
 import { isActive, type Execution } from "./model.ts";
 import { closeExecution, run, sendInput, show, stop, useRun } from "./store.ts";
+import { TestDetails, TestTree } from "./TestPanel.tsx";
 
 const ANSI_NAMES = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
 
@@ -149,6 +150,8 @@ export function RunConsole() {
   const executions = useRun((state) => state.executions);
   const shown = useRun((state) => state.shown);
   const current = executions.find((e) => e.id === shown) ?? executions[executions.length - 1];
+  // The chosen test, per execution.
+  const [chosen, setChosen] = useState<Record<number, string>>({});
 
   if (!current) {
     return (
@@ -202,7 +205,16 @@ export function RunConsole() {
             onClick={() => void stop(current.id)}
           />
         </div>
+        {current.tests && (
+          <TestTree
+            key={current.id}
+            execution={current}
+            selected={chosen[current.id] ?? null}
+            onSelect={(id) => setChosen((all) => ({ ...all, [current.id]: id }))}
+          />
+        )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {current.tests && <TestDetails execution={current} selected={chosen[current.id] ?? null} />}
           <Output key={current.id} execution={current} />
           <InputLine execution={current} />
         </div>

@@ -8,10 +8,11 @@ import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
-import { activeCommands } from "../editor/store.ts";
+import { activeCommands, openFile } from "../editor/store.ts";
 import { command as debugCommand } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { EMPTY_OUTPUT, append, isActive, upsert, type Execution, type Output, type Stream } from "./model.ts";
+import { upsertNode, type TestNode } from "./tests.ts";
 
 /** A run configuration type (`run/types`). */
 export interface RunType {
@@ -25,6 +26,8 @@ export interface RunType {
   debugger?: string | null;
   /** Whether an installed debugger debugs it. */
   debuggable?: boolean;
+  /** Whether it runs tests. */
+  tests?: boolean;
 }
 
 export interface Configuration {
@@ -51,6 +54,8 @@ interface RunStore {
   selected: string | null;
   executions: Execution[];
   outputs: Record<number, Output>;
+  /** The tests of the executions that run tests, in the order they started. */
+  tests: Record<number, TestNode[]>;
   /** The execution the console shows. */
   shown: number | null;
   /** Whether the configurations dialog is open, and the configuration it opens on. */
@@ -64,6 +69,7 @@ export const useRun = create<RunStore>()(() => ({
   selected: null,
   executions: [],
   outputs: {},
+  tests: {},
   shown: null,
   editing: { open: false, name: null },
 }));
@@ -140,15 +146,17 @@ function revealConsole(): void {
   }
 }
 
-/** Runs the configuration called `name`; `debug` debugs it. */
-export async function run(name: string, debug = false): Promise<void> {
-  const execution = await attempt<Execution>("run/start", { name, debug });
+/** Runs the configuration called `name`; `debug` debugs it; `tests`, when given, are the only tests to run. */
+export async function run(name: string, debug = false, tests: string[] = []): Promise<void> {
+  const execution = await attempt<Execution>("run/start", { name, debug, tests });
   if (!execution) return;
   useRun.setState((state) => {
     // A finished run of it made way in the core.
     const kept = state.executions.filter((e) => e.id === execution.id || e.name !== name || isActive(e));
-    const outputs = Object.fromEntries(Object.entries(state.outputs).filter(([id]) => kept.some((e) => String(e.id) === id)));
-    return { executions: upsert(kept, execution), outputs, shown: execution.id };
+    const left = (record: Record<number, unknown>) => Object.entries(record).filter(([id]) => kept.some((e) => String(e.id) === id));
+    const outputs = Object.fromEntries(left(state.outputs)) as Record<number, Output>;
+    const testsKept = Object.fromEntries(left(state.tests)) as Record<number, TestNode[]>;
+    return { executions: upsert(kept, execution), outputs, tests: testsKept, shown: execution.id };
   });
   revealConsole();
 }
@@ -184,8 +192,9 @@ export async function closeExecution(id: number): Promise<void> {
   useRun.setState((state) => {
     const executions = state.executions.filter((e) => e.id !== id);
     const { [id]: _gone, ...outputs } = state.outputs;
+    const { [id]: _goneTests, ...tests } = state.tests;
     const shown = state.shown === id ? (executions[executions.length - 1]?.id ?? null) : state.shown;
-    return { executions, outputs, shown };
+    return { executions, outputs, tests, shown };
   });
 }
 
@@ -200,10 +209,24 @@ export function show(id: number): void {
   useRun.setState({ shown: id });
 }
 
+/** Opens where a test of execution `id` is written, as its type's plugin finds it. */
+export async function openTest(id: number, node: TestNode): Promise<void> {
+  if (node.location === null || node.location === undefined) return;
+  const found = await attempt<{ path: string; line?: number | null } | null>("run/locate", { execution: id, location: node.location });
+  if (!found?.path) return;
+  const line = Math.max((found.line ?? 1) - 1, 0);
+  void openFile(found.path, { reveal: { line, from: 0, to: 0 } });
+}
+
 async function reload(): Promise<void> {
   const executions = await call<Execution[]>("run/executions").catch(() => []);
   const outputs: Record<number, Output> = {};
+  const tests: Record<number, TestNode[]> = {};
   for (const execution of executions) {
+    if (execution.tests) {
+      const kept = await call<{ nodes: TestNode[] }>("run/tests", { execution: execution.id }).catch(() => undefined);
+      tests[execution.id] = kept?.nodes ?? [];
+    }
     const kept = await call<{ chunks: { stream: Stream; text: string }[]; trimmed: boolean }>("run/output", {
       execution: execution.id,
     }).catch(() => undefined);
@@ -211,7 +234,7 @@ async function reload(): Promise<void> {
     for (const chunk of kept?.chunks ?? []) output = append(output, chunk.stream, chunk.text);
     outputs[execution.id] = output;
   }
-  useRun.setState({ executions, outputs, shown: executions[executions.length - 1]?.id ?? null });
+  useRun.setState({ executions, outputs, tests, shown: executions[executions.length - 1]?.id ?? null });
 }
 
 /** Follows the window's executions and the menu's run commands. */
@@ -233,6 +256,10 @@ export async function connectRun(): Promise<void> {
     useRun.setState((state) => ({
       outputs: { ...state.outputs, [execution]: append(state.outputs[execution] ?? EMPTY_OUTPUT, stream, text) },
     }));
+  });
+  client.subscribe("run/test", (params) => {
+    const { execution, node } = params as { execution: number; node: TestNode };
+    useRun.setState((state) => ({ tests: { ...state.tests, [execution]: upsertNode(state.tests[execution] ?? [], node) } }));
   });
   client.subscribe("run/command", (params) => {
     const { command } = params as { command: string };

@@ -209,7 +209,10 @@ fn debuggable(f: &Fixture, program: &Path, answer: Value) {
         other => panic!("unexpected call {other:?}"),
     };
     f.debugger.set_caller(caller.clone());
-    f.executions.set_caller(caller);
+    f.executions
+        .set_caller(move |plugin, implementation, method, args, _timeout| {
+            caller(plugin, implementation, method, args)
+        });
     let configuration = Configuration {
         name: "App".into(),
         kind: "com.example.sample/app".into(),
@@ -249,7 +252,7 @@ fn a_configuration_is_debugged_through_its_adapter() {
     f.debugger
         .set_breakpoints(f.dir.path(), &path.display().to_string(), &[at(2)])
         .expect("breakpoint");
-    let started = f.executions.start(WINDOW, "App", true).expect("start");
+    let started = f.executions.start(WINDOW, "App", true, &[]).expect("start");
     assert_eq!(started["debug"], json!(true));
     let id = started["id"].as_u64().expect("id");
     until("it stops at the breakpoint", || {
@@ -305,7 +308,7 @@ fn a_program_of_its_own_is_started_and_waited_for() {
             "waitFor": "listening",
         }),
     );
-    let id = f.executions.start(WINDOW, "App", true).expect("start")["id"]
+    let id = f.executions.start(WINDOW, "App", true, &[]).expect("start")["id"]
         .as_u64()
         .expect("id");
     until("it stops on entry", || {
@@ -332,7 +335,7 @@ fn types_without_a_debugger_are_not_debugged() {
     save(f.dir.path(), &configuration, None).expect("save");
     assert_eq!(
         f.executions
-            .start(WINDOW, "Cmd", true)
+            .start(WINDOW, "Cmd", true, &[])
             .expect_err("no debugger")
             .code(),
         "run.debug.unsupported"

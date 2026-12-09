@@ -255,6 +255,9 @@
         "invalid": "插件没有说明如何调试这个配置",
         "ended": "程序在调试器连接之前就结束了",
         "not-ready": "程序没有及时为调试器做好准备（它应该输出“{text}”）"
+      },
+      "locate": {
+        "unsupported": "这种类型的测试无法定位到源码"
       }
     },
     "debug": {
@@ -627,6 +630,21 @@
       "unsaved": "尚未应用",
       "problems": ".devforge/run 中有文件无法读取",
       "unnamed": "未命名"
+    },
+    "tests": {
+      "title": "测试",
+      "none": "还没有测试",
+      "summary": "共 {total} 个：{passed} 个通过，{failed} 个失败，{skipped} 个跳过",
+      "rerunFailed": "重新运行失败的测试",
+      "expected": "期望",
+      "actual": "实际",
+      "status": {
+        "running": "运行中",
+        "passed": "通过",
+        "failed": "失败",
+        "skipped": "已跳过",
+        "aborted": "未完成"
+      }
     }
   },
   "debug": {

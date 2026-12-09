@@ -15,6 +15,8 @@ export interface Execution {
   stopped: boolean;
   /** Whether it is debugged. */
   debug?: boolean;
+  /** Whether it runs tests, which it reports as a tree. */
+  tests?: boolean;
 }
 
 /** `console` is what a debugger says. */

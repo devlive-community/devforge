@@ -249,11 +249,11 @@ impl Core {
         });
         plugins.set_language_servers(Arc::clone(&language_servers));
         let reach = Arc::downgrade(&plugins);
-        executions.set_caller(move |plugin, implementation, method, args| {
+        executions.set_caller(move |plugin, implementation, method, args, timeout| {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("run.unavailable"))?
-                .call_code(plugin, implementation, method, args)
+                .call_code_within(plugin, implementation, method, args, timeout)
         });
         // Debug adapters plugins declare, and the sessions of what is debugged.
         let debug_adapters = Arc::new(DebugAdapters::default());

@@ -38,6 +38,7 @@ mod sessions;
 mod settings;
 mod structure;
 mod tasks;
+mod test_events;
 #[cfg(test)]
 mod testing;
 mod themes;

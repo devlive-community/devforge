@@ -255,6 +255,9 @@
         "invalid": "The plugin did not say how to debug this configuration",
         "ended": "The program ended before the debugger could reach it",
         "not-ready": "The program did not get ready for the debugger in time (it should have written \"{text}\")"
+      },
+      "locate": {
+        "unsupported": "Tests of this type cannot be found in the sources"
       }
     },
     "debug": {
@@ -627,6 +630,21 @@
       "unsaved": "Not applied yet",
       "problems": "Some files in .devforge/run could not be read",
       "unnamed": "Unnamed"
+    },
+    "tests": {
+      "title": "Tests",
+      "none": "No tests yet",
+      "summary": "{passed} passed, {failed} failed, {skipped} skipped of {total}",
+      "rerunFailed": "Run failed tests again",
+      "expected": "Expected",
+      "actual": "Actual",
+      "status": {
+        "running": "Running",
+        "passed": "Passed",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "aborted": "Did not finish"
+      }
     }
   },
   "debug": {
