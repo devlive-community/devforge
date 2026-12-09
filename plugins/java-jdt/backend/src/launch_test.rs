@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use super::{Prepared, config_name, launch, launcher};
+use super::{Bundle, Prepared, config_name, launch, launcher};
 
 fn server(dir: &Path) {
     std::fs::create_dir_all(dir.join("plugins")).expect("plugins");
@@ -40,6 +40,11 @@ fn each_project_gets_a_workspace_of_its_own_in_the_data_folder() {
         server: dir.clone(),
         version: "1.64.0".into(),
         java: temp.path().join("java"),
+        bundles: vec![Bundle {
+            plugin: "com.example.sample".into(),
+            resource: "extension".into(),
+            path: temp.path().join("extension.jar"),
+        }],
     };
     let data = temp.path().join("data");
     let settings = json!({ "java": {} });
@@ -49,6 +54,10 @@ fn each_project_gets_a_workspace_of_its_own_in_the_data_folder() {
     assert_eq!(one["cwd"], json!("/work/My App"));
     assert_eq!(one["settings"], settings);
     assert_eq!(one["initializationOptions"]["settings"], settings);
+    assert_eq!(
+        one["initializationOptions"]["bundles"],
+        json!([temp.path().join("extension.jar")])
+    );
     let args: Vec<String> = serde_json::from_value(one["args"].clone()).expect("args");
     let after = |flag: &str| {
         let at = args.iter().position(|a| a == flag).expect(flag);

@@ -86,6 +86,7 @@ fn a_prepared_server_starts_at_once_and_a_failure_is_told_once() {
         server: temp.path().join("server"),
         version: "1.64.0".into(),
         java: temp.path().join("java"),
+        bundles: Vec::new(),
     });
     let started = launch(plugin.clone());
     let result = &started["result"];

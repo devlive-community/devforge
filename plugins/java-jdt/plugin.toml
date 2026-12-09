@@ -26,6 +26,18 @@ languageId = "java"
 extensions = [".java"]
 impl = "jdtls"
 
+# Plugins extending JDT LS name a jar resource of theirs here (`resource = "<id>"`, an OSGi
+# bundle); it is loaded with the server.
+[[extension-points]]
+name = "bundles"
+dynamic = true
+
+# Plugins depending on this one run the server's commands: `execute` (`{project, command,
+# arguments?}`), the answer of `workspace/executeCommand` (see backend/src/lib.rs).
+[[services]]
+interface = "devforge:java-jdt/commands@1.0.0"
+impl = "commands"
+
 # Eclipse JDT LS itself, downloaded from the Eclipse Foundation the first time a Java file
 # opens, not shipped with the plugin.
 [[resources]]

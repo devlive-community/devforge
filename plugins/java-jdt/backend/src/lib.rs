@@ -14,6 +14,14 @@
 //! with `language/configure` whenever the IDE's model of a project with a running server
 //! changes (`platform.workspace.changed`).
 //!
+//! Other plugins extend the server. A plugin contributing to the extension point
+//! [`BUNDLES_POINT`] names a jar resource of its own (`resource = "<id>"`, an OSGi bundle for
+//! JDT LS): it is downloaded on that plugin's behalf while the server is prepared and loaded
+//! with the server (`bundles`); a new contribution prepares again. One that cannot be had is
+//! left out. Plugins depending on this one run the server's commands with the service
+//! [`COMMANDS`]: `execute` (`{project, command, arguments?}`) answers what the server's
+//! `workspace/executeCommand` does, the server started first if need be.
+//!
 //! Errors: `jdt.no-data`, `jdt.server-broken` (`dir`), `jdt.platform-unsupported` (`os`,
 //! `arch`), `jdt.runtime-invalid`, and those of the resource download and the runtime.
 
@@ -26,10 +34,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, Plugin};
+use devforge_process_sdk::{Host, Plugin, Reply, ServiceCall};
 use serde_json::{Value, json};
 
-use crate::launch::{Prepared, launch};
+use crate::launch::{Bundle, Prepared, launch};
 use crate::settings::Model;
 
 /// The language server's id in `plugin.toml`.
@@ -42,6 +50,13 @@ pub const RESOURCE: &str = "jdtls";
 pub const TASK: &str = "prepare";
 /// The service lending the Java runtime it runs on.
 pub const RUNTIME: &str = "devforge:jvm-bridge/runtime@1.0.0";
+/// The extension point other plugins name their bundles at.
+pub const BUNDLES_POINT: &str = "org.devlive.devforge.java-jdt.bundles";
+/// The service running the server's commands, and its implementation.
+pub const COMMANDS: &str = "devforge:java-jdt/commands@1.0.0";
+const COMMANDS_IMPLEMENTATION: &str = "commands";
+/// How long a command may take, the server's start included.
+const EXECUTE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// What tells the plugin a project's model changed.
 pub const WORKSPACE_CHANGED: &str = "platform.workspace.changed";
 /// How long downloading the server and installing the runtime may take.
@@ -103,8 +118,23 @@ impl JdtPlugin {
     /// Answers `launch` for the project at `root`.
     fn launch(&self, host: &Host, root: &Path) -> Result<Value> {
         let data = self.data.clone().ok_or_else(|| Error::new("jdt.no-data"))?;
+        let wanted = bundles_wanted(host);
         let prepared = {
             let mut state = self.lock();
+            // A plugin came or went with its bundle: prepared again.
+            let stale = |prepared: &Prepared| {
+                wanted.as_ref().is_some_and(|wanted| {
+                    let had: Vec<(String, String)> = prepared
+                        .bundles
+                        .iter()
+                        .map(|b| (b.plugin.clone(), b.resource.clone()))
+                        .collect();
+                    &had != wanted && !state.preparing
+                })
+            };
+            if state.prepared.as_ref().is_some_and(stale) {
+                state.prepared = None;
+            }
             match state.prepared.clone() {
                 Some(prepared) => prepared,
                 None => {
@@ -188,11 +218,70 @@ impl JdtPlugin {
             .map(PathBuf::from)
             .filter(|java| java.is_file())
             .ok_or_else(|| Error::new("jdt.runtime-invalid"))?;
+        let bundles = Self::bundles(host);
         Ok(Prepared {
             server,
             version,
             java,
+            bundles,
         })
+    }
+
+    /// The jars of the plugins contributing bundles, downloaded on their behalf if need be.
+    fn bundles(host: &Host) -> Vec<Bundle> {
+        let wanted = bundles_wanted(host).unwrap_or_default();
+        let mut found = Vec::new();
+        for (plugin, resource) in wanted {
+            let ensured = host.request_within(
+                PREPARE_TIMEOUT,
+                "resources/ensure",
+                json!({ "id": resource, "task": TASK, "onBehalfOf": plugin }),
+            );
+            match ensured {
+                Ok(answer) => match answer["path"].as_str() {
+                    Some(path) => found.push(Bundle {
+                        plugin,
+                        resource,
+                        path: PathBuf::from(path),
+                    }),
+                    None => log(&Error::new("jdt.bundle-invalid").with("plugin", plugin)),
+                },
+                Err(error) => log(&error),
+            }
+        }
+        found
+    }
+
+    /// Answers `execute` (`{project, command, arguments?}`) through `reply`, on a thread of
+    /// its own: starting the server may ask this plugin's `launch`.
+    fn execute(host: &Host, args: &Value, reply: Reply) {
+        let Some(project) = args["project"].as_str() else {
+            reply.send(Err(
+                Error::new("plugin.params.invalid").with("reason", "project")
+            ));
+            return;
+        };
+        let Some(command) = args["command"].as_str() else {
+            reply.send(Err(
+                Error::new("plugin.params.invalid").with("reason", "command")
+            ));
+            return;
+        };
+        let params = json!({
+            "project": project,
+            "server": SERVER,
+            "command": command,
+            "arguments": args.get("arguments").cloned().unwrap_or_else(|| json!([])),
+        });
+        let host = host.clone();
+        let spawned = std::thread::Builder::new()
+            .name("jdt-execute".into())
+            .spawn(move || {
+                reply.send(host.request_within(EXECUTE_TIMEOUT, "language/execute", params));
+            });
+        if let Err(error) = spawned {
+            log(&Error::new("jdt.io").with("reason", error.to_string()));
+        }
     }
 
     /// The model of `root` changed: its running server gets it.
@@ -214,6 +303,25 @@ impl JdtPlugin {
                     log(&error);
                 }
             });
+    }
+}
+
+/// The bundles contributed now, as `(plugin, resource)`; `None` when the IDE does not say.
+fn bundles_wanted(host: &Host) -> Option<Vec<(String, String)>> {
+    match host.extensions(BUNDLES_POINT) {
+        Ok(contributions) => Some(
+            contributions
+                .into_iter()
+                .filter_map(|c| {
+                    let resource = c.data["resource"].as_str()?.to_string();
+                    Some((c.plugin, resource))
+                })
+                .collect(),
+        ),
+        Err(error) => {
+            log(&error);
+            None
+        }
     }
 }
 
@@ -240,6 +348,16 @@ impl Plugin for JdtPlugin {
             .map(PathBuf::from)
             .ok_or_else(|| Error::new("plugin.params.invalid").with("reason", "project"))?;
         self.launch(host, &root)
+    }
+
+    fn call_service(&mut self, host: &Host, call: ServiceCall, reply: Reply) {
+        if call.implementation == COMMANDS_IMPLEMENTATION && call.method == "execute" {
+            Self::execute(host, &call.args, reply);
+        } else {
+            reply.send(Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation)
+                .with("method", call.method)));
+        }
     }
 
     fn event(&mut self, host: &Host, topic: &str, event: Value) {

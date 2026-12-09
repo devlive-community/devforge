@@ -51,6 +51,16 @@ fn fnv(text: &str) -> u64 {
     })
 }
 
+/// A jar another plugin has the server load (an OSGi bundle extending it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bundle {
+    /// The contributing plugin.
+    pub plugin: String,
+    /// Its resource holding the jar.
+    pub resource: String,
+    pub path: PathBuf,
+}
+
 /// What the server needs, once prepared.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
@@ -59,6 +69,8 @@ pub struct Prepared {
     /// Its version, which names its configuration.
     pub version: String,
     pub java: PathBuf,
+    /// The bundles of other plugins it loads.
+    pub bundles: Vec<Bundle>,
 }
 
 /// The answer to `launch` for the project at `root`: the command, its arguments and the
@@ -119,6 +131,7 @@ pub fn launch(prepared: &Prepared, data: &Path, root: &Path, settings: &Value) -
         "args": args,
         "cwd": root,
         "initializationOptions": {
+            "bundles": prepared.bundles.iter().map(|b| path(&b.path)).collect::<Vec<_>>(),
             "settings": settings,
             "extendedClientCapabilities": {
                 "classFileContentsSupport": false,
