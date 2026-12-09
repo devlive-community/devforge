@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { usesNativeWindowControls } from "../boot.ts";
 import { AppMenu } from "./AppMenu.tsx";
 import { WindowControls } from "./WindowControls.tsx";
@@ -6,7 +8,7 @@ import { WindowControls } from "./WindowControls.tsx";
  * The window's title bar. Empty space drags the window; a double click maximizes it. Where the
  * system has no menu bar of its own, the main menu sits here.
  */
-export function TitleBar({ title }: { title: string }) {
+export function TitleBar({ title, actions }: { title: string; actions?: ReactNode }) {
   const native = usesNativeWindowControls();
   return (
     <header
@@ -20,6 +22,7 @@ export function TitleBar({ title }: { title: string }) {
         {title}
       </span>
       <div data-tauri-drag-region className="h-full flex-1" />
+      {actions && <div className="flex shrink-0 items-center px-2">{actions}</div>}
       {!native && <WindowControls />}
     </header>
   );

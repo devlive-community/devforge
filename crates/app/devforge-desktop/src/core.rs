@@ -15,6 +15,7 @@ use crate::backends::{BackendEvents, BackendProviders, Backends};
 use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::downloads::Downloads;
+use crate::executions::Executions;
 use crate::find_in_files::FindInFiles;
 use crate::grammars::Grammars;
 use crate::hot_exit::{self, HotExit};
@@ -29,6 +30,7 @@ use crate::plugin_resources::PluginResources;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::quit::{Pending, QuitGuard};
+use crate::run_configurations::RunTypes;
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
@@ -36,7 +38,10 @@ use crate::structure::Structures;
 use crate::tasks::{self, Tasks};
 use crate::themes::Themes;
 use crate::views::Views;
-use crate::workbench::Workbench;
+use crate::workbench::{Anchor, ToolWindow, Workbench};
+
+/// The platform's tool window of the run console.
+pub const RUN_TOOL_WINDOW: &str = "org.devlive.devforge.platform.run";
 use crate::workspace::{self, Workspaces};
 
 /// What `app/info` answers.
@@ -77,6 +82,7 @@ pub struct Core {
     grammars: Arc<Grammars>,
     structures: Arc<Structures>,
     language_servers: Arc<LanguageServers>,
+    executions: Arc<Executions>,
     workspaces: Arc<Workspaces>,
     themes: Arc<Themes>,
     tasks: Arc<Tasks>,
@@ -128,6 +134,19 @@ impl Core {
             }
         });
         let workbench = Arc::new(workbench);
+        // The console of what runs.
+        workbench.add_tool_window(ToolWindow {
+            id: RUN_TOOL_WINDOW.to_string(),
+            plugin: devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
+            title: "toolwindow.run".into(),
+            icon: Some("play".into()),
+            anchor: Anchor::Bottom,
+            has_view: false,
+            module: None,
+            webview: None,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            builtin: Some("run".into()),
+        });
         let grammars = Arc::new(Grammars::new());
         let themes = Arc::new(Themes::new());
         let views = Arc::new(Views::new());
@@ -135,6 +154,13 @@ impl Core {
         let structures = Arc::new(Structures::new());
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
+        // What projects run, and their processes.
+        let run_types = Arc::new(RunTypes::default());
+        let executions = Executions::new(
+            Arc::clone(&run_types),
+            Arc::clone(projects.shell()),
+            Arc::clone(&windows),
+        );
         let plugins = Arc::new(Plugins::new(Targets {
             translations: Arc::clone(&translations),
             menus: Arc::clone(menus.registry()),
@@ -146,6 +172,7 @@ impl Core {
             settings: Arc::clone(&settings),
             structures: Arc::clone(&structures),
             workspaces: Arc::clone(&workspaces),
+            run_types: Arc::clone(&run_types),
         }));
         let reach = Arc::downgrade(&plugins);
         structures.set_caller(move |plugin, implementation, method, args| {
@@ -203,6 +230,13 @@ impl Core {
                 .call_code(plugin, implementation, method, args)
         });
         plugins.set_language_servers(Arc::clone(&language_servers));
+        let reach = Arc::downgrade(&plugins);
+        executions.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("run.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
         let search = Arc::new(Search::new(
             Arc::clone(projects.shell()),
             Arc::clone(&menus),
@@ -324,6 +358,7 @@ impl Core {
             grammars,
             structures,
             language_servers,
+            executions,
             workspaces,
             themes,
             tasks,
@@ -385,6 +420,7 @@ impl Core {
     /// Stops what runs outside the IDE before it ends.
     pub fn exiting(&self) {
         self.language_servers.stop_all();
+        self.executions.stop_all();
     }
 
     pub fn quit(&self) -> &Arc<QuitGuard> {
@@ -421,6 +457,7 @@ impl Core {
         self.hot_exit.flush();
         self.documents.window_closed(window);
         self.language_servers.window_closed(window);
+        self.executions.window_closed(window);
         self.windows.remove(window);
         self.search.window_closed(window);
         self.backends.window_closed(window);
@@ -499,6 +536,7 @@ impl Core {
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;
+        self.executions.serve(window, &mut router)?;
         self.workspaces
             .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;

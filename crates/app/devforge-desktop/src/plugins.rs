@@ -49,6 +49,7 @@ use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def
 use crate::plugin_files::PluginFiles;
 use crate::plugin_resources::PluginResources;
 use crate::projects::Shell;
+use crate::run_configurations::{RUN_CONFIGURATION_TYPE_POINT, RunTypes, type_def};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::{PageInfo, PageModule, SettingsService};
 use crate::structure::{STRUCTURE_POINT, Structures, provider_def};
@@ -87,6 +88,7 @@ pub struct Targets {
     pub settings: Arc<SettingsService>,
     pub structures: Arc<Structures>,
     pub workspaces: Arc<Workspaces>,
+    pub run_types: Arc<RunTypes>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -982,6 +984,9 @@ impl Plugins {
                 servers.add_route(route_def(manifest, payload)?);
             }
         }
+        for payload in extensions(manifest, RUN_CONFIGURATION_TYPE_POINT) {
+            self.targets.run_types.add(type_def(manifest, payload)?);
+        }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
         }
@@ -1018,6 +1023,7 @@ impl Plugins {
             servers.remove_plugin(plugin);
         }
         self.targets.workspaces.remove_plugin(plugin);
+        self.targets.run_types.remove_plugin(plugin);
     }
 
     /// Adds the `plugins/*` methods to `router`.
@@ -1305,6 +1311,7 @@ pub fn tool_window(
         module: window.module,
         webview: window.webview,
         version: manifest.plugin.version.to_string(),
+        builtin: None,
     };
     Ok((tool_window, view))
 }

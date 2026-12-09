@@ -76,7 +76,11 @@ fn serves_app_info_after_the_handshake() {
         .request("workbench/state", Value::Null, None)
         .expect("workbench state");
     assert_eq!(workbench["layout"]["left"]["size"], 280);
-    assert_eq!(workbench["toolWindows"], serde_json::json!([]));
+    // The platform's own: the run console.
+    assert_eq!(
+        workbench["toolWindows"][0]["builtin"],
+        serde_json::json!("run")
+    );
 
     let recent = client
         .request("recentProjects/list", Value::Null, None)

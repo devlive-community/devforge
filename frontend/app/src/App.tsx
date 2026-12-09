@@ -6,6 +6,8 @@ import { EditorArea } from "./editor/EditorArea.tsx";
 import { FileStructure } from "./editor/FileStructure.tsx";
 import { PluginsDialog } from "./plugins/PluginsDialog.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
+import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
+import { RunWidget } from "./run/RunWidget.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
 import { SearchPopup } from "./search/SearchPopup.tsx";
 import { SettingsDialog } from "./settings/SettingsDialog.tsx";
@@ -16,7 +18,7 @@ export function App({ project }: { project: ProjectInfo }) {
   const { t } = useTranslation();
   return (
     <>
-      <Workbench title={project.name}>
+      <Workbench title={project.name} actions={<RunWidget />}>
         <EditorArea />
       </Workbench>
       <SettingsDialog />
@@ -24,6 +26,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <FindInFiles />
       <FileStructure />
       <PluginsDialog />
+      <RunConfigurationsDialog />
       <QuitDialog />
       <Toaster closeLabel={t("common.close")} />
     </>

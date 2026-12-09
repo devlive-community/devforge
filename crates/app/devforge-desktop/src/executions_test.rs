@@ -1,0 +1,245 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use devforge_base::PluginId;
+use serde_json::{Value, json};
+
+use super::{Executions, Launch, command_launch};
+use crate::projects::Shell;
+use crate::run_configurations::{COMMAND_TYPE, Configuration, RunTypes, save, type_def};
+use crate::sessions::Windows;
+use crate::testing::FakeShell;
+
+const WINDOW: &str = "project-1";
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    executions: Arc<Executions>,
+    types: Arc<RunTypes>,
+}
+
+fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().expect("temp");
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .projects
+        .lock()
+        .expect("projects")
+        .insert(WINDOW.into(), dir.path().to_path_buf());
+    let types = Arc::new(RunTypes::default());
+    let executions = Executions::new(
+        Arc::clone(&types),
+        shell as Arc<dyn Shell>,
+        Arc::new(Windows::default()),
+    );
+    Fixture {
+        dir,
+        executions,
+        types,
+    }
+}
+
+fn until(what: &str, check: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !check() {
+        assert!(Instant::now() < deadline, "timed out waiting until {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn add(root: &Path, name: &str, options: Value) {
+    let configuration = Configuration {
+        name: name.into(),
+        kind: COMMAND_TYPE.into(),
+        options,
+    };
+    save(root, &configuration, None).expect("save");
+}
+
+fn summary(f: &Fixture, id: u64) -> Value {
+    f.executions
+        .list(WINDOW)
+        .into_iter()
+        .find(|e| e["id"] == json!(id))
+        .expect("execution")
+}
+
+fn finished(f: &Fixture, id: u64) -> Value {
+    until("it finishes", || {
+        let state = summary(f, id)["state"].clone();
+        state == json!("exited") || state == json!("failed")
+    });
+    summary(f, id)
+}
+
+fn text(f: &Fixture, id: u64, stream: &str) -> String {
+    let output = f.executions.output(id).expect("output");
+    output["chunks"]
+        .as_array()
+        .expect("chunks")
+        .iter()
+        .filter(|c| c["stream"] == json!(stream))
+        .map(|c| c["text"].as_str().unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn the_command_type_runs_a_program_in_the_project() {
+    let root = Path::new("/project");
+    let launch = command_launch(
+        root,
+        &json!({
+            "program": " java ", "arguments": ["-jar", "my app.jar"],
+            "workingDirectory": "build", "environment": ["A=1", "B=x=y"]
+        }),
+    )
+    .expect("launch");
+    assert_eq!(
+        launch,
+        Launch {
+            program: "java".into(),
+            args: vec!["-jar".into(), "my app.jar".into()],
+            cwd: root.join("build"),
+            env: [("A".into(), "1".into()), ("B".into(), "x=y".into())].into(),
+        }
+    );
+    assert_eq!(launch.command_line(), "java -jar \"my app.jar\"");
+    assert_eq!(
+        command_launch(root, &json!({ "program": "x" }))
+            .expect("plain")
+            .cwd,
+        root
+    );
+    let bad = command_launch(root, &json!({ "program": "x", "environment": ["nope"] }));
+    assert_eq!(
+        bad.expect_err("bad").code(),
+        "run.command.environment-invalid"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn output_and_the_exit_code_are_kept() {
+    let f = fixture();
+    add(
+        f.dir.path(),
+        "Hello",
+        json!({ "program": "sh", "arguments": ["-c", "echo out; echo err >&2; printf 'caf\\303\\251'; exit 3"] }),
+    );
+    let started = f.executions.start(WINDOW, "Hello").expect("start");
+    let id = started["id"].as_u64().expect("id");
+    let done = finished(&f, id);
+    assert_eq!(done["state"], json!("exited"));
+    assert_eq!(done["exitCode"], json!(3));
+    assert_eq!(done["stopped"], json!(false));
+    assert_eq!(text(&f, id, "stdout"), "out\ncafé");
+    assert_eq!(text(&f, id, "stderr"), "err\n");
+    assert!(text(&f, id, "command").starts_with("sh -c "));
+
+    // Running it again replaces the finished run.
+    let again = f.executions.start(WINDOW, "Hello").expect("again");
+    finished(&f, again["id"].as_u64().expect("id"));
+    assert_eq!(f.executions.list(WINDOW).len(), 1);
+    assert!(f.executions.list("other").is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn input_reaches_the_process_and_stopping_ends_it() {
+    let f = fixture();
+    add(
+        f.dir.path(),
+        "Echo",
+        json!({ "program": "sh", "arguments": ["-c", "read line; echo got $line; sleep 30"] }),
+    );
+    let id = f.executions.start(WINDOW, "Echo").expect("start")["id"]
+        .as_u64()
+        .expect("id");
+    until("it runs", || summary(&f, id)["state"] == json!("running"));
+    f.executions.input(id, "hi\n").expect("input");
+    until("it answers", || text(&f, id, "stdout") == "got hi\n");
+    f.executions.stop(id).expect("stop");
+    let done = finished(&f, id);
+    assert_eq!(done["stopped"], json!(true));
+    assert_eq!(done["signal"], json!(15));
+    assert_eq!(
+        f.executions.input(id, "x").expect_err("closed").code(),
+        "run.input.closed"
+    );
+    f.executions.close(id).expect("close");
+    assert!(f.executions.list(WINDOW).is_empty());
+}
+
+#[test]
+fn a_program_that_cannot_start_fails_the_run() {
+    let f = fixture();
+    add(
+        f.dir.path(),
+        "Missing",
+        json!({ "program": "devforge-no-such-program" }),
+    );
+    let id = f.executions.start(WINDOW, "Missing").expect("start")["id"]
+        .as_u64()
+        .expect("id");
+    let done = finished(&f, id);
+    assert_eq!(done["state"], json!("failed"));
+    assert_eq!(done["error"]["code"], json!("run.start.failed"));
+    assert_eq!(
+        f.executions
+            .start(WINDOW, "Nope")
+            .expect_err("unknown")
+            .code(),
+        "run.configuration.unknown"
+    );
+    assert_eq!(
+        f.executions
+            .start("welcome", "Missing")
+            .expect_err("no project")
+            .code(),
+        "run.project.none"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plugin_type_is_started_by_its_code() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    f.types.add(
+        type_def(
+            &manifest,
+            &json!({ "id": "app", "title": "t", "impl": "runner", "schema": { "type": "object" } }),
+        )
+        .expect("type"),
+    );
+    let project = f.dir.path().to_path_buf();
+    f.executions
+        .set_caller(move |plugin, implementation, method, args| {
+            assert_eq!(plugin, &PluginId::parse("com.example.sample").expect("id"));
+            assert_eq!((implementation, method), ("runner", "launch"));
+            assert_eq!(args["project"], json!(project));
+            assert_eq!(args["configuration"]["options"]["who"], json!("you"));
+            Ok(json!({
+                "command": "sh",
+                "args": ["-c", "echo hello $WHO; pwd"],
+                "env": { "WHO": args["configuration"]["options"]["who"] },
+            }))
+        });
+    let configuration = Configuration {
+        name: "App".into(),
+        kind: "com.example.sample/app".into(),
+        options: json!({ "who": "you" }),
+    };
+    save(f.dir.path(), &configuration, None).expect("save");
+    let id = f.executions.start(WINDOW, "App").expect("start")["id"]
+        .as_u64()
+        .expect("id");
+    assert_eq!(finished(&f, id)["exitCode"], json!(0));
+    let out = text(&f, id, "stdout");
+    let cwd = std::fs::canonicalize(f.dir.path()).expect("canonical");
+    assert_eq!(out, format!("hello you\n{}\n", cwd.display()));
+}

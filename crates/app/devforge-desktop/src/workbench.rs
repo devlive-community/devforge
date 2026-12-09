@@ -50,6 +50,9 @@ pub struct ToolWindow {
     pub webview: Option<String>,
     /// The plugin's version, so a page loads an updated module anew.
     pub version: String,
+    /// A view of the platform's own that fills it, such as `run` (the run console).
+    #[serde(default)]
+    pub builtin: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

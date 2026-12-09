@@ -23,6 +23,7 @@ fn window(name: &str, anchor: Anchor) -> ToolWindow {
         module: None,
         webview: None,
         version: "1.0.0".into(),
+        builtin: None,
     }
 }
 

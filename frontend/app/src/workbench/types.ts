@@ -18,6 +18,8 @@ export interface ToolWindow {
   webview: string | null;
   /** The plugin's version. */
   version: string;
+  /** A view of the platform's own that fills it, such as `run`. */
+  builtin?: string | null;
 }
 
 export interface StatusBarWidget {

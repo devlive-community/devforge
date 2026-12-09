@@ -1,0 +1,734 @@
+//! Running run configurations: their processes and the output the console shows.
+//!
+//! Starting a configuration (`run/start {name}`) makes an execution at once, in state
+//! `starting`; how to run it (see [`crate::run_configurations`]) is worked out and the process
+//! started on a thread of its own, since a plugin may take a while to answer. Its standard
+//! output and error are kept (the last [`OUTPUT_LIMIT`] bytes) and sent to the window as they
+//! come; the window can type into its standard input.
+//!
+//! The window that started an execution hears about it: `run/execution` (its summary,
+//! whenever its state changes) and `run/output` (`{execution, stream, text}`, `stream` one of
+//! `stdout`, `stderr` and `command`, the command line it runs). It asks `run/executions`,
+//! `run/output` (`{execution}`, what was kept), `run/stop`, `run/input` (`{execution, text}`)
+//! and `run/close` (`{execution}`, stopping it first).
+//!
+//! Stopping asks the process and what it started to end, and ends them after [`GRACE`] if
+//! they have not. Starting a configuration again closes its finished executions in that window.
+//! Every execution of a window stops when the window closes, and every one when the IDE quits.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_protocol::Router;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::projects::Shell;
+use crate::run_configurations::{self, Configuration, LAUNCH, RunTypes, Starter, TypeDef};
+use crate::sessions::{Windows, from_value, lock, to_value};
+
+/// Output kept per execution, in bytes; older output is dropped.
+pub const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
+/// How long a stopped process may take to end before it is ended.
+pub const GRACE: Duration = Duration::from_secs(3);
+
+/// Sent to a window when one of its executions changes.
+pub const EXECUTION: &str = "run/execution";
+/// Sent to a window with an execution's new output.
+pub const OUTPUT: &str = "run/output";
+
+/// How a plugin's code is reached: (plugin, implementation, method, arguments).
+pub type Caller = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync;
+
+/// What runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Launch {
+    pub program: String,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: BTreeMap<String, String>,
+}
+
+impl Launch {
+    /// The command line as the console shows it.
+    pub fn command_line(&self) -> String {
+        std::iter::once(&self.program)
+            .chain(&self.args)
+            .map(|part| {
+                if part.is_empty() || part.contains(char::is_whitespace) || part.contains('"') {
+                    format!("\"{}\"", part.replace('"', "\\\""))
+                } else {
+                    part.clone()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LaunchAnswer {
+    command: String,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
+    #[serde(default)]
+    cwd: Option<PathBuf>,
+}
+
+fn within(root: &Path, dir: &str) -> PathBuf {
+    if dir.trim().is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(dir.trim())
+    }
+}
+
+/// What the platform's command type runs for `options`.
+pub fn command_launch(root: &Path, options: &Value) -> Result<Launch> {
+    let strings = |key: &str| -> Vec<String> {
+        options[key]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|i| i.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let program = options["program"].as_str().unwrap_or_default().trim();
+    if program.is_empty() {
+        return Err(Error::new("run.command.no-program"));
+    }
+    let mut env = BTreeMap::new();
+    for entry in strings("environment") {
+        let Some((key, value)) = entry.split_once('=') else {
+            return Err(Error::new("run.command.environment-invalid").with("entry", entry));
+        };
+        if key.trim().is_empty() {
+            return Err(Error::new("run.command.environment-invalid").with("entry", entry));
+        }
+        env.insert(key.trim().to_string(), value.to_string());
+    }
+    Ok(Launch {
+        program: program.to_string(),
+        args: strings("arguments"),
+        cwd: within(
+            root,
+            options["workingDirectory"].as_str().unwrap_or_default(),
+        ),
+        env,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Phase {
+    Starting,
+    Running,
+    Exited,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Chunk {
+    stream: &'static str,
+    text: String,
+}
+
+#[derive(Debug)]
+struct Inner {
+    phase: Phase,
+    exit_code: Option<i32>,
+    signal: Option<i32>,
+    error: Option<Error>,
+    /// Whether the user stopped it.
+    stopped: bool,
+    pid: Option<u32>,
+    stdin: Option<ChildStdin>,
+    output: VecDeque<Chunk>,
+    size: usize,
+    trimmed: bool,
+}
+
+#[derive(Debug)]
+struct Execution {
+    id: u64,
+    window: String,
+    name: String,
+    kind: String,
+    started: u64,
+    inner: Mutex<Inner>,
+}
+
+impl Execution {
+    fn summary(&self) -> Value {
+        let inner = lock(&self.inner);
+        json!({
+            "id": self.id,
+            "name": self.name,
+            "type": self.kind,
+            "started": self.started,
+            "state": inner.phase,
+            "exitCode": inner.exit_code,
+            "signal": inner.signal,
+            "error": inner.error,
+            "stopped": inner.stopped,
+        })
+    }
+
+    fn finished(&self) -> bool {
+        matches!(lock(&self.inner).phase, Phase::Exited | Phase::Failed)
+    }
+
+    /// Keeps `text`, dropping the oldest output beyond the limit.
+    fn keep(&self, stream: &'static str, text: &str) {
+        let mut inner = lock(&self.inner);
+        inner.size += text.len();
+        inner.output.push_back(Chunk {
+            stream,
+            text: text.to_string(),
+        });
+        while inner.size > OUTPUT_LIMIT && inner.output.len() > 1 {
+            if let Some(old) = inner.output.pop_front() {
+                inner.size -= old.text.len();
+                inner.trimmed = true;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NameParams {
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveParams {
+    configuration: Configuration,
+    #[serde(default)]
+    previous: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExecutionParams {
+    execution: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InputParams {
+    execution: u64,
+    text: String,
+}
+
+/// The run configuration types and the executions of every window.
+pub struct Executions {
+    types: Arc<RunTypes>,
+    shell: Arc<dyn Shell>,
+    windows: Arc<Windows>,
+    caller: OnceLock<Box<Caller>>,
+    executions: Mutex<BTreeMap<u64, Arc<Execution>>>,
+    next: AtomicU64,
+    this: Weak<Self>,
+}
+
+impl std::fmt::Debug for Executions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Executions")
+            .field("running", &lock(&self.executions).len())
+            .finish_non_exhaustive()
+    }
+}
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or_default()
+}
+
+/// Asks the process `pid` and what it started to end; `force` ends them.
+fn terminate(pid: u32, force: bool) {
+    #[cfg(unix)]
+    let result = Command::new("kill")
+        .args([
+            if force { "-KILL" } else { "-TERM" },
+            "--",
+            &format!("-{pid}"),
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    #[cfg(windows)]
+    let result = {
+        let mut command = Command::new("taskkill");
+        command.args(["/PID", &pid.to_string(), "/T"]);
+        if force {
+            command.arg("/F");
+        }
+        command.stdout(Stdio::null()).stderr(Stdio::null()).status()
+    };
+    if let Err(error) = result {
+        tracing::warn!(pid, %error, "a process could not be stopped");
+    }
+}
+
+impl Executions {
+    pub fn new(types: Arc<RunTypes>, shell: Arc<dyn Shell>, windows: Arc<Windows>) -> Arc<Self> {
+        Arc::new_cyclic(|this| Self {
+            types,
+            shell,
+            windows,
+            caller: OnceLock::new(),
+            executions: Mutex::default(),
+            next: AtomicU64::new(1),
+            this: this.clone(),
+        })
+    }
+
+    /// How plugins' code is reached; set once.
+    pub fn set_caller(
+        &self,
+        caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
+    ) {
+        let _ = self.caller.set(Box::new(caller));
+    }
+
+    fn root(&self, window: &str) -> Result<PathBuf> {
+        self.shell
+            .project_of(window)
+            .ok_or_else(|| Error::new("run.project.none"))
+    }
+
+    fn get(&self, id: u64) -> Result<Arc<Execution>> {
+        lock(&self.executions)
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| Error::new("run.execution.unknown").with("execution", id))
+    }
+
+    fn announce(&self, execution: &Execution) {
+        self.windows
+            .notify(&execution.window, EXECUTION, execution.summary());
+    }
+
+    fn emit(&self, execution: &Execution, stream: &'static str, text: &str) {
+        execution.keep(stream, text);
+        self.windows.notify(
+            &execution.window,
+            OUTPUT,
+            json!({ "execution": execution.id, "stream": stream, "text": text }),
+        );
+    }
+
+    /// Starts the configuration called `name` of `window`'s project.
+    pub fn start(&self, window: &str, name: &str) -> Result<Value> {
+        let root = self.root(window)?;
+        let configuration = run_configurations::find(&root, name)?;
+        let def = self.types.check(&configuration)?;
+        // Its finished runs in this window make way.
+        lock(&self.executions)
+            .retain(|_, e| !(e.window == window && e.name == name && e.finished()));
+        let execution = Arc::new(Execution {
+            id: self.next.fetch_add(1, Ordering::Relaxed),
+            window: window.to_string(),
+            name: configuration.name.clone(),
+            kind: configuration.kind.clone(),
+            started: now_millis(),
+            inner: Mutex::new(Inner {
+                phase: Phase::Starting,
+                exit_code: None,
+                signal: None,
+                error: None,
+                stopped: false,
+                pid: None,
+                stdin: None,
+                output: VecDeque::new(),
+                size: 0,
+                trimmed: false,
+            }),
+        });
+        lock(&self.executions).insert(execution.id, Arc::clone(&execution));
+        let summary = execution.summary();
+        self.announce(&execution);
+        let this = self
+            .this
+            .upgrade()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        let started = std::thread::Builder::new()
+            .name("run-start".into())
+            .spawn(move || {
+                let outcome = this
+                    .launch(&root, &def, &configuration)
+                    .and_then(|launch| this.spawn(&execution, &launch));
+                if let Err(error) = outcome {
+                    {
+                        let mut inner = lock(&execution.inner);
+                        inner.phase = Phase::Failed;
+                        inner.error = Some(error);
+                    }
+                    this.announce(&execution);
+                }
+            });
+        if let Err(error) = started {
+            return Err(Error::new("run.start.failed").with("reason", error.to_string()));
+        }
+        Ok(summary)
+    }
+
+    /// What runs for `configuration`, of type `def`, in the project at `root`.
+    fn launch(&self, root: &Path, def: &TypeDef, configuration: &Configuration) -> Result<Launch> {
+        match &def.starter {
+            Starter::Command => command_launch(root, &configuration.options),
+            Starter::Code { implementation } => {
+                let caller = self
+                    .caller
+                    .get()
+                    .ok_or_else(|| Error::new("run.unavailable"))?;
+                let answer = caller(
+                    &def.plugin,
+                    implementation,
+                    LAUNCH,
+                    &json!({ "project": root, "configuration": configuration }),
+                )?;
+                let answer: LaunchAnswer = serde_json::from_value(answer).map_err(|e| {
+                    Error::new("run.launch.invalid")
+                        .with("plugin", def.plugin.as_str())
+                        .with("reason", e.to_string())
+                })?;
+                if answer.command.trim().is_empty() {
+                    return Err(Error::new("run.launch.invalid")
+                        .with("plugin", def.plugin.as_str())
+                        .with("reason", "no command"));
+                }
+                Ok(Launch {
+                    program: answer.command,
+                    args: answer.args,
+                    cwd: answer
+                        .cwd
+                        .map_or_else(|| root.to_path_buf(), |cwd| root.join(cwd)),
+                    env: answer.env,
+                })
+            }
+        }
+    }
+
+    fn spawn(&self, execution: &Arc<Execution>, launch: &Launch) -> Result<()> {
+        let mut command = Command::new(&launch.program);
+        command
+            .args(&launch.args)
+            .current_dir(&launch.cwd)
+            .envs(&launch.env)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        // Its own group, so stopping it reaches what it starts.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        self.emit(
+            execution,
+            "command",
+            &format!("{}\n", launch.command_line()),
+        );
+        let mut child = command.spawn().map_err(|e| {
+            Error::new("run.start.failed")
+                .with("program", launch.program.clone())
+                .with("directory", launch.cwd.display().to_string())
+                .with("reason", e.to_string())
+        })?;
+        let readers = [
+            child
+                .stdout
+                .take()
+                .map(|out| self.read(execution, "stdout", out)),
+            child
+                .stderr
+                .take()
+                .map(|err| self.read(execution, "stderr", err)),
+        ];
+        let stopped_early = {
+            let mut inner = lock(&execution.inner);
+            inner.phase = Phase::Running;
+            inner.pid = Some(child.id());
+            inner.stdin = child.stdin.take();
+            inner.stopped
+        };
+        self.announce(execution);
+        if stopped_early {
+            terminate(child.id(), true);
+        }
+        self.wait(
+            execution,
+            child,
+            readers.into_iter().flatten().flatten().collect(),
+        );
+        Ok(())
+    }
+
+    /// Reads `source` on a thread of its own, sending what comes as `stream`.
+    fn read(
+        &self,
+        execution: &Arc<Execution>,
+        stream: &'static str,
+        mut source: impl Read + Send + 'static,
+    ) -> Option<std::thread::JoinHandle<()>> {
+        let (this, execution) = (self.this.upgrade()?, Arc::clone(execution));
+        std::thread::Builder::new()
+            .name("run-output".into())
+            .spawn(move || {
+                let mut buffer = [0u8; 16 * 1024];
+                // Bytes of a character a read cut in two.
+                let mut pending: Vec<u8> = Vec::new();
+                loop {
+                    let count = match source.read(&mut buffer) {
+                        Ok(0) | Err(_) => break,
+                        Ok(count) => count,
+                    };
+                    pending.extend_from_slice(&buffer[..count]);
+                    let whole = match std::str::from_utf8(&pending) {
+                        Ok(_) => pending.len(),
+                        Err(e) if e.error_len().is_none() => e.valid_up_to(),
+                        Err(_) => pending.len(),
+                    };
+                    if whole == 0 {
+                        continue;
+                    }
+                    let text = String::from_utf8_lossy(&pending[..whole]).into_owned();
+                    pending.drain(..whole);
+                    this.emit(&execution, stream, &text);
+                }
+                if !pending.is_empty() {
+                    this.emit(&execution, stream, &String::from_utf8_lossy(&pending));
+                }
+            })
+            .ok()
+    }
+
+    /// Waits on a thread of its own for `child` to end and its output to be read.
+    fn wait(
+        &self,
+        execution: &Arc<Execution>,
+        mut child: Child,
+        readers: Vec<std::thread::JoinHandle<()>>,
+    ) {
+        let Some(this) = self.this.upgrade() else {
+            return;
+        };
+        let execution = Arc::clone(execution);
+        let waited = std::thread::Builder::new()
+            .name("run-wait".into())
+            .spawn(move || {
+                let status = child.wait();
+                for reader in readers {
+                    let _ = reader.join();
+                }
+                {
+                    let mut inner = lock(&execution.inner);
+                    inner.phase = Phase::Exited;
+                    inner.stdin = None;
+                    inner.pid = None;
+                    match status {
+                        Ok(status) => {
+                            inner.exit_code = status.code();
+                            #[cfg(unix)]
+                            {
+                                inner.signal =
+                                    std::os::unix::process::ExitStatusExt::signal(&status);
+                            }
+                        }
+                        Err(error) => {
+                            inner.error = Some(
+                                Error::new("run.wait.failed").with("reason", error.to_string()),
+                            );
+                        }
+                    }
+                }
+                this.announce(&execution);
+            });
+        if let Err(error) = waited {
+            tracing::warn!(%error, "an execution is not followed");
+        }
+    }
+
+    /// Stops execution `id`: asks first, then ends it after [`GRACE`].
+    pub fn stop(&self, id: u64) -> Result<()> {
+        let execution = self.get(id)?;
+        self.stop_execution(&execution, GRACE);
+        Ok(())
+    }
+
+    fn stop_execution(&self, execution: &Arc<Execution>, grace: Duration) {
+        let pid = {
+            let mut inner = lock(&execution.inner);
+            if matches!(inner.phase, Phase::Exited | Phase::Failed) {
+                return;
+            }
+            inner.stopped = true;
+            inner.pid
+        };
+        // One still starting is ended as soon as it runs.
+        let Some(pid) = pid else {
+            return;
+        };
+        if grace.is_zero() {
+            terminate(pid, true);
+            return;
+        }
+        terminate(pid, false);
+        let execution = Arc::clone(execution);
+        let _ = std::thread::Builder::new()
+            .name("run-stop".into())
+            .spawn(move || {
+                let deadline = std::time::Instant::now() + grace;
+                while std::time::Instant::now() < deadline {
+                    if execution.finished() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                if !execution.finished() {
+                    terminate(pid, true);
+                }
+            });
+    }
+
+    /// Types `text` into execution `id`'s standard input.
+    pub fn input(&self, id: u64, text: &str) -> Result<()> {
+        let execution = self.get(id)?;
+        let mut inner = lock(&execution.inner);
+        let stdin = inner
+            .stdin
+            .as_mut()
+            .ok_or_else(|| Error::new("run.input.closed"))?;
+        stdin
+            .write_all(text.as_bytes())
+            .and_then(|()| stdin.flush())
+            .map_err(|e| Error::new("run.input.failed").with("reason", e.to_string()))
+    }
+
+    /// Forgets execution `id`, stopping it first.
+    pub fn close(&self, id: u64) -> Result<()> {
+        let execution = self.get(id)?;
+        self.stop_execution(&execution, GRACE);
+        lock(&self.executions).remove(&id);
+        Ok(())
+    }
+
+    /// The executions of `window`, oldest first.
+    pub fn list(&self, window: &str) -> Vec<Value> {
+        lock(&self.executions)
+            .values()
+            .filter(|e| e.window == window)
+            .map(|e| e.summary())
+            .collect()
+    }
+
+    /// The output kept of execution `id`: `{chunks: [{stream, text}], trimmed}`.
+    pub fn output(&self, id: u64) -> Result<Value> {
+        let execution = self.get(id)?;
+        let inner = lock(&execution.inner);
+        Ok(json!({ "chunks": inner.output, "trimmed": inner.trimmed }))
+    }
+
+    /// Ends every execution of `window` and forgets them.
+    pub fn window_closed(&self, window: &str) {
+        let gone: Vec<Arc<Execution>> = {
+            let mut executions = lock(&self.executions);
+            let ids: Vec<u64> = executions
+                .values()
+                .filter(|e| e.window == window)
+                .map(|e| e.id)
+                .collect();
+            ids.iter().filter_map(|id| executions.remove(id)).collect()
+        };
+        for execution in gone {
+            self.stop_execution(&execution, Duration::ZERO);
+        }
+    }
+
+    /// Ends every execution, as the IDE quits.
+    pub fn stop_all(&self) {
+        let all: Vec<Arc<Execution>> = lock(&self.executions).values().cloned().collect();
+        for execution in all {
+            self.stop_execution(&execution, Duration::ZERO);
+        }
+    }
+
+    /// Adds the `run/*` methods for `window` to `router`.
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
+        let this = Arc::clone(self);
+        router.request("run/types", move |_params, _context| {
+            Ok(Value::Array(this.types.list()))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/configurations", move |_params, _context| {
+            to_value(&run_configurations::list(&this.root(&label)?))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/save", move |params, _context| {
+            let params: SaveParams = from_value(params)?;
+            let root = this.root(&label)?;
+            this.types.check(&params.configuration)?;
+            run_configurations::save(&root, &params.configuration, params.previous.as_deref())?;
+            to_value(&run_configurations::list(&root))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/delete", move |params, _context| {
+            let params: NameParams = from_value(params)?;
+            let root = this.root(&label)?;
+            run_configurations::delete(&root, &params.name)?;
+            to_value(&run_configurations::list(&root))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/start", move |params, _context| {
+            let params: NameParams = from_value(params)?;
+            this.start(&label, &params.name)
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/stop", move |params, _context| {
+            let params: ExecutionParams = from_value(params)?;
+            this.stop(params.execution)?;
+            Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/input", move |params, _context| {
+            let params: InputParams = from_value(params)?;
+            this.input(params.execution, &params.text)?;
+            Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/close", move |params, _context| {
+            let params: ExecutionParams = from_value(params)?;
+            this.close(params.execution)?;
+            Ok(Value::Null)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/executions", move |_params, _context| {
+            Ok(Value::Array(this.list(&label)))
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/output", move |params, _context| {
+            let params: ExecutionParams = from_value(params)?;
+            this.output(params.execution)
+        })?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "executions_test.rs"]
+mod tests;

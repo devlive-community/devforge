@@ -63,6 +63,16 @@ pub const PLUGINS_OPEN: &str = "plugins/open";
 pub const PREVIEW_FILE: &str = "platform.editor.preview";
 pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 
+/// Tells a window to act on what runs (`{ "command": "run" }`, …).
+pub const RUN_COMMAND: &str = "run/command";
+
+/// Commands the window's run console carries out: (command id, what the page is told).
+const RUN_COMMANDS: [(&str, &str); 3] = [
+    ("platform.run.run", "run"),
+    ("platform.run.stop", "stop"),
+    ("platform.run.edit", "edit"),
+];
+
 /// Tells a window to act on its editors (`{ "command": "closeTab" }`, …).
 pub const EDITOR_COMMAND: &str = "editor/command";
 
@@ -235,6 +245,14 @@ impl Menus {
             commands.register(id, &platform, &scope, None, move |context, _| {
                 let window = window_of(context)?;
                 windows.notify(&window, EDITOR_COMMAND, json!({ "command": command }));
+                Ok(Value::Null)
+            })?;
+        }
+        for (id, command) in RUN_COMMANDS {
+            let windows = Arc::clone(&windows);
+            commands.register(id, &platform, &scope, None, move |context, _| {
+                let window = window_of(context)?;
+                windows.notify(&window, RUN_COMMAND, json!({ "command": command }));
                 Ok(Value::Null)
             })?;
         }
@@ -744,7 +762,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 16] = [
+    let groups: [(&str, Option<&str>, bool, &str); 19] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -753,7 +771,15 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             true,
             "MainMenu@after:MainMenu.Edit",
         ),
+        (
+            "MainMenu.Run",
+            Some("menu.run"),
+            true,
+            "MainMenu@after:MainMenu.Navigate",
+        ),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
+        ("Run.Run", None, false, "MainMenu.Run"),
+        ("Run.Configurations", None, false, "MainMenu.Run"),
         ("File.Open", None, false, "MainMenu.File"),
         ("File.Save", None, false, "MainMenu.File"),
         ("File.Settings", None, false, "MainMenu.File"),
@@ -855,6 +881,21 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         command("platform.quit", "action.quit", QUIT)
             .when("os != 'macos'")
             .in_group("File.Exit"),
+        command("platform.run", "action.run", "platform.run.run")
+            .keys("Shift+F10")
+            .when("window.kind == 'project'")
+            .in_group("Run.Run"),
+        command("platform.stop", "action.stop", "platform.run.stop")
+            .keys("CmdOrCtrl+F2")
+            .when("window.kind == 'project'")
+            .in_group("Run.Run"),
+        command(
+            "platform.editRunConfigurations",
+            "action.editRunConfigurations",
+            "platform.run.edit",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Run.Configurations"),
         role("platform.undo", "action.undo", "undo").in_group("Edit.History"),
         role("platform.redo", "action.redo", "redo").in_group("Edit.History"),
         role("platform.cut", "action.cut", "cut").in_group("Edit.Clipboard"),

@@ -1,0 +1,447 @@
+//! Run configurations: what a project runs, by type.
+//!
+//! A type says what a configuration of it holds (a JSON Schema object, from which the page
+//! draws its form) and how it is started. Plugins declare types through
+//! [`RUN_CONFIGURATION_TYPE_POINT`]:
+//!
+//! ```toml
+//! [[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+//! id = "app"
+//! title = "run.app.title"            # keys of the plugin's messages
+//! description = "run.app.description"
+//! icon = "play"
+//! impl = "app"                       # asked `launch` (see below)
+//! schema = { type = "object", properties = { mainClass = { type = "string", minLength = 1, title = "run.app.mainClass" } }, required = ["mainClass"] }
+//! ```
+//!
+//! To start a configuration the plugin's code is asked `launch` with `{project, configuration:
+//! {name, type, options}}` and answers `{command, args?, env?, cwd?}`: `command` an absolute
+//! path or a program on the `PATH`, `cwd` the project folder when left out. The platform has
+//! one type of its own, [`COMMAND_TYPE`], a program with arguments.
+//!
+//! A project keeps its configurations in `.devforge/run/`, one TOML file each, so they can be
+//! shared with the project:
+//!
+//! ```toml
+//! name = "Server"
+//! type = "com.example.sample/app"
+//!
+//! [options]
+//! mainClass = "com.example.Main"
+//! ```
+//!
+//! The files are read each time they are listed, so edits made outside the IDE show at once.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_plugin_manifest::Manifest;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::i18n::PLATFORM;
+
+/// The platform's extension point for run configuration types.
+pub const RUN_CONFIGURATION_TYPE_POINT: &str = "org.devlive.devforge.platform.runConfigurationType";
+/// The platform's own type: a program with arguments.
+pub const COMMAND_TYPE: &str = "org.devlive.devforge.platform/command";
+/// Where a project keeps its configurations, under its folder.
+pub const FOLDER: &str = ".devforge/run";
+/// The method a type's code is asked to start a configuration.
+pub const LAUNCH: &str = "launch";
+
+/// How a type's configurations are started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Starter {
+    /// The platform runs the program the options name.
+    Command,
+    /// The plugin's code is asked [`LAUNCH`].
+    Code { implementation: String },
+}
+
+/// A run configuration type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeDef {
+    pub plugin: PluginId,
+    /// Unique: `<plugin>/<id>`.
+    pub id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub icon: Option<String>,
+    pub schema: Value,
+    pub starter: Starter,
+}
+
+impl TypeDef {
+    fn info(&self) -> Value {
+        json!({
+            "id": self.id,
+            "plugin": self.plugin,
+            "title": self.title,
+            "description": self.description,
+            "icon": self.icon,
+            "schema": self.schema,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TypePayload {
+    id: String,
+    title: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    icon: Option<String>,
+    schema: Value,
+    #[serde(rename = "impl")]
+    implementation: String,
+}
+
+fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
+    Error::new("plugin.contribution.invalid")
+        .with("plugin", plugin.as_str())
+        .with("contribution", RUN_CONFIGURATION_TYPE_POINT)
+        .with("reason", reason.into())
+}
+
+/// A run configuration type extension of `manifest`'s plugin.
+pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
+    let plugin = manifest.id();
+    let parsed: TypePayload =
+        serde_json::from_value(payload.clone()).map_err(|e| invalid(plugin, e.to_string()))?;
+    if parsed.id.is_empty() || parsed.id.contains('/') {
+        return Err(invalid(plugin, "id must be a plain name"));
+    }
+    if parsed.implementation.is_empty() {
+        return Err(invalid(plugin, "impl must not be empty"));
+    }
+    if parsed.schema.get("type") != Some(&json!("object")) {
+        return Err(invalid(plugin, "schema must be an object schema"));
+    }
+    Ok(TypeDef {
+        plugin: plugin.clone(),
+        id: format!("{plugin}/{}", parsed.id),
+        title: parsed.title,
+        description: parsed.description,
+        icon: parsed.icon,
+        schema: parsed.schema,
+        starter: Starter::Code {
+            implementation: parsed.implementation,
+        },
+    })
+}
+
+/// The platform's [`COMMAND_TYPE`].
+pub fn command_type() -> TypeDef {
+    TypeDef {
+        plugin: PluginId::parse(PLATFORM).expect("the platform id is valid"),
+        id: COMMAND_TYPE.to_string(),
+        title: "run.command.title".into(),
+        description: Some("run.command.description".into()),
+        icon: Some("terminal".into()),
+        schema: json!({
+            "type": "object",
+            "properties": {
+                "program": {
+                    "type": "string", "minLength": 1,
+                    "title": "run.command.program",
+                    "description": "run.command.programHint", "x-order": 1
+                },
+                "arguments": {
+                    "type": "array", "items": { "type": "string" }, "default": [],
+                    "title": "run.command.arguments",
+                    "description": "run.command.argumentsHint", "x-order": 2
+                },
+                "workingDirectory": {
+                    "type": "string", "default": "",
+                    "title": "run.command.workingDirectory",
+                    "description": "run.command.workingDirectoryHint", "x-order": 3
+                },
+                "environment": {
+                    "type": "array", "items": { "type": "string" }, "default": [],
+                    "title": "run.command.environment",
+                    "description": "run.command.environmentHint", "x-order": 4
+                }
+            },
+            "required": ["program"]
+        }),
+        starter: Starter::Command,
+    }
+}
+
+/// A configuration as stored and as the page sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Configuration {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default = "empty_options")]
+    pub options: Value,
+}
+
+fn empty_options() -> Value {
+    json!({})
+}
+
+/// A file of the folder that could not be read.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Problem {
+    pub file: String,
+    pub error: Value,
+}
+
+/// What `run/configurations` answers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listing {
+    pub configurations: Vec<Configuration>,
+    pub problems: Vec<Problem>,
+}
+
+/// The types there are.
+#[derive(Debug)]
+pub struct RunTypes {
+    defs: RwLock<Vec<TypeDef>>,
+}
+
+impl Default for RunTypes {
+    fn default() -> Self {
+        Self {
+            defs: RwLock::new(vec![command_type()]),
+        }
+    }
+}
+
+impl RunTypes {
+    pub fn add(&self, def: TypeDef) {
+        let mut defs = self.defs.write().unwrap_or_else(|p| p.into_inner());
+        defs.retain(|d| d.id != def.id);
+        defs.push(def);
+    }
+
+    pub fn remove_plugin(&self, plugin: &PluginId) {
+        self.defs
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|d| &d.plugin != plugin || d.starter == Starter::Command);
+    }
+
+    pub fn get(&self, id: &str) -> Option<TypeDef> {
+        self.defs
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .find(|d| d.id == id)
+            .cloned()
+    }
+
+    /// What `run/types` answers.
+    pub fn list(&self) -> Vec<Value> {
+        self.defs
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .map(TypeDef::info)
+            .collect()
+    }
+
+    /// Whether `configuration` names a known type and its options suit the type.
+    pub fn check(&self, configuration: &Configuration) -> Result<TypeDef> {
+        if configuration.name.trim().is_empty() {
+            return Err(Error::new("run.configuration.no-name"));
+        }
+        let def = self.get(&configuration.kind).ok_or_else(|| {
+            Error::new("run.type.unknown").with("type", configuration.kind.clone())
+        })?;
+        devforge_settings::validate(&def.schema, &configuration.options).map_err(|e| {
+            Error::new("run.configuration.invalid")
+                .with("name", configuration.name.clone())
+                .caused_by(e)
+        })?;
+        Ok(def)
+    }
+}
+
+/// The configuration folder of the project at `root`.
+pub fn folder(root: &Path) -> PathBuf {
+    root.join(FOLDER)
+}
+
+fn io_error(code: &'static str, path: &Path, error: &std::io::Error) -> Error {
+    Error::new(code)
+        .with("path", path.display().to_string())
+        .with("reason", error.to_string())
+}
+
+/// The configurations stored for the project at `root`, by name, each with its file.
+fn read_all(root: &Path) -> (BTreeMap<String, (PathBuf, Configuration)>, Vec<Problem>) {
+    let mut found = BTreeMap::new();
+    let mut problems = Vec::new();
+    let Ok(entries) = std::fs::read_dir(folder(root)) else {
+        return (found, problems);
+    };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|e| e == "toml") && p.is_file())
+        .collect();
+    files.sort();
+    for file in files {
+        let name = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let read = std::fs::read_to_string(&file)
+            .map_err(|e| io_error("run.configuration.unreadable", &file, &e))
+            .and_then(|text| {
+                let value: toml::Value = toml::from_str(&text).map_err(|e| {
+                    Error::new("run.configuration.malformed")
+                        .with("path", file.display().to_string())
+                        .with("reason", e.to_string())
+                })?;
+                let json = serde_json::to_value(value).unwrap_or(Value::Null);
+                serde_json::from_value::<Configuration>(json).map_err(|e| {
+                    Error::new("run.configuration.malformed")
+                        .with("path", file.display().to_string())
+                        .with("reason", e.to_string())
+                })
+            });
+        match read {
+            Ok(configuration) if found.contains_key(&configuration.name) => {
+                problems.push(Problem {
+                    file: name,
+                    error: error_value(
+                        &Error::new("run.configuration.duplicate")
+                            .with("name", configuration.name.clone()),
+                    ),
+                });
+            }
+            Ok(configuration) => {
+                found.insert(configuration.name.clone(), (file, configuration));
+            }
+            Err(error) => problems.push(Problem {
+                file: name,
+                error: error_value(&error),
+            }),
+        }
+    }
+    (found, problems)
+}
+
+fn error_value(error: &Error) -> Value {
+    serde_json::to_value(error).unwrap_or(Value::Null)
+}
+
+/// The configurations of the project at `root`, by name.
+pub fn list(root: &Path) -> Listing {
+    let (found, problems) = read_all(root);
+    Listing {
+        configurations: found.into_values().map(|(_, c)| c).collect(),
+        problems,
+    }
+}
+
+/// The configuration of the project at `root` called `name`.
+pub fn find(root: &Path, name: &str) -> Result<Configuration> {
+    read_all(root)
+        .0
+        .remove(name)
+        .map(|(_, c)| c)
+        .ok_or_else(|| Error::new("run.configuration.unknown").with("name", name))
+}
+
+/// A file name for a configuration called `name`: letters, digits, `-` and `_` kept, the rest
+/// `_`.
+fn file_stem(name: &str) -> String {
+    let stem: String = name
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if stem.is_empty() {
+        "configuration".into()
+    } else {
+        stem
+    }
+}
+
+/// Stores `configuration` for the project at `root`, replacing the one called `previous` (or
+/// its own name). Another configuration may not have its name.
+pub fn save(root: &Path, configuration: &Configuration, previous: Option<&str>) -> Result<()> {
+    let (found, _) = read_all(root);
+    let replaced = previous.unwrap_or(&configuration.name);
+    if configuration.name != replaced && found.contains_key(&configuration.name) {
+        return Err(Error::new("run.configuration.exists").with("name", configuration.name.clone()));
+    }
+    let dir = folder(root);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| io_error("run.configuration.unwritable", &dir, &e))?;
+    let old = found.get(replaced).map(|(file, _)| file.clone());
+    let file = match &old {
+        // Renaming keeps the file when it still fits; otherwise a new one is chosen.
+        Some(file)
+            if file.file_stem().and_then(|s| s.to_str())
+                == Some(file_stem(&configuration.name).as_str()) =>
+        {
+            file.clone()
+        }
+        _ => {
+            let stem = file_stem(&configuration.name);
+            let taken = |path: &Path| path.exists() && Some(path) != old.as_deref();
+            let mut file = dir.join(format!("{stem}.toml"));
+            let mut n = 2;
+            while taken(&file) {
+                file = dir.join(format!("{stem}-{n}.toml"));
+                n += 1;
+            }
+            file
+        }
+    };
+    let value: toml::Value =
+        serde_json::from_value(serde_json::to_value(configuration).unwrap_or(Value::Null))
+            .map_err(|e| {
+                Error::new("run.configuration.invalid")
+                    .with("name", configuration.name.clone())
+                    .with("reason", e.to_string())
+            })?;
+    let text = toml::to_string_pretty(&value).map_err(|e| {
+        Error::new("run.configuration.invalid")
+            .with("name", configuration.name.clone())
+            .with("reason", e.to_string())
+    })?;
+    let partial = file.with_extension("toml.part");
+    std::fs::write(&partial, text)
+        .and_then(|()| std::fs::rename(&partial, &file))
+        .map_err(|e| io_error("run.configuration.unwritable", &file, &e))?;
+    if let Some(old) = old
+        && old != file
+    {
+        std::fs::remove_file(&old)
+            .map_err(|e| io_error("run.configuration.unwritable", &old, &e))?;
+    }
+    Ok(())
+}
+
+/// Removes the configuration called `name` of the project at `root`.
+pub fn delete(root: &Path, name: &str) -> Result<()> {
+    let (mut found, _) = read_all(root);
+    let (file, _) = found
+        .remove(name)
+        .ok_or_else(|| Error::new("run.configuration.unknown").with("name", name))?;
+    std::fs::remove_file(&file).map_err(|e| io_error("run.configuration.unwritable", &file, &e))
+}
+
+#[cfg(test)]
+#[path = "run_configurations_test.rs"]
+mod tests;

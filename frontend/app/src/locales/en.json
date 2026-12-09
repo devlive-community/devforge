@@ -205,6 +205,45 @@
       "cancelled": "The request was cancelled",
       "content-modified": "The document changed in the meantime; try again",
       "request-failed": "The language server {server} could not answer: {message}"
+    },
+    "run": {
+      "unavailable": "Running is not available",
+      "project": {
+        "none": "This window has no project"
+      },
+      "configuration": {
+        "no-name": "A run configuration needs a name",
+        "invalid": "The settings of ''{name}'' are not valid",
+        "unknown": "There is no run configuration named ''{name}''",
+        "exists": "A run configuration named ''{name}'' already exists",
+        "malformed": "{path} is not a valid run configuration: {reason}",
+        "duplicate": "Another file already holds a configuration named ''{name}''",
+        "unreadable": "{path} could not be read: {reason}",
+        "unwritable": "{path} could not be written: {reason}"
+      },
+      "type": {
+        "unknown": "The configuration type {type} is not available; is its plugin installed and enabled?"
+      },
+      "execution": {
+        "unknown": "That run is no longer there"
+      },
+      "start": {
+        "failed": "{program} could not be started: {reason}"
+      },
+      "launch": {
+        "invalid": "The plugin did not say how to run this configuration"
+      },
+      "command": {
+        "no-program": "Name a program to run",
+        "environment-invalid": "\"{entry}\" is not of the form NAME=value"
+      },
+      "input": {
+        "closed": "The program no longer takes input",
+        "failed": "The input could not be sent: {reason}"
+      },
+      "wait": {
+        "failed": "The end of the program could not be followed: {reason}"
+      }
     }
   },
   "menu": {
@@ -212,7 +251,8 @@
     "edit": "Edit",
     "window": "Window",
     "main": "Main menu",
-    "navigate": "Navigate"
+    "navigate": "Navigate",
+    "run": "Run"
   },
   "action": {
     "openProject": "Open…",
@@ -237,7 +277,10 @@
     "findInFiles": "Find in Files…",
     "expandSelection": "Expand Selection",
     "shrinkSelection": "Shrink Selection",
-    "fileStructure": "File Structure…"
+    "fileStructure": "File Structure…",
+    "run": "Run",
+    "stop": "Stop",
+    "editRunConfigurations": "Edit Configurations…"
   },
   "appMenu": {
     "services": "Services",
@@ -483,5 +526,57 @@
     "install": "{count, plural, =0 {Install} other {Install {count}}}",
     "installed": "{count, plural, one {# stack installed} other {# stacks installed}}",
     "incomplete": "{name} was not installed: {plugins} cannot be found"
+  },
+  "toolwindow": {
+    "run": "Run"
+  },
+  "run": {
+    "command": {
+      "title": "Command Line",
+      "description": "Runs a program with arguments.",
+      "program": "Program",
+      "programHint": "A program on the PATH, or the path to one",
+      "arguments": "Arguments",
+      "argumentsHint": "One per line",
+      "workingDirectory": "Working directory",
+      "workingDirectoryHint": "Relative to the project folder; empty for the project folder itself",
+      "environment": "Environment variables",
+      "environmentHint": "One NAME=value per line"
+    },
+    "console": {
+      "empty": "Nothing has run yet",
+      "rerun": "Run again",
+      "stop": "Stop",
+      "close": "Close",
+      "input": "Input for the program; Enter sends it",
+      "trimmed": "Earlier output was dropped",
+      "starting": "Starting…",
+      "exited": "Process finished with exit code {code}",
+      "signal": "Process ended by signal {signal}",
+      "stopped": "Stopped",
+      "failed": "Could not start"
+    },
+    "widget": {
+      "choose": "Run configuration",
+      "add": "Add Configuration…",
+      "edit": "Edit Configurations…",
+      "run": "Run ''{name}''",
+      "stop": "Stop ''{name}''"
+    },
+    "dialog": {
+      "title": "Run Configurations",
+      "list": "Configurations",
+      "add": "Add configuration",
+      "remove": "Remove",
+      "apply": "Apply",
+      "run": "Run",
+      "name": "Name",
+      "type": "Type",
+      "empty": "No run configurations yet. Add one to run something in this project.",
+      "pick": "Choose a configuration on the left",
+      "unsaved": "Not applied yet",
+      "problems": "Some files in .devforge/run could not be read",
+      "unnamed": "Unnamed"
+    }
   }
 }

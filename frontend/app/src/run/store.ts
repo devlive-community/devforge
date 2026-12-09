@@ -1,0 +1,231 @@
+// The window's run configurations and executions: kept current from `run/execution` and
+// `run/output`, and the menu's run commands (`run/command`).
+
+import { toast } from "@devforge/ui";
+import { create } from "zustand";
+
+import { boot } from "../boot.ts";
+import { core } from "../dfp.ts";
+import { errorText } from "../errors.ts";
+import { loadNamespaces } from "../i18n.ts";
+import { useWorkbench } from "../workbench/store.ts";
+import { EMPTY_OUTPUT, append, isActive, upsert, type Execution, type Output, type Stream } from "./model.ts";
+
+/** A run configuration type (`run/types`). */
+export interface RunType {
+  id: string;
+  plugin: string;
+  title: string;
+  description: string | null;
+  icon: string | null;
+  schema: Record<string, unknown>;
+}
+
+export interface Configuration {
+  name: string;
+  type: string;
+  options: Record<string, unknown>;
+}
+
+export interface Problem {
+  file: string;
+  error: { code: string; params?: Record<string, unknown> };
+}
+
+interface Listing {
+  configurations: Configuration[];
+  problems: Problem[];
+}
+
+interface RunStore {
+  types: RunType[];
+  configurations: Configuration[];
+  problems: Problem[];
+  /** The configuration the title bar runs. */
+  selected: string | null;
+  executions: Execution[];
+  outputs: Record<number, Output>;
+  /** The execution the console shows. */
+  shown: number | null;
+  /** Whether the configurations dialog is open, and the configuration it opens on. */
+  editing: { open: boolean; name: string | null };
+}
+
+export const useRun = create<RunStore>()(() => ({
+  types: [],
+  configurations: [],
+  problems: [],
+  selected: null,
+  executions: [],
+  outputs: {},
+  shown: null,
+  editing: { open: false, name: null },
+}));
+
+const SELECTED_KEY = () => {
+  const view = boot().view;
+  return `devforge.run.selected:${view.kind === "project" ? view.project.path : ""}`;
+};
+
+export async function call<T>(method: string, params: unknown = null): Promise<T> {
+  const client = await core();
+  if (!client) throw new Error("no core");
+  return client.request<T>(method, params);
+}
+
+/** Calls `method`, showing a failure as a toast. */
+async function attempt<T>(method: string, params: unknown = null): Promise<T | undefined> {
+  try {
+    return await call<T>(method, params);
+  } catch (reason) {
+    toast({ title: errorText(reason), tone: "danger" });
+    return undefined;
+  }
+}
+
+export function select(name: string | null): void {
+  useRun.setState({ selected: name });
+  try {
+    if (name) localStorage.setItem(SELECTED_KEY(), name);
+    else localStorage.removeItem(SELECTED_KEY());
+  } catch {
+    // Storage may be unavailable; the choice then lasts as long as the page.
+  }
+}
+
+/** Takes the configurations the core listed, keeping the selection when it is still there. */
+export function applyListing(listing: Listing): void {
+  useRun.setState({ configurations: listing.configurations, problems: listing.problems });
+  const { selected } = useRun.getState();
+  if (!selected || !listing.configurations.some((c) => c.name === selected)) {
+    select(listing.configurations[0]?.name ?? null);
+  }
+}
+
+export async function loadTypes(): Promise<void> {
+  const types = await attempt<RunType[]>("run/types");
+  if (!types) return;
+  const client = await core();
+  if (client) await loadNamespaces(client, types.map((type) => type.plugin));
+  useRun.setState({ types });
+}
+
+export async function loadConfigurations(): Promise<void> {
+  const listing = await attempt<Listing>("run/configurations");
+  if (listing) applyListing(listing);
+}
+
+export function openConfigurations(name: string | null = null): void {
+  void loadTypes();
+  void loadConfigurations();
+  useRun.setState({ editing: { open: true, name } });
+}
+
+export function closeConfigurations(): void {
+  useRun.setState({ editing: { open: false, name: null } });
+}
+
+/** Shows the run console in its panel. */
+function revealConsole(): void {
+  const { toolWindows, layout, setLayout } = useWorkbench.getState();
+  const window = toolWindows.find((w) => w.builtin === "run");
+  if (window && layout[window.anchor].open !== window.id) {
+    setLayout({ ...layout, [window.anchor]: { ...layout[window.anchor], open: window.id } });
+  }
+}
+
+/** Runs the configuration called `name`. */
+export async function run(name: string): Promise<void> {
+  const execution = await attempt<Execution>("run/start", { name });
+  if (!execution) return;
+  useRun.setState((state) => {
+    // A finished run of it made way in the core.
+    const kept = state.executions.filter((e) => e.id === execution.id || e.name !== name || isActive(e));
+    const outputs = Object.fromEntries(Object.entries(state.outputs).filter(([id]) => kept.some((e) => String(e.id) === id)));
+    return { executions: upsert(kept, execution), outputs, shown: execution.id };
+  });
+  revealConsole();
+}
+
+/** Runs the selected configuration, or asks for one when there is none. */
+export async function runSelected(): Promise<void> {
+  await loadConfigurations();
+  const { selected } = useRun.getState();
+  if (selected) await run(selected);
+  else openConfigurations();
+}
+
+export async function stop(id: number): Promise<void> {
+  await attempt("run/stop", { execution: id });
+}
+
+/** Stops the shown execution, or else the latest that runs. */
+export async function stopCurrent(): Promise<void> {
+  const { executions, shown } = useRun.getState();
+  const current = executions.find((e) => e.id === shown && isActive(e)) ?? [...executions].reverse().find(isActive);
+  if (current) await stop(current.id);
+}
+
+export async function closeExecution(id: number): Promise<void> {
+  await attempt("run/close", { execution: id });
+  useRun.setState((state) => {
+    const executions = state.executions.filter((e) => e.id !== id);
+    const { [id]: _gone, ...outputs } = state.outputs;
+    const shown = state.shown === id ? (executions[executions.length - 1]?.id ?? null) : state.shown;
+    return { executions, outputs, shown };
+  });
+}
+
+export async function sendInput(id: number, text: string): Promise<void> {
+  const sent = await attempt("run/input", { execution: id, text });
+  if (sent !== undefined) {
+    useRun.setState((state) => ({ outputs: { ...state.outputs, [id]: append(state.outputs[id] ?? EMPTY_OUTPUT, "stdout", text) } }));
+  }
+}
+
+export function show(id: number): void {
+  useRun.setState({ shown: id });
+}
+
+async function reload(): Promise<void> {
+  const executions = await call<Execution[]>("run/executions").catch(() => []);
+  const outputs: Record<number, Output> = {};
+  for (const execution of executions) {
+    const kept = await call<{ chunks: { stream: Stream; text: string }[]; trimmed: boolean }>("run/output", {
+      execution: execution.id,
+    }).catch(() => undefined);
+    let output = { ...EMPTY_OUTPUT, trimmed: kept?.trimmed ?? false };
+    for (const chunk of kept?.chunks ?? []) output = append(output, chunk.stream, chunk.text);
+    outputs[execution.id] = output;
+  }
+  useRun.setState({ executions, outputs, shown: executions[executions.length - 1]?.id ?? null });
+}
+
+/** Follows the window's executions and the menu's run commands. */
+export async function connectRun(): Promise<void> {
+  const client = await core();
+  if (!client) return;
+  try {
+    const stored = localStorage.getItem(SELECTED_KEY());
+    if (stored) useRun.setState({ selected: stored });
+  } catch {
+    // No storage: nothing was chosen before.
+  }
+  client.subscribe("run/execution", (params) => {
+    const execution = params as Execution;
+    useRun.setState((state) => ({ executions: upsert(state.executions, execution) }));
+  });
+  client.subscribe("run/output", (params) => {
+    const { execution, stream, text } = params as { execution: number; stream: Stream; text: string };
+    useRun.setState((state) => ({
+      outputs: { ...state.outputs, [execution]: append(state.outputs[execution] ?? EMPTY_OUTPUT, stream, text) },
+    }));
+  });
+  client.subscribe("run/command", (params) => {
+    const { command } = params as { command: string };
+    if (command === "run") void runSelected();
+    else if (command === "stop") void stopCurrent();
+    else if (command === "edit") openConfigurations(useRun.getState().selected);
+  });
+  await Promise.all([reload(), loadTypes(), loadConfigurations()]);
+}

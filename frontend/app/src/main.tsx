@@ -9,6 +9,7 @@ import { connectEditor } from "./editor/store.ts";
 import { connectKeymap } from "./keymap/connect.ts";
 import { connectPluginsDialog } from "./plugins/PluginsDialog.tsx";
 import { connectQuit } from "./quit/QuitDialog.tsx";
+import { connectRun } from "./run/store.ts";
 import { connectFindInFiles } from "./search/FindInFiles.tsx";
 import { connectSearch } from "./search/SearchPopup.tsx";
 import { connectSettings } from "./settings/store.ts";
@@ -54,6 +55,7 @@ if (root) {
     void connectEditor();
     void connectFindInFiles();
     void connectTasks();
+    void connectRun();
   }
   createRoot(root).render(
     <StrictMode>
