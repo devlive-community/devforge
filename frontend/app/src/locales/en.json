@@ -268,7 +268,8 @@
       "appearance": "Appearance",
       "editor": "Editor",
       "system": "System",
-      "network": "Network"
+      "network": "Network",
+      "languages": "Languages"
     },
     "appearance": {
       "theme": "Theme",
@@ -333,6 +334,21 @@
       "checkNow": "Check",
       "checkDirect": "Reached (HTTP {status}, {millis} ms)",
       "checkViaProxy": "Reached through {proxy} (HTTP {status}, {millis} ms)"
+    },
+    "languages": {
+      "routes": "Who answers what",
+      "routesHint": "When more than one provider supports a language, which one is asked first for each feature. Automatic follows the plugins; if the chosen one finds nothing, the next is asked.",
+      "shadow": "Compare with the next provider",
+      "shadowHint": "Also ask the next provider in the background and log how its answers differ. For checking a new provider; slower.",
+      "auto": "Automatic",
+      "off": "Off",
+      "noServers": "No language has more than one provider yet.",
+      "capability": {
+        "completion": "Completion",
+        "hover": "Hover",
+        "definition": "Go to definition",
+        "diagnostics": "Problems"
+      }
     }
   },
   "plugins": {

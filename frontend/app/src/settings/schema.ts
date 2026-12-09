@@ -6,6 +6,8 @@ export type Control =
   | { kind: "theme" }
   /** An address and a button that checks the network settings reach it. */
   | { kind: "networkCheck" }
+  /** Which provider answers each capability of each language. */
+  | { kind: "capabilityRoutes" }
   | { kind: "select"; options: { value: string; title: string | null }[] }
   | { kind: "number"; integer: boolean; minimum: number | null; maximum: number | null }
   | { kind: "text" }
@@ -25,6 +27,7 @@ function types(schema: Schema): string[] {
 export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "theme") return { kind: "theme" };
   if (schema["x-control"] === "networkCheck") return { kind: "networkCheck" };
+  if (schema["x-control"] === "capabilityRoutes") return { kind: "capabilityRoutes" };
   if (Array.isArray(schema.enum) && schema.enum.every((v) => typeof v === "string")) {
     const titles = Array.isArray(schema["x-enumTitles"]) ? (schema["x-enumTitles"] as unknown[]) : [];
     return {
@@ -90,4 +93,20 @@ export function parseText(control: Control, text: string): unknown {
     default:
       return text;
   }
+}
+
+/** Routes `value` with `choice` for `language`'s `capability`; `auto` drops the entry. */
+export function withChoice(value: unknown, language: string, capability: string, choice: string): Record<string, Record<string, string>> {
+  const routes: Record<string, Record<string, string>> = {};
+  if (value && typeof value === "object") {
+    for (const [lang, choices] of Object.entries(value as Record<string, unknown>)) {
+      if (choices && typeof choices === "object") routes[lang] = { ...(choices as Record<string, string>) };
+    }
+  }
+  const choices = { ...routes[language] };
+  if (choice === "auto") delete choices[capability];
+  else choices[capability] = choice;
+  if (Object.keys(choices).length === 0) delete routes[language];
+  else routes[language] = choices;
+  return routes;
 }

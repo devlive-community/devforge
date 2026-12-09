@@ -200,6 +200,32 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             }),
         ),
         (
+            // Which provider answers what for each language; see capability_routes.rs.
+            "languages",
+            "settings.pages.languages",
+            json!({
+                "type": "object",
+                "properties": {
+                    "routes": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object",
+                            "additionalProperties": { "type": "string", "minLength": 1 }
+                        },
+                        "default": {},
+                        "x-control": "capabilityRoutes",
+                        "title": "settings.languages.routes",
+                        "description": "settings.languages.routesHint", "x-order": 1
+                    },
+                    "shadow": {
+                        "type": "boolean", "default": false,
+                        "title": "settings.languages.shadow",
+                        "description": "settings.languages.shadowHint", "x-order": 2
+                    }
+                }
+            }),
+        ),
+        (
             // How downloads (JDKs, build tools, plugins) reach the network; see downloads.rs.
             "network",
             "settings.pages.network",

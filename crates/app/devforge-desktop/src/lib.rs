@@ -5,6 +5,7 @@
 
 mod backends;
 mod bridge;
+mod capability_routes;
 mod core;
 mod decorations;
 mod documents;

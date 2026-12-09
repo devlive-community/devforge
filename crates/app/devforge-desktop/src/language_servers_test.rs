@@ -17,6 +17,7 @@ struct Fixture {
     documents: Arc<Documents>,
     decorations: Arc<Decorations>,
     servers: Arc<LanguageServers>,
+    settings: Arc<crate::settings::SettingsService>,
 }
 
 fn def() -> ServerDef {
@@ -31,6 +32,7 @@ fn def() -> ServerDef {
             args: Vec::new(),
         },
         initialization_options: json!({}),
+        plugin_name: "plugin.name".into(),
     }
 }
 
@@ -51,11 +53,16 @@ fn fixture() -> Fixture {
     );
     servers.follow(&documents);
     servers.add(def());
+    let platform = PluginId::parse(crate::i18n::PLATFORM).expect("id");
+    let settings =
+        Arc::new(crate::settings::SettingsService::new(&platform, None).expect("settings"));
+    servers.set_settings(Arc::clone(&settings));
     Fixture {
         dir,
         documents,
         decorations,
         servers,
+        settings,
     }
 }
 
@@ -366,11 +373,15 @@ fn a_plugin_starts_and_configures_its_server_when_it_can() {
         json!({ "started": true })
     );
     let running = ready(&f.servers, info.id);
-    let config = running
-        .server
-        .request("fake/config", json!({}), Duration::from_secs(5))
-        .expect("config");
-    assert_eq!(config, json!([{ "x": 1 }, null]));
+    // The server asks for its configuration after `initialized`; the answer may still be on
+    // its way.
+    until("the server has its configuration", || {
+        running
+            .server
+            .request("fake/config", json!({}), Duration::from_secs(5))
+            .expect("config")
+            == json!([{ "x": 1 }, null])
+    });
     assert_eq!(
         ask("language/configure", "fake").expect("configure"),
         json!({ "running": true })
@@ -379,4 +390,89 @@ fn a_plugin_starts_and_configures_its_server_when_it_can() {
         ask("language/start", "fake").expect("again"),
         json!({ "started": false })
     );
+}
+
+#[test]
+fn capabilities_go_where_their_route_says() {
+    use crate::capability_routes::{ROUTES, RouteDef};
+    use devforge_settings::Layer;
+
+    let f = fixture();
+    f.servers.add(ServerDef {
+        id: "second".into(),
+        ..def()
+    });
+    let (fake, second) = ("com.example.sample/fake", "com.example.sample/second");
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "hello TODO\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    until("both servers have the document", || {
+        f.servers
+            .running()
+            .iter()
+            .filter(|r| lock(&r.documents).contains_key(&info.id))
+            .count()
+            == 2
+    });
+    let order = |capability: &str| -> Vec<String> {
+        f.servers
+            .routed(info.id, None, None, capability)
+            .expect("routed")
+            .into_iter()
+            .map(|(provider, _)| provider)
+            .collect()
+    };
+    assert_eq!(order("completion"), [fake, second], "the declared order");
+
+    // Only the first one's problems show.
+    until("only the first server's problems show", || {
+        let layers: Vec<String> = f
+            .decorations
+            .get(info.id)
+            .into_iter()
+            .map(|l| l.layer)
+            .collect();
+        layers == ["lsp:com.example.sample/fake"]
+    });
+
+    f.servers.add_route(RouteDef {
+        plugin: def().plugin,
+        language: "plaintext".into(),
+        capability: "completion".into(),
+        providers: vec![second.into()],
+    });
+    assert_eq!(order("completion"), [second, fake], "a plugin's default");
+    assert_eq!(order("hover"), [fake, second]);
+
+    f.settings
+        .settings()
+        .set(
+            Layer::User,
+            ROUTES,
+            Some(json!({ "plaintext": { "completion": fake, "hover": "off" } })),
+        )
+        .expect("set");
+    assert_eq!(order("completion"), [fake, second], "the user's choice");
+    let now = f.servers.info(info.id);
+    assert_eq!(now["completion"], json!(true));
+    assert_eq!(now["hover"], json!(false));
+    assert_eq!(
+        f.servers.hover(info.id, info.version, 2).expect("hover"),
+        Value::Null
+    );
+    let found = f
+        .servers
+        .completion(info.id, info.version, 2, None)
+        .expect("completion");
+    assert_eq!(found.items.len(), 2);
+
+    let routes = f.servers.routes();
+    let language = &routes["languages"][0];
+    assert_eq!(language["id"], json!("plaintext"));
+    let completion = &language["capabilities"][0];
+    assert_eq!(completion["id"], json!("completion"));
+    assert_eq!(completion["choice"], json!(fake));
+    assert_eq!(completion["providers"][0]["id"], json!(second));
+    assert_eq!(completion["providers"][0]["name"], json!("plugin.name"));
+    assert_eq!(language["capabilities"][1]["choice"], json!("off"));
 }

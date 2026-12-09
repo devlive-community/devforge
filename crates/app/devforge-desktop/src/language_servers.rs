@@ -31,6 +31,10 @@
 //! with `language/configure` (`{project, server, settings}`), and, after answering `waiting`,
 //! has the server started with `language/start` (`{project, server}`).
 //!
+//! When several servers take a document, capability routing (see
+//! [`crate::capability_routes`]) says which is asked first for what; `language/routes` lists
+//! the choices.
+//!
 //! Its problems become the document's decoration layer `lsp:<plugin>/<id>`. The page asks
 //! `language/info` (`{id}`), `language/completion` (`{id, version, offset, trigger?}`),
 //! `language/hover` and `language/definition` (`{id, version, offset}`), offsets in UTF-16
@@ -56,10 +60,12 @@ use devforge_protocol::{Endpoint, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::capability_routes::{self, RouteDef, Routes};
 use crate::decorations::{ByteDiagnostic, Decorations, Severity};
 use crate::documents::{ChangedParams, Documents};
 use crate::projects::Shell;
 use crate::sessions::{Listeners, from_value, lock, to_value};
+use crate::settings::SettingsService;
 
 /// The platform's extension point for language servers.
 pub const LANGUAGE_SERVER_POINT: &str = "org.devlive.devforge.platform.languageServer";
@@ -95,9 +101,16 @@ pub struct ServerDef {
     pub filenames: Vec<String>,
     pub launch: Launch,
     pub initialization_options: Value,
+    /// Its plugin's name, a key of the plugin's messages.
+    pub plugin_name: String,
 }
 
 impl ServerDef {
+    /// Its name among providers of capabilities: `<plugin>/<id>`.
+    pub fn provider(&self) -> String {
+        format!("{}/{}", self.plugin, self.id)
+    }
+
     /// Whether the server takes the file at `path`: by its whole name or its ending, ignoring
     /// case.
     pub fn takes(&self, path: &Path) -> bool {
@@ -185,6 +198,7 @@ pub fn server_def(manifest: &Manifest, location: &Path, payload: &Value) -> Resu
         filenames: parsed.filenames,
         launch,
         initialization_options: parsed.initialization_options,
+        plugin_name: manifest.plugin.name.clone(),
     })
 }
 
@@ -264,6 +278,11 @@ struct State {
     windows: HashMap<String, PathBuf>,
 }
 
+/// A provider's name, its server and the document as that server knows it.
+type Routed = (String, (Arc<Running>, SyncedDocument));
+/// What is asked of each routed server.
+type Question<T> = dyn Fn(&Running, &SyncedDocument) -> Result<T> + Send + Sync;
+
 pub struct LanguageServers {
     defs: RwLock<Vec<ServerDef>>,
     state: Mutex<State>,
@@ -272,6 +291,10 @@ pub struct LanguageServers {
     shell: Arc<dyn Shell>,
     caller: OnceLock<Box<Caller>>,
     listeners: Listeners,
+    /// Which server answers what, by language.
+    routes: Routes,
+    /// The user's routes and shadowing.
+    settings: OnceLock<Arc<SettingsService>>,
     /// Itself, for the threads and server events that outlive a call.
     this: Weak<Self>,
 }
@@ -338,6 +361,8 @@ impl LanguageServers {
             shell,
             caller: OnceLock::new(),
             listeners: Listeners::default(),
+            routes: Routes::default(),
+            settings: OnceLock::new(),
             this: this.clone(),
         })
     }
@@ -386,7 +411,18 @@ impl LanguageServers {
     }
 
     /// Forgets the servers of `plugin` and stops those that run.
+    /// Where the user's routes and shadowing are read; set once.
+    pub fn set_settings(&self, settings: Arc<SettingsService>) {
+        let _ = self.settings.set(settings);
+    }
+
+    /// A default route a plugin declares.
+    pub fn add_route(&self, def: RouteDef) {
+        self.routes.add(def);
+    }
+
     pub fn remove_plugin(&self, plugin: &PluginId) {
+        self.routes.remove_plugin(plugin);
         self.defs
             .write()
             .unwrap_or_else(|p| p.into_inner())
@@ -753,6 +789,25 @@ impl LanguageServers {
         let Some((id, document)) = found else {
             return;
         };
+        // Problems come from the first running server their route names, among this
+        // project's servers of the language; the others' are not shown.
+        let others: Vec<Arc<Running>> = self
+            .running()
+            .into_iter()
+            .filter(|r| {
+                r.server.root() == running.server.root()
+                    && r.def.language_id == running.def.language_id
+            })
+            .collect();
+        if !self.first_for_problems(&others, &running) {
+            self.decorations.clear(id, &running.def.layer());
+            return;
+        }
+        for other in &others {
+            if !Arc::ptr_eq(other, &running) {
+                self.decorations.clear(id, &other.def.layer());
+            }
+        }
         // For an older version: the problems of the newer one are on their way.
         if params["version"]
             .as_i64()
@@ -796,46 +851,163 @@ impl LanguageServers {
         }
     }
 
-    /// A server of document `id` that offers `provider`, and the document as it knows it, at
-    /// `version`.
-    fn server_for(
+    /// The servers of document `id` that offer `provider` (`completionProvider`…), with the
+    /// document as each knows it, in the order `capability` is routed for its language. All
+    /// know it at `version_asked`, or the answer is `language.outdated`.
+    fn routed(
         &self,
         id: DocumentId,
-        version_asked: u64,
-        provider: &str,
-    ) -> Result<Option<(Arc<Running>, SyncedDocument)>> {
+        version_asked: Option<u64>,
+        provider: Option<&str>,
+        capability: &str,
+    ) -> Result<Vec<Routed>> {
+        let mut candidates = Vec::new();
         for running in self.running() {
-            if !running.offers(provider) {
+            if provider.is_some_and(|p| !running.offers(p)) {
                 continue;
             }
             let document = lock(&running.documents).get(&id).cloned();
             let Some(document) = document else {
                 continue;
             };
-            if document.version() != version(version_asked) {
+            if let Some(asked) = version_asked
+                && document.version() != version(asked)
+            {
                 return Err(Error::new("language.outdated")
-                    .with("version", version_asked)
+                    .with("version", asked)
                     .with("known", document.version()));
             }
-            return Ok(Some((running, document)));
+            candidates.push((running.def.provider(), (running, document)));
         }
-        Ok(None)
+        // Declared order first, so ties keep it.
+        candidates.sort_by_key(|(_, (running, _))| self.declared_at(&running.def));
+        let Some(language) = candidates
+            .first()
+            .map(|(_, (running, _))| running.def.language_id.clone())
+        else {
+            return Ok(candidates);
+        };
+        let routes = self
+            .settings
+            .get()
+            .and_then(|settings| settings.settings().get(capability_routes::ROUTES));
+        let chosen = capability_routes::choice(routes.as_ref(), &language, capability);
+        let defaults = self.routes.defaults(&language, capability);
+        Ok(capability_routes::order(
+            candidates,
+            &defaults,
+            chosen.as_deref(),
+        ))
     }
 
-    /// What the servers of document `id` can do: `{servers, completion, hover, definition,
-    /// triggerCharacters}`.
-    pub fn info(&self, id: DocumentId) -> Value {
-        let mut servers = Vec::new();
-        let (mut completion, mut hover, mut definition) = (false, false, false);
-        let mut triggers: Vec<String> = Vec::new();
-        for running in self.running() {
-            if !lock(&running.documents).contains_key(&id) {
-                continue;
+    /// Whether `running` is the first of `servers` that problems are routed to.
+    fn first_for_problems(&self, servers: &[Arc<Running>], running: &Arc<Running>) -> bool {
+        let mut candidates: Vec<(String, &Arc<Running>)> =
+            servers.iter().map(|r| (r.def.provider(), r)).collect();
+        candidates.sort_by_key(|(_, r)| self.declared_at(&r.def));
+        let language = &running.def.language_id;
+        let routes = self
+            .settings
+            .get()
+            .and_then(|settings| settings.settings().get(capability_routes::ROUTES));
+        let chosen = capability_routes::choice(routes.as_ref(), language, "diagnostics");
+        let defaults = self.routes.defaults(language, "diagnostics");
+        capability_routes::order(candidates, &defaults, chosen.as_deref())
+            .first()
+            .is_some_and(|(_, first)| Arc::ptr_eq(first, running))
+    }
+
+    /// Where `def` stands among the declared servers.
+    fn declared_at(&self, def: &ServerDef) -> usize {
+        self.defs
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .position(|d| d.plugin == def.plugin && d.id == def.id)
+            .unwrap_or(usize::MAX)
+    }
+
+    fn shadowing(&self) -> bool {
+        self.settings
+            .get()
+            .and_then(|settings| settings.settings().get(capability_routes::SHADOW))
+            .is_some_and(|value| value == Value::Bool(true))
+    }
+
+    /// Asks the routed servers in turn: the first answer that is not empty is the answer; a
+    /// failure or an empty answer hands over to the next. With shadowing on, the next one is
+    /// asked too, in the background, and the difference logged.
+    fn ask<T: Send + 'static>(
+        &self,
+        routed: Vec<Routed>,
+        capability: &'static str,
+        question: Arc<Question<T>>,
+        empty: fn(&T) -> bool,
+        summary: fn(&T) -> Value,
+    ) -> Result<Option<T>> {
+        let mut failure = None;
+        let mut nothing = None;
+        let mut rest = routed.into_iter();
+        while let Some((provider, (running, document))) = rest.next() {
+            match question(&running, &document) {
+                Ok(answer) if !empty(&answer) => {
+                    if self.shadowing()
+                        && let Some((other, (shadow, document))) = rest.next()
+                    {
+                        let used = summary(&answer);
+                        let question = Arc::clone(&question);
+                        let _ = std::thread::Builder::new().name("lsp-shadow".into()).spawn(
+                            move || {
+                                let theirs = question(&shadow, &document)
+                                    .map(|answer| summary(&answer))
+                                    .unwrap_or_else(|error| json!({ "error": error.code() }));
+                                tracing::info!(
+                                    target: "devforge::shadow",
+                                    capability,
+                                    used = provider,
+                                    other,
+                                    same = used == theirs,
+                                    used_answer = %used,
+                                    other_answer = %theirs,
+                                    "capability shadow"
+                                );
+                            },
+                        );
+                    }
+                    return Ok(Some(answer));
+                }
+                Ok(answer) => {
+                    nothing.get_or_insert(answer);
+                }
+                Err(error) => {
+                    tracing::debug!(provider, %error, capability, "a provider failed; trying the next");
+                    failure.get_or_insert(error);
+                }
             }
-            servers.push(running.server.name().to_string());
-            completion |= running.offers("completionProvider");
-            hover |= running.offers("hoverProvider");
-            definition |= running.offers("definitionProvider");
+        }
+        match (nothing, failure) {
+            (Some(answer), _) => Ok(Some(answer)),
+            (None, Some(error)) => Err(error),
+            (None, None) => Ok(None),
+        }
+    }
+
+    /// What the servers of document `id` can do, as routed: `{servers, completion, hover,
+    /// definition, triggerCharacters}`.
+    pub fn info(&self, id: DocumentId) -> Value {
+        let routed = |provider: &str, capability: &str| {
+            self.routed(id, None, Some(provider), capability)
+                .unwrap_or_default()
+        };
+        let servers: Vec<String> = self
+            .routed(id, None, None, "completion")
+            .unwrap_or_default()
+            .iter()
+            .map(|(provider, _)| provider.clone())
+            .collect();
+        let completion = routed("completionProvider", "completion");
+        let mut triggers: Vec<String> = Vec::new();
+        for (_, (running, _)) in &completion {
             for character in features::trigger_characters(running.server.capabilities()) {
                 if !triggers.contains(&character) {
                     triggers.push(character);
@@ -844,9 +1016,9 @@ impl LanguageServers {
         }
         json!({
             "servers": servers,
-            "completion": completion,
-            "hover": hover,
-            "definition": definition,
+            "completion": !completion.is_empty(),
+            "hover": !routed("hoverProvider", "hover").is_empty(),
+            "definition": !routed("definitionProvider", "definition").is_empty(),
             "triggerCharacters": triggers,
         })
     }
@@ -858,41 +1030,128 @@ impl LanguageServers {
         offset: usize,
         trigger: Option<&str>,
     ) -> Result<Completions> {
-        let Some((running, document)) = self.server_for(id, version, "completionProvider")? else {
-            return Ok(Completions {
-                items: Vec::new(),
-                incomplete: false,
-            });
-        };
-        let params = features::completion_params(&document, offset, trigger);
-        let answer =
-            running
-                .server
-                .request("textDocument/completion", params, COMPLETION_TIMEOUT)?;
-        Ok(features::completions(&document, offset, &answer))
+        let routed = self.routed(id, Some(version), Some("completionProvider"), "completion")?;
+        let trigger = trigger.map(str::to_string);
+        let found = self.ask(
+            routed,
+            "completion",
+            Arc::new(move |running: &Running, document: &SyncedDocument| {
+                let params = features::completion_params(document, offset, trigger.as_deref());
+                let answer =
+                    running
+                        .server
+                        .request("textDocument/completion", params, COMPLETION_TIMEOUT)?;
+                Ok(features::completions(document, offset, &answer))
+            }),
+            |found: &Completions| found.items.is_empty() && !found.incomplete,
+            |found: &Completions| {
+                let mut labels: Vec<&str> = found.items.iter().map(|i| i.label.as_str()).collect();
+                labels.sort_unstable();
+                json!({ "count": labels.len(), "labels": labels.into_iter().take(50).collect::<Vec<_>>() })
+            },
+        )?;
+        Ok(found.unwrap_or(Completions {
+            items: Vec::new(),
+            incomplete: false,
+        }))
     }
 
     pub fn hover(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
-        let Some((running, document)) = self.server_for(id, version, "hoverProvider")? else {
-            return Ok(Value::Null);
-        };
-        let params = features::position_params(&document, offset);
-        let answer = running
-            .server
-            .request("textDocument/hover", params, HOVER_TIMEOUT)?;
-        to_value(&features::hover(&document, &answer))
+        let routed = self.routed(id, Some(version), Some("hoverProvider"), "hover")?;
+        let found = self.ask(
+            routed,
+            "hover",
+            Arc::new(move |running: &Running, document: &SyncedDocument| {
+                let params = features::position_params(document, offset);
+                let answer = running
+                    .server
+                    .request("textDocument/hover", params, HOVER_TIMEOUT)?;
+                Ok(features::hover(document, &answer))
+            }),
+            |found: &Option<features::Hover>| found.is_none(),
+            |found: &Option<features::Hover>| {
+                json!(found.as_ref().map(|h| h.markdown.trim().to_string()))
+            },
+        )?;
+        to_value(&found.flatten())
     }
 
     pub fn definition(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
-        let Some((running, document)) = self.server_for(id, version, "definitionProvider")? else {
-            return Ok(json!([]));
-        };
-        let params = features::position_params(&document, offset);
-        let answer =
-            running
-                .server
-                .request("textDocument/definition", params, DEFINITION_TIMEOUT)?;
-        to_value(&features::targets(&answer))
+        let routed = self.routed(id, Some(version), Some("definitionProvider"), "definition")?;
+        let found = self.ask(
+            routed,
+            "definition",
+            Arc::new(move |running: &Running, document: &SyncedDocument| {
+                let params = features::position_params(document, offset);
+                let answer = running.server.request(
+                    "textDocument/definition",
+                    params,
+                    DEFINITION_TIMEOUT,
+                )?;
+                Ok(features::targets(&answer))
+            }),
+            |found: &Vec<features::Target>| found.is_empty(),
+            |found: &Vec<features::Target>| {
+                json!(
+                    found
+                        .iter()
+                        .map(|t| format!("{}:{}", t.path.display(), t.range.start.line))
+                        .collect::<Vec<_>>()
+                )
+            },
+        )?;
+        to_value(&found.unwrap_or_default())
+    }
+
+    /// The routes the user can choose among: for each language a server is declared for, each
+    /// capability with its providers in their order and the user's choice (`auto`, `off` or a
+    /// provider).
+    pub fn routes(&self) -> Value {
+        let defs = self.defs.read().unwrap_or_else(|p| p.into_inner()).clone();
+        let mut languages: Vec<String> = Vec::new();
+        for def in &defs {
+            if !languages.contains(&def.language_id) {
+                languages.push(def.language_id.clone());
+            }
+        }
+        let routes = self
+            .settings
+            .get()
+            .and_then(|settings| settings.settings().get(capability_routes::ROUTES));
+        let languages: Vec<Value> = languages
+            .into_iter()
+            .map(|language| {
+                let capabilities: Vec<Value> = capability_routes::CAPABILITIES
+                    .iter()
+                    .map(|capability| {
+                        let candidates: Vec<(String, &ServerDef)> = defs
+                            .iter()
+                            .filter(|d| d.language_id == language)
+                            .map(|d| (d.provider(), d))
+                            .collect();
+                        let defaults = self.routes.defaults(&language, capability);
+                        let providers: Vec<Value> =
+                            capability_routes::order(candidates, &defaults, None)
+                                .into_iter()
+                                .map(|(provider, def)| {
+                                    json!({
+                                        "id": provider,
+                                        "plugin": def.plugin,
+                                        "name": def.plugin_name,
+                                        "server": def.id,
+                                    })
+                                })
+                                .collect();
+                        let choice =
+                            capability_routes::choice(routes.as_ref(), &language, capability)
+                                .unwrap_or_else(|| capability_routes::AUTO.to_string());
+                        json!({ "id": capability, "providers": providers, "choice": choice })
+                    })
+                    .collect();
+                json!({ "id": language, "capabilities": capabilities })
+            })
+            .collect();
+        json!({ "languages": languages })
     }
 
     /// Answers `plugin`'s own `language/configure` and `language/start` about one of its
@@ -968,6 +1227,11 @@ impl LanguageServers {
 
     /// Adds the `language/*` methods to `router`.
     pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
+        let this = Arc::clone(self);
+        router.request(
+            "language/routes",
+            move |_params, _context| Ok(this.routes()),
+        )?;
         let this = Arc::clone(self);
         router.request("language/info", move |params, _context| {
             let params: IdParams = from_value(params)?;

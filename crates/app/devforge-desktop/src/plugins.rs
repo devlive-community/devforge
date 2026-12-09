@@ -42,6 +42,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
@@ -976,6 +977,9 @@ impl Plugins {
         if let Some(servers) = self.language_servers.get() {
             for payload in extensions(manifest, LANGUAGE_SERVER_POINT) {
                 servers.add(server_def(manifest, &record.location, payload)?);
+            }
+            for payload in extensions(manifest, CAPABILITY_ROUTE_POINT) {
+                servers.add_route(route_def(manifest, payload)?);
             }
         }
         for payload in extensions(manifest, STRUCTURE_POINT) {

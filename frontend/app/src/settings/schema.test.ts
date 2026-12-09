@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { controlFor, parseText, textOf } from "./schema.ts";
+import { controlFor, parseText, textOf, withChoice } from "./schema.ts";
 
 test("picks a control for each kind of setting", () => {
   assert.deepEqual(controlFor({ type: "boolean" }), { kind: "switch" });
@@ -38,4 +38,13 @@ test("turns typed text into values", () => {
 test("offers the theme picker where the schema asks for it", () => {
   assert.deepEqual(controlFor({ type: "string", "x-control": "theme" }), { kind: "theme" });
   assert.deepEqual(controlFor({ type: "string", "x-control": "networkCheck" }), { kind: "networkCheck" });
+});
+
+test("sets and clears a capability route", () => {
+  assert.deepEqual(controlFor({ type: "object", "x-control": "capabilityRoutes" }), { kind: "capabilityRoutes" });
+  const one = withChoice({}, "java", "completion", "a/b");
+  assert.deepEqual(one, { java: { completion: "a/b" } });
+  assert.deepEqual(withChoice(one, "java", "hover", "off"), { java: { completion: "a/b", hover: "off" } });
+  assert.deepEqual(withChoice(one, "java", "completion", "auto"), {});
+  assert.deepEqual(withChoice(null, "xml", "hover", "auto"), {});
 });
