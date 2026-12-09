@@ -6,7 +6,7 @@ import { Play, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorMessage } from "../errors.ts";
+import { pluginErrorMessage } from "../errors.ts";
 import type { Style } from "./ansi.ts";
 import { isActive, type Execution } from "./model.ts";
 import { closeExecution, run, sendInput, show, stop, useRun } from "./store.ts";
@@ -36,6 +36,12 @@ function css(style: Style): CSSProperties | undefined {
   };
 }
 
+/** The plugin of a run configuration type (`<plugin>/<id>`), whose messages word its errors. */
+function pluginOf(type: string): string {
+  const at = type.lastIndexOf("/");
+  return at < 0 ? type : type.slice(0, at);
+}
+
 function StateDot({ execution }: { execution: Execution }) {
   if (isActive(execution)) return <span className="size-1.5 shrink-0 rounded-full bg-success" />;
   const failed = execution.state === "failed" || (execution.exitCode !== null && execution.exitCode !== 0 && !execution.stopped);
@@ -57,7 +63,7 @@ function Ending({ execution }: { execution: Execution }) {
     return (
       <div className="py-1 text-danger">
         {t("run.console.failed")}
-        {execution.error ? `: ${errorMessage(execution.error)}` : ""}
+        {execution.error ? `: ${pluginErrorMessage(pluginOf(execution.type), execution.error)}` : ""}
       </div>
     );
   }
