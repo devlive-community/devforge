@@ -115,6 +115,9 @@
         "unknown-archive": "组件的压缩包格式未知",
         "unsupported-entry": "组件的压缩包里有不允许的文件",
         "io": "无法保存组件"
+      },
+      "debug-adapter": {
+        "not-permitted": "插件 {plugin} 无权启动 {command}"
       }
     },
     "settings": {
@@ -243,6 +246,38 @@
       },
       "wait": {
         "failed": "无法跟踪程序的结束：{reason}"
+      },
+      "debug": {
+        "unsupported": "这种类型的配置不能调试",
+        "invalid": "插件没有说明如何调试这个配置",
+        "ended": "程序在调试器连接之前就结束了",
+        "not-ready": "程序没有及时为调试器做好准备（它应该输出“{text}”）"
+      }
+    },
+    "debug": {
+      "unavailable": "调试功能不可用",
+      "adapter": {
+        "none": "没有已安装的插件能调试 {type} 程序",
+        "invalid": "插件没有说明如何连接它的调试器"
+      },
+      "session": {
+        "unknown": "该调试会话已经结束"
+      },
+      "breakpoints": {
+        "invalid": "断点无法保存"
+      }
+    },
+    "dap": {
+      "spawn-failed": "无法启动调试器 {adapter}",
+      "connect-failed": "无法在 {address} 连接调试器 {adapter}",
+      "initialize-failed": "调试器 {adapter} 启动失败",
+      "start-failed": "调试器 {adapter} 无法开始调试",
+      "exited": "调试器 {adapter} 已停止",
+      "timeout": "调试器 {adapter} 响应超时",
+      "request-failed": "调试器 {adapter} 无法完成该操作：{message}",
+      "wire": {
+        "malformed": "调试器发送了无法识别的内容",
+        "io": "与调试器的连接已断开：{reason}"
       }
     }
   },
@@ -280,7 +315,14 @@
     "fileStructure": "文件结构…",
     "run": "运行",
     "stop": "停止",
-    "editRunConfigurations": "编辑配置…"
+    "editRunConfigurations": "编辑配置…",
+    "debug": "调试",
+    "resume": "恢复程序",
+    "pause": "暂停程序",
+    "stepOver": "步过",
+    "stepInto": "步入",
+    "stepOut": "步出",
+    "toggleBreakpoint": "切换行断点"
   },
   "appMenu": {
     "services": "服务",
@@ -528,7 +570,8 @@
     "incomplete": "{name} 未安装：找不到 {plugins}"
   },
   "toolwindow": {
-    "run": "运行"
+    "run": "运行",
+    "debug": "调试"
   },
   "run": {
     "command": {
@@ -561,7 +604,8 @@
       "add": "添加配置…",
       "edit": "编辑配置…",
       "run": "运行“{name}”",
-      "stop": "停止“{name}”"
+      "stop": "停止“{name}”",
+      "debug": "调试“{name}”"
     },
     "dialog": {
       "title": "运行配置",
@@ -577,6 +621,33 @@
       "unsaved": "尚未应用",
       "problems": ".devforge/run 中有文件无法读取",
       "unnamed": "未命名"
+    }
+  },
+  "debug": {
+    "panel": {
+      "empty": "当前没有调试任何程序。调试一个运行配置后，这里会显示它的线程和变量。",
+      "starting": "正在启动调试器…",
+      "running": "程序正在运行。它会在断点处停下，也可以手动暂停。",
+      "frames": "帧和变量",
+      "breakpoints": "断点",
+      "views": "调试器视图",
+      "thread": "线程",
+      "session": "调试会话",
+      "variables": "变量",
+      "evaluate": "输入表达式，按回车求值",
+      "loading": "正在加载…",
+      "noVariables": "无内容"
+    },
+    "breakpoints": {
+      "empty": "没有断点。在编辑器中点击代码行左侧即可添加。",
+      "enabled": "启用 {where} 处的断点",
+      "remove": "移除 {where} 处的断点",
+      "condition": "条件",
+      "log": "日志消息",
+      "unverified": "调试器无法设置这个断点",
+      "disabled": "已禁用",
+      "when": "当 {condition} 时停下",
+      "logs": "记录：{message}"
     }
   }
 }
