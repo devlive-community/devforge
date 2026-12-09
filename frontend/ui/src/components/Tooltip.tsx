@@ -52,7 +52,8 @@ export function Tooltip({ content, children, placement = "bottom", delay = 400 }
             style={floatingStyles}
             {...getFloatingProps()}
             className={cn(
-              "pointer-events-none z-tooltip max-w-72 animate-fade-in rounded-[4px] bg-elevated px-1.5 py-0.5 text-xs leading-5 text-fg shadow-popover",
+              // Long words such as file paths break anywhere rather than run out of the box.
+              "pointer-events-none z-tooltip max-w-[min(28rem,calc(100vw-12px))] animate-fade-in rounded-[4px] bg-elevated px-1.5 py-0.5 text-xs leading-5 wrap-anywhere text-fg shadow-popover",
             )}
           >
             {content}
