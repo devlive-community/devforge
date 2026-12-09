@@ -1,0 +1,11 @@
+{
+  "plugin.java-jdt.name": "Java 语言服务器（JDT LS）",
+  "task.prepare": "正在准备 Java 语言服务器",
+  "task.prepare.server": "正在下载 Eclipse JDT LS",
+  "task.prepare.runtime": "正在准备 Java 运行时",
+  "error.jdt.no-data": "Java 语言服务器没有可用的数据目录",
+  "error.jdt.server-broken": "下载的 Java 语言服务器不完整（{dir}）",
+  "error.jdt.platform-unsupported": "Java 语言服务器不支持在 {os}（{arch}）上运行",
+  "error.jdt.runtime-invalid": "找不到语言服务器使用的 Java 运行时",
+  "error.jdt.io": "无法准备 Java 语言服务器（{reason}）"
+}

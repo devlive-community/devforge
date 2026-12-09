@@ -1,0 +1,134 @@
+//! How Eclipse JDT LS is started: on the JVM Bridge's Java runtime, from the unpacked
+//! resource, with a writable configuration and a workspace of its own for each project in the
+//! plugin's data folder (it keeps its indexes and build state there, never in the project).
+
+use std::path::{Path, PathBuf};
+
+use devforge_base::{Error, Result};
+use serde_json::{Value, json};
+
+/// The method of the plugin's code the IDE asks how to start the server.
+pub const LAUNCH: &str = "launch";
+
+/// The launcher jar's name starts with this and has the version after it.
+const LAUNCHER: &str = "org.eclipse.equinox.launcher_";
+
+/// The configuration folder of the unpacked server for this machine.
+pub fn config_name() -> Option<&'static str> {
+    let arm = std::env::consts::ARCH == "aarch64";
+    match (std::env::consts::OS, arm) {
+        ("macos", false) => Some("config_mac"),
+        ("macos", true) => Some("config_mac_arm"),
+        ("linux", false) => Some("config_linux"),
+        ("linux", true) => Some("config_linux_arm"),
+        ("windows", false) => Some("config_win"),
+        _ => None,
+    }
+}
+
+/// The launcher jar in the unpacked server `dir`.
+pub fn launcher(dir: &Path) -> Result<PathBuf> {
+    let missing = || Error::new("jdt.server-broken").with("dir", dir.display().to_string());
+    let plugins = dir.join("plugins");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(&plugins)
+        .map_err(|_| missing())?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(LAUNCHER) && n.ends_with(".jar"))
+        })
+        .collect();
+    found.sort();
+    found.pop().ok_or_else(missing)
+}
+
+/// FNV-1a of `text`, naming a project's workspace.
+fn fnv(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// What the server needs, once prepared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prepared {
+    /// The unpacked server.
+    pub server: PathBuf,
+    /// Its version, which names its configuration.
+    pub version: String,
+    pub java: PathBuf,
+}
+
+/// The answer to `launch` for the project at `root`: the command, its arguments and the
+/// settings (`settings`), with the plugin's data folder `data`.
+pub fn launch(prepared: &Prepared, data: &Path, root: &Path, settings: &Value) -> Result<Value> {
+    let config = config_name().ok_or_else(|| {
+        Error::new("jdt.platform-unsupported")
+            .with("os", std::env::consts::OS)
+            .with("arch", std::env::consts::ARCH)
+    })?;
+    let launcher = launcher(&prepared.server)?;
+    let shared = prepared.server.join(config);
+    let configuration = data.join("config").join(&prepared.version);
+    let name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let workspace = data.join("workspaces").join(format!(
+        "{}-{:016x}",
+        name.chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            .take(32)
+            .collect::<String>(),
+        fnv(&root.display().to_string())
+    ));
+    let path = |p: &Path| p.display().to_string();
+    let args = vec![
+        "-Declipse.application=org.eclipse.jdt.ls.core.id1".to_string(),
+        "-Dosgi.bundles.defaultStartLevel=4".to_string(),
+        "-Declipse.product=org.eclipse.jdt.ls.core.product".to_string(),
+        // The unpacked server stays as downloaded: its configuration is read from there,
+        // what the server writes goes to the plugin's data folder.
+        "-Dosgi.checkConfiguration=true".to_string(),
+        format!("-Dosgi.sharedConfiguration.area={}", path(&shared)),
+        "-Dosgi.sharedConfiguration.area.readOnly=true".to_string(),
+        "-Dosgi.configuration.cascaded=true".to_string(),
+        "-Xms64m".to_string(),
+        "-Xmx2G".to_string(),
+        "-XX:+UseParallelGC".to_string(),
+        "-XX:GCTimeRatio=4".to_string(),
+        "-XX:AdaptiveSizePolicyWeight=90".to_string(),
+        "-Dsun.zip.disableMemoryMapping=true".to_string(),
+        "-Dfile.encoding=UTF-8".to_string(),
+        "--add-modules=ALL-SYSTEM".to_string(),
+        "--add-opens".to_string(),
+        "java.base/java.util=ALL-UNNAMED".to_string(),
+        "--add-opens".to_string(),
+        "java.base/java.lang=ALL-UNNAMED".to_string(),
+        "-jar".to_string(),
+        path(&launcher),
+        "-configuration".to_string(),
+        path(&configuration),
+        "-data".to_string(),
+        path(&workspace),
+    ];
+    Ok(json!({
+        "command": prepared.java,
+        "args": args,
+        "cwd": root,
+        "initializationOptions": {
+            "settings": settings,
+            "extendedClientCapabilities": {
+                "classFileContentsSupport": false,
+                "progressReportProvider": false,
+            },
+        },
+        "settings": settings,
+    }))
+}
+
+#[cfg(test)]
+#[path = "launch_test.rs"]
+mod tests;

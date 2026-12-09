@@ -1,0 +1,38 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.java-jdt"
+name = "plugin.java-jdt.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It prepares
+# Eclipse JDT LS and tells the IDE how to start it for a project.
+runtime = "process"
+entry = "bin/{target}/devforge-java-jdt{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# JDT LS runs on the JVM Bridge's Java runtime (its service devforge:jvm-bridge/runtime@1.0.0).
+[dependencies]
+"org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
+
+# Completion, hovers, go to definition and problems for the Java files of project windows. The
+# plugin's code answers `launch` with the command and the project model as the server's
+# settings (`waiting` while the server and its runtime are still being prepared).
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "jdtls"
+languageId = "java"
+extensions = [".java"]
+impl = "jdtls"
+
+# Eclipse JDT LS itself, downloaded from the Eclipse Foundation the first time a Java file
+# opens, not shipped with the plugin.
+[[resources]]
+id = "jdtls"
+version = "1.64.0"
+kind = "archive"
+url = "https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz"
+sha256 = "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd"
+size = 50600952
+license = "EPL-2.0"

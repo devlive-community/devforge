@@ -1,0 +1,74 @@
+use std::path::Path;
+
+use serde_json::json;
+
+use super::{Prepared, config_name, launch, launcher};
+
+fn server(dir: &Path) {
+    std::fs::create_dir_all(dir.join("plugins")).expect("plugins");
+    for name in [
+        "org.eclipse.equinox.launcher_1.7.0.v1.jar",
+        "org.eclipse.equinox.launcher_1.8.0.v2.jar",
+        "org.eclipse.equinox.launcher.cocoa.macosx.aarch64_1.2.jar",
+        "org.eclipse.jdt.ls.core_1.64.0.jar",
+    ] {
+        std::fs::write(dir.join("plugins").join(name), "").expect("jar");
+    }
+}
+
+#[test]
+fn the_newest_plain_launcher_starts_the_server() {
+    let temp = tempfile::tempdir().expect("temp");
+    assert_eq!(
+        launcher(temp.path()).expect_err("empty").code(),
+        "jdt.server-broken"
+    );
+    server(temp.path());
+    let found = launcher(temp.path()).expect("launcher");
+    assert!(found.ends_with("org.eclipse.equinox.launcher_1.8.0.v2.jar"));
+}
+
+#[test]
+fn each_project_gets_a_workspace_of_its_own_in_the_data_folder() {
+    if config_name().is_none() {
+        return;
+    }
+    let temp = tempfile::tempdir().expect("temp");
+    let dir = temp.path().join("server");
+    server(&dir);
+    let prepared = Prepared {
+        server: dir.clone(),
+        version: "1.64.0".into(),
+        java: temp.path().join("java"),
+    };
+    let data = temp.path().join("data");
+    let settings = json!({ "java": {} });
+    let one = launch(&prepared, &data, Path::new("/work/My App"), &settings).expect("launch");
+    let other = launch(&prepared, &data, Path::new("/other/My App"), &settings).expect("launch");
+    assert_eq!(one["command"], json!(temp.path().join("java")));
+    assert_eq!(one["cwd"], json!("/work/My App"));
+    assert_eq!(one["settings"], settings);
+    assert_eq!(one["initializationOptions"]["settings"], settings);
+    let args: Vec<String> = serde_json::from_value(one["args"].clone()).expect("args");
+    let after = |flag: &str| {
+        let at = args.iter().position(|a| a == flag).expect(flag);
+        args[at + 1].clone()
+    };
+    assert!(after("-jar").ends_with("org.eclipse.equinox.launcher_1.8.0.v2.jar"));
+    assert_eq!(
+        after("-configuration"),
+        data.join("config/1.64.0").display().to_string()
+    );
+    let workspace = after("-data");
+    assert!(workspace.starts_with(&data.join("workspaces").display().to_string()));
+    assert!(workspace.contains("MyApp-"), "{workspace}");
+    assert_ne!(
+        workspace,
+        other["args"][args.len() - 1].as_str().expect("data")
+    );
+    assert!(
+        args.iter()
+            .any(|a| a.starts_with("-Dosgi.sharedConfiguration.area=")
+                && a.ends_with(config_name().expect("config")))
+    );
+}

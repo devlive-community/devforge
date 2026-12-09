@@ -1,0 +1,27 @@
+# The Java language server plugin's own code: prepares Eclipse JDT LS and tells the IDE how to
+# start it. Built into the plugin package as `bin/<target>/devforge-java-jdt`; the IDE starts it
+# as a process plugin.
+[package]
+name = "devforge-java-jdt-backend"
+description = "The Java language server plugin's process: Eclipse JDT LS for Java projects"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-java-jdt"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

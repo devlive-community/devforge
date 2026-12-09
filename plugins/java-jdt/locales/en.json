@@ -1,0 +1,11 @@
+{
+  "plugin.java-jdt.name": "Java Language Server (JDT LS)",
+  "task.prepare": "Preparing the Java language server",
+  "task.prepare.server": "Downloading Eclipse JDT LS",
+  "task.prepare.runtime": "Preparing the Java runtime",
+  "error.jdt.no-data": "The Java language server has no folder to keep its data in",
+  "error.jdt.server-broken": "The downloaded Java language server is incomplete ({dir})",
+  "error.jdt.platform-unsupported": "The Java language server does not run on {os} ({arch})",
+  "error.jdt.runtime-invalid": "The Java runtime for the language server could not be found",
+  "error.jdt.io": "The Java language server could not be prepared ({reason})"
+}

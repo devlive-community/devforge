@@ -1,0 +1,256 @@
+//! The Java language server plugin (`org.devlive.devforge.java-jdt`): Eclipse JDT LS for the
+//! Java files of project windows, until the IDE's own Java support takes over.
+//!
+//! The plugin declares the language server `jdtls` for `.java` files; the IDE asks its code
+//! `launch` (`{project, server}`) the first time a window of a project opens one. The server is
+//! not shipped with the plugin: it is the plugin resource `jdtls`, downloaded the first time it
+//! is needed, and it runs on the JVM Bridge's Java runtime (the service
+//! `devforge:jvm-bridge/runtime@1.0.0`), installed then too if need be. Until both are there
+//! `launch` answers `waiting`, the task `prepare` shows how far it got, and the plugin starts
+//! the waiting servers (`language/start`) once they are. A failure is answered to the next
+//! `launch`, and the one after that prepares again.
+//!
+//! The project model is the server's (see [`settings`]): handed over in `launch` and again
+//! with `language/configure` whenever the IDE's model of a project with a running server
+//! changes (`platform.workspace.changed`).
+//!
+//! Errors: `jdt.no-data`, `jdt.server-broken` (`dir`), `jdt.platform-unsupported` (`os`,
+//! `arch`), `jdt.runtime-invalid`, and those of the resource download and the runtime.
+
+pub mod launch;
+pub mod settings;
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use devforge_base::{Error, Result};
+use devforge_process_sdk::{Host, Plugin};
+use serde_json::{Value, json};
+
+use crate::launch::{Prepared, launch};
+use crate::settings::Model;
+
+/// The language server's id in `plugin.toml`.
+pub const SERVER: &str = "jdtls";
+/// Its implementation, asked `launch`.
+pub const IMPLEMENTATION: &str = "jdtls";
+/// The plugin resource holding the server.
+pub const RESOURCE: &str = "jdtls";
+/// The task preparing it.
+pub const TASK: &str = "prepare";
+/// The service lending the Java runtime it runs on.
+pub const RUNTIME: &str = "devforge:jvm-bridge/runtime@1.0.0";
+/// What tells the plugin a project's model changed.
+pub const WORKSPACE_CHANGED: &str = "platform.workspace.changed";
+/// How long downloading the server and installing the runtime may take.
+const PREPARE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+
+#[derive(Debug, Default)]
+struct State {
+    prepared: Option<Prepared>,
+    preparing: bool,
+    /// Why preparing failed, told to the next `launch`.
+    failed: Option<Error>,
+    /// Projects whose server waits for the preparation.
+    waiting: BTreeSet<PathBuf>,
+    /// Projects whose server was started.
+    launched: BTreeSet<PathBuf>,
+}
+
+#[derive(Debug, Clone)]
+pub struct JdtPlugin {
+    state: Arc<Mutex<State>>,
+    data: Option<PathBuf>,
+}
+
+impl Default for JdtPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl JdtPlugin {
+    pub fn new() -> Self {
+        Self::with_data(std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from))
+    }
+
+    /// The plugin keeping its workspaces in `data`.
+    pub fn with_data(data: Option<PathBuf>) -> Self {
+        Self {
+            state: Arc::default(),
+            data,
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// What JDT LS gets for the project at `root`: its model, or none when the IDE has none.
+    fn settings(host: &Host, root: &Path) -> Value {
+        let model = match host.request("workspace/get", json!({ "project": root })) {
+            Ok(info) => Model::read(root, &info["project"]),
+            Err(error) => {
+                log(&error);
+                Model::default()
+            }
+        };
+        model.settings()
+    }
+
+    /// Answers `launch` for the project at `root`.
+    fn launch(&self, host: &Host, root: &Path) -> Result<Value> {
+        let data = self.data.clone().ok_or_else(|| Error::new("jdt.no-data"))?;
+        let prepared = {
+            let mut state = self.lock();
+            match state.prepared.clone() {
+                Some(prepared) => prepared,
+                None => {
+                    if let Some(error) = state.failed.take() {
+                        return Err(error);
+                    }
+                    state.waiting.insert(root.to_path_buf());
+                    if !state.preparing {
+                        state.preparing = true;
+                        let (this, host) = (self.clone(), host.clone());
+                        let spawned = std::thread::Builder::new()
+                            .name("jdt-prepare".into())
+                            .spawn(move || this.prepare(&host));
+                        if let Err(error) = spawned {
+                            state.preparing = false;
+                            return Err(Error::new("jdt.io").with("reason", error.to_string()));
+                        }
+                    }
+                    return Ok(json!({ "waiting": true }));
+                }
+            }
+        };
+        let settings = Self::settings(host, root);
+        let answer = launch(&prepared, &data, root, &settings)?;
+        self.lock().launched.insert(root.to_path_buf());
+        Ok(answer)
+    }
+
+    /// Downloads the server and has the runtime installed, then starts the waiting servers.
+    fn prepare(&self, host: &Host) {
+        let outcome = host
+            .start_task(TASK, "task.prepare", json!({}), true)
+            .and_then(|task| match Self::fetch(host, &task) {
+                Ok(prepared) => {
+                    let _ = task.succeed();
+                    Ok(prepared)
+                }
+                Err(error) => {
+                    let _ = task.fail(&error);
+                    Err(error)
+                }
+            });
+        let waiting = {
+            let mut state = self.lock();
+            state.preparing = false;
+            match outcome {
+                Ok(prepared) => state.prepared = Some(prepared),
+                Err(error) => state.failed = Some(error),
+            }
+            std::mem::take(&mut state.waiting)
+        };
+        // Each asks `launch` again, which now answers how to start it or why it cannot.
+        for project in waiting {
+            let started = host.request(
+                "language/start",
+                json!({ "project": project, "server": SERVER }),
+            );
+            if let Err(error) = started {
+                log(&error);
+            }
+        }
+    }
+
+    fn fetch(host: &Host, task: &devforge_process_sdk::Task) -> Result<Prepared> {
+        task.progress(None, Some("task.prepare.server"))?;
+        let resource = host.request_within(
+            PREPARE_TIMEOUT,
+            "resources/ensure",
+            json!({ "id": RESOURCE, "task": TASK }),
+        )?;
+        let server = resource["path"]
+            .as_str()
+            .map(PathBuf::from)
+            .ok_or_else(|| Error::new("jdt.server-broken").with("dir", ""))?;
+        launch::launcher(&server)?;
+        let version = resource["version"].as_str().unwrap_or_default().to_string();
+        task.progress(None, Some("task.prepare.runtime"))?;
+        let runtime = host.call_service(RUNTIME, "get", json!({}), PREPARE_TIMEOUT)?;
+        let java = runtime["java"]
+            .as_str()
+            .map(PathBuf::from)
+            .filter(|java| java.is_file())
+            .ok_or_else(|| Error::new("jdt.runtime-invalid"))?;
+        Ok(Prepared {
+            server,
+            version,
+            java,
+        })
+    }
+
+    /// The model of `root` changed: its running server gets it.
+    fn workspace_changed(&self, host: &Host, root: PathBuf) {
+        if !self.lock().launched.contains(&root) {
+            return;
+        }
+        let host = host.clone();
+        // Reading the model asks the IDE, which may be busy; never on the worker.
+        let _ = std::thread::Builder::new()
+            .name("jdt-sync".into())
+            .spawn(move || {
+                let settings = Self::settings(&host, &root);
+                let configured = host.request(
+                    "language/configure",
+                    json!({ "project": root, "server": SERVER, "settings": settings }),
+                );
+                if let Err(error) = configured {
+                    log(&error);
+                }
+            });
+    }
+}
+
+/// Writes `error` to the plugin's log (its standard error, which the IDE keeps).
+fn log(error: &Error) {
+    eprintln!("devforge-java-jdt: {}: {error}", error.code());
+}
+
+impl Plugin for JdtPlugin {
+    fn call_extension(
+        &mut self,
+        host: &Host,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        if implementation != IMPLEMENTATION || method != launch::LAUNCH {
+            return Err(Error::new("plugin.extension.unsupported")
+                .with("implementation", implementation)
+                .with("method", method));
+        }
+        let root = args["project"]
+            .as_str()
+            .map(PathBuf::from)
+            .ok_or_else(|| Error::new("plugin.params.invalid").with("reason", "project"))?;
+        self.launch(host, &root)
+    }
+
+    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+        if topic == WORKSPACE_CHANGED
+            && let Some(project) = event["project"].as_str()
+        {
+            self.workspace_changed(host, PathBuf::from(project));
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "lib_test.rs"]
+mod tests;
