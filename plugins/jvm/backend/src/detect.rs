@@ -80,7 +80,7 @@ impl Places {
         Self { env, home, system }
     }
 
-    fn var(&self, name: &str) -> Option<PathBuf> {
+    pub fn var(&self, name: &str) -> Option<PathBuf> {
         self.env
             .get(name)
             .filter(|value| !value.is_empty())

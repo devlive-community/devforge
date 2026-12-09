@@ -12,11 +12,15 @@
 //! - `verify` (`{dir}`) → `{toolchain}`: the JDK unpacked in `dir`, once seen to run;
 //! - `requirements` (`{project}`) → `{requirements: [..]}`: what JDK the project asks for,
 //!   strongest first (see [`requirements`]).
+//!
+//! It also contributes the run configuration types `application` and `jar` (implementation
+//! `run`, see [`run`]): the platform asks `launch` how to run one.
 
 pub mod catalog;
 pub mod detect;
 pub mod release;
 pub mod requirements;
+pub mod run;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Host, Plugin};
@@ -41,6 +45,20 @@ struct DirArgs {
 #[derive(Debug, serde::Deserialize)]
 struct ProjectArgs {
     project: std::path::PathBuf,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct LaunchArgs {
+    project: std::path::PathBuf,
+    configuration: LaunchConfiguration,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct LaunchConfiguration {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    options: run::Options,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -72,6 +90,54 @@ impl JvmPlugin {
     }
 }
 
+impl JvmPlugin {
+    fn places(&self) -> Places {
+        self.places.clone().unwrap_or_else(Places::current)
+    }
+
+    /// How to run a configuration of one of this plugin's types (see [`run`]).
+    fn launch(&self, host: &Host, args: LaunchArgs) -> Result<Value> {
+        let LaunchArgs {
+            project,
+            configuration,
+        } = args;
+        let kind = configuration
+            .kind
+            .rsplit_once('/')
+            .map_or(configuration.kind.as_str(), |(_, kind)| kind);
+        let mut options = configuration.options;
+        let (classpath, level) = if kind == "application" {
+            let info = host.request("workspace/get", json!({ "project": project }))?;
+            let model = &info["project"];
+            if model.is_null() {
+                return Err(Error::new("run.no-model"));
+            }
+            let module = run::module_of(model, options.main_class.trim(), &options.module)?;
+            let level = model["modules"][&module]["properties"]["java"]["languageLevel"]
+                .as_str()
+                .map(str::to_string);
+            (run::classpath(model, &module)?, level)
+        } else {
+            if !options.jar_path.trim().is_empty() {
+                options.jar_path = project.join(options.jar_path.trim()).display().to_string();
+            }
+            (Vec::new(), None)
+        };
+        let java = if options.jdk.trim().is_empty() {
+            let places = self.places();
+            let found = detect(&places);
+            let wanted = run::wanted(&requirements::read(&project), level.as_deref());
+            let java_home = places.var("JAVA_HOME");
+            run::choose(&found, wanted, java_home.as_deref())
+                .and_then(|jdk| jdk.executables.get("java").cloned())
+                .ok_or_else(|| wanted.missing())?
+        } else {
+            run::named_jdk(&options.jdk)?
+        };
+        run::answer(kind, &options, &java, &classpath)
+    }
+}
+
 impl Plugin for JvmPlugin {
     fn call_extension(
         &mut self,
@@ -81,10 +147,8 @@ impl Plugin for JvmPlugin {
         args: Value,
     ) -> Result<Value> {
         match (implementation, method) {
-            ("jdk", "detect") => {
-                let places = self.places.clone().unwrap_or_else(Places::current);
-                Ok(json!({ "toolchains": detect(&places) }))
-            }
+            ("jdk", "detect") => Ok(json!({ "toolchains": detect(&self.places()) })),
+            (run::IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
             ("jdk", "remoteOptions") => {
                 let text = self
                     .catalog
