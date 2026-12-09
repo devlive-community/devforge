@@ -496,6 +496,48 @@ fn the_windows_of_the_project_hear_that_a_server_did_not_start() {
 }
 
 #[test]
+fn a_server_that_gave_up_starts_again_when_its_plugin_asks() {
+    let f = fixture();
+    let plugin = def().plugin;
+    f.servers.remove_plugin(&plugin);
+    f.servers.add(ServerDef {
+        launch: Launch::Code {
+            implementation: "server".into(),
+        },
+        ..def()
+    });
+    let fixed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ready_now = Arc::clone(&fixed);
+    f.servers
+        .set_caller(move |_plugin, _implementation, _method, _args| {
+            if ready_now.load(std::sync::atomic::Ordering::SeqCst) {
+                Ok(json!({ "command": fake_language_server() }))
+            } else {
+                Err(devforge_base::Error::new("sample.broken"))
+            }
+        });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "x").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    until("the start failed", || {
+        lock(&f.servers.state).failures.values().any(|n| *n > 0)
+    });
+    fixed.store(true, std::sync::atomic::Ordering::SeqCst);
+    let asked = f
+        .servers
+        .plugin_request(
+            &plugin,
+            "language/start",
+            json!({ "project": f.dir.path(), "server": "fake" }),
+        )
+        .expect("start");
+    assert_eq!(asked, json!({ "started": true }));
+    // The open document reaches the server that now runs.
+    ready(&f.servers, info.id);
+    assert!(lock(&f.servers.state).failures.is_empty());
+}
+
+#[test]
 fn capabilities_go_where_their_route_says() {
     use crate::capability_routes::{ROUTES, RouteDef};
     use devforge_settings::Layer;

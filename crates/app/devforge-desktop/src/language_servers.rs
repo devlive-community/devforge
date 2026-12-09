@@ -29,7 +29,8 @@
 //! `settings` answer the server's `workspace/configuration` (by section) and are sent with
 //! `workspace/didChangeConfiguration` once it runs. The plugin's own process may change them
 //! with `language/configure` (`{project, server, settings}`), and, after answering `waiting`,
-//! has the server started with `language/start` (`{project, server}`). It runs one of the
+//! has the server started with `language/start` (`{project, server}`), which also starts again
+//! a server that gave up, after the plugin dealt with what stopped it. It runs one of the
 //! server's commands with `language/execute` (`{project, server, command, arguments?}`, the
 //! answer of `workspace/executeCommand`), the server started first and waited for when it is
 //! not running (`language.server-failed` when it does not start).
@@ -1229,11 +1230,11 @@ impl LanguageServers {
                 Ok(json!({ "running": running.is_some() }))
             }
             "language/start" => {
-                let parked = lock(&self.state).parked.remove(&key);
-                if parked {
+                let started = self.start_asked(&key, &declared);
+                if started {
                     self.start(key, declared);
                 }
-                Ok(json!({ "started": parked }))
+                Ok(json!({ "started": started }))
             }
             "language/execute" => {
                 let running = self.started(key, declared)?;
@@ -1248,6 +1249,43 @@ impl LanguageServers {
             }
             _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
         }
+    }
+
+    /// Whether the plugin's `language/start` starts the server of `key`: one that waits for
+    /// it, or one that gave up (its failures forgotten), with the project's open documents it
+    /// takes. Not one that runs or is starting.
+    fn start_asked(&self, key: &Key, def: &ServerDef) -> bool {
+        let windows: Vec<String> = {
+            let mut state = lock(&self.state);
+            if state.parked.remove(key) {
+                return true;
+            }
+            if state.servers.contains_key(key) {
+                return false;
+            }
+            state
+                .windows
+                .iter()
+                .filter(|(_, root)| **root == key.0)
+                .map(|(window, _)| window.clone())
+                .collect()
+        };
+        // Read without holding the servers' state: documents tell the servers of their own.
+        let documents: Vec<DocumentId> = self
+            .documents
+            .open_documents()
+            .into_iter()
+            .filter(|document| document.windows.iter().any(|w| windows.contains(w)))
+            .filter(|document| def.takes(Path::new(&document.path)))
+            .map(|document| document.id)
+            .collect();
+        let mut state = lock(&self.state);
+        if state.servers.contains_key(key) {
+            return false;
+        }
+        state.failures.remove(key);
+        state.servers.insert(key.clone(), Slot::Starting(documents));
+        true
     }
 
     /// The server of `key`, started first and waited for when it is not running.
