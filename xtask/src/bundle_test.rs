@@ -81,8 +81,14 @@ fn libraries_are_pinned_maven_central_jars() {
         &Library {
             coordinates: "org.example.deep:lib-x:1.2.3".into(),
             sha256: sum.clone(),
+            ship: true,
         }
     );
+    let api = parse_jar_spec(&format!(
+        "release = 21\n[[libraries]]\ncoordinates = \"a:b:1\"\nsha256 = \"{sum}\"\nship = false\n"
+    ))
+    .expect("compile only");
+    assert!(!api.libraries[0].ship);
     assert_eq!(library.file_name().expect("name"), "lib-x-1.2.3.jar");
     assert_eq!(
         library.url().expect("url"),

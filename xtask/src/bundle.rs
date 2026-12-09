@@ -256,7 +256,8 @@ pub struct JarSpec {
     /// The class its manifest names to run (`java -jar`).
     #[serde(default)]
     pub main: Option<String>,
-    /// Jars from Maven Central it is compiled against and that ship next to it in `lib/`.
+    /// Jars from Maven Central it is compiled against and that ship next to it in `lib/`,
+    /// unless a library says `ship = false` (an API whose jar the program finds where it runs).
     #[serde(default)]
     pub libraries: Vec<Library>,
     /// Jars of other plugins (`<plugin id>:<jar name>`, from the plugin's `lib/`) it is
@@ -273,6 +274,13 @@ pub struct Library {
     pub coordinates: String,
     /// The jar's SHA-256, in hex.
     pub sha256: String,
+    /// Whether it ships in the package; when not, it is only compiled against.
+    #[serde(default = "shipped")]
+    pub ship: bool,
+}
+
+fn shipped() -> bool {
+    true
 }
 
 /// Where Maven Central keeps jars.
@@ -507,8 +515,14 @@ fn build_jvm(
             "-d".into(),
             classes.display().to_string(),
         ];
+        // Compiled against only, not shipped.
+        let mut compile_only: Vec<PathBuf> = Vec::new();
         for library in &spec.libraries {
             let fetched = fetch_library(root, library)?;
+            if !library.ship {
+                compile_only.push(fetched);
+                continue;
+            }
             let shipped = lib.join(library.file_name()?);
             fs::copy(&fetched, &shipped)
                 .map_err(|e| format!("cannot copy {}: {e}", fetched.display()))?;
@@ -531,11 +545,12 @@ fn build_jvm(
             }
             provided.push(path);
         }
-        if !built.is_empty() || !provided.is_empty() {
+        if !built.is_empty() || !provided.is_empty() || !compile_only.is_empty() {
             let separator = if cfg!(windows) { ";" } else { ":" };
             let path: Vec<String> = built
                 .iter()
                 .chain(&provided)
+                .chain(&compile_only)
                 .map(|p| p.display().to_string())
                 .collect();
             args.push("-cp".into());
