@@ -50,7 +50,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     plugin,
     React,
     ui: { ...ui },
-    t: (key, values) => (values ? String(i18n.t(key as never, { ns: plugin, ...values } as never)) : pluginText(plugin, key)),
+    t: (key, values) => pluginText(plugin, key, values ?? {}),
     run: (command, args) => call("commands/run", { command, args: args ?? null }),
     backend: backendFor(plugin),
   };
