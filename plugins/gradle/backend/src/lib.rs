@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, Plugin, TASK_CANCELLED};
+use devforge_process_sdk::{Host, Plugin, SERVICE_NOTE, TASK_CANCELLED};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
@@ -243,6 +243,16 @@ impl Plugin for GradlePlugin {
     }
 
     fn event(&mut self, host: &Host, topic: &str, event: Value) {
+        if topic == SERVICE_NOTE {
+            // Gradle's output while it imports, for the import task's log.
+            if let Some((key, level, text)) = full::log_line(&event) {
+                let _ = host.notify(
+                    "task/log",
+                    json!({ "key": key, "level": level, "text": text }),
+                );
+            }
+            return;
+        }
         let Some(key) = event.get("key").and_then(Value::as_str) else {
             return;
         };

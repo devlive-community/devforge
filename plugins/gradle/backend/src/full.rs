@@ -108,6 +108,27 @@ pub fn request(root: &Path, gradle_home: Option<&Path>, java_home: Option<&Path>
     params
 }
 
+/// The JVM Bridge plugin, which tells about the calls to its sidecar.
+pub const BRIDGE: &str = "org.devlive.devforge.jvm-bridge";
+
+/// A line of an import's log from a note the JVM Bridge plugin sends about a call
+/// (`{from, data: {key, method, data}}`): the task's key, the level and the text. `None` for
+/// anything else.
+pub fn log_line(event: &Value) -> Option<(String, String, String)> {
+    let note = &event["data"];
+    let key = note["key"].as_str()?;
+    if event["from"] != BRIDGE || !key.starts_with(TASK_PREFIX) || note["method"] != "$/log" {
+        return None;
+    }
+    let line = &note["data"];
+    let text = line["text"].as_str()?;
+    let level = line["level"]
+        .as_str()
+        .filter(|level| ["debug", "info", "warn", "error"].contains(level))
+        .unwrap_or("info");
+    Some((key.to_string(), level.to_string(), text.to_string()))
+}
+
 /// A failure as the user reads it: the plugin's own and cancellation as they are, anything
 /// else (the sidecar or the bridge failing) as a failed import.
 pub fn failure(error: Error) -> Error {

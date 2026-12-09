@@ -4,7 +4,7 @@ use std::path::Path;
 use devforge_base::Error;
 use serde_json::json;
 
-use super::{classpath, failure, fingerprint, load, request, save};
+use super::{classpath, failure, fingerprint, load, log_line, request, save};
 
 #[test]
 fn the_fingerprint_follows_the_build_files_and_what_runs_them() {
@@ -74,4 +74,47 @@ fn failures_outside_the_plugin_read_as_a_failed_import() {
     );
     let wrapped = failure(Error::new("bridge.classpath-invalid"));
     assert_eq!(wrapped.code(), "gradle.import-failed");
+}
+
+#[test]
+fn gradle_s_output_while_importing_becomes_the_task_s_log() {
+    let note = |from: &str, key: &str, method: &str, line: serde_json::Value| json!({ "from": from, "data": { "key": key, "method": method, "data": line } });
+    let key = "gradle-import:/p/shop";
+    assert_eq!(
+        log_line(&note(
+            super::BRIDGE,
+            key,
+            "$/log",
+            json!({ "level": "warn", "text": "> Task :compileJava" })
+        )),
+        Some((
+            key.to_string(),
+            "warn".to_string(),
+            "> Task :compileJava".to_string()
+        ))
+    );
+    assert_eq!(
+        log_line(&note(
+            super::BRIDGE,
+            key,
+            "$/log",
+            json!({ "level": "loud", "text": "x" })
+        ))
+        .map(|l| l.1),
+        Some("info".to_string()),
+        "an unknown level reads as info"
+    );
+    for other in [
+        note("org.example.other", key, "$/log", json!({ "text": "x" })),
+        note(
+            super::BRIDGE,
+            "maven-import:/p",
+            "$/log",
+            json!({ "text": "x" }),
+        ),
+        note(super::BRIDGE, key, "$/progress", json!({ "step": 1 })),
+        note(super::BRIDGE, key, "$/log", json!({ "level": "info" })),
+    ] {
+        assert_eq!(log_line(&other), None, "{other}");
+    }
 }
