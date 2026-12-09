@@ -268,7 +268,8 @@
       "appearance": "外观",
       "editor": "编辑器",
       "system": "系统",
-      "network": "网络"
+      "network": "网络",
+      "languages": "语言"
     },
     "appearance": {
       "theme": "主题",
@@ -333,6 +334,21 @@
       "checkNow": "检查",
       "checkDirect": "可以访问（HTTP {status}，{millis} 毫秒）",
       "checkViaProxy": "通过 {proxy} 可以访问（HTTP {status}，{millis} 毫秒）"
+    },
+    "languages": {
+      "routes": "功能由谁提供",
+      "routesHint": "一种语言有多个提供者时，每项功能先问哪一个。“自动”按插件的约定；选中的提供者没有结果时，会接着问下一个。",
+      "shadow": "与下一个提供者对比",
+      "shadowHint": "同时在后台询问下一个提供者，把结果的差异写进日志。用于检验新的提供者，会更慢。",
+      "auto": "自动",
+      "off": "关闭",
+      "noServers": "目前还没有语言有多个提供者。",
+      "capability": {
+        "completion": "补全",
+        "hover": "悬停提示",
+        "definition": "跳转到定义",
+        "diagnostics": "问题"
+      }
     }
   },
   "plugins": {
