@@ -72,6 +72,8 @@ impl Dependency {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Build {
     pub directory: Option<String>,
+    pub output_directory: Option<String>,
+    pub test_output_directory: Option<String>,
     pub source_directory: Option<String>,
     pub test_source_directory: Option<String>,
     pub resources: Vec<String>,
@@ -197,6 +199,8 @@ impl Pom {
             managed: dependencies(project.at(&["dependencyManagement", "dependencies"])),
             build: Build {
                 directory: text(&["build", "directory"]),
+                output_directory: text(&["build", "outputDirectory"]),
+                test_output_directory: text(&["build", "testOutputDirectory"]),
                 source_directory: text(&["build", "sourceDirectory"]),
                 test_source_directory: text(&["build", "testSourceDirectory"]),
                 resources: resources("resources", "resource"),
@@ -468,6 +472,8 @@ pub fn effective(pom: &Pom, poms: &mut dyn Poms) -> Effective {
     };
     let build = Build {
         directory: nearest(&|b| b.directory.clone()),
+        output_directory: nearest(&|b| b.output_directory.clone()),
+        test_output_directory: nearest(&|b| b.test_output_directory.clone()),
         source_directory: nearest(&|b| b.source_directory.clone()),
         test_source_directory: nearest(&|b| b.test_source_directory.clone()),
         resources: lists(&|b| &b.resources),

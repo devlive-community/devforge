@@ -78,6 +78,15 @@ fn a_multi_module_project_becomes_modules_with_roots_and_dependencies() {
     let core = module(&answer, "core");
     assert_eq!(core["kind"], "java");
     assert_eq!(core["properties"]["java"]["languageLevel"], "21");
+    assert_eq!(
+        core["properties"]["java"]["output"],
+        json!(file_url(&root.join("core/target/classes")))
+    );
+    assert_eq!(
+        core["properties"]["java"]["testOutput"],
+        json!(file_url(&root.join("core/target/test-classes")))
+    );
+    assert!(module(&answer, "shop")["properties"]["java"]["output"].is_null());
     assert_eq!(core["properties"]["maven"]["version"], "1.0");
     let content = &core["contentRoots"][0];
     assert_eq!(content["path"], file_url(&root.join("core")));

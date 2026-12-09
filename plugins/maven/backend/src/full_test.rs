@@ -158,6 +158,7 @@ fn refines_the_fast_model_with_what_maven_resolved() {
                 "sourceDirectory": app.join("src/gen").display().to_string(),
                 "testSourceDirectory": app.join("src/test/java").display().to_string(),
                 "directory": app.join("out").display().to_string(),
+                "outputDirectory": app.join("out/bin").display().to_string(),
                 "resources": [app.join("../core/src/main/java").display().to_string()],
                 "testResources": [],
             },
@@ -203,6 +204,10 @@ fn refines_the_fast_model_with_what_maven_resolved() {
         json!([file_url(&app.join("out"))])
     );
     assert_eq!(app_module["properties"]["java"]["languageLevel"], "17");
+    assert_eq!(
+        app_module["properties"]["java"]["output"],
+        json!(file_url(&app.join("out/bin")))
+    );
     assert_eq!(app_module["properties"]["maven"]["version"], "2.0");
     assert_eq!(app_module["properties"]["maven"]["resolved"], true);
     assert_eq!(modules[1]["properties"]["java"]["languageLevel"], "11");

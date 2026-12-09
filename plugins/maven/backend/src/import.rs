@@ -323,6 +323,23 @@ pub fn import(root: &Path, poms: &mut dyn Poms, repository: Option<&Path>) -> Re
         } else {
             "java"
         };
+        if kind == "java" {
+            // Where the classes are compiled to, for whoever runs or tests them.
+            properties["java"]["output"] =
+                json!(file_url(
+                    &match effective.build.output_directory.as_deref() {
+                        Some(written) => folder(&dir, written),
+                        None => output.join("classes"),
+                    }
+                ));
+            properties["java"]["testOutput"] =
+                json!(file_url(
+                    &match effective.build.test_output_directory.as_deref() {
+                        Some(written) => folder(&dir, written),
+                        None => output.join("test-classes"),
+                    }
+                ));
+        }
         modules.push(json!({
             "name": member.name,
             "kind": kind,

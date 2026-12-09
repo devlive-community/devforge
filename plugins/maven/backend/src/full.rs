@@ -357,13 +357,25 @@ pub fn refine(model: &Value, answer: &Value) -> Value {
                 root["excluded"] = json!([file_url(Path::new(output))]);
             }
         }
+        let is_java = module["kind"] == "java";
         let properties = &mut module["properties"];
         let compiler = &read["compiler"];
         if let Some(level) = compiler["release"]
             .as_str()
             .or_else(|| compiler["source"].as_str())
         {
-            properties["java"] = json!({ "languageLevel": level });
+            properties["java"]["languageLevel"] = json!(level);
+        }
+        // Where Maven compiles the classes to, as it says.
+        for (key, field) in [
+            ("output", "outputDirectory"),
+            ("testOutput", "testOutputDirectory"),
+        ] {
+            if let Some(dir) = build[field].as_str()
+                && is_java
+            {
+                properties["java"][key] = json!(file_url(Path::new(dir)));
+            }
         }
         if let Some(version) = read["version"].as_str() {
             properties["maven"]["version"] = json!(version);
