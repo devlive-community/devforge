@@ -548,6 +548,19 @@ impl Plugins {
             .call_extension(implementation, method, args)
     }
 
+    /// [`Self::call_code`] for a call that may take up to `timeout`.
+    pub fn call_code_within(
+        &self,
+        id: &PluginId,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+        timeout: std::time::Duration,
+    ) -> Result<Value> {
+        self.running(id)?
+            .call_extension_within(implementation, method, args, timeout)
+    }
+
     /// A call from plugin `id`'s own UI module to the plugin's code. `caller` is
     /// `{window, project?}`.
     pub fn ui_request(

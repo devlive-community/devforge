@@ -124,17 +124,27 @@ impl HostHandler for BackendEvents {
         if method.starts_with("services/") {
             return plugins.service_request(plugin, method, params);
         }
-        if method == "language/configure" || method == "language/start" {
+        if matches!(
+            method,
+            "language/configure" | "language/start" | "language/execute"
+        ) {
             let servers = plugins.language_servers().ok_or_else(not_found)?;
             return servers.plugin_request(plugin, method, params);
         }
         if method == "resources/ensure" {
             let resources = plugins.resources().ok_or_else(not_found)?;
+            // A resource of a plugin contributing to one of the caller's extension points.
+            let owner = crate::plugin_network::granted_to(plugin, &params)?;
+            if &owner != plugin && !plugins.contributes_to(plugin, &owner) {
+                return Err(
+                    Error::new("plugin.resource.not-contributor").with("plugin", owner.as_str())
+                );
+            }
             let record = plugins
                 .registry()
-                .get(plugin)
-                .ok_or_else(|| Error::new("plugin.not-found").with("plugin", plugin.as_str()))?;
-            return resources.ensure(plugin, &record.manifest, params);
+                .get(&owner)
+                .ok_or_else(|| Error::new("plugin.not-found").with("plugin", owner.as_str()))?;
+            return resources.ensure(&owner, &record.manifest, plugin, params);
         }
         if method.starts_with("workspace/") {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;

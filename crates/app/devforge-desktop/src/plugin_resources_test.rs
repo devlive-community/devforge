@@ -55,7 +55,7 @@ fn a_present_resource_is_handed_over_and_let_go_with_its_plugin() {
     std::fs::create_dir_all(dir.join("bin")).expect("present");
 
     let answer = resources
-        .ensure(&plugin, &manifest, json!({ "id": "server" }))
+        .ensure(&plugin, &manifest, &plugin, json!({ "id": "server" }))
         .expect("ensure");
     assert_eq!(answer["path"], json!(dir));
     assert_eq!(answer["version"], json!("1.2"));
@@ -68,7 +68,7 @@ fn a_present_resource_is_handed_over_and_let_go_with_its_plugin() {
     );
 
     let unknown = resources
-        .ensure(&plugin, &manifest, json!({ "id": "other" }))
+        .ensure(&plugin, &manifest, &plugin, json!({ "id": "other" }))
         .expect_err("unknown");
     assert_eq!(unknown.code(), "plugin.resource.unknown");
 

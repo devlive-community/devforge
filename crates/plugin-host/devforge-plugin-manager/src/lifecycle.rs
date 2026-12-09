@@ -93,6 +93,19 @@ pub trait PluginInstance: Send + Sync {
             .with("method", method))
     }
 
+    /// [`Self::call_extension`] for a call that may take up to `timeout`, such as one that
+    /// prepares what a debugger needs. Code that cannot be waited for longer answers as
+    /// `call_extension` does.
+    fn call_extension_within(
+        &self,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+        _timeout: Duration,
+    ) -> Result<Value> {
+        self.call_extension(implementation, method, args)
+    }
+
     /// Calls a method of a service the plugin declares (`[[services]]` with `impl =
     /// "<implementation>"`) for `caller` (`{plugin, dir}`), the plugin that depends on it.
     /// The call may take up to `timeout`: a service can do long work.

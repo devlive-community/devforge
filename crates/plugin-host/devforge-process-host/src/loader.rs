@@ -190,6 +190,17 @@ impl PluginInstance for ProcessInstance {
         self.live()?.call_extension(implementation, method, args)
     }
 
+    fn call_extension_within(
+        &self,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        self.live()?
+            .call_extension_within(implementation, method, args, timeout)
+    }
+
     fn call_service(
         &self,
         implementation: &str,

@@ -29,7 +29,10 @@
 //! `settings` answer the server's `workspace/configuration` (by section) and are sent with
 //! `workspace/didChangeConfiguration` once it runs. The plugin's own process may change them
 //! with `language/configure` (`{project, server, settings}`), and, after answering `waiting`,
-//! has the server started with `language/start` (`{project, server}`).
+//! has the server started with `language/start` (`{project, server}`). It runs one of the
+//! server's commands with `language/execute` (`{project, server, command, arguments?}`, the
+//! answer of `workspace/executeCommand`), the server started first and waited for when it is
+//! not running (`language.server-failed` when it does not start).
 //!
 //! When several servers take a document, capability routing (see
 //! [`crate::capability_routes`]) says which is asked first for what; `language/routes` lists
@@ -80,6 +83,10 @@ const START_TIMEOUT: Duration = Duration::from_secs(180);
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 const HOVER_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFINITION_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a plugin's command waits for its server to start, preparing it included.
+const EXECUTE_START_TIMEOUT: Duration = Duration::from_secs(600);
+/// How long a plugin's command may run.
+const EXECUTE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// How a server is started.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1154,8 +1161,8 @@ impl LanguageServers {
         json!({ "languages": languages })
     }
 
-    /// Answers `plugin`'s own `language/configure` and `language/start` about one of its
-    /// servers for a project.
+    /// Answers `plugin`'s own `language/configure`, `language/start` and `language/execute`
+    /// about one of its servers for a project.
     pub fn plugin_request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
         let params: ServerParams = from_value(params)?;
         let declared = self
@@ -1196,8 +1203,61 @@ impl LanguageServers {
                 }
                 Ok(json!({ "started": parked }))
             }
+            "language/execute" => {
+                let running = self.started(key, declared)?;
+                let command = params.command.ok_or_else(|| {
+                    Error::new("process.rpc.invalid-params").with("reason", "command")
+                })?;
+                running.server.request(
+                    "workspace/executeCommand",
+                    json!({ "command": command, "arguments": params.arguments }),
+                    EXECUTE_TIMEOUT,
+                )
+            }
             _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
         }
+    }
+
+    /// The server of `key`, started first and waited for when it is not running.
+    fn started(&self, key: Key, def: ServerDef) -> Result<Arc<Running>> {
+        let failed = || {
+            Error::new("language.server-failed")
+                .with("plugin", key.1.as_str())
+                .with("server", key.2.as_str())
+        };
+        let failures = {
+            let mut state = lock(&self.state);
+            let failures = state.failures.get(&key).copied().unwrap_or(0);
+            match state.servers.get(&key) {
+                Some(Slot::Ready(running)) => return Ok(Arc::clone(running)),
+                Some(Slot::Starting(_)) => {}
+                None if failures >= MAX_FAILURES => return Err(failed()),
+                None => {
+                    state
+                        .servers
+                        .insert(key.clone(), Slot::Starting(Vec::new()));
+                    drop(state);
+                    self.start(key.clone(), def);
+                }
+            }
+            failures
+        };
+        let deadline = std::time::Instant::now() + EXECUTE_START_TIMEOUT;
+        while std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+            let state = lock(&self.state);
+            match state.servers.get(&key) {
+                Some(Slot::Ready(running)) => return Ok(Arc::clone(running)),
+                Some(Slot::Starting(_)) => {}
+                None => return Err(failed()),
+            }
+            if state.failures.get(&key).copied().unwrap_or(0) > failures {
+                return Err(failed());
+            }
+        }
+        Err(Error::new("language.server-failed")
+            .with("plugin", key.1.as_str())
+            .with("server", key.2.as_str()))
     }
 
     /// Stops every server, waiting for them.
@@ -1334,6 +1394,10 @@ struct ServerParams {
     server: String,
     #[serde(default)]
     settings: Value,
+    #[serde(default)]
+    command: Option<String>,
+    #[serde(default)]
+    arguments: Vec<Value>,
 }
 
 #[derive(Debug, Deserialize)]

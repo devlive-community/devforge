@@ -15,6 +15,9 @@
 //! # impl = "adapter"
 //! ```
 //!
+//! The code may take up to [`ADAPTER_TIMEOUT`] to answer: an adapter may need a language
+//! server, which may need downloading and starting first.
+//!
 //! A configuration is debugged as it is run (see [`crate::executions`]), its execution
 //! becoming a debug session of the same id. The adapter's output goes to the execution's
 //! console; the window hears `debug/session` (the session's summary) whenever its state
@@ -51,6 +54,8 @@ use crate::sessions::{Windows, from_value, lock, to_value};
 pub const DEBUG_ADAPTER_POINT: &str = "org.devlive.devforge.platform.debugAdapter";
 /// The method of a plugin's code that says how to reach its adapter.
 pub const ADAPTER: &str = "adapter";
+/// How long a plugin's code may take to answer [`ADAPTER`].
+pub const ADAPTER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 /// Sent to a window when one of its sessions changes: the session's summary.
 pub const SESSION: &str = "debug/session";
 /// Sent to a window when a session's threads change: `{session}`.

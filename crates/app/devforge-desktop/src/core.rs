@@ -268,7 +268,13 @@ impl Core {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("debug.unavailable"))?
-                .call_code(plugin, implementation, method, args)
+                .call_code_within(
+                    plugin,
+                    implementation,
+                    method,
+                    args,
+                    crate::debugger::ADAPTER_TIMEOUT,
+                )
         });
         executions.set_debugger(Arc::clone(&debugger));
         let search = Arc::new(Search::new(

@@ -2,7 +2,9 @@
 //! plugin declares under `[[resources]]` in its manifest and has the IDE download when it first
 //! needs them, instead of shipping them in its package.
 //!
-//! A process plugin asks with `resources/ensure` (`{id, task?}`) and gets `{path, version}`:
+//! A process plugin asks with `resources/ensure` (`{id, task?, onBehalfOf?}`) and gets
+//! `{path, version}`; with `onBehalfOf`, the resource is that plugin's, which must contribute to
+//! one of the caller's extension points (else `plugin.resource.not-contributor`):
 //! the unpacked directory of an archive, the file otherwise. The declaration for this machine's
 //! platform (`<os>-<arch>`) is preferred over one for `any`. The download goes through the
 //! IDE's downloader (proxy, mirror rules, extra certificate authorities), is checked against
@@ -100,21 +102,29 @@ impl PluginResources {
     }
 
     /// Answers `plugin`'s `resources/ensure`; `manifest` is its manifest.
-    pub fn ensure(&self, plugin: &PluginId, manifest: &Manifest, params: Value) -> Result<Value> {
+    /// `owner`'s resource (`manifest` is its manifest), asked for by `caller`, whose task
+    /// shows the progress.
+    pub fn ensure(
+        &self,
+        owner: &PluginId,
+        manifest: &Manifest,
+        caller: &PluginId,
+        params: Value,
+    ) -> Result<Value> {
         let params: EnsureParams = crate::sessions::from_value(params)?;
         let decl = manifest.resource(&params.id, &platform()).ok_or_else(|| {
             Error::new("plugin.resource.unknown")
-                .with("plugin", plugin.as_str())
+                .with("plugin", owner.as_str())
                 .with("resource", params.id.as_str())
         })?;
         let token = CancellationToken::new();
-        let key = params.task.clone().map(|task| (plugin.clone(), task));
+        let key = params.task.clone().map(|task| (caller.clone(), task));
         if let Some(key) = &key {
             lock(&self.running).insert(key.clone(), token.clone());
         }
         let fetcher = DownloadFetcher {
             resources: self,
-            plugin,
+            plugin: caller,
             task: params.task.as_deref(),
             size: decl.size,
         };
@@ -128,7 +138,7 @@ impl PluginResources {
                 _ => Vec::new(),
             }
         };
-        let outcome = self.store.ensure(plugin, decl, &settings, &fetcher, &token);
+        let outcome = self.store.ensure(owner, decl, &settings, &fetcher, &token);
         if let Some(key) = &key {
             lock(&self.running).remove(key);
         }

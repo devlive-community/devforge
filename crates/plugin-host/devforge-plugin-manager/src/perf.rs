@@ -411,6 +411,19 @@ impl PluginInstance for MeasuredInstance {
         })
     }
 
+    fn call_extension_within(
+        &self,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        let target = format!("{implementation}.{method}");
+        self.measure(CallKind::Extension, Some(&target), |i| {
+            i.call_extension_within(implementation, method, args, timeout)
+        })
+    }
+
     fn call_service(
         &self,
         implementation: &str,

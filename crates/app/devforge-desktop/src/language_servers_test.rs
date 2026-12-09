@@ -393,6 +393,67 @@ fn a_plugin_starts_and_configures_its_server_when_it_can() {
 }
 
 #[test]
+fn a_plugin_runs_a_command_of_its_server_starting_it_first() {
+    let f = fixture();
+    let plugin = def().plugin;
+    f.servers.remove_plugin(&plugin);
+    f.servers.add(ServerDef {
+        launch: Launch::Code {
+            implementation: "server".into(),
+        },
+        ..def()
+    });
+    f.servers
+        .set_caller(|_plugin, _implementation, _method, _args| {
+            Ok(json!({ "command": fake_language_server() }))
+        });
+    let execute = |server: &str| {
+        f.servers.plugin_request(
+            &plugin,
+            "language/execute",
+            json!({ "project": f.dir.path(), "server": server,
+                    "command": "sample.run", "arguments": [1, "a"] }),
+        )
+    };
+    // No window opened a file of it yet.
+    assert_eq!(
+        execute("fake").expect("execute"),
+        json!({ "command": "sample.run", "arguments": [1, "a"] })
+    );
+    assert_eq!(f.servers.running().len(), 1);
+    assert_eq!(
+        execute("other").expect_err("unknown").code(),
+        "language.server-unknown"
+    );
+}
+
+#[test]
+fn a_command_of_a_server_that_does_not_start_fails() {
+    let f = fixture();
+    let plugin = def().plugin;
+    f.servers.remove_plugin(&plugin);
+    f.servers.add(ServerDef {
+        launch: Launch::Code {
+            implementation: "server".into(),
+        },
+        ..def()
+    });
+    f.servers
+        .set_caller(|_plugin, _implementation, _method, _args| {
+            Err(devforge_base::Error::new("sample.broken"))
+        });
+    let failed = f
+        .servers
+        .plugin_request(
+            &plugin,
+            "language/execute",
+            json!({ "project": f.dir.path(), "server": "fake", "command": "sample.run" }),
+        )
+        .expect_err("failed");
+    assert_eq!(failed.code(), "language.server-failed");
+}
+
+#[test]
 fn capabilities_go_where_their_route_says() {
     use crate::capability_routes::{ROUTES, RouteDef};
     use devforge_settings::Layer;

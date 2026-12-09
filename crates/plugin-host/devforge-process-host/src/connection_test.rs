@@ -76,6 +76,10 @@ fn initializes_and_calls_the_plugin() {
     assert_eq!(called["implementation"], "a");
     assert_eq!(called["method"], "b");
     assert_eq!(called["args"], json!([1]));
+    let waited = plugin
+        .call_extension_within("a", "c", &json!([2]), std::time::Duration::from_secs(600))
+        .expect("extension within");
+    assert_eq!(waited["method"], "c");
 
     assert_eq!(plugin.export_state().expect("export"), None);
     plugin

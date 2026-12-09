@@ -209,6 +209,8 @@ fn main() {
                 respond(&id.unwrap_or_default(), json!(documents.get(uri)));
             }
             "fake/slow" => slow = id,
+            // Says back what it was asked to run.
+            "workspace/executeCommand" => respond(&id.unwrap_or_default(), params.clone()),
             "$/cancelRequest" => {
                 if let Some(waiting) = slow.take() {
                     write_frame(&json!({ "jsonrpc": "2.0", "id": waiting,

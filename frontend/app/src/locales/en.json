@@ -114,7 +114,8 @@
         "bad-archive": "The downloaded component could not be unpacked",
         "unknown-archive": "The component's archive is of an unknown kind",
         "unsupported-entry": "The component's archive contains a file that is not allowed",
-        "io": "The component could not be stored"
+        "io": "The component could not be stored",
+        "not-contributor": "{plugin} does not contribute to the plugin asking for its resource"
       },
       "debug-adapter": {
         "not-permitted": "The plugin {plugin} may not start {command}"
@@ -198,7 +199,8 @@
       "outdated": "The document changed in the meantime; try again",
       "launch-invalid": "The plugin did not say how to start its language server",
       "unavailable": "Language services are not available",
-      "server-unknown": "The plugin has no language server named {server}"
+      "server-unknown": "The plugin has no language server named {server}",
+      "server-failed": "The language server {server} of {plugin} did not start"
     },
     "lsp": {
       "spawn-failed": "The language server {server} could not be started",

@@ -268,6 +268,21 @@ impl ProcessPlugin {
         )
     }
 
+    /// [`Self::call_extension`], waiting at most `timeout`.
+    pub fn call_extension_within(
+        &self,
+        implementation: &str,
+        method: &str,
+        args: &Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        self.request_within(
+            timeout,
+            "plugin/callExtension",
+            json!({ "implementation": implementation, "method": method, "args": args }),
+        )
+    }
+
     /// Calls a service the plugin declares for `caller` (`{plugin, dir}`), waiting at most
     /// `timeout`.
     pub fn call_service(
