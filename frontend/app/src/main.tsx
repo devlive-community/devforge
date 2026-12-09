@@ -7,7 +7,7 @@ import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
 import { connectEditor } from "./editor/store.ts";
 import { connectKeymap } from "./keymap/connect.ts";
-import { connectPluginsDialog } from "./plugins/PluginsDialog.tsx";
+import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
 import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectDebug } from "./debug/store.ts";
 import { connectRun } from "./run/store.ts";
@@ -47,7 +47,7 @@ const root = document.getElementById("root");
 if (root) {
   await translate();
   void connectSettings();
-  void connectPluginsDialog();
+  void connectPluginsPage();
   void connectSearch();
   void connectKeymap();
   void connectQuit();

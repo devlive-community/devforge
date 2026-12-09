@@ -1,12 +1,15 @@
-import { Badge, Button, Checkbox, ConfirmDialog, IconButton, Input, Modal, ScrollArea, Spinner, Switch, toast } from "@devforge/ui";
-import { History, PackagePlus, Search, ShieldAlert, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Badge, Button, Checkbox, ConfirmDialog, IconButton, Input, ScrollArea, Spinner, Switch, toast } from "@devforge/ui";
+import { History, PackagePlus, Search, Settings, ShieldAlert, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
+import { openSettings } from "../settings/store.ts";
+
+/** The settings dialog's page managing plugins. */
+export const PLUGINS_PAGE = "plugins";
 
 interface PluginSummary {
   id: string;
@@ -144,13 +147,10 @@ function Permissions({ permissions, added }: { permissions: string[]; added?: st
   );
 }
 
-/** Whether the plugin manager is open. */
-export const usePluginsDialog = create<{ open: boolean }>()(() => ({ open: false }));
-
-/** Opens the plugin manager when the core asks (the Plugins menu entry). */
-export async function connectPluginsDialog(): Promise<void> {
+/** Opens the settings dialog on the plugins page when the core asks (the Plugins menu entry). */
+export async function connectPluginsPage(): Promise<void> {
   const client = await core();
-  client?.subscribe("plugins/open", () => usePluginsDialog.setState({ open: true }));
+  client?.subscribe("plugins/open", () => openSettings(PLUGINS_PAGE));
 }
 
 async function call<T>(method: string, params: unknown): Promise<T> {
@@ -237,10 +237,13 @@ function PackageReview({ info, busy, onInstall, onCancel }: { info: PackageInfo;
   );
 }
 
-/** The plugin manager: what is installed, and installing, updating, switching off and removing. */
-export function PluginsDialog() {
+/**
+ * The plugin manager, a page of the settings dialog: what is installed, and installing,
+ * updating, switching off and removing. `settingsOf` names the settings page of a plugin that
+ * has one, which `onSettings` shows.
+ */
+export function PluginsPage({ settingsOf, onSettings }: { settingsOf: (plugin: string) => string | null; onSettings: (page: string) => void }) {
   const { t, i18n: active } = useTranslation();
-  const open = usePluginsDialog((state) => state.open);
   const [query, setQuery] = useState("");
   const [plugins, setPlugins] = useState<PluginSummary[] | null>(null);
   const [review, setReview] = useState<PackageInfo | null>(null);
@@ -257,18 +260,28 @@ export function PluginsDialog() {
   }, [query]);
 
   useEffect(() => {
-    if (open) void load();
+    void load();
     // Names come translated from the core: ask again when the language changes.
-  }, [open, load, active.language]);
+  }, [load, active.language]);
 
   useEffect(() => {
-    if (!open) return;
     let stop: (() => void) | undefined;
     void core()?.then((client) => {
       stop = client.subscribe("plugins/changed", () => void load());
     });
     return () => stop?.();
-  }, [open, load]);
+  }, [load]);
+
+  // A package picked but neither installed nor cancelled is let go when the page goes away.
+  const reviewing = useRef<PackageInfo | null>(null);
+  reviewing.current = review;
+  useEffect(
+    () => () => {
+      const left = reviewing.current;
+      if (left) void call("plugins/discard", { token: left.token }).catch(() => {});
+    },
+    [],
+  );
 
   const change = async (method: string, params: unknown) => {
     setBusy(true);
@@ -313,30 +326,27 @@ export function PluginsDialog() {
     }
   };
 
-  const close = () => {
-    if (review) void call("plugins/discard", { token: review.token }).catch(() => {});
-    setReview(null);
-    usePluginsDialog.setState({ open: false });
-  };
-
   return (
     <>
-      <Modal open={open} onOpenChange={(next) => !next && close()} title={t("plugins.title")} closeLabel={t("common.close")} size="xl" busy={busy} dismissible={false}>
+      <div className="flex min-h-0 flex-1 flex-col px-5 pt-3">
+        <h3 className="pb-2 text-sm font-semibold text-fg">{t("plugins.title")}</h3>
         {review ? (
-          <PackageReview
-            info={review}
-            busy={busy}
-            onCancel={() => {
-              void call("plugins/discard", { token: review.token }).catch(() => {});
-              setReview(null);
-            }}
-            onInstall={async (skip) => {
-              await change("plugins/install", { token: review.token, skip });
-              setReview(null);
-            }}
-          />
+          <ScrollArea className="-mx-5 flex-1 px-5">
+            <PackageReview
+              info={review}
+              busy={busy}
+              onCancel={() => {
+                void call("plugins/discard", { token: review.token }).catch(() => {});
+                setReview(null);
+              }}
+              onInstall={async (skip) => {
+                await change("plugins/install", { token: review.token, skip });
+                setReview(null);
+              }}
+            />
+          </ScrollArea>
         ) : (
-          <div className="flex h-[min(580px,calc(100vh-120px))] flex-col">
+          <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center gap-2 pb-2">
               <Input
                 type="search"
@@ -363,6 +373,7 @@ export function PluginsDialog() {
                   {plugins.map((plugin) => {
                     const enabled = plugin.state !== "disabled" && plugin.state !== "quarantined";
                     const name = plugin.label;
+                    const page = settingsOf(plugin.id);
                     return (
                       <li key={plugin.id} className="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0">
                         <div className="min-w-0 flex-1">
@@ -375,6 +386,9 @@ export function PluginsDialog() {
                           <div className="truncate font-mono text-[11px] text-fg-subtle">{plugin.id}</div>
                           {plugin.problem && <div className="text-xs text-danger">{problemText(plugin.problem)}</div>}
                         </div>
+                        {page && (
+                          <IconButton size="sm" label={t("plugins.settingsOf", { name })} icon={<Settings size={14} />} onClick={() => onSettings(page)} />
+                        )}
                         {plugin.rollback && (
                           <IconButton
                             size="sm"
@@ -415,7 +429,7 @@ export function PluginsDialog() {
             </ScrollArea>
           </div>
         )}
-      </Modal>
+      </div>
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(next) => !next && setConfirm(null)}

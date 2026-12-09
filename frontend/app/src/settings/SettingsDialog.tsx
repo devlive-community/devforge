@@ -7,6 +7,7 @@ import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
 import { KEYMAP_PAGE, KeymapPage } from "../keymap/KeymapPage.tsx";
+import { PLUGINS_PAGE, PluginsPage } from "../plugins/PluginsPage.tsx";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { closeSettings, useSettings } from "./store.ts";
@@ -170,6 +171,21 @@ export function SettingsDialog() {
   const [current, setCurrent] = useState<string | null>(null);
   const [content, setContent] = useState<PageContent | null>(null);
 
+  // Plugins switched on or off bring their pages or take them away.
+  const [pluginsChanged, setPluginsChanged] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let stop: (() => void) | undefined;
+    void core()?.then((client) => {
+      stop = client.subscribe("plugins/changed", () => setPluginsChanged((n) => n + 1));
+    });
+    return () => stop?.();
+  }, [open]);
+
+  useEffect(() => {
+    if (open && requested) setCurrent(requested);
+  }, [open, requested]);
+
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -179,14 +195,18 @@ export function SettingsDialog() {
         if (client) await loadNamespaces(client, found.map((p) => p.plugin));
         if (!live) return;
         setPages(found);
-        setCurrent((id) => requested ?? id ?? ordered(found)[0]?.page.id ?? null);
+        // A page gone with its plugin leaves the first page showing.
+        const fixed = (id: string) => id === KEYMAP_PAGE || id === PLUGINS_PAGE || found.some((p) => p.id === id);
+        setCurrent((id) => (id && fixed(id) ? id : (ordered(found)[0]?.page.id ?? null)));
       },
       (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
     );
     return () => {
       live = false;
     };
-  }, [open, requested]);
+  }, [open, pluginsChanged]);
+
+  const own = current === KEYMAP_PAGE || current === PLUGINS_PAGE;
 
   const loadPage = useCallback(async (id: string) => {
     try {
@@ -199,18 +219,18 @@ export function SettingsDialog() {
   const drawn = pages.find((page) => page.id === current && page.module);
 
   useEffect(() => {
-    if (open && current && current !== KEYMAP_PAGE && !drawn) void loadPage(current);
-  }, [open, current, loadPage, drawn]);
+    if (open && current && !own && !drawn) void loadPage(current);
+  }, [open, current, own, loadPage, drawn]);
 
   // Changes made elsewhere (another window, a file) show at once.
   useEffect(() => {
-    if (!open || !current || current === KEYMAP_PAGE) return;
+    if (!open || !current || own) return;
     let stop: (() => void) | undefined;
     void core()?.then((client) => {
       stop = client.subscribe("settings/changed", () => void loadPage(current));
     });
     return () => stop?.();
-  }, [open, current, loadPage]);
+  }, [open, current, own, loadPage]);
 
   const set = async (key: string, value: unknown) => {
     try {
@@ -240,19 +260,29 @@ export function SettingsDialog() {
               <span className="truncate">{pluginText(page.plugin, page.title)}</span>
             </button>
           ))}
-          <button
-            type="button"
-            aria-current={current === KEYMAP_PAGE ? "page" : undefined}
-            onClick={() => setCurrent(KEYMAP_PAGE)}
-            className={cn(
-              "flex h-control-md w-full cursor-default items-center rounded-control px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              current === KEYMAP_PAGE ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
-            )}
-          >
-            <span className="truncate">{t("keymap.title")}</span>
-          </button>
+          {[
+            { id: KEYMAP_PAGE, title: t("keymap.title") },
+            { id: PLUGINS_PAGE, title: t("plugins.title") },
+          ].map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              aria-current={current === entry.id ? "page" : undefined}
+              onClick={() => setCurrent(entry.id)}
+              className={cn(
+                "flex h-control-md w-full cursor-default items-center rounded-control px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                current === entry.id ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
+              )}
+            >
+              <span className="truncate">{entry.title}</span>
+            </button>
+          ))}
         </nav>
-        {drawn?.module ? (
+        {current === PLUGINS_PAGE ? (
+          <div className="flex min-w-0 flex-1 flex-col">
+            <PluginsPage settingsOf={(plugin) => ordered(pages).find(({ page }) => page.plugin === plugin)?.page.id ?? null} onSettings={setCurrent} />
+          </div>
+        ) : drawn?.module ? (
           <div className="flex min-w-0 flex-1 flex-col">
             <PluginModule key={drawn.id} plugin={drawn.plugin} module={drawn.module.path} version={drawn.module.version} />
           </div>

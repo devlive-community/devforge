@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { TitleBar } from "../chrome/TitleBar.tsx";
-import { PluginsDialog } from "../plugins/PluginsDialog.tsx";
 import { QuitDialog } from "../quit/QuitDialog.tsx";
 import { SearchPopup } from "../search/SearchPopup.tsx";
 import { SettingsDialog } from "../settings/SettingsDialog.tsx";
@@ -162,7 +161,6 @@ export function Welcome() {
       </div>
       <SettingsDialog />
       <SearchPopup />
-      <PluginsDialog />
       <QuitDialog />
       <StackPicker />
       <Toaster closeLabel={t("common.close")} />

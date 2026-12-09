@@ -468,6 +468,7 @@
     "disableTitle": "Disable {name}?",
     "disableCascade": "These plugins need it and are disabled too: {plugins}",
     "rollbackTo": "Roll back to {version}",
+    "settingsOf": "Settings of {name}",
     "uninstall": "Uninstall",
     "uninstallTitle": "Uninstall {name}?",
     "uninstallHint": "The plugin and its files are removed. Its settings are kept.",
