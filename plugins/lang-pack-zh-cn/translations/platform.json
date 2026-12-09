@@ -102,6 +102,9 @@
       },
       "catalog": {
         "unknown": "该插件包不在插件目录中"
+      },
+      "language-server": {
+        "not-permitted": "插件无权启动语言服务器 {command}"
       }
     },
     "settings": {
@@ -177,6 +180,20 @@
       "no-data": "插件 {plugin} 没有可下载到的专属文件夹",
       "checksum-unknown": "不支持 {algorithm} 校验",
       "not-contributor": "插件 {contributor} 没有向插件 {plugin} 提供扩展，{plugin} 不能代它访问网络"
+    },
+    "language": {
+      "outdated": "文档已发生变化，请重试",
+      "launch-invalid": "插件没有说明如何启动其语言服务器",
+      "unavailable": "语言服务不可用"
+    },
+    "lsp": {
+      "spawn-failed": "无法启动语言服务器 {server}",
+      "initialize-failed": "语言服务器 {server} 启动失败",
+      "exited": "语言服务器 {server} 已停止",
+      "timeout": "语言服务器 {server} 响应超时",
+      "cancelled": "请求已取消",
+      "content-modified": "文档已发生变化，请重试",
+      "request-failed": "语言服务器 {server} 无法响应：{message}"
     }
   },
   "menu": {
