@@ -46,6 +46,7 @@ use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
 use crate::plugin_files::PluginFiles;
+use crate::plugin_resources::PluginResources;
 use crate::projects::Shell;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::{PageInfo, PageModule, SettingsService};
@@ -221,6 +222,8 @@ pub struct Plugins {
     shell: OnceLock<Arc<dyn Shell>>,
     /// Where plugins' language servers go.
     language_servers: OnceLock<Arc<LanguageServers>>,
+    /// The resources plugins download when they need them.
+    resources: OnceLock<Arc<PluginResources>>,
     /// Where process plugins call back into the IDE.
     backend_host: OnceLock<Arc<dyn HostHandler>>,
     /// Under which each process plugin gets its own data folder (`<root>/<plugin id>`).
@@ -312,6 +315,7 @@ impl Plugins {
             user: OnceLock::new(),
             shell: OnceLock::new(),
             language_servers: OnceLock::new(),
+            resources: OnceLock::new(),
             backend_host: OnceLock::new(),
             data_root: OnceLock::new(),
             targets,
@@ -345,6 +349,19 @@ impl Plugins {
     /// The shell, for picking packages to install.
     pub fn set_shell(&self, shell: Arc<dyn Shell>) {
         let _ = self.shell.set(shell);
+    }
+
+    /// The resources plugins download when they need them; set once.
+    pub fn set_resources(&self, resources: Arc<PluginResources>) {
+        let _ = self.resources.set(resources);
+    }
+
+    pub fn resources(&self) -> Option<&Arc<PluginResources>> {
+        self.resources.get()
+    }
+
+    pub fn language_servers(&self) -> Option<&Arc<LanguageServers>> {
+        self.language_servers.get()
     }
 
     /// Where plugins' language servers go; set once.
@@ -700,6 +717,9 @@ impl Plugins {
                 if move_dir(&record.location, &trash).is_ok() {
                     let _ = fs::remove_dir_all(&trash);
                 }
+            }
+            if let Some(resources) = self.resources.get() {
+                resources.plugin_removed(id);
             }
         }
         self.reconcile();

@@ -25,6 +25,7 @@ use crate::onboarding::Onboarding;
 use crate::plugin_files::PluginFiles;
 use crate::plugin_network::PluginNetwork;
 use crate::plugin_notices::Notices;
+use crate::plugin_resources::PluginResources;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::quit::{Pending, QuitGuard};
@@ -225,6 +226,9 @@ impl Core {
             if let Some(network) = stopping.upgrade() {
                 network.task_cancelled(plugin, key);
             }
+            if let Some(resources) = cancelled.upgrade().and_then(|p| p.resources().cloned()) {
+                resources.task_cancelled(plugin, key);
+            }
             if let Some(plugins) = cancelled.upgrade() {
                 plugins.send_event(
                     plugin,
@@ -365,6 +369,18 @@ impl Core {
     }
 
     /// Asks before quitting (see [`QuitGuard`]).
+    /// Keeps the resources plugins download in `root`.
+    pub fn use_resources(&self, root: std::path::PathBuf) -> Result<()> {
+        let resources = PluginResources::new(
+            root,
+            Arc::clone(&self.downloads),
+            Arc::clone(&self.settings),
+        )?
+        .with_tasks(Arc::clone(&self.tasks));
+        self.plugins.set_resources(Arc::new(resources));
+        Ok(())
+    }
+
     /// Stops what runs outside the IDE before it ends.
     pub fn exiting(&self) {
         self.language_servers.stop_all();

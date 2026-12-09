@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use devforge_base::PluginId;
@@ -292,20 +292,91 @@ fn declarations_are_checked() {
 #[test]
 fn what_plugin_code_answers_is_checked() {
     let root = Path::new("/p");
-    let (command, options) = launch_answer(
+    let launched = launch_answer(
         &def(),
         root,
         &json!({"command": "/bin/server", "env": {"B": "2", "A": "1"},
-                "initializationOptions": {"x": 1}}),
+                "initializationOptions": {"x": 1}, "settings": {"a": {"b": 2}}}),
     )
-    .expect("launch");
-    assert_eq!(command.cwd, root);
+    .expect("launch")
+    .expect("a command");
+    assert_eq!(launched.command.cwd, root);
     assert_eq!(
-        command.env,
+        launched.command.env,
         [("A".into(), "1".into()), ("B".into(), "2".into())]
     );
-    assert_eq!(options, json!({"x": 1}));
+    assert_eq!(launched.initialization_options, json!({"x": 1}));
+    assert_eq!(section(&launched.settings, Some("a.b")), json!(2));
+    assert_eq!(section(&launched.settings, Some("a.c")), Value::Null);
+    assert_eq!(section(&launched.settings, None), launched.settings);
+    let waiting = launch_answer(&def(), root, &json!({"waiting": true})).expect("waiting");
+    assert_eq!(waiting, None);
     let relative =
         launch_answer(&def(), root, &json!({"command": "server"})).expect_err("relative");
     assert_eq!(relative.code(), "language.launch-invalid");
+}
+
+#[test]
+fn a_plugin_starts_and_configures_its_server_when_it_can() {
+    let f = fixture();
+    let plugin = def().plugin;
+    f.servers.remove_plugin(&plugin);
+    f.servers.add(ServerDef {
+        launch: Launch::Code {
+            implementation: "server".into(),
+        },
+        ..def()
+    });
+    let asked = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&asked);
+    f.servers
+        .set_caller(move |_plugin, implementation, method, args| {
+            assert_eq!((implementation, method), ("server", LAUNCH));
+            assert_eq!(args["server"], json!("fake"));
+            let mut asked = count.lock().expect("asked");
+            *asked += 1;
+            if *asked == 1 {
+                return Ok(json!({ "waiting": true }));
+            }
+            Ok(json!({
+                "command": fake_language_server(),
+                "settings": { "fake": { "x": 1 } },
+            }))
+        });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "x").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    until("the server waits", || {
+        !lock(&f.servers.state).parked.is_empty()
+    });
+    assert!(f.servers.running().is_empty());
+
+    let project = json!(f.dir.path());
+    let ask = |method: &str, server: &str| {
+        f.servers.plugin_request(
+            &plugin,
+            method,
+            json!({ "project": project, "server": server, "settings": { "fake": { "x": 2 } } }),
+        )
+    };
+    let unknown = ask("language/start", "other").expect_err("unknown");
+    assert_eq!(unknown.code(), "language.server-unknown");
+    assert_eq!(
+        ask("language/start", "fake").expect("start"),
+        json!({ "started": true })
+    );
+    let running = ready(&f.servers, info.id);
+    let config = running
+        .server
+        .request("fake/config", json!({}), Duration::from_secs(5))
+        .expect("config");
+    assert_eq!(config, json!([{ "x": 1 }, null]));
+    assert_eq!(
+        ask("language/configure", "fake").expect("configure"),
+        json!({ "running": true })
+    );
+    assert_eq!(
+        ask("language/start", "fake").expect("again"),
+        json!({ "started": false })
+    );
 }

@@ -105,6 +105,16 @@
       },
       "language-server": {
         "not-permitted": "The plugin may not start the language server {command}"
+      },
+      "resource": {
+        "unknown": "The plugin has no component named {resource}",
+        "unavailable": "The component {resource} could not be downloaded",
+        "digest-mismatch": "The downloaded component is damaged",
+        "size-mismatch": "The downloaded component is damaged",
+        "bad-archive": "The downloaded component could not be unpacked",
+        "unknown-archive": "The component's archive is of an unknown kind",
+        "unsupported-entry": "The component's archive contains a file that is not allowed",
+        "io": "The component could not be stored"
       }
     },
     "settings": {
@@ -184,7 +194,8 @@
     "language": {
       "outdated": "The document changed in the meantime; try again",
       "launch-invalid": "The plugin did not say how to start its language server",
-      "unavailable": "Language services are not available"
+      "unavailable": "Language services are not available",
+      "server-unknown": "The plugin has no language server named {server}"
     },
     "lsp": {
       "spawn-failed": "The language server {server} could not be started",

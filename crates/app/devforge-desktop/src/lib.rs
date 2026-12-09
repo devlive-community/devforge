@@ -22,6 +22,7 @@ mod onboarding;
 mod plugin_files;
 mod plugin_network;
 mod plugin_notices;
+mod plugin_resources;
 mod plugins;
 mod project_scan;
 mod project_watch;
@@ -293,6 +294,9 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
     if let Ok(data) = app.path().data_dir() {
         core.plugins()
             .set_data_root(data.join("devforge").join("plugin-data"));
+        if let Err(error) = core.use_resources(data.join("devforge").join("resources")) {
+            tracing::warn!(%error, "plugin resources are unavailable");
+        }
     }
     for problem in core.load_plugins(&roots, &disabled) {
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");

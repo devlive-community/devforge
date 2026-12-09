@@ -15,7 +15,8 @@
 //! command = "bin/{target}/sample-server{exe}"
 //! args = ["--stdio"]
 //! # …or the plugin's code, asked `launch` (`{project, server}`) for
-//! # `{command, args?, env?, cwd?, initializationOptions?}`, `command` an absolute path.
+//! # `{command, args?, env?, cwd?, initializationOptions?, settings?}`, `command` an absolute
+//! # path, or for `{waiting: true}` while what the server needs is not there yet.
 //! # impl = "sample-server"
 //! initializationOptions = {}
 //! ```
@@ -24,6 +25,11 @@
 //! first time a window of the project opens a matching file, and stopped when the project's
 //! last window closes or the plugin goes. A server that ends on its own is started again, at
 //! most [`MAX_FAILURES`] times.
+//!
+//! `settings` answer the server's `workspace/configuration` (by section) and are sent with
+//! `workspace/didChangeConfiguration` once it runs. The plugin's own process may change them
+//! with `language/configure` (`{project, server, settings}`), and, after answering `waiting`,
+//! has the server started with `language/start` (`{project, server}`).
 //!
 //! Its problems become the document's decoration layer `lsp:<plugin>/<id>`. The page asks
 //! `language/info` (`{id}`), `language/completion` (`{id, version, offset, trigger?}`),
@@ -248,6 +254,10 @@ enum Slot {
 #[derive(Default)]
 struct State {
     servers: HashMap<Key, Slot>,
+    /// Servers whose plugin said to wait; they start on its `language/start`.
+    parked: std::collections::HashSet<Key>,
+    /// The settings each server is configured with.
+    settings: HashMap<Key, Value>,
     /// How often each server ended on its own or failed to start.
     failures: HashMap<Key, usize>,
     /// The project folder each window shows, as last seen.
@@ -293,6 +303,18 @@ impl ServerEvents for Events {
             }
             _ => {}
         }
+    }
+
+    fn configuration(&self, items: &[Value]) -> Vec<Value> {
+        let settings = self
+            .servers
+            .upgrade()
+            .and_then(|servers| lock(&servers.state).settings.get(&self.key).cloned())
+            .unwrap_or_default();
+        items
+            .iter()
+            .map(|item| section(&settings, item["section"].as_str()))
+            .collect()
     }
 
     fn exited(&self) {
@@ -448,17 +470,18 @@ impl LanguageServers {
     }
 
     /// How to start `def` for the project at `root`.
-    fn command(&self, def: &ServerDef, root: &Path) -> Result<(ServerCommand, Value)> {
+    fn command(&self, def: &ServerDef, root: &Path) -> Result<Option<Launched>> {
         match &def.launch {
-            Launch::Program { program, args } => Ok((
-                ServerCommand {
+            Launch::Program { program, args } => Ok(Some(Launched {
+                command: ServerCommand {
                     program: program.clone(),
                     args: args.clone(),
                     env: Vec::new(),
                     cwd: root.to_path_buf(),
                 },
-                def.initialization_options.clone(),
-            )),
+                initialization_options: def.initialization_options.clone(),
+                settings: Value::Null,
+            })),
             Launch::Code { implementation } => {
                 let caller = self
                     .caller
@@ -472,12 +495,29 @@ impl LanguageServers {
     }
 
     fn run(&self, key: Key, def: ServerDef) {
-        let started = self.command(&def, &key.0).and_then(|(command, options)| {
+        let launched = match self.command(&def, &key.0) {
+            Ok(Some(launched)) => Ok(launched),
+            // The plugin starts it when it can.
+            Ok(None) => {
+                let mut state = lock(&self.state);
+                if state.servers.contains_key(&key) {
+                    state.parked.insert(key);
+                }
+                return;
+            }
+            Err(error) => Err(error),
+        };
+        let started = launched.and_then(|launched| {
+            if !launched.settings.is_null() {
+                lock(&self.state)
+                    .settings
+                    .insert(key.clone(), launched.settings);
+            }
             let options = ServerOptions {
                 name: format!("{}/{}", def.plugin, def.id),
-                command,
+                command: launched.command,
                 root: key.0.clone(),
-                initialization_options: options,
+                initialization_options: launched.initialization_options,
                 start_timeout: START_TIMEOUT,
             };
             let events = Arc::new(Events {
@@ -496,6 +536,17 @@ impl LanguageServers {
                 return;
             }
         };
+        let settings = lock(&self.state)
+            .settings
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        if !settings.is_null() {
+            let _ = server.notify(
+                "workspace/didChangeConfiguration",
+                json!({ "settings": settings }),
+            );
+        }
         let running = Arc::new(Running {
             kind: sync_kind(server.capabilities()),
             def,
@@ -620,6 +671,8 @@ impl LanguageServers {
             keys.into_iter()
                 .filter_map(|key| {
                     state.failures.remove(&key);
+                    state.parked.remove(&key);
+                    state.settings.remove(&key);
                     match state.servers.remove(&key) {
                         Some(Slot::Ready(running)) => Some(running),
                         _ => None,
@@ -842,6 +895,52 @@ impl LanguageServers {
         to_value(&features::targets(&answer))
     }
 
+    /// Answers `plugin`'s own `language/configure` and `language/start` about one of its
+    /// servers for a project.
+    pub fn plugin_request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
+        let params: ServerParams = from_value(params)?;
+        let declared = self
+            .defs
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .find(|d| &d.plugin == plugin && d.id == params.server)
+            .cloned()
+            .ok_or_else(|| {
+                Error::new("language.server-unknown")
+                    .with("plugin", plugin.as_str())
+                    .with("server", params.server.as_str())
+            })?;
+        let key = (params.project, plugin.clone(), params.server);
+        match method {
+            "language/configure" => {
+                let running = {
+                    let mut state = lock(&self.state);
+                    state.settings.insert(key.clone(), params.settings.clone());
+                    match state.servers.get(&key) {
+                        Some(Slot::Ready(running)) => Some(Arc::clone(running)),
+                        _ => None,
+                    }
+                };
+                if let Some(running) = &running {
+                    running.server.notify(
+                        "workspace/didChangeConfiguration",
+                        json!({ "settings": params.settings }),
+                    )?;
+                }
+                Ok(json!({ "running": running.is_some() }))
+            }
+            "language/start" => {
+                let parked = lock(&self.state).parked.remove(&key);
+                if parked {
+                    self.start(key, declared);
+                }
+                Ok(json!({ "started": parked }))
+            }
+            _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
+        }
+    }
+
     /// Stops every server, waiting for them.
     pub fn stop_all(&self) {
         let all: Vec<Arc<Running>> = {
@@ -899,8 +998,16 @@ impl LanguageServers {
     }
 }
 
-/// The start of `def` its plugin's code answered.
-fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<(ServerCommand, Value)> {
+/// How a server is to be started.
+#[derive(Debug, Clone, PartialEq)]
+struct Launched {
+    command: ServerCommand,
+    initialization_options: Value,
+    settings: Value,
+}
+
+/// The start of `def` its plugin's code answered; `None` to wait for the plugin.
+fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<Option<Launched>> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Answer {
@@ -913,6 +1020,11 @@ fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<(Server
         cwd: Option<PathBuf>,
         #[serde(default)]
         initialization_options: Option<Value>,
+        #[serde(default)]
+        settings: Value,
+    }
+    if answer["waiting"] == json!(true) {
+        return Ok(None);
     }
     let parsed: Answer = serde_json::from_value(answer.clone()).map_err(|e| {
         Error::new("language.launch-invalid")
@@ -926,17 +1038,38 @@ fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<(Server
     }
     let mut env: Vec<(String, String)> = parsed.env.into_iter().collect();
     env.sort();
-    Ok((
-        ServerCommand {
+    Ok(Some(Launched {
+        command: ServerCommand {
             program: parsed.command,
             args: parsed.args,
             env,
             cwd: parsed.cwd.unwrap_or_else(|| root.to_path_buf()),
         },
-        parsed
+        initialization_options: parsed
             .initialization_options
             .unwrap_or_else(|| def.initialization_options.clone()),
-    ))
+        settings: parsed.settings,
+    }))
+}
+
+/// The part of `settings` under the dotted `section`; all of them without one.
+pub fn section(settings: &Value, section: Option<&str>) -> Value {
+    let Some(section) = section.filter(|s| !s.is_empty()) else {
+        return settings.clone();
+    };
+    section
+        .split('.')
+        .try_fold(settings, |value, part| value.get(part))
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+#[derive(Debug, Deserialize)]
+struct ServerParams {
+    project: PathBuf,
+    server: String,
+    #[serde(default)]
+    settings: Value,
 }
 
 #[derive(Debug, Deserialize)]

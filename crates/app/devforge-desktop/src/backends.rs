@@ -124,6 +124,18 @@ impl HostHandler for BackendEvents {
         if method.starts_with("services/") {
             return plugins.service_request(plugin, method, params);
         }
+        if method == "language/configure" || method == "language/start" {
+            let servers = plugins.language_servers().ok_or_else(not_found)?;
+            return servers.plugin_request(plugin, method, params);
+        }
+        if method == "resources/ensure" {
+            let resources = plugins.resources().ok_or_else(not_found)?;
+            let record = plugins
+                .registry()
+                .get(plugin)
+                .ok_or_else(|| Error::new("plugin.not-found").with("plugin", plugin.as_str()))?;
+            return resources.ensure(plugin, &record.manifest, params);
+        }
         if method.starts_with("workspace/") {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;
             return workspaces.plugin_request(plugin, method, params);
