@@ -91,8 +91,9 @@ function ModalNode({
   ]);
   return <FloatingNode id={nodeId}>{open && (
     <FloatingPortal>
-      {/* The page never scrolls, so the overlay leaves the body's overflow alone. */}
-      <FloatingOverlay className="z-modal grid animate-fade-in place-items-center bg-overlay p-6">
+      {/* The page never scrolls, so the overlay leaves the body's overflow alone. The dialog fits
+          the window (max-h-full) and scrolls inside, so the overlay never scrolls either. */}
+      <FloatingOverlay className="z-modal grid animate-fade-in place-items-center bg-overlay p-6" style={{ overflow: "clip" }}>
         <FloatingFocusManager context={context} initialFocus={-1} returnFocus>
           <div
             ref={refs.setFloating}

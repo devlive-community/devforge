@@ -8,12 +8,16 @@ export interface ScrollAreaProps extends HTMLAttributes<HTMLDivElement> {
   ref?: Ref<HTMLDivElement>;
 }
 
-/** A scrolling region with the themed scrollbar; the gutter is kept so content never jumps. */
+/**
+ * A scrolling region with the themed scrollbar; the gutter is kept so content never jumps. It is
+ * positioned, so absolutely positioned content (screen-reader-only labels among it) scrolls and is
+ * clipped with it instead of overflowing the nearest positioned ancestor outside.
+ */
 export function ScrollArea({ axis = "y", className, ...props }: ScrollAreaProps) {
   return (
     <div
       className={cn(
-        "min-h-0 min-w-0 [scrollbar-gutter:stable]",
+        "relative min-h-0 min-w-0 [scrollbar-gutter:stable]",
         axis === "y" && "overflow-x-hidden overflow-y-auto",
         axis === "x" && "overflow-x-auto overflow-y-hidden",
         axis === "both" && "overflow-auto",
