@@ -82,6 +82,7 @@ fn libraries_are_pinned_maven_central_jars() {
             coordinates: "org.example.deep:lib-x:1.2.3".into(),
             sha256: sum.clone(),
             ship: true,
+            repository: None,
         }
     );
     let api = parse_jar_spec(&format!(
@@ -89,6 +90,20 @@ fn libraries_are_pinned_maven_central_jars() {
     ))
     .expect("compile only");
     assert!(!api.libraries[0].ship);
+    let elsewhere = parse_jar_spec(&format!(
+        "release = 21\n[[libraries]]\ncoordinates = \"org.gradle:gradle-tooling-api:9.9.3\"\nsha256 = \"{sum}\"\nrepository = \"https://repo.gradle.org/gradle/libs-releases/\"\n"
+    ))
+    .expect("another repository");
+    assert_eq!(
+        elsewhere.libraries[0].url().expect("url"),
+        "https://repo.gradle.org/gradle/libs-releases/org/gradle/gradle-tooling-api/9.9.3/gradle-tooling-api-9.9.3.jar"
+    );
+    for bad in ["http://plain.example/m2", "https://a/../b", "file:///m2"] {
+        let text = format!(
+            "release = 21\n[[libraries]]\ncoordinates = \"a:b:1\"\nsha256 = \"{sum}\"\nrepository = \"{bad}\"\n"
+        );
+        assert!(parse_jar_spec(&text).is_err(), "{bad}");
+    }
     assert_eq!(library.file_name().expect("name"), "lib-x-1.2.3.jar");
     assert_eq!(
         library.url().expect("url"),

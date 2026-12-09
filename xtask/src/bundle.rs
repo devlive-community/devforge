@@ -266,7 +266,7 @@ pub struct JarSpec {
     pub provided: Vec<String>,
 }
 
-/// A jar from Maven Central, pinned by its checksum.
+/// A jar from Maven Central, or another Maven repository it names, pinned by its checksum.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Library {
@@ -277,6 +277,10 @@ pub struct Library {
     /// Whether it ships in the package; when not, it is only compiled against.
     #[serde(default = "shipped")]
     pub ship: bool,
+    /// The `https://` Maven repository it comes from, for a project that does not publish to
+    /// Maven Central; Central otherwise.
+    #[serde(default)]
+    pub repository: Option<String>,
 }
 
 fn shipped() -> bool {
@@ -316,8 +320,23 @@ impl Library {
 
     pub fn url(&self) -> Result<String, String> {
         let (group, artifact, version) = self.parts()?;
+        let base = match &self.repository {
+            Some(repository) => {
+                let plain = repository.starts_with("https://")
+                    && !repository.contains(char::is_whitespace)
+                    && !repository.contains("..");
+                if !plain {
+                    return Err(format!(
+                        "library `{}`: repository `{repository}` is not an https:// URL",
+                        self.coordinates
+                    ));
+                }
+                repository.trim_end_matches('/')
+            }
+            None => MAVEN_CENTRAL,
+        };
         Ok(format!(
-            "{MAVEN_CENTRAL}/{}/{artifact}/{version}/{}",
+            "{base}/{}/{artifact}/{version}/{}",
             group.replace('.', "/"),
             self.file_name()?
         ))
@@ -344,7 +363,7 @@ pub fn parse_jar_spec(text: &str) -> Result<JarSpec, String> {
         }
     }
     for library in &spec.libraries {
-        library.parts()?;
+        library.url()?;
         if library.sha256.len() != 64 || !library.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
             return Err(format!(
                 "library `{}` needs its sha256 in hex",
