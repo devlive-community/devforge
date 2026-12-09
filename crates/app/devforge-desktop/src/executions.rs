@@ -12,6 +12,13 @@
 //! `run/output` (`{execution}`, what was kept), `run/stop`, `run/input` (`{execution, text}`)
 //! and `run/close` (`{execution}`, stopping it first).
 //!
+//! Debugging a configuration (`run/start {name, debug: true}`) asks its type how (see
+//! [`crate::run_configurations`]), starts the program it names if any, waits for the text it
+//! says the program writes once ready, and has the debugger (see [`crate::debugger`]) start a
+//! session with the execution's id; the adapter's output goes to the console as stream
+//! `console` (or `stdout` / `stderr`). Without a program of its own, the execution lasts as
+//! long as its session.
+//!
 //! Stopping asks the process and what it started to end, and ends them after [`GRACE`] if
 //! they have not. Starting a configuration again closes its finished executions in that window.
 //! Every execution of a window stops when the window closes, and every one when the IDE quits.
@@ -29,8 +36,9 @@ use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::debugger::{DebugSink, DebugStart, Debugger};
 use crate::projects::Shell;
-use crate::run_configurations::{self, Configuration, LAUNCH, RunTypes, Starter, TypeDef};
+use crate::run_configurations::{self, Configuration, DEBUG, LAUNCH, RunTypes, Starter, TypeDef};
 use crate::sessions::{Windows, from_value, lock, to_value};
 
 /// Output kept per execution, in bytes; older output is dropped.
@@ -42,6 +50,8 @@ pub const GRACE: Duration = Duration::from_secs(3);
 pub const EXECUTION: &str = "run/execution";
 /// Sent to a window with an execution's new output.
 pub const OUTPUT: &str = "run/output";
+/// How long a program being debugged may take to write that it is ready.
+pub const READY_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How a plugin's code is reached: (plugin, implementation, method, arguments).
 pub type Caller = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync;
@@ -70,6 +80,19 @@ impl Launch {
             .collect::<Vec<_>>()
             .join(" ")
     }
+}
+
+/// How a type debugs a configuration.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DebugAnswer {
+    request: devforge_dap_bridge::Request,
+    #[serde(default)]
+    arguments: Value,
+    #[serde(default)]
+    launch: Option<LaunchAnswer>,
+    #[serde(default)]
+    wait_for: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -168,6 +191,8 @@ struct Execution {
     name: String,
     kind: String,
     started: u64,
+    /// Whether it is debugged.
+    debug: bool,
     inner: Mutex<Inner>,
 }
 
@@ -179,6 +204,7 @@ impl Execution {
             "name": self.name,
             "type": self.kind,
             "started": self.started,
+            "debug": self.debug,
             "state": inner.phase,
             "exitCode": inner.exit_code,
             "signal": inner.signal,
@@ -216,6 +242,14 @@ struct NameParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct StartParams {
+    name: String,
+    #[serde(default)]
+    debug: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SaveParams {
     configuration: Configuration,
     #[serde(default)]
@@ -241,6 +275,7 @@ pub struct Executions {
     shell: Arc<dyn Shell>,
     windows: Arc<Windows>,
     caller: OnceLock<Box<Caller>>,
+    debugger: OnceLock<Arc<Debugger>>,
     executions: Mutex<BTreeMap<u64, Arc<Execution>>>,
     next: AtomicU64,
     this: Weak<Self>,
@@ -294,6 +329,7 @@ impl Executions {
             shell,
             windows,
             caller: OnceLock::new(),
+            debugger: OnceLock::new(),
             executions: Mutex::default(),
             next: AtomicU64::new(1),
             this: this.clone(),
@@ -306,6 +342,11 @@ impl Executions {
         caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
     ) {
         let _ = self.caller.set(Box::new(caller));
+    }
+
+    /// The debugger that debugs configurations; set once.
+    pub fn set_debugger(&self, debugger: Arc<Debugger>) {
+        let _ = self.debugger.set(debugger);
     }
 
     fn root(&self, window: &str) -> Result<PathBuf> {
@@ -335,11 +376,28 @@ impl Executions {
         );
     }
 
-    /// Starts the configuration called `name` of `window`'s project.
-    pub fn start(&self, window: &str, name: &str) -> Result<Value> {
+    /// Starts the configuration called `name` of `window`'s project; `debug` debugs it.
+    pub fn start(&self, window: &str, name: &str, debug: bool) -> Result<Value> {
         let root = self.root(window)?;
         let configuration = run_configurations::find(&root, name)?;
         let def = self.types.check(&configuration)?;
+        let debugger = if debug {
+            let kind = def
+                .debugger
+                .clone()
+                .ok_or_else(|| Error::new("run.debug.unsupported").with("type", def.id.clone()))?;
+            let debugger = self
+                .debugger
+                .get()
+                .cloned()
+                .ok_or_else(|| Error::new("debug.unavailable"))?;
+            if !debugger.can_debug(&kind) {
+                return Err(Error::new("debug.adapter.none").with("type", kind));
+            }
+            Some((debugger, kind))
+        } else {
+            None
+        };
         // Its finished runs in this window make way.
         lock(&self.executions)
             .retain(|_, e| !(e.window == window && e.name == name && e.finished()));
@@ -349,6 +407,7 @@ impl Executions {
             name: configuration.name.clone(),
             kind: configuration.kind.clone(),
             started: now_millis(),
+            debug,
             inner: Mutex::new(Inner {
                 phase: Phase::Starting,
                 exit_code: None,
@@ -372,9 +431,14 @@ impl Executions {
         let started = std::thread::Builder::new()
             .name("run-start".into())
             .spawn(move || {
-                let outcome = this
-                    .launch(&root, &def, &configuration)
-                    .and_then(|launch| this.spawn(&execution, &launch));
+                let outcome = match debugger {
+                    Some((debugger, kind)) => {
+                        this.debug(&root, &def, &configuration, &execution, &debugger, kind)
+                    }
+                    None => this
+                        .launch(&root, &def, &configuration)
+                        .and_then(|launch| this.spawn(&execution, &launch)),
+                };
                 if let Err(error) = outcome {
                     {
                         let mut inner = lock(&execution.inner);
@@ -410,20 +474,110 @@ impl Executions {
                         .with("plugin", def.plugin.as_str())
                         .with("reason", e.to_string())
                 })?;
-                if answer.command.trim().is_empty() {
-                    return Err(Error::new("run.launch.invalid")
-                        .with("plugin", def.plugin.as_str())
-                        .with("reason", "no command"));
-                }
-                Ok(Launch {
-                    program: answer.command,
-                    args: answer.args,
-                    cwd: answer
-                        .cwd
-                        .map_or_else(|| root.to_path_buf(), |cwd| root.join(cwd)),
-                    env: answer.env,
-                })
+                to_launch(def, root, answer)
             }
+        }
+    }
+
+    /// Debugs `configuration` as `execution`: starts its program if it has one, waits until
+    /// it is ready, then the session.
+    fn debug(
+        &self,
+        root: &Path,
+        def: &TypeDef,
+        configuration: &Configuration,
+        execution: &Arc<Execution>,
+        debugger: &Arc<Debugger>,
+        kind: String,
+    ) -> Result<()> {
+        let Starter::Code { implementation } = &def.starter else {
+            return Err(Error::new("run.debug.unsupported").with("type", def.id.clone()));
+        };
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        let answer = caller(
+            &def.plugin,
+            implementation,
+            DEBUG,
+            &json!({ "project": root, "configuration": configuration }),
+        )?;
+        let answer: DebugAnswer = serde_json::from_value(answer).map_err(|e| {
+            Error::new("run.debug.invalid")
+                .with("plugin", def.plugin.as_str())
+                .with("reason", e.to_string())
+        })?;
+        let owns_process = answer.launch.is_some();
+        if let Some(launch) = answer.launch {
+            let launch = to_launch(def, root, launch)?;
+            self.spawn(execution, &launch)?;
+            if let Some(text) = answer.wait_for.as_deref().filter(|t| !t.is_empty()) {
+                self.wait_for(execution, text, READY_TIMEOUT)?;
+            }
+        }
+        let sink = Arc::new(ExecutionSink {
+            executions: self.this.clone(),
+            execution: Arc::clone(execution),
+            owns_process,
+        });
+        let start = DebugStart {
+            kind,
+            request: answer.request,
+            arguments: answer.arguments,
+        };
+        if let Err(error) = debugger.start(
+            &execution.window,
+            execution.id,
+            &execution.name,
+            root,
+            start,
+            sink,
+        ) {
+            if owns_process {
+                // The program waits for a debugger that will not come.
+                self.stop_execution(execution, Duration::ZERO);
+                lock(&execution.inner).error = Some(error.clone());
+                self.announce(execution);
+                return Ok(());
+            }
+            return Err(error);
+        }
+        if !owns_process {
+            let stopped = {
+                let mut inner = lock(&execution.inner);
+                if inner.phase == Phase::Starting {
+                    inner.phase = Phase::Running;
+                }
+                inner.stopped
+            };
+            self.announce(execution);
+            if stopped {
+                debugger.stop_later(execution.id);
+            }
+        }
+        Ok(())
+    }
+
+    /// Waits until `execution` has written `text`; fails when it ends first or takes longer
+    /// than `timeout`.
+    fn wait_for(&self, execution: &Execution, text: &str, timeout: Duration) -> Result<()> {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            {
+                let inner = lock(&execution.inner);
+                let written: String = inner.output.iter().map(|c| c.text.as_str()).collect();
+                if written.contains(text) {
+                    return Ok(());
+                }
+                if matches!(inner.phase, Phase::Exited | Phase::Failed) || inner.stopped {
+                    return Err(Error::new("run.debug.ended"));
+                }
+            }
+            if std::time::Instant::now() >= deadline {
+                return Err(Error::new("run.debug.not-ready").with("text", text));
+            }
+            std::thread::sleep(Duration::from_millis(50));
         }
     }
 
@@ -541,6 +695,11 @@ impl Executions {
                     inner.phase = Phase::Exited;
                     inner.stdin = None;
                     inner.pid = None;
+                    if execution.debug
+                        && let Some(debugger) = this.debugger.get()
+                    {
+                        debugger.stop_later(execution.id);
+                    }
                     match status {
                         Ok(status) => {
                             inner.exit_code = status.code();
@@ -572,6 +731,11 @@ impl Executions {
     }
 
     fn stop_execution(&self, execution: &Arc<Execution>, grace: Duration) {
+        if execution.debug
+            && let Some(debugger) = self.debugger.get()
+        {
+            debugger.stop_later(execution.id);
+        }
         let pid = {
             let mut inner = lock(&execution.inner);
             if matches!(inner.phase, Phase::Exited | Phase::Failed) {
@@ -672,7 +836,21 @@ impl Executions {
     pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let this = Arc::clone(self);
         router.request("run/types", move |_params, _context| {
-            Ok(Value::Array(this.types.list()))
+            let debugger = this.debugger.get();
+            let types = this
+                .types
+                .list()
+                .into_iter()
+                .map(|mut info| {
+                    let debuggable = info["debugger"]
+                        .as_str()
+                        .zip(debugger)
+                        .is_some_and(|(kind, debugger)| debugger.can_debug(kind));
+                    info["debuggable"] = json!(debuggable);
+                    info
+                })
+                .collect();
+            Ok(Value::Array(types))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/configurations", move |_params, _context| {
@@ -695,8 +873,8 @@ impl Executions {
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/start", move |params, _context| {
-            let params: NameParams = from_value(params)?;
-            this.start(&label, &params.name)
+            let params: StartParams = from_value(params)?;
+            this.start(&label, &params.name, params.debug)
         })?;
         let this = Arc::clone(self);
         router.request("run/stop", move |params, _context| {
@@ -726,6 +904,56 @@ impl Executions {
             this.output(params.execution)
         })?;
         Ok(())
+    }
+}
+
+/// The launch `answer` of a type's code, in the project at `root`.
+fn to_launch(def: &TypeDef, root: &Path, answer: LaunchAnswer) -> Result<Launch> {
+    if answer.command.trim().is_empty() {
+        return Err(Error::new("run.launch.invalid")
+            .with("plugin", def.plugin.as_str())
+            .with("reason", "no command"));
+    }
+    Ok(Launch {
+        program: answer.command,
+        args: answer.args,
+        cwd: answer
+            .cwd
+            .map_or_else(|| root.to_path_buf(), |cwd| root.join(cwd)),
+        env: answer.env,
+    })
+}
+
+/// A debug session's output and end, for its execution.
+struct ExecutionSink {
+    executions: Weak<Executions>,
+    execution: Arc<Execution>,
+    /// Whether the execution has a process of its own, whose end is its end.
+    owns_process: bool,
+}
+
+impl DebugSink for ExecutionSink {
+    fn output(&self, stream: &'static str, text: &str) {
+        if let Some(executions) = self.executions.upgrade() {
+            executions.emit(&self.execution, stream, text);
+        }
+    }
+
+    fn ended(&self, exit_code: Option<i64>) {
+        if self.owns_process {
+            return;
+        }
+        {
+            let mut inner = lock(&self.execution.inner);
+            if matches!(inner.phase, Phase::Exited | Phase::Failed) {
+                return;
+            }
+            inner.phase = Phase::Exited;
+            inner.exit_code = exit_code.and_then(|code| i32::try_from(code).ok());
+        }
+        if let Some(executions) = self.executions.upgrade() {
+            executions.announce(&self.execution);
+        }
     }
 }
 

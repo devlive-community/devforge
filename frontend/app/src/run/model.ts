@@ -13,9 +13,12 @@ export interface Execution {
   signal: number | null;
   error: { code: string; params?: Record<string, unknown> } | null;
   stopped: boolean;
+  /** Whether it is debugged. */
+  debug?: boolean;
 }
 
-export type Stream = "stdout" | "stderr" | "command";
+/** `console` is what a debugger says. */
+export type Stream = "stdout" | "stderr" | "command" | "console";
 
 export interface Block {
   stream: Stream;

@@ -102,3 +102,25 @@ pub fn fake_language_server() -> &'static std::path::Path {
         target_dir.join("debug").join(name)
     })
 }
+
+/// The debug bridge's test adapter (`fixtures/fake-adapter`), built once per test run.
+pub fn fake_debug_adapter() -> &'static std::path::Path {
+    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let target_dir = root.join("target/process-fixtures");
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+        let status = std::process::Command::new(cargo)
+            .args(["build", "--quiet", "--manifest-path"])
+            .arg(root.join("crates/lang/devforge-dap-bridge/fixtures/fake-adapter/Cargo.toml"))
+            .arg("--target-dir")
+            .arg(&target_dir)
+            .env_remove("RUSTFLAGS")
+            .env_remove("CARGO_ENCODED_RUSTFLAGS")
+            .status()
+            .expect("run cargo to build the test adapter");
+        assert!(status.success(), "building the test adapter failed");
+        let name = format!("fake-adapter{}", std::env::consts::EXE_SUFFIX);
+        target_dir.join("debug").join(name)
+    })
+}

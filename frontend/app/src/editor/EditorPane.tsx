@@ -10,6 +10,7 @@ import {
   type Target,
 } from "@devforge/editor";
 import { cn, toast } from "@devforge/ui";
+import i18next from "../i18n.ts";
 import { useEffect, useRef } from "react";
 
 import { core } from "../dfp.ts";
@@ -18,10 +19,21 @@ import { loadNamespaces, pluginText } from "../i18n.ts";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { editorOptions, useSettings } from "../settings/store.ts";
+import { type Breakpoint, setFileBreakpoints, useDebug } from "../debug/store.ts";
 import { attachCommands, attachEditor, attachRevealer, documentCall, editorSource, loadDecorations, openFile } from "./store.ts";
 
 /** How long the text rests before its structure is asked for again. */
 const STRUCTURE_PAUSE_MS = 300;
+
+/** What a breakpoint's mark says when pointed at. */
+function describeBreakpoint(spec: Breakpoint): string {
+  const lines: string[] = [];
+  if (spec.verified === false) lines.push(spec.message ?? i18next.t("debug.breakpoints.unverified"));
+  if (!spec.enabled) lines.push(i18next.t("debug.breakpoints.disabled"));
+  if (spec.condition) lines.push(i18next.t("debug.breakpoints.when", { condition: spec.condition }));
+  if (spec.logMessage) lines.push(i18next.t("debug.breakpoints.logs", { message: spec.logMessage }));
+  return lines.join("\n");
+}
 
 /** Tabs whose editor was created before: if one is created again, its text may be stale. */
 const shownBefore = new Set<string>();
@@ -63,6 +75,10 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       redo: () => void documentCall("document/redo", id),
       save: () => void documentCall("document/save", id),
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
+      breakpoints: {
+        onChange: (list) => setFileBreakpoints(tab.document.path, list),
+        describe: describeBreakpoint,
+      },
       language: {
         info: () => info,
         completion: (version, offset, trigger) => call<Completions>("language/completion", { version, offset, trigger }),
@@ -76,6 +92,18 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       },
     });
     editor.current = created;
+    // The file's breakpoints and the line the debugged program stopped on, as they change.
+    const showDebug = (state: ReturnType<typeof useDebug.getState>, previous?: ReturnType<typeof useDebug.getState>) => {
+      const path = tab.document.path;
+      if (state.breakpoints[path] !== previous?.breakpoints[path]) {
+        created.setBreakpoints(state.breakpoints[path] ?? []);
+      }
+      if (state.location !== previous?.location) {
+        created.setExecutionLine(state.location?.path === path ? state.location.line : null);
+      }
+    };
+    showDebug(useDebug.getState());
+    const stopDebug = useDebug.subscribe(showDebug);
     const detach = attachEditor(id, { sync: created.sync, layers: created.layers, languageChanged: loadInfo });
     loadInfo();
     const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) => created.reveal(line, from, to));
@@ -127,6 +155,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     if (shownBefore.has(tab.key)) void created.sync.resync();
     shownBefore.add(tab.key);
     return () => {
+      stopDebug();
       live = false;
       clearTimeout(timer);
       stopStructure();

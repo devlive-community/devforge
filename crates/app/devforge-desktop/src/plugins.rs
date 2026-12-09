@@ -43,6 +43,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
+use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
@@ -225,6 +226,7 @@ pub struct Plugins {
     shell: OnceLock<Arc<dyn Shell>>,
     /// Where plugins' language servers go.
     language_servers: OnceLock<Arc<LanguageServers>>,
+    debug_adapters: OnceLock<Arc<DebugAdapters>>,
     /// The resources plugins download when they need them.
     resources: OnceLock<Arc<PluginResources>>,
     /// Where process plugins call back into the IDE.
@@ -318,6 +320,7 @@ impl Plugins {
             user: OnceLock::new(),
             shell: OnceLock::new(),
             language_servers: OnceLock::new(),
+            debug_adapters: OnceLock::new(),
             resources: OnceLock::new(),
             backend_host: OnceLock::new(),
             data_root: OnceLock::new(),
@@ -370,6 +373,11 @@ impl Plugins {
     /// Where plugins' language servers go; set once.
     pub fn set_language_servers(&self, servers: Arc<LanguageServers>) {
         let _ = self.language_servers.set(servers);
+    }
+
+    /// Where plugins' debug adapters go; set once.
+    pub fn set_debug_adapters(&self, adapters: Arc<DebugAdapters>) {
+        let _ = self.debug_adapters.set(adapters);
     }
 
     /// The runtimes plugin code runs on.
@@ -987,6 +995,11 @@ impl Plugins {
         for payload in extensions(manifest, RUN_CONFIGURATION_TYPE_POINT) {
             self.targets.run_types.add(type_def(manifest, payload)?);
         }
+        if let Some(adapters) = self.debug_adapters.get() {
+            for payload in extensions(manifest, DEBUG_ADAPTER_POINT) {
+                adapters.add(adapter_def(manifest, &record.location, payload)?);
+            }
+        }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
         }
@@ -1024,6 +1037,9 @@ impl Plugins {
         }
         self.targets.workspaces.remove_plugin(plugin);
         self.targets.run_types.remove_plugin(plugin);
+        if let Some(adapters) = self.debug_adapters.get() {
+            adapters.remove_plugin(plugin);
+        }
     }
 
     /// Adds the `plugins/*` methods to `router`.

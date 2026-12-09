@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::backends::{BackendEvents, BackendProviders, Backends};
+use crate::debugger::{DebugAdapters, Debugger};
 use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::downloads::Downloads;
@@ -42,6 +43,8 @@ use crate::workbench::{Anchor, ToolWindow, Workbench};
 
 /// The platform's tool window of the run console.
 pub const RUN_TOOL_WINDOW: &str = "org.devlive.devforge.platform.run";
+/// The platform's tool window of debug sessions.
+pub const DEBUG_TOOL_WINDOW: &str = "org.devlive.devforge.platform.debug";
 use crate::workspace::{self, Workspaces};
 
 /// What `app/info` answers.
@@ -83,6 +86,7 @@ pub struct Core {
     structures: Arc<Structures>,
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
+    debugger: Arc<Debugger>,
     workspaces: Arc<Workspaces>,
     themes: Arc<Themes>,
     tasks: Arc<Tasks>,
@@ -146,6 +150,19 @@ impl Core {
             webview: None,
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("run".into()),
+        });
+        // What is being debugged: threads, frames and variables.
+        workbench.add_tool_window(ToolWindow {
+            id: DEBUG_TOOL_WINDOW.to_string(),
+            plugin: devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
+            title: "toolwindow.debug".into(),
+            icon: Some("bug".into()),
+            anchor: Anchor::Bottom,
+            has_view: false,
+            module: None,
+            webview: None,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            builtin: Some("debug".into()),
         });
         let grammars = Arc::new(Grammars::new());
         let themes = Arc::new(Themes::new());
@@ -237,6 +254,23 @@ impl Core {
                 .ok_or_else(|| devforge_base::Error::new("run.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
+        // Debug adapters plugins declare, and the sessions of what is debugged.
+        let debug_adapters = Arc::new(DebugAdapters::default());
+        plugins.set_debug_adapters(Arc::clone(&debug_adapters));
+        let debugger = Debugger::new(
+            debug_adapters,
+            Arc::clone(&store),
+            Arc::clone(projects.shell()),
+            Arc::clone(&windows),
+        )?;
+        let reach = Arc::downgrade(&plugins);
+        debugger.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("debug.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        executions.set_debugger(Arc::clone(&debugger));
         let search = Arc::new(Search::new(
             Arc::clone(projects.shell()),
             Arc::clone(&menus),
@@ -359,6 +393,7 @@ impl Core {
             structures,
             language_servers,
             executions,
+            debugger,
             workspaces,
             themes,
             tasks,
@@ -421,6 +456,7 @@ impl Core {
     pub fn exiting(&self) {
         self.language_servers.stop_all();
         self.executions.stop_all();
+        self.debugger.stop_all();
     }
 
     pub fn quit(&self) -> &Arc<QuitGuard> {
@@ -458,6 +494,7 @@ impl Core {
         self.documents.window_closed(window);
         self.language_servers.window_closed(window);
         self.executions.window_closed(window);
+        self.debugger.window_closed(window);
         self.windows.remove(window);
         self.search.window_closed(window);
         self.backends.window_closed(window);
@@ -537,6 +574,7 @@ impl Core {
         self.structures.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;
         self.executions.serve(window, &mut router)?;
+        self.debugger.serve(window, &mut router)?;
         self.workspaces
             .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;

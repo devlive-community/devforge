@@ -8,6 +8,8 @@ import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
+import { activeCommands } from "../editor/store.ts";
+import { command as debugCommand } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { EMPTY_OUTPUT, append, isActive, upsert, type Execution, type Output, type Stream } from "./model.ts";
 
@@ -19,6 +21,10 @@ export interface RunType {
   description: string | null;
   icon: string | null;
   schema: Record<string, unknown>;
+  /** The debugger type that debugs it, if any. */
+  debugger?: string | null;
+  /** Whether an installed debugger debugs it. */
+  debuggable?: boolean;
 }
 
 export interface Configuration {
@@ -134,9 +140,9 @@ function revealConsole(): void {
   }
 }
 
-/** Runs the configuration called `name`. */
-export async function run(name: string): Promise<void> {
-  const execution = await attempt<Execution>("run/start", { name });
+/** Runs the configuration called `name`; `debug` debugs it. */
+export async function run(name: string, debug = false): Promise<void> {
+  const execution = await attempt<Execution>("run/start", { name, debug });
   if (!execution) return;
   useRun.setState((state) => {
     // A finished run of it made way in the core.
@@ -147,12 +153,19 @@ export async function run(name: string): Promise<void> {
   revealConsole();
 }
 
-/** Runs the selected configuration, or asks for one when there is none. */
-export async function runSelected(): Promise<void> {
+/** Runs the selected configuration, or asks for one when there is none; `debug` debugs it. */
+export async function runSelected(debug = false): Promise<void> {
   await loadConfigurations();
   const { selected } = useRun.getState();
-  if (selected) await run(selected);
+  if (selected) await run(selected, debug);
   else openConfigurations();
+}
+
+/** Whether the configuration called `name` can be debugged. */
+export function debuggable(name: string | null): boolean {
+  const { configurations, types } = useRun.getState();
+  const kind = configurations.find((c) => c.name === name)?.type;
+  return types.some((type) => type.id === kind && type.debuggable === true);
 }
 
 export async function stop(id: number): Promise<void> {
@@ -224,8 +237,13 @@ export async function connectRun(): Promise<void> {
   client.subscribe("run/command", (params) => {
     const { command } = params as { command: string };
     if (command === "run") void runSelected();
+    else if (command === "debug") void runSelected(true);
     else if (command === "stop") void stopCurrent();
     else if (command === "edit") openConfigurations(useRun.getState().selected);
+    else if (command === "toggleBreakpoint") activeCommands()?.run("toggleBreakpoint");
+    else if (command === "resume" || command === "pause" || command === "stepOver" || command === "stepInto" || command === "stepOut") {
+      void debugCommand(command);
+    }
   });
   await Promise.all([reload(), loadTypes(), loadConfigurations()]);
 }

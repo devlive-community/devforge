@@ -115,6 +115,9 @@
         "unknown-archive": "The component's archive is of an unknown kind",
         "unsupported-entry": "The component's archive contains a file that is not allowed",
         "io": "The component could not be stored"
+      },
+      "debug-adapter": {
+        "not-permitted": "The plugin {plugin} may not start {command}"
       }
     },
     "settings": {
@@ -243,6 +246,38 @@
       },
       "wait": {
         "failed": "The end of the program could not be followed: {reason}"
+      },
+      "debug": {
+        "unsupported": "Configurations of this type cannot be debugged",
+        "invalid": "The plugin did not say how to debug this configuration",
+        "ended": "The program ended before the debugger could reach it",
+        "not-ready": "The program did not get ready for the debugger in time (it should have written \"{text}\")"
+      }
+    },
+    "debug": {
+      "unavailable": "Debugging is not available",
+      "adapter": {
+        "none": "No installed plugin debugs {type} programs",
+        "invalid": "The plugin did not say how to reach its debugger"
+      },
+      "session": {
+        "unknown": "That debug session has ended"
+      },
+      "breakpoints": {
+        "invalid": "The breakpoints could not be saved"
+      }
+    },
+    "dap": {
+      "spawn-failed": "The debugger {adapter} could not be started",
+      "connect-failed": "The debugger {adapter} could not be reached at {address}",
+      "initialize-failed": "The debugger {adapter} failed to start",
+      "start-failed": "The debugger {adapter} could not start debugging",
+      "exited": "The debugger {adapter} has stopped",
+      "timeout": "The debugger {adapter} took too long to answer",
+      "request-failed": "The debugger {adapter} could not do that: {message}",
+      "wire": {
+        "malformed": "The debugger sent something that could not be read",
+        "io": "The connection to the debugger broke: {reason}"
       }
     }
   },
@@ -280,7 +315,14 @@
     "fileStructure": "File Structure…",
     "run": "Run",
     "stop": "Stop",
-    "editRunConfigurations": "Edit Configurations…"
+    "editRunConfigurations": "Edit Configurations…",
+    "debug": "Debug",
+    "resume": "Resume Program",
+    "pause": "Pause Program",
+    "stepOver": "Step Over",
+    "stepInto": "Step Into",
+    "stepOut": "Step Out",
+    "toggleBreakpoint": "Toggle Line Breakpoint"
   },
   "appMenu": {
     "services": "Services",
@@ -528,7 +570,8 @@
     "incomplete": "{name} was not installed: {plugins} cannot be found"
   },
   "toolwindow": {
-    "run": "Run"
+    "run": "Run",
+    "debug": "Debug"
   },
   "run": {
     "command": {
@@ -561,7 +604,8 @@
       "add": "Add Configuration…",
       "edit": "Edit Configurations…",
       "run": "Run ''{name}''",
-      "stop": "Stop ''{name}''"
+      "stop": "Stop ''{name}''",
+      "debug": "Debug ''{name}''"
     },
     "dialog": {
       "title": "Run Configurations",
@@ -577,6 +621,33 @@
       "unsaved": "Not applied yet",
       "problems": "Some files in .devforge/run could not be read",
       "unnamed": "Unnamed"
+    }
+  },
+  "debug": {
+    "panel": {
+      "empty": "Nothing is being debugged. Debug a run configuration to see its threads and variables here.",
+      "starting": "Starting the debugger…",
+      "running": "The program is running. It stops at breakpoints, or pause it.",
+      "frames": "Frames and Variables",
+      "breakpoints": "Breakpoints",
+      "views": "Debugger views",
+      "thread": "Thread",
+      "session": "Debug session",
+      "variables": "Variables",
+      "evaluate": "Evaluate an expression; Enter evaluates it",
+      "loading": "Loading…",
+      "noVariables": "Nothing here"
+    },
+    "breakpoints": {
+      "empty": "No breakpoints. Click left of a line's code in the editor to add one.",
+      "enabled": "Enable the breakpoint at {where}",
+      "remove": "Remove the breakpoint at {where}",
+      "condition": "Condition",
+      "log": "Log message",
+      "unverified": "The debugger could not set this breakpoint",
+      "disabled": "Disabled",
+      "when": "Stops when {condition}",
+      "logs": "Logs: {message}"
     }
   }
 }

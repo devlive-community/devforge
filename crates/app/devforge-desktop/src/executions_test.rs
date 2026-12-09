@@ -127,7 +127,7 @@ fn output_and_the_exit_code_are_kept() {
         "Hello",
         json!({ "program": "sh", "arguments": ["-c", "echo out; echo err >&2; printf 'caf\\303\\251'; exit 3"] }),
     );
-    let started = f.executions.start(WINDOW, "Hello").expect("start");
+    let started = f.executions.start(WINDOW, "Hello", false).expect("start");
     let id = started["id"].as_u64().expect("id");
     let done = finished(&f, id);
     assert_eq!(done["state"], json!("exited"));
@@ -138,7 +138,7 @@ fn output_and_the_exit_code_are_kept() {
     assert!(text(&f, id, "command").starts_with("sh -c "));
 
     // Running it again replaces the finished run.
-    let again = f.executions.start(WINDOW, "Hello").expect("again");
+    let again = f.executions.start(WINDOW, "Hello", false).expect("again");
     finished(&f, again["id"].as_u64().expect("id"));
     assert_eq!(f.executions.list(WINDOW).len(), 1);
     assert!(f.executions.list("other").is_empty());
@@ -153,7 +153,7 @@ fn input_reaches_the_process_and_stopping_ends_it() {
         "Echo",
         json!({ "program": "sh", "arguments": ["-c", "read line; echo got $line; sleep 30"] }),
     );
-    let id = f.executions.start(WINDOW, "Echo").expect("start")["id"]
+    let id = f.executions.start(WINDOW, "Echo", false).expect("start")["id"]
         .as_u64()
         .expect("id");
     until("it runs", || summary(&f, id)["state"] == json!("running"));
@@ -179,7 +179,7 @@ fn a_program_that_cannot_start_fails_the_run() {
         "Missing",
         json!({ "program": "devforge-no-such-program" }),
     );
-    let id = f.executions.start(WINDOW, "Missing").expect("start")["id"]
+    let id = f.executions.start(WINDOW, "Missing", false).expect("start")["id"]
         .as_u64()
         .expect("id");
     let done = finished(&f, id);
@@ -187,14 +187,14 @@ fn a_program_that_cannot_start_fails_the_run() {
     assert_eq!(done["error"]["code"], json!("run.start.failed"));
     assert_eq!(
         f.executions
-            .start(WINDOW, "Nope")
+            .start(WINDOW, "Nope", false)
             .expect_err("unknown")
             .code(),
         "run.configuration.unknown"
     );
     assert_eq!(
         f.executions
-            .start("welcome", "Missing")
+            .start("welcome", "Missing", false)
             .expect_err("no project")
             .code(),
         "run.project.none"
@@ -235,7 +235,7 @@ fn a_plugin_type_is_started_by_its_code() {
         options: json!({ "who": "you" }),
     };
     save(f.dir.path(), &configuration, None).expect("save");
-    let id = f.executions.start(WINDOW, "App").expect("start")["id"]
+    let id = f.executions.start(WINDOW, "App", false).expect("start")["id"]
         .as_u64()
         .expect("id");
     assert_eq!(finished(&f, id)["exitCode"], json!(0));

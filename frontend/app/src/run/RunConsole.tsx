@@ -100,7 +100,11 @@ function Output({ execution }: { execution: Execution }) {
       {output?.trimmed && <div className="pb-1 text-fg-subtle">{t("run.console.trimmed")}</div>}
       <pre className="font-mono break-all whitespace-pre-wrap">
         {output?.blocks.map((block, b) => (
-          <span key={b} className={cn(block.stream === "stderr" && "text-danger", block.stream === "command" && "text-fg-muted")}>
+          <span key={b} className={cn(
+              block.stream === "stderr" && "text-danger",
+              block.stream === "command" && "text-fg-muted",
+              block.stream === "console" && "text-info",
+            )}>
             {block.pieces.map((piece, p) => (
               <span key={p} style={css(piece.style)}>
                 {piece.text}
@@ -189,7 +193,7 @@ export function RunConsole() {
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border py-1.5">
-          <IconButton size="sm" label={t("run.console.rerun")} icon={<Play size={14} />} onClick={() => void run(current.name)} />
+          <IconButton size="sm" label={t("run.console.rerun")} icon={<Play size={14} />} onClick={() => void run(current.name, current.debug ?? false)} />
           <IconButton
             size="sm"
             label={t("run.console.stop")}

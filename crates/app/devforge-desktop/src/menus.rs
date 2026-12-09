@@ -67,10 +67,17 @@ pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 pub const RUN_COMMAND: &str = "run/command";
 
 /// Commands the window's run console carries out: (command id, what the page is told).
-const RUN_COMMANDS: [(&str, &str); 3] = [
+const RUN_COMMANDS: [(&str, &str); 10] = [
     ("platform.run.run", "run"),
     ("platform.run.stop", "stop"),
     ("platform.run.edit", "edit"),
+    ("platform.run.debug", "debug"),
+    ("platform.debug.resume", "resume"),
+    ("platform.debug.pause", "pause"),
+    ("platform.debug.stepOver", "stepOver"),
+    ("platform.debug.stepInto", "stepInto"),
+    ("platform.debug.stepOut", "stepOut"),
+    ("platform.debug.toggleBreakpoint", "toggleBreakpoint"),
 ];
 
 /// Tells a window to act on its editors (`{ "command": "closeTab" }`, …).
@@ -762,7 +769,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 19] = [
+    let groups: [(&str, Option<&str>, bool, &str); 21] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -779,6 +786,8 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
         ("Run.Run", None, false, "MainMenu.Run"),
+        ("Run.Debug", None, false, "MainMenu.Run"),
+        ("Run.Breakpoints", None, false, "MainMenu.Run"),
         ("Run.Configurations", None, false, "MainMenu.Run"),
         ("File.Open", None, false, "MainMenu.File"),
         ("File.Save", None, false, "MainMenu.File"),
@@ -885,10 +894,53 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("Shift+F10")
             .when("window.kind == 'project'")
             .in_group("Run.Run"),
+        command("platform.debug", "action.debug", "platform.run.debug")
+            .keys("Shift+F9")
+            .when("window.kind == 'project'")
+            .in_group("Run.Run"),
         command("platform.stop", "action.stop", "platform.run.stop")
             .keys("CmdOrCtrl+F2")
             .when("window.kind == 'project'")
             .in_group("Run.Run"),
+        command("platform.resume", "action.resume", "platform.debug.resume")
+            .keys("F9")
+            .when("window.kind == 'project'")
+            .in_group("Run.Debug"),
+        command("platform.pause", "action.pause", "platform.debug.pause")
+            .when("window.kind == 'project'")
+            .in_group("Run.Debug"),
+        command(
+            "platform.stepOver",
+            "action.stepOver",
+            "platform.debug.stepOver",
+        )
+        .keys("F8")
+        .when("window.kind == 'project'")
+        .in_group("Run.Debug"),
+        command(
+            "platform.stepInto",
+            "action.stepInto",
+            "platform.debug.stepInto",
+        )
+        .keys("F7")
+        .when("window.kind == 'project'")
+        .in_group("Run.Debug"),
+        command(
+            "platform.stepOut",
+            "action.stepOut",
+            "platform.debug.stepOut",
+        )
+        .keys("Shift+F8")
+        .when("window.kind == 'project'")
+        .in_group("Run.Debug"),
+        command(
+            "platform.toggleBreakpoint",
+            "action.toggleBreakpoint",
+            "platform.debug.toggleBreakpoint",
+        )
+        .keys("CmdOrCtrl+F8")
+        .when("window.kind == 'project'")
+        .in_group("Run.Breakpoints"),
         command(
             "platform.editRunConfigurations",
             "action.editRunConfigurations",

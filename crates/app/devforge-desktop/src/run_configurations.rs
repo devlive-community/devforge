@@ -19,6 +19,13 @@
 //! path or a program on the `PATH`, `cwd` the project folder when left out. The platform has
 //! one type of its own, [`COMMAND_TYPE`], a program with arguments.
 //!
+//! A type that can be debugged names its debugger (`debugger = "sample"`), the type of a
+//! debug adapter (see [`crate::debugger`]). To debug a configuration its code is asked `debug`
+//! with the same arguments and answers `{request, arguments, launch?, waitFor?}`: `request`
+//! `launch` or `attach` with the adapter's own `arguments`; `launch`, in `launch`'s answer's
+//! shape, a program the platform starts first, such as one waiting for a debugger, and
+//! `waitFor`, text the program writes once the adapter can be reached.
+//!
 //! A project keeps its configurations in `.devforge/run/`, one TOML file each, so they can be
 //! shared with the project:
 //!
@@ -51,6 +58,8 @@ pub const COMMAND_TYPE: &str = "org.devlive.devforge.platform/command";
 pub const FOLDER: &str = ".devforge/run";
 /// The method a type's code is asked to start a configuration.
 pub const LAUNCH: &str = "launch";
+/// The method a type's code is asked to debug a configuration.
+pub const DEBUG: &str = "debug";
 
 /// How a type's configurations are started.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +81,8 @@ pub struct TypeDef {
     pub icon: Option<String>,
     pub schema: Value,
     pub starter: Starter,
+    /// The type of the debug adapter that debugs its configurations, if they can be.
+    pub debugger: Option<String>,
 }
 
 impl TypeDef {
@@ -83,6 +94,7 @@ impl TypeDef {
             "description": self.description,
             "icon": self.icon,
             "schema": self.schema,
+            "debugger": self.debugger,
         })
     }
 }
@@ -99,6 +111,8 @@ struct TypePayload {
     schema: Value,
     #[serde(rename = "impl")]
     implementation: String,
+    #[serde(default)]
+    debugger: Option<String>,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -132,6 +146,7 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
         starter: Starter::Code {
             implementation: parsed.implementation,
         },
+        debugger: parsed.debugger.filter(|d| !d.trim().is_empty()),
     })
 }
 
@@ -170,6 +185,7 @@ pub fn command_type() -> TypeDef {
             "required": ["program"]
         }),
         starter: Starter::Command,
+        debugger: None,
     }
 }
 

@@ -7,6 +7,7 @@ mod backends;
 mod bridge;
 mod capability_routes;
 mod core;
+mod debugger;
 mod decorations;
 mod documents;
 mod downloads;

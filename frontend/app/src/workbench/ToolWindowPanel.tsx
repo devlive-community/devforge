@@ -6,6 +6,7 @@ import { pluginText } from "../i18n.ts";
 import { PluginModule } from "./PluginModule.tsx";
 import { PluginView } from "./PluginView.tsx";
 import { PluginWebview } from "./PluginWebview.tsx";
+import { DebugPanel } from "../debug/DebugPanel.tsx";
 import { RunConsole } from "../run/RunConsole.tsx";
 import type { ToolWindow } from "./types.ts";
 
@@ -21,6 +22,8 @@ export function ToolWindowPanel({ window, onHide }: { window: ToolWindow; onHide
       </header>
       {window.builtin === "run" ? (
         <RunConsole />
+      ) : window.builtin === "debug" ? (
+        <DebugPanel />
       ) : window.webview ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <PluginWebview window={window} />
