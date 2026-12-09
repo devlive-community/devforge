@@ -1,0 +1,26 @@
+schema = 1
+
+# The Java Development Pack: everything to write, build, run, debug and test Java, installed
+# (and removed) together. A pack has no code; it names its members.
+[plugin]
+id = "org.devlive.devforge.pack.java"
+kind = "pack"
+name = "plugin.pack-java.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[pack]
+members = [
+  { id = "org.devlive.devforge.jvm", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.jvm-bridge", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.jvm-repository", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.maven", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.gradle", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.java-debug", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.java-test", version = ">=0.1.0, <1.0.0" },
+  # Java language features through Eclipse JDT LS until the native ones replace them.
+  { id = "org.devlive.devforge.java-jdt", version = ">=0.1.0, <1.0.0", optional = true, transitional = true },
+]

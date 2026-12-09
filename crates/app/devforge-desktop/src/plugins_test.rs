@@ -1143,3 +1143,58 @@ fn settings_written_in_the_manifest_make_a_page() {
         Some(serde_json::json!(true))
     );
 }
+
+/// The packs the application ships with name only plugins it ships too, in versions they accept:
+/// otherwise a fresh installation would start with a pack missing members.
+#[test]
+fn the_bundled_packs_name_bundled_members_in_fitting_versions() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let list: toml::Value =
+        toml::from_str(&fs::read_to_string(root.join("bundled-plugins.toml")).expect("list"))
+            .expect("toml");
+    let manifests: Vec<Manifest> = list["plugins"]
+        .as_array()
+        .expect("plugins")
+        .iter()
+        .map(|folder| {
+            let folder = folder.as_str().expect("folder");
+            let file = root
+                .join("../../../plugins")
+                .join(folder)
+                .join("plugin.toml");
+            Manifest::parse(&fs::read_to_string(&file).expect("manifest"))
+                .unwrap_or_else(|e| panic!("{folder}: {e}"))
+        })
+        .collect();
+    let packs: Vec<&Manifest> = manifests.iter().filter(|m| m.is_pack()).collect();
+    assert!(
+        packs
+            .iter()
+            .any(|p| p.id().as_str() == "org.devlive.devforge.pack.java"),
+        "the Java Development Pack ships"
+    );
+    for pack in packs {
+        let problems: Vec<String> = devforge_plugin_manifest::validate(pack)
+            .into_iter()
+            .filter(|d| d.severity == devforge_plugin_manifest::Severity::Error)
+            .map(|d| d.problem.to_string())
+            .collect();
+        assert!(problems.is_empty(), "{}: {problems:?}", pack.id());
+        for member in &pack.pack.as_ref().expect("members").members {
+            let found = manifests
+                .iter()
+                .find(|m| m.id() == &member.id)
+                .unwrap_or_else(|| {
+                    panic!("{} names {}, which does not ship", pack.id(), member.id)
+                });
+            assert!(
+                member.version.matches(&found.plugin.version),
+                "{} wants {} {}, which ships as {}",
+                pack.id(),
+                member.id,
+                member.version,
+                found.plugin.version
+            );
+        }
+    }
+}

@@ -22,6 +22,7 @@ targets = [
   { plugin = "org.devlive.devforge.jvm", version = ">=0.1.0, <1.0.0", file = "translations/jvm.json" },
   { plugin = "org.devlive.devforge.jvm-bridge", version = ">=0.1.0, <1.0.0", file = "translations/jvm-bridge.json" },
   { plugin = "org.devlive.devforge.jvm-repository", version = ">=0.1.0, <1.0.0", file = "translations/jvm-repository.json" },
+  { plugin = "org.devlive.devforge.pack.java", version = ">=0.1.0, <1.0.0", file = "translations/pack-java.json" },
   { plugin = "org.devlive.devforge.maven", version = ">=0.1.0, <1.0.0", file = "translations/maven.json" },
   { plugin = "org.devlive.devforge.project-view", version = ">=0.1.0, <1.0.0", file = "translations/project-view.json" },
   { plugin = "org.devlive.devforge.terminal", version = ">=0.1.0, <1.0.0", file = "translations/terminal.json" },
