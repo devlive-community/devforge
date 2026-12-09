@@ -205,6 +205,45 @@
       "cancelled": "请求已取消",
       "content-modified": "文档已发生变化，请重试",
       "request-failed": "语言服务器 {server} 无法响应：{message}"
+    },
+    "run": {
+      "unavailable": "运行功能不可用",
+      "project": {
+        "none": "这个窗口没有打开项目"
+      },
+      "configuration": {
+        "no-name": "运行配置需要名称",
+        "invalid": "“{name}”的设置无效",
+        "unknown": "没有名为“{name}”的运行配置",
+        "exists": "已经有名为“{name}”的运行配置",
+        "malformed": "{path} 不是有效的运行配置：{reason}",
+        "duplicate": "已有其他文件保存了名为“{name}”的配置",
+        "unreadable": "无法读取 {path}：{reason}",
+        "unwritable": "无法写入 {path}：{reason}"
+      },
+      "type": {
+        "unknown": "配置类型 {type} 不可用；它的插件是否已安装并启用？"
+      },
+      "execution": {
+        "unknown": "这次运行已不存在"
+      },
+      "start": {
+        "failed": "无法启动 {program}：{reason}"
+      },
+      "launch": {
+        "invalid": "插件没有说明如何运行这个配置"
+      },
+      "command": {
+        "no-program": "请填写要运行的程序",
+        "environment-invalid": "“{entry}”不是 NAME=value 的形式"
+      },
+      "input": {
+        "closed": "程序已不再接收输入",
+        "failed": "无法发送输入：{reason}"
+      },
+      "wait": {
+        "failed": "无法跟踪程序的结束：{reason}"
+      }
     }
   },
   "menu": {
@@ -212,7 +251,8 @@
     "edit": "编辑",
     "window": "窗口",
     "main": "主菜单",
-    "navigate": "导航"
+    "navigate": "导航",
+    "run": "运行"
   },
   "action": {
     "openProject": "打开…",
@@ -237,7 +277,10 @@
     "findInFiles": "在文件中查找…",
     "expandSelection": "扩展选区",
     "shrinkSelection": "收缩选区",
-    "fileStructure": "文件结构…"
+    "fileStructure": "文件结构…",
+    "run": "运行",
+    "stop": "停止",
+    "editRunConfigurations": "编辑配置…"
   },
   "appMenu": {
     "services": "服务",
@@ -483,5 +526,57 @@
     "install": "{count, plural, =0 {安装} other {安装 {count} 项}}",
     "installed": "已安装 {count} 个技术栈",
     "incomplete": "{name} 未安装：找不到 {plugins}"
+  },
+  "toolwindow": {
+    "run": "运行"
+  },
+  "run": {
+    "command": {
+      "title": "命令行",
+      "description": "运行一个程序及其参数。",
+      "program": "程序",
+      "programHint": "PATH 中的程序名，或程序的路径",
+      "arguments": "参数",
+      "argumentsHint": "每行一个",
+      "workingDirectory": "工作目录",
+      "workingDirectoryHint": "相对于项目文件夹；留空即项目文件夹",
+      "environment": "环境变量",
+      "environmentHint": "每行一个 NAME=value"
+    },
+    "console": {
+      "empty": "还没有运行过任何内容",
+      "rerun": "重新运行",
+      "stop": "停止",
+      "close": "关闭",
+      "input": "给程序的输入，按 Enter 发送",
+      "trimmed": "更早的输出已丢弃",
+      "starting": "正在启动…",
+      "exited": "进程已结束，退出代码 {code}",
+      "signal": "进程被信号 {signal} 结束",
+      "stopped": "已停止",
+      "failed": "无法启动"
+    },
+    "widget": {
+      "choose": "运行配置",
+      "add": "添加配置…",
+      "edit": "编辑配置…",
+      "run": "运行“{name}”",
+      "stop": "停止“{name}”"
+    },
+    "dialog": {
+      "title": "运行配置",
+      "list": "配置",
+      "add": "添加配置",
+      "remove": "删除",
+      "apply": "应用",
+      "run": "运行",
+      "name": "名称",
+      "type": "类型",
+      "empty": "还没有运行配置。添加一个，就能在这个项目里运行程序。",
+      "pick": "在左侧选择一个配置",
+      "unsaved": "尚未应用",
+      "problems": ".devforge/run 中有文件无法读取",
+      "unnamed": "未命名"
+    }
   }
 }
