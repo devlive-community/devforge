@@ -62,6 +62,12 @@ export async function connectTasks(): Promise<void> {
 
 export const cancelTask = (id: number) => void call("tasks/cancel", { id });
 
+/** Starts failed task `id` again: its plugin starts a new one. */
+export async function retryTask(id: number): Promise<void> {
+  await call("tasks/retry", { id });
+  await reload();
+}
+
 export async function clearFinished(): Promise<void> {
   await call("tasks/clear");
   await reload();

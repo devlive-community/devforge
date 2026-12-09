@@ -181,3 +181,51 @@ fn cancelling_tells_the_plugin_and_a_stopped_plugin_fails_its_tasks() {
         "task.not-found"
     );
 }
+
+#[test]
+fn a_failed_retryable_task_is_started_again_by_its_plugin() {
+    let tasks = Tasks::new();
+    let me = plugin();
+    let retried = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = std::sync::Arc::clone(&retried);
+    tasks.set_retry_hook(move |plugin, key| {
+        seen.lock()
+            .expect("seen")
+            .push((plugin.clone(), key.to_string()));
+    });
+    let fail = |key: &str, retryable: bool| {
+        tasks.plugin_notification(
+            &me,
+            "task/start",
+            json!({ "key": key, "title": "task.prepare", "retryable": retryable }),
+        );
+        wait_for(&tasks, |task| task.state == TaskState::Running);
+        tasks.plugin_notification(
+            &me,
+            "task/end",
+            json!({ "key": key, "error": { "code": "download.network" } }),
+        );
+        wait_for(&tasks, |task| {
+            matches!(task.state, TaskState::Failed { .. }) && task.spec.retryable == retryable
+        })
+    };
+    let plain = fail("plain", false);
+    assert_eq!(
+        tasks.retry(plain.id).expect_err("plain").code(),
+        "task.not-retryable"
+    );
+    let failed = fail("prepare", true);
+    tasks.retry(failed.id).expect("retry");
+    assert_eq!(
+        *retried.lock().expect("retried"),
+        [(me.clone(), "prepare".to_string())]
+    );
+    assert!(
+        tasks.list().iter().all(|task| task.id != failed.id),
+        "it left the list"
+    );
+    assert_eq!(
+        tasks.retry(failed.id).expect_err("gone").code(),
+        "task.not-retryable"
+    );
+}

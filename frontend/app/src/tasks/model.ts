@@ -18,6 +18,8 @@ export interface TaskInfo {
     params: Record<string, unknown>;
     plugin: string;
     cancellable: boolean;
+    /** Whether it can be started again once it failed. */
+    retryable?: boolean;
   };
   state: TaskState;
   /** 0–1, null while unknown. */

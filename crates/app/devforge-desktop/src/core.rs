@@ -313,6 +313,16 @@ impl Core {
                 );
             }
         });
+        let retried = Arc::downgrade(&plugins);
+        tasks.set_retry_hook(move |plugin, key| {
+            if let Some(plugins) = retried.upgrade() {
+                plugins.send_event(
+                    plugin,
+                    tasks::RETRY_EVENT,
+                    &serde_json::json!({ "key": key }),
+                );
+            }
+        });
         let (weak_plugins, stopped) = (Arc::downgrade(&plugins), Arc::downgrade(&tasks));
         plugins.observe(move || {
             if let (Some(plugins), Some(tasks)) = (weak_plugins.upgrade(), stopped.upgrade()) {

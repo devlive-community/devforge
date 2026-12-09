@@ -440,6 +440,11 @@ pub const NOTICE_DISMISSED: &str = "platform.notice.dismissed";
 /// ended as cancelled by then, so the plugin only stops the work.
 pub const TASK_CANCELLED: &str = "platform.task.cancelled";
 
+/// The event a plugin gets (`{key}`) when the user starts again one of its retryable tasks
+/// that failed (see [`Host::start_retryable_task`]): the plugin does the work again, under the
+/// same key.
+pub const TASK_RETRY: &str = "platform.task.retry";
+
 /// The event a plugin gets (`{window, project}`) when a window shows a project: on opening,
 /// and again when the window's page reloads.
 pub const PROJECT_OPENED: &str = "platform.project.opened";
@@ -464,9 +469,33 @@ impl Host {
         params: Value,
         cancellable: bool,
     ) -> Result<Task> {
+        self.start(key, title, params, cancellable, false)
+    }
+
+    /// [`Self::start_task`] for work the user may start again from the tasks panel when it
+    /// fails: the plugin then gets [`TASK_RETRY`] with the key.
+    pub fn start_retryable_task(
+        &self,
+        key: &str,
+        title: &str,
+        params: Value,
+        cancellable: bool,
+    ) -> Result<Task> {
+        self.start(key, title, params, cancellable, true)
+    }
+
+    fn start(
+        &self,
+        key: &str,
+        title: &str,
+        params: Value,
+        cancellable: bool,
+        retryable: bool,
+    ) -> Result<Task> {
         self.notify(
             "task/start",
-            json!({ "key": key, "title": title, "params": params, "cancellable": cancellable }),
+            json!({ "key": key, "title": title, "params": params,
+                    "cancellable": cancellable, "retryable": retryable }),
         )?;
         Ok(Task {
             host: self.clone(),

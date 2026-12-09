@@ -10,7 +10,9 @@
 //! text keys), `task/progress {key, fraction?, step?}`, `task/log {key, level?, text}` and
 //! `task/end {key, error?}`. When the user cancels it, the plugin gets the event
 //! `platform.task.cancelled` (`{key}`) and the task ends as cancelled. A plugin that stops
-//! leaves its tasks failed with `task.plugin-stopped`.
+//! leaves its tasks failed with `task.plugin-stopped`. A task started `retryable` that failed
+//! can be started again (`tasks/retry {id}`): it leaves the panel and the plugin gets the
+//! event `platform.task.retry` (`{key}`), to do the work again under the same key.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -30,6 +32,8 @@ pub const CHANGED: &str = "tasks/changed";
 pub const LOG: &str = "tasks/log";
 /// The event a plugin gets when the user cancels one of its tasks.
 pub const CANCELLED_EVENT: &str = "platform.task.cancelled";
+/// The event a plugin gets when the user starts one of its failed tasks again.
+pub const RETRY_EVENT: &str = "platform.task.retry";
 /// Finished tasks kept for the panel.
 const KEEP_FINISHED: usize = 50;
 /// Tasks running at once.
@@ -63,6 +67,8 @@ struct StartParams {
     params: Option<BTreeMap<String, Value>>,
     #[serde(default = "yes")]
     cancellable: bool,
+    #[serde(default)]
+    retryable: bool,
 }
 
 fn yes() -> bool {
@@ -122,6 +128,9 @@ pub struct Tasks {
     /// Plugins' tasks still running, by plugin and key.
     remote: Running,
     on_cancel: Arc<OnceLock<CancelHook>>,
+    on_retry: OnceLock<CancelHook>,
+    /// The plugin and key of plugins' tasks, running or finished.
+    keys: Mutex<HashMap<TaskId, (PluginId, String)>>,
 }
 
 impl std::fmt::Debug for Tasks {
@@ -164,12 +173,40 @@ impl Tasks {
             listeners,
             remote: Arc::default(),
             on_cancel: Arc::default(),
+            on_retry: OnceLock::new(),
+            keys: Mutex::default(),
         }
     }
 
     /// Who tells a plugin that the user cancelled one of its tasks.
     pub fn set_cancel_hook(&self, hook: impl Fn(&PluginId, &str) + Send + Sync + 'static) {
         let _ = self.on_cancel.set(Box::new(hook));
+    }
+
+    /// Who tells a plugin that the user starts one of its failed tasks again.
+    pub fn set_retry_hook(&self, hook: impl Fn(&PluginId, &str) + Send + Sync + 'static) {
+        let _ = self.on_retry.set(Box::new(hook));
+    }
+
+    /// Starts the failed task `id` again: it leaves the list and its plugin is told.
+    /// `task.not-retryable` (`task`) for one that is not a failed, retryable plugin task.
+    pub fn retry(&self, id: TaskId) -> Result<()> {
+        let not_retryable = || Error::new("task.not-retryable").with("task", id.0);
+        let failed = self.manager.list().into_iter().find(|t| t.id == id);
+        let retryable = failed.is_some_and(|t| {
+            t.spec.retryable && matches!(t.state, devforge_tasks::TaskState::Failed { .. })
+        });
+        let key = lock(&self.keys).get(&id).cloned();
+        let (Some((plugin, key)), true) = (key, retryable) else {
+            return Err(not_retryable());
+        };
+        self.manager.take(id).ok_or_else(not_retryable)?;
+        lock(&self.keys).remove(&id);
+        self.listeners.notify(CHANGED, json!({}));
+        if let Some(hook) = self.on_retry.get() {
+            hook(&plugin, &key);
+        }
+        Ok(())
     }
 
     /// Runs `work` as a task of the platform's.
@@ -223,6 +260,7 @@ impl Tasks {
         let mut spec = TaskSpec::new(&start.title, plugin.clone());
         spec.params = start.params.unwrap_or_default();
         spec.cancellable = start.cancellable;
+        spec.retryable = start.retryable;
         let (running, hook) = (Arc::clone(&self.remote), Arc::clone(&self.on_cancel));
         let finished_entry = entry.clone();
         let spawned = self.manager.spawn(spec, &self.scope, move |context| {
@@ -250,8 +288,18 @@ impl Tasks {
             lock(&running).remove(&entry);
             outcome
         });
-        if spawned.is_err() {
-            lock(&self.remote).remove(&finished_entry);
+        match &spawned {
+            Ok(id) => {
+                let mut keys = lock(&self.keys);
+                // Those of tasks no longer listed go.
+                let listed: std::collections::HashSet<TaskId> =
+                    self.manager.list().into_iter().map(|t| t.id).collect();
+                keys.retain(|id, _| listed.contains(id));
+                keys.insert(*id, finished_entry);
+            }
+            Err(_) => {
+                lock(&self.remote).remove(&finished_entry);
+            }
         }
         spawned
     }
@@ -332,6 +380,12 @@ impl Tasks {
         router.request("tasks/logs", move |params, _context| {
             let params: LogsParams = from_value(params)?;
             to_value(&this.logs(params.id, params.from))
+        })?;
+        let this = Arc::clone(self);
+        router.request("tasks/retry", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            this.retry(params.id)?;
+            Ok(Value::Null)
         })?;
         let this = Arc::clone(self);
         router.request("tasks/clear", move |_params, _context| {

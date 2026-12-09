@@ -235,7 +235,7 @@ fn reports_background_tasks() {
         [
             RpcMessage::notification(
                 "task/start",
-                json!({ "key": "build", "title": "task.build", "params": { "module": "app" }, "cancellable": true })
+                json!({ "key": "build", "title": "task.build", "params": { "module": "app" }, "cancellable": true, "retryable": false })
             ),
             RpcMessage::notification(
                 "task/progress",
@@ -251,7 +251,7 @@ fn reports_background_tasks() {
             ),
             RpcMessage::notification(
                 "task/start",
-                json!({ "key": "lint", "title": "task.lint", "params": null, "cancellable": false })
+                json!({ "key": "lint", "title": "task.lint", "params": null, "cancellable": false, "retryable": false })
             ),
             RpcMessage::notification(
                 "task/end",

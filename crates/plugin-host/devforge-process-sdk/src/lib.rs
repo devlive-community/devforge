@@ -26,7 +26,8 @@
 //! - **Background tasks**: `task/start` (`{key, title, params?, cancellable?}`),
 //!   `task/progress` (`{key, fraction?, step?}`), `task/log` (`{key, level?, text}`) and
 //!   `task/end` (`{key, error?}`) show a task in the IDE's tasks panel ([`Task`]); the event
-//!   [`TASK_CANCELLED`] (`{key}`) says the user cancelled one.
+//!   [`TASK_CANCELLED`] (`{key}`) says the user cancelled one, [`TASK_RETRY`] (`{key}`) that
+//!   the user starts again a retryable one that failed (`task/start` with `retryable`).
 //! - **Projects**: the event [`PROJECT_OPENED`] (`{window, project}`) says a window shows a
 //!   project. A plugin with `workspaceContains:<glob>` activation events is started first when
 //!   the project has a matching file.
@@ -46,5 +47,5 @@ pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serve::{
     Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, NOTICE_ACTION,
     NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SERVICE_TIMEOUT,
-    ServiceCall, ServiceCaller, TASK_CANCELLED, Task, UiCaller, serve, serve_on,
+    ServiceCall, ServiceCaller, TASK_CANCELLED, TASK_RETRY, Task, UiCaller, serve, serve_on,
 };

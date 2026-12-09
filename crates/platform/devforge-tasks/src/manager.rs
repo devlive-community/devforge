@@ -28,6 +28,9 @@ pub struct TaskSpec {
     /// Whether the user may cancel it from the UI.
     #[serde(default = "yes")]
     pub cancellable: bool,
+    /// Whether the user may start it again from the UI once it failed.
+    #[serde(default)]
+    pub retryable: bool,
 }
 
 fn yes() -> bool {
@@ -41,6 +44,7 @@ impl TaskSpec {
             params: BTreeMap::new(),
             plugin,
             cancellable: true,
+            retryable: false,
         }
     }
 
@@ -373,6 +377,16 @@ impl TaskManager {
             .filter_map(|(_, id)| state.tasks.remove(&id))
             .map(|record| (record.info, record.logs.into_iter().collect()))
             .collect()
+    }
+
+    /// Drops the finished task `id` from memory and returns it; `None` while it runs or when
+    /// it is not there.
+    pub fn take(&self, id: TaskId) -> Option<TaskInfo> {
+        let mut state = self.shared.lock();
+        if !state.tasks.get(&id)?.info.state.is_finished() {
+            return None;
+        }
+        state.tasks.remove(&id).map(|record| record.info)
     }
 
     /// Drops finished tasks from memory and returns them with their retained logs.

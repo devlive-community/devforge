@@ -1,15 +1,15 @@
 // The status bar's background tasks entry and the panel it opens: every task with its
-// progress, step, log and a way to cancel it.
+// progress, step, log and a way to cancel it, or to start it again once it failed.
 
 import { Button, IconButton, Popover, Progress, ScrollArea, Spinner, cn } from "@devforge/ui";
-import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, Clock, ListChecks, X } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, Clock, ListChecks, RotateCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { pluginErrorMessage } from "../errors.ts";
 import { pluginText } from "../i18n.ts";
 import { duration, isActive, summary, type TaskInfo } from "./model.ts";
-import { cancelTask, clearFinished, hideLog, showLog, useTasks } from "./store.ts";
+import { cancelTask, clearFinished, hideLog, retryTask, showLog, useTasks } from "./store.ts";
 
 /** Re-renders every second while `on`, for running times. */
 function useTicking(on: boolean): number {
@@ -71,6 +71,9 @@ function TaskRow({ task, now }: { task: TaskInfo; now: number }) {
         {active && task.spec.cancellable && (
           <IconButton size="sm" label={t("tasks.cancel", { task: title(task) })} icon={<X size={12} />} onClick={() => cancelTask(task.id)} />
         )}
+        {task.state.state === "failed" && task.spec.retryable && (
+          <IconButton size="sm" label={t("tasks.retry", { task: title(task) })} icon={<RotateCw size={12} />} onClick={() => void retryTask(task.id)} />
+        )}
         <IconButton
           size="sm"
           label={log ? t("tasks.hideLog") : t("tasks.showLog")}
@@ -79,7 +82,15 @@ function TaskRow({ task, now }: { task: TaskInfo; now: number }) {
           onClick={() => (log ? hideLog(task.id) : void showLog(task.id))}
         />
       </div>
-      <p className={cn("mt-0.5 truncate pl-5 text-xs", task.state.state === "failed" ? "text-danger" : "text-fg-muted")}>{detail}</p>
+      {/* A failure is read whole: it wraps, long addresses included. */}
+      <p
+        className={cn(
+          "mt-0.5 pl-5 text-xs",
+          task.state.state === "failed" ? "line-clamp-4 text-danger [overflow-wrap:anywhere]" : "truncate text-fg-muted",
+        )}
+      >
+        {detail}
+      </p>
       {active && <Progress value={task.state.state === "running" ? task.progress : null} label={title(task)} className="mt-1.5 ml-5 w-auto" />}
       {log && (
         <pre className="mt-1.5 ml-5 max-h-40 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-fg-muted">

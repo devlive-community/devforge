@@ -159,7 +159,8 @@
       "panicked": "It stopped unexpectedly",
       "key": {
         "taken": "A task by that name is already running"
-      }
+      },
+      "not-retryable": "This task cannot be started again"
     },
     "download": {
       "checksum-invalid": "The {algorithm} checksum {checksum} is not valid",
@@ -550,7 +551,8 @@
     "cancel": "Cancel {task}",
     "showLog": "Show log",
     "hideLog": "Hide log",
-    "runningCount": "{count} background tasks running"
+    "runningCount": "{count} background tasks running",
+    "retry": "Retry {task}"
   },
   "quit": {
     "title": "Quit {app}?",
