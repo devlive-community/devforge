@@ -342,7 +342,8 @@
     "unsavedTitle": "是否保存对 {name} 的修改？",
     "unsavedHint": "如果不保存就关闭，修改将会丢失。",
     "discard": "不保存",
-    "save": "保存"
+    "save": "保存",
+    "languageFailed": "{name} 没有启动"
   },
   "view": {
     "loading": "正在加载…",
