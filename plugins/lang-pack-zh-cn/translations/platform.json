@@ -105,6 +105,16 @@
       },
       "language-server": {
         "not-permitted": "插件无权启动语言服务器 {command}"
+      },
+      "resource": {
+        "unknown": "插件没有名为 {resource} 的组件",
+        "unavailable": "无法下载组件 {resource}",
+        "digest-mismatch": "下载的组件已损坏",
+        "size-mismatch": "下载的组件已损坏",
+        "bad-archive": "无法解压下载的组件",
+        "unknown-archive": "组件的压缩包格式未知",
+        "unsupported-entry": "组件的压缩包里有不允许的文件",
+        "io": "无法保存组件"
       }
     },
     "settings": {
@@ -184,7 +194,8 @@
     "language": {
       "outdated": "文档已发生变化，请重试",
       "launch-invalid": "插件没有说明如何启动其语言服务器",
-      "unavailable": "语言服务不可用"
+      "unavailable": "语言服务不可用",
+      "server-unknown": "插件没有名为 {server} 的语言服务器"
     },
     "lsp": {
       "spawn-failed": "无法启动语言服务器 {server}",
