@@ -8,6 +8,11 @@
 //!
 //! What the user sets lives in `settings.json` in the configuration directory, written whole
 //! on every change. Values a policy fixes are shown locked.
+//!
+//! A plugin's code reads and writes the settings it declared (and no others) with
+//! `settings/get` (`{keys?}` → `{key: value}`, all of its settings without `keys`) and
+//! `settings/set` (`{key, value}`, `null` for the default), and hears of their changes, wherever
+//! they come from, as the event [`PLUGIN_CHANGED_EVENT`] (`{keys}`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -24,6 +29,8 @@ use crate::sessions::{Listeners, from_value, lock, to_value};
 
 /// Sent to every session when settings change: `{ "keys": [...] }`.
 pub const CHANGED: &str = "settings/changed";
+/// The event a plugin gets (`{keys}`) when settings it declared change.
+pub const PLUGIN_CHANGED_EVENT: &str = "platform.settings.changed";
 
 /// Platform settings every window reads.
 pub const THEME: &str = "appearance.theme";
@@ -110,6 +117,27 @@ struct GetParams {
     keys: Vec<String>,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PluginGetParams {
+    #[serde(default)]
+    keys: Option<Vec<String>>,
+}
+
+type KeyObserver = Box<dyn Fn(&[String]) + Send + Sync>;
+
+/// Those told which keys changed.
+#[derive(Default)]
+struct KeyObservers(Mutex<Vec<KeyObserver>>);
+
+impl std::fmt::Debug for KeyObservers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("KeyObservers")
+            .field(&lock(&self.0).len())
+            .finish()
+    }
+}
+
 #[derive(Debug)]
 pub struct SettingsService {
     settings: Arc<Settings>,
@@ -119,6 +147,7 @@ pub struct SettingsService {
     /// One save at a time, so files are never interleaved.
     saving: Mutex<()>,
     listeners: Arc<Listeners>,
+    key_observers: Arc<KeyObservers>,
     /// Owns the change subscription; each plugin's declarations live in a child scope.
     scope: Arc<Scope>,
     plugin_scopes: Mutex<BTreeMap<PluginId, Arc<Scope>>>,
@@ -327,11 +356,16 @@ impl SettingsService {
         let scope = Scope::root("settings");
         let listeners: Arc<Listeners> = Arc::default();
         let notify = Arc::clone(&listeners);
+        let key_observers: Arc<KeyObservers> = Arc::default();
+        let observers = Arc::clone(&key_observers);
         bus.subscribe(
             &SETTINGS_CHANGED,
             &scope,
             move |change: &SettingsChanged| {
                 notify.notify(CHANGED, json!({ "keys": change.keys }));
+                for observer in lock(&observers.0).iter() {
+                    observer(&change.keys);
+                }
             },
         )?;
         let service = Self {
@@ -340,6 +374,7 @@ impl SettingsService {
             file,
             saving: Mutex::new(()),
             listeners,
+            key_observers,
             scope,
             plugin_scopes: Mutex::new(BTreeMap::new()),
         };
@@ -520,6 +555,76 @@ impl SettingsService {
     /// Calls `observer` whenever settings change.
     pub fn observe(&self, observer: impl Fn() + Send + Sync + 'static) {
         self.listeners.observe(observer);
+    }
+
+    /// Calls `observer` with the keys whose values changed, whenever some do.
+    pub fn observe_keys(&self, observer: impl Fn(&[String]) + Send + Sync + 'static) {
+        lock(&self.key_observers.0).push(Box::new(observer));
+    }
+
+    /// The plugin that declared `key`.
+    pub fn owner(&self, key: &str) -> Option<PluginId> {
+        self.settings.inspect(key).and_then(|found| found.owner)
+    }
+
+    /// The keys `plugin` declared.
+    pub fn keys_of(&self, plugin: &PluginId) -> Vec<String> {
+        self.settings
+            .keys()
+            .into_iter()
+            .filter(|key| self.owner(key).as_ref() == Some(plugin))
+            .collect()
+    }
+
+    /// Tells each plugin which of its settings changed among `keys`, with `send(plugin, event)`.
+    pub fn tell_owners(&self, keys: &[String], send: impl Fn(&PluginId, &Value)) {
+        let mut by_owner: BTreeMap<PluginId, Vec<&String>> = BTreeMap::new();
+        for key in keys {
+            if let Some(owner) = self.owner(key) {
+                by_owner.entry(owner).or_default().push(key);
+            }
+        }
+        for (owner, keys) in by_owner {
+            send(&owner, &json!({ "keys": keys }));
+        }
+    }
+
+    /// `settings/get` and `settings/set` from `plugin`'s code: only on the settings it
+    /// declared, others failing with `settings.not-owner` (`key`).
+    pub fn plugin_request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
+        let owned = |key: &str| {
+            if self.owner(key).as_ref() == Some(plugin) {
+                Ok(())
+            } else {
+                Err(Error::new("settings.not-owner").with("key", key))
+            }
+        };
+        match method {
+            "settings/get" => {
+                let params: PluginGetParams = if params.is_null() {
+                    PluginGetParams::default()
+                } else {
+                    from_value(params)?
+                };
+                let keys = match params.keys {
+                    Some(keys) => {
+                        for key in &keys {
+                            owned(key)?;
+                        }
+                        keys
+                    }
+                    None => self.keys_of(plugin),
+                };
+                to_value(&self.values(&keys))
+            }
+            "settings/set" => {
+                let params: SetParams = from_value(params)?;
+                owned(&params.key)?;
+                self.set(&params.key, params.value)?;
+                Ok(Value::Null)
+            }
+            _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
+        }
     }
 
     /// Adds the `settings/*` methods to `router`.

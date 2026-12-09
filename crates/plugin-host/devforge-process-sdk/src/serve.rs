@@ -390,6 +390,35 @@ impl Host {
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 
+    /// The values of the plugin's own settings `keys` (`section.name`, as declared in its
+    /// manifest's `[settings]`), or of all of them when `keys` is empty: `{key: value}`. Errors:
+    /// `settings.not-owner` (`key`) for a setting the plugin did not declare.
+    pub fn settings(&self, keys: &[&str]) -> Result<serde_json::Map<String, Value>> {
+        let params = if keys.is_empty() {
+            json!({})
+        } else {
+            json!({ "keys": keys })
+        };
+        match self.request("settings/get", params)? {
+            Value::Object(values) => Ok(values),
+            other => Err(Error::new("process.rpc.invalid-result")
+                .with("reason", format!("settings are not an object: {other}"))),
+        }
+    }
+
+    /// The value of the plugin's own setting `key`; `None` when it has none.
+    pub fn setting(&self, key: &str) -> Result<Option<Value>> {
+        Ok(self.settings(&[key])?.remove(key))
+    }
+
+    /// Stores the user's value of the plugin's own setting `key` (`Value::Null` returns it to
+    /// its default), as if set in the settings dialog. Errors: `settings.not-owner` (`key`),
+    /// `settings.rejected` for a value its schema refuses, `settings.locked`.
+    pub fn set_setting(&self, key: &str, value: Value) -> Result<()> {
+        self.request("settings/set", json!({ "key": key, "value": value }))
+            .map(|_| ())
+    }
+
     /// Sends a notification to the IDE.
     pub fn notify(&self, method: &str, params: Value) -> Result<()> {
         self.send(&RpcMessage::notification(method, params))
@@ -435,6 +464,10 @@ pub const NOTICE_ACTION: &str = "platform.notice.action";
 
 /// The event a plugin gets (`{window, id}`) when the user closes one of its notices.
 pub const NOTICE_DISMISSED: &str = "platform.notice.dismissed";
+
+/// The event a plugin gets (`{keys}`) when some of its own settings change: in the settings
+/// dialog, in another window, or by [`Host::set_setting`].
+pub const SETTINGS_CHANGED: &str = "platform.settings.changed";
 
 /// The event a plugin gets (`{key}`) when the user cancels one of its tasks; the task has
 /// ended as cancelled by then, so the plugin only stops the work.

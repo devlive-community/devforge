@@ -347,8 +347,20 @@ impl Core {
             )
             .with_network(network)
             .with_notices(Arc::clone(&notices))
-            .with_workspaces(Arc::clone(&workspaces)),
+            .with_workspaces(Arc::clone(&workspaces))
+            .with_settings(Arc::clone(&settings)),
         ));
+        // A plugin hears of changes to its settings, wherever they come from.
+        let (weak_plugins, weak_settings) = (Arc::downgrade(&plugins), Arc::downgrade(&settings));
+        settings.observe_keys(move |keys| {
+            if let (Some(plugins), Some(settings)) =
+                (weak_plugins.upgrade(), weak_settings.upgrade())
+            {
+                settings.tell_owners(keys, |owner, event| {
+                    plugins.send_event(owner, crate::settings::PLUGIN_CHANGED_EVENT, event);
+                });
+            }
+        });
         // Quitting asks first, telling what it would drop.
         let (dirty, running, kept) = (
             Arc::clone(&documents),

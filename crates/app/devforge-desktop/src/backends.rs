@@ -13,7 +13,8 @@
 //! `view/changed` (`{provider}`) makes those views load again. Its `task/*` notifications run
 //! background tasks (see [`crate::tasks`]). Its `extensions/*` requests reach the plugins that
 //! contribute to its extension points (see `plugin_extensions.rs`), its `services/*` requests
-//! the services of the plugins it depends on (see `plugin_services.rs`).
+//! the services of the plugins it depends on (see `plugin_services.rs`), its `settings/*`
+//! requests the settings it declared (see `settings.rs`).
 //!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
 //! module makes; a plugin's UI module reaches its own plugin's code only.
@@ -31,6 +32,7 @@ use crate::plugin_notices::Notices;
 use crate::plugins::Plugins;
 use crate::projects::Shell;
 use crate::sessions::{Windows, from_value};
+use crate::settings::SettingsService;
 use crate::tasks::Tasks;
 use crate::views::{Page, PluginProviders, Views};
 use crate::workspace::Workspaces;
@@ -55,6 +57,8 @@ pub struct BackendEvents {
     notices: Option<Arc<Notices>>,
     /// For plugins reading project models (see `workspace.rs`).
     workspaces: Option<Arc<Workspaces>>,
+    /// For plugins reading and writing their settings (see `settings.rs`).
+    settings: Option<Arc<SettingsService>>,
 }
 
 impl BackendEvents {
@@ -72,7 +76,15 @@ impl BackendEvents {
             network: None,
             notices: None,
             workspaces: None,
+            settings: None,
         }
+    }
+
+    /// Lets plugins read and write their own settings with `settings/get` and `settings/set`.
+    #[must_use]
+    pub fn with_settings(mut self, settings: Arc<SettingsService>) -> Self {
+        self.settings = Some(settings);
+        self
     }
 
     /// Lets plugins show notices with `ui/notice`.
@@ -145,6 +157,10 @@ impl HostHandler for BackendEvents {
                 .get(&owner)
                 .ok_or_else(|| Error::new("plugin.not-found").with("plugin", owner.as_str()))?;
             return resources.ensure(&owner, &record.manifest, plugin, params);
+        }
+        if matches!(method, "settings/get" | "settings/set") {
+            let settings = self.settings.as_ref().ok_or_else(not_found)?;
+            return settings.plugin_request(plugin, method, params);
         }
         if method.starts_with("workspace/") {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;

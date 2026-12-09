@@ -163,3 +163,90 @@ fn a_removed_plugin_can_declare_its_settings_again() {
         json!(false)
     );
 }
+
+#[test]
+fn a_plugin_reads_and_writes_only_its_own_settings_and_hears_of_changes() {
+    let service = SettingsService::new(&platform(), None).expect("service");
+    let sample = PluginId::parse("com.example.sample").expect("id");
+    service
+        .add_page(
+            &sample,
+            "sample",
+            "settings.sample",
+            None,
+            "sample",
+            &json!({"type": "object", "properties": {
+                "mode": {"type": "string", "enum": ["a", "b"], "default": "a"},
+                "home": {"type": "string", "default": ""}
+            }}),
+        )
+        .expect("page");
+    let service = std::sync::Arc::new(service);
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (kept, observed) = (
+        std::sync::Arc::clone(&heard),
+        std::sync::Arc::downgrade(&service),
+    );
+    service.observe_keys(move |keys| {
+        if let Some(service) = observed.upgrade() {
+            service.tell_owners(keys, |owner, event| {
+                kept.lock()
+                    .expect("lock")
+                    .push((owner.to_string(), event.clone()));
+            });
+        }
+    });
+
+    let all = service
+        .plugin_request(&sample, "settings/get", Value::Null)
+        .expect("get");
+    assert_eq!(all, json!({"sample.mode": "a", "sample.home": ""}));
+    service
+        .plugin_request(
+            &sample,
+            "settings/set",
+            json!({"key": "sample.mode", "value": "b"}),
+        )
+        .expect("set");
+    assert_eq!(
+        service
+            .plugin_request(&sample, "settings/get", json!({"keys": ["sample.mode"]}))
+            .expect("get"),
+        json!({"sample.mode": "b"})
+    );
+    service.set(THEME, json!("dark")).expect("theme");
+    assert_eq!(
+        *heard.lock().expect("lock"),
+        [
+            (
+                "com.example.sample".to_string(),
+                json!({"keys": ["sample.mode"]})
+            ),
+            (platform().to_string(), json!({"keys": [THEME]}))
+        ]
+    );
+
+    for (method, params) in [
+        ("settings/get", json!({"keys": [THEME]})),
+        ("settings/set", json!({"key": THEME, "value": "light"})),
+    ] {
+        assert_eq!(
+            service
+                .plugin_request(&sample, method, params)
+                .expect_err("not its own")
+                .code(),
+            "settings.not-owner"
+        );
+    }
+    assert_eq!(
+        service
+            .plugin_request(
+                &sample,
+                "settings/set",
+                json!({"key": "sample.mode", "value": "c"})
+            )
+            .expect_err("rejected")
+            .code(),
+        "settings.rejected"
+    );
+}

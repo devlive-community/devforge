@@ -465,6 +465,45 @@ fn fetching_asks_the_ide() {
     ide.finish();
 }
 
+/// Reads its setting `sample.mode` and stores what its UI asks.
+struct Configured;
+
+impl Plugin for Configured {
+    fn ui_request(
+        &mut self,
+        host: &Host,
+        _caller: &UiCaller,
+        _method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        host.set_setting("sample.mode", params["mode"].clone())?;
+        Ok(host.setting("sample.mode")?.unwrap_or(Value::Null))
+    }
+}
+
+#[test]
+fn settings_are_asked_of_the_ide() {
+    let mut ide = Ide::start(Configured);
+    ide.ui(1, "set", json!({ "mode": "b" }));
+    let RpcMessage::Request { id, method, params } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    assert_eq!(method, "settings/set");
+    assert_eq!(params, json!({ "key": "sample.mode", "value": "b" }));
+    ide.send(&RpcMessage::response(id, Ok(Value::Null)));
+    let RpcMessage::Request { id, method, params } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    assert_eq!(method, "settings/get");
+    assert_eq!(params, json!({ "keys": ["sample.mode"] }));
+    ide.send(&RpcMessage::response(id, Ok(json!({ "sample.mode": "b" }))));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(outcome.expect("ok"), json!("b"));
+    ide.finish();
+}
+
 /// Answers `slow` from another thread once `go` arrives, `fast` at once, drops `never`
 /// unanswered, and calls a service of a dependency for its UI.
 #[derive(Default)]

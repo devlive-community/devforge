@@ -34,6 +34,10 @@
 //! - **Notices**: `ui/notice` (see [`Host::notice`]) shows a line with buttons at the top of a
 //!   window's editor area, `ui/clearNotice` takes it away; the events [`NOTICE_ACTION`]
 //!   (`{window, id, action}`) and [`NOTICE_DISMISSED`] (`{window, id}`) say what the user did.
+//! - **Settings**: `settings/get` (`{keys?}` → `{key: value}`) and `settings/set`
+//!   (`{key, value}`) read and write the settings the plugin declares in its manifest
+//!   ([`Host::settings`], [`Host::set_setting`]); the event [`SETTINGS_CHANGED`] (`{keys}`) says
+//!   some of them changed.
 //!
 //! The IDE side lives in `devforge-process-host`; a plugin's executable implements [`Plugin`]
 //! and calls [`serve`].
@@ -47,5 +51,6 @@ pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serve::{
     Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, NOTICE_ACTION,
     NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SERVICE_TIMEOUT,
-    ServiceCall, ServiceCaller, TASK_CANCELLED, TASK_RETRY, Task, UiCaller, serve, serve_on,
+    SETTINGS_CHANGED, ServiceCall, ServiceCaller, TASK_CANCELLED, TASK_RETRY, Task, UiCaller,
+    serve, serve_on,
 };
