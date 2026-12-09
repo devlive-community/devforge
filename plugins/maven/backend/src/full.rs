@@ -33,6 +33,8 @@ pub struct Settings {
     /// `(id, url, mirrorOf)`.
     pub mirrors: Vec<(String, String, String)>,
     pub active_profiles: Vec<String>,
+    /// Profiles switched off; never in `settings.xml`, only by the user's choice.
+    pub inactive_profiles: Vec<String>,
 }
 
 /// Reads `settings.xml` text; nothing for text that is not one.
@@ -70,6 +72,7 @@ pub fn parse_settings(text: &str) -> Settings {
         offline: root.text_at(&["offline"]).map(str::trim) == Some("true"),
         mirrors,
         active_profiles,
+        inactive_profiles: Vec::new(),
     }
 }
 
@@ -94,6 +97,7 @@ pub fn request(poms: &[PathBuf], repository: &Path, settings: &Settings) -> Valu
             json!({ "id": id, "url": url, "mirrorOf": of })
         }).collect::<Vec<_>>(),
         "activeProfiles": settings.active_profiles,
+        "inactiveProfiles": settings.inactive_profiles,
     })
 }
 
@@ -107,10 +111,15 @@ fn fnv(hash: &mut u64, bytes: &[u8]) {
 
 const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
 
-/// What the full import's answer depends on: the POMs (their paths and contents) and the
-/// settings' text.
-pub fn fingerprint(poms: &[PathBuf], settings: &str) -> String {
+/// The shape of the answer the plugin keeps: a new one makes every kept answer out of date.
+const FORMAT: &str = "2";
+
+/// What the full import's answer depends on: the POMs (their paths and contents), the settings'
+/// text and the user's choices for the project.
+pub fn fingerprint(poms: &[PathBuf], settings: &str, choices: &str) -> String {
     let mut hash = FNV_START;
+    fnv(&mut hash, FORMAT.as_bytes());
+    fnv(&mut hash, &[0]);
     for pom in poms {
         fnv(&mut hash, pom.display().to_string().as_bytes());
         fnv(&mut hash, &[0]);
@@ -118,14 +127,21 @@ pub fn fingerprint(poms: &[PathBuf], settings: &str) -> String {
         fnv(&mut hash, &[0]);
     }
     fnv(&mut hash, settings.as_bytes());
+    fnv(&mut hash, &[0]);
+    fnv(&mut hash, choices.as_bytes());
+    format!("{hash:016x}")
+}
+
+/// A file name for what is kept of the project at `root`.
+pub fn key(root: &Path) -> String {
+    let mut hash = FNV_START;
+    fnv(&mut hash, root.display().to_string().as_bytes());
     format!("{hash:016x}")
 }
 
 /// Where the answer for the project at `root` is kept in the plugin's data folder.
 pub fn cache_file(data: &Path, root: &Path) -> PathBuf {
-    let mut hash = FNV_START;
-    fnv(&mut hash, root.display().to_string().as_bytes());
-    data.join("full-import").join(format!("{hash:016x}.json"))
+    data.join("full-import").join(format!("{}.json", key(root)))
 }
 
 /// The kept answer for `root` and the fingerprint it was made for.

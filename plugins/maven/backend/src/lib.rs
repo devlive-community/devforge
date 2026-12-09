@@ -17,6 +17,15 @@
 //! (`{project}`) with the project's model read from its POM files (see [`import`]), then reads
 //! the project the way Maven does in the background (see [`full`]), on the JVM Bridge plugin's
 //! sidecar, and asks the IDE to import again once it knows more.
+//!
+//! Its tool window (`ui/maven/index.js`) calls the plugin's code (see [`window`]):
+//!
+//! - `view` → the window's project as [`window::view`] shows it;
+//! - `reimport` → reads the project again the way Maven does, even if nothing changed;
+//! - `setOffline` (`{offline}`), `setProfile` (`{id, chosen: true|false|null}`) → keeps the
+//!   user's choice for the project and reads it again with it.
+//!
+//! The window hears [`window::CHANGED`] (`{project}`) when a full import starts or ends.
 
 pub mod catalog;
 pub mod detect;
@@ -24,6 +33,7 @@ pub mod full;
 pub mod import;
 pub mod pom;
 pub mod requirements;
+pub mod window;
 pub mod xml;
 
 use std::collections::{BTreeSet, HashMap};
@@ -31,17 +41,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, Plugin, TASK_CANCELLED};
+use devforge_process_sdk::{Host, Plugin, TASK_CANCELLED, UiCaller};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
 use crate::detect::{Places, detect};
 
-/// The full imports: running, and the last answers by project with their fingerprints.
+/// The full imports: running, and the last answers by project with their fingerprints; the
+/// last fast import of each project.
 #[derive(Debug, Default)]
 struct FullImports {
     running: Mutex<BTreeSet<PathBuf>>,
     answers: Mutex<HashMap<PathBuf, (String, Value)>>,
+    models: Mutex<HashMap<PathBuf, Value>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -80,6 +92,17 @@ struct IdArgs {
     id: String,
 }
 
+#[derive(Debug, serde::Deserialize)]
+struct OfflineArgs {
+    offline: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ProfileArgs {
+    id: String,
+    chosen: Option<bool>,
+}
+
 fn parse<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))
@@ -116,23 +139,28 @@ impl MavenPlugin {
     /// The project's model: the fast import, refined with the last full import's answer; a
     /// full import starts in the background when that answer is missing or out of date.
     fn import(&self, host: &Host, project: &Path) -> Result<Value> {
+        self.read(host, project, false)
+    }
+
+    /// [`Self::import`]; with `again`, the full import starts even if its answer is current.
+    fn read(&self, host: &Host, project: &Path, again: bool) -> Result<Value> {
         let home = home();
         let fast = import::import_project(project, home.as_deref())?;
+        lock(&self.full.models).insert(project.to_path_buf(), fast.clone());
         let poms = full::poms_of(&fast);
         let settings = home
             .as_ref()
             .and_then(|h| std::fs::read_to_string(h.join(".m2").join("settings.xml")).ok())
             .unwrap_or_default();
-        let fingerprint = full::fingerprint(&poms, &settings);
         let data = env_dir("DEVFORGE_PLUGIN_DATA");
-        let remembered = lock(&self.full.answers).get(project).cloned();
-        let known = remembered.or_else(|| {
-            let kept = full::load(data.as_deref()?, project)?;
-            lock(&self.full.answers).insert(project.to_path_buf(), kept.clone());
-            Some(kept)
-        });
+        let options = data
+            .as_deref()
+            .map(|data| window::load_options(data, project))
+            .unwrap_or_default();
+        let fingerprint = full::fingerprint(&poms, &settings, &options.fingerprint());
+        let known = self.answer(project, data.as_deref());
         let current = known.as_ref().is_some_and(|(made, _)| *made == fingerprint);
-        if !current
+        if (again || !current)
             && let (Some(home), Some(dir)) = (home.as_deref(), env_dir("DEVFORGE_PLUGIN_DIR"))
         {
             let job = Job {
@@ -141,7 +169,7 @@ impl MavenPlugin {
                 params: full::request(
                     &poms,
                     &import::local_repository(home),
-                    &full::parse_settings(&settings),
+                    &window::apply(&full::parse_settings(&settings), &options),
                 ),
                 classpath: full::classpath(&dir),
                 data,
@@ -153,6 +181,61 @@ impl MavenPlugin {
             Some((_, answer)) => full::refine(&fast, &answer),
             None => fast,
         })
+    }
+
+    /// The last full import's answer for `project` and its fingerprint: remembered, else kept
+    /// on disk.
+    fn answer(&self, project: &Path, data: Option<&Path>) -> Option<(String, Value)> {
+        // Its own statement: the guard must be gone before the lock is taken again.
+        let remembered = lock(&self.full.answers).get(project).cloned();
+        remembered.or_else(|| {
+            let kept = full::load(data?, project)?;
+            lock(&self.full.answers).insert(project.to_path_buf(), kept.clone());
+            Some(kept)
+        })
+    }
+
+    /// What the tool window shows of `project`.
+    fn view(&self, project: &Path) -> Result<Value> {
+        let remembered = lock(&self.full.models).get(project).cloned();
+        let model = match remembered {
+            Some(model) => model,
+            None => match import::import_project(project, home().as_deref()) {
+                Ok(model) => model,
+                Err(error) if error.code() == "maven.pom-missing" => json!({ "modules": [] }),
+                Err(error) => return Err(error),
+            },
+        };
+        let data = env_dir("DEVFORGE_PLUGIN_DATA");
+        let options = data
+            .as_deref()
+            .map(|data| window::load_options(data, project))
+            .unwrap_or_default();
+        let answer = self.answer(project, data.as_deref()).map(|(_, a)| a);
+        let importing = lock(&self.full.running).contains(project);
+        Ok(window::view(
+            project,
+            &model,
+            answer.as_ref(),
+            &options,
+            importing,
+        ))
+    }
+
+    /// Keeps the user's choices for `project` changed by `change`, then reads it with them.
+    fn choose(
+        &self,
+        host: &Host,
+        project: &Path,
+        change: impl FnOnce(&mut window::Options),
+    ) -> Result<Value> {
+        let data = env_dir("DEVFORGE_PLUGIN_DATA").ok_or_else(|| Error::new("maven.no-data"))?;
+        let mut options = window::load_options(&data, project);
+        change(&mut options);
+        window::save_options(&data, project, &options)?;
+        self.read(host, project, false)?;
+        changed(host, project);
+        Ok(Value::Null)
     }
 
     fn versions(&mut self, host: &Host) -> Result<Vec<catalog::Version>> {
@@ -216,6 +299,36 @@ impl Plugin for MavenPlugin {
         }
     }
 
+    fn ui_request(
+        &mut self,
+        host: &Host,
+        caller: &UiCaller,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        let project = caller
+            .project
+            .clone()
+            .ok_or_else(|| Error::new("maven.no-project"))?;
+        match method {
+            "view" => self.view(&project),
+            "reimport" => {
+                self.read(host, &project, true)?;
+                changed(host, &project);
+                Ok(Value::Null)
+            }
+            "setOffline" => {
+                let OfflineArgs { offline } = parse(params)?;
+                self.choose(host, &project, |options| options.offline = offline)
+            }
+            "setProfile" => {
+                let ProfileArgs { id, chosen } = parse(params)?;
+                self.choose(host, &project, |options| options.set_profile(&id, chosen))
+            }
+            _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
+        }
+    }
+
     fn event(&mut self, host: &Host, topic: &str, event: Value) {
         let Some(key) = event.get("key").and_then(Value::as_str) else {
             return;
@@ -253,20 +366,34 @@ fn start_full(host: &Host, imports: &Arc<FullImports>, job: Job) {
     if !lock(&imports.running).insert(job.project.clone()) {
         return;
     }
-    let (host, shared) = (host.clone(), Arc::clone(imports));
+    let (worker, shared) = (host.clone(), Arc::clone(imports));
     let project = job.project.clone();
     let spawned = std::thread::Builder::new()
         .name("maven-full-import".into())
-        .spawn(move || {
-            run_full(&host, &shared, &job);
-            lock(&shared.running).remove(&job.project);
-        });
+        .spawn(move || run_full(&worker, &shared, &job));
     if spawned.is_err() {
         lock(&imports.running).remove(&project);
+    } else {
+        changed(host, &project);
+    }
+}
+
+/// Tells the tool window that what it shows of `project` may have changed.
+fn changed(host: &Host, project: &Path) {
+    let data = json!({ "project": project.display().to_string() });
+    if let Err(error) = host.emit(None, window::CHANGED, data) {
+        eprintln!("maven: the tool window was not told of a change: {error}");
     }
 }
 
 fn run_full(host: &Host, imports: &FullImports, job: &Job) {
+    run_job(host, imports, job);
+    // Off the running list first, so the window sees the import as over.
+    lock(&imports.running).remove(&job.project);
+    changed(host, &job.project);
+}
+
+fn run_job(host: &Host, imports: &FullImports, job: &Job) {
     let key = format!("{}{}", full::TASK_PREFIX, job.project.display());
     let name = job
         .project

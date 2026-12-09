@@ -23,12 +23,14 @@ impl Write for Sink {
 
 /// The answer to one `plugin/callExtension`.
 fn call(plugin: MavenPlugin, implementation: &str, method: &str) -> Value {
+    let params = json!({ "implementation": implementation, "method": method, "args": {} });
+    ask(plugin, "plugin/callExtension", params)
+}
+
+/// The answer to one request of the IDE.
+fn ask(plugin: MavenPlugin, method: &str, params: Value) -> Value {
     let mut input = Vec::new();
-    let request = RpcMessage::request(
-        1,
-        "plugin/callExtension",
-        json!({ "implementation": implementation, "method": method, "args": {} }),
-    );
+    let request = RpcMessage::request(1, method, params);
     write_frame(&mut input, &request.encode()).expect("frame");
     let sink = Sink::default();
     serve_on(Cursor::new(input), sink.clone(), plugin).expect("served");
@@ -71,4 +73,39 @@ fn other_calls_are_refused() {
         answer["error"]["data"]["code"],
         "plugin.extension.unsupported"
     );
+}
+
+#[test]
+fn the_tool_window_sees_its_project() {
+    let temp = tempfile::tempdir().expect("temp");
+    std::fs::write(
+        temp.path().join("pom.xml"),
+        "<project><groupId>g</groupId><artifactId>app</artifactId><version>1</version></project>",
+    )
+    .expect("pom");
+    let caller = json!({ "window": "project-1", "project": temp.path() });
+    let answer = ask(
+        MavenPlugin::new(),
+        "plugin/uiRequest",
+        json!({ "caller": caller, "method": "view", "params": null }),
+    );
+    let view = &answer["result"];
+    assert_eq!(view["modules"][0]["artifactId"], "app", "{answer}");
+    assert_eq!(view["resolved"], false);
+
+    let empty = tempfile::tempdir().expect("temp");
+    let caller = json!({ "window": "project-1", "project": empty.path() });
+    let answer = ask(
+        MavenPlugin::new(),
+        "plugin/uiRequest",
+        json!({ "caller": caller, "method": "view", "params": null }),
+    );
+    assert_eq!(answer["result"]["modules"], json!([]), "{answer}");
+
+    let answer = ask(
+        MavenPlugin::new(),
+        "plugin/uiRequest",
+        json!({ "caller": { "window": "welcome" }, "method": "view", "params": null }),
+    );
+    assert_eq!(answer["error"]["data"]["code"], "maven.no-project");
 }

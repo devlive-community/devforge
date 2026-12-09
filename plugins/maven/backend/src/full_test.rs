@@ -23,6 +23,7 @@ fn reads_mirrors_offline_and_profiles_from_settings() {
             offline: true,
             mirrors: vec![("corp".into(), "https://repo.corp/m2".into(), "*".into())],
             active_profiles: vec!["dev".into()],
+            inactive_profiles: Vec::new(),
         }
     );
     assert_eq!(parse_settings("not xml"), Settings::default());
@@ -39,6 +40,7 @@ fn reads_mirrors_offline_and_profiles_from_settings() {
             "offline": true,
             "mirrors": [{ "id": "corp", "url": "https://repo.corp/m2", "mirrorOf": "*" }],
             "activeProfiles": ["dev"],
+            "inactiveProfiles": [],
         })
     );
 }
@@ -51,9 +53,10 @@ fn the_answer_is_kept_while_the_poms_stay_the_same() {
     let pom = root.join("pom.xml");
     std::fs::write(&pom, "<project/>").expect("pom");
     let poms = vec![pom.clone()];
-    let first = fingerprint(&poms, "");
-    assert_eq!(first, fingerprint(&poms, ""));
-    assert_ne!(first, fingerprint(&poms, "<settings/>"));
+    let first = fingerprint(&poms, "", "");
+    assert_eq!(first, fingerprint(&poms, "", ""));
+    assert_ne!(first, fingerprint(&poms, "<settings/>", ""));
+    assert_ne!(first, fingerprint(&poms, "", r#"{"offline":true}"#));
 
     let data = temp.path().join("data");
     let answer = json!({ "modules": [] });
@@ -63,7 +66,7 @@ fn the_answer_is_kept_while_the_poms_stay_the_same() {
     assert_eq!(load(&data, &temp.path().join("other")), None);
 
     std::fs::write(&pom, "<project><modules/></project>").expect("pom");
-    assert_ne!(first, fingerprint(&poms, ""));
+    assert_ne!(first, fingerprint(&poms, "", ""));
 }
 
 #[test]

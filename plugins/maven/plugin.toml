@@ -35,7 +35,18 @@ impl = "maven-import"
 patterns = ["pom.xml"]
 watch = ["**/pom.xml"]
 
+# The Maven tool window: the project's profiles and modules, each with its lifecycle, plugins
+# and dependencies, an offline switch and a reload. A UI module of the plugin (ui/maven), which
+# asks the plugin's code what to show.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "maven"
+anchor = "right"
+title = "toolwindow.maven"
+icon = "package"
+module = "ui/maven/index.js"
+
 # The releases are listed and downloaded from Maven Central; their SHA-512 checksums come from
 # Maven Central or, for older releases, the Apache archive.
 [permissions]
 network = ["repo.maven.apache.org", "archive.apache.org"]
+ui = ["toolwindow", "ui-module"]

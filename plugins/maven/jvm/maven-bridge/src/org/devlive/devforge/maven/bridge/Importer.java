@@ -2,21 +2,27 @@ package org.devlive.devforge.maven.bridge;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.maven.model.Build;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.Plugin;
+import org.apache.maven.model.PluginExecution;
+import org.apache.maven.model.Profile;
 import org.apache.maven.model.Resource;
 import org.apache.maven.model.building.DefaultModelBuilder;
 import org.apache.maven.model.building.DefaultModelBuilderFactory;
 import org.apache.maven.model.building.DefaultModelBuildingRequest;
 import org.apache.maven.model.building.ModelBuildingException;
 import org.apache.maven.model.building.ModelBuildingRequest;
+import org.apache.maven.model.building.ModelBuildingResult;
 import org.apache.maven.model.building.ModelCache;
 import org.apache.maven.model.building.ModelProblem;
 import org.apache.maven.repository.internal.MavenRepositorySystemUtils;
@@ -56,11 +62,18 @@ import org.eclipse.aether.util.repository.DefaultMirrorSelector;
  * <p>Answers {@code {modules: [{pom, groupId, artifactId, version, packaging, name?, build:
  * {sourceDirectory, testSourceDirectory, outputDirectory, testOutputDirectory, directory,
  * resources, testResources}, compiler: {release?, source?, target?}, dependencies: [{groupId,
- * artifactId, version, classifier, extension, scope, optional, file?}], problems: [..]}]}}; a
- * module whose POM could not be read is left out, with its problems in {@code problems}.
+ * artifactId, version, classifier, extension, scope, optional, file?}], tree: [{groupId,
+ * artifactId, version, classifier, extension, scope, optional, children}], profiles: [{id,
+ * active}], plugins: [{groupId, artifactId, version, goals}], problems: [..]}]}}; a module whose
+ * POM could not be read is left out, with its problems in {@code problems}.
+ *
+ * <p>{@code dependencies} is the resolved list in Maven's order; {@code tree} is the same
+ * dependencies as Maven reached them, at most {@value #TREE_LIMIT} nodes a module.
  */
 final class Importer {
     private static final String CENTRAL = "https://repo.maven.apache.org/maven2";
+    /** The most nodes of a module's dependency tree. */
+    static final int TREE_LIMIT = 5000;
 
     private final Request request;
     private final Call call;
@@ -71,6 +84,8 @@ final class Importer {
     private final Properties systemProperties = new Properties();
     private final Properties userProperties = new Properties();
     private final Map<String, Object> cache = new ConcurrentHashMap<>();
+    /** The profiles of each module's own POM, by its POM file. */
+    private final Map<File, List<Object>> profiles = new LinkedHashMap<>();
 
     Importer(Request request, Call call) {
         this.request = request;
@@ -175,8 +190,10 @@ final class Importer {
         });
         DefaultModelBuilder builder = new DefaultModelBuilderFactory().newInstance();
         try {
-            Model model = builder.build(building).getEffectiveModel();
+            ModelBuildingResult result = builder.build(building);
+            Model model = result.getEffectiveModel();
             model.setPomFile(pom);
+            profiles.put(pom, profiles(result));
             return model;
         } catch (ModelBuildingException e) {
             for (ModelProblem problem : e.getProblems()) {
@@ -189,6 +206,46 @@ final class Importer {
             }
             return null;
         }
+    }
+
+    /** The profiles the module's own POM declares, and whether each is active. */
+    private static List<Object> profiles(ModelBuildingResult result) {
+        Set<String> active = new HashSet<>();
+        List<String> ids = result.getModelIds();
+        if (!ids.isEmpty()) {
+            for (Profile profile : result.getActivePomProfiles(ids.get(0))) {
+                active.add(profile.getId());
+            }
+        }
+        List<Object> out = new ArrayList<>();
+        for (Profile profile : result.getRawModel().getProfiles()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", profile.getId());
+            entry.put("active", active.contains(profile.getId()));
+            out.add(entry);
+        }
+        return out;
+    }
+
+    /** The build plugins of the effective model and the goals their executions run. */
+    private static List<Object> plugins(Model model) {
+        List<Object> out = new ArrayList<>();
+        if (model.getBuild() == null) {
+            return out;
+        }
+        for (Plugin plugin : model.getBuild().getPlugins()) {
+            Set<String> goals = new LinkedHashSet<>();
+            for (PluginExecution execution : plugin.getExecutions()) {
+                goals.addAll(execution.getGoals());
+            }
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("groupId", plugin.getGroupId());
+            entry.put("artifactId", plugin.getArtifactId());
+            entry.put("version", plugin.getVersion() == null ? "" : plugin.getVersion());
+            entry.put("goals", new ArrayList<>(goals));
+            out.add(entry);
+        }
+        return out;
     }
 
     private static Map<String, Object> problem(File pom, String message) {
@@ -212,9 +269,13 @@ final class Importer {
         }
         module.put("build", build(model.getBuild()));
         module.put("compiler", compiler(model));
+        List<Object> tree = new ArrayList<>();
         module.put("dependencies", "pom".equals(model.getPackaging()) && model.getDependencies().isEmpty()
                 ? List.of()
-                : dependencies(model, problems));
+                : dependencies(model, problems, tree));
+        module.put("tree", tree);
+        module.put("profiles", profiles.getOrDefault(pom, List.of()));
+        module.put("plugins", plugins(model));
         module.put("problems", problems);
         return module;
     }
@@ -272,7 +333,8 @@ final class Importer {
     }
 
     /** The module's dependencies, transitive ones included, as Maven resolves them. */
-    private List<Object> dependencies(Model model, List<Map<String, Object>> problems) {
+    private List<Object> dependencies(
+            Model model, List<Map<String, Object>> problems, List<Object> tree) {
         ArtifactTypeRegistry types = session.getArtifactTypeRegistry();
         CollectRequest collect = new CollectRequest();
         collect.setRootArtifact(new DefaultArtifact(
@@ -309,19 +371,45 @@ final class Importer {
             if (dependency == null) {
                 continue;
             }
-            Artifact artifact = dependency.getArtifact();
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("groupId", artifact.getGroupId());
-            entry.put("artifactId", artifact.getArtifactId());
-            entry.put("version", artifact.getBaseVersion());
-            entry.put("classifier", artifact.getClassifier());
-            entry.put("extension", artifact.getExtension());
-            entry.put("scope", dependency.getScope());
-            entry.put("optional", dependency.isOptional());
-            File file = artifact.getFile();
+            Map<String, Object> entry = entry(dependency);
+            File file = dependency.getArtifact().getFile();
             if (file != null) {
                 entry.put("file", file.getPath());
             }
+            out.add(entry);
+        }
+        int[] budget = {TREE_LIMIT};
+        tree.addAll(children(result.getRoot(), budget));
+        return out;
+    }
+
+    private static Map<String, Object> entry(Dependency dependency) {
+        Artifact artifact = dependency.getArtifact();
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("groupId", artifact.getGroupId());
+        entry.put("artifactId", artifact.getArtifactId());
+        entry.put("version", artifact.getBaseVersion());
+        entry.put("classifier", artifact.getClassifier());
+        entry.put("extension", artifact.getExtension());
+        entry.put("scope", dependency.getScope());
+        entry.put("optional", dependency.isOptional());
+        return entry;
+    }
+
+    /** The dependencies {@code node} brought in, while {@code budget} lasts. */
+    private static List<Object> children(DependencyNode node, int[] budget) {
+        List<Object> out = new ArrayList<>();
+        for (DependencyNode child : node.getChildren()) {
+            if (budget[0] <= 0) {
+                break;
+            }
+            Dependency dependency = child.getDependency();
+            if (dependency == null) {
+                continue;
+            }
+            budget[0]--;
+            Map<String, Object> entry = entry(dependency);
+            entry.put("children", children(child, budget));
             out.add(entry);
         }
         return out;
