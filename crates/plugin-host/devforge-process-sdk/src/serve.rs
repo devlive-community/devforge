@@ -429,6 +429,13 @@ impl Host {
         self.notify("view/changed", json!({ "provider": provider }))
     }
 
+    /// Tells `plugin`, which depends on this plugin, `data` about a call it made to one of this
+    /// plugin's services (see [`ServiceCall::caller`]); it gets the event [`SERVICE_NOTE`]
+    /// (`{from, data}`). The IDE drops notes to plugins that do not depend on this one.
+    pub fn note_caller(&self, plugin: &str, data: Value) -> Result<()> {
+        self.notify("services/note", json!({ "plugin": plugin, "data": data }))
+    }
+
     /// Hands `data` under `topic` to the plugin's UI modules in `window`, or in every window.
     pub fn emit(&self, window: Option<&str>, topic: &str, data: Value) -> Result<()> {
         self.notify(
@@ -483,6 +490,10 @@ pub const NOTICE_DISMISSED: &str = "platform.notice.dismissed";
 /// The event a plugin gets (`{keys}`) when some of its own settings change: in the settings
 /// dialog, in another window, or by [`Host::set_setting`].
 pub const SETTINGS_CHANGED: &str = "platform.settings.changed";
+
+/// The event a plugin gets (`{from, data}`) when a plugin whose service it called tells it about
+/// the call (see [`Host::note_caller`]), such as the lines of a long call's log.
+pub const SERVICE_NOTE: &str = "platform.service.note";
 
 /// The event a plugin gets (`{key}`) when the user cancels one of its tasks; the task has
 /// ended as cancelled by then, so the plugin only stops the work.

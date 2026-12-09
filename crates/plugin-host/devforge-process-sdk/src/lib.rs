@@ -20,7 +20,9 @@
 //!   `services/call` (`{interface, method, args, timeoutMs?}`, see [`Host::call_service`])
 //!   calls a service that a plugin it depends on declares (`[[services]]`), which reaches that
 //!   plugin as `plugin/callService` (`{implementation, method, args, caller: {plugin, dir}}`,
-//!   answered through a [`Reply`] so long work does not hold the plugin up);
+//!   answered through a [`Reply`] so long work does not hold the plugin up); while it works,
+//!   `services/note` (`{plugin, data}`, see [`Host::note_caller`]) tells a plugin that depends
+//!   on it about the call, which gets the event [`SERVICE_NOTE`] (`{from, data}`);
 //!   `net/fetch` (`{url, maxBytes?}` → `{status, contentType, text}`) reads from the network
 //!   through the IDE's network settings, to hosts the plugin's manifest grants.
 //! - **Background tasks**: `task/start` (`{key, title, params?, cancellable?}`),
@@ -51,7 +53,7 @@ pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serve::{
     Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, NOTICE_ACTION,
-    NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SERVICE_TIMEOUT,
-    SETTINGS_CHANGED, ServiceCall, ServiceCaller, TASK_CANCELLED, TASK_RETRY, Task, UiCaller,
-    serve, serve_on,
+    NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SERVICE_NOTE,
+    SERVICE_TIMEOUT, SETTINGS_CHANGED, ServiceCall, ServiceCaller, TASK_CANCELLED, TASK_RETRY,
+    Task, UiCaller, serve, serve_on,
 };

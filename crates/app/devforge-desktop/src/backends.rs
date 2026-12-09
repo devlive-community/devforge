@@ -205,6 +205,14 @@ impl HostHandler for BackendEvents {
     }
 
     fn notification(&self, plugin: &PluginId, method: &str, params: Value) {
+        if method == "services/note" {
+            if let Some(plugins) = self.plugins.upgrade()
+                && let Err(error) = plugins.service_note(plugin, params)
+            {
+                tracing::warn!(%plugin, %error, "a plugin's service note was dropped");
+            }
+            return;
+        }
         if method.starts_with("task/") {
             self.tasks.plugin_notification(plugin, method, params);
             return;

@@ -171,3 +171,27 @@ fn only_dependencies_are_reached() {
     assert_eq!(error.code(), "services.not-found");
     assert!(f.plugins.running_plugins().is_empty());
 }
+
+#[test]
+fn a_service_tells_only_plugins_that_depend_on_it_about_their_calls() {
+    let f = fixture();
+    let note = |from: &str, to: &str| {
+        f.plugins.service_note(
+            &id(from),
+            json!({ "plugin": to, "data": { "key": "k", "text": "line" } }),
+        )
+    };
+    assert_eq!(
+        note(PROVIDER, CALLER).expect("caller depends on it"),
+        id(CALLER)
+    );
+    for (from, to) in [
+        (PROVIDER, STRANGER),
+        (OTHER, CALLER),
+        (PROVIDER, "not an id"),
+        (PROVIDER, "org.example.gone"),
+    ] {
+        let error = note(from, to).expect_err("denied");
+        assert_eq!(error.code(), "services.note-denied", "{from} → {to}");
+    }
+}

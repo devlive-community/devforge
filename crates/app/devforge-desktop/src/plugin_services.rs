@@ -8,6 +8,11 @@
 //! (`{implementation, method, args, caller: {plugin, dir}}`), where `caller` is the calling
 //! plugin as the IDE knows it: its id and where it is installed.
 //!
+//! While it works, the offering plugin may tell the caller about the call with the notification
+//! `services/note` (`{plugin, data}`, `plugin` being the caller): the caller gets the event
+//! [`NOTE_EVENT`] (`{from, data}`), e.g. the lines of a long call's log for its task. Only a
+//! plugin that depends on the sender gets its notes.
+//!
 //! A call may take up to `timeoutMs` ([`DEFAULT_TIMEOUT`] when not given, at most
 //! [`MAX_TIMEOUT`]): services do long work, such as resolving a build's dependencies.
 //!
@@ -23,10 +28,20 @@ use serde_json::{Value, json};
 use super::Plugins;
 use crate::sessions::from_value;
 
+/// The event a plugin gets when a plugin whose service it called tells about the call.
+pub const NOTE_EVENT: &str = "platform.service.note";
+
 /// How long a call may take when it does not say.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 /// The longest a call may take.
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+
+#[derive(Debug, Deserialize)]
+struct NoteParams {
+    plugin: String,
+    #[serde(default)]
+    data: Value,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,6 +109,32 @@ impl Plugins {
             &from,
             timeout.min(MAX_TIMEOUT),
         )
+    }
+
+    /// Hands the note `from` sends (`services/note`) to the plugin it names, which must depend
+    /// on `from`; answers that plugin. Errors: `services.note-denied` (`from`, `plugin`).
+    pub fn service_note(&self, from: &PluginId, params: Value) -> Result<PluginId> {
+        let note: NoteParams = from_value(params)?;
+        let denied = || {
+            Error::new("services.note-denied")
+                .with("from", from.as_str())
+                .with("plugin", note.plugin.as_str())
+        };
+        let target = PluginId::parse(&note.plugin).map_err(|_| denied())?;
+        let depends = self.registry().get(&target).is_some_and(|record| {
+            let manifest = &record.manifest;
+            manifest.dependencies.contains_key(from)
+                || manifest.optional_dependencies.contains_key(from)
+        });
+        if !depends {
+            return Err(denied());
+        }
+        self.send_event(
+            &target,
+            NOTE_EVENT,
+            &json!({ "from": from.as_str(), "data": note.data }),
+        );
+        Ok(target)
     }
 
     /// Answers a plugin's own `services/*` request.
