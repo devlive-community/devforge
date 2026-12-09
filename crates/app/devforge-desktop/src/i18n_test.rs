@@ -146,7 +146,8 @@ fn tells_listening_sessions_about_changes() {
     }
 }
 
-/// The official Simplified Chinese pack, bundled with the application.
+/// The official Simplified Chinese pack, bundled with the application: it translates every
+/// message of the platform and of every official plugin, which ship only English themselves.
 #[test]
 fn the_bundled_chinese_pack_translates_every_platform_message() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/lang-pack-zh-cn");
@@ -158,7 +159,7 @@ fn the_bundled_chinese_pack_translates_every_platform_message() {
 
     let pack = read_language_pack(&InstalledPlugin {
         manifest,
-        location: dir,
+        location: dir.clone(),
     })
     .expect("pack");
     assert_eq!(pack.locale, "zh-CN");
@@ -166,12 +167,44 @@ fn the_bundled_chinese_pack_translates_every_platform_message() {
     translations.add_pack(pack);
     assert_eq!(translations.state().locale, "zh-CN");
 
-    let bundle = translations.bundle(&platform(), "zh-CN");
-    assert!(
-        bundle.untranslated.is_empty(),
-        "untranslated: {:?}",
-        bundle.untranslated
-    );
+    let plugins = dir.parent().expect("plugins folder");
+    let mut targets = vec![platform()];
+    for entry in fs::read_dir(plugins).expect("plugins").flatten() {
+        let Ok(text) = fs::read_to_string(entry.path().join("plugin.toml")) else {
+            continue;
+        };
+        let manifest = Manifest::parse(&text).expect("plugin manifest");
+        if manifest.language_pack.is_some() {
+            continue;
+        }
+        let locales = entry.path().join("locales");
+        let english = fs::read_to_string(locales.join("en.json")).unwrap_or_else(|_| "{}".into());
+        for other in fs::read_dir(&locales).into_iter().flatten().flatten() {
+            assert_eq!(
+                other.file_name(),
+                "en.json",
+                "{} ships a translation; it belongs in a language pack",
+                manifest.plugin.id
+            );
+        }
+        let id = manifest.plugin.id.clone();
+        translations.add_plugin(
+            id.clone(),
+            manifest.plugin.version.clone(),
+            devforge_i18n::parse_messages(&english).expect("english"),
+            Vec::new(),
+        );
+        targets.push(id);
+    }
+    assert!(targets.len() > 10, "the official plugins are found");
+    for target in &targets {
+        let bundle = translations.bundle(target, "zh-CN");
+        assert!(
+            bundle.untranslated.is_empty(),
+            "{target} untranslated: {:?}",
+            bundle.untranslated
+        );
+    }
     let coverage = translations.coverage("zh-CN");
     assert!(
         coverage.iter().all(|c| c.mismatched.is_empty()),
