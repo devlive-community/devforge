@@ -8,5 +8,8 @@
   "error.maven.ambiguous": "{dir} 中有多个 Maven 发行版",
   "error.maven.package-unknown": "没有已知的 Maven 版本 {id}",
   "error.maven.pom-missing": "{dir} 中没有 pom.xml",
-  "error.maven.pom-invalid": "{file} 不是 Maven POM 文件"
+  "error.maven.pom-invalid": "{file} 不是 Maven POM 文件",
+  "task.fullImport": "正在解析 {project} 的 Maven 依赖",
+  "error.maven.full-import-failed": "无法解析 Maven 依赖（{reason}）",
+  "error.maven.io": "{path}：{reason}"
 }

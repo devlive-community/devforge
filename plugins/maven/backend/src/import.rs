@@ -44,7 +44,7 @@ pub fn file_url(path: &Path) -> String {
 }
 
 /// `path` without `.` and `..` steps.
-fn tidy(path: &Path) -> PathBuf {
+pub(crate) fn tidy(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {

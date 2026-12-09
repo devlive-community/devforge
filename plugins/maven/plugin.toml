@@ -14,6 +14,8 @@ platform = ">=0.1.0, <2.0.0"
 
 [dependencies]
 "org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+# The full import runs the plugin's Java code (jvm/maven-bridge) on its sidecar.
+"org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
 
 # Maven distributions for the toolchains plugin: the ones on this machine (`detect`), the
 # releases to download (`remoteOptions`, `listRemote`, `resolve`, `verify`) and the version a
@@ -25,7 +27,8 @@ kind = "maven"
 product = "Maven"
 
 # Maven projects for the project model: read from the POM files alone (`import`), again when a
-# POM is saved.
+# POM is saved; then the way Maven reads them (transitive dependencies, downloaded into the local
+# repository from the projects' own repositories) in the background, on the JVM Bridge sidecar.
 [[extensions."org.devlive.devforge.platform.projectImporter"]]
 id = "maven"
 impl = "maven-import"

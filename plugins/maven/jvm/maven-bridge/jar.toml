@@ -1,0 +1,75 @@
+# The Maven plugin's full import, run in the JVM Bridge plugin's sidecar: built into the plugin
+# package as lib/maven-bridge.jar, with the Maven Resolver libraries next to it.
+release = 21
+# The sidecar's service API; the JVM Bridge plugin puts it on the class path.
+provided = ["org.devlive.devforge.jvm-bridge:sidecar"]
+
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-supplier:1.9.22"
+sha256 = "80dee51380c62318d777ef87478bbaa2b2237b993482be0174f322e1a785a9e2"
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-api:1.9.22"
+sha256 = "63f5f665e44a09ef55463b3b91fda0b78ff07dd24b1060d56e79c10b6e32cbfb"
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-util:1.9.22"
+sha256 = "4aaea1584c39294ca926fc474723d9684473609ef4490c4eb169d6ea7daca6b5"
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-spi:1.9.22"
+sha256 = "99ad721e4631d9bd0c4f9e29c869672577c66f2a674a5723ce38eff13c75cbfd"
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-named-locks:1.9.22"
+sha256 = "0685f29ec3b548d9b6917c527f13c667685a3394b955aaa5b25d0559818b7fc5"
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-impl:1.9.22"
+sha256 = "e4dafb8acc13d736377c02d2170d869438dd74b98b860745909d238726babcbb"
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-connector-basic:1.9.22"
+sha256 = "4ab68bdec97eec318b2a3bd27e7c954e316f890df92d544b68afd0bf666c9588"
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-transport-file:1.9.22"
+sha256 = "4f2a857d8b832494bae9ef6d7db7bb8409378b28aabd3615f03faebe42a4ad1d"
+[[libraries]]
+coordinates = "org.apache.maven.resolver:maven-resolver-transport-http:1.9.22"
+sha256 = "1cf2a88c984e0eae8b3f13e1eec904eedead2f076d1f3c1d5cb5103a21538bd1"
+[[libraries]]
+coordinates = "org.apache.httpcomponents:httpclient:4.5.14"
+sha256 = "c8bc7e1c51a6d4ce72f40d2ebbabf1c4b68bfe76e732104b04381b493478e9d6"
+[[libraries]]
+coordinates = "org.apache.httpcomponents:httpcore:4.4.16"
+sha256 = "6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f"
+[[libraries]]
+coordinates = "commons-codec:commons-codec:1.17.1"
+sha256 = "f9f6cb103f2ddc3c99a9d80ada2ae7bf0685111fd6bffccb72033d1da4e6ff23"
+[[libraries]]
+coordinates = "org.slf4j:jcl-over-slf4j:1.7.36"
+sha256 = "ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195"
+[[libraries]]
+coordinates = "org.apache.maven:maven-resolver-provider:3.9.8"
+sha256 = "20f3c83142e89cb40a7af50ff22df38268cd0ce8fafdca4244453207b8c39750"
+[[libraries]]
+coordinates = "org.apache.maven:maven-model:3.9.8"
+sha256 = "9b4be46c55f0720162664615d4fe8468f99866697a484e1652a19189656cb37d"
+[[libraries]]
+coordinates = "org.apache.maven:maven-repository-metadata:3.9.8"
+sha256 = "1f3f29a6bd8a35c92a6e3cbb5992be74863868fd962e90457c33d28af25472f2"
+[[libraries]]
+coordinates = "org.codehaus.plexus:plexus-utils:3.5.1"
+sha256 = "86e0255d4c879c61b4833ed7f13124e8bb679df47debb127326e7db7dd49a07b"
+[[libraries]]
+coordinates = "org.apache.maven:maven-model-builder:3.9.8"
+sha256 = "de166f6c06c217d9333de569f7661ef11d5122f74a78103ed5dd48e8a3bd3820"
+[[libraries]]
+coordinates = "org.codehaus.plexus:plexus-interpolation:1.27"
+sha256 = "3fb4fb6143fdf964024c3cb738551524b9ea84e5c211cd660c559ad0703e5230"
+[[libraries]]
+coordinates = "org.apache.maven:maven-artifact:3.9.8"
+sha256 = "5e2f3cda004182fc815d48b70bc0d144cb128230a841dc711357d57c76c95972"
+[[libraries]]
+coordinates = "org.apache.maven:maven-builder-support:3.9.8"
+sha256 = "70103cdd84a039a620fb37ffb6f8c689f490af5c5dc5f11cbc15adc515a62e74"
+[[libraries]]
+coordinates = "org.slf4j:slf4j-api:1.7.36"
+sha256 = "d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0"
+[[libraries]]
+coordinates = "org.slf4j:slf4j-nop:1.7.36"
+sha256 = "c214958b07816cb4412b30c7bdbd4308ffdc6ba2a83767b8f3a9229cbd9274d6"
