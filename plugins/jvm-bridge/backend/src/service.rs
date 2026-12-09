@@ -9,6 +9,13 @@
 //!   ([`DEFAULT_TIMEOUT`] when not given); `key` names it for `cancel`.
 //! - `cancel` (`{key}`): stops the caller's call `key`, which then fails with `task.cancelled`.
 //!
+//!
+//! And `devforge:jvm-bridge/runtime@1.0.0`, implementation `runtime`, for plugins that start
+//! Java programs of their own on the same runtime:
+//!
+//! - `get` (`{}`): the runtime (`{name, version, home, java}`), installed first when there is
+//!   none (as the task `runtime`).
+//!
 //! Errors: `bridge.classpath-invalid` (`path`) for a jar outside the caller's folder or not
 //! there, `bridge.service-method` (`method`) for another method, and the sidecar's.
 
@@ -23,6 +30,8 @@ use serde_json::Value;
 pub const INTERFACE: &str = "devforge:jvm-bridge/sidecar@1.0.0";
 /// The implementation's name in `plugin.toml`.
 pub const IMPLEMENTATION: &str = "sidecar";
+/// The runtime interface's implementation in `plugin.toml`.
+pub const RUNTIME_IMPLEMENTATION: &str = "runtime";
 /// How long a call may take when it does not say.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 

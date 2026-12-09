@@ -19,6 +19,12 @@ platform = ">=0.1.0, <2.0.0"
 interface = "devforge:jvm-bridge/sidecar@1.0.0"
 impl = "sidecar"
 
+# Plugins that depend on this one start Java programs of their own (a language server, a test
+# runner) on the same runtime: `get` (see backend/src/service.rs).
+[[services]]
+interface = "devforge:jvm-bridge/runtime@1.0.0"
+impl = "runtime"
+
 # The sidecar's Java runtime is the latest Eclipse Temurin JRE of one Java version, found
 # through the Adoptium API and downloaded from the GitHub releases it points at.
 [permissions]

@@ -261,6 +261,12 @@ impl JvmBridgePlugin {
 
     /// Answers a call to the service `sidecar` (see [`service`]) on a thread of its own.
     fn serve(&self, host: &Host, call: &ServiceCall) -> Result<Value> {
+        if call.implementation == service::RUNTIME_IMPLEMENTATION {
+            return match call.method.as_str() {
+                "get" => Ok(json!(self.ensure_runtime(host)?)),
+                other => Err(Error::new("bridge.service-method").with("method", other)),
+            };
+        }
         match call.method.as_str() {
             "call" => {
                 let args: service::CallArgs = service::parse(call.args.clone())?;
@@ -364,7 +370,9 @@ impl Plugin for JvmBridgePlugin {
     }
 
     fn call_service(&mut self, host: &Host, call: ServiceCall, reply: Reply) {
-        if call.implementation != service::IMPLEMENTATION {
+        if call.implementation != service::IMPLEMENTATION
+            && call.implementation != service::RUNTIME_IMPLEMENTATION
+        {
             reply.send(Err(Error::new("plugin.service.unsupported")
                 .with("implementation", call.implementation)));
             return;
