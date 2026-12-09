@@ -1,4 +1,14 @@
-import { createEditor, textmateHighlighting, type DocumentInfo, type StructureParams } from "@devforge/editor";
+import {
+  NO_LANGUAGE,
+  createEditor,
+  textmateHighlighting,
+  type Completions,
+  type DocumentInfo,
+  type HoverAnswer,
+  type LanguageInfo,
+  type StructureParams,
+  type Target,
+} from "@devforge/editor";
 import { cn, toast } from "@devforge/ui";
 import { useEffect, useRef } from "react";
 
@@ -8,7 +18,7 @@ import { loadNamespaces, pluginText } from "../i18n.ts";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { editorOptions, useSettings } from "../settings/store.ts";
-import { attachCommands, attachEditor, attachRevealer, documentCall, editorSource, loadDecorations } from "./store.ts";
+import { attachCommands, attachEditor, attachRevealer, documentCall, editorSource, loadDecorations, openFile } from "./store.ts";
 
 /** How long the text rests before its structure is asked for again. */
 const STRUCTURE_PAUSE_MS = 300;
@@ -31,6 +41,15 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       if (!client) throw new Error("no core");
       return client.request<T>(method, { id, ...params });
     };
+    // What the document's language servers can do, asked again when the core says it changed.
+    let info: LanguageInfo = NO_LANGUAGE;
+    const loadInfo = () =>
+      void call<LanguageInfo>("language/info", {}).then(
+        (answer) => {
+          info = answer;
+        },
+        (reason: unknown) => console.warn("language/info", reason),
+      );
     const created = createEditor(parent, {
       me: source,
       options: editorOptions(useSettings.getState().values),
@@ -44,9 +63,21 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       redo: () => void documentCall("document/redo", id),
       save: () => void documentCall("document/save", id),
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
+      language: {
+        info: () => info,
+        completion: (version, offset, trigger) => call<Completions>("language/completion", { version, offset, trigger }),
+        hover: (version, offset) => call<HoverAnswer | null>("language/hover", { version, offset }),
+        definition: (version, offset) => call<Target[]>("language/definition", { version, offset }),
+        open: (target: Target) => {
+          const { start, end } = target.range;
+          const to = end.line === start.line ? end.character : start.character;
+          void openFile(target.path, { reveal: { line: start.line, from: start.character, to } });
+        },
+      },
     });
     editor.current = created;
-    const detach = attachEditor(id, { sync: created.sync, layers: created.layers });
+    const detach = attachEditor(id, { sync: created.sync, layers: created.layers, languageChanged: loadInfo });
+    loadInfo();
     const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) => created.reveal(line, from, to));
     void loadDecorations(id, created.layers);
     const detachCommands = attachCommands(tab.key, {

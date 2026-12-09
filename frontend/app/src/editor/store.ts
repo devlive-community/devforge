@@ -66,6 +66,8 @@ export function editorSource(tab: Tab): string {
 interface Receiver {
   sync: DocumentSync;
   layers: DecorationLayers;
+  /** What the document's language servers can do changed. */
+  languageChanged?: () => void;
 }
 
 const receivers = new Map<number, Set<Receiver>>();
@@ -355,6 +357,11 @@ export async function connectEditor(): Promise<void> {
   client.subscribe("decorations/changed", (params) => {
     const layer = params as LayerParams;
     for (const receiver of receivers.get(layer.id) ?? []) receiver.layers.apply(layer);
+  });
+  client.subscribe("language/changed", (params) => {
+    const id = (params as { id?: unknown } | null)?.id;
+    if (typeof id !== "number") return;
+    for (const receiver of receivers.get(id) ?? []) receiver.languageChanged?.();
   });
   client.subscribe("document/saved", (params) => {
     const id = (params as { id?: unknown } | null)?.id;

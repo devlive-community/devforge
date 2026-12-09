@@ -3,6 +3,16 @@
 export { DocumentSync, fromChanges, toChanges } from "./sync.ts";
 export type { ChangedParams, Change, DocumentInfo, SyncChannel, SyncView } from "./sync.ts";
 export { DEFAULT_OPTIONS, createEditor, optionExtensions, type Editor, type EditorOptions, type EditorOptionsValues } from "./editor.ts";
+export {
+  NO_LANGUAGE,
+  completionResult,
+  completionType,
+  goToDefinition,
+  language,
+  markdownElement,
+  settled,
+} from "./language.ts";
+export type { CompletionItem, Completions, HoverAnswer, LanguageInfo, LanguageProvider, Target, TextEdit } from "./language.ts";
 export { DecorationLayers, highlightClass, mapLayer } from "./decorations.ts";
 export type { Diagnostic, Highlight, LayerParams, Severity } from "./decorations.ts";
 export { textmateHighlighting } from "./textmate/highlight.ts";

@@ -33,6 +33,7 @@ import {
   shrinkSelection,
   structure,
 } from "./structure.ts";
+import { type LanguageProvider, language } from "./language.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
@@ -81,6 +82,8 @@ export interface EditorOptions {
   redo(): void;
   save(): void;
   onError?: (reason: unknown) => void;
+  /** The document's language servers, if the page reaches them. */
+  language?: LanguageProvider;
 }
 
 export interface Editor {
@@ -157,6 +160,22 @@ const theme = EditorView.theme({
   ".cm-diagnostic-warning": { borderLeftColor: "var(--df-warning)" },
   ".cm-diagnostic-info": { borderLeftColor: "var(--df-info)" },
   ".cm-diagnosticSource": { color: "var(--df-fg-muted)" },
+  ".cm-df-markdown": { padding: "6px 10px", fontSize: "12px", maxWidth: "560px", maxHeight: "320px", overflow: "auto" },
+  ".cm-df-markdown p": { margin: "4px 0" },
+  ".cm-df-markdown pre": {
+    margin: "4px 0",
+    fontFamily: "var(--font-mono)",
+    whiteSpace: "pre-wrap",
+    color: "var(--df-fg)",
+  },
+  ".cm-df-markdown code": { fontFamily: "var(--font-mono)", backgroundColor: "var(--df-active)", borderRadius: "3px", padding: "0 3px" },
+  ".cm-df-markdown hr": { border: "none", borderTop: "1px solid var(--df-border)", margin: "6px 0" },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-mono)", maxHeight: "16em" },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "2px 8px" },
+  ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--df-primary-soft)", color: "var(--df-fg)" },
+  ".cm-completionDetail": { color: "var(--df-fg-muted)", fontStyle: "normal", marginLeft: "12px" },
+  ".cm-completionMatchedText": { textDecoration: "none", color: "var(--df-primary)", fontWeight: "600" },
+  ".cm-completionInfo": { padding: "0" },
   ".cm-df-matchingTag": { backgroundColor: "var(--df-active)", borderRadius: "2px" },
   ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", color: "var(--df-fg-subtle)", cursor: "pointer" },
   ".cm-foldGutter .cm-gutterElement:hover": { color: "var(--df-fg)" },
@@ -239,6 +258,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     crosshairCursor(),
     highlightActiveLine(),
     highlightSelectionMatches(),
+    options.language ? language(options.language, sync, options.onError ?? (() => {})) : [],
     keymap.of([
       { key: "Mod-z", run: () => (options.undo(), true), preventDefault: true },
       { key: "Mod-Shift-z", run: () => (options.redo(), true), preventDefault: true },
