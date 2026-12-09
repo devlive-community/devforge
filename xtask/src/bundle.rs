@@ -43,6 +43,7 @@ pub fn run_command(args: &[String]) -> Result<(), String> {
         fs::remove_dir_all(&output)
             .map_err(|e| format!("cannot clear {}: {e}", output.display()))?;
     }
+    let mut java = Vec::new();
     for folder in list {
         let source = root.join("plugins").join(&folder);
         let manifest = read_manifest(&source)?;
@@ -52,11 +53,58 @@ pub fn run_command(args: &[String]) -> Result<(), String> {
             build_backend(&root, &source, &manifest, &target, release)?;
         }
         if source.join("jvm").is_dir() {
-            build_jvm(&root, &source, &manifest, &target)?;
+            java.push((jvm_specs(&source)?, source, manifest, target));
         }
-        println!("bundled {} -> {}", folder, target.display());
+        println!("bundled {folder}");
+    }
+    // Java code compiled against another plugin's jars waits for that plugin's.
+    let ids: Vec<String> = java.iter().map(|(_, _, m, _)| m.id.clone()).collect();
+    let order = jvm_order(
+        &java
+            .iter()
+            .map(|(specs, _, m, _)| (m.id.clone(), provided_plugins(specs)))
+            .collect::<Vec<_>>(),
+    )?;
+    for id in order {
+        let index = ids.iter().position(|i| *i == id).unwrap_or_default();
+        let (specs, _, manifest, target) = &java[index];
+        build_jvm(&root, &output, specs, manifest, target)?;
     }
     Ok(())
+}
+
+/// The plugins (ids) whose jars `specs` are compiled against.
+fn provided_plugins(specs: &[(String, PathBuf, JarSpec)]) -> Vec<String> {
+    let mut ids: Vec<String> = specs
+        .iter()
+        .flat_map(|(_, _, spec)| spec.provided.iter())
+        .filter_map(|jar| jar.split_once(':').map(|(id, _)| id.to_string()))
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// The plugins of `needs` (id, ids whose jars it needs) in an order where each comes after
+/// those it needs among them.
+pub fn jvm_order(needs: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+    let known: Vec<&String> = needs.iter().map(|(id, _)| id).collect();
+    let mut done: Vec<String> = Vec::new();
+    while done.len() < needs.len() {
+        let next = needs.iter().find(|(id, wants)| {
+            !done.contains(id)
+                && wants
+                    .iter()
+                    .all(|want| want == id || done.contains(want) || !known.contains(&want))
+        });
+        match next {
+            Some((id, _)) => done.push(id.clone()),
+            None => {
+                return Err("plugins' Java code needs each other's jars in a cycle".into());
+            }
+        }
+    }
+    Ok(done)
 }
 
 fn read_list(path: &Path) -> Result<Vec<String>, String> {
@@ -211,6 +259,10 @@ pub struct JarSpec {
     /// Jars from Maven Central it is compiled against and that ship next to it in `lib/`.
     #[serde(default)]
     pub libraries: Vec<Library>,
+    /// Jars of other plugins (`<plugin id>:<jar name>`, from the plugin's `lib/`) it is
+    /// compiled against but that do not ship with it: the API of the plugin that runs it.
+    #[serde(default)]
+    pub provided: Vec<String>,
 }
 
 /// A jar from Maven Central, pinned by its checksum.
@@ -266,6 +318,23 @@ impl Library {
 
 pub fn parse_jar_spec(text: &str) -> Result<JarSpec, String> {
     let spec: JarSpec = toml::from_str(text).map_err(|e| e.to_string())?;
+    for jar in &spec.provided {
+        let plain = |part: &str| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+                && !part.contains("..")
+        };
+        if !jar
+            .split_once(':')
+            .is_some_and(|(id, name)| plain(id) && plain(name))
+        {
+            return Err(format!(
+                "provided jar `{jar}` is not <plugin id>:<jar name>"
+            ));
+        }
+    }
     for library in &spec.libraries {
         library.parts()?;
         if library.sha256.len() != 64 || !library.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -351,42 +420,55 @@ fn files_under(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
+/// Each `jvm/<name>/` of the plugin with Java sources (`src/`): its name, folder and
+/// [`JarSpec`], by name.
+fn jvm_specs(source: &Path) -> Result<Vec<(String, PathBuf, JarSpec)>, String> {
+    let mut folders: Vec<PathBuf> = fs::read_dir(source.join("jvm"))
+        .map_err(|e| format!("cannot read {}/jvm: {e}", source.display()))?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| path.join("src").is_dir())
+        .collect();
+    folders.sort();
+    folders
+        .into_iter()
+        .map(|folder| {
+            let name = folder
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let spec_path = folder.join("jar.toml");
+            let spec_text = fs::read_to_string(&spec_path)
+                .map_err(|e| format!("cannot read {}: {e}", spec_path.display()))?;
+            let spec =
+                parse_jar_spec(&spec_text).map_err(|e| format!("{}: {e}", spec_path.display()))?;
+            Ok((name, folder, spec))
+        })
+        .collect()
+}
+
 /// Compiles each `jvm/<name>/` of the plugin (by name: `src/` holds the Java sources and
 /// resources such as `META-INF/services`, `jar.toml` the [`JarSpec`]) into `lib/<name>.jar` of
-/// its package, with the jars built before it and its libraries on the class path; the
-/// libraries ship in `lib/` too. Needs a JDK, and `curl` for libraries not cached yet.
+/// its package, with the jars built before it, its libraries and the other plugins' jars it is
+/// provided on the class path; the libraries ship in `lib/` too. Needs a JDK, and `curl` for
+/// libraries not cached yet.
 fn build_jvm(
     root: &Path,
-    source: &Path,
+    output: &Path,
+    specs: &[(String, PathBuf, JarSpec)],
     manifest: &PackageManifest,
     target: &Path,
 ) -> Result<(), String> {
     let java_home = std::env::var_os("JAVA_HOME").map(PathBuf::from);
     let javac = jdk_tool("javac", java_home.as_deref());
     let jar = jdk_tool("jar", java_home.as_deref());
-    let mut names: Vec<PathBuf> = fs::read_dir(source.join("jvm"))
-        .map_err(|e| format!("cannot read {}/jvm: {e}", source.display()))?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|path| path.join("src").is_dir())
-        .collect();
-    names.sort();
     let lib = target.join("lib");
     fs::create_dir_all(&lib).map_err(|e| format!("cannot create {}: {e}", lib.display()))?;
     let mut built: Vec<PathBuf> = Vec::new();
-    for folder in names {
-        let name = folder
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let spec_path = folder.join("jar.toml");
-        let spec_text = fs::read_to_string(&spec_path)
-            .map_err(|e| format!("cannot read {}: {e}", spec_path.display()))?;
-        let spec =
-            parse_jar_spec(&spec_text).map_err(|e| format!("{}: {e}", spec_path.display()))?;
+    for (name, folder, spec) in specs {
         let classes = root
             .join("target/jvm-classes")
             .join(&manifest.id)
-            .join(&name);
+            .join(name);
         if classes.exists() {
             fs::remove_dir_all(&classes)
                 .map_err(|e| format!("cannot clear {}: {e}", classes.display()))?;
@@ -434,9 +516,28 @@ fn build_jvm(
                 built.push(shipped);
             }
         }
-        if !built.is_empty() {
+        let mut provided = Vec::new();
+        for entry in &spec.provided {
+            let (plugin, jar_name) = entry.split_once(':').unwrap_or_default();
+            let path = output
+                .join(plugin)
+                .join("lib")
+                .join(format!("{jar_name}.jar"));
+            if !path.is_file() {
+                return Err(format!(
+                    "{name}.jar needs {entry}, but {} is not there (is the plugin bundled?)",
+                    path.display()
+                ));
+            }
+            provided.push(path);
+        }
+        if !built.is_empty() || !provided.is_empty() {
             let separator = if cfg!(windows) { ";" } else { ":" };
-            let path: Vec<String> = built.iter().map(|p| p.display().to_string()).collect();
+            let path: Vec<String> = built
+                .iter()
+                .chain(&provided)
+                .map(|p| p.display().to_string())
+                .collect();
             args.push("-cp".into());
             args.push(path.join(separator));
         }

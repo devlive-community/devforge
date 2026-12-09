@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    DEVELOPMENT, JarSpec, Library, PackageManifest, jdk_tool, parse_jar_spec, parse_manifest,
-    resolve_entry,
+    DEVELOPMENT, JarSpec, Library, PackageManifest, jdk_tool, jvm_order, parse_jar_spec,
+    parse_manifest, resolve_entry,
 };
 
 #[test]
@@ -47,6 +47,7 @@ fn reads_how_a_jar_is_built() {
             release: 21,
             main: Some("org.example.Main".into()),
             libraries: Vec::new(),
+            provided: Vec::new(),
         }
     );
     assert_eq!(parse_jar_spec("release = 17").expect("spec").main, None);
@@ -95,4 +96,34 @@ fn libraries_are_pinned_maven_central_jars() {
     }
     let text = "release = 21\n[[libraries]]\ncoordinates = \"a:b:1\"\nsha256 = \"abc\"\n";
     assert!(parse_jar_spec(text).is_err(), "a short checksum");
+}
+
+#[test]
+fn provided_jars_name_a_plugin_and_its_jar() {
+    let spec =
+        parse_jar_spec("release = 21\nprovided = [\"org.example.host:api\"]\n").expect("spec");
+    assert_eq!(spec.provided, ["org.example.host:api"]);
+    for bad in ["api", "org.example.host:", ":api", "a:../b"] {
+        let text = format!("release = 21\nprovided = [\"{bad}\"]\n");
+        assert!(parse_jar_spec(&text).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn java_code_is_built_after_the_jars_it_needs() {
+    let needs = |list: &[(&str, &[&str])]| -> Vec<(String, Vec<String>)> {
+        list.iter()
+            .map(|(id, wants)| {
+                (
+                    (*id).to_string(),
+                    wants.iter().map(|w| (*w).to_string()).collect(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        jvm_order(&needs(&[("a", &["b"]), ("c", &[]), ("b", &["x"])])).expect("order"),
+        ["c", "b", "a"]
+    );
+    assert!(jvm_order(&needs(&[("a", &["b"]), ("b", &["a"])])).is_err());
 }
