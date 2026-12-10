@@ -1,4 +1,5 @@
 packages:
+  - docs
   - frontend/*
   - plugins/terminal
   - plugins/toolchains

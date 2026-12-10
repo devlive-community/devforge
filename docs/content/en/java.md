@@ -1,0 +1,23 @@
+## Install the Java Development Pack
+
+Choose the [Java Development Pack](../../plugins/pack-java/) during first-run setup or later in Plugins settings. Its install plan collects the JVM, Java sidecar, artifact index, Maven, Gradle, Java debugging, and JUnit testing. Java language support is marked as an optional transitional member. When debugging is selected, the install plan still checks its language-service dependency.
+
+Then open Settings → Toolchains to detect an existing JDK or download and select a default version.
+
+## Maven projects
+
+Open a directory containing a `pom.xml`. DevForge first reads the available project structure from the POM and resolves the effective model and transitive dependencies in the background. Saving a POM schedules another import where applicable.
+
+The Maven tool window shows modules, lifecycle phases, plugins, dependencies, and profiles. It can reload the project and switch offline mode. Run a phase or plugin goal from the window, or save a Maven goal run configuration.
+
+## Gradle projects
+
+Gradle detects `settings.gradle`, `settings.gradle.kts`, `build.gradle`, and `build.gradle.kts`. The Java sidecar uses the Gradle Tooling API to import the build in the background and prefers the project’s Gradle Wrapper. Changes to build files schedule another import.
+
+Install a JDK compatible with the project’s Gradle version. If DevForge cannot find one, its task reports the required range.
+
+## Language service and dependency sources
+
+After enabling Java language support, opening the first Java file may download JDT LS and prepare a Java runtime. Once available, it provides completion, hover information, definitions, and diagnostics. Use the Maven tool window to request available dependency sources. The artifact index can look in local repositories or download source JARs on demand.
+
+Continue with [Run, debug, and test](../run-debug-test/).

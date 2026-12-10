@@ -1,0 +1,134 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { cache } from "react";
+import { parse } from "smol-toml";
+import { localized, type Category, type Locale, type SearchEntry } from "./site";
+
+const root = join(process.cwd(), "..");
+const readText = (...path: string[]) => readFile(join(root, ...path), "utf8");
+
+export const topics = [
+  { id: "getting-started", section: "start", title: { "zh-CN": "快速上手", en: "Quickstart" }, description: { "zh-CN": "从源码启动 DevForge，打开第一个项目并装好开发环境。", en: "Build DevForge from source, open a project, and prepare a development environment." } },
+  { id: "workbench", section: "use", title: { "zh-CN": "项目与工作台", en: "Projects and workbench" }, description: { "zh-CN": "管理最近项目、分栏、项目视图、终端以及后台任务。", en: "Work with recent projects, split panes, the project view, the terminal, and background tasks." } },
+  { id: "editing", section: "use", title: { "zh-CN": "编辑、搜索与导航", en: "Editing, search, and navigation" }, description: { "zh-CN": "使用搜索、代码折叠、文件结构和语言服务。", en: "Use search, source folding, the file outline, and language services." } },
+  { id: "java", section: "use", title: { "zh-CN": "Java 与构建工具", en: "Java and build tools" }, description: { "zh-CN": "配置 JDK、导入 Maven 或 Gradle 项目，并了解 Java 插件包。", en: "Configure a JDK, import Maven or Gradle projects, and understand the Java Development Pack." } },
+  { id: "run-debug-test", section: "use", title: { "zh-CN": "运行、调试与测试", en: "Run, debug, and test" }, description: { "zh-CN": "创建运行配置、使用断点并查看 JUnit 测试树。", en: "Create run configurations, work with breakpoints, and inspect the JUnit test tree." } },
+  { id: "toolchains", section: "use", title: { "zh-CN": "工具链与网络", en: "Toolchains and network" }, description: { "zh-CN": "检测或下载工具链，设置默认版本、下载镜像与代理。", en: "Detect or download toolchains, set defaults, and configure mirrors and proxies." } },
+  { id: "plugins", section: "extend", title: { "zh-CN": "管理插件", en: "Manage plugins" }, description: { "zh-CN": "了解内置插件、插件包、语言包，以及本地安装和依赖确认。", en: "Understand bundled plugins, packs, language packs, local installation, and dependency review." } },
+  { id: "plugin-development", section: "extend", title: { "zh-CN": "开发插件", en: "Build a plugin" }, description: { "zh-CN": "从清单开始，选择运行时、声明贡献并构建 .dfp 包。", en: "Start with a manifest, choose a runtime, declare contributions, and package a .dfp file." } },
+  { id: "architecture", section: "extend", title: { "zh-CN": "架构与贡献", en: "Architecture and contributing" }, description: { "zh-CN": "了解 Rust 内核、桌面前端、协议和仓库检查方式。", en: "Understand the Rust core, desktop frontend, protocol, and repository checks." } },
+] as const;
+
+export type Topic = (typeof topics)[number];
+export const getTopic = (id: string) => topics.find((topic) => topic.id === id);
+export const getDocument = cache((locale: Locale, id: Topic["id"]) => readText("docs", "content", locale, `${id}.md`));
+
+type LocalizedText = Record<Locale, string>;
+const pluginDescriptions: Record<string, { category: Category; description: LocalizedText; topic: Topic["id"] }> = {
+  "pack-java": { category: "java", topic: "java", description: { "zh-CN": "用一个安装包选择 JVM、构建工具、调试器和测试运行器。", en: "Set up the JVM, build tools, debugger, and test runner together." } },
+  "java-jdt": { category: "java", topic: "editing", description: { "zh-CN": "准备 JDT LS，为 Java 文件提供补全、悬停、跳转和诊断。", en: "Prepare JDT LS and provide completion, hover, definition lookup, and diagnostics for Java files." } },
+  "java-debug": { category: "java", topic: "run-debug-test", description: { "zh-CN": "通过 Java 调试适配器连接调试会话，支持断点和单步执行。", en: "Connect Java debug sessions with a debug adapter for breakpoints and stepping." } },
+  "java-test": { category: "java", topic: "run-debug-test", description: { "zh-CN": "运行 JUnit 测试，展示测试树，并支持重新运行选中的测试。", en: "Run JUnit tests, inspect the test tree, and rerun selected tests." } },
+  jvm: { category: "java", topic: "java", description: { "zh-CN": "检测并下载 JDK，提供 Java 主类和可执行 JAR 的运行配置。", en: "Detect and download JDKs and contribute run configurations for Java main classes and executable JARs." } },
+  "jvm-bridge": { category: "java", topic: "java", description: { "zh-CN": "管理插件所用的 Java 运行时和辅助进程，供语言服务和构建导入使用。", en: "Manage the Java runtime and sidecar processes used by language services and build importers." } },
+  "jvm-repository": { category: "java", topic: "java", description: { "zh-CN": "索引本地 Maven 和 Gradle 构件，按需获取 Maven Central 源码包。", en: "Index local Maven and Gradle artifacts and fetch source JARs from Maven Central on demand." } },
+  toolchains: { category: "toolchains", topic: "toolchains", description: { "zh-CN": "汇集工具提供者，检测、安装和管理每种工具的默认版本。", en: "Collect providers and detect, install, and configure the default version of each tool." } },
+  maven: { category: "toolchains", topic: "java", description: { "zh-CN": "导入 POM、浏览模块和依赖，并在 Maven 工具窗口运行阶段与目标。", en: "Import POMs, browse modules and dependencies, and run phases and goals from the Maven tool window." } },
+  gradle: { category: "toolchains", topic: "java", description: { "zh-CN": "检测 Gradle 版本，通过 Tooling API 在后台导入构建模型。", en: "Detect Gradle distributions and import build models in the background with the Tooling API." } },
+  "project-view": { category: "workspace", topic: "workbench", description: { "zh-CN": "提供项目文件树，支持文件浏览、搜索和刷新。", en: "Provide a project tree for browsing, searching, and refreshing files." } },
+  terminal: { category: "workspace", topic: "workbench", description: { "zh-CN": "在项目窗口里运行交互式终端会话。", en: "Run interactive terminal sessions from the project window." } },
+  textmate: { category: "workspace", topic: "editing", description: { "zh-CN": "为编辑器提供 TextMate 语法规则与着色。", en: "Contribute TextMate grammars for editor syntax highlighting." } },
+  xml: { category: "workspace", topic: "editing", description: { "zh-CN": "为 XML 提供结构分析，包括折叠、标签配对和文件结构。", en: "Provide XML structure analysis for folding, tag matching, and the file outline." } },
+  "theme-high-contrast": { category: "appearance", topic: "workbench", description: { "zh-CN": "提供使用平台主题色值的高对比度主题。", en: "Provide a high-contrast theme using the platform’s theme tokens." } },
+  "lang-pack-zh-cn": { category: "appearance", topic: "plugins", description: { "zh-CN": "为平台和受支持的内置插件提供简体中文界面。", en: "Translate the platform and supported bundled plugins into Simplified Chinese." } },
+};
+
+interface Manifest {
+  plugin: { id: string; name: string; version: string; license?: string; kind?: string; runtime?: string };
+  compatibility: { platform: string };
+  dependencies?: Record<string, string>;
+  extensions?: Record<string, unknown>;
+  services?: { interface: string }[];
+  "extension-points"?: { name: string }[];
+  pack?: { members: { id: string; version: string; optional?: boolean; transitional?: boolean }[] };
+  "language-pack"?: { targets: { plugin: string; file: string }[] };
+}
+
+export interface Plugin {
+  slug: string;
+  id: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  category: Category;
+  topic: Topic["id"];
+  version: string;
+  license?: string;
+  compatibility: string;
+  kind: string;
+  runtime?: string;
+  dependencies: { id: string; constraint: string }[];
+  contributions: string[];
+  members: NonNullable<Manifest["pack"]>["members"];
+}
+
+async function getManifest(slug: string): Promise<Manifest> {
+  return parse(await readText("plugins", slug, "plugin.toml")) as unknown as Manifest;
+}
+
+export const getPlugins = cache(async (): Promise<Plugin[]> => {
+  const [bundled, zhPack] = await Promise.all([
+    readText("crates", "app", "devforge-desktop", "bundled-plugins.toml"),
+    getManifest("lang-pack-zh-cn"),
+  ]);
+  const slugs = parse(bundled).plugins;
+  if (!Array.isArray(slugs) || !slugs.every((slug): slug is string => typeof slug === "string")) {
+    throw new Error("bundled-plugins.toml must contain a list of plugin folders");
+  }
+  const targets = new Map(zhPack["language-pack"]?.targets.map(({ plugin, file }) => [plugin, file]));
+  return Promise.all(slugs.map(async (slug) => {
+    const manifest = await getManifest(slug);
+    const { plugin } = manifest;
+    const translation = targets.get(plugin.id);
+    const localizedFile = slug === "lang-pack-zh-cn" ? "locales/zh-CN.json" : translation;
+    const [english, chinese] = await Promise.all([
+      readText("plugins", slug, "locales", "en.json"),
+      localizedFile ? readText("plugins", "lang-pack-zh-cn", localizedFile) : "{}",
+    ]);
+    const en = (JSON.parse(english) as Record<string, string>)[plugin.name] ?? plugin.id;
+    const definition = pluginDescriptions[slug] ?? {
+      category: "workspace", topic: "plugins",
+      description: { "zh-CN": "随 DevForge 桌面应用打包的插件。", en: "A plugin shipped with the DevForge desktop application." },
+    };
+    return {
+      slug, id: plugin.id, version: plugin.version, license: plugin.license,
+      kind: plugin.kind ?? "plugin", runtime: plugin.runtime, compatibility: manifest.compatibility.platform,
+      name: { en, "zh-CN": (JSON.parse(chinese) as Record<string, string>)[plugin.name] ?? en },
+      ...definition,
+      dependencies: Object.entries(manifest.dependencies ?? {}).map(([id, constraint]) => ({ id, constraint })),
+      contributions: [
+        ...Object.keys(manifest.extensions ?? {}),
+        ...(manifest["extension-points"] ?? []).map((point) => point.name),
+        ...(manifest.services ?? []).map((service) => service.interface),
+      ],
+      members: manifest.pack?.members.map(({ id, version, optional, transitional }) => ({
+        id, version, optional, transitional,
+      })) ?? [],
+    };
+  }));
+});
+
+export async function getSearchEntries(locale: Locale): Promise<SearchEntry[]> {
+  const [articles, plugins] = await Promise.all([
+    Promise.all(topics.map(async (topic): Promise<SearchEntry> => ({
+      title: topic.title[locale], description: topic.description[locale],
+      href: localized(locale, `docs/${topic.id}`), kind: "docs",
+      text: await getDocument(locale, topic.id),
+    }))),
+    getPlugins(),
+  ]);
+  return [...articles, ...plugins.map((plugin): SearchEntry => ({
+    title: plugin.name[locale], description: plugin.description[locale], kind: "plugins",
+    href: localized(locale, `plugins/${plugin.slug}`),
+    text: [plugin.id, plugin.runtime, ...plugin.contributions].join(" "),
+  }))];
+}

@@ -1,0 +1,19 @@
+## Welcome and project windows
+
+The welcome screen lists recent projects. Search, pin, or remove an entry. Removing it from the list leaves the project on disk. Each project has its own window, and opening the same directory focuses its existing window.
+
+The default shortcut to open a directory is `Cmd/Ctrl+O`. System settings control whether to reopen projects at startup.
+
+## Tool windows and the editor
+
+The project view presents directories and files as a tree. A single click opens a preview, and double-clicking the tab pins it. Enabled plugins can contribute tool windows at the left, right, or bottom. Drag the splitters to resize panels or arrange editor tabs side by side or one above another.
+
+## Terminal and background tasks
+
+The terminal plugin provides interactive sessions in the project window. Long operations, including project imports and downloads, run as background tasks. Open the tasks panel from the status bar to see progress and task details. Tasks that can be cancelled offer a cancellation control.
+
+## Appearance, language, and recovery
+
+In Appearance settings, choose a theme and interface language. The bundled Simplified Chinese language pack supplies translations. Enable the hot-exit option to restore open files and their unsaved edits when reopening a project.
+
+See [Editing, search, and navigation](../editing/) and [Bundled plugins](../../plugins/).
