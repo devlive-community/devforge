@@ -126,7 +126,10 @@ export function Welcome() {
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-52 shrink-0 flex-col gap-4 border-r border-border bg-chrome p-3">
           <div className="px-2 pt-2">
-            <div className="text-base font-semibold text-fg">{t("app.name")}</div>
+            <div className="flex items-center gap-2">
+              <img src="/devforge-mark.png" alt="" width={32} height={32} className="shrink-0" />
+              <span className="text-base font-semibold text-fg">{t("app.name")}</span>
+            </div>
             <VersionBadge className="ml-0" />
           </div>
           <nav className="flex flex-col gap-0.5">

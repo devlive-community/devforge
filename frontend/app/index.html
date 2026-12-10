@@ -3,10 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="/devforge-mark.png" />
     <title>DevForge</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div aria-busy="true" style="position: fixed; inset: 0; display: grid; place-items: center">
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcset="/devforge-mark.png" />
+          <img src="/devforge-loading.png" alt="" width="64" height="64" loading="lazy" style="display: block" />
+        </picture>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
