@@ -214,9 +214,10 @@ fn the_build_files_are_found_outside_output_folders() {
         dir(path.parent().expect("parent"));
         fs::write(&path, "x").expect("write");
     }
-    let found: Vec<String> = build_files(root)
+    let files = build_files(root);
+    let found: Vec<&Path> = files
         .iter()
-        .map(|p| p.strip_prefix(root).expect("inside").display().to_string())
+        .map(|p| p.strip_prefix(root).expect("inside"))
         .collect();
     assert_eq!(
         found,
@@ -228,6 +229,7 @@ fn the_build_files_are_found_outside_output_folders() {
             "gradle.properties",
             "settings.gradle.kts",
         ]
+        .map(Path::new)
     );
     assert!(is_build(root));
     assert!(!is_build(&root.join("gradle")));
