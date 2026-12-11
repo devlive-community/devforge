@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::context::{Call, Cx, Handling, Open, current_cancelled};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcError, RpcId, RpcMessage};
-use crate::pool::{Job, Lanes, Pool};
+use crate::pool::{Blocked, Job, Lanes, Pool};
 use crate::shared::{Locked, SharedPlugin};
 
 /// Where a call from the plugin's UI comes from.
@@ -296,8 +296,9 @@ impl Host {
     /// stopped talking, [`Error::cancelled`] when the IDE cancelled the call being handled
     /// on this thread.
     ///
-    /// The plugin keeps receiving while it waits, but handles one request at a time: a call
-    /// that comes back to this plugin before the answer waits until the timeout.
+    /// The plugin keeps receiving while it waits. A plugin that takes one call at a time (as
+    /// every [`Plugin`] does) cannot take a call that comes back to it before the answer: that
+    /// call waits until the timeout.
     pub fn request(&self, method: &str, params: Value) -> Result<Value> {
         self.request_within(REQUEST_TIMEOUT, method, params)
     }
@@ -317,7 +318,11 @@ impl Host {
             self.calls.waiting().as_mut().map(|map| map.remove(&id));
             return Err(error);
         }
-        match answer.recv_timeout(timeout) {
+        let waited = {
+            let _blocked = Blocked::begin();
+            answer.recv_timeout(timeout)
+        };
+        match waited {
             Ok(outcome) => outcome.map_err(RpcError::into_error),
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 self.calls.waiting().as_mut().map(|map| map.remove(&id));

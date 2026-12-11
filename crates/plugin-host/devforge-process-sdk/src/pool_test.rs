@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,6 +16,7 @@ use crate::shared::SharedPlugin;
 const APART: Lanes = Lanes {
     threads: 4,
     events_apart: true,
+    grow: true,
 };
 
 /// Sleeps as asked, and writes down when each call starts and ends.
@@ -184,5 +187,106 @@ fn many_requests_are_all_answered_by_few_threads() {
     let mut ids: Vec<i64> = (1..=500).map(|_| answered(&ide.next())).collect();
     ids.sort_unstable();
     assert_eq!(ids, (1..=500).collect::<Vec<_>>());
+    ide.finish();
+}
+
+/// Asks the IDE on `ask`, and answers `inner` at once; counts the questions open at a time.
+#[derive(Default)]
+struct Asker {
+    open: AtomicUsize,
+    most: Arc<AtomicUsize>,
+}
+
+impl SharedPlugin for Asker {
+    fn ui_request(
+        &self,
+        cx: &Cx,
+        _caller: &UiCaller,
+        method: &str,
+        _params: Value,
+    ) -> Result<Value> {
+        if method != "ask" {
+            return Ok(json!(method));
+        }
+        let open = self.open.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most.fetch_max(open, Ordering::SeqCst);
+        let answer = cx.request("ide/question", json!(cx.id()));
+        self.open.fetch_sub(1, Ordering::SeqCst);
+        answer
+    }
+}
+
+const ONE_THAT_GROWS: Lanes = Lanes {
+    threads: 1,
+    events_apart: true,
+    grow: true,
+};
+
+/// The IDE's question to the plugin: its id and what it carries.
+fn question(message: RpcMessage) -> (RpcId, Value) {
+    match message {
+        RpcMessage::Request { id, method, params } => {
+            assert_eq!(method, "ide/question");
+            (id, params)
+        }
+        other => panic!("expected the plugin's question, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_call_back_into_the_plugin_runs_while_its_threads_wait_on_the_ide() {
+    let mut ide = Ide::shared(Arc::new(Asker::default()), ONE_THAT_GROWS);
+    ide.ui(1, "ask", json!({}));
+    ide.ui(2, "ask", json!({}));
+    let mut asked = vec![question(ide.next()), question(ide.next())];
+    asked.sort_by_key(|(_, call)| call.as_i64());
+    // Before answering, the IDE needs the plugin: every thread it had waits.
+    ide.ui(3, "inner", json!({}));
+    assert_eq!(
+        ide.next(),
+        RpcMessage::response(RpcId::Number(3), Ok(json!("inner")))
+    );
+    for (id, call) in asked {
+        ide.send(&RpcMessage::response(id, Ok(json!({ "for": call }))));
+    }
+    let mut answers = vec![ide.next(), ide.next()];
+    answers.sort_by_key(answered);
+    assert_eq!(
+        answers,
+        vec![
+            RpcMessage::response(RpcId::Number(1), Ok(json!({ "for": 1 }))),
+            RpcMessage::response(RpcId::Number(2), Ok(json!({ "for": 2 }))),
+        ]
+    );
+    ide.finish();
+}
+
+#[test]
+fn threads_waiting_on_the_ide_stop_at_the_limit() {
+    let plugin = Asker::default();
+    let most = Arc::clone(&plugin.most);
+    let mut ide = Ide::shared(Arc::new(plugin), ONE_THAT_GROWS);
+    let calls = super::MAX_THREADS + 6;
+    for id in 1..=calls {
+        ide.ui(i64::try_from(id).expect("small"), "ask", json!({}));
+    }
+    let mut questions = VecDeque::new();
+    let mut answers = 0;
+    while answers < calls {
+        // Questions are answered only once that many wait, so the limit is reached.
+        if questions.len() >= super::MAX_THREADS.min(calls - answers)
+            && let Some((id, call)) = questions.pop_front()
+        {
+            ide.send(&RpcMessage::response(id, Ok(call)));
+        }
+        match ide.next() {
+            message @ RpcMessage::Request { .. } => questions.push_back(question(message)),
+            message => {
+                answered(&message);
+                answers += 1;
+            }
+        }
+    }
+    assert_eq!(most.load(Ordering::SeqCst), super::MAX_THREADS);
     ide.finish();
 }

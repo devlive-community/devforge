@@ -1,8 +1,11 @@
 //! The threads that handle the IDE's requests and events.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak, mpsc};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use serde_json::Value;
@@ -14,11 +17,15 @@ use crate::shared::SharedPlugin;
 /// How the work is spread over threads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Lanes {
-    /// At most this many requests run at the same time.
+    /// At most this many requests run at the same time, not counting those waiting on the IDE
+    /// when `grow`.
     pub(crate) threads: usize,
     /// Events run in order on a thread of their own, never behind a request; otherwise they
     /// queue with the requests.
     pub(crate) events_apart: bool,
+    /// A thread waiting for the IDE's answer gives its place up: when requests queue, another
+    /// thread starts, up to [`MAX_THREADS`]. The IDE may need the plugin to answer it first.
+    pub(crate) grow: bool,
 }
 
 impl Lanes {
@@ -26,8 +33,15 @@ impl Lanes {
     pub(crate) const SERIAL: Self = Self {
         threads: 1,
         events_apart: false,
+        grow: false,
     };
 }
+
+/// The most threads requests run on, those waiting on the IDE included.
+pub(crate) const MAX_THREADS: usize = 64;
+
+/// How long a thread beyond [`Lanes::threads`] stays without work before it ends.
+const IDLE: Duration = Duration::from_secs(10);
 
 /// Requests that run alone: the lifecycle, which nothing else may overlap.
 const EXCLUSIVE: [&str; 4] = [
@@ -66,6 +80,8 @@ struct State {
     threads: usize,
     /// Threads waiting for a job.
     idle: usize,
+    /// Threads waiting for the IDE.
+    blocked: usize,
     closed: bool,
 }
 
@@ -90,15 +106,64 @@ impl State {
 struct Inner {
     plugin: Arc<dyn SharedPlugin>,
     host: Host,
+    /// Threads that may work at the same time.
     threads: usize,
+    /// Threads there may be, counting those waiting on the IDE.
+    most: usize,
     state: Mutex<State>,
     changed: Condvar,
     workers: Mutex<Vec<JoinHandle<()>>>,
+    /// Whether it was said that requests wait because [`Self::most`] threads are busy.
+    warned: AtomicBool,
 }
 
 impl Inner {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Whether a queued request needs another thread: none is free, and fewer than
+    /// [`Self::threads`] work. Counts it as started when so.
+    fn claim_thread(&self, state: &mut State) -> bool {
+        let busy = state.jobs.is_empty() || state.exclusive || state.idle > 0;
+        if busy || state.threads - state.blocked >= self.threads {
+            return false;
+        }
+        if state.threads >= self.most {
+            if !self.warned.swap(true, Ordering::Relaxed) {
+                eprintln!(
+                    "devforge-process-sdk: {} threads are busy; {} requests wait",
+                    state.threads,
+                    state.jobs.len()
+                );
+            }
+            return false;
+        }
+        state.threads += 1;
+        true
+    }
+
+    /// Starts a thread [`Self::claim_thread`] counted.
+    fn start_thread(self: &Arc<Self>) -> Result<()> {
+        let inner = Arc::clone(self);
+        match spawn("plugin-worker", move || work(&inner)) {
+            Ok(thread) => {
+                let mut workers = self.workers.lock().unwrap_or_else(|p| p.into_inner());
+                workers.retain(|worker| !worker.is_finished());
+                workers.push(thread);
+                Ok(())
+            }
+            Err(error) => {
+                let mut state = self.state();
+                state.threads -= 1;
+                // The threads already there take the job; without any, nothing would.
+                if state.threads == 0 {
+                    Err(error)
+                } else {
+                    Ok(())
+                }
+            }
+        }
     }
 
     fn run(&self, job: Job) {
@@ -116,8 +181,46 @@ impl Inner {
     }
 }
 
-/// Takes jobs until the pool closes and has none left.
-fn work(inner: &Inner) {
+thread_local! {
+    /// The pool the calling thread works for.
+    static POOL: RefCell<Weak<Inner>> = const { RefCell::new(Weak::new()) };
+}
+
+/// Marks the calling thread, if it works for a pool, as waiting for the IDE until dropped: it
+/// does not count against the threads that may work, so the pool may start another for the
+/// requests that queue meanwhile.
+pub(crate) struct Blocked(Option<Arc<Inner>>);
+
+impl Blocked {
+    pub(crate) fn begin() -> Self {
+        let Some(inner) = POOL.with(|pool| pool.borrow().upgrade()) else {
+            return Self(None);
+        };
+        let start = {
+            let mut state = inner.state();
+            state.blocked += 1;
+            inner.claim_thread(&mut state)
+        };
+        if start {
+            // Without a new thread the requests still run, once a thread is free.
+            let _ = inner.start_thread();
+        }
+        Self(Some(inner))
+    }
+}
+
+impl Drop for Blocked {
+    fn drop(&mut self) {
+        if let Some(inner) = self.0.take() {
+            inner.state().blocked -= 1;
+        }
+    }
+}
+
+/// Takes jobs until the pool closes and has none left; a thread beyond those that may work
+/// at the same time ends once it has nothing to do for a while.
+fn work(inner: &Arc<Inner>) {
+    POOL.with(|pool| *pool.borrow_mut() = Arc::downgrade(inner));
     loop {
         let (job, exclusive) = {
             let mut state = inner.state();
@@ -130,8 +233,16 @@ fn work(inner: &Inner) {
                     return;
                 }
                 state.idle += 1;
-                state = inner.changed.wait(state).unwrap_or_else(|p| p.into_inner());
+                let (woken, waited) = inner
+                    .changed
+                    .wait_timeout(state, IDLE)
+                    .unwrap_or_else(|p| p.into_inner());
+                state = woken;
                 state.idle -= 1;
+                if waited.timed_out() && state.threads > inner.threads && state.jobs.is_empty() {
+                    state.threads -= 1;
+                    return;
+                }
             }
         };
         inner.run(job);
@@ -183,9 +294,15 @@ impl Pool {
                 plugin,
                 host,
                 threads: lanes.threads.max(1),
+                most: if lanes.grow {
+                    MAX_THREADS.max(lanes.threads)
+                } else {
+                    lanes.threads.max(1)
+                },
                 state: Mutex::default(),
                 changed: Condvar::new(),
                 workers: Mutex::default(),
+                warned: AtomicBool::new(false),
             }),
             events,
         })
@@ -204,29 +321,10 @@ impl Pool {
         };
         let mut state = self.inner.state();
         state.jobs.push_back(job);
-        let start = state.idle == 0 && state.threads < self.inner.threads;
-        if start {
-            state.threads += 1;
-        }
+        let start = self.inner.claim_thread(&mut state);
         drop(state);
         if start {
-            let inner = Arc::clone(&self.inner);
-            match spawn("plugin-worker", move || work(&inner)) {
-                Ok(thread) => self
-                    .inner
-                    .workers
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .push(thread),
-                Err(error) => {
-                    let mut state = self.inner.state();
-                    state.threads -= 1;
-                    // The threads already there take the job; without any, nothing would.
-                    if state.threads == 0 {
-                        return Err(error);
-                    }
-                }
-            }
+            self.inner.start_thread()?;
         }
         self.inner.changed.notify_one();
         Ok(())
