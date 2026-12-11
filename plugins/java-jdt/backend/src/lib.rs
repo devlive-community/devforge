@@ -31,11 +31,11 @@ pub mod settings;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Reply, SerialPlugin, ServiceCall};
+use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, PluginMutexGuard, Reply, ServiceCall};
 use serde_json::{Value, json};
 
 use crate::launch::{Bundle, Prepared, launch};
@@ -79,7 +79,7 @@ struct State {
 
 #[derive(Debug, Clone)]
 pub struct JdtPlugin {
-    state: Arc<Mutex<State>>,
+    state: Arc<PluginMutex<State>>,
     data: Option<PathBuf>,
 }
 
@@ -102,8 +102,8 @@ impl JdtPlugin {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    fn lock(&self) -> PluginMutexGuard<'_, State> {
+        self.state.lock()
     }
 
     /// What JDT LS gets for the project at `root`: its model, or none when the IDE has none.
@@ -261,8 +261,8 @@ impl JdtPlugin {
         found
     }
 
-    /// Answers `execute` (`{project, command, arguments?}`) through `reply`, on a thread of
-    /// its own: starting the server may ask this plugin's `launch`.
+    /// Answers `execute` (`{project, command, arguments?}`) through `reply`. Starting the
+    /// server may ask this plugin's `launch` meanwhile, which another thread answers.
     fn execute(host: &Host, args: &Value, reply: Reply) {
         let Some(project) = args["project"].as_str() else {
             reply.send(Err(
@@ -282,15 +282,7 @@ impl JdtPlugin {
             "command": command,
             "arguments": args.get("arguments").cloned().unwrap_or_else(|| json!([])),
         });
-        let host = host.clone();
-        let spawned = std::thread::Builder::new()
-            .name("jdt-execute".into())
-            .spawn(move || {
-                reply.send(host.request_within(EXECUTE_TIMEOUT, "language/execute", params));
-            });
-        if let Err(error) = spawned {
-            log(&Error::new("jdt.io").with("reason", error.to_string()));
-        }
+        reply.send(host.request_within(EXECUTE_TIMEOUT, "language/execute", params));
     }
 
     /// The user retried the failed preparation: it runs again, and the servers that could not
@@ -319,20 +311,14 @@ impl JdtPlugin {
         if !self.lock().launched.contains(&root) {
             return;
         }
-        let host = host.clone();
-        // Reading the model asks the IDE, which may be busy; never on the worker.
-        let _ = std::thread::Builder::new()
-            .name("jdt-sync".into())
-            .spawn(move || {
-                let settings = Self::settings(&host, &root);
-                let configured = host.request(
-                    "language/configure",
-                    json!({ "project": root, "server": SERVER, "settings": settings }),
-                );
-                if let Err(error) = configured {
-                    log(&error);
-                }
-            });
+        let settings = Self::settings(host, &root);
+        let configured = host.request(
+            "language/configure",
+            json!({ "project": root, "server": SERVER, "settings": settings }),
+        );
+        if let Err(error) = configured {
+            log(&error);
+        }
     }
 }
 
@@ -360,9 +346,9 @@ fn log(error: &Error) {
     eprintln!("devforge-java-jdt: {}: {error}", error.code());
 }
 
-impl SerialPlugin for JdtPlugin {
+impl Plugin for JdtPlugin {
     fn call_extension(
-        &mut self,
+        &self,
         host: &Cx,
         implementation: &str,
         method: &str,
@@ -380,7 +366,7 @@ impl SerialPlugin for JdtPlugin {
         self.launch(host, &root)
     }
 
-    fn call_service(&mut self, host: &Cx, call: ServiceCall, reply: Reply) {
+    fn call_service(&self, host: &Cx, call: ServiceCall, reply: Reply) {
         if call.implementation == COMMANDS_IMPLEMENTATION && call.method == "execute" {
             Self::execute(host, &call.args, reply);
         } else {
@@ -390,7 +376,7 @@ impl SerialPlugin for JdtPlugin {
         }
     }
 
-    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
+    fn event(&self, host: &Cx, topic: &str, event: Value) {
         if topic == devforge_process_sdk::TASK_RETRY && event["key"] == TASK {
             self.retry(host);
         } else if topic == WORKSPACE_CHANGED

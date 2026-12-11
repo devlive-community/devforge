@@ -2,7 +2,7 @@ use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
 use devforge_base::Error;
-use devforge_process_sdk::{RpcMessage, read_frame, serve_serial_on, write_frame};
+use devforge_process_sdk::{RpcMessage, read_frame, serve_on, write_frame};
 use serde_json::{Value, json};
 
 use super::JdtPlugin;
@@ -30,7 +30,7 @@ fn launch(plugin: JdtPlugin) -> Value {
     let request = RpcMessage::request(1, "plugin/callExtension", params);
     write_frame(&mut input, &request.encode()).expect("frame");
     let sink = Sink::default();
-    serve_serial_on(Cursor::new(input), sink.clone(), plugin).expect("served");
+    serve_on(Cursor::new(input), sink.clone(), plugin).expect("served");
     let bytes = sink.0.lock().expect("sink").clone();
     let mut reader = Cursor::new(bytes);
     // Notifications the plugin sent come first; the answer has the request's id.
@@ -112,4 +112,47 @@ fn a_prepared_server_starts_at_once_and_a_failure_is_told_once() {
             .launched
             .contains(std::path::Path::new("/work/app"))
     );
+}
+
+#[test]
+fn a_command_is_answered_while_a_launch_waits_for_the_ide() {
+    let temp = tempfile::tempdir().expect("temp");
+    let (input, mut to_plugin) = std::io::pipe().expect("pipe");
+    let (from_plugin, output) = std::io::pipe().expect("pipe");
+    let plugin = JdtPlugin::with_data(Some(temp.path().to_path_buf()));
+    let served =
+        std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
+    let mut from_plugin = std::io::BufReader::new(from_plugin);
+    let mut next = || {
+        let frame = read_frame(&mut from_plugin)
+            .expect("read")
+            .expect("a message");
+        RpcMessage::decode(&frame).expect("message")
+    };
+    let launch = json!({ "implementation": "jdtls", "method": "launch",
+                         "args": { "project": "/work/app", "server": "jdtls" } });
+    let request = RpcMessage::request(1, "plugin/callExtension", launch);
+    write_frame(&mut to_plugin, &request.encode()).expect("send");
+    // The launch asks the IDE for the bundles, which takes its time answering.
+    let RpcMessage::Request { method, .. } = next() else {
+        panic!("expected the plugin to ask the IDE");
+    };
+    assert_eq!(method, "extensions/list");
+    let execute = json!({
+        "implementation": super::COMMANDS_IMPLEMENTATION,
+        "method": "execute",
+        "args": {},
+        "caller": { "plugin": "a.b.c", "dir": "/plugins/a.b.c" },
+    });
+    let request = RpcMessage::request(2, "plugin/callService", execute);
+    write_frame(&mut to_plugin, &request.encode()).expect("send");
+    let answer = next().to_json();
+    assert_eq!(answer["id"], 2, "{answer}");
+    assert_eq!(
+        answer["error"]["data"]["code"], "plugin.params.invalid",
+        "{answer}"
+    );
+    // The IDE goes away: the waiting launch ends too.
+    drop(to_plugin);
+    served.join().expect("join").expect("served");
 }
