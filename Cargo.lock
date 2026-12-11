@@ -1532,6 +1532,7 @@ name = "devforge-parser-kit"
 version = "0.1.0"
 dependencies = [
  "devforge-syntax",
+ "devforge-text",
 ]
 
 [[package]]

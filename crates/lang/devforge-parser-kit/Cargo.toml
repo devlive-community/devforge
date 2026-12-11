@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 devforge-syntax.workspace = true
+devforge-text.workspace = true
 
 [lints]
 workspace = true

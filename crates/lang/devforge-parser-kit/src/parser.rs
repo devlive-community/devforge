@@ -349,6 +349,24 @@ fn pair(kinds: &[SyntaxKind], brackets: &[(SyntaxKind, SyntaxKind)]) -> Vec<Opti
     partners
 }
 
+/// True when every bracket among the significant tokens of `lexed` has its partner.
+pub(crate) fn all_paired(lexed: &Lexed<'_>, rules: &impl crate::parse::SyntaxRules) -> bool {
+    let brackets = rules.brackets();
+    let kinds: Vec<SyntaxKind> = (0..lexed.len())
+        .map(|index| lexed.kind(index))
+        .filter(|&kind| !rules.is_trivia(kind))
+        .collect();
+    let is_bracket = |kind: SyntaxKind| {
+        brackets
+            .iter()
+            .any(|&(open, close)| kind == open || kind == close)
+    };
+    pair(&kinds, brackets)
+        .iter()
+        .zip(&kinds)
+        .all(|(partner, &kind)| partner.is_some() || !is_bracket(kind))
+}
+
 /// A node started and not yet finished. Complete it with its kind, or abandon it.
 #[derive(Debug)]
 #[must_use = "a marker must be completed or abandoned"]

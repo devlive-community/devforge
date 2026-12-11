@@ -43,6 +43,13 @@ pub struct SyntaxError {
     pub expected: Option<SyntaxKind>,
 }
 
+impl SyntaxError {
+    /// Text order, and a fixed order among problems at the same place.
+    pub(crate) fn order(&self, other: &Self) -> std::cmp::Ordering {
+        (self.offset, self.code, self.expected).cmp(&(other.offset, other.code, other.expected))
+    }
+}
+
 /// A parsed text: its tree and its problems.
 #[derive(Debug, Clone)]
 pub struct Parse {
@@ -78,6 +85,17 @@ pub fn parse_with_cache(
     grammar: impl FnOnce(&mut Parser<'_>),
     cache: &mut NodeCache,
 ) -> Parse {
+    run(lexed, rules, root, grammar, cache).0
+}
+
+/// [`parse_with_cache`], and whether the grammar consumed every significant token.
+pub(crate) fn run(
+    lexed: &Lexed<'_>,
+    rules: &impl SyntaxRules,
+    root: SyntaxKind,
+    grammar: impl FnOnce(&mut Parser<'_>),
+    cache: &mut NodeCache,
+) -> (Parse, bool) {
     assert_eq!(
         lexed.end_of_tokens(),
         TextSize::of(lexed.text()),
@@ -86,7 +104,8 @@ pub fn parse_with_cache(
     let mut p = Parser::new(lexed, |kind| rules.is_trivia(kind), rules.brackets());
     let file = p.start();
     grammar(&mut p);
-    if !p.at_end() {
+    let complete = p.at_end();
+    if !complete {
         let rest = p.start();
         p.error("syntax.unexpected");
         while !p.at_end() {
@@ -102,8 +121,8 @@ pub fn parse_with_cache(
         offset: lexed.range(index).start(),
         expected: None,
     }));
-    errors.sort_by_key(|error| error.offset);
-    Parse { green, errors }
+    errors.sort_by(SyntaxError::order);
+    (Parse { green, errors }, complete)
 }
 
 #[cfg(test)]
