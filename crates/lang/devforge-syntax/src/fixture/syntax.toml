@@ -1,0 +1,8 @@
+# A small grammar whose generated code the crate's tests compile and use, so the generator and
+# the `ast` support are checked together.
+language = 900
+grammar = "fixture.ungram"
+kinds = "kinds.rs"
+nodes = "nodes.rs"
+kinds-module = "super::kinds"
+tokens = ["ident", "number", "whitespace"]

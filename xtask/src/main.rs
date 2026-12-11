@@ -7,6 +7,8 @@ mod codegen;
 mod parity;
 mod rules;
 mod shell;
+mod syntax_gen;
+mod ungrammar;
 
 use std::process::ExitCode;
 
@@ -48,7 +50,7 @@ fn print_usage() {
     println!("  api-parity            check that the WIT and Rust plugin APIs are paired");
     println!("  rules [--file <path>]   run the convention scanner (or scan the given files)");
     println!(
-        "  codegen [--check]     generate TypeScript protocol bindings (or verify they are current)"
+        "  codegen [--check]     generate protocol bindings and typed syntax (or verify they are current)"
     );
     println!("  help                  show this message");
 }

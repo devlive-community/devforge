@@ -1,0 +1,27 @@
+// Statements and sums, enough to try every kind of accessor.
+
+File =
+  Stmt*
+
+Stmt =
+  Let
+| ExprStmt
+
+Let =
+  'let' 'mut'? name:Name '=' Expr ';'
+
+ExprStmt =
+  Expr ';'
+
+Expr =
+  Literal
+| Binary
+
+Binary =
+  lhs:Expr op:('+' | '-') rhs:Expr
+
+Literal =
+  'number'
+
+Name =
+  'ident'

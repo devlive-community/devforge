@@ -14,13 +14,21 @@
 //! Every language owns its own [`SyntaxKind`] space ([`LanguageId`] plus a local number), so
 //! trees of several languages can be put together, as when one language is injected into a
 //! string of another.
+//!
+//! On top, [`ast`] gives typed views of nodes, generated per language from its grammar.
 
+// Generated code names this crate by its name, also in this crate's own tests.
+#[cfg(test)]
+extern crate self as devforge_syntax;
+
+pub mod ast;
 mod builder;
 mod cache;
 mod green;
 mod kind;
 mod red;
 
+pub use ast::AstNode;
 pub use builder::{Checkpoint, GreenNodeBuilder};
 pub use cache::NodeCache;
 pub use devforge_text::{TextRange, TextSize};

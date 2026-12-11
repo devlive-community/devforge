@@ -1,8 +1,11 @@
-//! `cargo xtask codegen`: TypeScript declarations for the DevForge Protocol.
+//! `cargo xtask codegen`: code generated from a single source of truth.
 //!
-//! The Rust types in `devforge-protocol` are the source of truth. This command renders them into
-//! `frontend/protocol/src/generated.ts`; `--check` fails when the file is out of date, so the
-//! frontend can never drift from the core.
+//! - TypeScript declarations for the DevForge Protocol: the Rust types in `devforge-protocol`
+//!   are rendered into `frontend/protocol/src/generated.ts`, so the frontend can never drift
+//!   from the core.
+//! - Each language's syntax kinds and typed nodes, from its grammar (see `syntax_gen`).
+//!
+//! `--check` fails when a generated file is out of date.
 
 use std::fs;
 use std::path::PathBuf;
@@ -56,23 +59,31 @@ pub fn render() -> String {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let check = args.iter().any(|arg| arg == "--check");
-    let path: PathBuf = shell::repo_root().join(OUTPUT);
-    let expected = render();
-    if check {
-        let current = fs::read_to_string(&path).unwrap_or_default();
-        if current != expected {
-            return Err(format!(
-                "{OUTPUT} is out of date; run `cargo xtask codegen` and commit the result"
-            ));
+    let root = shell::repo_root();
+    let mut files: Vec<(PathBuf, String)> = vec![(root.join(OUTPUT), render())];
+    files.extend(crate::syntax_gen::render_all(&root)?);
+    for (path, expected) in files {
+        let shown = path
+            .strip_prefix(&root)
+            .unwrap_or(&path)
+            .display()
+            .to_string();
+        if check {
+            let current = fs::read_to_string(&path).unwrap_or_default();
+            if current != expected {
+                return Err(format!(
+                    "{shown} is out of date; run `cargo xtask codegen` and commit the result"
+                ));
+            }
+            println!("{shown} is up to date");
+            continue;
         }
-        println!("{OUTPUT} is up to date");
-        return Ok(());
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|err| format!("{}: {err}", parent.display()))?;
+        }
+        fs::write(&path, expected).map_err(|err| format!("{}: {err}", path.display()))?;
+        println!("wrote {shown}");
     }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|err| format!("{}: {err}", parent.display()))?;
-    }
-    fs::write(&path, expected).map_err(|err| format!("{}: {err}", path.display()))?;
-    println!("wrote {OUTPUT}");
     Ok(())
 }
 
