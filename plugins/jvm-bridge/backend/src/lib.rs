@@ -32,7 +32,7 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
-    DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Plugin, Reply, SETTINGS_CHANGED,
+    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Plugin, Reply, SETTINGS_CHANGED,
     ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
 };
 use serde_json::{Value, json};
@@ -522,12 +522,12 @@ impl Steps for HostSteps<'_> {
 }
 
 impl Plugin for JvmBridgePlugin {
-    fn deactivate(&mut self, _host: &Host) -> Result<()> {
+    fn deactivate(&mut self, _host: &Cx) -> Result<()> {
         self.pool.shutdown();
         Ok(())
     }
 
-    fn call_service(&mut self, host: &Host, call: ServiceCall, reply: Reply) {
+    fn call_service(&mut self, host: &Cx, call: ServiceCall, reply: Reply) {
         if call.implementation != service::IMPLEMENTATION
             && call.implementation != service::RUNTIME_IMPLEMENTATION
         {
@@ -535,7 +535,7 @@ impl Plugin for JvmBridgePlugin {
                 .with("implementation", call.implementation)));
             return;
         }
-        let (this, host) = (self.clone(), host.clone());
+        let (this, host) = (self.clone(), host.host().clone());
         // Calls take long (installing the runtime, the service's own work): never on the
         // worker. A failed spawn drops `reply`, which answers the caller.
         let _ = std::thread::Builder::new()
@@ -543,7 +543,7 @@ impl Plugin for JvmBridgePlugin {
             .spawn(move || reply.send(this.serve(&host, &call)));
     }
 
-    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
         let text = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
         match topic {
             NOTICE_ACTION if text("id") == NOTICE => {
@@ -566,7 +566,7 @@ impl Plugin for JvmBridgePlugin {
                 return;
             }
             SETTINGS_CHANGED => {
-                let (this, host) = (self.clone(), host.clone());
+                let (this, host) = (self.clone(), host.host().clone());
                 let _ = std::thread::Builder::new()
                     .name("jvm-bridge-settings".into())
                     .spawn(move || this.settings_changed(&host));

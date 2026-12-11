@@ -18,7 +18,7 @@ pub use shell::ShellCommand;
 pub use terminals::{SCROLLBACK_BYTES, TerminalInfo, Terminals};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, Plugin, UiCaller};
+use devforge_process_sdk::{Cx, Host, Plugin, UiCaller};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -100,13 +100,13 @@ impl TerminalPlugin {
 }
 
 impl Plugin for TerminalPlugin {
-    fn deactivate(&mut self, _host: &Host) -> Result<()> {
+    fn deactivate(&mut self, _host: &Cx) -> Result<()> {
         // Dropping them ends every shell.
         self.terminals = None;
         Ok(())
     }
 
-    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
         if topic == "platform.window.closed"
             && let Ok(event) = serde_json::from_value::<WindowEvent>(event)
         {
@@ -116,7 +116,7 @@ impl Plugin for TerminalPlugin {
 
     fn ui_request(
         &mut self,
-        host: &Host,
+        host: &Cx,
         caller: &UiCaller,
         method: &str,
         value: Value,

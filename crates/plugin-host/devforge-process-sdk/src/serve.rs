@@ -12,6 +12,7 @@ use devforge_base::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::context::{Call, Cx, Handling, Open, current_cancelled};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcError, RpcId, RpcMessage};
 
@@ -45,28 +46,29 @@ fn default_limit() -> usize {
     100
 }
 
-/// What a process plugin does. Calls arrive one at a time, in the order the IDE sent them.
+/// What a process plugin does. Calls arrive one at a time, in the order the IDE sent them; each
+/// gets a [`Cx`]: the way back to the IDE, and whether the IDE still wants the answer.
 pub trait Plugin: Send + 'static {
-    fn activate(&mut self, _host: &Host) -> Result<()> {
+    fn activate(&mut self, _cx: &Cx) -> Result<()> {
         Ok(())
     }
 
-    fn deactivate(&mut self, _host: &Host) -> Result<()> {
+    fn deactivate(&mut self, _cx: &Cx) -> Result<()> {
         Ok(())
     }
 
     /// Runs a command the plugin contributes.
-    fn command(&mut self, _host: &Host, id: &str, _args: Value) -> Result<Value> {
+    fn command(&mut self, _cx: &Cx, id: &str, _args: Value) -> Result<Value> {
         Err(Error::new("plugin.command.unsupported").with("command", id))
     }
 
     /// An event of the IDE, such as `platform.window.closed` (`{window}`).
-    fn event(&mut self, _host: &Host, _topic: &str, _event: Value) {}
+    fn event(&mut self, _cx: &Cx, _topic: &str, _event: Value) {}
 
     /// A call from one of the plugin's own UI modules.
     fn ui_request(
         &mut self,
-        _host: &Host,
+        _cx: &Cx,
         _caller: &UiCaller,
         method: &str,
         _params: Value,
@@ -78,7 +80,7 @@ pub trait Plugin: Send + 'static {
     /// `{items, total}`, tree items saying `hasChildren`.
     fn view_page(
         &mut self,
-        _host: &Host,
+        _cx: &Cx,
         _caller: &UiCaller,
         provider: &str,
         _request: PageRequest,
@@ -90,7 +92,7 @@ pub trait Plugin: Send + 'static {
     /// the plugin owning the extension point (see [`Host::call_extension`]).
     fn call_extension(
         &mut self,
-        _host: &Host,
+        _cx: &Cx,
         implementation: &str,
         method: &str,
         _args: Value,
@@ -103,8 +105,8 @@ pub trait Plugin: Send + 'static {
     /// A call to a service the plugin declares (`[[services]]` with `impl =
     /// "<implementation>"`), made by a plugin that depends on it (see [`Host::call_service`]).
     /// A service may take long: answer through `reply`, later and from another thread, so
-    /// the plugin keeps serving meanwhile.
-    fn call_service(&mut self, _host: &Host, call: ServiceCall, reply: Reply) {
+    /// the plugin keeps serving meanwhile; [`Reply::cancelled`] says when the caller gave up.
+    fn call_service(&mut self, _cx: &Cx, call: ServiceCall, reply: Reply) {
         reply.send(Err(Error::new("plugin.service.unsupported")
             .with("implementation", call.implementation)
             .with("method", call.method)));
@@ -134,7 +136,7 @@ pub struct ServiceCall {
 #[derive(Debug)]
 pub struct Reply {
     host: Host,
-    id: Option<RpcId>,
+    call: Option<Arc<Call>>,
 }
 
 impl Reply {
@@ -142,14 +144,14 @@ impl Reply {
         self.answer(outcome);
     }
 
+    /// Whether the caller gave up on the answer (see [`Cx::cancelled`]).
+    pub fn cancelled(&self) -> bool {
+        self.call.as_deref().is_some_and(Call::is_cancelled)
+    }
+
     fn answer(&mut self, outcome: Result<Value>) {
-        if let Some(id) = self.id.take() {
-            let reply = RpcMessage::Response {
-                id: Some(id),
-                outcome: outcome.map_err(|error| RpcError::from_error(&error)),
-            };
-            // The IDE went away; nobody waits for the answer.
-            let _ = self.host.send(&reply);
+        if let Some(call) = self.call.take() {
+            self.host.answer(&call, outcome);
         }
     }
 }
@@ -231,11 +233,12 @@ pub struct Downloaded {
     pub mirror: bool,
 }
 
-/// Answers the plugin waits for, by request id.
+/// Answers the plugin waits for, by request id, and the IDE's requests it has not answered.
 #[derive(Default)]
 struct Calls {
     next: AtomicI64,
     waiting: Mutex<Waiting>,
+    open: Open,
 }
 
 impl Calls {
@@ -275,9 +278,21 @@ impl Host {
         write_frame(&mut *out, &message.encode())
     }
 
+    /// Answers the IDE's request `call`.
+    fn answer(&self, call: &Call, outcome: Result<Value>) {
+        self.calls.open.end(call);
+        let reply = RpcMessage::Response {
+            id: Some(call.id().clone()),
+            outcome: outcome.map_err(|error| RpcError::from_error(&error)),
+        };
+        // The IDE went away; reading ends soon.
+        let _ = self.send(&reply);
+    }
+
     /// Asks the IDE and waits for its answer, at most [`REQUEST_TIMEOUT`]. Errors: the IDE's,
     /// `process.request.timeout` (`method`, `millis`), or `process.host.gone` when the IDE
-    /// stopped talking.
+    /// stopped talking, [`Error::cancelled`] when the IDE cancelled the call being handled
+    /// on this thread.
     ///
     /// The plugin keeps receiving while it waits, but handles one request at a time: a call
     /// that comes back to this plugin before the answer waits until the timeout.
@@ -287,6 +302,9 @@ impl Host {
 
     /// [`Self::request`], waiting at most `timeout`.
     pub fn request_within(&self, timeout: Duration, method: &str, params: Value) -> Result<Value> {
+        if current_cancelled() {
+            return Err(Error::cancelled());
+        }
         let id = self.calls.next.fetch_add(1, Ordering::Relaxed) + 1;
         let (reply, answer) = mpsc::channel();
         match self.calls.waiting().as_mut() {
@@ -662,7 +680,7 @@ fn not_found(method: &str) -> RpcError {
 /// What a request is answered with.
 fn answer(
     plugin: &mut dyn Plugin,
-    host: &Host,
+    cx: &Cx,
     method: &str,
     params: Value,
 ) -> std::result::Result<Value, RpcError> {
@@ -670,25 +688,54 @@ fn answer(
         "initialize" => Ok(json!({})),
         "shutdown" | "plugin/importState" => Ok(Value::Null),
         "plugin/exportState" => Ok(Value::Null),
-        "plugin/activate" => plugin.activate(host).map(|()| Value::Null),
-        "plugin/deactivate" => plugin.deactivate(host).map(|()| Value::Null),
+        "plugin/activate" => plugin.activate(cx).map(|()| Value::Null),
+        "plugin/deactivate" => plugin.deactivate(cx).map(|()| Value::Null),
         "plugin/handleCommand" => {
-            parse::<CommandParams>(params).and_then(|p| plugin.command(host, &p.id, p.args))
+            parse::<CommandParams>(params).and_then(|p| plugin.command(cx, &p.id, p.args))
         }
         "plugin/uiRequest" => parse::<UiParams>(params)
-            .and_then(|p| plugin.ui_request(host, &p.caller, &p.method, p.params)),
+            .and_then(|p| plugin.ui_request(cx, &p.caller, &p.method, p.params)),
         "plugin/viewPage" => parse::<ViewParams>(params)
-            .and_then(|p| plugin.view_page(host, &p.caller, &p.provider, p.request)),
+            .and_then(|p| plugin.view_page(cx, &p.caller, &p.provider, p.request)),
         "plugin/callExtension" => parse::<ExtensionParams>(params)
-            .and_then(|p| plugin.call_extension(host, &p.implementation, &p.method, p.args)),
+            .and_then(|p| plugin.call_extension(cx, &p.implementation, &p.method, p.args)),
         _ => return Err(not_found(method)),
     };
     outcome.map_err(|error| RpcError::from_error(&error))
 }
 
+/// Handles one request of the IDE and answers it, unless the IDE cancelled it while it waited.
+fn handle(plugin: &mut dyn Plugin, host: &Host, call: Arc<Call>, method: &str, params: Value) {
+    if call.is_cancelled() {
+        host.answer(&call, Err(Error::cancelled()));
+        return;
+    }
+    let _handling = Handling::start(Some(&call));
+    let cx = Cx::new(host.clone(), Some(Arc::clone(&call)));
+    if method == "plugin/callService" {
+        let reply = Reply {
+            host: host.clone(),
+            call: Some(call),
+        };
+        match parse::<ServiceCall>(params) {
+            Ok(service) => plugin.call_service(&cx, service, reply),
+            Err(error) => reply.send(Err(error)),
+        }
+        return;
+    }
+    let outcome = answer(plugin, &cx, method, params);
+    host.calls.open.end(&call);
+    let reply = RpcMessage::Response {
+        id: Some(call.id().clone()),
+        outcome,
+    };
+    // The IDE went away; reading ends soon.
+    let _ = host.send(&reply);
+}
+
 enum Work {
     Request {
-        id: RpcId,
+        call: Arc<Call>,
         method: String,
         params: Value,
     },
@@ -698,6 +745,11 @@ enum Work {
     },
 }
 
+#[derive(Deserialize)]
+struct CancelParams {
+    id: RpcId,
+}
+
 /// Serves `plugin` on stdin and stdout until the IDE says `exit` or closes stdin.
 pub fn serve(plugin: impl Plugin) -> Result<()> {
     serve_on(BufReader::new(std::io::stdin()), std::io::stdout(), plugin)
@@ -705,6 +757,9 @@ pub fn serve(plugin: impl Plugin) -> Result<()> {
 
 /// Serves `plugin` on `input` and `output`. Messages are read on the calling thread and handled
 /// in order on another, so the plugin may take its time without blocking the reading.
+/// `$/cancelRequest` (`{id}`) marks that request cancelled: it is answered
+/// [`Error::cancelled`] without being handled when it had not started yet, and its [`Cx`] says
+/// so when it had.
 pub fn serve_on(
     mut input: impl BufRead,
     output: impl Write + Send + 'static,
@@ -724,26 +779,15 @@ pub fn serve_on(
             .spawn(move || {
                 for item in work {
                     match item {
-                        Work::Request { id, method, params } if method == "plugin/callService" => {
-                            let reply = Reply {
-                                host: host.clone(),
-                                id: Some(id),
-                            };
-                            match parse::<ServiceCall>(params) {
-                                Ok(call) => plugin.call_service(&host, call, reply),
-                                Err(error) => reply.send(Err(error)),
-                            }
+                        Work::Request {
+                            call,
+                            method,
+                            params,
+                        } => handle(&mut plugin, &host, call, &method, params),
+                        Work::Event { topic, event } => {
+                            let cx = Cx::new(host.clone(), None);
+                            plugin.event(&cx, &topic, event);
                         }
-                        Work::Request { id, method, params } => {
-                            let outcome = answer(&mut plugin, &host, &method, params);
-                            let reply = RpcMessage::Response {
-                                id: Some(id),
-                                outcome,
-                            };
-                            // The IDE went away; reading ends soon.
-                            let _ = host.send(&reply);
-                        }
-                        Work::Event { topic, event } => plugin.event(&host, &topic, event),
                     }
                 }
             })
@@ -760,9 +804,19 @@ pub fn serve_on(
             Err(error) => break Err(error),
         };
         let item = match message {
-            RpcMessage::Request { id, method, params } => Work::Request { id, method, params },
+            RpcMessage::Request { id, method, params } => Work::Request {
+                call: calls.open.begin(id),
+                method,
+                params,
+            },
             RpcMessage::Notification { method, params } => match method.as_str() {
                 "exit" => break Ok(()),
+                "$/cancelRequest" => {
+                    if let Ok(p) = parse::<CancelParams>(params) {
+                        calls.open.cancel(&p.id);
+                    }
+                    continue;
+                }
                 "plugin/handleEvent" => match parse::<EventParams>(params) {
                     Ok(p) => Work::Event {
                         topic: p.topic,

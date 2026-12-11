@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, Plugin, SERVICE_NOTE, TASK_CANCELLED};
+use devforge_process_sdk::{Cx, Host, Plugin, SERVICE_NOTE, TASK_CANCELLED};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
@@ -192,7 +192,7 @@ impl GradlePlugin {
 impl Plugin for GradlePlugin {
     fn call_extension(
         &mut self,
-        host: &Host,
+        host: &Cx,
         implementation: &str,
         method: &str,
         args: Value,
@@ -242,7 +242,7 @@ impl Plugin for GradlePlugin {
         }
     }
 
-    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
         if topic == SERVICE_NOTE {
             // Gradle's output while it imports, for the import task's log.
             if let Some((key, level, text)) = full::log_line(&event) {
@@ -259,7 +259,7 @@ impl Plugin for GradlePlugin {
         if topic != TASK_CANCELLED || !key.starts_with(full::TASK_PREFIX) {
             return;
         }
-        let (host, key) = (host.clone(), key.to_string());
+        let (host, key) = (host.host().clone(), key.to_string());
         // Asking the IDE waits for its answer: not on the worker.
         let _ = std::thread::Builder::new()
             .name("gradle-cancel".into())

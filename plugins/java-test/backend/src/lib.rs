@@ -13,7 +13,7 @@ pub mod model;
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{DownloadRequest, Host, Plugin};
+use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -149,7 +149,7 @@ impl TestPlugin {
 impl Plugin for TestPlugin {
     fn call_extension(
         &mut self,
-        host: &Host,
+        host: &Cx,
         implementation: &str,
         method: &str,
         args: Value,

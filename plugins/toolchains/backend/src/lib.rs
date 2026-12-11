@@ -56,8 +56,8 @@ use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
-    DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, TASK_CANCELLED,
-    Task, UiCaller,
+    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
+    TASK_CANCELLED, Task, UiCaller,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -532,7 +532,7 @@ impl ToolchainsPlugin {
 }
 
 impl Plugin for ToolchainsPlugin {
-    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
         let text = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
         match topic {
             PROJECT_OPENED => {
@@ -576,14 +576,14 @@ impl Plugin for ToolchainsPlugin {
         }
     }
 
-    fn deactivate(&mut self, _host: &Host) -> Result<()> {
+    fn deactivate(&mut self, _host: &Cx) -> Result<()> {
         self.registry = None;
         Ok(())
     }
 
     fn ui_request(
         &mut self,
-        host: &Host,
+        host: &Cx,
         caller: &UiCaller,
         method: &str,
         params: Value,

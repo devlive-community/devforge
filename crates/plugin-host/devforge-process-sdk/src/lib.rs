@@ -42,13 +42,19 @@
 //!   ([`Host::settings`], [`Host::set_setting`]); the event [`SETTINGS_CHANGED`] (`{keys}`) says
 //!   some of them changed.
 //!
+//! - **Cancellation**: `$/cancelRequest` (`{id}`) says the IDE gave up on a request: one not
+//!   started yet is answered `cancelled` without being handled; one being handled sees it in
+//!   [`Cx::cancelled`], and its further questions to the IDE fail.
+//!
 //! The IDE side lives in `devforge-process-host`; a plugin's executable implements [`Plugin`]
 //! and calls [`serve`].
 
+mod context;
 mod framing;
 mod jsonrpc;
 mod serve;
 
+pub use context::Cx;
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serve::{

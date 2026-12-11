@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{DownloadRequest, Host, Plugin, Reply, ServiceCall};
+use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -261,13 +261,13 @@ fn download(
 }
 
 impl Plugin for RepositoryPlugin {
-    fn call_service(&mut self, host: &Host, call: ServiceCall, reply: Reply) {
+    fn call_service(&mut self, host: &Cx, call: ServiceCall, reply: Reply) {
         if call.implementation != IMPLEMENTATION {
             reply.send(Err(Error::new("plugin.service.unsupported")
                 .with("implementation", call.implementation)));
             return;
         }
-        let (this, host) = (self.clone(), host.clone());
+        let (this, host) = (self.clone(), host.host().clone());
         // Building the index and downloading take long: never on the worker.
         let _ = std::thread::Builder::new()
             .name("jvm-repository".into())

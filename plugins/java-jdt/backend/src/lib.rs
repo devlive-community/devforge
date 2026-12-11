@@ -35,7 +35,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, Plugin, Reply, ServiceCall};
+use devforge_process_sdk::{Cx, Host, Plugin, Reply, ServiceCall};
 use serde_json::{Value, json};
 
 use crate::launch::{Bundle, Prepared, launch};
@@ -363,7 +363,7 @@ fn log(error: &Error) {
 impl Plugin for JdtPlugin {
     fn call_extension(
         &mut self,
-        host: &Host,
+        host: &Cx,
         implementation: &str,
         method: &str,
         args: Value,
@@ -380,7 +380,7 @@ impl Plugin for JdtPlugin {
         self.launch(host, &root)
     }
 
-    fn call_service(&mut self, host: &Host, call: ServiceCall, reply: Reply) {
+    fn call_service(&mut self, host: &Cx, call: ServiceCall, reply: Reply) {
         if call.implementation == COMMANDS_IMPLEMENTATION && call.method == "execute" {
             Self::execute(host, &call.args, reply);
         } else {
@@ -390,7 +390,7 @@ impl Plugin for JdtPlugin {
         }
     }
 
-    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
         if topic == devforge_process_sdk::TASK_RETRY && event["key"] == TASK {
             self.retry(host);
         } else if topic == WORKSPACE_CHANGED

@@ -13,7 +13,7 @@ pub use files::{HIDDEN, list};
 pub use watch::Watches;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, PageRequest, Plugin, UiCaller};
+use devforge_process_sdk::{Cx, Host, PageRequest, Plugin, UiCaller};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -48,12 +48,12 @@ impl ProjectViewPlugin {
 }
 
 impl Plugin for ProjectViewPlugin {
-    fn deactivate(&mut self, _host: &Host) -> Result<()> {
+    fn deactivate(&mut self, _host: &Cx) -> Result<()> {
         self.watches = None;
         Ok(())
     }
 
-    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
         if topic == "platform.window.closed"
             && let Ok(event) = serde_json::from_value::<WindowEvent>(event)
         {
@@ -63,7 +63,7 @@ impl Plugin for ProjectViewPlugin {
 
     fn view_page(
         &mut self,
-        host: &Host,
+        host: &Cx,
         caller: &UiCaller,
         provider: &str,
         request: PageRequest,

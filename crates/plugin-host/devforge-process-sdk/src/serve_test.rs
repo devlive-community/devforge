@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use super::{Host, PageRequest, Plugin, Reply, ServiceCall, UiCaller, serve_on};
+use super::{Cx, PageRequest, Plugin, Reply, ServiceCall, UiCaller, serve_on};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcId, RpcMessage};
 
@@ -41,12 +41,12 @@ struct Echo {
 }
 
 impl Plugin for Echo {
-    fn activate(&mut self, _host: &Host) -> Result<()> {
+    fn activate(&mut self, _cx: &Cx) -> Result<()> {
         self.seen.lock().expect("seen").push("activate".into());
         Ok(())
     }
 
-    fn event(&mut self, _host: &Host, topic: &str, event: Value) {
+    fn event(&mut self, _cx: &Cx, topic: &str, event: Value) {
         self.seen
             .lock()
             .expect("seen")
@@ -55,7 +55,7 @@ impl Plugin for Echo {
 
     fn ui_request(
         &mut self,
-        host: &Host,
+        host: &Cx,
         caller: &UiCaller,
         method: &str,
         params: Value,
@@ -81,7 +81,7 @@ impl Plugin for Echo {
 
     fn view_page(
         &mut self,
-        host: &Host,
+        host: &Cx,
         caller: &UiCaller,
         provider: &str,
         request: PageRequest,
@@ -268,7 +268,7 @@ struct Asker;
 impl Plugin for Asker {
     fn ui_request(
         &mut self,
-        host: &Host,
+        host: &Cx,
         _caller: &UiCaller,
         method: &str,
         params: Value,
@@ -291,7 +291,7 @@ impl Plugin for Asker {
 
     fn call_extension(
         &mut self,
-        _host: &Host,
+        _cx: &Cx,
         implementation: &str,
         method: &str,
         args: Value,
@@ -431,7 +431,7 @@ struct Fetcher;
 impl Plugin for Fetcher {
     fn ui_request(
         &mut self,
-        host: &Host,
+        host: &Cx,
         _caller: &UiCaller,
         _method: &str,
         params: Value,
@@ -471,7 +471,7 @@ struct Configured;
 impl Plugin for Configured {
     fn ui_request(
         &mut self,
-        host: &Host,
+        host: &Cx,
         _caller: &UiCaller,
         _method: &str,
         params: Value,
@@ -514,7 +514,7 @@ struct Servicer {
 impl Plugin for Servicer {
     fn ui_request(
         &mut self,
-        host: &Host,
+        host: &Cx,
         _caller: &UiCaller,
         method: &str,
         params: Value,
@@ -536,7 +536,7 @@ impl Plugin for Servicer {
         }
     }
 
-    fn call_service(&mut self, _host: &Host, call: ServiceCall, reply: Reply) {
+    fn call_service(&mut self, _cx: &Cx, call: ServiceCall, reply: Reply) {
         match call.method.as_str() {
             "slow" => {
                 let (go, wait) = std::sync::mpsc::channel();
@@ -633,5 +633,110 @@ fn services_of_dependencies_are_called_through_the_ide() {
         panic!("expected the answer");
     };
     assert_eq!(outcome.expect("ok"), json!("hi"));
+    ide.finish();
+}
+
+/// Waits until the IDE cancels the call, then tries to ask the IDE; counts the calls it runs.
+#[derive(Default)]
+struct Patient {
+    ran: Arc<Mutex<Vec<String>>>,
+}
+
+impl Plugin for Patient {
+    fn ui_request(
+        &mut self,
+        cx: &Cx,
+        _caller: &UiCaller,
+        method: &str,
+        _params: Value,
+    ) -> Result<Value> {
+        self.ran.lock().expect("ran").push(method.to_string());
+        if method != "wait" {
+            return Ok(Value::Null);
+        }
+        cx.emit(None, "waiting", json!(cx.id()))?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !cx.cancelled() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let asked = cx
+            .request("never/asked", Value::Null)
+            .expect_err("cancelled");
+        Ok(json!({
+            "cancelled": cx.cancelled(),
+            "check": cx.check().expect_err("cancelled").code(),
+            "asked": asked.code(),
+        }))
+    }
+
+    fn call_service(&mut self, cx: &Cx, _call: ServiceCall, reply: Reply) {
+        let _ = cx.emit(None, "waiting", json!(cx.id()));
+        std::thread::spawn(move || {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while !reply.cancelled() && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let cancelled = reply.cancelled();
+            reply.send(Ok(json!({ "cancelled": cancelled })));
+        });
+    }
+}
+
+fn cancel(id: i64) -> RpcMessage {
+    RpcMessage::notification("$/cancelRequest", json!({ "id": id }))
+}
+
+#[test]
+fn cancelled_requests_stop_or_never_start() {
+    let plugin = Patient::default();
+    let ran = Arc::clone(&plugin.ran);
+    let mut ide = Ide::start(plugin);
+    ide.ui(1, "wait", json!({}));
+    let RpcMessage::Notification { method, params } = ide.next() else {
+        panic!("expected the plugin to say it waits");
+    };
+    assert_eq!(method, "ui/emit");
+    assert_eq!(params["data"], json!(1));
+    // Queued behind the waiting call, then cancelled before it starts.
+    ide.ui(2, "count", json!({}));
+    ide.send(&cancel(2));
+    // An id the plugin does not know changes nothing.
+    ide.send(&cancel(99));
+    ide.send(&cancel(1));
+    let RpcMessage::Response { id, outcome } = ide.next() else {
+        panic!("expected the waiting call's answer");
+    };
+    assert_eq!(id, Some(RpcId::Number(1)));
+    assert_eq!(
+        outcome.expect("answered"),
+        json!({ "cancelled": true, "check": "cancelled", "asked": "cancelled" })
+    );
+    let RpcMessage::Response { id, outcome } = ide.next() else {
+        panic!("expected the cancelled call's answer");
+    };
+    assert_eq!(id, Some(RpcId::Number(2)));
+    let error = outcome.expect_err("cancelled");
+    assert_eq!(error.code, crate::RpcError::CANCELLED);
+    assert!(error.into_error().is_cancelled());
+    // Calls after it run as before.
+    ide.ui(3, "count", json!({}));
+    assert_eq!(
+        ide.next(),
+        RpcMessage::response(RpcId::Number(3), Ok(Value::Null))
+    );
+    ide.finish();
+    assert_eq!(*ran.lock().expect("ran"), vec!["wait", "count"]);
+}
+
+#[test]
+fn a_service_hears_that_its_caller_gave_up() {
+    let mut ide = Ide::start(Patient::default());
+    ide.send(&service(1, "slow"));
+    assert!(matches!(ide.next(), RpcMessage::Notification { .. }));
+    ide.send(&cancel(1));
+    assert_eq!(
+        ide.next(),
+        RpcMessage::response(RpcId::Number(1), Ok(json!({ "cancelled": true })))
+    );
     ide.finish();
 }

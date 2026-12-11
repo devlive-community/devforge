@@ -51,7 +51,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Host, Plugin, TASK_CANCELLED, UiCaller};
+use devforge_process_sdk::{Cx, Host, Plugin, TASK_CANCELLED, UiCaller};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
@@ -364,7 +364,7 @@ impl MavenPlugin {
 impl Plugin for MavenPlugin {
     fn call_extension(
         &mut self,
-        host: &Host,
+        host: &Cx,
         implementation: &str,
         method: &str,
         args: Value,
@@ -421,7 +421,7 @@ impl Plugin for MavenPlugin {
 
     fn ui_request(
         &mut self,
-        host: &Host,
+        host: &Cx,
         caller: &UiCaller,
         method: &str,
         params: Value,
@@ -451,14 +451,14 @@ impl Plugin for MavenPlugin {
         }
     }
 
-    fn event(&mut self, host: &Host, topic: &str, event: Value) {
+    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
         let Some(key) = event.get("key").and_then(Value::as_str) else {
             return;
         };
         if topic != TASK_CANCELLED || !key.starts_with(full::TASK_PREFIX) {
             return;
         }
-        let (host, key) = (host.clone(), key.to_string());
+        let (host, key) = (host.host().clone(), key.to_string());
         // Asking the IDE waits for its answer: not on the worker.
         let _ = std::thread::Builder::new()
             .name("maven-cancel".into())
