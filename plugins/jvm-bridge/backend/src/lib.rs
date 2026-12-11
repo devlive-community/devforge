@@ -32,8 +32,8 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
-    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Reply, SETTINGS_CHANGED,
-    SerialPlugin, ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
+    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Plugin, Reply, SETTINGS_CHANGED,
+    ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
 };
 use serde_json::{Value, json};
 
@@ -361,24 +361,19 @@ impl JvmBridgePlugin {
             State::Asking(java) => java.clone(),
             _ => return,
         };
-        let (this, host) = (self.clone(), host.clone());
-        let _ = std::thread::Builder::new()
-            .name("jvm-bridge-choice".into())
-            .spawn(move || {
-                let mut saved = host.set_setting(RUNTIME_KEY, json!(mode.as_str()));
-                if saved.is_ok() && mode == Mode::Local {
-                    saved = host.set_setting(JAVA_HOME_KEY, json!(java.home.display().to_string()));
-                }
-                if let Err(error) = saved {
-                    eprintln!("devforge-jvm-bridge: {}: {error}", error.code());
-                }
-                // Also when the settings already said so and nothing changed.
-                this.settings_changed(&host);
-            });
+        let mut saved = host.set_setting(RUNTIME_KEY, json!(mode.as_str()));
+        if saved.is_ok() && mode == Mode::Local {
+            saved = host.set_setting(JAVA_HOME_KEY, json!(java.home.display().to_string()));
+        }
+        if let Err(error) = saved {
+            eprintln!("devforge-jvm-bridge: {}: {error}", error.code());
+        }
+        // Also when the settings already said so and nothing changed.
+        self.settings_changed(host);
     }
 
     /// The runtime settings changed: the runtime is decided again on next use, at once if the
-    /// user was being asked and the settings now answer. On a thread of its own.
+    /// user was being asked and the settings now answer.
     fn settings_changed(&self, host: &Host) {
         let mut state = self.shared.state.lock().unwrap_or_else(|p| p.into_inner());
         *lock(&self.shared.in_use) = None;
@@ -521,13 +516,13 @@ impl Steps for HostSteps<'_> {
     }
 }
 
-impl SerialPlugin for JvmBridgePlugin {
-    fn deactivate(&mut self, _host: &Cx) -> Result<()> {
+impl Plugin for JvmBridgePlugin {
+    fn deactivate(&self, _host: &Cx) -> Result<()> {
         self.pool.shutdown();
         Ok(())
     }
 
-    fn call_service(&mut self, host: &Cx, call: ServiceCall, reply: Reply) {
+    fn call_service(&self, host: &Cx, call: ServiceCall, reply: Reply) {
         if call.implementation != service::IMPLEMENTATION
             && call.implementation != service::RUNTIME_IMPLEMENTATION
         {
@@ -536,14 +531,15 @@ impl SerialPlugin for JvmBridgePlugin {
             return;
         }
         let (this, host) = (self.clone(), host.host().clone());
-        // Calls take long (installing the runtime, the service's own work): never on the
-        // worker. A failed spawn drops `reply`, which answers the caller.
+        // Calls take long (installing the runtime, the service's own work, up to an hour): on a
+        // thread of their own, not one the plugin's other calls need. A failed spawn drops
+        // `reply`, which answers the caller.
         let _ = std::thread::Builder::new()
             .name("jvm-bridge-service".into())
             .spawn(move || reply.send(this.serve(&host, &call)));
     }
 
-    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
+    fn event(&self, host: &Cx, topic: &str, event: Value) {
         let text = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
         match topic {
             NOTICE_ACTION if text("id") == NOTICE => {
@@ -566,10 +562,7 @@ impl SerialPlugin for JvmBridgePlugin {
                 return;
             }
             SETTINGS_CHANGED => {
-                let (this, host) = (self.clone(), host.host().clone());
-                let _ = std::thread::Builder::new()
-                    .name("jvm-bridge-settings".into())
-                    .spawn(move || this.settings_changed(&host));
+                self.settings_changed(host);
                 return;
             }
             _ => {}
