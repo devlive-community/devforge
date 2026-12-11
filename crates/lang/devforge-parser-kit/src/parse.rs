@@ -1,0 +1,104 @@
+//! Running a grammar over lexed text.
+
+use devforge_syntax::{GreenNode, GreenNodeBuilder, NodeCache, SyntaxKind, SyntaxNode, TextSize};
+
+use crate::lexed::Lexed;
+use crate::parser::Parser;
+use crate::sink;
+
+/// A trivia token waiting before a node starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Trivia<'a> {
+    pub kind: SyntaxKind,
+    pub text: &'a str,
+}
+
+/// What a language says about whitespace and comments.
+pub trait TriviaRules {
+    /// True for tokens the grammar never sees but the tree keeps: whitespace and comments.
+    fn is_trivia(&self, kind: SyntaxKind) -> bool;
+
+    /// How many of the trivia tokens right before a node of `kind` go into the node, counted
+    /// from the end. By default none: trivia between nodes belongs to their parent. A language
+    /// gives a declaration the comments written just above it.
+    fn attached_trivia(&self, kind: SyntaxKind, trivia: &[Trivia<'_>]) -> usize {
+        let _ = (kind, trivia);
+        0
+    }
+}
+
+/// A problem in the text: a stable code, where it is, and the token that was expected there
+/// when that is the problem (`syntax.expected`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyntaxError {
+    pub code: &'static str,
+    pub offset: TextSize,
+    pub expected: Option<SyntaxKind>,
+}
+
+/// A parsed text: its tree and its problems.
+#[derive(Debug, Clone)]
+pub struct Parse {
+    pub green: GreenNode,
+    /// In text order.
+    pub errors: Vec<SyntaxError>,
+}
+
+impl Parse {
+    pub fn syntax(&self) -> SyntaxNode {
+        SyntaxNode::new_root(self.green.clone())
+    }
+}
+
+/// Parses `lexed` with `grammar` into a tree whose root is a `root` node.
+///
+/// The tree covers every byte of the text: significant tokens the grammar did not consume are
+/// wrapped in an error node at the end (`syntax.unexpected`).
+pub fn parse(
+    lexed: &Lexed<'_>,
+    rules: &impl TriviaRules,
+    root: SyntaxKind,
+    grammar: impl FnOnce(&mut Parser<'_>),
+) -> Parse {
+    parse_with_cache(lexed, rules, root, grammar, &mut NodeCache::new())
+}
+
+/// [`parse`], sharing tokens and small nodes through `cache`.
+pub fn parse_with_cache(
+    lexed: &Lexed<'_>,
+    rules: &impl TriviaRules,
+    root: SyntaxKind,
+    grammar: impl FnOnce(&mut Parser<'_>),
+    cache: &mut NodeCache,
+) -> Parse {
+    assert_eq!(
+        lexed.end_of_tokens(),
+        TextSize::of(lexed.text()),
+        "the tokens must cover the whole text"
+    );
+    let mut p = Parser::new(lexed, |kind| rules.is_trivia(kind));
+    let file = p.start();
+    grammar(&mut p);
+    if !p.at_end() {
+        let rest = p.start();
+        p.error("syntax.unexpected");
+        while !p.at_end() {
+            p.bump_any();
+        }
+        rest.complete(&mut p, SyntaxKind::ERROR);
+    }
+    file.complete(&mut p, root);
+    let builder = GreenNodeBuilder::with_cache(cache);
+    let (green, mut errors) = sink::build(lexed, rules, p.into_events(), builder);
+    errors.extend(lexed.errors().iter().map(|&(index, code)| SyntaxError {
+        code,
+        offset: lexed.range(index).start(),
+        expected: None,
+    }));
+    errors.sort_by_key(|error| error.offset);
+    Parse { green, errors }
+}
+
+#[cfg(test)]
+#[path = "parse_test.rs"]
+mod tests;

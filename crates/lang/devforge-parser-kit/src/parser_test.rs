@@ -1,0 +1,123 @@
+use devforge_syntax::{LanguageId, SyntaxKind};
+
+use super::{Event, Parser};
+use crate::lexed::Lexed;
+use crate::token_set::TokenSet;
+
+const fn kind(local: u16) -> SyntaxKind {
+    SyntaxKind::new(LanguageId::new(1), local)
+}
+const NAME: SyntaxKind = kind(1);
+const GT: SyntaxKind = kind(2);
+const SPACE: SyntaxKind = kind(3);
+const SHR: SyntaxKind = kind(4);
+const NODE: SyntaxKind = kind(100);
+const OUTER: SyntaxKind = kind(101);
+
+/// `a >> b > c`, cut into single characters and spaces.
+fn lexed() -> Lexed<'static> {
+    let text = "a >> b > c";
+    let mut lexed = Lexed::new(text);
+    for c in text.chars() {
+        lexed.push(
+            match c {
+                ' ' => SPACE,
+                '>' => GT,
+                _ => NAME,
+            },
+            1,
+        );
+    }
+    lexed
+}
+
+fn parser<'a>(lexed: &'a Lexed<'static>) -> Parser<'a> {
+    Parser::new(lexed, |kind| kind == SPACE)
+}
+
+#[test]
+fn looks_ahead_over_significant_tokens() {
+    let lexed = lexed();
+    let p = parser(&lexed);
+    assert_eq!(p.current(), NAME);
+    assert_eq!(p.nth(1), GT);
+    assert_eq!(p.nth(4), GT);
+    assert_eq!(p.nth(5), NAME);
+    assert_eq!(p.nth(6), SyntaxKind::EOF);
+    assert_eq!(p.nth_text(5), "c");
+    assert_eq!(p.nth_text(9), "");
+    assert!(p.nth_joined(1), "the two > of the shift touch");
+    assert!(!p.nth_joined(0), "a space follows a");
+    assert!(!p.at_joined(&[NAME, GT]));
+    assert!(p.at_set(TokenSet::new(&[NAME])));
+}
+
+#[test]
+fn joins_tokens_and_records_markers() {
+    let lexed = lexed();
+    let mut p = parser(&lexed);
+    let m = p.start();
+    p.bump(NAME);
+    let name = m.complete(&mut p, NODE);
+    assert!(p.at_joined(&[GT, GT]));
+    p.bump_joined(SHR, 2);
+    let outer = name.precede(&mut p);
+    p.bump(NAME);
+    outer.complete(&mut p, OUTER);
+    let dropped = p.start();
+    dropped.abandon(&mut p);
+    assert!(!p.eat(NAME));
+    assert!(!p.expect(NAME));
+    assert_eq!(
+        p.into_events(),
+        [
+            Event::Start {
+                kind: Some(NODE),
+                forward_parent: Some(4)
+            },
+            Event::Token { kind: NAME, raw: 1 },
+            Event::Finish,
+            Event::Token { kind: SHR, raw: 2 },
+            Event::Start {
+                kind: Some(OUTER),
+                forward_parent: None
+            },
+            Event::Token { kind: NAME, raw: 1 },
+            Event::Finish,
+            Event::Error {
+                code: "syntax.expected",
+                expected: Some(NAME)
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_failed_attempt_leaves_no_trace() {
+    let lexed = lexed();
+    let mut p = parser(&lexed);
+    let failed: Option<()> = p.speculate(|p| {
+        let m = p.start();
+        p.bump(NAME);
+        p.bump(GT);
+        m.complete(p, NODE);
+        None
+    });
+    assert_eq!(failed, None);
+    assert_eq!(p.current(), NAME);
+    let kept = p.speculate(|p| {
+        p.bump(NAME);
+        Some(1)
+    });
+    assert_eq!(kept, Some(1));
+    assert_eq!(p.current(), GT);
+    assert_eq!(p.into_events(), [Event::Token { kind: NAME, raw: 1 }]);
+}
+
+#[test]
+#[should_panic(expected = "the parser is stuck")]
+fn a_grammar_that_never_moves_is_caught() {
+    let lexed = lexed();
+    let p = parser(&lexed);
+    while p.at(NAME) {}
+}

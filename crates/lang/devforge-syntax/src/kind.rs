@@ -34,6 +34,9 @@ impl SyntaxKind {
     /// Input the parser could not place, wrapped so that the tree still covers every byte.
     pub const ERROR: Self = Self::new(LanguageId::COMMON, 0);
 
+    /// What a parser sees past the last token. Never part of a tree.
+    pub const EOF: Self = Self::new(LanguageId::COMMON, 1);
+
     pub const fn new(language: LanguageId, local: u16) -> Self {
         Self(((language.0 as u32) << 16) | local as u32)
     }
@@ -65,6 +68,8 @@ impl fmt::Debug for SyntaxKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.is_error() {
             f.write_str("ERROR")
+        } else if *self == Self::EOF {
+            f.write_str("EOF")
         } else {
             write!(f, "{}:{}", self.language().0, self.local())
         }

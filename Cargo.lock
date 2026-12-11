@@ -1528,6 +1528,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-parser-kit"
+version = "0.1.0"
+dependencies = [
+ "devforge-syntax",
+]
+
+[[package]]
 name = "devforge-plugin-api"
 version = "0.1.0"
 dependencies = [
