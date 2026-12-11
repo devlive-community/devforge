@@ -23,7 +23,7 @@ pub mod requirements;
 pub mod run;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, SerialPlugin};
+use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Machine, Query};
@@ -34,7 +34,7 @@ use crate::detect::{Places, detect};
 pub struct JvmPlugin {
     /// Where to look; this machine's unless a test says otherwise.
     places: Option<Places>,
-    catalog: Cache,
+    catalog: PluginMutex<Cache>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -95,6 +95,18 @@ impl JvmPlugin {
         self.places.clone().unwrap_or_else(Places::current)
     }
 
+    /// The catalog's answer for `url`: kept for a while, else read through the IDE.
+    fn read(&self, host: &Host, url: &str) -> Result<String> {
+        // Its own statement: the lock must be gone before the IDE is asked.
+        let kept = self.catalog.lock().fresh(url);
+        if let Some(text) = kept {
+            return Ok(text);
+        }
+        let text = fetch(host, url)?;
+        self.catalog.lock().keep(url, &text);
+        Ok(text)
+    }
+
     /// How to run a configuration of one of this plugin's types (see [`run`]).
     fn launch(&self, host: &Host, args: LaunchArgs) -> Result<Value> {
         let LaunchArgs {
@@ -138,9 +150,9 @@ impl JvmPlugin {
     }
 }
 
-impl SerialPlugin for JvmPlugin {
+impl Plugin for JvmPlugin {
     fn call_extension(
-        &mut self,
+        &self,
         host: &Cx,
         implementation: &str,
         method: &str,
@@ -154,9 +166,7 @@ impl SerialPlugin for JvmPlugin {
                 Ok(run::debug_answer(launch, run::free_port()?))
             }
             ("jdk", "remoteOptions") => {
-                let text = self
-                    .catalog
-                    .get(&catalog::majors_url(), |url| fetch(host, url))?;
+                let text = self.read(host, &catalog::majors_url())?;
                 Ok(json!({
                     "vendors": catalog::vendors(),
                     "versions": catalog::parse_majors(&text)?,
@@ -169,14 +179,12 @@ impl SerialPlugin for JvmPlugin {
                     parse(args)?
                 };
                 let url = catalog::packages_url(&query, &Machine::current());
-                let text = self.catalog.get(&url, |url| fetch(host, url))?;
+                let text = self.read(host, &url)?;
                 Ok(json!({ "packages": catalog::parse_packages(&text, query.lts_only)? }))
             }
             ("jdk", "resolve") => {
                 let IdArgs { id } = parse(args)?;
-                let text = self
-                    .catalog
-                    .get(&catalog::resolve_url(&id), |url| fetch(host, url))?;
+                let text = self.read(host, &catalog::resolve_url(&id))?;
                 Ok(
                     serde_json::to_value(catalog::parse_resolved(&id, &text)?).map_err(|e| {
                         Error::new("plugin.result.invalid").with("reason", e.to_string())

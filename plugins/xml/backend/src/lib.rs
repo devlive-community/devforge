@@ -8,7 +8,7 @@ pub mod parse;
 pub mod structure;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, SerialPlugin};
+use devforge_process_sdk::{Cx, Plugin};
 use serde_json::Value;
 
 /// The XML plugin as the IDE runs it.
@@ -20,9 +20,9 @@ struct AnalyzeArgs {
     text: String,
 }
 
-impl SerialPlugin for XmlPlugin {
+impl Plugin for XmlPlugin {
     fn call_extension(
-        &mut self,
+        &self,
         _host: &Cx,
         implementation: &str,
         method: &str,

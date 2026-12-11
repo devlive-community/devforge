@@ -4,7 +4,7 @@
 use devforge_project_view_backend::ProjectViewPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve_serial(ProjectViewPlugin::new()) {
+    if let Err(error) = devforge_process_sdk::serve(ProjectViewPlugin::new()) {
         eprintln!("devforge-project-view: {error}");
         std::process::exit(1);
     }

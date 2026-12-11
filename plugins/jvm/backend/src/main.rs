@@ -4,7 +4,7 @@
 use devforge_jvm_backend::JvmPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve_serial(JvmPlugin::new()) {
+    if let Err(error) = devforge_process_sdk::serve(JvmPlugin::new()) {
         eprintln!("devforge-jvm: {error}");
         std::process::exit(1);
     }

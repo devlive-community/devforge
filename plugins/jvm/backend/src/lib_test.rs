@@ -1,7 +1,7 @@
 use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
-use devforge_process_sdk::{RpcMessage, read_frame, serve_serial_on, write_frame};
+use devforge_process_sdk::{RpcMessage, read_frame, serve_on, write_frame};
 use serde_json::{Value, json};
 
 use super::JvmPlugin;
@@ -31,7 +31,7 @@ fn call(plugin: JvmPlugin, implementation: &str, method: &str) -> Value {
     );
     write_frame(&mut input, &request.encode()).expect("frame");
     let sink = Sink::default();
-    serve_serial_on(Cursor::new(input), sink.clone(), plugin).expect("served");
+    serve_on(Cursor::new(input), sink.clone(), plugin).expect("served");
     let bytes = sink.0.lock().expect("sink").clone();
     let frame = read_frame(&mut Cursor::new(bytes))
         .expect("frame")

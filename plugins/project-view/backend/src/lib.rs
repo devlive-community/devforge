@@ -13,7 +13,9 @@ pub use files::{HIDDEN, list};
 pub use watch::Watches;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, PageRequest, SerialPlugin, UiCaller};
+use std::sync::Arc;
+
+use devforge_process_sdk::{Cx, Host, PageRequest, Plugin, PluginMutex, UiCaller};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -23,7 +25,8 @@ pub const FILES: &str = "files";
 /// The project view plugin as the IDE runs it.
 #[derive(Debug, Default)]
 pub struct ProjectViewPlugin {
-    watches: Option<Watches>,
+    /// Made on first use; dropped when the plugin is deactivated.
+    watches: PluginMutex<Option<Arc<Watches>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,24 +39,26 @@ impl ProjectViewPlugin {
         Self::default()
     }
 
-    fn watches(&mut self, host: &Host) -> &Watches {
-        self.watches.get_or_insert_with(|| {
+    fn watches(&self, host: &Host) -> Arc<Watches> {
+        let mut watches = self.watches.lock();
+        let made = watches.get_or_insert_with(|| {
             let host = host.clone();
-            Watches::new(move || {
+            Arc::new(Watches::new(move || {
                 // The IDE went away; the process ends soon.
                 let _ = host.view_changed(FILES);
-            })
-        })
+            }))
+        });
+        Arc::clone(made)
     }
 }
 
-impl SerialPlugin for ProjectViewPlugin {
-    fn deactivate(&mut self, _host: &Cx) -> Result<()> {
-        self.watches = None;
+impl Plugin for ProjectViewPlugin {
+    fn deactivate(&self, _host: &Cx) -> Result<()> {
+        *self.watches.lock() = None;
         Ok(())
     }
 
-    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
+    fn event(&self, host: &Cx, topic: &str, event: Value) {
         if topic == "platform.window.closed"
             && let Ok(event) = serde_json::from_value::<WindowEvent>(event)
         {
@@ -62,7 +67,7 @@ impl SerialPlugin for ProjectViewPlugin {
     }
 
     fn view_page(
-        &mut self,
+        &self,
         host: &Cx,
         caller: &UiCaller,
         provider: &str,

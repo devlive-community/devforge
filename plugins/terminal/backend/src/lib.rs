@@ -18,14 +18,17 @@ pub use shell::ShellCommand;
 pub use terminals::{SCROLLBACK_BYTES, TerminalInfo, Terminals};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, SerialPlugin, UiCaller};
+use std::sync::Arc;
+
+use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, UiCaller};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// The terminal plugin as the IDE runs it.
 #[derive(Debug)]
 pub struct TerminalPlugin {
-    terminals: Option<Terminals>,
+    /// Made on first use; dropping them ends every shell.
+    terminals: PluginMutex<Option<Arc<Terminals>>>,
 }
 
 impl Default for TerminalPlugin {
@@ -90,23 +93,28 @@ fn to_value(value: impl serde::Serialize) -> Result<Value> {
 
 impl TerminalPlugin {
     pub fn new() -> Self {
-        Self { terminals: None }
+        Self {
+            terminals: PluginMutex::new(None),
+        }
     }
 
-    fn terminals(&mut self, host: &Host) -> &Terminals {
-        self.terminals
-            .get_or_insert_with(|| Terminals::new(ShellCommand::user_default(), host.clone()))
+    fn terminals(&self, host: &Host) -> Arc<Terminals> {
+        let mut terminals = self.terminals.lock();
+        let made = terminals.get_or_insert_with(|| {
+            Arc::new(Terminals::new(ShellCommand::user_default(), host.clone()))
+        });
+        Arc::clone(made)
     }
 }
 
-impl SerialPlugin for TerminalPlugin {
-    fn deactivate(&mut self, _host: &Cx) -> Result<()> {
-        // Dropping them ends every shell.
-        self.terminals = None;
+impl Plugin for TerminalPlugin {
+    fn deactivate(&self, _host: &Cx) -> Result<()> {
+        // Dropping them ends every shell, once no call uses them.
+        *self.terminals.lock() = None;
         Ok(())
     }
 
-    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
+    fn event(&self, host: &Cx, topic: &str, event: Value) {
         if topic == "platform.window.closed"
             && let Ok(event) = serde_json::from_value::<WindowEvent>(event)
         {
@@ -115,7 +123,7 @@ impl SerialPlugin for TerminalPlugin {
     }
 
     fn ui_request(
-        &mut self,
+        &self,
         host: &Cx,
         caller: &UiCaller,
         method: &str,

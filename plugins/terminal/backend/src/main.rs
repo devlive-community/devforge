@@ -4,7 +4,7 @@
 use devforge_terminal_backend::TerminalPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve_serial(TerminalPlugin::new()) {
+    if let Err(error) = devforge_process_sdk::serve(TerminalPlugin::new()) {
         eprintln!("devforge-terminal: {error}");
         std::process::exit(1);
     }

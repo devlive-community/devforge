@@ -1,5 +1,3 @@
-use std::cell::Cell;
-
 use serde_json::json;
 
 use super::{
@@ -218,22 +216,10 @@ fn a_package_resolves_to_its_download_and_checksum() {
 #[test]
 fn answers_are_kept_for_a_while() {
     let mut cache = Cache::default();
-    let calls = Cell::new(0);
-    let fetch = |url: &str| {
-        calls.set(calls.get() + 1);
-        Ok(format!("answer for {url}"))
-    };
-    assert_eq!(cache.get("u", fetch).expect("first"), "answer for u");
-    assert_eq!(cache.get("u", fetch).expect("kept"), "answer for u");
-    assert_eq!(calls.get(), 1);
-    cache.get("v", fetch).expect("other");
-    assert_eq!(calls.get(), 2);
-    // A failure is not kept.
-    let mut failing = Cache::default();
-    assert!(
-        failing
-            .get("u", |_| Err(devforge_base::Error::new("download.network")))
-            .is_err()
-    );
-    assert_eq!(failing.get("u", fetch).expect("retried"), "answer for u");
+    assert_eq!(cache.fresh("u"), None);
+    cache.keep("u", "answer for u");
+    assert_eq!(cache.fresh("u").as_deref(), Some("answer for u"));
+    assert_eq!(cache.fresh("v"), None);
+    cache.keep("u", "newer");
+    assert_eq!(cache.fresh("u").as_deref(), Some("newer"));
 }
