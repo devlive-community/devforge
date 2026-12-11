@@ -1692,6 +1692,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-syntax"
+version = "0.1.0"
+dependencies = [
+ "devforge-text",
+]
+
+[[package]]
 name = "devforge-tasks"
 version = "0.1.0"
 dependencies = [
