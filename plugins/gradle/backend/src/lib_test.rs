@@ -1,7 +1,7 @@
 use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
-use devforge_process_sdk::{RpcMessage, read_frame, serve_serial_on, write_frame};
+use devforge_process_sdk::{RpcMessage, read_frame, serve_on, write_frame};
 use serde_json::{Value, json};
 
 use super::GradlePlugin;
@@ -31,7 +31,7 @@ fn call(plugin: GradlePlugin, implementation: &str, method: &str) -> Value {
     );
     write_frame(&mut input, &request.encode()).expect("frame");
     let sink = Sink::default();
-    serve_serial_on(Cursor::new(input), sink.clone(), plugin).expect("served");
+    serve_on(Cursor::new(input), sink.clone(), plugin).expect("served");
     let bytes = sink.0.lock().expect("sink").clone();
     let frame = read_frame(&mut Cursor::new(bytes))
         .expect("frame")
@@ -71,4 +71,52 @@ fn other_calls_are_refused() {
         answer["error"]["data"]["code"],
         "plugin.extension.unsupported"
     );
+}
+
+#[test]
+fn other_calls_are_answered_while_a_slow_call_waits() {
+    let (input, mut to_plugin) = std::io::pipe().expect("pipe");
+    let (from_plugin, output) = std::io::pipe().expect("pipe");
+    let plugin = GradlePlugin::with_places(Places::default());
+    let served =
+        std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
+    let mut from_plugin = std::io::BufReader::new(from_plugin);
+    let mut next = || {
+        let frame = read_frame(&mut from_plugin)
+            .expect("read")
+            .expect("a message");
+        RpcMessage::decode(&frame).expect("message")
+    };
+    // Owns the plugin's input: dropping it closes it.
+    let mut send =
+        move |message: RpcMessage| write_frame(&mut to_plugin, &message.encode()).expect("send");
+    let extension = |id: i64, method: &str| {
+        RpcMessage::request(
+            id,
+            "plugin/callExtension",
+            json!({ "implementation": "gradle", "method": method, "args": {} }),
+        )
+    };
+    // The release list is asked of the IDE, which takes its time answering.
+    send(extension(1, "remoteOptions"));
+    let RpcMessage::Request {
+        id: fetch, method, ..
+    } = next()
+    else {
+        panic!("expected the plugin to fetch the release list");
+    };
+    assert_eq!(method, "net/fetch");
+    send(extension(2, "detect"));
+    let answer = next().to_json();
+    assert_eq!(answer["id"], 2, "{answer}");
+    assert_eq!(answer["result"]["toolchains"], json!([]), "{answer}");
+    send(RpcMessage::response(
+        fetch,
+        Ok(json!({ "status": 503, "text": "" })),
+    ));
+    let answer = next().to_json();
+    assert_eq!(answer["id"], 1, "{answer}");
+    assert!(answer["error"].is_object(), "{answer}");
+    drop(send);
+    served.join().expect("join").expect("served");
 }

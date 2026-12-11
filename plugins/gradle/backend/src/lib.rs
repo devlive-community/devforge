@@ -27,12 +27,14 @@ pub mod import;
 pub mod jdk;
 pub mod requirements;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, SERVICE_NOTE, SerialPlugin, TASK_CANCELLED};
+use devforge_process_sdk::{
+    Cx, Host, Plugin, PluginMutex, SERVICE_NOTE, Serial, TASK_CANCELLED, Turn,
+};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
@@ -41,12 +43,8 @@ use crate::detect::{Places, detect};
 /// The imports: running, and the last answers by build with their fingerprints.
 #[derive(Debug, Default)]
 struct Imports {
-    running: Mutex<BTreeSet<PathBuf>>,
-    answers: Mutex<HashMap<PathBuf, (String, Value)>>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|p| p.into_inner())
+    running: Serial<PathBuf>,
+    answers: PluginMutex<HashMap<PathBuf, (String, Value)>>,
 }
 
 fn env_dir(name: &str) -> Option<PathBuf> {
@@ -55,12 +53,12 @@ fn env_dir(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The Gradle plugin as the IDE runs it.
+/// The Gradle plugin as the IDE runs it; calls run at the same time.
 #[derive(Debug, Default)]
 pub struct GradlePlugin {
     /// Where to look; this machine's unless a test says otherwise.
     places: Option<Places>,
-    catalog: Cache,
+    catalog: PluginMutex<Cache>,
     imports: Arc<Imports>,
 }
 
@@ -173,25 +171,35 @@ impl GradlePlugin {
     /// The last answer for `project` and its fingerprint: remembered, else kept on disk.
     fn answer(&self, project: &Path, data: Option<&Path>) -> Option<(String, Value)> {
         // Its own statement: the guard must be gone before the lock is taken again.
-        let remembered = lock(&self.imports.answers).get(project).cloned();
+        let remembered = self.imports.answers.lock().get(project).cloned();
         remembered.or_else(|| {
             let kept = full::load(data?, project)?;
-            lock(&self.imports.answers).insert(project.to_path_buf(), kept.clone());
+            self.imports
+                .answers
+                .lock()
+                .insert(project.to_path_buf(), kept.clone());
             Some(kept)
         })
     }
 
-    fn releases(&mut self, host: &Host) -> Result<Vec<catalog::Release>> {
-        let text = self
-            .catalog
-            .get(catalog::VERSIONS_URL, |url| fetch_list(host, url))?;
+    fn releases(&self, host: &Host) -> Result<Vec<catalog::Release>> {
+        // Its own statement: the lock must be gone before the IDE is asked.
+        let kept = self.catalog.lock().fresh(catalog::VERSIONS_URL);
+        let text = match kept {
+            Some(text) => text,
+            None => {
+                let text = fetch_list(host, catalog::VERSIONS_URL)?;
+                self.catalog.lock().keep(catalog::VERSIONS_URL, &text);
+                text
+            }
+        };
         catalog::parse_releases(&text)
     }
 }
 
-impl SerialPlugin for GradlePlugin {
+impl Plugin for GradlePlugin {
     fn call_extension(
-        &mut self,
+        &self,
         host: &Cx,
         implementation: &str,
         method: &str,
@@ -242,7 +250,7 @@ impl SerialPlugin for GradlePlugin {
         }
     }
 
-    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
+    fn event(&self, host: &Cx, topic: &str, event: Value) {
         if topic == SERVICE_NOTE {
             // Gradle's output while it imports, for the import task's log.
             if let Some((key, level, text)) = full::log_line(&event) {
@@ -259,40 +267,28 @@ impl SerialPlugin for GradlePlugin {
         if topic != TASK_CANCELLED || !key.starts_with(full::TASK_PREFIX) {
             return;
         }
-        let (host, key) = (host.host().clone(), key.to_string());
-        // Asking the IDE waits for its answer: not on the worker.
-        let _ = std::thread::Builder::new()
-            .name("gradle-cancel".into())
-            .spawn(move || {
-                let args = json!({ "key": key });
-                let timeout = std::time::Duration::from_secs(10);
-                if let Err(error) = host.call_service(full::INTERFACE, "cancel", args, timeout) {
-                    eprintln!("gradle: the import could not be cancelled: {error}");
-                }
-            });
+        let args = json!({ "key": key });
+        let timeout = std::time::Duration::from_secs(10);
+        if let Err(error) = host.call_service(full::INTERFACE, "cancel", args, timeout) {
+            eprintln!("gradle: the import could not be cancelled: {error}");
+        }
     }
 }
 
 /// Runs `job` on a thread of its own as a cancellable task, unless one runs for its build: asks
 /// the sidecar, keeps the answer and has the IDE import the build again.
 fn start(host: &Host, imports: &Arc<Imports>, job: Job) {
-    if !lock(&imports.running).insert(job.project.clone()) {
+    let Some(turn) = imports.running.try_claim(job.project.clone()) else {
         return;
-    }
+    };
     let (worker, shared) = (host.clone(), Arc::clone(imports));
-    let project = job.project.clone();
-    let spawned = std::thread::Builder::new()
+    // A thread that did not start dropped the turn with it.
+    let _ = std::thread::Builder::new()
         .name("gradle-import".into())
-        .spawn(move || {
-            run(&worker, &shared, &job);
-            lock(&shared.running).remove(&job.project);
-        });
-    if spawned.is_err() {
-        lock(&imports.running).remove(&project);
-    }
+        .spawn(move || run(&worker, &shared, &job, turn));
 }
 
-fn run(host: &Host, imports: &Imports, job: &Job) {
+fn run(host: &Host, imports: &Imports, job: &Job, _turn: Turn<PathBuf>) {
     let key = format!("{}{}", full::TASK_PREFIX, job.project.display());
     let name = job
         .project
@@ -324,7 +320,10 @@ fn run(host: &Host, imports: &Imports, job: &Job) {
     {
         let _ = task.log("warn", &error.to_string());
     }
-    lock(&imports.answers).insert(job.project.clone(), (job.fingerprint.clone(), answer));
+    imports
+        .answers
+        .lock()
+        .insert(job.project.clone(), (job.fingerprint.clone(), answer));
     let _ = task.succeed();
     if let Err(error) = host.request("workspace/reimport", json!({ "project": job.project })) {
         eprintln!("gradle: the build could not be imported again: {error}");
