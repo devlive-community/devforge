@@ -4,6 +4,12 @@ mod open_project;
 mod plugin;
 mod version;
 
+/// The process plugin template `plugin new --runtime process` writes, compiled and tested here
+/// so it keeps up with the process SDK.
+#[cfg(test)]
+#[path = "../templates/process/src/lib.rs"]
+mod process_template;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 

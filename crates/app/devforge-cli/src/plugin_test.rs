@@ -119,3 +119,27 @@ fn signs_and_verifies_with_both_roles() {
     let error = verify(&package, &[], &[], Some(RequiredTrust::Marketplace)).expect_err("low");
     assert_eq!(error.code(), "plugin.sign.insufficient");
 }
+
+#[test]
+fn a_process_plugin_gets_its_code_which_is_not_packed() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let dir = root.path().join("hello");
+    let written = new_plugin(&dir, "com.example.hello", NewRuntime::Process).expect("new");
+    assert_eq!(written.len(), 6);
+    let cargo = fs::read_to_string(dir.join("backend/Cargo.toml")).expect("cargo");
+    assert!(cargo.contains("name = \"hello-backend\""), "{cargo}");
+    assert!(
+        cargo.contains("name = \"hello\"\npath = \"src/main.rs\""),
+        "{cargo}"
+    );
+    assert!(!cargo.contains("{short}"), "{cargo}");
+    let code = fs::read_to_string(dir.join("backend/src/lib.rs")).expect("lib");
+    assert!(code.contains("impl Plugin for Backend"), "{code}");
+    // Built, the executable goes where the manifest says; the code stays out of the package.
+    fs::create_dir_all(dir.join("backend/target")).expect("target");
+    fs::write(dir.join("backend/target/hello"), b"built").expect("built");
+    fs::create_dir_all(dir.join("bin")).expect("bin");
+    fs::write(dir.join("bin/hello"), b"built").expect("entry");
+    let package = pack(&dir, None).expect("pack");
+    assert_eq!(verify(&package, &[], &[], None).expect("verify").files, 3);
+}

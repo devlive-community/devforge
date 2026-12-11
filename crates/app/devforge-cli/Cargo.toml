@@ -23,6 +23,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# The process plugin template is compiled and tested as part of this crate's tests.
+devforge-process-sdk.workspace = true
 tempfile.workspace = true
 
 [lints]

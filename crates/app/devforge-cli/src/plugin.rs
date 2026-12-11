@@ -35,7 +35,34 @@ pub enum NewRuntime {
     Process,
 }
 
-/// Writes a new plugin into `dir`, which must not exist yet. Returns the files written.
+/// The files of a process plugin's own code, under `backend/`: a crate whose executable the
+/// IDE runs, taking several calls at a time.
+const PROCESS_TEMPLATE: [(&str, &str); 4] = [
+    (
+        "Cargo.toml",
+        include_str!("../templates/process/Cargo.toml.template"),
+    ),
+    (
+        "src/main.rs",
+        include_str!("../templates/process/src/main.rs"),
+    ),
+    (
+        "src/lib.rs",
+        include_str!("../templates/process/src/lib.rs"),
+    ),
+    (
+        "src/lib_test.rs",
+        include_str!("../templates/process/src/lib_test.rs"),
+    ),
+];
+
+/// The folder of a process plugin's own code: built into the executable the manifest names,
+/// never packed itself.
+const BACKEND_DIR: &str = "backend";
+
+/// Writes a new plugin into `dir`, which must not exist yet. Returns the files written. A
+/// process plugin gets its code in `backend/`, served by the process SDK several calls at a
+/// time.
 pub fn new_plugin(dir: &Path, id: &str, runtime: NewRuntime) -> Result<Vec<PathBuf>> {
     let id = PluginId::parse(id)?;
     if dir.exists() {
@@ -56,10 +83,18 @@ pub fn new_plugin(dir: &Path, id: &str, runtime: NewRuntime) -> Result<Vec<PathB
     );
     let locale = serde_json::to_string_pretty(&serde_json::json!({ name_key: short }))
         .map_err(|e| Error::new("cli.output.serialize-failed").with("reason", e.to_string()))?;
-    let files = [
+    let mut files = vec![
         (dir.join("plugin.toml"), manifest),
         (dir.join("locales").join("en.json"), locale + "\n"),
     ];
+    if runtime == NewRuntime::Process {
+        let backend = dir.join(BACKEND_DIR);
+        files.extend(
+            PROCESS_TEMPLATE
+                .iter()
+                .map(|(path, text)| (backend.join(path), text.replace("{short}", short))),
+        );
+    }
     for (path, text) in &files {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| io_error(parent, &e))?;
@@ -69,15 +104,16 @@ pub fn new_plugin(dir: &Path, id: &str, runtime: NewRuntime) -> Result<Vec<PathB
     Ok(files.into_iter().map(|(path, _)| path).collect())
 }
 
-/// Every file under `dir` as a package path. Hidden entries and the digest list and
-/// signatures of an earlier package are left out; symbolic links are refused.
+/// Every file under `dir` as a package path. Hidden entries, the plugin's own code
+/// (`backend/`) and the digest list and signatures of an earlier package are left out; symbolic
+/// links are refused.
 fn collect(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
     let listing = fs::read_dir(dir).map_err(|e| io_error(dir, &e))?;
     let mut entries: Vec<_> = listing.flatten().collect();
     entries.sort_by_key(fs::DirEntry::file_name);
     for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
+        if name.starts_with('.') || (prefix.is_empty() && name == BACKEND_DIR) {
             continue;
         }
         let path = entry.path();

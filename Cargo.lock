@@ -1307,6 +1307,7 @@ dependencies = [
  "devforge-log",
  "devforge-plugin-manager",
  "devforge-plugin-sign",
+ "devforge-process-sdk",
  "devforge-vfs",
  "serde",
  "serde_json",

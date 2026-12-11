@@ -1,0 +1,22 @@
+# The plugin's own code, run by the IDE as a process. Build it with `cargo build --release` and
+# copy the executable to the plugin's `bin/{short}` before packing.
+[package]
+name = "{short}-backend"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "backend"
+path = "src/lib.rs"
+
+[[bin]]
+name = "{short}"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base = { git = "https://github.com/devlive-community/devforge", branch = "main" }
+devforge-process-sdk = { git = "https://github.com/devlive-community/devforge", branch = "main" }
+serde_json = "1"
+
+[workspace]
