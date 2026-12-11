@@ -1,7 +1,7 @@
 // The platform's debug tool window: the program's frames and variables while it is stopped,
 // the stepping commands, and every breakpoint of the project.
 
-import { Checkbox, Empty, IconButton, Input, Select, cn } from "@devforge/ui";
+import { Checkbox, Empty, IconButton, Input, Select, Spinner, cn } from "@devforge/ui";
 import { ArrowDownToLine, ArrowUpFromLine, Bug, ChevronRight, Pause, Play, Redo2, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -122,7 +122,8 @@ function Children({ reference, path, depth }: { reference: number; path: string;
   const pad = { paddingLeft: 8 + depth * 14 + 16 };
   if (!children || children.state === "loading") {
     return (
-      <div style={pad} className="py-0.5 text-fg-subtle">
+      <div style={pad} className="flex items-center gap-1.5 py-0.5 text-fg-subtle">
+        <Spinner className="size-3" />
         {t("debug.panel.loading")}
       </div>
     );
@@ -180,7 +181,12 @@ function Variables() {
               </ul>
             ) : (
               <div className={cn("px-2.5 py-0.5 font-mono", evaluation.error ? "text-danger" : "text-fg-subtle")}>
-                {evaluation.error ?? t("debug.panel.loading")}
+                {evaluation.error ?? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Spinner className="size-3" />
+                    {t("debug.panel.loading")}
+                  </span>
+                )}
               </div>
             )}
           </li>

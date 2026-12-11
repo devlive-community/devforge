@@ -2,8 +2,8 @@
 // the details of the one chosen (message, expected and actual values, stack trace), and
 // running the failed ones again.
 
-import { IconButton, ScrollArea, cn } from "@devforge/ui";
-import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, LoaderCircle, RotateCcw, TriangleAlert } from "lucide-react";
+import { IconButton, ScrollArea, Spinner, cn } from "@devforge/ui";
+import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, RotateCcw, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -26,7 +26,7 @@ function StatusIcon({ status }: { status: TestStatus }) {
     case "aborted":
       return <TriangleAlert size={14} aria-label={label} className="shrink-0 text-warning" />;
     default:
-      return <LoaderCircle size={14} aria-label={label} className="shrink-0 animate-spin text-fg-muted" />;
+      return <Spinner className="size-3.5" label={label} />;
   }
 }
 

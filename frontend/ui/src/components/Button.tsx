@@ -42,7 +42,9 @@ export function Button({ className, variant, size, block, loading, disabled, chi
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading && <Spinner className="size-3.5" />}
+      {loading && (
+        <Spinner className={cn("size-3.5", variant === "primary" && "rounded-sm bg-fg-on-primary")} />
+      )}
       {children}
     </button>
   );
