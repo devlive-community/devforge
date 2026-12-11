@@ -1,6 +1,6 @@
 use devforge_syntax::{LanguageId, SyntaxKind};
 
-use super::{Event, Parser};
+use super::{Event, Parser, pair};
 use crate::lexed::Lexed;
 use crate::token_set::TokenSet;
 
@@ -32,7 +32,7 @@ fn lexed() -> Lexed<'static> {
 }
 
 fn parser<'a>(lexed: &'a Lexed<'static>) -> Parser<'a> {
-    Parser::new(lexed, |kind| kind == SPACE)
+    Parser::new(lexed, |kind| kind == SPACE, &[])
 }
 
 #[test]
@@ -120,4 +120,23 @@ fn a_grammar_that_never_moves_is_caught() {
     let lexed = lexed();
     let p = parser(&lexed);
     while p.at(NAME) {}
+}
+
+#[test]
+fn pairs_brackets_the_way_a_reader_would() {
+    const OPEN: SyntaxKind = kind(10);
+    const CLOSE: SyntaxKind = kind(11);
+    const LP: SyntaxKind = kind(12);
+    const RP: SyntaxKind = kind(13);
+    let brackets = [(OPEN, CLOSE), (LP, RP)];
+    // { ( } )  :  the brace pair wins, the bracket left open inside it and the stray `)`
+    // pair with nothing.
+    let kinds = [OPEN, LP, CLOSE, RP];
+    assert_eq!(pair(&kinds, &brackets), [Some(2), None, Some(0), None]);
+    // { { }  :  the inner brace closes, the outer stays open.
+    assert_eq!(
+        pair(&[OPEN, OPEN, CLOSE], &brackets),
+        [None, Some(2), Some(1)]
+    );
+    assert_eq!(pair(&[CLOSE, NAME, OPEN], &brackets), [None, None, None]);
 }

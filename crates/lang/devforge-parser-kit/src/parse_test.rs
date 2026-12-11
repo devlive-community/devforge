@@ -2,15 +2,15 @@
 //!
 //! ```text
 //! file  = stmt*
-//! stmt  = 'let' NAME '=' expr ';' | expr ';'
+//! stmt  = 'let' NAME '=' expr ';' | '{' stmt* '}' | expr ';'
 //! expr  = term (('+' | '>>') term)*
 //! term  = NUM | NAME | '(' NAME ')' term | '(' expr ')'
 //! ```
 //! Comments right above a `let` (no blank line between) belong to it.
 
-use devforge_syntax::{LanguageId, NodeCache, SyntaxKind, SyntaxNode};
+use devforge_syntax::{LanguageId, NodeCache, NodeOrToken, SyntaxKind, SyntaxNode};
 
-use super::{SyntaxError, Trivia, TriviaRules, parse, parse_with_cache};
+use super::{SyntaxError, SyntaxRules, Trivia, parse, parse_with_cache};
 use crate::lexed::Lexed;
 use crate::parser::Parser;
 use crate::token_set::TokenSet;
@@ -31,6 +31,10 @@ const SPACE: SyntaxKind = kind(10);
 const COMMENT: SyntaxKind = kind(11);
 const JUNK: SyntaxKind = kind(12);
 const SHR: SyntaxKind = kind(13);
+const LBRACE: SyntaxKind = kind(14);
+const RBRACE: SyntaxKind = kind(15);
+const LBRACK: SyntaxKind = kind(16);
+const RBRACK: SyntaxKind = kind(17);
 const FILE: SyntaxKind = kind(256);
 const LET_STMT: SyntaxKind = kind(257);
 const EXPR_STMT: SyntaxKind = kind(258);
@@ -39,11 +43,12 @@ const LITERAL: SyntaxKind = kind(260);
 const NAME_REF: SyntaxKind = kind(261);
 const CAST: SyntaxKind = kind(262);
 const PAREN: SyntaxKind = kind(263);
+const BLOCK: SyntaxKind = kind(264);
 
 fn name(kind: SyntaxKind) -> String {
     let names = [
         "?", "NUM", "NAME", "LET", "EQ", "SEMI", "PLUS", "GT", "LPAREN", "RPAREN", "SPACE",
-        "COMMENT", "JUNK", "SHR",
+        "COMMENT", "JUNK", "SHR", "LBRACE", "RBRACE", "LBRACK", "RBRACK",
     ];
     let nodes = [
         "FILE",
@@ -54,6 +59,7 @@ fn name(kind: SyntaxKind) -> String {
         "NAME_REF",
         "CAST",
         "PAREN",
+        "BLOCK",
     ];
     if kind.is_error() {
         return "ERROR".into();
@@ -90,6 +96,10 @@ fn lex(text: &str) -> Lexed<'_> {
             '>' => (GT, 1),
             '(' => (LPAREN, 1),
             ')' => (RPAREN, 1),
+            '{' => (LBRACE, 1),
+            '}' => (RBRACE, 1),
+            '[' => (LBRACK, 1),
+            ']' => (RBRACK, 1),
             _ => (JUNK, c.len_utf8()),
         };
         lexed.push(kind, len);
@@ -103,7 +113,7 @@ fn lex(text: &str) -> Lexed<'_> {
 
 struct Rules;
 
-impl TriviaRules for Rules {
+impl SyntaxRules for Rules {
     fn is_trivia(&self, kind: SyntaxKind) -> bool {
         kind == SPACE || kind == COMMENT
     }
@@ -123,9 +133,13 @@ impl TriviaRules for Rules {
         }
         attached
     }
+
+    fn brackets(&self) -> &[(SyntaxKind, SyntaxKind)] {
+        &[(LPAREN, RPAREN), (LBRACE, RBRACE), (LBRACK, RBRACK)]
+    }
 }
 
-const STMT_START: TokenSet = TokenSet::new(&[LET, NUM, NAME, LPAREN]);
+const STMT_START: TokenSet = TokenSet::new(&[LET, NUM, NAME, LPAREN, LBRACE]);
 
 fn file(p: &mut Parser<'_>) {
     while !p.at_end() {
@@ -139,8 +153,22 @@ fn file(p: &mut Parser<'_>) {
 
 fn stmt(p: &mut Parser<'_>) {
     let m = p.start();
-    if p.eat(LET) {
-        p.expect(NAME);
+    if p.at(LBRACE) {
+        let block = p.open(LBRACE);
+        while !p.at_close(&block) {
+            if p.at_set(STMT_START) {
+                stmt(p);
+            } else {
+                p.err_recover("toy.expected-statement", STMT_START);
+            }
+        }
+        p.close(block, RBRACE);
+        m.complete(p, BLOCK);
+    } else if p.eat(LET) {
+        if !p.at(NAME) {
+            p.err_skip_to("toy.expected-name", TokenSet::new(&[EQ, SEMI]));
+        }
+        p.eat(NAME);
         p.expect(EQ);
         expr(p);
         p.expect(SEMI);
@@ -290,7 +318,7 @@ fn reports_and_recovers() {
     assert_eq!(
         errors.iter().map(at).collect::<Vec<_>>(),
         [
-            ("syntax.expected", 3, Some("NAME".into())),
+            ("toy.expected-name", 3, None),
             ("syntax.expected", 7, Some("SEMI".into())),
             ("toy.expected-expression", 15, None),
             ("toy.expected-statement", 18, None),
@@ -324,4 +352,71 @@ fn whatever_the_grammar_leaves_is_kept() {
             .text(),
         ""
     );
+}
+
+/// The statements as nested brackets: nodes by name, tokens by text, trivia left out.
+fn shape(text: &str) -> String {
+    fn walk(node: &SyntaxNode, out: &mut Vec<String>) {
+        let mut parts = Vec::new();
+        for element in node.children_with_tokens() {
+            match element {
+                NodeOrToken::Node(child) => walk(&child, &mut parts),
+                NodeOrToken::Token(token) if token.kind() != SPACE => {
+                    parts.push(token.text().to_string());
+                }
+                NodeOrToken::Token(_) => {}
+            }
+        }
+        out.push(format!("{}({})", name(node.kind()), parts.join(" ")));
+    }
+    let mut out = Vec::new();
+    for stmt in run(text).0.children() {
+        walk(&stmt, &mut out);
+    }
+    out.join(" ")
+}
+
+#[test]
+fn a_block_ends_at_its_own_brace() {
+    // The stray `)` is an error inside the block, and does not end it.
+    assert_eq!(
+        shape("{ 1; ) 2; } 3;"),
+        "BLOCK({ EXPR_STMT(LITERAL(1) ;) ERROR()) EXPR_STMT(LITERAL(2) ;) }) EXPR_STMT(LITERAL(3) ;)"
+    );
+    // A brace closes the nearest open one: the outer block, left open, runs to the end.
+    assert_eq!(
+        shape("{ { 1; } 2;"),
+        "BLOCK({ BLOCK({ EXPR_STMT(LITERAL(1) ;) }) EXPR_STMT(LITERAL(2) ;))"
+    );
+    let (_, errors) = run("{ { 1; } 2;");
+    let expected: Vec<_> = errors
+        .iter()
+        .map(|e| (e.offset.raw(), e.expected.map(name)))
+        .collect();
+    assert_eq!(expected, [(11, Some("RBRACE".into()))]);
+    assert_eq!(
+        shape("{ { 1; 2; }"),
+        "BLOCK({ BLOCK({ EXPR_STMT(LITERAL(1) ;) EXPR_STMT(LITERAL(2) ;) }))"
+    );
+    // The last brace closes nothing.
+    assert_eq!(
+        shape("{ 1; { 2; } }}"),
+        "BLOCK({ EXPR_STMT(LITERAL(1) ;) BLOCK({ EXPR_STMT(LITERAL(2) ;) }) }) ERROR(})"
+    );
+}
+
+#[test]
+fn recovery_skips_bracketed_groups_whole() {
+    // A group the statement level cannot use is one error, `;` inside it included.
+    assert_eq!(
+        shape("[a; b] 3;"),
+        "ERROR([ a ; b ]) EXPR_STMT(LITERAL(3) ;)"
+    );
+    // Skipping to an anchor passes over the `;` inside the brackets.
+    assert_eq!(
+        shape("let 5 (6;) = 1;"),
+        "LET_STMT(let ERROR(5 ( 6 ; )) = LITERAL(1) ;)"
+    );
+    // Nothing is skipped past the block's own closing brace.
+    assert_eq!(shape("{ let 5 }"), "BLOCK({ LET_STMT(let ERROR(5)) })");
 }

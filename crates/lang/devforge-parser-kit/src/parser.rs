@@ -36,19 +36,31 @@ pub struct Parser<'l> {
     lexed: &'l Lexed<'l>,
     /// Indices of the significant tokens in `lexed`.
     tokens: Vec<usize>,
+    /// For each significant token that is a paired bracket, where its partner is.
+    partners: Vec<Option<usize>>,
+    /// The partners of the brackets opened with [`Parser::open`] and not yet closed, innermost
+    /// last; `None` for an opening bracket nothing closes.
+    open: Vec<Option<usize>>,
     pos: usize,
     events: Vec<Event>,
     steps: std::cell::Cell<u32>,
 }
 
 impl<'l> Parser<'l> {
-    pub(crate) fn new(lexed: &'l Lexed<'l>, is_trivia: impl Fn(SyntaxKind) -> bool) -> Self {
-        let tokens = (0..lexed.len())
+    pub(crate) fn new(
+        lexed: &'l Lexed<'l>,
+        is_trivia: impl Fn(SyntaxKind) -> bool,
+        brackets: &[(SyntaxKind, SyntaxKind)],
+    ) -> Self {
+        let tokens: Vec<usize> = (0..lexed.len())
             .filter(|&index| !is_trivia(lexed.kind(index)))
             .collect();
+        let kinds: Vec<SyntaxKind> = tokens.iter().map(|&index| lexed.kind(index)).collect();
         Self {
             lexed,
+            partners: pair(&kinds, brackets),
             tokens,
+            open: Vec::new(),
             pos: 0,
             events: Vec::new(),
             steps: std::cell::Cell::new(0),
@@ -196,17 +208,90 @@ impl<'l> Parser<'l> {
         });
     }
 
-    /// Reports `code` and wraps the current token in an error node, unless it is in
-    /// `recovery` (or the end), where the caller's caller can go on.
+    /// Reports `code` and wraps the current token in an error node, a bracketed group whole.
+    /// Consumes nothing when the token is in `recovery`, closes a bracket opened with
+    /// [`Self::open`], or is the end: the caller's callers can go on from there.
     pub fn err_recover(&mut self, code: &'static str, recovery: TokenSet) {
-        if self.at_set(recovery) || self.at_end() {
+        if self.at_set(recovery) || self.at_stop() {
             self.error(code);
             return;
         }
         let m = self.start();
         self.error(code);
-        self.bump_any();
+        self.bump_group();
         m.complete(self, SyntaxKind::ERROR);
+    }
+
+    /// Reports `code` and wraps everything up to the next token in `anchors` in one error node,
+    /// bracketed groups whole. Stops as [`Self::err_recover`] does.
+    pub fn err_skip_to(&mut self, code: &'static str, anchors: TokenSet) {
+        if self.at_set(anchors) || self.at_stop() {
+            self.error(code);
+            return;
+        }
+        let m = self.start();
+        self.error(code);
+        while !self.at_set(anchors) && !self.at_stop() {
+            self.bump_group();
+        }
+        m.complete(self, SyntaxKind::ERROR);
+    }
+
+    /// Consumes the current token and, when it opens a bracket closed later, everything up to
+    /// and with the closing one.
+    fn bump_group(&mut self) {
+        let end = match self.partners.get(self.pos) {
+            Some(&Some(partner)) if partner > self.pos => partner,
+            _ => self.pos,
+        };
+        while self.pos <= end && !self.at_end() {
+            self.bump_any();
+        }
+    }
+
+    /// True at the end, and at the closing bracket of a bracket opened with [`Self::open`].
+    fn at_stop(&self) -> bool {
+        self.at_end() || self.open.contains(&Some(self.pos))
+    }
+
+    /// How many tokens after the token `n` places ahead its paired bracket is, when it is an
+    /// opening bracket something closes: how a grammar looks past `( .. )` to what follows.
+    pub fn partner(&self, n: usize) -> Option<usize> {
+        let at = self.pos + n;
+        let partner = (*self.partners.get(at)?)?;
+        partner.checked_sub(at)
+    }
+
+    /// Consumes the opening bracket `kind`; the group it opens ends at its own closing bracket
+    /// (see [`Self::at_close`]), whatever lies between.
+    pub fn open(&mut self, kind: SyntaxKind) -> Delimited {
+        debug_assert_eq!(self.current(), kind, "open of the wrong token");
+        let close = self.partner(0).map(|distance| self.pos + distance);
+        self.bump_any();
+        self.open.push(close);
+        Delimited {
+            close,
+            depth: self.open.len(),
+        }
+    }
+
+    /// True where the group `delimited` ends: at its closing bracket, or, when nothing closes
+    /// it, at the closing bracket of a group around it or at the end.
+    pub fn at_close(&self, delimited: &Delimited) -> bool {
+        match delimited.close {
+            Some(close) => self.pos >= close || self.at_end(),
+            None => self.at_stop(),
+        }
+    }
+
+    /// Ends the group: consumes its closing bracket `kind`, or reports it missing.
+    pub fn close(&mut self, delimited: Delimited, kind: SyntaxKind) {
+        self.open.truncate(delimited.depth - 1);
+        if delimited.close == Some(self.pos) {
+            self.bump_any();
+        } else {
+            self.expect(kind);
+        }
     }
 
     /// Starts a node here.
@@ -222,14 +307,46 @@ impl<'l> Parser<'l> {
     /// Runs `attempt`; when it gives `None`, forgets everything it did and goes back to where
     /// it started. `attempt` must only complete markers it started itself.
     pub fn speculate<T>(&mut self, attempt: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
-        let (pos, events) = (self.pos, self.events.len());
+        let (pos, events, open) = (self.pos, self.events.len(), self.open.clone());
         let result = attempt(self);
         if result.is_none() {
             self.pos = pos;
             self.events.truncate(events);
+            self.open = open;
         }
         result
     }
+}
+
+/// A bracketed group opened with [`Parser::open`], to be ended with [`Parser::close`].
+#[derive(Debug)]
+#[must_use = "a group must be closed"]
+pub struct Delimited {
+    /// Where its closing bracket is, among the significant tokens.
+    close: Option<usize>,
+    /// How many groups are open with this one.
+    depth: usize,
+}
+
+/// For each token, where its paired bracket is. A closing bracket pairs with the nearest open
+/// bracket of its kind; brackets opened inside that one and never closed stay unpaired, and a
+/// closing bracket nothing opened is unpaired too.
+fn pair(kinds: &[SyntaxKind], brackets: &[(SyntaxKind, SyntaxKind)]) -> Vec<Option<usize>> {
+    let mut partners = vec![None; kinds.len()];
+    let mut stack: Vec<(usize, SyntaxKind)> = Vec::new();
+    for (index, &kind) in kinds.iter().enumerate() {
+        if brackets.iter().any(|&(open, _)| open == kind) {
+            stack.push((index, kind));
+        } else if let Some(&(open, _)) = brackets.iter().find(|&&(_, close)| close == kind)
+            && let Some(depth) = stack.iter().rposition(|&(_, kind)| kind == open)
+        {
+            let (opener, _) = stack[depth];
+            stack.truncate(depth);
+            partners[opener] = Some(index);
+            partners[index] = Some(opener);
+        }
+    }
+    partners
 }
 
 /// A node started and not yet finished. Complete it with its kind, or abandon it.

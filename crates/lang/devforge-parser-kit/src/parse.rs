@@ -13,8 +13,8 @@ pub struct Trivia<'a> {
     pub text: &'a str,
 }
 
-/// What a language says about whitespace and comments.
-pub trait TriviaRules {
+/// What a language tells the parser kit: its trivia, and its brackets.
+pub trait SyntaxRules {
     /// True for tokens the grammar never sees but the tree keeps: whitespace and comments.
     fn is_trivia(&self, kind: SyntaxKind) -> bool;
 
@@ -24,6 +24,13 @@ pub trait TriviaRules {
     fn attached_trivia(&self, kind: SyntaxKind, trivia: &[Trivia<'_>]) -> usize {
         let _ = (kind, trivia);
         0
+    }
+
+    /// The language's bracket pairs, opening then closing, such as `(` `)` and `{` `}`. The
+    /// parser pairs them up before the grammar runs, so recovery can skip a bracketed group
+    /// whole and a block ends at its own closing bracket.
+    fn brackets(&self) -> &[(SyntaxKind, SyntaxKind)] {
+        &[]
     }
 }
 
@@ -56,7 +63,7 @@ impl Parse {
 /// wrapped in an error node at the end (`syntax.unexpected`).
 pub fn parse(
     lexed: &Lexed<'_>,
-    rules: &impl TriviaRules,
+    rules: &impl SyntaxRules,
     root: SyntaxKind,
     grammar: impl FnOnce(&mut Parser<'_>),
 ) -> Parse {
@@ -66,7 +73,7 @@ pub fn parse(
 /// [`parse`], sharing tokens and small nodes through `cache`.
 pub fn parse_with_cache(
     lexed: &Lexed<'_>,
-    rules: &impl TriviaRules,
+    rules: &impl SyntaxRules,
     root: SyntaxKind,
     grammar: impl FnOnce(&mut Parser<'_>),
     cache: &mut NodeCache,
@@ -76,7 +83,7 @@ pub fn parse_with_cache(
         TextSize::of(lexed.text()),
         "the tokens must cover the whole text"
     );
-    let mut p = Parser::new(lexed, |kind| rules.is_trivia(kind));
+    let mut p = Parser::new(lexed, |kind| rules.is_trivia(kind), rules.brackets());
     let file = p.start();
     grammar(&mut p);
     if !p.at_end() {

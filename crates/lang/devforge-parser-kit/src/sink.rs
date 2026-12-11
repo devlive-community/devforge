@@ -3,7 +3,7 @@
 use devforge_syntax::{GreenNode, GreenNodeBuilder, SyntaxKind, TextSize};
 
 use crate::lexed::Lexed;
-use crate::parse::{SyntaxError, Trivia, TriviaRules};
+use crate::parse::{SyntaxError, SyntaxRules, Trivia};
 use crate::parser::Event;
 
 struct Sink<'a, 'l, R> {
@@ -18,7 +18,7 @@ struct Sink<'a, 'l, R> {
     errors: Vec<SyntaxError>,
 }
 
-impl<R: TriviaRules> Sink<'_, '_, R> {
+impl<R: SyntaxRules> Sink<'_, '_, R> {
     /// The trivia tokens from `next` on.
     fn waiting_trivia(&self) -> Vec<Trivia<'_>> {
         (self.next..self.lexed.len())
@@ -85,7 +85,7 @@ impl<R: TriviaRules> Sink<'_, '_, R> {
 /// The tree the events describe, and the errors they report.
 pub(crate) fn build<'a>(
     lexed: &'a Lexed<'_>,
-    rules: &'a impl TriviaRules,
+    rules: &'a impl SyntaxRules,
     mut events: Vec<Event>,
     builder: GreenNodeBuilder<'a>,
 ) -> (GreenNode, Vec<SyntaxError>) {
