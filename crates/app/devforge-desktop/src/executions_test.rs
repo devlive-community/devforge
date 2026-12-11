@@ -2,12 +2,15 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 use devforge_base::PluginId;
 use serde_json::{Value, json};
 
 use super::{Executions, Launch, command_launch};
 use crate::projects::Shell;
-use crate::run_configurations::{COMMAND_TYPE, Configuration, RunTypes, save, type_def};
+#[cfg(unix)]
+use crate::run_configurations::type_def;
+use crate::run_configurations::{COMMAND_TYPE, Configuration, RunTypes, save};
 use crate::sessions::Windows;
 use crate::testing::FakeShell;
 
@@ -16,6 +19,7 @@ const WINDOW: &str = "project-1";
 struct Fixture {
     dir: tempfile::TempDir,
     executions: Arc<Executions>,
+    #[cfg(unix)]
     types: Arc<RunTypes>,
 }
 
@@ -36,6 +40,7 @@ fn fixture() -> Fixture {
     Fixture {
         dir,
         executions,
+        #[cfg(unix)]
         types,
     }
 }
@@ -73,6 +78,7 @@ fn finished(f: &Fixture, id: u64) -> Value {
     summary(f, id)
 }
 
+#[cfg(unix)]
 fn text(f: &Fixture, id: u64, stream: &str) -> String {
     let output = f.executions.output(id).expect("output");
     output["chunks"]
