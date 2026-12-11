@@ -303,6 +303,9 @@ impl Host {
     /// stopped talking, [`Error::cancelled`] when the IDE cancelled the call being handled
     /// on this thread.
     ///
+    /// In debug builds it panics when the calling thread holds a
+    /// [`PluginMutex`](crate::PluginMutex) or [`PluginRwLock`](crate::PluginRwLock).
+    ///
     /// The plugin keeps receiving while it waits. A plugin that takes one call at a time (as
     /// every [`Plugin`] does) cannot take a call that comes back to it before the answer: that
     /// call waits until the timeout.
@@ -312,6 +315,12 @@ impl Host {
 
     /// [`Self::request`], waiting at most `timeout`.
     pub fn request_within(&self, timeout: Duration, method: &str, params: Value) -> Result<Value> {
+        #[cfg(debug_assertions)]
+        assert!(
+            !crate::sync::holding(),
+            "asked the IDE ({method}) while holding a PluginMutex or PluginRwLock: \
+             a call needing the lock waits meanwhile, and the IDE may need one to answer"
+        );
         if current_cancelled() {
             return Err(Error::cancelled());
         }

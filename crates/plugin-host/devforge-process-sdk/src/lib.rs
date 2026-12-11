@@ -55,8 +55,10 @@ mod jsonrpc;
 mod pool;
 mod serve;
 mod shared;
+mod sync;
 
 pub use context::Cx;
+
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serve::{
@@ -64,4 +66,7 @@ pub use serve::{
     NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SERVICE_NOTE,
     SERVICE_TIMEOUT, SETTINGS_CHANGED, ServiceCall, ServiceCaller, TASK_CANCELLED, TASK_RETRY,
     Task, UiCaller, serve, serve_on,
+};
+pub use sync::{
+    PluginMutex, PluginMutexGuard, PluginReadGuard, PluginRwLock, PluginWriteGuard, Serial, Turn,
 };
