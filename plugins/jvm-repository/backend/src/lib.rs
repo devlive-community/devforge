@@ -21,10 +21,12 @@ pub mod index;
 pub mod sources;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Reply, SerialPlugin, ServiceCall};
+use devforge_process_sdk::{
+    Cx, DownloadRequest, Host, Plugin, PluginMutex, Reply, Serial, ServiceCall,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -39,10 +41,6 @@ pub const SEARCH_LIMIT: usize = 50;
 pub const SEARCH_MAX: usize = 500;
 /// The task that downloads sources jars.
 pub const TASK: &str = "jvm-repository.sources";
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|p| p.into_inner())
-}
 
 fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args)
@@ -76,9 +74,9 @@ pub struct RepositoryPlugin {
     home: Option<PathBuf>,
     /// The plugin's data folder.
     data: Option<PathBuf>,
-    index: Arc<Mutex<Option<Index>>>,
-    /// One build or download at a time.
-    busy: Arc<Mutex<()>>,
+    index: Arc<PluginMutex<Option<Index>>>,
+    /// One build or download at a time; calls waiting for their turn let others go on.
+    busy: Serial<()>,
 }
 
 impl RepositoryPlugin {
@@ -104,12 +102,12 @@ impl RepositoryPlugin {
 
     /// The index: kept, unless stale or `again`; else built now.
     pub fn index(&self, again: bool) -> Result<Index> {
-        if !again && let Some(index) = lock(&self.index).as_ref().filter(|index| !index.stale()) {
+        if !again && let Some(index) = self.index.lock().as_ref().filter(|index| !index.stale()) {
             return Ok(index.clone());
         }
-        let _one = lock(&self.busy);
+        let _one = self.busy.claim(());
         if !again {
-            if let Some(index) = lock(&self.index).as_ref().filter(|index| !index.stale()) {
+            if let Some(index) = self.index.lock().as_ref().filter(|index| !index.stale()) {
                 return Ok(index.clone());
             }
             if let Some(kept) = self
@@ -117,7 +115,7 @@ impl RepositoryPlugin {
                 .and_then(|file| Index::load(&file))
                 .filter(|index| !index.stale())
             {
-                *lock(&self.index) = Some(kept.clone());
+                *self.index.lock() = Some(kept.clone());
                 return Ok(kept);
             }
         }
@@ -131,7 +129,7 @@ impl RepositoryPlugin {
         {
             eprintln!("jvm-repository: the index could not be kept: {error}");
         }
-        *lock(&self.index) = Some(built.clone());
+        *self.index.lock() = Some(built.clone());
         Ok(built)
     }
 
@@ -163,7 +161,7 @@ impl RepositoryPlugin {
             .collect();
         let missing: Vec<usize> = (0..found.len()).filter(|&i| found[i].is_none()).collect();
         if args.download && !missing.is_empty() {
-            let _one = lock(&self.busy);
+            let _one = self.busy.claim(());
             let task = host.start_task(
                 TASK,
                 "task.sources",
@@ -260,18 +258,15 @@ fn download(
     Ok(Some(path))
 }
 
-impl SerialPlugin for RepositoryPlugin {
-    fn call_service(&mut self, host: &Cx, call: ServiceCall, reply: Reply) {
+impl Plugin for RepositoryPlugin {
+    fn call_service(&self, host: &Cx, call: ServiceCall, reply: Reply) {
         if call.implementation != IMPLEMENTATION {
             reply.send(Err(Error::new("plugin.service.unsupported")
                 .with("implementation", call.implementation)));
             return;
         }
-        let (this, host) = (self.clone(), host.host().clone());
-        // Building the index and downloading take long: never on the worker.
-        let _ = std::thread::Builder::new()
-            .name("jvm-repository".into())
-            .spawn(move || reply.send(this.serve(&host, call)));
+        // Building the index and downloading take long; other calls go on meanwhile.
+        reply.send(self.serve(host, call));
     }
 }
 
