@@ -46,26 +46,28 @@
 //!   started yet is answered `cancelled` without being handled; one being handled sees it in
 //!   [`Cx::cancelled`], and its further questions to the IDE fail.
 //!
-//! The IDE side lives in `devforge-process-host`; a plugin's executable implements [`Plugin`]
-//! and calls [`serve`].
+//! The IDE side lives in `devforge-process-host`. A plugin's executable implements [`Plugin`]
+//! and calls [`serve`], which takes several calls at a time; or implements [`SerialPlugin`] and
+//! calls [`serve_serial`], which takes one at a time, in order.
 
 mod context;
 mod framing;
 mod jsonrpc;
 mod pool;
+mod serial;
 mod serve;
-mod shared;
 mod sync;
 
 pub use context::Cx;
 
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
+pub use serial::SerialPlugin;
 pub use serve::{
     Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, NOTICE_ACTION,
     NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SERVICE_NOTE,
     SERVICE_TIMEOUT, SETTINGS_CHANGED, ServiceCall, ServiceCaller, TASK_CANCELLED, TASK_RETRY,
-    Task, UiCaller, serve, serve_on,
+    Task, UiCaller, serve, serve_on, serve_serial, serve_serial_on,
 };
 pub use sync::{
     PluginMutex, PluginMutexGuard, PluginReadGuard, PluginRwLock, PluginWriteGuard, Serial, Turn,

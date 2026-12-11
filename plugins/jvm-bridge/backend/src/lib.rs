@@ -32,8 +32,8 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
-    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Plugin, Reply, SETTINGS_CHANGED,
-    ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
+    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Reply, SETTINGS_CHANGED,
+    SerialPlugin, ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
 };
 use serde_json::{Value, json};
 
@@ -521,7 +521,7 @@ impl Steps for HostSteps<'_> {
     }
 }
 
-impl Plugin for JvmBridgePlugin {
+impl SerialPlugin for JvmBridgePlugin {
     fn deactivate(&mut self, _host: &Cx) -> Result<()> {
         self.pool.shutdown();
         Ok(())

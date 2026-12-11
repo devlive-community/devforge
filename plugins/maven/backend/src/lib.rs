@@ -51,7 +51,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Plugin, TASK_CANCELLED, UiCaller};
+use devforge_process_sdk::{Cx, Host, SerialPlugin, TASK_CANCELLED, UiCaller};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
@@ -361,7 +361,7 @@ impl MavenPlugin {
     }
 }
 
-impl Plugin for MavenPlugin {
+impl SerialPlugin for MavenPlugin {
     fn call_extension(
         &mut self,
         host: &Cx,

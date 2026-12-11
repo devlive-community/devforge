@@ -3,7 +3,7 @@
 use devforge_java_test_backend::TestPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve(TestPlugin::new()) {
+    if let Err(error) = devforge_process_sdk::serve_serial(TestPlugin::new()) {
         eprintln!("devforge-java-test: {error}");
         std::process::exit(1);
     }

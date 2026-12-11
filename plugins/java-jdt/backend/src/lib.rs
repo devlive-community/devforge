@@ -35,7 +35,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Plugin, Reply, ServiceCall};
+use devforge_process_sdk::{Cx, Host, Reply, SerialPlugin, ServiceCall};
 use serde_json::{Value, json};
 
 use crate::launch::{Bundle, Prepared, launch};
@@ -360,7 +360,7 @@ fn log(error: &Error) {
     eprintln!("devforge-java-jdt: {}: {error}", error.code());
 }
 
-impl Plugin for JdtPlugin {
+impl SerialPlugin for JdtPlugin {
     fn call_extension(
         &mut self,
         host: &Cx,

@@ -4,7 +4,7 @@
 use devforge_java_jdt_backend::JdtPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve(JdtPlugin::new()) {
+    if let Err(error) = devforge_process_sdk::serve_serial(JdtPlugin::new()) {
         eprintln!("devforge-java-jdt: {error}");
         std::process::exit(1);
     }

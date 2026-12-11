@@ -11,8 +11,8 @@ use devforge_base::{Error, Result};
 use serde_json::Value;
 
 use crate::context::{Call, Cx};
+use crate::serve::Plugin;
 use crate::serve::{Host, handle, isolated};
-use crate::shared::SharedPlugin;
 
 /// How the work is spread over threads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +35,24 @@ impl Lanes {
         events_apart: false,
         grow: false,
     };
+}
+
+impl Lanes {
+    /// Several requests at a time, as many as the machine has cores (from 4 to 16, or
+    /// `DEVFORGE_PLUGIN_THREADS`); events apart; growing while threads wait on the IDE.
+    pub(crate) fn concurrent() -> Self {
+        let cores = std::thread::available_parallelism().map_or(4, usize::from);
+        let threads = std::env::var("DEVFORGE_PLUGIN_THREADS")
+            .ok()
+            .and_then(|threads| threads.trim().parse::<usize>().ok())
+            .filter(|threads| *threads > 0)
+            .unwrap_or_else(|| cores.clamp(4, 16));
+        Self {
+            threads: threads.min(MAX_THREADS),
+            events_apart: true,
+            grow: true,
+        }
+    }
 }
 
 /// The most threads requests run on, those waiting on the IDE included.
@@ -104,7 +122,7 @@ impl State {
 }
 
 struct Inner {
-    plugin: Arc<dyn SharedPlugin>,
+    plugin: Arc<dyn Plugin>,
     host: Host,
     /// Threads that may work at the same time.
     threads: usize,
@@ -215,7 +233,7 @@ impl Drop for Blocked {
 }
 
 /// Hands the plugin an event; a panic in it is only written down.
-fn event_isolated(plugin: &dyn SharedPlugin, host: &Host, topic: &str, event: Value) {
+fn event_isolated(plugin: &dyn Plugin, host: &Host, topic: &str, event: Value) {
     let cx = Cx::new(host.clone(), None);
     let _ = isolated(topic, || plugin.event(&cx, topic, event));
 }
@@ -279,7 +297,7 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<JoinHandle<
 }
 
 impl Pool {
-    pub(crate) fn start(plugin: Arc<dyn SharedPlugin>, host: Host, lanes: Lanes) -> Result<Self> {
+    pub(crate) fn start(plugin: Arc<dyn Plugin>, host: Host, lanes: Lanes) -> Result<Self> {
         let events = if lanes.events_apart {
             let (send, receive) = mpsc::channel::<(String, Value)>();
             let (plugin, host) = (Arc::clone(&plugin), host.clone());

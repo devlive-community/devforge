@@ -18,7 +18,7 @@ pub use shell::ShellCommand;
 pub use terminals::{SCROLLBACK_BYTES, TerminalInfo, Terminals};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Plugin, UiCaller};
+use devforge_process_sdk::{Cx, Host, SerialPlugin, UiCaller};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -99,7 +99,7 @@ impl TerminalPlugin {
     }
 }
 
-impl Plugin for TerminalPlugin {
+impl SerialPlugin for TerminalPlugin {
     fn deactivate(&mut self, _host: &Cx) -> Result<()> {
         // Dropping them ends every shell.
         self.terminals = None;

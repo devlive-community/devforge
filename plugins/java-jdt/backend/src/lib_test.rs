@@ -2,7 +2,7 @@ use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
 use devforge_base::Error;
-use devforge_process_sdk::{RpcMessage, read_frame, serve_on, write_frame};
+use devforge_process_sdk::{RpcMessage, read_frame, serve_serial_on, write_frame};
 use serde_json::{Value, json};
 
 use super::JdtPlugin;
@@ -30,7 +30,7 @@ fn launch(plugin: JdtPlugin) -> Value {
     let request = RpcMessage::request(1, "plugin/callExtension", params);
     write_frame(&mut input, &request.encode()).expect("frame");
     let sink = Sink::default();
-    serve_on(Cursor::new(input), sink.clone(), plugin).expect("served");
+    serve_serial_on(Cursor::new(input), sink.clone(), plugin).expect("served");
     let bytes = sink.0.lock().expect("sink").clone();
     let mut reader = Cursor::new(bytes);
     // Notifications the plugin sent come first; the answer has the request's id.

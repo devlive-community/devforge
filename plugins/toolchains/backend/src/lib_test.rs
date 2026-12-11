@@ -1,7 +1,7 @@
 use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
-use devforge_process_sdk::{RpcMessage, read_frame, serve_on, write_frame};
+use devforge_process_sdk::{RpcMessage, read_frame, serve_serial_on, write_frame};
 use serde_json::{Value, json};
 
 use super::{CHANGED, ToolchainsPlugin};
@@ -33,7 +33,7 @@ fn serve(plugin: ToolchainsPlugin, calls: &[(&str, Value)]) -> Vec<Value> {
         write_frame(&mut input, &request.encode()).expect("frame");
     }
     let sink = Sink::default();
-    serve_on(Cursor::new(input), sink.clone(), plugin).expect("served");
+    serve_serial_on(Cursor::new(input), sink.clone(), plugin).expect("served");
     let bytes = sink.0.lock().expect("sink").clone();
     let mut reader = Cursor::new(bytes);
     let mut out = Vec::new();
@@ -140,8 +140,9 @@ impl Ide {
     fn start(plugin: ToolchainsPlugin) -> Self {
         let (input, to_plugin) = std::io::pipe().expect("pipe");
         let (from_plugin, output) = std::io::pipe().expect("pipe");
-        let served =
-            std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
+        let served = std::thread::spawn(move || {
+            serve_serial_on(std::io::BufReader::new(input), output, plugin)
+        });
         Self {
             to_plugin,
             from_plugin: std::io::BufReader::new(from_plugin),

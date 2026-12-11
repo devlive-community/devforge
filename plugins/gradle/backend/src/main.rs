@@ -4,7 +4,7 @@
 use devforge_gradle_backend::GradlePlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve(GradlePlugin::new()) {
+    if let Err(error) = devforge_process_sdk::serve_serial(GradlePlugin::new()) {
         eprintln!("devforge-gradle: {error}");
         std::process::exit(1);
     }

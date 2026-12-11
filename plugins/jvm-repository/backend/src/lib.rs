@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall};
+use devforge_process_sdk::{Cx, DownloadRequest, Host, Reply, SerialPlugin, ServiceCall};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -260,7 +260,7 @@ fn download(
     Ok(Some(path))
 }
 
-impl Plugin for RepositoryPlugin {
+impl SerialPlugin for RepositoryPlugin {
     fn call_service(&mut self, host: &Cx, call: ServiceCall, reply: Reply) {
         if call.implementation != IMPLEMENTATION {
             reply.send(Err(Error::new("plugin.service.unsupported")

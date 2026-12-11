@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Plugin, SERVICE_NOTE, TASK_CANCELLED};
+use devforge_process_sdk::{Cx, Host, SERVICE_NOTE, SerialPlugin, TASK_CANCELLED};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
@@ -189,7 +189,7 @@ impl GradlePlugin {
     }
 }
 
-impl Plugin for GradlePlugin {
+impl SerialPlugin for GradlePlugin {
     fn call_extension(
         &mut self,
         host: &Cx,

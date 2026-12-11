@@ -23,7 +23,7 @@ pub mod requirements;
 pub mod run;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Plugin};
+use devforge_process_sdk::{Cx, Host, SerialPlugin};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Machine, Query};
@@ -138,7 +138,7 @@ impl JvmPlugin {
     }
 }
 
-impl Plugin for JvmPlugin {
+impl SerialPlugin for JvmPlugin {
     fn call_extension(
         &mut self,
         host: &Cx,

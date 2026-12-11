@@ -16,7 +16,7 @@ use crate::context::{Call, Cx, Handling, Open, current_cancelled};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcError, RpcId, RpcMessage};
 use crate::pool::{Blocked, Job, Lanes, Pool};
-use crate::shared::{Locked, SharedPlugin};
+use crate::serial::{Locked, SerialPlugin};
 
 /// Where a call from the plugin's UI comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -48,28 +48,33 @@ fn default_limit() -> usize {
     100
 }
 
-/// What a process plugin does. Calls arrive one at a time, in the order the IDE sent them; each
-/// gets a [`Cx`]: the way back to the IDE, and whether the IDE still wants the answer.
-pub trait Plugin: Send + 'static {
-    fn activate(&mut self, _cx: &Cx) -> Result<()> {
+/// What a process plugin does. Calls may arrive at the same time, each on a thread of its own,
+/// so the plugin keeps its state behind locks ([`PluginMutex`](crate::PluginMutex),
+/// [`PluginRwLock`](crate::PluginRwLock)) and does not hold one while it asks the IDE; work
+/// that must not overlap for the same thing takes turns in a [`Serial`](crate::Serial). Events
+/// arrive one at a time, in order, on a thread of their own. Each call gets a [`Cx`]: the way
+/// back to the IDE, and whether the IDE still wants the answer. A plugin that would rather take
+/// one call at a time implements [`SerialPlugin`](crate::SerialPlugin).
+pub trait Plugin: Send + Sync + 'static {
+    fn activate(&self, _cx: &Cx) -> Result<()> {
         Ok(())
     }
 
-    fn deactivate(&mut self, _cx: &Cx) -> Result<()> {
+    fn deactivate(&self, _cx: &Cx) -> Result<()> {
         Ok(())
     }
 
     /// Runs a command the plugin contributes.
-    fn command(&mut self, _cx: &Cx, id: &str, _args: Value) -> Result<Value> {
+    fn command(&self, _cx: &Cx, id: &str, _args: Value) -> Result<Value> {
         Err(Error::new("plugin.command.unsupported").with("command", id))
     }
 
     /// An event of the IDE, such as `platform.window.closed` (`{window}`).
-    fn event(&mut self, _cx: &Cx, _topic: &str, _event: Value) {}
+    fn event(&self, _cx: &Cx, _topic: &str, _event: Value) {}
 
     /// A call from one of the plugin's own UI modules.
     fn ui_request(
-        &mut self,
+        &self,
         _cx: &Cx,
         _caller: &UiCaller,
         method: &str,
@@ -81,7 +86,7 @@ pub trait Plugin: Send + 'static {
     /// One page of the data `provider` for the plugin's declarative view in `caller`'s window:
     /// `{items, total}`, tree items saying `hasChildren`.
     fn view_page(
-        &mut self,
+        &self,
         _cx: &Cx,
         _caller: &UiCaller,
         provider: &str,
@@ -93,7 +98,7 @@ pub trait Plugin: Send + 'static {
     /// A call to an extension the plugin contributes with `impl = "<implementation>"`, made by
     /// the plugin owning the extension point (see [`Host::call_extension`]).
     fn call_extension(
-        &mut self,
+        &self,
         _cx: &Cx,
         implementation: &str,
         method: &str,
@@ -108,7 +113,7 @@ pub trait Plugin: Send + 'static {
     /// "<implementation>"`), made by a plugin that depends on it (see [`Host::call_service`]).
     /// A service may take long: answer through `reply`, later and from another thread, so
     /// the plugin keeps serving meanwhile; [`Reply::cancelled`] says when the caller gave up.
-    fn call_service(&mut self, _cx: &Cx, call: ServiceCall, reply: Reply) {
+    fn call_service(&self, _cx: &Cx, call: ServiceCall, reply: Reply) {
         reply.send(Err(Error::new("plugin.service.unsupported")
             .with("implementation", call.implementation)
             .with("method", call.method)));
@@ -306,9 +311,9 @@ impl Host {
     /// In debug builds it panics when the calling thread holds a
     /// [`PluginMutex`](crate::PluginMutex) or [`PluginRwLock`](crate::PluginRwLock).
     ///
-    /// The plugin keeps receiving while it waits. A plugin that takes one call at a time (as
-    /// every [`Plugin`] does) cannot take a call that comes back to it before the answer: that
-    /// call waits until the timeout.
+    /// The plugin keeps receiving while it waits, and a [`Plugin`] takes the calls that come
+    /// meanwhile, those the IDE makes to answer this one too. A [`SerialPlugin`] cannot take
+    /// a call that comes back to it before the answer: that call waits until the timeout.
     pub fn request(&self, method: &str, params: Value) -> Result<Value> {
         self.request_within(REQUEST_TIMEOUT, method, params)
     }
@@ -702,7 +707,7 @@ fn not_found(method: &str) -> RpcError {
 
 /// What a request is answered with.
 fn answer(
-    plugin: &dyn SharedPlugin,
+    plugin: &dyn Plugin,
     cx: &Cx,
     method: &str,
     params: Value,
@@ -745,7 +750,7 @@ pub(crate) fn isolated<T>(method: &str, work: impl FnOnce() -> T) -> Result<T> {
 
 /// Handles one request of the IDE and answers it, unless the IDE cancelled it while it waited.
 pub(crate) fn handle(
-    plugin: &dyn SharedPlugin,
+    plugin: &dyn Plugin,
     host: &Host,
     call: Arc<Call>,
     method: &str,
@@ -791,29 +796,50 @@ struct CancelParams {
     id: RpcId,
 }
 
-/// Serves `plugin` on stdin and stdout until the IDE says `exit` or closes stdin.
+/// Serves `plugin` on stdin and stdout until the IDE says `exit` or closes stdin, taking
+/// several calls at a time (see [`serve_on`]).
 pub fn serve(plugin: impl Plugin) -> Result<()> {
     serve_on(BufReader::new(std::io::stdin()), std::io::stdout(), plugin)
 }
 
-/// Serves `plugin` on `input` and `output`. Messages are read on the calling thread and handled
-/// in order on another, so the plugin may take its time without blocking the reading.
+/// Serves `plugin` on `input` and `output`. Messages are read on the calling thread; requests
+/// run on a pool of threads, at most as many as the machine has cores (4 to 16, or
+/// `DEVFORGE_PLUGIN_THREADS`) plus those waiting for the IDE; events run in order on a thread of
+/// their own. `initialize`, `plugin/activate`, `plugin/deactivate` and `shutdown` run alone.
+///
 /// `$/cancelRequest` (`{id}`) marks that request cancelled: it is answered
 /// [`Error::cancelled`] without being handled when it had not started yet, and its [`Cx`] says
-/// so when it had.
+/// so when it had. A panic fails only its own call, with `plugin.panicked`.
 pub fn serve_on(
     input: impl BufRead,
     output: impl Write + Send + 'static,
     plugin: impl Plugin,
 ) -> Result<()> {
-    serve_shared(input, output, Arc::new(Locked::new(plugin)), Lanes::SERIAL)
+    serve_lanes(input, output, Arc::new(plugin), Lanes::concurrent())
+}
+
+/// Serves `plugin` on stdin and stdout until the IDE says `exit` or closes stdin, one call or
+/// event at a time (see [`serve_serial_on`]).
+pub fn serve_serial(plugin: impl SerialPlugin) -> Result<()> {
+    serve_serial_on(BufReader::new(std::io::stdin()), std::io::stdout(), plugin)
+}
+
+/// Serves `plugin` on `input` and `output`. Messages are read on the calling thread and handled
+/// in order on another, so the plugin may take its time without blocking the reading.
+/// Cancelling and panics are handled as by [`serve_on`].
+pub fn serve_serial_on(
+    input: impl BufRead,
+    output: impl Write + Send + 'static,
+    plugin: impl SerialPlugin,
+) -> Result<()> {
+    serve_lanes(input, output, Arc::new(Locked::new(plugin)), Lanes::SERIAL)
 }
 
 /// Serves `plugin` on `input` and `output`, its work spread over `lanes`.
-pub(crate) fn serve_shared(
+pub(crate) fn serve_lanes(
     mut input: impl BufRead,
     output: impl Write + Send + 'static,
-    plugin: Arc<dyn SharedPlugin>,
+    plugin: Arc<dyn Plugin>,
     lanes: Lanes,
 ) -> Result<()> {
     let calls = Arc::new(Calls::default());

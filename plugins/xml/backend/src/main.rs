@@ -3,7 +3,7 @@
 use devforge_xml_backend::XmlPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve(XmlPlugin) {
+    if let Err(error) = devforge_process_sdk::serve_serial(XmlPlugin) {
         eprintln!("devforge-xml: {error}");
         std::process::exit(1);
     }

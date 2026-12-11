@@ -15,7 +15,7 @@
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Plugin};
+use devforge_process_sdk::{Cx, Host, SerialPlugin};
 use serde_json::{Value, json};
 
 /// The implementation the debug adapter names.
@@ -59,7 +59,7 @@ impl DebugPlugin {
     }
 }
 
-impl Plugin for DebugPlugin {
+impl SerialPlugin for DebugPlugin {
     fn call_extension(
         &mut self,
         host: &Cx,

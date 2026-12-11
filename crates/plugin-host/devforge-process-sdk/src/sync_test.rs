@@ -9,9 +9,9 @@ use super::{PluginMutex, PluginRwLock, Serial, holding};
 use crate::context::Cx;
 use crate::jsonrpc::{RpcId, RpcMessage};
 use crate::pool::Lanes;
+use crate::serve::Plugin;
 use crate::serve::UiCaller;
 use crate::serve::tests::Ide;
-use crate::shared::SharedPlugin;
 
 #[test]
 fn guards_count_while_held_and_survive_a_panic() {
@@ -46,7 +46,7 @@ struct Careless {
     state: PluginMutex<u32>,
 }
 
-impl SharedPlugin for Careless {
+impl Plugin for Careless {
     fn ui_request(
         &self,
         cx: &Cx,

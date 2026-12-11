@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use super::Lanes;
 use crate::context::Cx;
 use crate::jsonrpc::{RpcId, RpcMessage};
+use crate::serve::Plugin;
 use crate::serve::UiCaller;
 use crate::serve::tests::Ide;
-use crate::shared::SharedPlugin;
 
 const APART: Lanes = Lanes {
     threads: 4,
@@ -37,7 +37,7 @@ impl Sleeper {
     }
 }
 
-impl SharedPlugin for Sleeper {
+impl Plugin for Sleeper {
     fn activate(&self, _cx: &Cx) -> Result<()> {
         self.nap("activate", 200);
         Ok(())
@@ -197,7 +197,7 @@ struct Asker {
     most: Arc<AtomicUsize>,
 }
 
-impl SharedPlugin for Asker {
+impl Plugin for Asker {
     fn ui_request(
         &self,
         cx: &Cx,
@@ -289,4 +289,13 @@ fn threads_waiting_on_the_ide_stop_at_the_limit() {
     }
     assert_eq!(most.load(Ordering::SeqCst), super::MAX_THREADS);
     ide.finish();
+}
+
+#[test]
+fn concurrent_lanes_fit_the_machine() {
+    let lanes = Lanes::concurrent();
+    assert!(lanes.events_apart && lanes.grow);
+    if std::env::var_os("DEVFORGE_PLUGIN_THREADS").is_none() {
+        assert!((4..=16).contains(&lanes.threads), "{lanes:?}");
+    }
 }

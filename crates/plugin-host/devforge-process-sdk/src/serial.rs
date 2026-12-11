@@ -1,5 +1,4 @@
-//! A plugin that takes several calls at a time, and the adapter that serves a [`Plugin`], which
-//! takes one at a time, the same way.
+//! Plugins that take one call at a time.
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -9,25 +8,32 @@ use serde_json::Value;
 use crate::context::Cx;
 use crate::serve::{PageRequest, Plugin, Reply, ServiceCall, UiCaller};
 
-/// What a process plugin does when calls may arrive at the same time, each on a thread of its
-/// own; events arrive one at a time, in order.
-pub(crate) trait SharedPlugin: Send + Sync + 'static {
-    fn activate(&self, _cx: &Cx) -> Result<()> {
+/// A process plugin that takes one call or event at a time, in the order the IDE sent them, and
+/// so may keep its state in `&mut self`; served by [`serve_serial`](crate::serve_serial). Each
+/// call gets a [`Cx`]: the way back to the IDE, and whether the IDE still wants the answer.
+///
+/// While it waits for the IDE it takes no other call: a call the IDE needs answered first
+/// waits until the request times out.
+pub trait SerialPlugin: Send + 'static {
+    fn activate(&mut self, _cx: &Cx) -> Result<()> {
         Ok(())
     }
 
-    fn deactivate(&self, _cx: &Cx) -> Result<()> {
+    fn deactivate(&mut self, _cx: &Cx) -> Result<()> {
         Ok(())
     }
 
-    fn command(&self, _cx: &Cx, id: &str, _args: Value) -> Result<Value> {
+    /// Runs a command the plugin contributes.
+    fn command(&mut self, _cx: &Cx, id: &str, _args: Value) -> Result<Value> {
         Err(Error::new("plugin.command.unsupported").with("command", id))
     }
 
-    fn event(&self, _cx: &Cx, _topic: &str, _event: Value) {}
+    /// An event of the IDE, such as `platform.window.closed` (`{window}`).
+    fn event(&mut self, _cx: &Cx, _topic: &str, _event: Value) {}
 
+    /// A call from one of the plugin's own UI modules.
     fn ui_request(
-        &self,
+        &mut self,
         _cx: &Cx,
         _caller: &UiCaller,
         method: &str,
@@ -36,8 +42,10 @@ pub(crate) trait SharedPlugin: Send + Sync + 'static {
         Err(Error::new("plugin.ui-request.unsupported").with("method", method))
     }
 
+    /// One page of the data `provider` for the plugin's declarative view in `caller`'s window:
+    /// `{items, total}`, tree items saying `hasChildren`.
     fn view_page(
-        &self,
+        &mut self,
         _cx: &Cx,
         _caller: &UiCaller,
         provider: &str,
@@ -46,8 +54,10 @@ pub(crate) trait SharedPlugin: Send + Sync + 'static {
         Err(Error::new("plugin.view-provider.unsupported").with("provider", provider))
     }
 
+    /// A call to an extension the plugin contributes with `impl = "<implementation>"`, made by
+    /// the plugin owning the extension point (see [`Host::call_extension`](crate::Host::call_extension)).
     fn call_extension(
-        &self,
+        &mut self,
         _cx: &Cx,
         implementation: &str,
         method: &str,
@@ -58,14 +68,19 @@ pub(crate) trait SharedPlugin: Send + Sync + 'static {
             .with("method", method))
     }
 
-    fn call_service(&self, _cx: &Cx, call: ServiceCall, reply: Reply) {
+    /// A call to a service the plugin declares (`[[services]]` with `impl =
+    /// "<implementation>"`), made by a plugin that depends on it (see [`Host::call_service`](crate::Host::call_service)).
+    /// A service may take long: answer through `reply`, later and from another thread, so
+    /// the plugin keeps serving meanwhile; [`Reply::cancelled`] says when the caller gave up.
+    fn call_service(&mut self, _cx: &Cx, call: ServiceCall, reply: Reply) {
         reply.send(Err(Error::new("plugin.service.unsupported")
             .with("implementation", call.implementation)
             .with("method", call.method)));
     }
 }
 
-/// A [`Plugin`] behind a lock: served on one thread, it sees its calls in order, as it expects.
+/// A [`SerialPlugin`] behind a lock, served as a [`Plugin`] on one thread: it sees its calls in
+/// order, as it expects.
 pub(crate) struct Locked<P>(Mutex<P>);
 
 impl<P> Locked<P> {
@@ -78,7 +93,7 @@ impl<P> Locked<P> {
     }
 }
 
-impl<P: Plugin> SharedPlugin for Locked<P> {
+impl<P: SerialPlugin> Plugin for Locked<P> {
     fn activate(&self, cx: &Cx) -> Result<()> {
         self.plugin().activate(cx)
     }

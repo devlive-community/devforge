@@ -13,7 +13,7 @@ pub use files::{HIDDEN, list};
 pub use watch::Watches;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, PageRequest, Plugin, UiCaller};
+use devforge_process_sdk::{Cx, Host, PageRequest, SerialPlugin, UiCaller};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -47,7 +47,7 @@ impl ProjectViewPlugin {
     }
 }
 
-impl Plugin for ProjectViewPlugin {
+impl SerialPlugin for ProjectViewPlugin {
     fn deactivate(&mut self, _host: &Cx) -> Result<()> {
         self.watches = None;
         Ok(())

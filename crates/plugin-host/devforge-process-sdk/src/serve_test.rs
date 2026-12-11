@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex};
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use super::{Cx, PageRequest, Plugin, Reply, ServiceCall, UiCaller, serve_on, serve_shared};
+use super::{Cx, PageRequest, Plugin, Reply, ServiceCall, UiCaller, serve_lanes, serve_serial_on};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcId, RpcMessage};
 use crate::pool::Lanes;
-use crate::shared::{Locked, SharedPlugin};
+use crate::serial::{Locked, SerialPlugin};
 
 #[derive(Clone, Default)]
 struct Sink(Arc<Mutex<Vec<u8>>>);
@@ -42,7 +42,7 @@ struct Echo {
     seen: Arc<Mutex<Vec<String>>>,
 }
 
-impl Plugin for Echo {
+impl SerialPlugin for Echo {
     fn activate(&mut self, _cx: &Cx) -> Result<()> {
         self.seen.lock().expect("seen").push("activate".into());
         Ok(())
@@ -107,7 +107,7 @@ fn answers_in_order_and_reaches_the_ui() {
     let plugin = Echo::default();
     let seen = Arc::clone(&plugin.seen);
     let caller = json!({ "window": "project-1", "project": "/p" });
-    serve_on(
+    serve_serial_on(
         input(&[
             RpcMessage::request(1, "initialize", json!({})),
             RpcMessage::notification("initialized", json!({})),
@@ -186,14 +186,14 @@ fn answers_in_order_and_reaches_the_ui() {
 #[test]
 fn ends_when_the_ide_closes_stdin() {
     let sink = Sink::default();
-    serve_on(input(&[]), sink.clone(), Echo::default()).expect("served");
+    serve_serial_on(input(&[]), sink.clone(), Echo::default()).expect("served");
     assert!(sink.messages().is_empty());
 }
 
 #[test]
 fn serves_view_pages_and_reloads_views() {
     let sink = Sink::default();
-    serve_on(
+    serve_serial_on(
         input(&[RpcMessage::request(
             1,
             "plugin/viewPage",
@@ -222,7 +222,7 @@ fn serves_view_pages_and_reloads_views() {
 #[test]
 fn reports_background_tasks() {
     let sink = Sink::default();
-    serve_on(
+    serve_serial_on(
         input(&[RpcMessage::request(
             1,
             "plugin/uiRequest",
@@ -267,7 +267,7 @@ fn reports_background_tasks() {
 /// Asks the IDE while answering a UI call, and serves its extension.
 struct Asker;
 
-impl Plugin for Asker {
+impl SerialPlugin for Asker {
     fn ui_request(
         &mut self,
         host: &Cx,
@@ -310,16 +310,16 @@ pub(crate) struct Ide {
 }
 
 impl Ide {
-    fn start(plugin: impl Plugin) -> Self {
+    fn start(plugin: impl SerialPlugin) -> Self {
         Self::shared(Arc::new(Locked::new(plugin)), Lanes::SERIAL)
     }
 
     /// Serves `plugin` with its work spread over `lanes`.
-    pub(crate) fn shared(plugin: Arc<dyn SharedPlugin>, lanes: Lanes) -> Self {
+    pub(crate) fn shared(plugin: Arc<dyn Plugin>, lanes: Lanes) -> Self {
         let (input, to_plugin) = std::io::pipe().expect("pipe");
         let (from_plugin, output) = std::io::pipe().expect("pipe");
         let served = std::thread::spawn(move || {
-            serve_shared(std::io::BufReader::new(input), output, plugin, lanes)
+            serve_lanes(std::io::BufReader::new(input), output, plugin, lanes)
         });
         Self {
             to_plugin,
@@ -436,7 +436,7 @@ fn an_unanswered_request_times_out() {
 /// Fetches through the IDE when its UI asks.
 struct Fetcher;
 
-impl Plugin for Fetcher {
+impl SerialPlugin for Fetcher {
     fn ui_request(
         &mut self,
         host: &Cx,
@@ -476,7 +476,7 @@ fn fetching_asks_the_ide() {
 /// Reads its setting `sample.mode` and stores what its UI asks.
 struct Configured;
 
-impl Plugin for Configured {
+impl SerialPlugin for Configured {
     fn ui_request(
         &mut self,
         host: &Cx,
@@ -519,7 +519,7 @@ struct Servicer {
     go: Option<std::sync::mpsc::Sender<()>>,
 }
 
-impl Plugin for Servicer {
+impl SerialPlugin for Servicer {
     fn ui_request(
         &mut self,
         host: &Cx,
@@ -650,7 +650,7 @@ struct Patient {
     ran: Arc<Mutex<Vec<String>>>,
 }
 
-impl Plugin for Patient {
+impl SerialPlugin for Patient {
     fn ui_request(
         &mut self,
         cx: &Cx,
@@ -752,7 +752,7 @@ fn a_service_hears_that_its_caller_gave_up() {
 /// Panics when asked to, in a call, a service or an event.
 struct Brittle;
 
-impl Plugin for Brittle {
+impl SerialPlugin for Brittle {
     fn event(&mut self, cx: &Cx, topic: &str, _event: Value) {
         if topic == "boom" {
             panic!("the event broke");
