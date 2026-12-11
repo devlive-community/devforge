@@ -46,12 +46,12 @@ pub mod sources;
 pub mod window;
 pub mod xml;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, SerialPlugin, TASK_CANCELLED, UiCaller};
+use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, Serial, TASK_CANCELLED, Turn, UiCaller};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
@@ -61,22 +61,20 @@ use crate::detect::{Places, detect};
 /// last fast import of each project.
 #[derive(Debug, Default)]
 struct FullImports {
-    running: Mutex<BTreeSet<PathBuf>>,
-    answers: Mutex<HashMap<PathBuf, (String, Value)>>,
-    models: Mutex<HashMap<PathBuf, Value>>,
+    running: Serial<PathBuf>,
+    answers: PluginMutex<HashMap<PathBuf, (String, Value)>>,
+    models: PluginMutex<HashMap<PathBuf, Value>>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|p| p.into_inner())
-}
-
-/// The Maven plugin as the IDE runs it.
+/// The Maven plugin as the IDE runs it. Calls run at the same time; the user's choices of one
+/// project change one at a time.
 #[derive(Debug, Default)]
 pub struct MavenPlugin {
     /// Where to look; this machine's unless a test says otherwise.
     places: Option<Places>,
-    catalog: Cache,
+    catalog: PluginMutex<Cache>,
     full: Arc<FullImports>,
+    choosing: Serial<PathBuf>,
 }
 
 fn env_dir(name: &str) -> Option<PathBuf> {
@@ -163,7 +161,10 @@ impl MavenPlugin {
     fn read(&self, host: &Host, project: &Path, again: bool) -> Result<Value> {
         let home = home();
         let fast = import::import_project(project, home.as_deref())?;
-        lock(&self.full.models).insert(project.to_path_buf(), fast.clone());
+        self.full
+            .models
+            .lock()
+            .insert(project.to_path_buf(), fast.clone());
         let poms = full::poms_of(&fast);
         let settings = home
             .as_ref()
@@ -205,7 +206,7 @@ impl MavenPlugin {
 
     /// The model last imported for `project`, as the IDE has it.
     fn current(&self, project: &Path) -> Result<Value> {
-        let remembered = lock(&self.full.models).get(project).cloned();
+        let remembered = self.full.models.lock().get(project).cloned();
         let fast = match remembered {
             Some(model) => model,
             None => import::import_project(project, home().as_deref())?,
@@ -231,7 +232,7 @@ impl MavenPlugin {
             return Ok(json!({ "count": 0 }));
         }
         let (host, project) = (host.clone(), project.to_path_buf());
-        // The service downloads for long: not on the worker.
+        // The service downloads for long; the window hears how many at once.
         let _ = std::thread::Builder::new()
             .name("maven-sources".into())
             .spawn(move || {
@@ -265,17 +266,20 @@ impl MavenPlugin {
     /// on disk.
     fn answer(&self, project: &Path, data: Option<&Path>) -> Option<(String, Value)> {
         // Its own statement: the guard must be gone before the lock is taken again.
-        let remembered = lock(&self.full.answers).get(project).cloned();
+        let remembered = self.full.answers.lock().get(project).cloned();
         remembered.or_else(|| {
             let kept = full::load(data?, project)?;
-            lock(&self.full.answers).insert(project.to_path_buf(), kept.clone());
+            self.full
+                .answers
+                .lock()
+                .insert(project.to_path_buf(), kept.clone());
             Some(kept)
         })
     }
 
     /// What the tool window shows of `project`.
     fn view(&self, project: &Path) -> Result<Value> {
-        let remembered = lock(&self.full.models).get(project).cloned();
+        let remembered = self.full.models.lock().get(project).cloned();
         let model = match remembered {
             Some(model) => model,
             None => match import::import_project(project, home().as_deref()) {
@@ -290,7 +294,7 @@ impl MavenPlugin {
             .map(|data| window::load_options(data, project))
             .unwrap_or_default();
         let answer = self.answer(project, data.as_deref()).map(|(_, a)| a);
-        let importing = lock(&self.full.running).contains(project);
+        let importing = self.full.running.is_busy(&project.to_path_buf());
         Ok(window::view(
             project,
             &model,
@@ -308,9 +312,11 @@ impl MavenPlugin {
         change: impl FnOnce(&mut window::Options),
     ) -> Result<Value> {
         let data = env_dir("DEVFORGE_PLUGIN_DATA").ok_or_else(|| Error::new("maven.no-data"))?;
-        let mut options = window::load_options(&data, project);
-        change(&mut options);
-        window::save_options(&data, project, &options)?;
+        self.choosing.run(project.to_path_buf(), || {
+            let mut options = window::load_options(&data, project);
+            change(&mut options);
+            window::save_options(&data, project, &options)
+        })?;
         self.read(host, project, false)?;
         changed(host, project);
         Ok(Value::Null)
@@ -353,17 +359,25 @@ impl MavenPlugin {
         )
     }
 
-    fn versions(&mut self, host: &Host) -> Result<Vec<catalog::Version>> {
-        let text = self
-            .catalog
-            .get(&catalog::metadata_url(), |url| fetch_list(host, url))?;
+    fn versions(&self, host: &Host) -> Result<Vec<catalog::Version>> {
+        let url = catalog::metadata_url();
+        // Its own statement: the lock must be gone before the IDE is asked.
+        let kept = self.catalog.lock().fresh(&url);
+        let text = match kept {
+            Some(text) => text,
+            None => {
+                let text = fetch_list(host, &url)?;
+                self.catalog.lock().keep(&url, &text);
+                text
+            }
+        };
         catalog::parse_versions(&text)
     }
 }
 
-impl SerialPlugin for MavenPlugin {
+impl Plugin for MavenPlugin {
     fn call_extension(
-        &mut self,
+        &self,
         host: &Cx,
         implementation: &str,
         method: &str,
@@ -420,7 +434,7 @@ impl SerialPlugin for MavenPlugin {
     }
 
     fn ui_request(
-        &mut self,
+        &self,
         host: &Cx,
         caller: &UiCaller,
         method: &str,
@@ -451,24 +465,18 @@ impl SerialPlugin for MavenPlugin {
         }
     }
 
-    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
+    fn event(&self, cx: &Cx, topic: &str, event: Value) {
         let Some(key) = event.get("key").and_then(Value::as_str) else {
             return;
         };
         if topic != TASK_CANCELLED || !key.starts_with(full::TASK_PREFIX) {
             return;
         }
-        let (host, key) = (host.host().clone(), key.to_string());
-        // Asking the IDE waits for its answer: not on the worker.
-        let _ = std::thread::Builder::new()
-            .name("maven-cancel".into())
-            .spawn(move || {
-                let args = json!({ "key": key });
-                let timeout = std::time::Duration::from_secs(10);
-                if let Err(error) = host.call_service(full::INTERFACE, "cancel", args, timeout) {
-                    eprintln!("maven: the full import could not be cancelled: {error}");
-                }
-            });
+        let args = json!({ "key": key });
+        let timeout = std::time::Duration::from_secs(10);
+        if let Err(error) = cx.call_service(full::INTERFACE, "cancel", args, timeout) {
+            eprintln!("maven: the full import could not be cancelled: {error}");
+        }
     }
 }
 
@@ -485,17 +493,16 @@ struct Job {
 /// asks the JVM Bridge plugin's sidecar, keeps the answer, and asks the IDE to import the
 /// project again so the answer reaches the model.
 fn start_full(host: &Host, imports: &Arc<FullImports>, job: Job) {
-    if !lock(&imports.running).insert(job.project.clone()) {
+    let Some(turn) = imports.running.try_claim(job.project.clone()) else {
         return;
-    }
+    };
     let (worker, shared) = (host.clone(), Arc::clone(imports));
     let project = job.project.clone();
     let spawned = std::thread::Builder::new()
         .name("maven-full-import".into())
-        .spawn(move || run_full(&worker, &shared, &job));
-    if spawned.is_err() {
-        lock(&imports.running).remove(&project);
-    } else {
+        .spawn(move || run_full(&worker, &shared, &job, turn));
+    // A thread that did not start dropped the turn with it.
+    if spawned.is_ok() {
         changed(host, &project);
     }
 }
@@ -508,10 +515,10 @@ fn changed(host: &Host, project: &Path) {
     }
 }
 
-fn run_full(host: &Host, imports: &FullImports, job: &Job) {
+fn run_full(host: &Host, imports: &FullImports, job: &Job, turn: Turn<PathBuf>) {
     run_job(host, imports, job);
-    // Off the running list first, so the window sees the import as over.
-    lock(&imports.running).remove(&job.project);
+    // Its turn over first, so the window sees the import as over.
+    drop(turn);
     changed(host, &job.project);
 }
 
@@ -563,7 +570,10 @@ fn run_job(host: &Host, imports: &FullImports, job: &Job) {
     {
         let _ = task.log("warn", &error.to_string());
     }
-    lock(&imports.answers).insert(job.project.clone(), (job.fingerprint.clone(), answer));
+    imports
+        .answers
+        .lock()
+        .insert(job.project.clone(), (job.fingerprint.clone(), answer));
     let _ = task.succeed();
     if let Err(error) = host.request("workspace/reimport", json!({ "project": job.project })) {
         eprintln!("maven: the project could not be imported again: {error}");

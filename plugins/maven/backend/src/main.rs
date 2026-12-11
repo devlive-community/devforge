@@ -4,7 +4,7 @@
 use devforge_maven_backend::MavenPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve_serial(MavenPlugin::new()) {
+    if let Err(error) = devforge_process_sdk::serve(MavenPlugin::new()) {
         eprintln!("devforge-maven: {error}");
         std::process::exit(1);
     }

@@ -295,17 +295,18 @@ pub struct Cache {
 }
 
 impl Cache {
-    /// The answer for `url`, read with `fetch` unless one younger than [`KEEP`] is kept.
-    pub fn get(&mut self, url: &str, fetch: impl FnOnce(&str) -> Result<String>) -> Result<String> {
-        if let Some((at, text)) = self.answers.get(url)
-            && at.elapsed() < KEEP
-        {
-            return Ok(text.clone());
-        }
-        let text = fetch(url)?;
+    /// The answer kept for `url`, unless it is older than [`KEEP`].
+    pub fn fresh(&self, url: &str) -> Option<String> {
         self.answers
-            .insert(url.to_string(), (Instant::now(), text.clone()));
-        Ok(text)
+            .get(url)
+            .filter(|(at, _)| at.elapsed() < KEEP)
+            .map(|(_, text)| text.clone())
+    }
+
+    /// Keeps `text` as the answer for `url`.
+    pub fn keep(&mut self, url: &str, text: &str) {
+        self.answers
+            .insert(url.to_string(), (Instant::now(), text.to_string()));
     }
 }
 
