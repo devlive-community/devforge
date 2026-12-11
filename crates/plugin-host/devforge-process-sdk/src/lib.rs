@@ -52,7 +52,9 @@
 mod context;
 mod framing;
 mod jsonrpc;
+mod pool;
 mod serve;
+mod shared;
 
 pub use context::Cx;
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};

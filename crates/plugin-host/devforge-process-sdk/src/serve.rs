@@ -15,6 +15,8 @@ use serde_json::{Value, json};
 use crate::context::{Call, Cx, Handling, Open, current_cancelled};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcError, RpcId, RpcMessage};
+use crate::pool::{Job, Lanes, Pool};
+use crate::shared::{Locked, SharedPlugin};
 
 /// Where a call from the plugin's UI comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -679,7 +681,7 @@ fn not_found(method: &str) -> RpcError {
 
 /// What a request is answered with.
 fn answer(
-    plugin: &mut dyn Plugin,
+    plugin: &dyn SharedPlugin,
     cx: &Cx,
     method: &str,
     params: Value,
@@ -705,7 +707,13 @@ fn answer(
 }
 
 /// Handles one request of the IDE and answers it, unless the IDE cancelled it while it waited.
-fn handle(plugin: &mut dyn Plugin, host: &Host, call: Arc<Call>, method: &str, params: Value) {
+pub(crate) fn handle(
+    plugin: &dyn SharedPlugin,
+    host: &Host,
+    call: Arc<Call>,
+    method: &str,
+    params: Value,
+) {
     if call.is_cancelled() {
         host.answer(&call, Err(Error::cancelled()));
         return;
@@ -733,18 +741,6 @@ fn handle(plugin: &mut dyn Plugin, host: &Host, call: Arc<Call>, method: &str, p
     let _ = host.send(&reply);
 }
 
-enum Work {
-    Request {
-        call: Arc<Call>,
-        method: String,
-        params: Value,
-    },
-    Event {
-        topic: String,
-        event: Value,
-    },
-}
-
 #[derive(Deserialize)]
 struct CancelParams {
     id: RpcId,
@@ -761,9 +757,19 @@ pub fn serve(plugin: impl Plugin) -> Result<()> {
 /// [`Error::cancelled`] without being handled when it had not started yet, and its [`Cx`] says
 /// so when it had.
 pub fn serve_on(
+    input: impl BufRead,
+    output: impl Write + Send + 'static,
+    plugin: impl Plugin,
+) -> Result<()> {
+    serve_shared(input, output, Arc::new(Locked::new(plugin)), Lanes::SERIAL)
+}
+
+/// Serves `plugin` on `input` and `output`, its work spread over `lanes`.
+pub(crate) fn serve_shared(
     mut input: impl BufRead,
     output: impl Write + Send + 'static,
-    mut plugin: impl Plugin,
+    plugin: Arc<dyn SharedPlugin>,
+    lanes: Lanes,
 ) -> Result<()> {
     let calls = Arc::new(Calls::default());
     *calls.waiting() = Some(HashMap::new());
@@ -771,28 +777,7 @@ pub fn serve_on(
         out: Arc::new(Mutex::new(Box::new(output))),
         calls: Arc::clone(&calls),
     };
-    let (queue, work) = mpsc::channel::<Work>();
-    let worker = {
-        let host = host.clone();
-        std::thread::Builder::new()
-            .name("plugin-worker".into())
-            .spawn(move || {
-                for item in work {
-                    match item {
-                        Work::Request {
-                            call,
-                            method,
-                            params,
-                        } => handle(&mut plugin, &host, call, &method, params),
-                        Work::Event { topic, event } => {
-                            let cx = Cx::new(host.clone(), None);
-                            plugin.event(&cx, &topic, event);
-                        }
-                    }
-                }
-            })
-            .map_err(|e| Error::new("process.spawn.failed").with("reason", e.to_string()))?
-    };
+    let pool = Pool::start(plugin, host, lanes)?;
     let outcome = loop {
         let frame = match read_frame(&mut input) {
             Ok(Some(frame)) => frame,
@@ -803,8 +788,8 @@ pub fn serve_on(
             Ok(message) => message,
             Err(error) => break Err(error),
         };
-        let item = match message {
-            RpcMessage::Request { id, method, params } => Work::Request {
+        let job = match message {
+            RpcMessage::Request { id, method, params } => Job::Request {
                 call: calls.open.begin(id),
                 method,
                 params,
@@ -818,7 +803,7 @@ pub fn serve_on(
                     continue;
                 }
                 "plugin/handleEvent" => match parse::<EventParams>(params) {
-                    Ok(p) => Work::Event {
+                    Ok(p) => Job::Event {
                         topic: p.topic,
                         event: p.event,
                     },
@@ -833,17 +818,16 @@ pub fn serve_on(
                 continue;
             }
         };
-        if queue.send(item).is_err() {
-            break Ok(());
+        if let Err(error) = pool.submit(job) {
+            break Err(error);
         }
     };
-    // Nothing more will be answered; a request the worker waits on ends now.
+    // Nothing more will be answered; a request a call waits on ends now.
     calls.close();
-    drop(queue);
-    let _ = worker.join();
+    pool.finish();
     outcome
 }
 
 #[cfg(test)]
 #[path = "serve_test.rs"]
-mod tests;
+pub(crate) mod tests;

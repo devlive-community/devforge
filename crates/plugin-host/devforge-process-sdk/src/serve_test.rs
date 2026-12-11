@@ -4,9 +4,11 @@ use std::sync::{Arc, Mutex};
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use super::{Cx, PageRequest, Plugin, Reply, ServiceCall, UiCaller, serve_on};
+use super::{Cx, PageRequest, Plugin, Reply, ServiceCall, UiCaller, serve_on, serve_shared};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcId, RpcMessage};
+use crate::pool::Lanes;
+use crate::shared::{Locked, SharedPlugin};
 
 #[derive(Clone, Default)]
 struct Sink(Arc<Mutex<Vec<u8>>>);
@@ -301,7 +303,7 @@ impl Plugin for Asker {
 }
 
 /// The IDE's end of a plugin served on pipes.
-struct Ide {
+pub(crate) struct Ide {
     to_plugin: std::io::PipeWriter,
     from_plugin: std::io::BufReader<std::io::PipeReader>,
     served: std::thread::JoinHandle<Result<()>>,
@@ -309,10 +311,16 @@ struct Ide {
 
 impl Ide {
     fn start(plugin: impl Plugin) -> Self {
+        Self::shared(Arc::new(Locked::new(plugin)), Lanes::SERIAL)
+    }
+
+    /// Serves `plugin` with its work spread over `lanes`.
+    pub(crate) fn shared(plugin: Arc<dyn SharedPlugin>, lanes: Lanes) -> Self {
         let (input, to_plugin) = std::io::pipe().expect("pipe");
         let (from_plugin, output) = std::io::pipe().expect("pipe");
-        let served =
-            std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
+        let served = std::thread::spawn(move || {
+            serve_shared(std::io::BufReader::new(input), output, plugin, lanes)
+        });
         Self {
             to_plugin,
             from_plugin: std::io::BufReader::new(from_plugin),
@@ -320,18 +328,18 @@ impl Ide {
         }
     }
 
-    fn send(&mut self, message: &RpcMessage) {
+    pub(crate) fn send(&mut self, message: &RpcMessage) {
         write_frame(&mut self.to_plugin, &message.encode()).expect("send");
     }
 
-    fn next(&mut self) -> RpcMessage {
+    pub(crate) fn next(&mut self) -> RpcMessage {
         let frame = read_frame(&mut self.from_plugin)
             .expect("read")
             .expect("a message");
         RpcMessage::decode(&frame).expect("message")
     }
 
-    fn ui(&mut self, id: i64, method: &str, params: Value) {
+    pub(crate) fn ui(&mut self, id: i64, method: &str, params: Value) {
         self.send(&RpcMessage::request(
             id,
             "plugin/uiRequest",
@@ -339,7 +347,7 @@ impl Ide {
         ));
     }
 
-    fn finish(self) {
+    pub(crate) fn finish(self) {
         drop(self.to_plugin);
         self.served.join().expect("join").expect("served");
     }
