@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 
 use devforge_base::PluginId;
@@ -107,7 +108,10 @@ fn the_record_is_rewritten_in_place() {
         .loading(Some(&id("a-plugin-with-a-long-name")))
         .expect("loading");
     sentinel.loading(Some(&id("b"))).expect("loading");
-    let text = fs::read_to_string(&path).expect("read");
+    let mut locked_file = sentinel.file.lock().expect("locked file");
+    locked_file.rewind().expect("rewind");
+    let mut text = String::new();
+    locked_file.read_to_string(&mut text).expect("read");
     let value: serde_json::Value = serde_json::from_str(&text).expect("json");
     assert_eq!(
         value,
