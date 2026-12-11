@@ -51,13 +51,13 @@ pub mod watch;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
-    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, SerialPlugin,
-    TASK_CANCELLED, Task, UiCaller,
+    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
+    PluginMutex, PluginRwLock, TASK_CANCELLED, Task, UiCaller,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -76,13 +76,14 @@ pub const WINDOW_CLOSED: &str = "platform.window.closed";
 /// The registry's file in the plugin's data folder.
 pub const DATABASE: &str = "toolchains.db";
 
-/// The toolchains plugin as the IDE runs it.
+/// The toolchains plugin as the IDE runs it; calls run at the same time.
 #[derive(Debug, Default)]
 pub struct ToolchainsPlugin {
     data: Option<PathBuf>,
-    registry: Option<Arc<Registry>>,
+    /// Opened on first use; closed when the plugin is deactivated.
+    registry: PluginRwLock<Option<Arc<Registry>>>,
     /// Installs running in the background, by task key: set when the user cancels.
-    installs: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    installs: Arc<PluginMutex<HashMap<String, Arc<AtomicBool>>>>,
     next_install: AtomicU64,
     /// The open projects and their notices.
     watch: Watch,
@@ -260,24 +261,30 @@ impl ToolchainsPlugin {
         }
     }
 
-    fn registry(&mut self) -> Result<&Registry> {
-        self.shared_registry()?;
-        Ok(self.registry.as_deref().expect("opened above"))
+    fn registry(&self) -> Result<Arc<Registry>> {
+        self.shared_registry()
     }
 
-    fn shared_registry(&mut self) -> Result<Arc<Registry>> {
-        if self.registry.is_none() {
-            let data = self
-                .data
-                .as_ref()
-                .ok_or_else(|| Error::new("toolchains.no-data"))?;
-            self.registry = Some(Arc::new(Registry::open(&data.join(DATABASE))?));
+    fn shared_registry(&self) -> Result<Arc<Registry>> {
+        if let Some(registry) = self.registry.read().as_ref() {
+            return Ok(Arc::clone(registry));
         }
-        Ok(Arc::clone(self.registry.as_ref().expect("opened above")))
+        let mut registry = self.registry.write();
+        // Another call may have opened it meanwhile.
+        if let Some(registry) = registry.as_ref() {
+            return Ok(Arc::clone(registry));
+        }
+        let data = self
+            .data
+            .as_ref()
+            .ok_or_else(|| Error::new("toolchains.no-data"))?;
+        let opened = Arc::new(Registry::open(&data.join(DATABASE))?);
+        *registry = Some(Arc::clone(&opened));
+        Ok(opened)
     }
 
     /// Installs what the notice `id` of `window` offers.
-    fn download_offer(&mut self, host: &Host, window: &str, id: &str) -> Result<Value> {
+    fn download_offer(&self, host: &Host, window: &str, id: &str) -> Result<Value> {
         let kind = watch::notice_kind(id)?;
         let offer = self
             .watch
@@ -298,7 +305,7 @@ impl ToolchainsPlugin {
     }
 
     /// Starts installing a package in the background; answers its task's key.
-    fn start_install(&mut self, host: &Host, params: InstallParams) -> Result<Value> {
+    fn start_install(&self, host: &Host, params: InstallParams) -> Result<Value> {
         let registry = self.shared_registry()?;
         let root = match params.dir {
             Some(dir) => dir,
@@ -311,7 +318,6 @@ impl ToolchainsPlugin {
         let cancelled = Arc::new(AtomicBool::new(false));
         self.installs
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
             .insert(key.clone(), Arc::clone(&cancelled));
         let installs = Arc::clone(&self.installs);
         let steps = HostSteps {
@@ -331,10 +337,7 @@ impl ToolchainsPlugin {
                     .map_err(|e| archive::io_error(&root, &e))
                     .and_then(|()| install::install(&steps, &kind, &root, params.size))
                     .and_then(|toolchain| registry.add(toolchain));
-                installs
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .remove(&running);
+                installs.lock().remove(&running);
                 let HostSteps { host, task, .. } = steps;
                 match outcome {
                     Ok(_) => {
@@ -430,7 +433,7 @@ impl ToolchainsPlugin {
 
     /// Asks the providers of `kind` (all when `None`) what they find and records it; windows
     /// still missing a toolchain are checked again.
-    fn detect(&mut self, host: &Host, kind: Option<&ToolchainKind>) -> Result<Detection> {
+    fn detect(&self, host: &Host, kind: Option<&ToolchainKind>) -> Result<Detection> {
         let registry = self.shared_registry()?;
         let detection = detect_into(host, &registry, kind)?;
         if detection.added > 0 {
@@ -440,7 +443,7 @@ impl ToolchainsPlugin {
     }
 
     /// Handles one request of the plugin's UI.
-    fn handle(&mut self, host: &Host, method: &str, params: Value) -> Result<Value> {
+    fn handle(&self, host: &Host, method: &str, params: Value) -> Result<Value> {
         match method {
             "toolchains/list" => {
                 let KindParams { kind } = parse(params)?;
@@ -531,8 +534,8 @@ impl ToolchainsPlugin {
     }
 }
 
-impl SerialPlugin for ToolchainsPlugin {
-    fn event(&mut self, host: &Cx, topic: &str, event: Value) {
+impl Plugin for ToolchainsPlugin {
+    fn event(&self, host: &Cx, topic: &str, event: Value) {
         let text = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
         match topic {
             PROJECT_OPENED => {
@@ -566,23 +569,18 @@ impl SerialPlugin for ToolchainsPlugin {
             _ => return,
         }
         let key = event.get("key").and_then(Value::as_str).unwrap_or_default();
-        if let Some(flag) = self
-            .installs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .get(key)
-        {
+        if let Some(flag) = self.installs.lock().get(key) {
             flag.store(true, Ordering::SeqCst);
         }
     }
 
-    fn deactivate(&mut self, _host: &Cx) -> Result<()> {
-        self.registry = None;
+    fn deactivate(&self, _host: &Cx) -> Result<()> {
+        *self.registry.write() = None;
         Ok(())
     }
 
     fn ui_request(
-        &mut self,
+        &self,
         host: &Cx,
         caller: &UiCaller,
         method: &str,

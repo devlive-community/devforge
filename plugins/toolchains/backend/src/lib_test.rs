@@ -1,45 +1,39 @@
-use std::io::{Cursor, Write};
-use std::sync::{Arc, Mutex};
-
-use devforge_process_sdk::{RpcMessage, read_frame, serve_serial_on, write_frame};
+use devforge_process_sdk::{RpcMessage, read_frame, serve_on, write_frame};
 use serde_json::{Value, json};
 
 use super::{CHANGED, ToolchainsPlugin};
 
-#[derive(Clone, Default)]
-struct Sink(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Sink {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("sink").extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-/// Runs `calls` (UI requests: method and params) through the plugin's process protocol and
-/// returns every message it sent back.
+/// Runs `calls` (UI requests: method and params) through the plugin's process protocol, each
+/// once the one before is answered, as a window does; returns every message it sent back.
 fn serve(plugin: ToolchainsPlugin, calls: &[(&str, Value)]) -> Vec<Value> {
-    let mut input = Vec::new();
+    let (input, mut to_plugin) = std::io::pipe().expect("pipe");
+    let (from_plugin, output) = std::io::pipe().expect("pipe");
+    let served =
+        std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
+    let mut from_plugin = std::io::BufReader::new(from_plugin);
+    let mut out = Vec::new();
     for (index, (method, params)) in calls.iter().enumerate() {
+        let id = index as i64 + 1;
         let request = RpcMessage::request(
-            index as i64 + 1,
+            id,
             "plugin/uiRequest",
             json!({ "caller": { "window": "main" }, "method": method, "params": params }),
         );
-        write_frame(&mut input, &request.encode()).expect("frame");
+        write_frame(&mut to_plugin, &request.encode()).expect("frame");
+        loop {
+            let frame = read_frame(&mut from_plugin)
+                .expect("read")
+                .expect("a message");
+            let message = RpcMessage::decode(&frame).expect("message").to_json();
+            let answered = message["id"] == id;
+            out.push(message);
+            if answered {
+                break;
+            }
+        }
     }
-    let sink = Sink::default();
-    serve_serial_on(Cursor::new(input), sink.clone(), plugin).expect("served");
-    let bytes = sink.0.lock().expect("sink").clone();
-    let mut reader = Cursor::new(bytes);
-    let mut out = Vec::new();
-    while let Some(frame) = read_frame(&mut reader).expect("frame") {
-        out.push(RpcMessage::decode(&frame).expect("message").to_json());
-    }
+    drop(to_plugin);
+    served.join().expect("join").expect("served");
     out
 }
 
@@ -140,9 +134,8 @@ impl Ide {
     fn start(plugin: ToolchainsPlugin) -> Self {
         let (input, to_plugin) = std::io::pipe().expect("pipe");
         let (from_plugin, output) = std::io::pipe().expect("pipe");
-        let served = std::thread::spawn(move || {
-            serve_serial_on(std::io::BufReader::new(input), output, plugin)
-        });
+        let served =
+            std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
         Self {
             to_plugin,
             from_plugin: std::io::BufReader::new(from_plugin),
@@ -328,4 +321,34 @@ fn remote_packages_come_from_the_providers_of_the_kind_with_their_provider() {
     assert_eq!(asked["args"], json!({ "id": "p1" }));
     assert_eq!(ide.next()["result"]["url"], "https://example.com/p1");
     ide.finish();
+}
+
+#[test]
+fn the_registry_answers_while_providers_are_asked() {
+    let data = tempfile::tempdir().expect("data");
+    let (input, mut to_plugin) = std::io::pipe().expect("pipe");
+    let (from_plugin, output) = std::io::pipe().expect("pipe");
+    let plugin = ToolchainsPlugin::with_data(Some(data.path().to_path_buf()));
+    let served =
+        std::thread::spawn(move || serve_on(std::io::BufReader::new(input), output, plugin));
+    let mut from_plugin = std::io::BufReader::new(from_plugin);
+    let mut next = || {
+        let frame = read_frame(&mut from_plugin)
+            .expect("read")
+            .expect("a message");
+        RpcMessage::decode(&frame).expect("message").to_json()
+    };
+    let ui = |id: i64, method: &str| {
+        let params = json!({ "caller": { "window": "main" }, "method": method, "params": {} });
+        RpcMessage::request(id, "plugin/uiRequest", params).encode()
+    };
+    // The providers are asked of the IDE, which takes its time answering.
+    write_frame(&mut to_plugin, &ui(1, "toolchains/providers")).expect("send");
+    assert_eq!(next()["method"], "extensions/list");
+    write_frame(&mut to_plugin, &ui(2, "toolchains/list")).expect("send");
+    let listed = next();
+    assert_eq!(listed["id"], 2, "{listed}");
+    assert_eq!(listed["result"], json!([]), "{listed}");
+    drop(to_plugin);
+    served.join().expect("join").expect("served");
 }

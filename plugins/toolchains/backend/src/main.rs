@@ -4,7 +4,7 @@
 use devforge_toolchains_backend::ToolchainsPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve_serial(ToolchainsPlugin::new()) {
+    if let Err(error) = devforge_process_sdk::serve(ToolchainsPlugin::new()) {
         eprintln!("devforge-toolchains: {error}");
         std::process::exit(1);
     }
