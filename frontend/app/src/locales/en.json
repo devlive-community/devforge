@@ -64,6 +64,7 @@
       "not-owned": "A plugin page may only run its own plugin's commands"
     },
     "plugin": {
+      "panicked": "The plugin failed unexpectedly",
       "ui-module": {
         "load-failed": "The plugin's panel could not be loaded",
         "no-default-export": "The plugin's panel has no component to show",

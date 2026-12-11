@@ -134,11 +134,13 @@ pub struct ServiceCall {
 }
 
 /// The answer to a [`ServiceCall`]: sent once, from any thread. Dropping it unsent answers
-/// `plugin.service.unanswered`.
+/// `plugin.service.unanswered`, or `plugin.panicked` (`method`) when a panic drops it.
 #[derive(Debug)]
 pub struct Reply {
     host: Host,
     call: Option<Arc<Call>>,
+    /// The service's method.
+    method: String,
 }
 
 impl Reply {
@@ -160,7 +162,12 @@ impl Reply {
 
 impl Drop for Reply {
     fn drop(&mut self) {
-        self.answer(Err(Error::new("plugin.service.unanswered")));
+        let error = if std::thread::panicking() {
+            Error::new("plugin.panicked").with("method", self.method.as_str())
+        } else {
+            Error::new("plugin.service.unanswered")
+        };
+        self.answer(Err(error));
     }
 }
 
@@ -711,6 +718,22 @@ fn answer(
     outcome.map_err(|error| RpcError::from_error(&error))
 }
 
+/// Runs `work` for `method`; a panic in it becomes `plugin.panicked` (`method`, `message`),
+/// written to stderr too, which the IDE keeps in the plugin's log.
+pub(crate) fn isolated<T>(method: &str, work: impl FnOnce() -> T) -> Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).map_err(|payload| {
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        eprintln!("devforge-process-sdk: {method} panicked: {message}");
+        Error::new("plugin.panicked")
+            .with("method", method)
+            .with("message", message)
+    })
+}
+
 /// Handles one request of the IDE and answers it, unless the IDE cancelled it while it waited.
 pub(crate) fn handle(
     plugin: &dyn SharedPlugin,
@@ -726,17 +749,25 @@ pub(crate) fn handle(
     let _handling = Handling::start(Some(&call));
     let cx = Cx::new(host.clone(), Some(Arc::clone(&call)));
     if method == "plugin/callService" {
-        let reply = Reply {
-            host: host.clone(),
-            call: Some(call),
-        };
         match parse::<ServiceCall>(params) {
-            Ok(service) => plugin.call_service(&cx, service, reply),
-            Err(error) => reply.send(Err(error)),
+            Ok(service) => {
+                let name = service.method.clone();
+                let reply = Reply {
+                    host: host.clone(),
+                    call: Some(call),
+                    method: name.clone(),
+                };
+                // A panic drops the reply, which then answers it.
+                let _ = isolated(&name, || {
+                    plugin.call_service(&cx, service, reply);
+                });
+            }
+            Err(error) => host.answer(&call, Err(error)),
         }
         return;
     }
-    let outcome = answer(plugin, &cx, method, params);
+    let outcome = isolated(method, || answer(plugin, &cx, method, params))
+        .unwrap_or_else(|error| Err(RpcError::from_error(&error)));
     host.calls.open.end(&call);
     let reply = RpcMessage::Response {
         id: Some(call.id().clone()),

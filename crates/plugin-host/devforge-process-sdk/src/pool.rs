@@ -11,7 +11,7 @@ use devforge_base::{Error, Result};
 use serde_json::Value;
 
 use crate::context::{Call, Cx};
-use crate::serve::{Host, handle};
+use crate::serve::{Host, handle, isolated};
 use crate::shared::SharedPlugin;
 
 /// How the work is spread over threads.
@@ -173,10 +173,7 @@ impl Inner {
                 method,
                 params,
             } => handle(&*self.plugin, &self.host, call, &method, params),
-            Job::Event { topic, event } => {
-                let cx = Cx::new(self.host.clone(), None);
-                self.plugin.event(&cx, &topic, event);
-            }
+            Job::Event { topic, event } => event_isolated(&*self.plugin, &self.host, &topic, event),
         }
     }
 }
@@ -215,6 +212,12 @@ impl Drop for Blocked {
             inner.state().blocked -= 1;
         }
     }
+}
+
+/// Hands the plugin an event; a panic in it is only written down.
+fn event_isolated(plugin: &dyn SharedPlugin, host: &Host, topic: &str, event: Value) {
+    let cx = Cx::new(host.clone(), None);
+    let _ = isolated(topic, || plugin.event(&cx, topic, event));
 }
 
 /// Takes jobs until the pool closes and has none left; a thread beyond those that may work
@@ -282,7 +285,7 @@ impl Pool {
             let (plugin, host) = (Arc::clone(&plugin), host.clone());
             let thread = spawn("plugin-events", move || {
                 for (topic, event) in receive {
-                    plugin.event(&Cx::new(host.clone(), None), &topic, event);
+                    event_isolated(&*plugin, &host, &topic, event);
                 }
             })?;
             Some(EventLane { send, thread })

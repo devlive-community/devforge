@@ -64,6 +64,7 @@
       "not-owned": "插件页面只能执行自己插件的命令"
     },
     "plugin": {
+      "panicked": "插件意外出错",
       "ui-module": {
         "load-failed": "无法加载插件的面板",
         "no-default-export": "插件的面板没有可显示的组件",

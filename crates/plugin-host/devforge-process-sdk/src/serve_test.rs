@@ -748,3 +748,80 @@ fn a_service_hears_that_its_caller_gave_up() {
     );
     ide.finish();
 }
+
+/// Panics when asked to, in a call, a service or an event.
+struct Brittle;
+
+impl Plugin for Brittle {
+    fn event(&mut self, cx: &Cx, topic: &str, _event: Value) {
+        if topic == "boom" {
+            panic!("the event broke");
+        }
+        let _ = cx.emit(None, "event", json!(topic));
+    }
+
+    fn ui_request(
+        &mut self,
+        _cx: &Cx,
+        _caller: &UiCaller,
+        method: &str,
+        _params: Value,
+    ) -> Result<Value> {
+        if method == "boom" {
+            panic!("the call broke");
+        }
+        Ok(json!(method))
+    }
+
+    fn call_service(&mut self, _cx: &Cx, call: ServiceCall, reply: Reply) {
+        if call.method == "later" {
+            std::thread::spawn(move || {
+                let _reply = reply;
+                panic!("the service's thread broke");
+            });
+            return;
+        }
+        let _reply = reply;
+        panic!("the service broke");
+    }
+}
+
+fn event(topic: &str) -> RpcMessage {
+    RpcMessage::notification("plugin/handleEvent", json!({ "topic": topic, "event": {} }))
+}
+
+#[test]
+fn a_panic_fails_only_its_own_call() {
+    let mut ide = Ide::start(Brittle);
+    ide.ui(1, "boom", json!({}));
+    let RpcMessage::Response { id, outcome } = ide.next() else {
+        panic!("expected the broken call's answer");
+    };
+    assert_eq!(id, Some(RpcId::Number(1)));
+    let error = outcome.expect_err("panicked").into_error();
+    assert_eq!(error.code(), "plugin.panicked");
+    assert_eq!(
+        error.params().get("message"),
+        Some(&"the call broke".into())
+    );
+    ide.send(&event("boom"));
+    ide.send(&event("after"));
+    assert!(
+        matches!(ide.next(), RpcMessage::Notification { params, .. } if params["data"] == "after")
+    );
+    for (id, method) in [(2, "now"), (3, "later")] {
+        ide.send(&service(id, method));
+        let RpcMessage::Response { outcome, .. } = ide.next() else {
+            panic!("expected the broken service's answer");
+        };
+        let error = outcome.expect_err("panicked").into_error();
+        assert_eq!(error.code(), "plugin.panicked");
+        assert_eq!(error.params().get("method"), Some(&method.into()));
+    }
+    ide.ui(4, "fine", json!({}));
+    assert_eq!(
+        ide.next(),
+        RpcMessage::response(RpcId::Number(4), Ok(json!("fine")))
+    );
+    ide.finish();
+}
