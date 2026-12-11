@@ -69,7 +69,6 @@ fn unsaved_changes_come_back_in_the_next_run() {
     let store = Arc::new(Store::in_memory().expect("store"));
     let (dir, file) = project();
     let project_path = dir.path().to_string_lossy().into_owned();
-    let path = file.to_string_lossy().into_owned();
 
     let first = run(&store, dir.path());
     let doc = first.documents.open("w1", &file).expect("open");
@@ -81,7 +80,7 @@ fn unsaved_changes_come_back_in_the_next_run() {
             .session(&project_path)
             .expect("session")
             .unsaved,
-        std::slice::from_ref(&path)
+        std::slice::from_ref(&doc.path)
     );
     // The application quits without saving.
     drop(first);

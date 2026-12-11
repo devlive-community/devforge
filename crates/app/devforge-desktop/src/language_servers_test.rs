@@ -298,15 +298,18 @@ fn declarations_are_checked() {
 
 #[test]
 fn what_plugin_code_answers_is_checked() {
-    let root = Path::new("/p");
+    let dir = tempfile::tempdir().expect("project");
+    let root = dir.path();
+    let program = root.join("server");
     let launched = launch_answer(
         &def(),
         root,
-        &json!({"command": "/bin/server", "env": {"B": "2", "A": "1"},
+        &json!({"command": &program, "env": {"B": "2", "A": "1"},
                 "initializationOptions": {"x": 1}, "settings": {"a": {"b": 2}}}),
     )
     .expect("launch")
     .expect("a command");
+    assert_eq!(launched.command.program, program);
     assert_eq!(launched.command.cwd, root);
     assert_eq!(
         launched.command.env,
