@@ -65,8 +65,8 @@ fn each_project_gets_a_workspace_of_its_own_in_the_data_folder() {
     };
     assert!(after("-jar").ends_with("org.eclipse.equinox.launcher_1.8.0.v2.jar"));
     assert_eq!(
-        after("-configuration"),
-        data.join("config/1.64.0").display().to_string()
+        Path::new(&after("-configuration")),
+        data.join("config").join("1.64.0").as_path()
     );
     let workspace = after("-data");
     assert!(workspace.starts_with(&data.join("workspaces").display().to_string()));
