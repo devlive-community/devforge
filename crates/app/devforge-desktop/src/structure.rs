@@ -28,6 +28,10 @@
 //!   `string`…). A provider that sends them colors its files itself; the page then puts aside
 //!   its own coloring (a TextMate grammar), which it shows until the first answer.
 //!
+//! A provider whose answers change without the text changing (it has loaded something the
+//! answers depend on) sends [`REFRESH`]; every page then hears [`STALE`] (`{plugin}`) and asks
+//! again for the documents whose structure that plugin gave.
+//!
 //! The answer is for the version it names; the page drops it if it has moved past that. Items
 //! with offsets outside the text are left out. Files larger than [`MAX_BYTES`] get no
 //! structure.
@@ -50,6 +54,10 @@ use crate::sessions::{from_value, to_value};
 pub const STRUCTURE_POINT: &str = "org.devlive.devforge.platform.languageStructure";
 /// The method a provider answers.
 pub const ANALYZE: &str = "analyze";
+/// What a provider sends when its answers are out of date.
+pub const REFRESH: &str = "structure/refresh";
+/// What the pages hear then: `{plugin}`.
+pub const STALE: &str = "structure/stale";
 /// Larger files are not analyzed.
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 

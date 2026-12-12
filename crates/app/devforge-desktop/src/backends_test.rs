@@ -19,6 +19,7 @@ use crate::tasks::Tasks;
 use crate::testing::{FakeShell, echo_plugin};
 use crate::views::Views;
 use crate::workbench::Workbench;
+use devforge_process_host::HostHandler;
 
 const ECHO: &str = "org.example.echo";
 
@@ -215,4 +216,23 @@ fn a_declarative_view_takes_its_data_from_its_plugin_s_process() {
             json!({ "view": "echo.files" })
         ))
     );
+}
+
+#[test]
+fn a_structure_provider_s_refresh_reaches_every_page() {
+    let f = fixture();
+    let events = BackendEvents::new(
+        Arc::clone(&f._windows),
+        Arc::clone(&f.views),
+        Arc::new(Tasks::new()),
+        Arc::downgrade(&f.plugins),
+    );
+    let echo = PluginId::parse(ECHO).expect("id");
+    events.notification(&echo, crate::structure::REFRESH, json!({}));
+    let stale = Some((
+        crate::structure::STALE.to_string(),
+        json!({ "plugin": ECHO }),
+    ));
+    assert_eq!(next(&f.pages.0), stale);
+    assert_eq!(next(&f.pages.1), stale);
 }

@@ -223,6 +223,13 @@ impl HostHandler for BackendEvents {
             notices.plugin_notification(plugin, method, params);
             return;
         }
+        if method == crate::structure::REFRESH {
+            // A structure provider learned something that changes its answers (a schema it
+            // loaded): the pages showing its structure ask again.
+            self.windows
+                .notify_all(crate::structure::STALE, json!({ "plugin": plugin }));
+            return;
+        }
         if method == "view/changed" {
             match serde_json::from_value::<ViewChanged>(params) {
                 Ok(changed) => self

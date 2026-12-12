@@ -475,6 +475,13 @@ impl Host {
         self.notify("view/changed", json!({ "provider": provider }))
     }
 
+    /// Tells the IDE that this plugin's language structure answers are out of date though no
+    /// text changed (it has loaded something they depend on, such as a schema): the editors
+    /// showing its structure ask for it again.
+    pub fn structure_changed(&self) -> Result<()> {
+        self.notify("structure/refresh", json!({}))
+    }
+
     /// Tells `plugin`, which depends on this plugin, `data` about a call it made to one of this
     /// plugin's services (see [`ServiceCall::caller`]); it gets the event [`SERVICE_NOTE`]
     /// (`{from, data}`). The IDE drops notes to plugins that do not depend on this one.

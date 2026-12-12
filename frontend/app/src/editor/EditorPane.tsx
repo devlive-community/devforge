@@ -144,6 +144,8 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     let timer: ReturnType<typeof setTimeout> | undefined;
     let asking = false;
     let again = false;
+    // The plugin that gave the structure shown, so that its word that it is stale is heard.
+    let shownBy = "";
     const fetchStructure = async () => {
       asking = true;
       try {
@@ -153,6 +155,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
         if (answer.plugin && answer.diagnostics.length > 0) await loadNamespaces(client, [answer.plugin]);
         if (!live) return;
         const plugin = answer.plugin ?? "";
+        shownBy = plugin;
         created.applyStructure(answer, (d) => pluginText(plugin, d.key, d.params));
       } catch (reason) {
         console.warn("structure/get", reason);
@@ -172,6 +175,14 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       }, STRUCTURE_PAUSE_MS);
     };
     const stopStructure = created.sync.onVersion(askStructure);
+    let stopStale: (() => void) | undefined;
+    void core()?.then((client) => {
+      if (!live) return;
+      stopStale = client.subscribe("structure/stale", (params) => {
+        const plugin = (params as { plugin?: unknown } | null)?.plugin;
+        if (shownBy !== "" && plugin === shownBy) askStructure();
+      });
+    });
     askStructure();
     void grammarFor(tab.document.path).then((grammar) => {
       if (live && grammar) created.setHighlighting(textmateHighlighting(grammar.registry, grammar.scopeName));
@@ -184,6 +195,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       live = false;
       clearTimeout(timer);
       stopStructure();
+      stopStale?.();
       detachCommands();
       detach();
       detachRevealer();
