@@ -1456,6 +1456,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-parser"
+version = "0.1.0"
+dependencies = [
+ "devforge-java-lexer",
+ "devforge-java-syntax",
+ "devforge-parser-kit",
+ "devforge-syntax",
+ "devforge-text",
+]
+
+[[package]]
 name = "devforge-java-syntax"
 version = "0.1.0"
 dependencies = [

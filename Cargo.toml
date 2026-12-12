@@ -57,6 +57,7 @@ devforge-syntax = { path = "crates/lang/devforge-syntax" }
 devforge-parser-kit = { path = "crates/lang/devforge-parser-kit" }
 devforge-java-syntax = { path = "plugins/java/java-syntax" }
 devforge-java-lexer = { path = "plugins/java/java-lexer" }
+devforge-java-parser = { path = "plugins/java/java-parser" }
 ropey = "1.6"
 portable-pty = "0.9"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode"] }
