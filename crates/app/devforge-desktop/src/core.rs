@@ -331,6 +331,8 @@ impl Core {
             Arc::clone(&windows),
             Arc::clone(&documents),
         );
+        // Text searches narrow their files with it.
+        indexing.add_indexer(Arc::new(devforge_index::TrigramIndexer));
         let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
         let network = Arc::new(
             PluginNetwork::new(Arc::clone(&downloads), Arc::clone(&settings))

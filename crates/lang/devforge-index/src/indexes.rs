@@ -27,6 +27,24 @@ pub struct Indexed {
     pub reused: usize,
 }
 
+/// What the indexes found in one file, to take into them.
+#[derive(Debug)]
+pub struct Computed {
+    file: FileId,
+    /// One for each index, in order.
+    outcomes: Vec<Outcome>,
+}
+
+#[derive(Debug)]
+enum Outcome {
+    /// The index does not take the file.
+    Forget,
+    /// What it found before in the same content.
+    Reused(Entries),
+    /// What it found now, and the hash to keep it by.
+    Read(Entries, Option<content_cache::ContentHash>),
+}
+
 /// What reads files for one index.
 pub trait FileIndexer: Send + Sync {
     /// The index, such as `todo` or `java.classes`: lowercase letters, digits, `.`, `-`, `_`.
@@ -45,6 +63,13 @@ pub trait FileIndexer: Send + Sync {
     /// is then reused only for the same content at the same path.
     fn reads_path(&self) -> bool {
         false
+    }
+
+    /// Whether what it found in a content is kept by the content's hash, to be taken again for
+    /// the same content. An index that reads a file about as fast as its result is read back
+    /// says no.
+    fn cacheable(&self) -> bool {
+        true
     }
 
     /// The keys `input` holds, each with its value.
@@ -140,14 +165,23 @@ impl FileIndexes {
     /// forgets it. An index that read the same content before (in any file, or at the same
     /// path when it reads paths) takes what it found then.
     pub fn index_file(&mut self, input: &IndexInput<'_>) -> Result<Indexed> {
+        let computed = self.compute(input)?;
+        self.apply(computed)
+    }
+
+    /// What every index finds in `input`, without changing them: the part of
+    /// [`FileIndexes::index_file`] that may run for several files at once.
+    pub fn compute(&self, input: &IndexInput<'_>) -> Result<Computed> {
         let mut by_content = None;
         let mut by_path = None;
-        let mut done = Indexed::default();
-        for (indexer, index) in &mut self.indexes {
+        let mut outcomes = Vec::with_capacity(self.indexes.len());
+        for (indexer, index) in &self.indexes {
             if !indexer.accepts(input.path) {
-                if index.files().contains(input.file.raw()) {
-                    index.remove(input.file)?;
-                }
+                outcomes.push(Outcome::Forget);
+                continue;
+            }
+            if !indexer.cacheable() {
+                outcomes.push(Outcome::Read(indexer.index(input), None));
                 continue;
             }
             let hash = if indexer.reads_path() {
@@ -162,19 +196,40 @@ impl FileIndexes {
             } else {
                 *by_content.get_or_insert_with(|| content_cache::hash(input.content))
             };
-            let entries = match index.cached(&hash)? {
-                Some(entries) => {
+            outcomes.push(match index.cached(&hash)? {
+                Some(entries) => Outcome::Reused(entries),
+                None => Outcome::Read(indexer.index(input), Some(hash)),
+            });
+        }
+        Ok(Computed {
+            file: input.file,
+            outcomes,
+        })
+    }
+
+    /// Takes what [`FileIndexes::compute`] found into the indexes.
+    pub fn apply(&mut self, computed: Computed) -> Result<Indexed> {
+        let mut done = Indexed::default();
+        let file = computed.file;
+        for ((_, index), outcome) in self.indexes.iter_mut().zip(computed.outcomes) {
+            match outcome {
+                Outcome::Forget => {
+                    if index.holds(file) {
+                        index.remove(file)?;
+                    }
+                }
+                Outcome::Reused(entries) => {
                     done.reused += 1;
-                    entries
+                    index.update(file, entries)?;
                 }
-                None => {
+                Outcome::Read(entries, hash) => {
                     done.read += 1;
-                    let entries = indexer.index(input);
-                    index.remember(hash, &entries);
-                    entries
+                    if let Some(hash) = hash {
+                        index.remember(hash, &entries);
+                    }
+                    index.update(file, entries)?;
                 }
-            };
-            index.update(input.file, entries)?;
+            }
         }
         Ok(done)
     }

@@ -1,6 +1,6 @@
 //! Writing and reading segments.
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::ops::ControlFlow;
@@ -34,7 +34,11 @@ pub struct SegmentHeader {
 #[derive(Debug, Clone)]
 pub struct SegmentWriter {
     header: SegmentHeader,
-    entries: BTreeMap<Vec<u8>, BTreeMap<u32, Vec<u8>>>,
+    /// Each key once, with its number in `keys`.
+    numbers: HashMap<Vec<u8>, u32>,
+    keys: Vec<Vec<u8>>,
+    /// `(key number, file, value)` as recorded; a later one for the same key and file wins.
+    entries: Vec<(u32, u32, Vec<u8>)>,
     files: RoaringBitmap,
 }
 
@@ -42,7 +46,9 @@ impl SegmentWriter {
     pub fn new(header: SegmentHeader) -> Self {
         Self {
             header,
-            entries: BTreeMap::new(),
+            numbers: HashMap::new(),
+            keys: Vec::new(),
+            entries: Vec::new(),
             files: RoaringBitmap::new(),
         }
     }
@@ -55,29 +61,57 @@ impl SegmentWriter {
     /// Records that `file` holds `key` with `value`, replacing a value it had for the key.
     pub fn insert(&mut self, key: &[u8], file: FileId, value: &[u8]) {
         self.files.insert(file.raw());
-        self.entries
-            .entry(key.to_vec())
-            .or_default()
-            .insert(file.raw(), value.to_vec());
+        let number = match self.numbers.get(key) {
+            Some(number) => *number,
+            None => {
+                let number = u32::try_from(self.keys.len()).unwrap_or(u32::MAX);
+                self.numbers.insert(key.to_vec(), number);
+                self.keys.push(key.to_vec());
+                number
+            }
+        };
+        self.entries.push((number, file.raw(), value.to_vec()));
     }
 
     /// The number of keys.
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.keys.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.keys.is_empty()
     }
 
     /// The segment file's bytes.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
+        // Keys in byte order, each with its rank.
+        let mut order: Vec<u32> = (0..u32::try_from(self.keys.len()).unwrap_or(u32::MAX)).collect();
+        order.sort_unstable_by(|a, b| self.keys[*a as usize].cmp(&self.keys[*b as usize]));
+        let mut rank = vec![0u32; order.len()];
+        for (at, number) in order.iter().enumerate() {
+            rank[*number as usize] = u32::try_from(at).unwrap_or(u32::MAX);
+        }
+        // By key, then file, then as recorded, so that the last of a key and file comes last.
+        let mut sorted: Vec<(u32, u32, usize)> = self
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(at, (number, file, _))| (rank[*number as usize], *file, at))
+            .collect();
+        sorted.sort_unstable();
         let mut builder = Builder::new(&self.header, &self.files);
-        for (key, files) in &self.entries {
-            builder.add(
-                key,
-                files.iter().map(|(file, value)| (*file, value.as_slice())),
-            )?;
+        let mut start = 0;
+        while start < sorted.len() {
+            let key = sorted[start].0;
+            let end = start + sorted[start..].iter().take_while(|e| e.0 == key).count();
+            let group = &sorted[start..end];
+            let last_of_file = group
+                .iter()
+                .enumerate()
+                .filter(|(at, e)| group.get(at + 1).is_none_or(|next| next.1 != e.1))
+                .map(|(_, e)| (e.1, self.entries[e.2].2.as_slice()));
+            builder.add(&self.keys[order[key as usize] as usize], last_of_file)?;
+            start = end;
         }
         builder.finish()
     }

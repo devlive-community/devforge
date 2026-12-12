@@ -262,6 +262,15 @@ impl FileIndex {
         Ok(())
     }
 
+    /// Whether the index holds something of `file`: indexed and not removed since.
+    pub fn holds(&self, file: FileId) -> bool {
+        let raw = file.raw();
+        if self.removed.contains(raw) {
+            return false;
+        }
+        self.buffer.contains_key(&raw) || self.segments.iter().any(|(_, s)| s.files().contains(raw))
+    }
+
     /// The files the index holds something of: indexed and not removed since.
     pub fn files(&self) -> RoaringBitmap {
         let mut files = self

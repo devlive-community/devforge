@@ -20,7 +20,7 @@ use std::time::UNIX_EPOCH;
 use devforge_base::{Error, FileId, Result};
 
 use crate::file_index::Options;
-use crate::indexes::{FileIndexer, FileIndexes, IndexInput};
+use crate::indexes::{Computed, FileIndexer, FileIndexes, IndexInput};
 use crate::paths::{PATHS, PathIds};
 use crate::segment::write_file;
 use crate::varint::{self, Reader, corrupt};
@@ -28,6 +28,8 @@ use crate::varint::{self, Reader, corrupt};
 const STAMPS: &str = "stamps";
 const STAMPS_MAGIC: &[u8; 8] = b"DFIDXSTM";
 const STAMPS_VERSION: u32 = 1;
+/// Threads reading files at most.
+const MAX_THREADS: usize = 8;
 /// Larger files are indexed as empty.
 pub const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -237,39 +239,51 @@ impl ProjectIndex {
         None
     }
 
-    /// Indexes up to `max` waiting files, soonest first; how many it did.
+    /// Indexes up to `max` waiting files, soonest first; how many it did. The files are read
+    /// and indexed on several threads, and taken into the indexes in order.
     pub fn run(&mut self, max: usize) -> Result<usize> {
-        let mut count = 0;
-        while count < max {
+        let mut batch = Vec::new();
+        while batch.len() < max {
             let Some(id) = self.next() else {
                 break;
             };
-            count += 1;
+            if let Some(path) = self.paths.path(FileId::new(id)) {
+                batch.push((id, path.to_path_buf()));
+            }
             self.done += 1;
-            let Some(path) = self.paths.path(FileId::new(id)).map(Path::to_path_buf) else {
-                continue;
-            };
-            let Ok(metadata) = fs::metadata(&path) else {
-                self.forget_id(id)?;
-                continue;
-            };
-            let stamp = Stamp::of(&metadata);
-            let wanted = self.indexes.accepts_any(&path)
-                && metadata.is_file()
-                && metadata.len() <= MAX_FILE_BYTES;
-            let content = if !wanted {
-                Vec::new()
-            } else {
-                // Unreadable now (taken away meanwhile, no permission): indexed as empty.
-                fs::read(&path).unwrap_or_default()
-            };
-            self.indexes.index_file(&IndexInput {
-                file: FileId::new(id),
-                path: &path,
-                content: &content,
-            })?;
-            self.stamps.insert(id, stamp);
-            self.stamps_changed = true;
+        }
+        let count = batch.len();
+        let threads = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .clamp(1, MAX_THREADS);
+        let chunk = count.div_ceil(threads).max(1);
+        let indexes = &self.indexes;
+        let results: Vec<(u32, Option<Read>)> = std::thread::scope(|scope| {
+            let workers: Vec<_> = batch
+                .chunks(chunk)
+                .map(|part| {
+                    scope.spawn(move || {
+                        part.iter()
+                            .map(|(id, path)| (*id, read(indexes, *id, path)))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                // An indexer that panicked leaves its files unstamped: the next sync queues them.
+                .flat_map(|worker| worker.join().unwrap_or_default())
+                .collect()
+        });
+        for (id, result) in results {
+            match result {
+                None => self.forget_id(id)?,
+                Some((stamp, computed)) => {
+                    self.indexes.apply(computed?)?;
+                    self.stamps.insert(id, stamp);
+                    self.stamps_changed = true;
+                }
+            }
         }
         Ok(count)
     }
@@ -284,6 +298,29 @@ impl ProjectIndex {
         }
         Ok(())
     }
+}
+
+/// What the indexes found in a file, with the file's stamp.
+type Read = (Stamp, Result<Computed>);
+
+/// What the indexes find in the file `id` at `path`, with its stamp; none when it is gone.
+fn read(indexes: &FileIndexes, id: u32, path: &Path) -> Option<Read> {
+    let metadata = fs::metadata(path).ok()?;
+    let stamp = Stamp::of(&metadata);
+    let wanted =
+        indexes.accepts_any(path) && metadata.is_file() && metadata.len() <= MAX_FILE_BYTES;
+    // Unreadable now (taken away meanwhile, no permission): indexed as empty.
+    let content = if wanted {
+        fs::read(path).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let computed = indexes.compute(&IndexInput {
+        file: FileId::new(id),
+        path,
+        content: &content,
+    });
+    Some((stamp, computed))
 }
 
 fn read_stamps(file: &Path) -> Result<HashMap<u32, Stamp>> {

@@ -12,6 +12,7 @@ crc32fast.workspace = true
 devforge-base.workspace = true
 fst.workspace = true
 memmap2.workspace = true
+regex-syntax.workspace = true
 roaring.workspace = true
 sha2.workspace = true
 

@@ -147,7 +147,6 @@ impl Indexing {
     }
 
     /// Adds an index of the platform's, for the projects opened from now on.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_indexer(&self, indexer: Arc<dyn FileIndexer>) {
         lock(&self.indexers).push(indexer);
     }
