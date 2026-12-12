@@ -97,6 +97,17 @@ struct NodeData {
     green: GreenNode,
 }
 
+impl Drop for NodeData {
+    fn drop(&mut self) {
+        // A cursor deep in a tree holds a chain of parents as long as the tree is deep: let go
+        // of it in a loop, not by recursion.
+        let mut parent = self.parent.take();
+        while let Some(node) = parent {
+            parent = Arc::into_inner(node.0).and_then(|mut data| data.parent.take());
+        }
+    }
+}
+
 /// A token of a red tree.
 #[derive(Clone)]
 pub struct SyntaxToken {

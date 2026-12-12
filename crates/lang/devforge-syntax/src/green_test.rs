@@ -71,3 +71,37 @@ fn replacing_a_child_shares_the_others() {
     );
     assert!(!node.ptr_eq(&node.replace_child(1, token("x"))));
 }
+
+/// A chain of nodes `depth` deep, each holding the next and a token.
+fn chain(depth: usize) -> GreenNode {
+    let mut node = GreenNode::new(ROOT, [token("x")]);
+    for _ in 0..depth {
+        node = GreenNode::new(ROOT, [GreenElement::Node(node), token("y")]);
+    }
+    node
+}
+
+#[test]
+fn deep_trees_need_no_deep_stack() {
+    // Deep enough to overflow any recursion over it.
+    let depth = 200_000;
+    let a = chain(depth);
+    let b = chain(depth);
+    assert_eq!(a.text().len(), depth + 1);
+    assert!(a == b);
+    let hash = |node: &GreenNode| {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        node.hash(&mut hasher);
+        hasher.finish()
+    };
+    assert_eq!(hash(&a), hash(&b));
+    assert!(a != chain(depth - 1));
+    // A cursor at the bottom holds every parent.
+    let root = crate::SyntaxNode::new_root(a);
+    let bottom = root.descendants().last().expect("bottom");
+    drop(root);
+    assert_eq!(bottom.ancestors().count(), depth + 1);
+    drop(bottom);
+    drop(b);
+}

@@ -56,14 +56,88 @@ impl fmt::Debug for GreenToken {
 }
 
 /// An inner node: a kind and its children, in source order.
-#[derive(Clone, PartialEq, Eq, Hash)]
+///
+/// Trees can be as deep as their text is long (`a.b().c()...` nests once per call), so
+/// comparing, hashing, rendering and dropping walk them with a stack of their own, never by
+/// recursion.
+#[derive(Clone)]
 pub struct GreenNode(Arc<NodeData>);
 
-#[derive(PartialEq, Eq, Hash)]
 struct NodeData {
     kind: SyntaxKind,
     text_len: TextSize,
     children: Box<[GreenChild]>,
+}
+
+impl Drop for NodeData {
+    fn drop(&mut self) {
+        // Nodes no other tree shares are taken apart here, their children moved to the stack
+        // first, so that each drops with nothing below it.
+        let mut stack = Vec::new();
+        take_nodes(&mut self.children, &mut stack);
+        while let Some(node) = stack.pop() {
+            if let Some(mut data) = Arc::into_inner(node.0) {
+                take_nodes(&mut data.children, &mut stack);
+            }
+        }
+    }
+}
+
+/// Moves the nodes among `children` to `stack`, leaving `children` empty.
+fn take_nodes(children: &mut Box<[GreenChild]>, stack: &mut Vec<GreenNode>) {
+    for child in std::mem::take(children).into_vec() {
+        if let GreenElement::Node(node) = child.element {
+            stack.push(node);
+        }
+    }
+}
+
+impl PartialEq for GreenNode {
+    fn eq(&self, other: &Self) -> bool {
+        let mut stack = vec![(self, other)];
+        while let Some((a, b)) = stack.pop() {
+            if Arc::ptr_eq(&a.0, &b.0) {
+                continue;
+            }
+            if a.0.kind != b.0.kind
+                || a.0.text_len != b.0.text_len
+                || a.0.children.len() != b.0.children.len()
+            {
+                return false;
+            }
+            for (x, y) in a.0.children.iter().zip(b.0.children.iter()) {
+                if x.offset != y.offset {
+                    return false;
+                }
+                match (&x.element, &y.element) {
+                    (GreenElement::Node(x), GreenElement::Node(y)) => stack.push((x, y)),
+                    (GreenElement::Token(x), GreenElement::Token(y)) if x == y => {}
+                    _ => return false,
+                }
+            }
+        }
+        true
+    }
+}
+
+impl Eq for GreenNode {}
+
+impl std::hash::Hash for GreenNode {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let mut stack = vec![self];
+        while let Some(node) = stack.pop() {
+            node.0.kind.hash(state);
+            node.0.text_len.hash(state);
+            node.0.children.len().hash(state);
+            // Children in reverse, so that they are visited in order.
+            for child in node.0.children.iter().rev() {
+                match &child.element {
+                    GreenElement::Node(node) => stack.push(node),
+                    GreenElement::Token(token) => token.hash(state),
+                }
+            }
+        }
+    }
 }
 
 /// A child of a [`GreenNode`] and where it starts, relative to its parent.
@@ -214,9 +288,11 @@ impl GreenNode {
     }
 
     pub(crate) fn write_text(&self, out: &mut String) {
-        for child in self.children() {
+        // Children still to write, last first.
+        let mut stack: Vec<&GreenChild> = self.children().iter().rev().collect();
+        while let Some(child) = stack.pop() {
             match &child.element {
-                GreenElement::Node(node) => node.write_text(out),
+                GreenElement::Node(node) => stack.extend(node.children().iter().rev()),
                 GreenElement::Token(token) => out.push_str(token.text()),
             }
         }
