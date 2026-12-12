@@ -47,6 +47,10 @@ impl FileIndexer for Extensions {
         1
     }
 
+    fn reads_path(&self) -> bool {
+        true
+    }
+
     fn index(&self, input: &IndexInput<'_>) -> Entries {
         let extension = input
             .path
@@ -139,4 +143,37 @@ fn ids_are_checked_and_indexes_can_go() {
     assert!(!dir.path().join("todo").exists());
     let error = indexes.get("todo", b"x").expect_err("gone");
     assert_eq!(error.code(), "index.unknown");
+}
+
+#[test]
+fn a_content_read_before_is_not_read_again() {
+    let dir = tempfile::tempdir().expect("temp");
+    let mut indexes = FileIndexes::new(dir.path(), "0.1.0", Options::default());
+    indexes.add(Arc::new(Words)).expect("adds");
+    indexes.add(Arc::new(Extensions)).expect("adds");
+    let first = indexes
+        .index_file(&input(1, "/p/a.txt", "same words"))
+        .expect("indexes");
+    assert_eq!(first, super::Indexed { read: 2, reused: 0 });
+    // Another file of the same content: the words are taken as found; the extension index
+    // reads paths, and this is another path.
+    let second = indexes
+        .index_file(&input(2, "/q/a.txt", "same words"))
+        .expect("indexes");
+    assert_eq!(second, super::Indexed { read: 1, reused: 1 });
+    let unchanged = indexes
+        .index_file(&input(2, "/q/a.txt", "same words"))
+        .expect("indexes");
+    assert_eq!(unchanged, super::Indexed { read: 0, reused: 2 });
+    assert_eq!(holders(&indexes, "words", "same"), [1, 2]);
+    indexes.flush().expect("flushes");
+
+    // As after switching branches: the cache outlives the program.
+    let mut again = FileIndexes::new(dir.path(), "0.1.0", Options::default());
+    again.add(Arc::new(Words)).expect("adds");
+    let third = again
+        .index_file(&input(3, "/r/b.txt", "same words"))
+        .expect("indexes");
+    assert_eq!(third, super::Indexed { read: 0, reused: 1 });
+    assert_eq!(holders(&again, "words", "words"), [1, 2, 3]);
 }

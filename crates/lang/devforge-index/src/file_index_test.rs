@@ -33,6 +33,7 @@ fn small() -> Options {
     Options {
         flush_files: 2,
         max_segments: 3,
+        ..Options::default()
     }
 }
 
@@ -111,7 +112,11 @@ fn newer_segments_hide_older_ones_and_removed_files_go() {
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(names.len(), 2, "the manifest and one segment: {names:?}");
+    assert_eq!(
+        names.len(),
+        3,
+        "the manifest, the content cache and one segment: {names:?}"
+    );
 }
 
 #[test]
@@ -120,6 +125,7 @@ fn too_many_segments_merge_by_themselves() {
     let options = Options {
         flush_files: 1,
         max_segments: 3,
+        ..Options::default()
     };
     let mut index = FileIndex::open(dir.path(), header(1), options).expect("opens");
     for file in 0..10 {
@@ -170,8 +176,16 @@ fn a_broken_or_outdated_store_starts_over() {
     assert!(!dir.path().join("77.seg.partial").exists(), "left-overs go");
     drop(index);
 
+    let mut index = FileIndex::open(dir.path(), header(1), small()).expect("opens");
+    index.remember(crate::hash(b"x"), &entries(&[("a", "")]));
+    index.flush().expect("flushes");
+    drop(index);
     let index = FileIndex::open(dir.path(), header(2), small()).expect("opens");
     assert!(index.needs_full_build(), "another index version");
+    assert!(
+        index.cached(&crate::hash(b"x")).expect("reads").is_none(),
+        "what another version found is gone"
+    );
     assert!(files_of(&index, "a").is_empty());
     drop(index);
 

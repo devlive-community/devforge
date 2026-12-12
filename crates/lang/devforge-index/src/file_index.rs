@@ -8,7 +8,9 @@
 //!   files removed since the segments were last merged (a roaring bitmap), and the CRC-32 of
 //!   all before it. It is written beside its name and renamed into place, so the segments it
 //!   names are always whole;
-//! - `<n>.seg`: the segments (see the crate's documentation).
+//! - `<n>.seg`: the segments (see the crate's documentation);
+//! - `content.cache`: what the index found in each content it read, by the content's hash
+//!   (see [`crate::content_cache`]).
 //!
 //! A file indexed again is written to a new segment, which covers it and so hides what older
 //! segments hold of it; a removed file is covered with no keys. When there are more segments
@@ -26,6 +28,7 @@ use std::path::{Path, PathBuf};
 use devforge_base::{Error, FileId, Result};
 use roaring::RoaringBitmap;
 
+use crate::content_cache::{CACHE, ContentCache, ContentHash};
 use crate::merge::merge_to;
 use crate::segment::{Segment, SegmentHeader, SegmentWriter, write_file};
 use crate::varint::{self, Reader, corrupt};
@@ -44,6 +47,8 @@ pub struct Options {
     pub flush_files: usize,
     /// Segments kept before they are merged into one.
     pub max_segments: usize,
+    /// The size the content cache grows to before it drops its oldest records.
+    pub max_cache_bytes: u64,
 }
 
 impl Default for Options {
@@ -51,6 +56,7 @@ impl Default for Options {
         Self {
             flush_files: 2000,
             max_segments: 8,
+            max_cache_bytes: 256 * 1024 * 1024,
         }
     }
 }
@@ -69,6 +75,7 @@ pub struct FileIndex {
     removed: RoaringBitmap,
     next: u64,
     full_build: bool,
+    content: ContentCache,
 }
 
 impl FileIndex {
@@ -84,6 +91,7 @@ impl FileIndex {
             removed: RoaringBitmap::new(),
             next: 0,
             full_build: false,
+            content: ContentCache::empty(&dir.join(CACHE), options.max_cache_bytes),
         };
         if index.load().is_err() {
             index.segments.clear();
@@ -95,6 +103,8 @@ impl FileIndex {
         if index.full_build {
             index.write_manifest()?;
         }
+        // After the manifest was checked: what another index version found is gone by now.
+        index.content = ContentCache::open(&dir.join(CACHE), options.max_cache_bytes)?;
         Ok(index)
     }
 
@@ -110,6 +120,16 @@ impl FileIndex {
     /// The number of segments on disk.
     pub fn segment_count(&self) -> usize {
         self.segments.len()
+    }
+
+    /// What the index found before in a content of hash `hash`, if it read one.
+    pub fn cached(&self, hash: &ContentHash) -> Result<Option<Entries>> {
+        self.content.get(hash)
+    }
+
+    /// Remembers what the index found in a content of hash `hash`.
+    pub fn remember(&mut self, hash: ContentHash, entries: &Entries) {
+        self.content.put(hash, entries);
     }
 
     /// Records what `file` holds now, replacing what it held.
@@ -135,6 +155,7 @@ impl FileIndex {
 
     /// Writes the changed files as a segment, and merges the segments when there are too many.
     pub fn flush(&mut self) -> Result<()> {
+        self.content.flush()?;
         if self.buffer.is_empty() {
             return Ok(());
         }
@@ -333,7 +354,8 @@ impl FileIndex {
         for entry in listing.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let named = self.segments.iter().any(|(n, _)| *n == name);
-            if name == MANIFEST && !self.full_build || named {
+            let kept = (name == MANIFEST || name == CACHE) && !self.full_build;
+            if kept || named {
                 continue;
             }
             let path = entry.path();

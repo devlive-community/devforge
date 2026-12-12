@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use devforge_base::{Error, FileId, Result};
 
+use crate::content_cache;
 use crate::file_index::{Entries, FileIndex, Options};
 use crate::segment::SegmentHeader;
 
@@ -17,6 +18,13 @@ pub struct IndexInput<'a> {
     pub file: FileId,
     pub path: &'a Path,
     pub content: &'a [u8],
+}
+
+/// How many indexes read a file, and how many took what they found in the same content before.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Indexed {
+    pub read: usize,
+    pub reused: usize,
 }
 
 /// What reads files for one index.
@@ -31,6 +39,12 @@ pub trait FileIndexer: Send + Sync {
     fn accepts(&self, path: &Path) -> bool {
         let _ = path;
         true
+    }
+
+    /// Whether what it gives depends on the file's path as well as its content. What it found
+    /// is then reused only for the same content at the same path.
+    fn reads_path(&self) -> bool {
+        false
     }
 
     /// The keys `input` holds, each with its value.
@@ -116,16 +130,46 @@ impl FileIndexes {
     }
 
     /// Reads `input` with every index that takes its file; an index that no longer takes it
-    /// forgets it.
-    pub fn index_file(&mut self, input: &IndexInput<'_>) -> Result<()> {
+    /// forgets it. An index that read the same content before (in any file, or at the same
+    /// path when it reads paths) takes what it found then.
+    pub fn index_file(&mut self, input: &IndexInput<'_>) -> Result<Indexed> {
+        let mut by_content = None;
+        let mut by_path = None;
+        let mut done = Indexed::default();
         for (indexer, index) in &mut self.indexes {
-            if indexer.accepts(input.path) {
-                index.update(input.file, indexer.index(input))?;
-            } else if index.files().contains(input.file.raw()) {
-                index.remove(input.file)?;
+            if !indexer.accepts(input.path) {
+                if index.files().contains(input.file.raw()) {
+                    index.remove(input.file)?;
+                }
+                continue;
             }
+            let hash = if indexer.reads_path() {
+                *by_path.get_or_insert_with(|| {
+                    let path = input.path.to_string_lossy();
+                    let mut keyed = Vec::with_capacity(path.len() + 1 + input.content.len());
+                    keyed.extend_from_slice(path.as_bytes());
+                    keyed.push(0);
+                    keyed.extend_from_slice(input.content);
+                    content_cache::hash(&keyed)
+                })
+            } else {
+                *by_content.get_or_insert_with(|| content_cache::hash(input.content))
+            };
+            let entries = match index.cached(&hash)? {
+                Some(entries) => {
+                    done.reused += 1;
+                    entries
+                }
+                None => {
+                    done.read += 1;
+                    let entries = indexer.index(input);
+                    index.remember(hash, &entries);
+                    entries
+                }
+            };
+            index.update(input.file, entries)?;
         }
-        Ok(())
+        Ok(done)
     }
 
     /// Forgets `file` in every index.
