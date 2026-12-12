@@ -20,4 +20,8 @@ Install a JDK compatible with the project’s Gradle version. If DevForge cannot
 
 After enabling Java language support, opening the first Java file may download JDT LS and prepare a Java runtime. Once available, it provides completion, hover information, definitions, and diagnostics. Use the Maven tool window to request available dependency sources. The artifact index can look in local repositories or download source JARs on demand.
 
+## Format Java code
+
+Choose **Edit > Reformat Code** (`Cmd/Ctrl+Alt+L` by default) to format the current Java file. The Java plugin indents blocks, puts each member and statement on its own line, spaces operators and commas, and wraps argument lists, operator chains, long values and declaration headers that do not fit the line. Comments stay where they were, and empty lines are kept up to a limit. The code style is in the Java plugin’s settings: indent, continuation indent, tabs, line width and the empty lines to keep. Formatting changes only whitespace; a file with syntax errors is left as it is. Undo reverts the whole formatting in one step.
+
 Continue with [Run, debug, and test](../run-debug-test/).

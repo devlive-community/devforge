@@ -26,7 +26,7 @@ export const getDocument = cache((locale: Locale, id: Topic["id"]) => readText("
 type LocalizedText = Record<Locale, string>;
 const pluginDescriptions: Record<string, { category: Category; description: LocalizedText; topic: Topic["id"] }> = {
   "pack-java": { category: "java", topic: "java", description: { "zh-CN": "用一个安装包选择 JVM、构建工具、调试器和测试运行器。", en: "Set up the JVM, build tools, debugger, and test runner together." } },
-  java: { category: "java", topic: "editing", description: { "zh-CN": "解析 Java 源码，提供语法着色、语法错误、代码折叠、括号匹配、文件结构、面包屑和扩选。", en: "Parse Java sources for syntax highlighting, syntax errors, code folding, bracket matching, the file structure, breadcrumbs, and expanding selections." } },
+  java: { category: "java", topic: "editing", description: { "zh-CN": "解析 Java 源码，提供语法着色、语法错误、代码折叠、括号匹配、文件结构、面包屑、扩选和按代码风格格式化。", en: "Parse Java sources for syntax highlighting, syntax errors, code folding, bracket matching, the file structure, breadcrumbs, expanding selections, and formatting by a code style." } },
   "java-jdt": { category: "java", topic: "editing", description: { "zh-CN": "准备 JDT LS，为 Java 文件提供补全、悬停、跳转和诊断。", en: "Prepare JDT LS and provide completion, hover, definition lookup, and diagnostics for Java files." } },
   "java-debug": { category: "java", topic: "run-debug-test", description: { "zh-CN": "通过 Java 调试适配器连接调试会话，支持断点和单步执行。", en: "Connect Java debug sessions with a debug adapter for breakpoints and stepping." } },
   "java-test": { category: "java", topic: "run-debug-test", description: { "zh-CN": "运行 JUnit 测试，展示测试树，并支持重新运行选中的测试。", en: "Run JUnit tests, inspect the test tree, and rerun selected tests." } },

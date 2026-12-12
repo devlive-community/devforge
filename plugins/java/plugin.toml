@@ -6,7 +6,8 @@ name = "plugin.java.name"
 version = "0.1.0"
 license = "Apache-2.0"
 # The plugin's own process (backend/), built into the package for each target. The Java
-# front end (java-syntax, java-lexer, java-parser, java-ide) is compiled into it.
+# front end (java-syntax, java-lexer, java-parser, java-ide) and its formatter (java-format) are
+# compiled into it.
 runtime = "process"
 entry = "bin/{target}/devforge-java{exe}"
 
@@ -19,3 +20,55 @@ platform = ">=0.1.0, <2.0.0"
 id = "java"
 impl = "java"
 extensions = [".java"]
+
+# Formats Java files by the code style below (Edit > Reformat Code).
+[[extensions."org.devlive.devforge.platform.formatter"]]
+id = "java"
+impl = "java"
+extensions = [".java"]
+
+# The code style Java files are formatted by.
+[settings]
+
+[[settings.properties]]
+key = "indentSize"
+type = "integer"
+minimum = 1
+maximum = 16
+default = 4
+title = "settings.indentSize"
+description = "settings.indentSize.hint"
+
+[[settings.properties]]
+key = "continuationIndentSize"
+type = "integer"
+minimum = 0
+maximum = 32
+default = 8
+title = "settings.continuationIndentSize"
+description = "settings.continuationIndentSize.hint"
+
+[[settings.properties]]
+key = "useTabs"
+type = "boolean"
+default = false
+title = "settings.useTabs"
+description = "settings.useTabs.hint"
+
+[[settings.properties]]
+key = "lineWidth"
+type = "integer"
+minimum = 40
+maximum = 400
+default = 120
+title = "settings.lineWidth"
+description = "settings.lineWidth.hint"
+
+[[settings.properties]]
+key = "keepBlankLines"
+type = "integer"
+minimum = 0
+maximum = 10
+default = 2
+title = "settings.keepBlankLines"
+description = "settings.keepBlankLines.hint"

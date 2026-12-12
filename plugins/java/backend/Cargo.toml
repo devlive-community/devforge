@@ -3,7 +3,7 @@
 # plugin.
 [package]
 name = "devforge-java-backend"
-description = "The Java plugin's process: the structure of Java files"
+description = "The Java plugin's process: the structure of Java files and their formatting"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 devforge-base.workspace = true
+devforge-java-format.workspace = true
 devforge-java-ide.workspace = true
 devforge-process-sdk.workspace = true
 serde.workspace = true

@@ -28,5 +28,18 @@
   "java.parse.statement-outside-method": "语句只能写在方法、构造器或初始化块中",
   "java.parse.too-deep": "嵌套太深，无法解析",
   "java.parse.unexpected": "此处不应出现这些内容",
-  "java.parse.unexpected-close": "这个右括号没有对应的左括号"
+  "java.parse.unexpected-close": "这个右括号没有对应的左括号",
+  "settings.indentSize": "缩进",
+  "settings.indentSize.hint": "一级缩进的列数。",
+  "settings.continuationIndentSize": "续行缩进",
+  "settings.continuationIndentSize.hint": "折行后的行比它所接续的行多缩进的列数。",
+  "settings.useTabs": "使用制表符",
+  "settings.useTabs.hint": "用制表符而不是空格缩进。",
+  "settings.lineWidth": "行宽",
+  "settings.lineWidth.hint": "折行时让每行保持在多少列以内。",
+  "settings.keepBlankLines": "保留空行",
+  "settings.keepBlankLines.hint": "成员与语句之间最多保留的连续空行数。",
+  "java.format.syntax-errors": "文件有语法错误，请先修正再格式化",
+  "java.format.too-deep": "文件嵌套过深，无法格式化",
+  "java.format.unsafe": "未格式化：格式化会改变文件的代码"
 }

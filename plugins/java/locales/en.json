@@ -28,5 +28,18 @@
   "java.parse.statement-outside-method": "A statement belongs in a method, constructor or initializer",
   "java.parse.too-deep": "This is nested too deeply to read",
   "java.parse.unexpected": "This is not expected here",
-  "java.parse.unexpected-close": "This closing bracket has no opening bracket"
+  "java.parse.unexpected-close": "This closing bracket has no opening bracket",
+  "settings.indentSize": "Indent",
+  "settings.indentSize.hint": "The columns of one level of indentation.",
+  "settings.continuationIndentSize": "Continuation indent",
+  "settings.continuationIndentSize.hint": "How much further a wrapped line is indented than the line it continues.",
+  "settings.useTabs": "Use tabs",
+  "settings.useTabs.hint": "Indent with tabs instead of spaces.",
+  "settings.lineWidth": "Line width",
+  "settings.lineWidth.hint": "The columns lines are wrapped to fit in.",
+  "settings.keepBlankLines": "Keep blank lines",
+  "settings.keepBlankLines.hint": "The empty lines in a row kept between members and statements.",
+  "java.format.syntax-errors": "The file has syntax errors; fix them before formatting it",
+  "java.format.too-deep": "The file is nested too deeply to format",
+  "java.format.unsafe": "The file was not formatted, as formatting it would have changed its code"
 }

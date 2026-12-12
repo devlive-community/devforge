@@ -1,6 +1,42 @@
 use serde_json::json;
 
-use super::analyze;
+use devforge_java_format::JavaStyle;
+
+use super::{analyze, format, style};
+
+#[test]
+fn format_answers_the_formatted_text_or_why_not() {
+    let style = JavaStyle::default();
+    let answer = format(
+        json!({"path": "/p/A.java", "text": "class A{int x;}"}),
+        &style,
+    )
+    .expect("answers");
+    assert_eq!(answer, json!({"text": "class A {\n    int x;\n}\n"}));
+    let answer = format(json!({"path": "/p/A.java", "text": "class A{"}), &style).expect("answers");
+    assert_eq!(answer, json!({"reason": "java.format.syntax-errors"}));
+}
+
+#[test]
+fn the_code_style_comes_from_the_settings_within_bounds() {
+    let values = json!({
+        "java.indentSize": 2,
+        "java.continuationIndentSize": 99,
+        "java.useTabs": true,
+        "java.lineWidth": "wide",
+    });
+    let style = style(values.as_object().expect("object"));
+    assert_eq!(
+        style,
+        JavaStyle {
+            indent: 2,
+            continuation_indent: 32,
+            use_tabs: true,
+            line_width: 120,
+            keep_blank_lines: 2,
+        }
+    );
+}
 
 #[test]
 fn analyze_answers_the_structure_of_the_text() {
@@ -53,6 +89,7 @@ fn every_problem_the_front_end_reports_has_an_english_message() {
     ];
     codes_in(&java.join("java-lexer/src"), "java.lex.", &mut codes);
     codes_in(&java.join("java-parser/src"), "java.parse.", &mut codes);
+    codes_in(&java.join("java-format/src"), "java.format.", &mut codes);
     assert!(codes.len() > 20, "found the codes: {codes:?}");
     for code in codes {
         assert!(

@@ -2,10 +2,24 @@
 //! platform's point `org.devlive.devforge.platform.languageStructure`, whose `analyze`
 //! (`{path, version, text}`) answers what the editor shows of the file from its syntax tree
 //! (see [`devforge_java_ide::analyze`]).
+//!
+//! It also contributes `java` to `org.devlive.devforge.platform.formatter`, whose `format`
+//! (`{path, version, text}`) answers the text laid out by the code style the user set in the
+//! plugin's settings (`{text}`), or why it was not formatted (`{reason}`, a message key).
 
 use devforge_base::{Error, Result};
+use devforge_java_format::JavaStyle;
 use devforge_process_sdk::{Cx, Plugin};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
+
+/// The settings of the code style, as the IDE keeps them.
+const STYLE_KEYS: [&str; 5] = [
+    "java.indentSize",
+    "java.continuationIndentSize",
+    "java.useTabs",
+    "java.lineWidth",
+    "java.keepBlankLines",
+];
 
 /// The Java plugin as the IDE runs it.
 #[derive(Debug, Default)]
@@ -19,13 +33,14 @@ struct AnalyzeArgs {
 impl Plugin for JavaPlugin {
     fn call_extension(
         &self,
-        _host: &Cx,
+        host: &Cx,
         implementation: &str,
         method: &str,
         args: Value,
     ) -> Result<Value> {
         match (implementation, method) {
             ("java", "analyze") => analyze(args),
+            ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
@@ -36,10 +51,54 @@ impl Plugin for JavaPlugin {
 /// `analyze` of the structure point: `{text}` (the rest of `{path, version, text}` is not
 /// needed) to the structure of that Java source.
 pub fn analyze(args: Value) -> Result<Value> {
-    let AnalyzeArgs { text } = serde_json::from_value(args)
-        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
+    let AnalyzeArgs { text } = text_of(args)?;
     serde_json::to_value(devforge_java_ide::analyze(&text))
         .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+}
+
+/// `format` of the formatter point: `{text}` laid out by `style`, as `{text}`, or `{reason}`.
+pub fn format(args: Value, style: &JavaStyle) -> Result<Value> {
+    let AnalyzeArgs { text } = text_of(args)?;
+    Ok(match devforge_java_format::format(&text, style) {
+        Ok(text) => json!({ "text": text }),
+        Err(declined) => json!({ "reason": declined.key() }),
+    })
+}
+
+/// The code style the settings say, each value kept within its bounds; one missing or of the
+/// wrong type is its default.
+pub fn style(values: &Map<String, Value>) -> JavaStyle {
+    let default = JavaStyle::default();
+    let number = |key: &str, min: u64, max: u64, fallback: u64| {
+        values
+            .get(key)
+            .and_then(Value::as_u64)
+            .map_or(fallback, |value| value.clamp(min, max))
+    };
+    let small = |key: &str, min: u8, max: u8, fallback: u8| {
+        u8::try_from(number(key, min.into(), max.into(), fallback.into())).unwrap_or(fallback)
+    };
+    JavaStyle {
+        indent: small("java.indentSize", 1, 16, default.indent),
+        continuation_indent: small(
+            "java.continuationIndentSize",
+            0,
+            32,
+            default.continuation_indent,
+        ),
+        use_tabs: values
+            .get("java.useTabs")
+            .and_then(Value::as_bool)
+            .unwrap_or(default.use_tabs),
+        line_width: u32::try_from(number("java.lineWidth", 40, 400, default.line_width.into()))
+            .unwrap_or(default.line_width),
+        keep_blank_lines: small("java.keepBlankLines", 0, 10, default.keep_blank_lines),
+    }
+}
+
+fn text_of(args: Value) -> Result<AnalyzeArgs> {
+    serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))
 }
 
 #[cfg(test)]

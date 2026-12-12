@@ -1,0 +1,18 @@
+[package]
+name = "devforge-java-format"
+description = "The Java formatter: a syntax tree to a document laid out by a code style"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-format.workspace = true
+devforge-java-lexer.workspace = true
+devforge-java-parser.workspace = true
+devforge-java-syntax.workspace = true
+devforge-syntax.workspace = true
+
+[lints]
+workspace = true
