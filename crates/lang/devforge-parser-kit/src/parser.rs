@@ -262,6 +262,12 @@ impl<'l> Parser<'l> {
         partner.checked_sub(at)
     }
 
+    /// True when the token `n` places ahead is a bracket with a partner: a closing bracket
+    /// that ends some group, or an opening bracket something closes.
+    pub fn nth_paired(&self, n: usize) -> bool {
+        matches!(self.partners.get(self.pos + n), Some(Some(_)))
+    }
+
     /// Consumes the opening bracket `kind`; the group it opens ends at its own closing bracket
     /// (see [`Self::at_close`]), whatever lies between.
     pub fn open(&mut self, kind: SyntaxKind) -> Delimited {

@@ -165,6 +165,7 @@ fn a_group_knows_whether_it_is_paired() {
         lexed.push(kind, 1);
     }
     let mut p = Parser::new(&lexed, |kind| kind == SPACE, &[(LP, RP)]);
+    assert!(p.nth_paired(0) && p.nth_paired(2) && !p.nth_paired(1) && !p.nth_paired(3));
     let paired = p.open(LP);
     assert!(paired.is_paired());
     p.bump(NAME);
