@@ -87,6 +87,18 @@ impl Language for Java {
         grammar::source_file
     }
 
+    /// Blocks (bodies of methods, initializers, lambdas and the like), class and enum bodies
+    /// and switch blocks parse the same wherever they are: typing inside one parses only it.
+    fn reparser(&self, kind: SyntaxKind) -> Option<Grammar> {
+        match kind {
+            BLOCK => Some(grammar::block_contents),
+            CLASS_BODY => Some(grammar::class_body_contents),
+            ENUM_BODY => Some(grammar::enum_body_contents),
+            SWITCH_BLOCK => Some(grammar::switch_block_contents),
+            _ => None,
+        }
+    }
+
     fn relex_token(&self, kind: SyntaxKind, old: &str, new: &str) -> bool {
         // A name that is, or becomes, a word the parser turns into a keyword moves the tree.
         let contextual = |text: &str| CONTEXTUAL_KEYWORDS.contains(&text) || text == "non";

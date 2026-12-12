@@ -62,11 +62,16 @@ const STMT_RECOVERY: TokenSet = EXPR_START.union(TokenSet::new(&[
 /// `{ statements }`
 pub(crate) fn block(p: &mut Parser<'_>) {
     let m = p.start();
-    if !p.at(L_CURLY) {
+    if p.at(L_CURLY) {
+        block_contents(p);
+    } else {
         p.expect(L_CURLY);
-        m.complete(p, BLOCK);
-        return;
     }
+    m.complete(p, BLOCK);
+}
+
+/// A block's braces and statements, inside its node: also how a block is parsed again.
+pub(crate) fn block_contents(p: &mut Parser<'_>) {
     let body = p.open(L_CURLY);
     while !at_brace_end(p, &body) {
         if at_member_in_block(p) {
@@ -76,7 +81,6 @@ pub(crate) fn block(p: &mut Parser<'_>) {
         statement(p);
     }
     p.close(body, R_CURLY);
-    m.complete(p, BLOCK);
 }
 
 /// An expression where the grammar needs one, or an error where none starts.
@@ -458,11 +462,16 @@ fn resources(p: &mut Parser<'_>) {
 /// The braces of a switch: rules (`case A -> ...`) or groups (`case A: ...`).
 pub(crate) fn switch_block(p: &mut Parser<'_>) {
     let m = p.start();
-    if !p.at(L_CURLY) {
+    if p.at(L_CURLY) {
+        switch_block_contents(p);
+    } else {
         p.expect(L_CURLY);
-        m.complete(p, SWITCH_BLOCK);
-        return;
     }
+    m.complete(p, SWITCH_BLOCK);
+}
+
+/// A switch block's braces and entries, inside its node: also how it is parsed again.
+pub(crate) fn switch_block_contents(p: &mut Parser<'_>) {
     let body = p.open(L_CURLY);
     while !at_brace_end(p, &body) {
         if p.at(CASE_KW) || p.at(DEFAULT_KW) {
@@ -475,7 +484,6 @@ pub(crate) fn switch_block(p: &mut Parser<'_>) {
         }
     }
     p.close(body, R_CURLY);
-    m.complete(p, SWITCH_BLOCK);
 }
 
 fn switch_entry(p: &mut Parser<'_>, body: &Delimited) {

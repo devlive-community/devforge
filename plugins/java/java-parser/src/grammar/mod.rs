@@ -12,7 +12,9 @@ use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{CompletedMarker, Delimited, Parser, TokenSet};
 use devforge_syntax::SyntaxKind;
 
+pub(crate) use decls::{class_body_contents, enum_body_contents};
 pub(crate) use items::source_file;
+pub(crate) use stmts::{block_contents, switch_block_contents};
 
 /// True at the name `word`, which acts as a keyword here.
 fn at_word(p: &Parser<'_>, word: &str) -> bool {

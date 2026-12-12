@@ -125,13 +125,16 @@ pub(crate) fn at_stray_statement(p: &Parser<'_>) -> bool {
     }
 }
 
-/// True when a `}` ahead, past the current token, ends no group: the partner of a brace that
-/// a stray `}` before it took.
+/// True when a `}` ahead, past the current token and inside the same group, ends no group:
+/// the partner of a brace that a stray `}` before it took.
 pub(crate) fn unpaired_close_ahead(p: &Parser<'_>) -> bool {
     let mut n = 1;
     loop {
         match p.nth(n) {
             R_CURLY if !p.nth_paired(n) => return true,
+            // Groups inside are skipped whole: a paired closing bracket ends the group around,
+            // and the search with it, so that it looks at nothing outside.
+            R_CURLY | R_PAREN | R_BRACK => return false,
             k if k == devforge_syntax::SyntaxKind::EOF => return false,
             _ => n += p.partner(n).unwrap_or(0) + 1,
         }

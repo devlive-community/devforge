@@ -129,11 +129,16 @@ fn permits(p: &mut Parser<'_>) {
 /// `{ members }`
 pub(crate) fn class_body(p: &mut Parser<'_>) {
     let m = p.start();
-    if !p.at(L_CURLY) {
+    if p.at(L_CURLY) {
+        class_body_contents(p);
+    } else {
         p.expect(L_CURLY);
-        m.complete(p, CLASS_BODY);
-        return;
     }
+    m.complete(p, CLASS_BODY);
+}
+
+/// A class body's braces and members, inside its node: also how it is parsed again.
+pub(crate) fn class_body_contents(p: &mut Parser<'_>) {
     let body = p.open(L_CURLY);
     while !at_brace_end(p, &body) {
         member(p);
@@ -152,7 +157,6 @@ pub(crate) fn class_body(p: &mut Parser<'_>) {
     } else {
         p.close(body, R_CURLY);
     }
-    m.complete(p, CLASS_BODY);
 }
 
 /// One member of a class body.
@@ -307,13 +311,18 @@ fn param(p: &mut Parser<'_>) {
     m.complete(p, PARAM);
 }
 
-fn enum_body(p: &mut Parser<'_>) {
+pub(crate) fn enum_body(p: &mut Parser<'_>) {
     let m = p.start();
-    if !p.at(L_CURLY) {
+    if p.at(L_CURLY) {
+        enum_body_contents(p);
+    } else {
         p.expect(L_CURLY);
-        m.complete(p, ENUM_BODY);
-        return;
     }
+    m.complete(p, ENUM_BODY);
+}
+
+/// An enum body's braces, constants and members, inside its node: also how it is parsed again.
+pub(crate) fn enum_body_contents(p: &mut Parser<'_>) {
     let body = p.open(L_CURLY);
     while !at_brace_end(p, &body) && !p.at(SEMICOLON) {
         if p.at(IDENT) || at_annotation(p) {
@@ -335,7 +344,6 @@ fn enum_body(p: &mut Parser<'_>) {
         member(p);
     }
     p.close(body, R_CURLY);
-    m.complete(p, ENUM_BODY);
 }
 
 fn enum_constant(p: &mut Parser<'_>) {
