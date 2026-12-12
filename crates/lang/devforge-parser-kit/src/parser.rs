@@ -334,6 +334,14 @@ pub struct Delimited {
     depth: usize,
 }
 
+impl Delimited {
+    /// True when a closing bracket ends the group; otherwise it runs to the end of the
+    /// group around it.
+    pub fn is_paired(&self) -> bool {
+        self.close.is_some()
+    }
+}
+
 /// For each token, where its paired bracket is. A closing bracket pairs with the nearest open
 /// bracket of its kind; brackets opened inside that one and never closed stay unpaired, and a
 /// closing bracket nothing opened is unpaired too.

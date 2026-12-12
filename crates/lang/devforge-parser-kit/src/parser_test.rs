@@ -154,3 +154,23 @@ fn pairs_brackets_the_way_a_reader_would() {
     );
     assert_eq!(pair(&[CLOSE, NAME, OPEN], &brackets), [None, None, None]);
 }
+
+#[test]
+fn a_group_knows_whether_it_is_paired() {
+    const LP: SyntaxKind = kind(12);
+    const RP: SyntaxKind = kind(13);
+    let text = "(a)(";
+    let mut lexed = Lexed::new(text);
+    for kind in [LP, NAME, RP, LP] {
+        lexed.push(kind, 1);
+    }
+    let mut p = Parser::new(&lexed, |kind| kind == SPACE, &[(LP, RP)]);
+    let paired = p.open(LP);
+    assert!(paired.is_paired());
+    p.bump(NAME);
+    p.close(paired, RP);
+    let unpaired = p.open(LP);
+    assert!(!unpaired.is_paired());
+    assert!(p.at_close(&unpaired));
+    p.close(unpaired, RP);
+}
