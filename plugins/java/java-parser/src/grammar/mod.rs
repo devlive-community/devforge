@@ -2,6 +2,7 @@
 
 mod decls;
 mod items;
+mod stmts;
 mod types;
 
 use devforge_java_syntax::kinds::*;
@@ -147,10 +148,23 @@ fn annotation_args(p: &mut Parser<'_>) {
     m.complete(p, ANNOTATION_ARGS);
 }
 
-/// Tokens up to the next `,` or `;` (bracketed groups whole) as they are, where an expression
-/// goes until expressions are parsed.
+/// Tokens up to the next `,` or `;`, a closing bracket, or a `:` no `?` waits for, where an
+/// expression goes until expressions are parsed. Bracketed groups are taken whole.
 fn expression_tokens(p: &mut Parser<'_>) {
-    while !p.at_end() && !p.at(COMMA) && !p.at(SEMICOLON) && !p.at(R_CURLY) && !p.at(R_PAREN) {
+    let mut questions = 0usize;
+    loop {
+        let kind = p.current();
+        if p.at_end()
+            || [COMMA, SEMICOLON, R_PAREN, R_CURLY, R_BRACK].contains(&kind)
+            || (kind == COLON && questions == 0)
+        {
+            return;
+        }
+        if kind == QUESTION {
+            questions += 1;
+        } else if kind == COLON {
+            questions -= 1;
+        }
         match p.partner(0) {
             Some(distance) => {
                 for _ in 0..=distance {
@@ -162,20 +176,9 @@ fn expression_tokens(p: &mut Parser<'_>) {
     }
 }
 
-/// A block between braces. Until statements are parsed, its tokens are kept as they are.
+/// A block between braces.
 fn block(p: &mut Parser<'_>) {
-    let m = p.start();
-    if !p.at(L_CURLY) {
-        p.expect(L_CURLY);
-        m.complete(p, BLOCK);
-        return;
-    }
-    let body = p.open(L_CURLY);
-    while !p.at_close(&body) {
-        p.bump_any();
-    }
-    p.close(body, R_CURLY);
-    m.complete(p, BLOCK);
+    stmts::block(p);
 }
 
 /// `(a, b)` after a call. Until expressions are parsed, its tokens are kept as they are.
