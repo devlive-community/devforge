@@ -40,6 +40,7 @@ const pluginDescriptions: Record<string, { category: Category; description: Loca
   terminal: { category: "workspace", topic: "workbench", description: { "zh-CN": "在项目窗口里运行交互式终端会话。", en: "Run interactive terminal sessions from the project window." } },
   textmate: { category: "workspace", topic: "editing", description: { "zh-CN": "为编辑器提供 TextMate 语法规则与着色。", en: "Contribute TextMate grammars for editor syntax highlighting." } },
   xml: { category: "workspace", topic: "editing", description: { "zh-CN": "解析 XML 文件，提供语法着色、格式错误、代码折叠、标签配对、文件结构和扩选。", en: "Parse XML files for syntax highlighting, well-formedness problems, code folding, tag matching, the file outline, and expanding selections." } },
+  properties: { category: "workspace", topic: "editing", description: { "zh-CN": "解析 .properties 文件，提供语法着色、注释块与续行值折叠、属性大纲、扩选，以及错误转义和重复键提示。", en: "Parse .properties files for syntax highlighting, folding comment blocks and continued values, an outline of properties, expanding selections, and problems such as malformed escapes and repeated keys." } },
   "theme-high-contrast": { category: "appearance", topic: "workbench", description: { "zh-CN": "提供使用平台主题色值的高对比度主题。", en: "Provide a high-contrast theme using the platform’s theme tokens." } },
   "lang-pack-zh-cn": { category: "appearance", topic: "plugins", description: { "zh-CN": "为平台和受支持的内置插件提供简体中文界面。", en: "Translate the platform and supported bundled plugins into Simplified Chinese." } },
 };

@@ -1,0 +1,10 @@
+// A `.properties` file: a property a line. Comments and the white space within a line are
+// trivia; line breaks are tokens, so that each property ends with its line. A key or value
+// continued on the next lines (a line ending in `\`) is one token.
+
+File =
+  (Property | 'newline')*
+
+// `key = value`, `key: value` or `key value`; any part may be missing, as in `=value`.
+Property =
+  'key'? ('=' | ':')? 'value'?

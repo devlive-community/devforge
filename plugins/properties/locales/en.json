@@ -1,0 +1,6 @@
+{
+  "plugin.properties.name": "Properties",
+  "error.unknown": "Something went wrong ({code})",
+  "properties.bad-unicode-escape": "A \\u escape needs four hexadecimal digits",
+  "properties.duplicate-key": "Key {name} is given again; this value replaces the earlier one"
+}

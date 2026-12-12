@@ -1717,6 +1717,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-properties-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "devforge-properties-ide",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-properties-ide"
+version = "0.1.0"
+dependencies = [
+ "devforge-properties-parser",
+ "devforge-properties-syntax",
+ "devforge-syntax",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-properties-parser"
+version = "0.1.0"
+dependencies = [
+ "devforge-parser-kit",
+ "devforge-properties-syntax",
+ "devforge-syntax",
+]
+
+[[package]]
+name = "devforge-properties-syntax"
+version = "0.1.0"
+dependencies = [
+ "devforge-syntax",
+]
+
+[[package]]
 name = "devforge-protocol"
 version = "0.1.0"
 dependencies = [

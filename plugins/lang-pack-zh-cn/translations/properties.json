@@ -1,0 +1,6 @@
+{
+  "plugin.properties.name": "Properties",
+  "error.unknown": "出了点问题（{code}）",
+  "properties.bad-unicode-escape": "\\u 转义需要四位十六进制数字",
+  "properties.duplicate-key": "键 {name} 重复出现；这个值会覆盖前面的值"
+}

@@ -1,0 +1,16 @@
+# The syntax kinds and typed nodes of `.properties` files, generated from properties.ungram by
+# `cargo xtask codegen`.
+[package]
+name = "devforge-properties-syntax"
+description = "Syntax kinds and typed nodes of .properties files"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-syntax.workspace = true
+
+[lints]
+workspace = true
