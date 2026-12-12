@@ -40,6 +40,10 @@ pub(crate) fn member_shape(p: &Parser<'_>, mut n: usize) -> Option<MemberShape> 
     if !p.nth_at(n, IDENT) && !PRIMITIVES.contains(p.nth(n)) {
         return None;
     }
+    // `yield f(x)` yields, as no type is named `yield`.
+    if p.nth_text(n) == "yield" {
+        return None;
+    }
     // `record R(` declares a record, not a method returning `record`.
     if p.nth_text(n) == "record"
         && p.nth_at(n + 1, IDENT)

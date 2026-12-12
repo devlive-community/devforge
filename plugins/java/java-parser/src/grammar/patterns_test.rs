@@ -114,6 +114,48 @@ fn case_labels_take_patterns_constants_and_guards() {
 }
 
 #[test]
+fn a_guard_in_parentheses_is_no_lambda() {
+    assert_eq!(
+        labels("switch (o) { case A a when (a.b() || c) -> { } default -> 1; }")[0],
+        "(SWITCH_LABEL case (TYPE_PATTERN A a) (GUARD when (PAREN_EXPR ( (BINARY_EXPR \
+         (METHOD_CALL a . b (ARGUMENTS ( ))) || c) ))))"
+    );
+}
+
+#[test]
+fn a_classic_for_may_hold_a_conditional() {
+    let parse = parse(
+        "void m() { for (int i = c ? 1 : 2, j; i < n; i++) { } \
+                       for (List<? extends T> l : ls) { } }",
+    );
+    assert!(parse.errors.is_empty(), "{:?}", parse.errors);
+    let kinds: Vec<_> = parse
+        .syntax()
+        .descendants()
+        .filter(|node| [kinds::FOR_STMT, kinds::FOR_EACH_STMT].contains(&node.kind()))
+        .map(|node| node.kind())
+        .collect();
+    assert_eq!(kinds, [kinds::FOR_STMT, kinds::FOR_EACH_STMT]);
+}
+
+#[test]
+fn yield_with_a_call_stays_in_its_block() {
+    let parse =
+        parse("int m() { return switch (r) { case 1 -> { a(); yield f(x); } default -> 0; }; }");
+    assert!(parse.errors.is_empty(), "{:?}", parse.errors);
+}
+
+#[test]
+fn a_cast_constant_is_no_lambda() {
+    assert_eq!(
+        labels("switch (m) { case (int) A, (int) B -> 16; default -> 0; }")[0],
+        "(SWITCH_LABEL case (CAST_EXPR ( int ) A) , (CAST_EXPR ( int ) B))"
+    );
+    let parse = parse("void m() { if (a) synchronized (b) { } yield(); }");
+    assert!(parse.errors.is_empty(), "{:?}", parse.errors);
+}
+
+#[test]
 fn a_variable_may_be_named_when() {
     assert_eq!(
         labels("switch (o) { case String when -> 1; }"),

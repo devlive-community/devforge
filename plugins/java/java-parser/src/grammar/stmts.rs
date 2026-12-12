@@ -40,6 +40,7 @@ pub(crate) const EXPR_START: TokenSet = PRIMITIVES.union(TokenSet::new(&[
 /// Tokens a statement always starts with and the statement grammar always consumes: where a
 /// block goes on after an error.
 const STMT_RECOVERY: TokenSet = EXPR_START.union(TokenSet::new(&[
+    SYNCHRONIZED_KW,
     L_CURLY,
     SEMICOLON,
     IF_KW,
@@ -96,6 +97,8 @@ fn at_yield(p: &Parser<'_>) -> bool {
             k if [EQ, DOT, L_BRACK, SEMICOLON, PLUS2, MINUS2, PLUS_EQ, MINUS_EQ, STAR_EQ,
                   SLASH_EQ, PERCENT_EQ, AMP_EQ, PIPE_EQ, CARET_EQ, SHL_EQ, COLON].contains(&k)
         )
+        // `yield();` yields nothing, so it calls a method named `yield`, as older code may.
+        && !(p.nth_at(1, L_PAREN) && p.nth_at(2, R_PAREN))
 }
 
 /// True where a local variable declaration starts: modifiers, or a type and then a name and
@@ -363,12 +366,23 @@ fn for_stmt(p: &mut Parser<'_>) {
     m.complete(p, FOR_STMT);
 }
 
-/// True when the `for` header just opened holds a `:` before any `;`: `for (T x : xs)`.
+/// True when the `for` header just opened holds a `:` before any `;`, and not one a `?`
+/// waits for: `for (T x : xs)`, not `for (int i = c ? 1 : 2; ...)`.
 fn for_each_header(p: &Parser<'_>) -> bool {
     let mut n = 0;
+    let mut questions = 0usize;
     loop {
         match p.nth(n) {
-            COLON => return true,
+            COLON if questions == 0 => return true,
+            COLON => {
+                questions -= 1;
+                n += 1;
+            }
+            // A wildcard's `?` waits for nothing: `for (List<? extends T> l : ls)`.
+            QUESTION if ![EXTENDS_KW, SUPER_KW, COMMA, R_ANGLE].contains(&p.nth(n + 1)) => {
+                questions += 1;
+                n += 1;
+            }
             SEMICOLON | R_PAREN => return false,
             k if k == SyntaxKind::EOF => return false,
             _ => n += p.partner(n).unwrap_or(0) + 1,
@@ -535,7 +549,10 @@ fn switch_label(p: &mut Parser<'_>) {
     if at_word(p, "when") {
         let guard = p.start();
         p.bump_as(WHEN_KW);
-        expr(p);
+        // No lambda: in `when (a || b) -> ...` the arrow starts the rule.
+        if expr_bp(p, CASE_LABEL).is_none() {
+            p.error("java.parse.expected-expression");
+        }
         guard.complete(p, GUARD);
     }
     m.complete(p, SWITCH_LABEL);

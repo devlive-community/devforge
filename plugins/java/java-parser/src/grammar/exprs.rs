@@ -99,7 +99,7 @@ pub(crate) fn expr_bp(p: &mut Parser<'_>, min: u8) -> Option<CompletedMarker> {
     if min <= CONDITIONAL && at_lambda(p) {
         return Some(lambda(p));
     }
-    let mut lhs = unary(p)?;
+    let mut lhs = unary(p, min)?;
     while let Some((kind, tokens, power)) = infix(p) {
         if power < min {
             break;
@@ -147,7 +147,9 @@ fn operand(p: &mut Parser<'_>, min: u8) {
     }
 }
 
-fn unary(p: &mut Parser<'_>) -> Option<CompletedMarker> {
+/// An operand with its prefix operators, in a place where operators bind at least as
+/// tightly as `min`.
+fn unary(p: &mut Parser<'_>, min: u8) -> Option<CompletedMarker> {
     if p.at(PLUS) || p.at(MINUS) || p.at(BANG) || p.at(TILDE) || p.at(PLUS2) || p.at(MINUS2) {
         let m = p.start();
         p.bump_any();
@@ -155,7 +157,7 @@ fn unary(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         return Some(m.complete(p, PREFIX_EXPR));
     }
     if p.at(L_PAREN)
-        && let Some(cast) = cast(p)
+        && let Some(cast) = cast(p, min)
     {
         return Some(cast);
     }
@@ -164,7 +166,7 @@ fn unary(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 }
 
 /// `(Type) operand` or `(A & B) operand`, when the parentheses here hold a cast.
-fn cast(p: &mut Parser<'_>) -> Option<CompletedMarker> {
+fn cast(p: &mut Parser<'_>, min: u8) -> Option<CompletedMarker> {
     let primitive = PRIMITIVES.contains(p.nth(1));
     let m = p.speculate(|p| {
         let m = p.start();
@@ -191,7 +193,8 @@ fn cast(p: &mut Parser<'_>) -> Option<CompletedMarker> {
             None
         }
     })?;
-    if at_lambda(p) {
+    // `(Runnable) () -> {}`, where a lambda may stand; but `case (int) A -> ...` is a rule.
+    if min <= CONDITIONAL && at_lambda(p) {
         lambda(p);
     } else {
         operand(p, UNARY);
