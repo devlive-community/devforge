@@ -175,3 +175,20 @@ fn a_group_knows_whether_it_is_paired() {
     assert!(p.at_close(&unpaired));
     p.close(unpaired, RP);
 }
+
+#[test]
+fn nesting_stops_at_the_limit() {
+    fn down(p: &mut Parser<'_>, levels: &mut usize) {
+        *levels += 1;
+        if p.nested(|p| down(p, levels)).is_none() {
+            assert_eq!(*levels, crate::MAX_DEPTH + 1);
+        }
+    }
+    let lexed = lexed();
+    let mut p = parser(&lexed);
+    let mut levels = 0;
+    down(&mut p, &mut levels);
+    assert_eq!(levels, crate::MAX_DEPTH + 1);
+    // Back at the top, every level is open again.
+    assert_eq!(p.nested(|_| 1), Some(1));
+}

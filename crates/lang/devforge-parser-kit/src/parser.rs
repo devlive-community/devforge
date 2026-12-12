@@ -30,6 +30,10 @@ pub(crate) enum Event {
 /// How many lookups without consuming a token mean the grammar is stuck in a loop.
 const STUCK: u32 = 100_000;
 
+/// How deep a grammar may go into itself (see [`Parser::nested`]): deep enough for any code a
+/// person writes, shallow enough that a recursive grammar fits a thread's stack.
+pub const MAX_DEPTH: usize = 512;
+
 /// The grammar's view of the input: the significant tokens (no trivia), one at a time.
 #[derive(Debug)]
 pub struct Parser<'l> {
@@ -44,6 +48,7 @@ pub struct Parser<'l> {
     pos: usize,
     events: Vec<Event>,
     steps: std::cell::Cell<u32>,
+    depth: usize,
 }
 
 impl<'l> Parser<'l> {
@@ -64,6 +69,7 @@ impl<'l> Parser<'l> {
             pos: 0,
             events: Vec::new(),
             steps: std::cell::Cell::new(0),
+            depth: 0,
         }
     }
 
@@ -298,6 +304,20 @@ impl<'l> Parser<'l> {
         } else {
             self.expect(kind);
         }
+    }
+
+    /// Runs `grammar` one level deeper, or gives `None` without running it when the grammar is
+    /// already [`MAX_DEPTH`] levels deep. A recursive grammar enters each level through here,
+    /// so that no input, however deeply nested, overflows the stack; past the limit it should
+    /// report the input too deep and consume a token, so that it still moves on.
+    pub fn nested<T>(&mut self, grammar: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        if self.depth >= MAX_DEPTH {
+            return None;
+        }
+        self.depth += 1;
+        let result = grammar(self);
+        self.depth -= 1;
+        Some(result)
     }
 
     /// Starts a node here.

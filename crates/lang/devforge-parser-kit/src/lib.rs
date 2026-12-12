@@ -41,6 +41,6 @@ mod toy;
 
 pub use lexed::Lexed;
 pub use parse::{Parse, SyntaxError, SyntaxRules, Trivia, parse, parse_with_cache};
-pub use parser::{CompletedMarker, Delimited, Marker, Parser};
+pub use parser::{CompletedMarker, Delimited, MAX_DEPTH, Marker, Parser};
 pub use reparse::{Grammar, Language, Reparsed, parse_text, reparse};
 pub use token_set::TokenSet;
