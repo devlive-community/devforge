@@ -391,6 +391,12 @@ fn creation(p: &mut Parser<'_>, m: Marker) -> CompletedMarker {
             while at_annotation(p) {
                 annotation(p);
             }
+            if !p.at(L_BRACK) {
+                // Annotations that annotate no dimension.
+                p.expect(L_BRACK);
+                dim.complete(p, DIM_EXPR);
+                break;
+            }
             let group = p.open(L_BRACK);
             expr(p);
             finish_group(p, group, R_BRACK);

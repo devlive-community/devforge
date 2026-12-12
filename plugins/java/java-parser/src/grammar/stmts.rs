@@ -4,6 +4,7 @@ use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{Delimited, Parser, TokenSet};
 use devforge_syntax::SyntaxKind;
 
+use super::anchors::{at_brace_end, at_member_in_block};
 use super::decls::{at_type_decl, declaration, declarator_rest};
 use super::exprs::{CASE_LABEL, expr, expr_bp, paren_expr};
 use super::patterns::{at_pattern, pattern};
@@ -67,7 +68,11 @@ pub(crate) fn block(p: &mut Parser<'_>) {
         return;
     }
     let body = p.open(L_CURLY);
-    while !p.at_close(&body) {
+    while !at_brace_end(p, &body) {
+        if at_member_in_block(p) {
+            // The block was left open: what follows belongs to the class.
+            break;
+        }
         statement(p);
     }
     p.close(body, R_CURLY);
@@ -459,7 +464,7 @@ pub(crate) fn switch_block(p: &mut Parser<'_>) {
         return;
     }
     let body = p.open(L_CURLY);
-    while !p.at_close(&body) {
+    while !at_brace_end(p, &body) {
         if p.at(CASE_KW) || p.at(DEFAULT_KW) {
             switch_entry(p, &body);
         } else {
@@ -494,7 +499,7 @@ fn switch_entry(p: &mut Parser<'_>, body: &Delimited) {
         switch_label(p);
         p.expect(COLON);
     }
-    while !p.at_close(body) && !p.at(CASE_KW) && !at_default_label(p) {
+    while !at_brace_end(p, body) && !p.at(CASE_KW) && !at_default_label(p) {
         statement(p);
     }
     m.complete(p, SWITCH_GROUP);

@@ -4,7 +4,9 @@ use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{CompletedMarker, Marker, Parser, TokenSet};
 use devforge_syntax::SyntaxKind;
 
+use super::anchors::{at_brace_end, at_stray_statement, member_shape, unpaired_close_ahead};
 use super::exprs::{arguments, element_value, variable_init};
+use super::stmts::statement;
 use super::types::{PRIMITIVES, at_type, trailing_dims, type_, type_params, types_joined};
 use super::{MODIFIER_KEYWORDS, at_annotation, at_word, block, modifiers, name};
 
@@ -133,10 +135,23 @@ pub(crate) fn class_body(p: &mut Parser<'_>) {
         return;
     }
     let body = p.open(L_CURLY);
-    while !p.at_close(&body) {
+    while !at_brace_end(p, &body) {
         member(p);
     }
-    p.close(body, R_CURLY);
+    if body.is_paired() && p.at(R_CURLY) && member_shape(p, 1).is_some() && unpaired_close_ahead(p)
+    {
+        // A `}` too many inside: members go on after it, up to the brace it took.
+        let stray = p.start();
+        p.error("java.parse.unexpected-close");
+        p.close(body, R_CURLY);
+        stray.complete(p, SyntaxKind::ERROR);
+        while !p.at_end() && !(p.at(R_CURLY) && !p.nth_paired(0)) {
+            member(p);
+        }
+        p.expect(R_CURLY);
+    } else {
+        p.close(body, R_CURLY);
+    }
     m.complete(p, CLASS_BODY);
 }
 
@@ -155,6 +170,10 @@ pub(crate) fn member(p: &mut Parser<'_>) {
         m.complete(p, INITIALIZER_BLOCK);
         return;
     }
+    if at_stray_statement(p) {
+        stray_statement(p);
+        return;
+    }
     let m = p.start();
     let had_modifiers = modifiers(p).is_some();
     if let Err(m) = declaration(p, m) {
@@ -166,6 +185,14 @@ pub(crate) fn member(p: &mut Parser<'_>) {
             p.err_recover("java.parse.expected-member", MEMBER_RECOVERY);
         }
     }
+}
+
+/// A statement where only declarations go: kept whole, as one error.
+pub(crate) fn stray_statement(p: &mut Parser<'_>) {
+    let m = p.start();
+    p.error("java.parse.statement-outside-method");
+    statement(p);
+    m.complete(p, SyntaxKind::ERROR);
 }
 
 fn constructor(p: &mut Parser<'_>, m: Marker) -> CompletedMarker {
@@ -288,7 +315,7 @@ fn enum_body(p: &mut Parser<'_>) {
         return;
     }
     let body = p.open(L_CURLY);
-    while !p.at_close(&body) && !p.at(SEMICOLON) {
+    while !at_brace_end(p, &body) && !p.at(SEMICOLON) {
         if p.at(IDENT) || at_annotation(p) {
             enum_constant(p);
         } else {
@@ -297,14 +324,14 @@ fn enum_body(p: &mut Parser<'_>) {
                 TokenSet::new(&[COMMA, SEMICOLON]),
             );
         }
-        if !p.eat(COMMA) && !p.at(SEMICOLON) && !p.at_close(&body) {
+        if !p.eat(COMMA) && !p.at(SEMICOLON) && !at_brace_end(p, &body) {
             // Something that is not a constant: the members, with their `;` missing.
             p.expect(SEMICOLON);
             break;
         }
     }
     p.eat(SEMICOLON);
-    while !p.at_close(&body) {
+    while !at_brace_end(p, &body) {
         member(p);
     }
     p.close(body, R_CURLY);

@@ -1,5 +1,6 @@
 //! Java's grammar, as recursive descent over the parser kit.
 
+mod anchors;
 mod decls;
 mod exprs;
 mod items;

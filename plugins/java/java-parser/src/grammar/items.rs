@@ -3,7 +3,8 @@
 use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{Parser, TokenSet};
 
-use super::decls::declaration;
+use super::anchors::at_stray_statement;
+use super::decls::{declaration, stray_statement};
 use super::{at_word, expect_word, modifiers, nth_word, qualified_name};
 
 /// Where declarations at the top of a file can start again after an error.
@@ -46,6 +47,10 @@ fn at_module(p: &Parser<'_>) -> bool {
 }
 
 fn top_level_item(p: &mut Parser<'_>) {
+    if at_stray_statement(p) {
+        stray_statement(p);
+        return;
+    }
     let m = p.start();
     let had_modifiers = modifiers(p).is_some();
     if p.at(PACKAGE_KW) {
