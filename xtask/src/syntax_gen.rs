@@ -373,12 +373,24 @@ fn fields(
             return Ok(());
         }
     };
-    match out.iter().find(|other| other.name() == field.name()) {
-        None => out.push(field),
-        Some(Field::Token { .. }) if matches!(field, Field::Token { .. }) => {}
-        Some(Field::Node { ty, .. }) if matches!(&field, Field::Node { ty: other, .. } if other == ty) =>
-            {}
-        Some(_) => return Err(format!("two different children named `{}`", field.name())),
+    match (
+        out.iter_mut().find(|other| other.name() == field.name()),
+        field,
+    ) {
+        (None, field) => out.push(field),
+        (Some(Field::Token { .. }), Field::Token { .. }) => {}
+        // The same child once and again: `Name (',' Name)*` gives one list.
+        (
+            Some(Field::Node { ty, many, .. }),
+            Field::Node {
+                ty: other,
+                many: more,
+                ..
+            },
+        ) if *ty == other => *many |= more,
+        (Some(_), field) => {
+            return Err(format!("two different children named `{}`", field.name()));
+        }
     }
     Ok(())
 }

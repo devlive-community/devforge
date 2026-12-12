@@ -1,0 +1,509 @@
+// Java as the parser builds it: the latest language level, with older and preview syntax
+// checked by the semantic layer. Words such as `record`, `var`, `yield`, `sealed`, `permits`,
+// `when` and the module words are lexed as names and turned into keywords where they act as
+// one; `non-sealed` and the shifts `>>`, `>>>` and `>=`-like operators are joined from the
+// tokens that make them.
+
+// ---------------------------------------------------------------------------------------------
+// Files
+
+SourceFile =
+  PackageDecl?
+  ImportDecl*
+  TopLevelItem*
+
+// A file may declare a module, types, or (an implicitly declared class) methods and fields.
+TopLevelItem =
+  ClassDecl
+| InterfaceDecl
+| EnumDecl
+| RecordDecl
+| AnnotationTypeDecl
+| ModuleDecl
+| MethodDecl
+| FieldDecl
+| EmptyDecl
+
+PackageDecl =
+  Modifiers? 'package' QualifiedName ';'
+
+ImportDecl =
+  'import' 'static'? 'module'? QualifiedName ('.' '*')? ';'
+
+QualifiedName =
+  Name ('.' Name)*
+
+Name =
+  'ident'
+
+// ---------------------------------------------------------------------------------------------
+// Modules
+
+ModuleDecl =
+  Modifiers? 'open'? 'module' QualifiedName '{' ModuleDirective* '}'
+
+ModuleDirective =
+  RequiresDirective
+| ExportsDirective
+| OpensDirective
+| UsesDirective
+| ProvidesDirective
+
+RequiresDirective =
+  'requires' ('transitive' | 'static')* QualifiedName ';'
+
+ExportsDirective =
+  'exports' QualifiedName ('to' QualifiedName (',' QualifiedName)*)? ';'
+
+OpensDirective =
+  'opens' QualifiedName ('to' QualifiedName (',' QualifiedName)*)? ';'
+
+UsesDirective =
+  'uses' QualifiedName ';'
+
+ProvidesDirective =
+  'provides' QualifiedName 'with' QualifiedName (',' QualifiedName)* ';'
+
+// ---------------------------------------------------------------------------------------------
+// Modifiers and annotations
+
+Modifiers =
+  (
+    Annotation
+  | 'public' | 'protected' | 'private' | 'static' | 'abstract' | 'final' | 'native'
+  | 'synchronized' | 'transient' | 'volatile' | 'strictfp' | 'default' | 'sealed'
+  | 'non-sealed'
+  )*
+
+Annotation =
+  '@' QualifiedName AnnotationArgs?
+
+AnnotationArgs =
+  '(' (AnnotationArg (',' AnnotationArg)*)? ')'
+
+AnnotationArg =
+  (Name '=')? ElementValue
+
+ElementValue =
+  Expr
+| Annotation
+| ElementArray
+
+ElementArray =
+  '{' (ElementValue (',' ElementValue)*)? ','? '}'
+
+// ---------------------------------------------------------------------------------------------
+// Types
+
+ClassDecl =
+  Modifiers? 'class' Name TypeParams? ExtendsClause? ImplementsClause? PermitsClause?
+  ClassBody
+
+InterfaceDecl =
+  Modifiers? 'interface' Name TypeParams? ExtendsClause? PermitsClause? ClassBody
+
+EnumDecl =
+  Modifiers? 'enum' Name ImplementsClause? EnumBody
+
+RecordDecl =
+  Modifiers? 'record' Name TypeParams? RecordHeader ImplementsClause? ClassBody
+
+AnnotationTypeDecl =
+  Modifiers? '@' 'interface' Name ClassBody
+
+ExtendsClause =
+  'extends' Type (',' Type)*
+
+ImplementsClause =
+  'implements' Type (',' Type)*
+
+PermitsClause =
+  'permits' Type (',' Type)*
+
+TypeParams =
+  '<' TypeParam (',' TypeParam)* '>'
+
+TypeParam =
+  Modifiers? Name TypeBound?
+
+TypeBound =
+  'extends' Type ('&' Type)*
+
+ClassBody =
+  '{' Member* '}'
+
+EnumBody =
+  '{' (EnumConstant (',' EnumConstant)*)? ','? (';' Member*)? '}'
+
+EnumConstant =
+  Modifiers? Name Arguments? ClassBody?
+
+RecordHeader =
+  '(' (RecordComponent (',' RecordComponent)*)? ')'
+
+RecordComponent =
+  Modifiers? Type '...'? Name
+
+// ---------------------------------------------------------------------------------------------
+// Members
+
+Member =
+  FieldDecl
+| MethodDecl
+| ConstructorDecl
+| CompactConstructorDecl
+| InitializerBlock
+| ClassDecl
+| InterfaceDecl
+| EnumDecl
+| RecordDecl
+| AnnotationTypeDecl
+| EmptyDecl
+
+FieldDecl =
+  Modifiers? Type VariableDeclarator (',' VariableDeclarator)* ';'
+
+VariableDeclarator =
+  Name Dim* ('=' VariableInit)?
+
+VariableInit =
+  Expr
+| ArrayInit
+
+ArrayInit =
+  '{' (VariableInit (',' VariableInit)*)? ','? '}'
+
+MethodDecl =
+  Modifiers? TypeParams? Type Name ParamList Dim* ThrowsClause? DefaultValue? (Block | ';')
+
+DefaultValue =
+  'default' ElementValue
+
+ConstructorDecl =
+  Modifiers? TypeParams? Name ParamList ThrowsClause? Block
+
+CompactConstructorDecl =
+  Modifiers? Name Block
+
+InitializerBlock =
+  'static'? Block
+
+EmptyDecl =
+  ';'
+
+ParamList =
+  '(' (ReceiverParam ','?)? (Param (',' Param)*)? ')'
+
+ReceiverParam =
+  Modifiers? Type (Name '.')? 'this'
+
+Param =
+  Modifiers? Type '...'? Name Dim*
+
+ThrowsClause =
+  'throws' Type (',' Type)*
+
+// ---------------------------------------------------------------------------------------------
+// Type uses
+
+Type =
+  PrimitiveType
+| ClassType
+| ArrayType
+
+PrimitiveType =
+  Annotation*
+  ( 'boolean' | 'byte' | 'short' | 'int' | 'long' | 'char' | 'float' | 'double' | 'void' )
+
+// `Outer<A>.Inner<B>`; `var` is a class type named `var`, told apart by the semantic layer.
+ClassType =
+  (qualifier:ClassType '.')? Annotation* Name TypeArgs?
+
+ArrayType =
+  Type Dim
+
+Dim =
+  Annotation* '[' ']'
+
+TypeArgs =
+  '<' (TypeArg (',' TypeArg)*)? '>'
+
+TypeArg =
+  Type
+| WildcardType
+
+WildcardType =
+  Annotation* '?' WildcardBound?
+
+WildcardBound =
+  ('extends' | 'super') Type
+
+// ---------------------------------------------------------------------------------------------
+// Statements
+
+Block =
+  '{' Stmt* '}'
+
+Stmt =
+  Block
+| LocalVarDecl
+| ClassDecl
+| InterfaceDecl
+| EnumDecl
+| RecordDecl
+| ExprStmt
+| IfStmt
+| WhileStmt
+| DoStmt
+| ForStmt
+| ForEachStmt
+| ReturnStmt
+| BreakStmt
+| ContinueStmt
+| ThrowStmt
+| YieldStmt
+| AssertStmt
+| TryStmt
+| SwitchStmt
+| SynchronizedStmt
+| LabeledStmt
+| EmptyStmt
+
+// Without its `;` when it starts a `for`.
+LocalVarDecl =
+  Modifiers? Type VariableDeclarator (',' VariableDeclarator)* ';'?
+
+ExprStmt =
+  Expr ';'
+
+IfStmt =
+  'if' '(' condition:Expr ')' then:Stmt ('else' otherwise:Stmt)?
+
+WhileStmt =
+  'while' '(' condition:Expr ')' body:Stmt
+
+DoStmt =
+  'do' body:Stmt 'while' '(' condition:Expr ')' ';'
+
+ForStmt =
+  'for' '(' ForInit? ';' condition:Expr? ';' ForUpdate? ')' body:Stmt
+
+ForInit =
+  LocalVarDecl
+| ExprList
+
+ForUpdate =
+  Expr (',' Expr)*
+
+ExprList =
+  Expr (',' Expr)*
+
+ForEachStmt =
+  'for' '(' Modifiers? Type Name ':' iterable:Expr ')' body:Stmt
+
+ReturnStmt =
+  'return' Expr? ';'
+
+BreakStmt =
+  'break' Name? ';'
+
+ContinueStmt =
+  'continue' Name? ';'
+
+ThrowStmt =
+  'throw' Expr ';'
+
+YieldStmt =
+  'yield' Expr ';'
+
+AssertStmt =
+  'assert' condition:Expr (':' detail:Expr)? ';'
+
+TryStmt =
+  'try' ResourceList? Block CatchClause* FinallyClause?
+
+ResourceList =
+  '(' Resource (';' Resource)* ';'? ')'
+
+Resource =
+  ResourceDecl
+| Expr
+
+ResourceDecl =
+  Modifiers? Type Name '=' Expr
+
+CatchClause =
+  'catch' '(' Modifiers? CatchType Name ')' Block
+
+CatchType =
+  Type ('|' Type)*
+
+FinallyClause =
+  'finally' Block
+
+SwitchStmt =
+  'switch' '(' Expr ')' SwitchBlock
+
+SynchronizedStmt =
+  'synchronized' '(' Expr ')' Block
+
+LabeledStmt =
+  Name ':' Stmt
+
+EmptyStmt =
+  ';'
+
+// ---------------------------------------------------------------------------------------------
+// Switches and patterns
+
+SwitchBlock =
+  '{' (SwitchRule | SwitchGroup)* '}'
+
+// `case A, B -> ...`
+SwitchRule =
+  SwitchLabel '->' (Expr ';' | Block | ThrowStmt)
+
+// `case A: case B: ...`
+SwitchGroup =
+  (SwitchLabel ':')* Stmt*
+
+SwitchLabel =
+  'case' CaseLabel (',' CaseLabel)* Guard?
+| 'default'
+
+CaseLabel =
+  Expr
+| Pattern
+| DefaultCaseLabel
+
+// `case null, default`
+DefaultCaseLabel =
+  'default'
+
+Guard =
+  'when' Expr
+
+Pattern =
+  TypePattern
+| RecordPattern
+
+TypePattern =
+  Modifiers? Type Name
+
+RecordPattern =
+  Type '(' (Pattern (',' Pattern)*)? ')'
+
+// ---------------------------------------------------------------------------------------------
+// Expressions
+
+Expr =
+  Literal
+| NameExpr
+| ThisExpr
+| SuperExpr
+| ParenExpr
+| FieldAccess
+| MethodCall
+| NewExpr
+| ArrayCreation
+| ArrayAccess
+| MethodRef
+| ClassLiteral
+| LambdaExpr
+| CastExpr
+| PrefixExpr
+| PostfixExpr
+| BinaryExpr
+| InstanceofExpr
+| ConditionalExpr
+| AssignExpr
+| SwitchExpr
+
+Literal =
+  'int_literal' | 'long_literal' | 'float_literal' | 'double_literal' | 'char_literal'
+| 'string_literal' | 'text_block' | 'true' | 'false' | 'null'
+
+NameExpr =
+  Name
+
+// `this`, `Outer.this`
+ThisExpr =
+  (qualifier:Expr '.')? 'this'
+
+// `super.m()`, `Outer.super.m()`, `Iface.super::m`
+SuperExpr =
+  (qualifier:Expr '.')? 'super'
+
+ParenExpr =
+  '(' Expr ')'
+
+FieldAccess =
+  Expr '.' Name
+
+MethodCall =
+  (receiver:Expr '.')? TypeArgs? Name Arguments
+
+Arguments =
+  '(' (Expr (',' Expr)*)? ')'
+
+NewExpr =
+  (outer:Expr '.')? 'new' TypeArgs? Type Arguments ClassBody?
+
+ArrayCreation =
+  'new' Type DimExpr* Dim* ArrayInit?
+
+DimExpr =
+  Annotation* '[' Expr ']'
+
+ArrayAccess =
+  array:Expr '[' index:Expr ']'
+
+MethodRef =
+  (Expr | Type) '::' TypeArgs? (Name | 'new')
+
+ClassLiteral =
+  Type '.' 'class'
+
+LambdaExpr =
+  LambdaParams '->' (Expr | Block)
+
+LambdaParams =
+  Name
+| '(' (LambdaParam (',' LambdaParam)*)? ')'
+
+// A parameter whose type is inferred has none.
+LambdaParam =
+  Modifiers? Type? '...'? Name Dim*
+
+CastExpr =
+  '(' Type ('&' Type)* ')' Expr
+
+PrefixExpr =
+  op:('+' | '-' | '!' | '~' | '++' | '--') Expr
+
+PostfixExpr =
+  Expr op:('++' | '--')
+
+BinaryExpr =
+  lhs:Expr
+  op:(
+    '||' | '&&' | '|' | '^' | '&' | '==' | '!=' | '<' | '>' | '<=' | '>='
+  | '<<' | '>>' | '>>>' | '+' | '-' | '*' | '/' | '%'
+  )
+  rhs:Expr
+
+InstanceofExpr =
+  Expr 'instanceof' 'final'? (Type | Pattern)
+
+ConditionalExpr =
+  condition:Expr '?' then:Expr ':' otherwise:Expr
+
+AssignExpr =
+  lhs:Expr
+  op:(
+    '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=' | '>>>='
+  )
+  rhs:Expr
+
+SwitchExpr =
+  'switch' '(' Expr ')' SwitchBlock
