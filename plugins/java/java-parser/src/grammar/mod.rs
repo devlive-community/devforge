@@ -132,7 +132,20 @@ fn modifiers(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 }
 
 /// `@Name` or `@Name(...)`.
+/// Past the nesting limit: reports it and takes the current token as one error, so that the
+/// grammar still moves on however deep the input goes.
+fn too_deep(p: &mut Parser<'_>) -> CompletedMarker {
+    let m = p.start();
+    p.error("java.parse.too-deep");
+    p.bump_any();
+    m.complete(p, SyntaxKind::ERROR)
+}
+
 fn annotation(p: &mut Parser<'_>) -> CompletedMarker {
+    p.nested(annotation_here).unwrap_or_else(|| too_deep(p))
+}
+
+fn annotation_here(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(AT);
     qualified_name(p);

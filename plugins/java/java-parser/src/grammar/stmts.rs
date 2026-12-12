@@ -9,7 +9,7 @@ use super::decls::{at_type_decl, declaration, declarator_rest};
 use super::exprs::{CASE_LABEL, expr, expr_bp, paren_expr};
 use super::patterns::{at_pattern, pattern};
 use super::types::{PRIMITIVES, type_};
-use super::{at_annotation, at_modifier, at_word, modifiers, name};
+use super::{at_annotation, at_modifier, at_word, modifiers, name, too_deep};
 
 /// Tokens an expression can start with.
 pub(crate) const EXPR_START: TokenSet = PRIMITIVES.union(TokenSet::new(&[
@@ -122,6 +122,12 @@ pub(crate) fn at_local_var(p: &mut Parser<'_>) -> bool {
 
 /// One statement.
 pub(crate) fn statement(p: &mut Parser<'_>) {
+    if p.nested(statement_here).is_none() {
+        too_deep(p);
+    }
+}
+
+fn statement_here(p: &mut Parser<'_>) {
     let kind = p.current();
     match kind {
         L_CURLY => block(p),
@@ -130,16 +136,7 @@ pub(crate) fn statement(p: &mut Parser<'_>) {
             p.bump(SEMICOLON);
             m.complete(p, EMPTY_STMT);
         }
-        IF_KW => {
-            let m = p.start();
-            p.bump(IF_KW);
-            paren_expr(p);
-            body(p);
-            if p.eat(ELSE_KW) {
-                body(p);
-            }
-            m.complete(p, IF_STMT);
-        }
+        IF_KW => if_stmt(p),
         WHILE_KW => {
             let m = p.start();
             p.bump(WHILE_KW);
@@ -229,6 +226,30 @@ pub(crate) fn statement(p: &mut Parser<'_>) {
             m.complete(p, LABELED_STMT);
         }
         _ => declaration_or_expression(p),
+    }
+}
+
+/// `if (a) x; else if (b) y; else z;`, with `else if` chains as long as code writes them
+/// and no deeper for it: each `if` after an `else` is started in the loop and all are
+/// completed at the end, innermost first.
+fn if_stmt(p: &mut Parser<'_>) {
+    let mut open = Vec::new();
+    loop {
+        let m = p.start();
+        p.bump(IF_KW);
+        paren_expr(p);
+        body(p);
+        open.push(m);
+        if !p.eat(ELSE_KW) {
+            break;
+        }
+        if !p.at(IF_KW) {
+            body(p);
+            break;
+        }
+    }
+    while let Some(m) = open.pop() {
+        m.complete(p, IF_STMT);
     }
 }
 

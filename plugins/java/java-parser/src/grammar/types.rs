@@ -3,7 +3,7 @@
 use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{CompletedMarker, Parser, TokenSet};
 
-use super::{annotation, at_annotation, modifiers, name};
+use super::{annotation, at_annotation, modifiers, name, too_deep};
 
 /// `boolean`, `int`, … and `void`.
 pub(crate) const PRIMITIVES: TokenSet = TokenSet::new(&[
@@ -33,11 +33,15 @@ pub(crate) fn non_array_type(p: &mut Parser<'_>) -> Option<CompletedMarker> {
     if !at_type(p) {
         return None;
     }
+    p.nested(non_array_type_here).or_else(|| Some(too_deep(p)))
+}
+
+fn non_array_type_here(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     type_annotations(p);
     if p.at_set(PRIMITIVES) {
         p.bump_any();
-        return Some(m.complete(p, PRIMITIVE_TYPE));
+        return m.complete(p, PRIMITIVE_TYPE);
     }
     name(p);
     if p.at(L_ANGLE) {
@@ -55,7 +59,7 @@ pub(crate) fn non_array_type(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         }
         ty = m.complete(p, CLASS_TYPE);
     }
-    Some(ty)
+    ty
 }
 
 /// True at `[]`, possibly annotated.

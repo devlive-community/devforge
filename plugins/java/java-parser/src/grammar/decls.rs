@@ -8,7 +8,7 @@ use super::anchors::{at_brace_end, at_stray_statement, member_shape, unpaired_cl
 use super::exprs::{arguments, element_value, variable_init};
 use super::stmts::statement;
 use super::types::{PRIMITIVES, at_type, trailing_dims, type_, type_params, types_joined};
-use super::{MODIFIER_KEYWORDS, at_annotation, at_word, block, modifiers, name};
+use super::{MODIFIER_KEYWORDS, at_annotation, at_word, block, modifiers, name, too_deep};
 
 /// Tokens a member always starts with and the member grammar always consumes: where a class
 /// body goes on after an error.
@@ -161,6 +161,12 @@ pub(crate) fn class_body_contents(p: &mut Parser<'_>) {
 
 /// One member of a class body.
 pub(crate) fn member(p: &mut Parser<'_>) {
+    if p.nested(member_here).is_none() {
+        too_deep(p);
+    }
+}
+
+fn member_here(p: &mut Parser<'_>) {
     if p.at(SEMICOLON) {
         let m = p.start();
         p.bump(SEMICOLON);

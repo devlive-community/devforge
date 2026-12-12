@@ -7,7 +7,7 @@ use devforge_syntax::SyntaxKind;
 use super::patterns::{at_pattern, pattern};
 use super::stmts::{block, switch_block};
 use super::types::{PRIMITIVES, non_array_type, trailing_dims, type_, type_args};
-use super::{annotation, at_annotation, finish_group, modifiers, name};
+use super::{annotation, at_annotation, finish_group, modifiers, name, too_deep};
 
 /// Tokens that are literals.
 const LITERALS: TokenSet = TokenSet::new(&[
@@ -96,6 +96,13 @@ pub(crate) fn expr(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 /// A lambda stands only where an assignment or a conditional could: never as the operand of
 /// a tighter operator, so that `case a + b -> ...` holds no lambda.
 pub(crate) fn expr_bp(p: &mut Parser<'_>, min: u8) -> Option<CompletedMarker> {
+    match p.nested(|p| expr_bp_here(p, min)) {
+        Some(found) => found,
+        None => at_expr(p).then(|| too_deep(p)),
+    }
+}
+
+fn expr_bp_here(p: &mut Parser<'_>, min: u8) -> Option<CompletedMarker> {
     if min <= CONDITIONAL && at_lambda(p) {
         return Some(lambda(p));
     }
@@ -249,6 +256,9 @@ fn lambda_param(p: &mut Parser<'_>) {
     m.complete(p, LAMBDA_PARAM);
 }
 
+/// How far [`type_use`] looks for the end of a type.
+const TYPE_USE_LOOKAHEAD: usize = 128;
+
 /// What a type is followed by when it is used as an expression.
 enum TypeUse {
     /// `int.class`, `String[].class`
@@ -264,6 +274,11 @@ fn type_use(p: &Parser<'_>) -> Option<TypeUse> {
     let mut depth = 0usize;
     let mut n = 0;
     loop {
+        // No type is this long; a comparison chain `a < b < c ...` is, and must not be read
+        // again from each of its operands.
+        if n > TYPE_USE_LOOKAHEAD {
+            return None;
+        }
         let kind = p.nth(n);
         match kind {
             IDENT => {}
@@ -434,6 +449,12 @@ pub(crate) fn array_init(p: &mut Parser<'_>) {
 
 /// What initializes a variable: an expression, or the elements of an array.
 pub(crate) fn variable_init(p: &mut Parser<'_>) {
+    if p.nested(variable_init_here).is_none() {
+        too_deep(p);
+    }
+}
+
+fn variable_init_here(p: &mut Parser<'_>) {
     if p.at(L_CURLY) {
         array_init(p);
     } else {
@@ -548,6 +569,12 @@ fn postfix(p: &mut Parser<'_>, mut lhs: CompletedMarker) -> CompletedMarker {
 
 /// An element value of an annotation: an expression, an annotation, or `{...}` of them.
 pub(crate) fn element_value(p: &mut Parser<'_>) {
+    if p.nested(element_value_here).is_none() {
+        too_deep(p);
+    }
+}
+
+fn element_value_here(p: &mut Parser<'_>) {
     if at_annotation(p) {
         annotation(p);
     } else if p.at(L_CURLY) {

@@ -211,3 +211,43 @@ fn reparsing_after_any_edit_matches_a_full_parse() {
     assert!(counts.iter().all(|&count| count > 150), "{counts:?}");
     assert!(counts[1] * 3 > counts.iter().sum::<usize>(), "{counts:?}");
 }
+
+#[test]
+fn deep_and_long_inputs_neither_overflow_nor_lose_a_byte() {
+    let n = 5000;
+    let cases = [
+        format!("int x = {}1{};", "(".repeat(n), ")".repeat(n)),
+        format!("int x = {}1;", "(".repeat(n)),
+        format!("void m() {{ {} }}", "a<".repeat(n)),
+        format!("int x = {}1;", "-".repeat(n)),
+        format!("void m() {}{}", "{".repeat(n), "}".repeat(n)),
+        format!("void m() {}", "{ if (a) ".repeat(n)),
+        format!("A{}B{} x;", "<A".repeat(n), ">".repeat(n)),
+        format!("{}{}", "class A { ".repeat(n), "}".repeat(n)),
+        format!("int x = {}{};", "{".repeat(n), "}".repeat(n)),
+        format!("F f = {}1;", "x -> ".repeat(n)),
+        format!("int x = {}1;", "a ? b : ".repeat(n)),
+        format!("void m() {{ a{}; }}", ".b()".repeat(n)),
+        format!("{}int x;", "@A(".repeat(n)),
+        format!("int x = {}1;", "(int) ".repeat(n)),
+        format!("void m() {{ x = {}1; }}", "a < ".repeat(n)),
+        format!("Object o = {}1;", "o instanceof A(".repeat(n)),
+    ];
+    for text in &cases {
+        let parse = parse(text);
+        assert_eq!(parse.syntax().text(), *text);
+    }
+    // Nesting past the limit is reported; an `else if` chain is no nesting at all.
+    let deep = format!("int x = {}1{};", "(".repeat(n), ")".repeat(n));
+    assert!(
+        parse(&deep)
+            .errors
+            .iter()
+            .any(|error| error.code == "java.parse.too-deep")
+    );
+    let chain = format!(
+        "void m() {{ if (a) {{ }}{} }}",
+        " else if (b) { }".repeat(n)
+    );
+    assert!(parse(&chain).errors.is_empty());
+}

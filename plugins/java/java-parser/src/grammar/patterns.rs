@@ -4,7 +4,7 @@ use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::Parser;
 
 use super::types::type_;
-use super::{at_annotation, finish_group, modifiers, name};
+use super::{at_annotation, finish_group, modifiers, name, too_deep};
 
 /// True where a pattern starts, rather than a type (after `instanceof`) or a constant (in a
 /// `case`): modifiers, `_`, or a type followed by a name or by `(`.
@@ -37,6 +37,12 @@ fn at_underscore(p: &Parser<'_>) -> bool {
 
 /// A type pattern or a record pattern.
 pub(crate) fn pattern(p: &mut Parser<'_>) {
+    if p.nested(pattern_here).is_none() {
+        too_deep(p);
+    }
+}
+
+fn pattern_here(p: &mut Parser<'_>) {
     let m = p.start();
     if at_underscore(p) {
         name(p);
