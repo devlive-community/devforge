@@ -7,6 +7,7 @@ import {
   editorStructure,
   foldAt,
   grow,
+  highlightList,
   pairAt,
   type StructureParams,
 } from "./structure.ts";
@@ -21,6 +22,7 @@ const params = (): StructureParams => ({
   pairs: [{ open: { from: 1, to: 2 }, close: { from: 13, to: 14 } }],
   ranges: [{ from: 0, to: 15 }, { from: 6, to: 10 }, { from: 99, to: 100 }],
   diagnostics: [],
+  highlights: null,
 });
 
 test("a fold starts on its line and hides up to its end", () => {
@@ -54,4 +56,19 @@ test("an answer is cut to the text and mapped over unconfirmed typing", () => {
   assert.deepEqual(mapped.ranges, [{ from: 2, to: 17 }, { from: 8, to: 12 }]);
   assert.deepEqual(mapped.pairs[0]?.close, { from: 15, to: 16 });
   assert.equal(mapped.outline[0]?.children[0]?.from, 8);
+});
+
+test("highlights arrive as flat ranges per style and become a layer's list", () => {
+  assert.deepEqual(highlightList(null), []);
+  assert.deepEqual(
+    highlightList([
+      { style: "keyword", spans: [0, 5, 12, 15] },
+      { style: "number", spans: [20, 21, 30] },
+    ]),
+    [
+      { from: 0, to: 5, style: "keyword" },
+      { from: 12, to: 15, style: "keyword" },
+      { from: 20, to: 21, style: "number" },
+    ],
+  );
 });

@@ -36,6 +36,7 @@ import {
   currentStructure,
   editorStructure,
   expandSelection,
+  highlightList,
   showStructure,
   shrinkSelection,
   structure,
@@ -100,7 +101,10 @@ export interface Editor {
   sync: DocumentSync;
   /** Takes decoration layers from the core. */
   layers: DecorationLayers;
-  /** Replaces the grammar highlighting (empty for none). */
+  /**
+   * Replaces the grammar highlighting (empty for none). It is set aside while the structure
+   * colors the text itself.
+   */
   setHighlighting(extension: Extension): void;
   /** Applies the user's editor settings. */
   setOptions(options: EditorOptionsValues): void;
@@ -338,14 +342,22 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   const layers = new DecorationLayers(view, sync);
   /** A structure answer for a version the editor has not reached yet. */
   let waiting: { params: StructureParams; message: (d: StructureDiagnostic) => string } | null = null;
+  /** The grammar highlighting, and whether the structure colors the text instead. */
+  let grammar: Extension = [];
+  let structureColors = false;
   const showAnswer = (params: StructureParams, message: (d: StructureDiagnostic) => string) => {
     if (!view) return;
     showStructure(view, editorStructure(params, sync.unconfirmed()));
+    // The grammar colors the text until the structure first does; two would fight over it.
+    if (structureColors !== (params.highlights !== null)) {
+      structureColors = params.highlights !== null;
+      view.dispatch({ effects: highlighting.reconfigure(structureColors ? [] : grammar) });
+    }
     layers.apply({
       id: params.id,
       layer: "structure",
       version: params.version,
-      highlights: [],
+      highlights: highlightList(params.highlights),
       diagnostics: params.diagnostics.map((d) => ({
         from: d.from,
         to: d.to,
@@ -372,7 +384,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       view?.dispatch({ effects: settings.reconfigure(optionExtensions(values)) });
     },
     setHighlighting(extension) {
-      view?.dispatch({ effects: highlighting.reconfigure(extension) });
+      grammar = extension;
+      if (!structureColors) view?.dispatch({ effects: highlighting.reconfigure(extension) });
     },
     reveal(line, from, to) {
       if (!view) return;

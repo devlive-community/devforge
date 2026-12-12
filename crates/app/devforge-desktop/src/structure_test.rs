@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use devforge_base::{Error, PluginId};
 use serde_json::{Value, json};
 
-use super::{ANALYZE, ProviderDef, STRUCTURE_POINT, Span, Structures, provider_def};
+use super::{ANALYZE, Highlight, ProviderDef, STRUCTURE_POINT, Span, Structures, provider_def};
 use crate::decorations::Severity;
 use crate::documents::Documents;
 
@@ -87,7 +87,9 @@ fn the_answer_arrives_in_utf16_and_bad_ranges_are_left_out() {
             "diagnostics": [
                 {"start": 7, "end": 11, "severity": "warning", "key": "sample.empty", "params": {"name": "b"}},
                 {"start": 0, "end": 99, "severity": "error", "key": "sample.out"}
-            ]
+            ],
+            // A range inside "é", one past the end, and an unpaired last offset.
+            "highlights": [{"style": "keyword", "spans": [1, 3, 7, 8, 2, 3, 0, 99, 14]}]
         }))
     });
 
@@ -110,6 +112,13 @@ fn the_answer_arrives_in_utf16_and_bad_ranges_are_left_out() {
     assert_eq!(structure.diagnostics[0].severity, Severity::Warning);
     assert_eq!(structure.diagnostics[0].key, "sample.empty");
     assert_eq!(structure.diagnostics[0].params["name"], "b");
+    assert_eq!(
+        structure.highlights,
+        Some(vec![Highlight {
+            style: "keyword".into(),
+            spans: vec![1, 2, 6, 7],
+        }])
+    );
 }
 
 #[test]
@@ -126,6 +135,10 @@ fn files_no_provider_takes_get_no_structure_and_failures_pass_on() {
     let structure = structures.analyze(&snapshot).expect("empty");
     assert_eq!(structure.plugin, None);
     assert!(structure.folds.is_empty() && structure.outline.is_empty());
+    assert_eq!(
+        structure.highlights, None,
+        "the page keeps its own coloring"
+    );
 
     structures.add(def("sample", &[".txt"], &[]));
     let error = structures.analyze(&snapshot).expect_err("fails");

@@ -2,7 +2,8 @@
 //! application ships with (crates/app/devforge-desktop/bundled-plugins.toml) into
 //! `target/bundled-plugins/<plugin id>/`.
 //!
-//! A plugin's package is its folder without its development files (see [`DEVELOPMENT`]). A
+//! A plugin's package is its folder without its development files (see [`DEVELOPMENT`]) and
+//! without the cargo packages it holds (the crates its code is built from). A
 //! plugin with code of its own in `backend/` (a cargo package of the workspace) gets it
 //! compiled to the `entry` its manifest names, with `{target}` and `{exe}` filled in for
 //! this machine. A plugin with Java code gets each `jvm/<name>/` compiled into `lib/<name>.jar`
@@ -155,12 +156,19 @@ fn copy_package(source: &Path, target: &Path) -> Result<(), String> {
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name();
-        if DEVELOPMENT.contains(&name.to_string_lossy().as_ref()) {
+        if is_development(&entry.path()) {
             continue;
         }
         copy_tree(&entry.path(), &target.join(&name))?;
     }
     Ok(())
+}
+
+/// Whether the file or folder at `path`, directly in a plugin's folder, is for building the
+/// plugin: a name of [`DEVELOPMENT`], or a cargo package.
+pub fn is_development(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    DEVELOPMENT.contains(&name.as_ref()) || path.join("Cargo.toml").is_file()
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {

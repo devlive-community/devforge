@@ -1428,11 +1428,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-java-ide",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-java-debug-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-process-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-java-ide"
+version = "0.1.0"
+dependencies = [
+ "devforge-java-parser",
+ "devforge-java-syntax",
+ "devforge-syntax",
+ "serde",
  "serde_json",
 ]
 

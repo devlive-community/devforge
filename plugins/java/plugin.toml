@@ -1,0 +1,21 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.java"
+name = "plugin.java.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. The Java
+# front end (java-syntax, java-lexer, java-parser, java-ide) is compiled into it.
+runtime = "process"
+entry = "bin/{target}/devforge-java{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The structure of Java files for the editor, from their syntax tree: token colors, folds and
+# the brackets that pair up.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "java"
+impl = "java"
+extensions = [".java"]

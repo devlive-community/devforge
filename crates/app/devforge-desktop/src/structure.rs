@@ -22,7 +22,11 @@
 //! - `pairs`: `[{open, close}]`, the names of tags or keywords that belong together;
 //! - `ranges`: the ranges selection expands through, any order;
 //! - `diagnostics`: `[{start, end, severity, key, params}]`, `key` a message of the provider,
-//!   `start` and `end` in bytes.
+//!   `start` and `end` in bytes;
+//! - `highlights` (optional): `[{style, spans}]`, the colors of the text's tokens, `spans` a
+//!   flat `[start, end, start, end, …]` of bytes and `style` a highlight style (`keyword`,
+//!   `string`…). A provider that sends them colors its files itself; the page then puts aside
+//!   its own coloring (a TextMate grammar), which it shows until the first answer.
 //!
 //! The answer is for the version it names; the page drops it if it has moved past that. Items
 //! with offsets outside the text are left out. Files larger than [`MAX_BYTES`] get no
@@ -124,6 +128,14 @@ pub struct StructureDiagnostic {
     pub params: Map<String, Value>,
 }
 
+/// The ranges of one highlight style.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Highlight {
+    pub style: String,
+    /// `[from, to, from, to, …]` in UTF-16 offsets.
+    pub spans: Vec<usize>,
+}
+
 /// What `structure/get` answers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,6 +150,8 @@ pub struct Structure {
     pub pairs: Vec<Pair>,
     pub ranges: Vec<Span>,
     pub diagnostics: Vec<StructureDiagnostic>,
+    /// The colors of the text, when the provider gives them.
+    pub highlights: Option<Vec<Highlight>>,
 }
 
 impl Structure {
@@ -151,6 +165,7 @@ impl Structure {
             pairs: Vec::new(),
             ranges: Vec::new(),
             diagnostics: Vec::new(),
+            highlights: None,
         }
     }
 }
@@ -306,6 +321,12 @@ struct RawDiagnostic {
     params: Map<String, Value>,
 }
 
+#[derive(Debug, Deserialize)]
+struct RawHighlight {
+    style: String,
+    spans: Vec<u32>,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct RawStructure {
@@ -314,6 +335,7 @@ struct RawStructure {
     pairs: Vec<RawPair>,
     ranges: Vec<RawSpan>,
     diagnostics: Vec<RawDiagnostic>,
+    highlights: Option<Vec<RawHighlight>>,
 }
 
 /// Converts byte offsets of one text to UTF-16 offsets; for ASCII text they are the same.
@@ -408,6 +430,19 @@ fn convert(snapshot: &DocumentSnapshot, plugin: PluginId, raw: RawStructure) -> 
                 })
             })
             .collect(),
+        highlights: raw.highlights.map(|list| {
+            list.into_iter()
+                .map(|h| Highlight {
+                    style: h.style,
+                    spans: h
+                        .spans
+                        .chunks_exact(2)
+                        .filter_map(|pair| text.span(pair[0], pair[1]))
+                        .flat_map(|Span { from, to }| [from, to])
+                        .collect(),
+                })
+                .collect()
+        }),
     }
 }
 

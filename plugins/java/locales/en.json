@@ -1,0 +1,4 @@
+{
+  "plugin.java.name": "Java",
+  "error.unknown": "Something went wrong ({code})"
+}

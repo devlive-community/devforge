@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    DEVELOPMENT, JarSpec, Library, PackageManifest, jdk_tool, jvm_order, parse_jar_spec,
-    parse_manifest, resolve_entry,
+    DEVELOPMENT, JarSpec, Library, PackageManifest, is_development, jdk_tool, jvm_order,
+    parse_jar_spec, parse_manifest, resolve_entry,
 };
 
 #[test]
@@ -37,6 +37,20 @@ fn leaves_building_files_out_of_packages() {
     for name in ["plugin.toml", "ui", "locales", "bin"] {
         assert!(!DEVELOPMENT.contains(&name));
     }
+}
+
+#[test]
+fn leaves_the_crates_a_plugin_is_built_from_out_of_packages() {
+    let folder = std::env::temp_dir().join(format!("devforge-xtask-bundle-{}", std::process::id()));
+    let crate_dir = folder.join("lang-parser");
+    std::fs::create_dir_all(&crate_dir).expect("create");
+    std::fs::create_dir_all(folder.join("grammars")).expect("create");
+    std::fs::write(crate_dir.join("Cargo.toml"), "[package]\n").expect("write");
+    assert!(is_development(&crate_dir));
+    assert!(is_development(&folder.join("backend")));
+    assert!(!is_development(&folder.join("grammars")));
+    assert!(!is_development(&folder.join("plugin.toml")));
+    std::fs::remove_dir_all(&folder).expect("clean");
 }
 
 #[test]

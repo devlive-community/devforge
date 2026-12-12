@@ -32,4 +32,4 @@ export {
   shrinkSelection,
   structure,
 } from "./structure.ts";
-export type { EditorStructure, OutlineNode, Pair, Span, StructureDiagnostic, StructureParams } from "./structure.ts";
+export type { EditorStructure, OutlineNode, Pair, Span, StructureDiagnostic, StructureParams, StyleSpans } from "./structure.ts";

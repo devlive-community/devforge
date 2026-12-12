@@ -14,6 +14,7 @@ platform = ">=0.1.0, <2.0.0"
 
 [pack]
 members = [
+  { id = "org.devlive.devforge.java", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.jvm", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.jvm-bridge", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.jvm-repository", version = ">=0.1.0, <1.0.0" },

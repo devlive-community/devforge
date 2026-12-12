@@ -17,7 +17,7 @@ import {
 } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 
-import type { Severity } from "./decorations.ts";
+import type { Highlight, Severity } from "./decorations.ts";
 
 export interface Span {
   from: number;
@@ -47,6 +47,12 @@ export interface StructureDiagnostic {
   params: Record<string, unknown>;
 }
 
+/** The ranges of one highlight style, `spans` a flat `[from, to, from, to, …]`. */
+export interface StyleSpans {
+  style: string;
+  spans: number[];
+}
+
 /** What `structure/get` answers. */
 export interface StructureParams {
   id: number;
@@ -57,6 +63,21 @@ export interface StructureParams {
   pairs: Pair[];
   ranges: Span[];
   diagnostics: StructureDiagnostic[];
+  /** The colors of the text, when the plugin gives them; `null` leaves the editor's own. */
+  highlights: StyleSpans[] | null;
+}
+
+/** The highlights of a structure as a decoration layer lists them. */
+export function highlightList(styles: StyleSpans[] | null): Highlight[] {
+  const list: Highlight[] = [];
+  for (const { style, spans } of styles ?? []) {
+    for (let i = 0; i + 1 < spans.length; i += 2) {
+      const from = spans[i];
+      const to = spans[i + 1];
+      if (from !== undefined && to !== undefined) list.push({ from, to, style });
+    }
+  }
+  return list;
 }
 
 /** The parts of a structure the editor itself uses, in positions of its current text. */
