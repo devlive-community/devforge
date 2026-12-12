@@ -1,0 +1,25 @@
+# The YAML plugin's own code: the structure of YAML files from their syntax tree.
+# Built into the plugin package as `bin/<target>/devforge-yaml`; the IDE starts it as a
+# process plugin.
+[package]
+name = "devforge-yaml-backend"
+description = "The YAML plugin's process: the structure of .yaml files"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-yaml"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+devforge-yaml-ide.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+{
+  "plugin.yaml.name": "YAML",
+  "error.unknown": "Something went wrong ({code})",
+  "yaml.unterminated-string": "The string is missing its closing quote",
+  "yaml.unexpected": "Nothing here can be read as part of the document",
+  "yaml.bad-indentation": "This line is indented where nothing takes it",
+  "yaml.expected-key": "A key is expected here (key: value)",
+  "yaml.expected-colon": "A colon is expected after the key",
+  "yaml.expected-comma": "A comma is expected between the items",
+  "yaml.unclosed-flow": "The bracket is never closed",
+  "yaml.too-deep": "The collections nest too deeply to be read",
+  "yaml.duplicate-key": "Key {name} is given again in this mapping",
+  "yaml.unknown-anchor": "No anchor &{name} comes before this alias"
+}

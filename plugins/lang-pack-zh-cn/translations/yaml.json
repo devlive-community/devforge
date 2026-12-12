@@ -1,0 +1,14 @@
+{
+  "plugin.yaml.name": "YAML",
+  "error.unknown": "出了点问题（{code}）",
+  "yaml.unterminated-string": "字符串缺少结束引号",
+  "yaml.unexpected": "这里的内容无法作为文档的一部分读取",
+  "yaml.bad-indentation": "这一行的缩进不属于任何结构",
+  "yaml.expected-key": "这里应为键（key: value）",
+  "yaml.expected-colon": "键后面应为冒号",
+  "yaml.expected-comma": "各项之间应为逗号",
+  "yaml.unclosed-flow": "括号没有闭合",
+  "yaml.too-deep": "集合嵌套过深，无法读取",
+  "yaml.duplicate-key": "键 {name} 在此映射中重复出现",
+  "yaml.unknown-anchor": "此别名之前没有锚点 &{name}"
+}

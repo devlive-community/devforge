@@ -1,0 +1,52 @@
+// YAML: a stream of documents, each one node. Comments and white space (line breaks
+// included) are trivia; the parser reads indentation from where tokens stand on their lines.
+// A block scalar (`|` or `>` and its more indented lines) is one token; a plain scalar over
+// several lines is one Scalar of several tokens.
+
+Stream =
+  Document*
+
+Document =
+  'directive'* 'doc_start'? Node? 'doc_end'?
+
+Node =
+  BlockMapping
+| BlockSequence
+| FlowMapping
+| FlowSequence
+| Scalar
+| AliasNode
+
+// Entries one a line, at the same column.
+BlockMapping =
+  MappingEntry*
+
+// `key: value`, or `? key` and `: value` on lines of their own.
+MappingEntry =
+  '?'? key:Node? ':'? value:Node?
+
+// Items one a line, each after a `-` at the same column.
+BlockSequence =
+  ('anchor' | 'tag')* SequenceItem*
+
+SequenceItem =
+  'dash' Node?
+
+FlowSequence =
+  ('anchor' | 'tag')* '[' (FlowItem (',' FlowItem)*)? ','? ']'
+
+FlowMapping =
+  ('anchor' | 'tag')* '{' (FlowItem (',' FlowItem)*)? ','? '}'
+
+FlowItem =
+  FlowPair
+| Node
+
+FlowPair =
+  '?'? key:Node? ':' value:Node?
+
+Scalar =
+  ('anchor' | 'tag')* ('plain' | 'single_quoted' | 'double_quoted' | 'block_scalar')*
+
+AliasNode =
+  'alias'

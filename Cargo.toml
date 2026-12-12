@@ -6,6 +6,7 @@ members = [
     "plugins/java/java-*",
     "plugins/xml/xml-*",
     "plugins/properties/properties-*",
+    "plugins/yaml/yaml-*",
     "xtask",
 ]
 
@@ -69,6 +70,9 @@ devforge-xml-ide = { path = "plugins/xml/xml-ide" }
 devforge-properties-syntax = { path = "plugins/properties/properties-syntax" }
 devforge-properties-parser = { path = "plugins/properties/properties-parser" }
 devforge-properties-ide = { path = "plugins/properties/properties-ide" }
+devforge-yaml-syntax = { path = "plugins/yaml/yaml-syntax" }
+devforge-yaml-parser = { path = "plugins/yaml/yaml-parser" }
+devforge-yaml-ide = { path = "plugins/yaml/yaml-ide" }
 ropey = "1.6"
 portable-pty = "0.9"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode"] }

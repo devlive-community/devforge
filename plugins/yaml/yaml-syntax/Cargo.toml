@@ -1,0 +1,15 @@
+# YAML's syntax kinds and typed nodes, generated from yaml.ungram by `cargo xtask codegen`.
+[package]
+name = "devforge-yaml-syntax"
+description = "YAML syntax kinds and typed nodes"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-syntax.workspace = true
+
+[lints]
+workspace = true

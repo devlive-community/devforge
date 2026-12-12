@@ -1950,6 +1950,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-yaml-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "devforge-yaml-ide",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-yaml-ide"
+version = "0.1.0"
+dependencies = [
+ "devforge-parser-kit",
+ "devforge-syntax",
+ "devforge-yaml-parser",
+ "devforge-yaml-syntax",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-yaml-parser"
+version = "0.1.0"
+dependencies = [
+ "devforge-parser-kit",
+ "devforge-syntax",
+ "devforge-yaml-syntax",
+]
+
+[[package]]
+name = "devforge-yaml-syntax"
+version = "0.1.0"
+dependencies = [
+ "devforge-syntax",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

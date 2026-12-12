@@ -1,0 +1,22 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.yaml"
+name = "plugin.yaml.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. The front end
+# of YAML files (yaml-syntax, yaml-parser, yaml-ide) is compiled into it.
+runtime = "process"
+entry = "bin/{target}/devforge-yaml{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The structure of YAML files for the editor, from their syntax tree: token colors, folds,
+# the outline of keys and items, selection ranges, syntax problems, keys given twice and
+# aliases to no anchor.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "yaml"
+impl = "yaml"
+extensions = [".yaml", ".yml"]

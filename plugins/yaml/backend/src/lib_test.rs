@@ -1,0 +1,45 @@
+use serde_json::json;
+
+use super::analyze;
+
+#[test]
+fn analyze_answers_the_structure_of_the_text() {
+    let answer =
+        analyze(json!({"path": "/p/a.yaml", "version": 1, "text": "k: v\n"})).expect("answers");
+    assert_eq!(answer["outline"][0]["name"], "k");
+    assert_eq!(answer["outline"][0]["detail"], "v");
+    assert_eq!(answer["diagnostics"], json!([]));
+}
+
+#[test]
+fn analyze_refuses_arguments_without_text() {
+    let error = analyze(json!({"path": "/p/a.yaml"})).expect_err("no text");
+    assert_eq!(error.code(), "plugin.params.invalid");
+}
+
+#[test]
+fn every_problem_the_front_end_reports_has_an_english_message() {
+    let messages: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(include_str!("../../locales/en.json")).expect("locales");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut codes = Vec::new();
+    for file in [
+        "yaml-parser/src/lexer.rs",
+        "yaml-parser/src/grammar.rs",
+        "yaml-ide/src/lib.rs",
+    ] {
+        let text = std::fs::read_to_string(root.join(file)).expect("source");
+        for piece in text.split('"').skip(1).step_by(2) {
+            if piece.starts_with("yaml.") && !piece.contains(' ') && !piece.ends_with(".rs") {
+                codes.push(piece.to_string());
+            }
+        }
+    }
+    assert!(codes.len() >= 10, "found the codes: {codes:?}");
+    for code in codes {
+        assert!(
+            messages.contains_key(&code),
+            "no English message for {code}"
+        );
+    }
+}
