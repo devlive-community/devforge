@@ -145,6 +145,23 @@ export function showStructure(view: EditorView, structure: EditorStructure): voi
   view.dispatch({ effects: setStructure.of(structure) });
 }
 
+/** The outline nodes that hold `pos`, outermost first: where the breadcrumbs say it is. */
+export function outlinePath(nodes: OutlineNode[], pos: number): OutlineNode[] {
+  const path: OutlineNode[] = [];
+  let level = nodes;
+  for (;;) {
+    const next = level.find((node) => node.from <= pos && pos <= node.to);
+    if (!next) return path;
+    path.push(next);
+    level = next.children;
+  }
+}
+
+/** Whether two paths name the same nodes at the same places. */
+export function samePath(a: OutlineNode[], b: OutlineNode[]): boolean {
+  return a.length === b.length && a.every((node, i) => node.name === b[i]?.name && node.from === b[i]?.from && node.kind === b[i]?.kind);
+}
+
 /** The fold starting on the line `[lineStart, lineEnd]`, the widest if several do. */
 export function foldAt(folds: Span[], lineStart: number, lineEnd: number): Span | null {
   let best: Span | null = null;

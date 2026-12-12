@@ -37,6 +37,8 @@ import {
   editorStructure,
   expandSelection,
   highlightList,
+  outlinePath,
+  samePath,
   showStructure,
   shrinkSelection,
   structure,
@@ -78,6 +80,18 @@ export function optionExtensions(options: EditorOptionsValues): Extension {
   ];
 }
 
+/** Calls `onPath` when the outline path at the cursor changes. */
+function pathListener(onPath: (path: OutlineNode[] | null) => void): Extension {
+  let shown: OutlineNode[] | null = null;
+  return EditorView.updateListener.of((update) => {
+    const { outline } = currentStructure(update.state);
+    const path = outline.length === 0 ? null : outlinePath(outline, update.state.selection.main.head);
+    if (path === shown || (path && shown && samePath(path, shown))) return;
+    shown = path;
+    onPath(path);
+  });
+}
+
 export interface EditorOptions {
   /** This window's label. */
   me: string;
@@ -94,6 +108,11 @@ export interface EditorOptions {
   language?: LanguageProvider;
   /** Breakpoints in a gutter, if the page keeps them. */
   breakpoints?: BreakpointOptions;
+  /**
+   * Where the cursor is in the outline, outermost first, whenever that changes; `null` while
+   * the file has no outline.
+   */
+  onPath?: (path: OutlineNode[] | null) => void;
 }
 
 export interface Editor {
@@ -325,6 +344,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       indentWithTab,
     ]),
     theme,
+    options.onPath ? pathListener(options.onPath) : [],
     EditorView.updateListener.of((update) => {
       for (const transaction of update.transactions) {
         if (transaction.docChanged && !transaction.annotation(fromCore)) {

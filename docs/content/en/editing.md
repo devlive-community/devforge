@@ -2,7 +2,7 @@
 
 The editor supports tabs and splits. You can open a project file in a preview tab and double-click the tab to pin it. The editor shows line numbers and syntax highlighting, matches brackets, and folds source. Structure providers supply fold ranges, paired tags, and outline entries.
 
-Open the current file’s structure with `Cmd/Ctrl+F12` by default and select an item to jump to it.
+Open the current file’s structure with `Cmd/Ctrl+F12` by default and select an item to jump to it. When a file has an outline, breadcrumbs below the editor show the declarations the cursor is in; select one to jump to it. `Alt+Up` and `Alt+Down` expand and shrink the selection through the file’s structure.
 
 ## Search the project
 
@@ -10,7 +10,7 @@ Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F
 
 ## Language services
 
-TextMate grammars handle syntax highlighting. Language providers contribute deeper features. With the Java language plugin enabled, JDT LS supplies completion, hover information, definitions, and diagnostics for Java files. The XML plugin provides structure information such as folds and paired tags.
+TextMate grammars handle syntax highlighting until a structure provider colors the file itself. Language providers contribute deeper features. The Java plugin reads Java files with DevForge’s own parser for highlighting, folds, bracket pairs, and the outline. With the transitional JDT LS plugin enabled, JDT LS supplies completion, hover information, definitions, and diagnostics for Java files. The XML plugin provides structure information such as folds and paired tags.
 
 Use Language settings to choose providers for individual capabilities where applicable. Editing can continue while a language service is being prepared. Check background tasks and diagnostics for its state.
 

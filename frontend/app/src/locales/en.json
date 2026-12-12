@@ -349,7 +349,8 @@
     "unsavedHint": "Your changes are lost if you close without saving.",
     "discard": "Don't Save",
     "save": "Save",
-    "languageFailed": "{name} did not start"
+    "languageFailed": "{name} did not start",
+    "breadcrumbs": "Where the cursor is"
   },
   "view": {
     "loading": "Loading…",

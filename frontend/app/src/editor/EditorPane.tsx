@@ -6,16 +6,18 @@ import {
   type DocumentInfo,
   type HoverAnswer,
   type LanguageInfo,
+  type OutlineNode,
   type StructureParams,
   type Target,
 } from "@devforge/editor";
 import { cn, toast } from "@devforge/ui";
 import i18next from "../i18n.ts";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
+import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { editorOptions, useSettings } from "../settings/store.ts";
@@ -42,6 +44,8 @@ const shownBefore = new Set<string>();
 export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean; focus: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<ReturnType<typeof createEditor> | null>(null);
+  // Where the cursor is in the file's outline; `null` while the file has none.
+  const [path, setPath] = useState<OutlineNode[] | null>(null);
 
   useEffect(() => {
     const parent = host.current;
@@ -75,6 +79,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       redo: () => void documentCall("document/redo", id),
       save: () => void documentCall("document/save", id),
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
+      onPath: setPath,
       breakpoints: {
         onChange: (list) => setFileBreakpoints(tab.document.path, list),
         describe: describeBreakpoint,
@@ -178,5 +183,10 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     editor.current?.setOptions(editorOptions(values));
   }, [values]);
 
-  return <div ref={host} className={cn("min-h-0 min-w-0 flex-1 overflow-hidden", !visible && "hidden")} />;
+  return (
+    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !visible && "hidden")}>
+      <div ref={host} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
+      {path && <Breadcrumbs path={path} onGo={(node) => editor.current?.goTo(node.from)} />}
+    </div>
+  );
 }

@@ -1,6 +1,6 @@
 ## Install the Java Development Pack
 
-Choose the [Java Development Pack](../../plugins/pack-java/) during first-run setup or later in Plugins settings. Its install plan collects [Java](../../plugins/java/) (syntax highlighting, code folding, and bracket matching from DevForge's own parser), the JVM, Java sidecar, artifact index, Maven, Gradle, Java debugging, and JUnit testing. Java language support through JDT LS is marked as an optional transitional member. When debugging is selected, the install plan still checks its language-service dependency.
+Choose the [Java Development Pack](../../plugins/pack-java/) during first-run setup or later in Plugins settings. Its install plan collects [Java](../../plugins/java/) (syntax highlighting, code folding, bracket matching, the file structure, breadcrumbs, and expanding selections from DevForge's own parser), the JVM, Java sidecar, artifact index, Maven, Gradle, Java debugging, and JUnit testing. Java language support through JDT LS is marked as an optional transitional member. When debugging is selected, the install plan still checks its language-service dependency.
 
 Then open Settings → Toolchains to detect an existing JDK or download and select a default version.
 

@@ -1,9 +1,9 @@
 import { cn } from "@devforge/ui";
-import { Hash, Tag } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
+import { OutlineIcon } from "./OutlineIcon.tsx";
 import { activeCommands, type EditorCommands } from "./store.ts";
 import { filterRows, flatten, type StructureRow } from "./structureRows.ts";
 
@@ -92,7 +92,9 @@ export function FileStructure() {
               style={{ paddingLeft: `${8 + (query.trim() ? 0 : row.depth * 16)}px` }}
               className={cn("flex h-7 cursor-default items-center gap-2 rounded-control pr-2 text-[13px] text-fg", index === active && "bg-primary-soft")}
             >
-              <span className="shrink-0 text-fg-muted">{row.kind === "element" ? <Tag size={13} /> : <Hash size={13} />}</span>
+              <span className="shrink-0 text-fg-muted">
+                <OutlineIcon kind={row.kind} />
+              </span>
               <span className="truncate">{row.name}</span>
               {row.detail && <span className="min-w-0 flex-1 truncate text-xs text-fg-subtle">{row.detail}</span>}
             </li>

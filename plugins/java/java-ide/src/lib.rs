@@ -1,5 +1,6 @@
 //! What the editor shows of a Java file from its syntax tree alone: the colors of its tokens,
-//! where it folds and which brackets pair up.
+//! where it folds, which brackets pair up, its outline and the ranges a selection grows
+//! through.
 //!
 //! [`analyze`] answers in the shape of the platform's language structure (byte offsets, every
 //! range a `[start, end]`), so a plugin can send it as it is.
@@ -7,6 +8,8 @@
 mod braces;
 mod folding;
 mod highlight;
+mod outline;
+mod ranges;
 
 use devforge_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, TextRange};
 use serde::Serialize;
@@ -14,6 +17,8 @@ use serde::Serialize;
 pub use braces::pairs;
 pub use folding::folds;
 pub use highlight::{Highlight, highlights};
+pub use outline::{OutlineNode, outline};
+pub use ranges::ranges;
 
 /// A range of bytes, sent as `[start, end]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -51,15 +56,20 @@ pub struct Structure {
     pub folds: Vec<Span>,
     pub pairs: Vec<Pair>,
     pub highlights: Vec<Highlight>,
+    pub outline: Vec<OutlineNode>,
+    pub ranges: Vec<Span>,
 }
 
 /// The structure of the Java source `text`.
 pub fn analyze(text: &str) -> Structure {
     let root = devforge_java_parser::parse(text).syntax();
+    let pairs = pairs(&root);
     Structure {
         folds: folds(&root),
-        pairs: pairs(&root),
         highlights: highlights(&root),
+        outline: outline(&root),
+        ranges: ranges(&root, &pairs),
+        pairs,
     }
 }
 
@@ -77,16 +87,29 @@ fn child_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> 
     node.children_with_tokens().filter_map(|e| e.into_token())
 }
 
+/// The first and last tokens of `node` that are not comments or whitespace; `None` when it
+/// holds nothing else.
+fn bounds(node: &SyntaxNode) -> Option<(SyntaxToken, SyntaxToken)> {
+    let range = node.text_range();
+    let mut first = node.first_token()?;
+    while is_trivia(first.kind()) {
+        first = first
+            .next_token()
+            .filter(|t| t.text_range().end() <= range.end())?;
+    }
+    let mut last = node.last_token()?;
+    while is_trivia(last.kind()) {
+        last = last
+            .prev_token()
+            .filter(|t| t.text_range().start() >= first.text_range().start())?;
+    }
+    Some((first, last))
+}
+
 /// The range of `node` without the comments and whitespace at its ends; `None` when it holds
 /// nothing else.
 fn trimmed(node: &SyntaxNode) -> Option<TextRange> {
-    let tokens = || {
-        node.descendants_with_tokens()
-            .filter_map(|e| e.into_token())
-            .filter(|t| !is_trivia(t.kind()))
-    };
-    let first = tokens().next()?;
-    let last = tokens().last()?;
+    let (first, last) = bounds(node)?;
     Some(TextRange::new(
         first.text_range().start(),
         last.text_range().end(),

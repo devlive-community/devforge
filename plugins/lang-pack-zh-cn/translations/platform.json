@@ -349,7 +349,8 @@
     "unsavedHint": "如果不保存就关闭，修改将会丢失。",
     "discard": "不保存",
     "save": "保存",
-    "languageFailed": "{name} 没有启动"
+    "languageFailed": "{name} 没有启动",
+    "breadcrumbs": "光标所在位置"
   },
   "view": {
     "loading": "正在加载…",

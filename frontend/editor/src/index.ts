@@ -28,6 +28,7 @@ export {
   foldAt,
   grow,
   mapStructure,
+  outlinePath,
   pairAt,
   shrinkSelection,
   structure,

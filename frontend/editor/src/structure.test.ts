@@ -8,7 +8,9 @@ import {
   foldAt,
   grow,
   highlightList,
+  outlinePath,
   pairAt,
+  samePath,
   type StructureParams,
 } from "./structure.ts";
 
@@ -71,4 +73,13 @@ test("highlights arrive as flat ranges per style and become a layer's list", () 
       { from: 20, to: 21, style: "number" },
     ],
   );
+});
+
+test("the outline path holds the nodes around a position, outermost first", () => {
+  const { outline } = params();
+  assert.deepEqual(outlinePath(outline, 8).map((n) => n.name), ["a", "b"]);
+  assert.deepEqual(outlinePath(outline, 12).map((n) => n.name), ["a"]);
+  assert.deepEqual(outlinePath(outline, 40), []);
+  assert.equal(samePath(outlinePath(outline, 7), outlinePath(outline, 9)), true);
+  assert.equal(samePath(outlinePath(outline, 7), outlinePath(outline, 12)), false);
 });
