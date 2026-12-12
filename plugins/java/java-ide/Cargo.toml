@@ -1,6 +1,6 @@
 [package]
 name = "devforge-java-ide"
-description = "Java editor features from the syntax tree: highlighting, folding, bracket pairs"
+description = "Java editor features from the syntax tree: highlighting, folding, outline, errors"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 devforge-java-parser.workspace = true
 devforge-java-syntax.workspace = true
+devforge-parser-kit.workspace = true
 devforge-syntax.workspace = true
 serde.workspace = true
 

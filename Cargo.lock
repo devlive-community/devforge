@@ -1453,6 +1453,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-java-parser",
  "devforge-java-syntax",
+ "devforge-parser-kit",
  "devforge-syntax",
  "serde",
  "serde_json",

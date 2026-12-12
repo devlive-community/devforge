@@ -14,7 +14,7 @@ entry = "bin/{target}/devforge-java{exe}"
 platform = ">=0.1.0, <2.0.0"
 
 # The structure of Java files for the editor, from their syntax tree: token colors, folds, the
-# brackets that pair up, the outline and the ranges a selection grows through.
+# brackets that pair up, the outline, the ranges a selection grows through and syntax errors.
 [[extensions."org.devlive.devforge.platform.languageStructure"]]
 id = "java"
 impl = "java"

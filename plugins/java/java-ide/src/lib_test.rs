@@ -23,6 +23,7 @@ fn the_answer_has_the_shape_of_the_platforms_structure() {
                 }],
             }],
             "ranges": [[0, 24], [8, 24], [12, 22], [16, 21]],
+            "diagnostics": [],
         })
     );
 }

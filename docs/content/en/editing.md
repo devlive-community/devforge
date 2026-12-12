@@ -10,7 +10,7 @@ Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F
 
 ## Language services
 
-TextMate grammars handle syntax highlighting until a structure provider colors the file itself. Language providers contribute deeper features. The Java plugin reads Java files with DevForge’s own parser for highlighting, folds, bracket pairs, and the outline. With the transitional JDT LS plugin enabled, JDT LS supplies completion, hover information, definitions, and diagnostics for Java files. The XML plugin provides structure information such as folds and paired tags.
+TextMate grammars handle syntax highlighting until a structure provider colors the file itself. Language providers contribute deeper features. The Java plugin reads Java files with DevForge’s own parser for highlighting, syntax errors, folds, bracket pairs, and the outline. With the transitional JDT LS plugin enabled, JDT LS supplies completion, hover information, definitions, and diagnostics for Java files. The XML plugin provides structure information such as folds and paired tags.
 
 Use Language settings to choose providers for individual capabilities where applicable. Editing can continue while a language service is being prepared. Check background tasks and diagnostics for its state.
 

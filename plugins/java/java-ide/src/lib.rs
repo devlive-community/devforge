@@ -1,11 +1,12 @@
 //! What the editor shows of a Java file from its syntax tree alone: the colors of its tokens,
-//! where it folds, which brackets pair up, its outline and the ranges a selection grows
-//! through.
+//! where it folds, which brackets pair up, its outline, the ranges a selection grows through
+//! and its syntax errors.
 //!
 //! [`analyze`] answers in the shape of the platform's language structure (byte offsets, every
 //! range a `[start, end]`), so a plugin can send it as it is.
 
 mod braces;
+mod diagnostics;
 mod folding;
 mod highlight;
 mod outline;
@@ -15,6 +16,7 @@ use devforge_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, TextRange};
 use serde::Serialize;
 
 pub use braces::pairs;
+pub use diagnostics::{Diagnostic, diagnostics};
 pub use folding::folds;
 pub use highlight::{Highlight, highlights};
 pub use outline::{OutlineNode, outline};
@@ -58,17 +60,20 @@ pub struct Structure {
     pub highlights: Vec<Highlight>,
     pub outline: Vec<OutlineNode>,
     pub ranges: Vec<Span>,
+    pub diagnostics: Vec<Diagnostic>,
 }
 
 /// The structure of the Java source `text`.
 pub fn analyze(text: &str) -> Structure {
-    let root = devforge_java_parser::parse(text).syntax();
+    let parse = devforge_java_parser::parse(text);
+    let root = parse.syntax();
     let pairs = pairs(&root);
     Structure {
         folds: folds(&root),
         highlights: highlights(&root),
         outline: outline(&root),
         ranges: ranges(&root, &pairs),
+        diagnostics: diagnostics(&root, &parse.errors),
         pairs,
     }
 }
