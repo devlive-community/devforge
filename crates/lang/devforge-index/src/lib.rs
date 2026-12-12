@@ -20,12 +20,20 @@
 //!
 //! Segments of one index are merged into one with [`merge`]: of each file, the newest segment
 //! covering it has the last word.
+//!
+//! On top of segments, [`FileIndex`] keeps one index in a directory (a manifest, its segments
+//! and the files changed since, in memory), and [`FileIndexes`] runs the [`FileIndexer`]s of a
+//! project over each file.
 
+mod file_index;
+mod indexes;
 mod merge;
 mod postings;
 mod segment;
 mod varint;
 
+pub use file_index::{Entries, FileIndex, Options};
+pub use indexes::{FileIndexer, FileIndexes, IndexInput};
 pub use merge::{merge, merge_to};
 pub use postings::Postings;
 pub use segment::{FORMAT_VERSION, MAGIC, Segment, SegmentHeader, SegmentWriter};
