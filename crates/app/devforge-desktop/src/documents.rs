@@ -17,12 +17,13 @@ use devforge_core::{
 };
 use devforge_ext::{MessageBus, Scope};
 use devforge_protocol::{Endpoint, Router};
-use devforge_text::{TextBuffer, TextEdit, TextRange};
+use devforge_text::{TextBuffer, TextEdit, TextRange, TextSize};
 use devforge_vfs::{Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::sessions::{Listeners, from_value, lock, to_value};
+use crate::text_diff::text_edits;
 
 /// Sent to every session for every accepted change.
 pub const CHANGED: &str = "document/changed";
@@ -421,6 +422,40 @@ impl Documents {
             .edit(id, Some(version), edits, EditOrigin::User, group);
         lock(&self.shadows).source = None;
         result
+    }
+
+    /// Replaces the text of document `id`, at `version`, with `text`: one change a plugin made,
+    /// undone as one, which every editor takes as a change from elsewhere. Only what differs
+    /// is replaced, each run of whitespace on its own when only whitespace differs, so cursors
+    /// stay where they were. Returns the new version, or `None` when the text is already
+    /// `text`.
+    pub fn replace_text(&self, id: DocumentId, version: u64, text: &str) -> Result<Option<u64>> {
+        let _editing = lock(&self.editing);
+        let snapshot = self
+            .manager
+            .snapshot(id)
+            .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
+        if snapshot.version != version {
+            return Err(Error::new("document.version-conflict")
+                .with("document", id.to_string())
+                .with("expected", version)
+                .with("current", snapshot.version));
+        }
+        let old = snapshot.text.to_string();
+        let edits: Vec<TextEdit> = text_edits(&old, text)
+            .into_iter()
+            .map(|(range, insert)| {
+                let size = |offset: usize| TextSize::new(u32::try_from(offset).unwrap_or(u32::MAX));
+                TextEdit::replace(TextRange::new(size(range.start), size(range.end)), insert)
+            })
+            .collect();
+        if edits.is_empty() {
+            return Ok(None);
+        }
+        let group = format!("replace:{}", snapshot.version);
+        self.manager
+            .edit(id, Some(version), edits, EditOrigin::Plugin, Some(&group))
+            .map(Some)
     }
 
     /// Undoes the last change; with nothing left to undo it does nothing, as the key press

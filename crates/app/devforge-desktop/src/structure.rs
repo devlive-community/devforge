@@ -78,10 +78,16 @@ struct ProviderPayload {
 
 /// A structure extension of `plugin`.
 pub fn provider_def(plugin: &PluginId, payload: &Value) -> Result<ProviderDef> {
+    file_provider(STRUCTURE_POINT, plugin, payload)
+}
+
+/// An extension of `plugin` to `point` that serves files by their names with code
+/// (`{impl, extensions, filenames}`), such as a structure provider or a formatter.
+pub fn file_provider(point: &str, plugin: &PluginId, payload: &Value) -> Result<ProviderDef> {
     let parsed: ProviderPayload = serde_json::from_value(payload.clone()).map_err(|e| {
         Error::new("plugin.contribution.invalid")
             .with("plugin", plugin.as_str())
-            .with("contribution", STRUCTURE_POINT)
+            .with("contribution", point)
             .with("reason", e.to_string())
     })?;
     Ok(ProviderDef {
@@ -170,6 +176,30 @@ impl Structure {
     }
 }
 
+/// Of `defs`, the one for the file at `path`: a whole-name match first, then the longest
+/// ending, both ignoring case.
+pub fn pick(defs: &[ProviderDef], path: &Path) -> Option<ProviderDef> {
+    let name = path.file_name()?.to_string_lossy().to_lowercase();
+    if let Some(def) = defs
+        .iter()
+        .find(|d| d.filenames.iter().any(|f| f.to_lowercase() == name))
+    {
+        return Some(def.clone());
+    }
+    defs.iter()
+        .filter_map(|d| {
+            d.extensions
+                .iter()
+                .map(|e| e.to_lowercase())
+                .filter(|e| name.ends_with(e.as_str()) && name.len() > e.len())
+                .map(|e| e.len())
+                .max()
+                .map(|len| (len, d))
+        })
+        .max_by_key(|(len, _)| *len)
+        .map(|(_, d)| d.clone())
+}
+
 /// Calls `method` of the code `implementation` of a plugin with `args`.
 pub type Caller = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync;
 
@@ -216,26 +246,10 @@ impl Structures {
 
     /// The provider for the file at `path`: a whole-name match first, then the longest ending.
     pub fn provider_for(&self, path: &Path) -> Option<ProviderDef> {
-        let name = path.file_name()?.to_string_lossy().to_lowercase();
-        let defs = self.providers.read().unwrap_or_else(|p| p.into_inner());
-        if let Some(def) = defs
-            .iter()
-            .find(|d| d.filenames.iter().any(|f| f.to_lowercase() == name))
-        {
-            return Some(def.clone());
-        }
-        defs.iter()
-            .filter_map(|d| {
-                d.extensions
-                    .iter()
-                    .map(|e| e.to_lowercase())
-                    .filter(|e| name.ends_with(e.as_str()) && name.len() > e.len())
-                    .map(|e| e.len())
-                    .max()
-                    .map(|len| (len, d))
-            })
-            .max_by_key(|(len, _)| *len)
-            .map(|(_, d)| d.clone())
+        pick(
+            &self.providers.read().unwrap_or_else(|p| p.into_inner()),
+            path,
+        )
     }
 
     /// The structure of `snapshot`, empty when no provider takes its file.

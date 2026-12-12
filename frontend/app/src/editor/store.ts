@@ -341,7 +341,7 @@ export async function connectEditor(): Promise<void> {
       void splitActive("row");
     } else if (command === "splitDown") {
       void splitActive("column");
-    } else if (command === "expandSelection" || command === "shrinkSelection") {
+    } else if (command === "expandSelection" || command === "shrinkSelection" || command === "reformatCode") {
       activeCommands()?.run(command);
     } else if (command === "fileStructure") {
       showFileStructure();

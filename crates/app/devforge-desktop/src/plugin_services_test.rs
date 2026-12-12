@@ -81,6 +81,7 @@ fn fixture() -> Fixture {
         views: Arc::clone(&views),
         files: Arc::new(PluginFiles::new()),
         structures: Arc::default(),
+        formatters: Arc::default(),
         workspaces: Arc::default(),
         run_types: Arc::default(),
         settings: Arc::new(

@@ -13,6 +13,7 @@ mod documents;
 mod downloads;
 mod executions;
 mod find_in_files;
+mod formatters;
 mod fuzzy;
 mod grammars;
 mod hot_exit;
@@ -41,6 +42,7 @@ mod tasks;
 mod test_events;
 #[cfg(test)]
 mod testing;
+mod text_diff;
 mod themes;
 mod views;
 mod window;

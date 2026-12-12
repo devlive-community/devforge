@@ -18,6 +18,7 @@ use crate::documents::Documents;
 use crate::downloads::Downloads;
 use crate::executions::Executions;
 use crate::find_in_files::FindInFiles;
+use crate::formatters::Formatters;
 use crate::grammars::Grammars;
 use crate::hot_exit::{self, HotExit};
 use crate::i18n::Translations;
@@ -84,6 +85,7 @@ pub struct Core {
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
     structures: Arc<Structures>,
+    formatters: Arc<Formatters>,
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
     debugger: Arc<Debugger>,
@@ -189,6 +191,7 @@ impl Core {
         let views = Arc::new(Views::new());
         let files = Arc::new(PluginFiles::new());
         let structures = Arc::new(Structures::new());
+        let formatters = Arc::new(Formatters::default());
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
         // What projects run, and their processes.
@@ -208,6 +211,7 @@ impl Core {
             files: Arc::clone(&files),
             settings: Arc::clone(&settings),
             structures: Arc::clone(&structures),
+            formatters: Arc::clone(&formatters),
             workspaces: Arc::clone(&workspaces),
             run_types: Arc::clone(&run_types),
         }));
@@ -216,6 +220,13 @@ impl Core {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("structure.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
+        formatters.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("format.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
         let reach = Arc::downgrade(&plugins);
@@ -441,6 +452,7 @@ impl Core {
             plugins,
             grammars,
             structures,
+            formatters,
             language_servers,
             executions,
             debugger,
@@ -622,6 +634,7 @@ impl Core {
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
+        self.formatters.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;

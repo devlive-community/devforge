@@ -321,6 +321,7 @@
     "expandSelection": "Expand Selection",
     "shrinkSelection": "Shrink Selection",
     "fileStructure": "File Structure…",
+    "reformatCode": "Reformat Code",
     "run": "Run",
     "stop": "Stop",
     "editRunConfigurations": "Edit Configurations…",
@@ -350,7 +351,8 @@
     "discard": "Don't Save",
     "save": "Save",
     "languageFailed": "{name} did not start",
-    "breadcrumbs": "Where the cursor is"
+    "breadcrumbs": "Where the cursor is",
+    "noFormatter": "No formatter is installed for this file"
   },
   "view": {
     "loading": "Loading…",

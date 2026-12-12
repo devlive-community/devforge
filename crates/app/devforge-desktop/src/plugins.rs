@@ -44,6 +44,7 @@ use serde_json::{Value, json};
 
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
+use crate::formatters::{FORMATTER_POINT, Formatters};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
@@ -53,7 +54,7 @@ use crate::projects::Shell;
 use crate::run_configurations::{RUN_CONFIGURATION_TYPE_POINT, RunTypes, type_def};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::{PageInfo, PageModule, SettingsService};
-use crate::structure::{STRUCTURE_POINT, Structures, provider_def};
+use crate::structure::{STRUCTURE_POINT, Structures, file_provider, provider_def};
 use crate::themes::{ThemeDef, ThemeInfo, Themes};
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
@@ -88,6 +89,7 @@ pub struct Targets {
     pub files: Arc<PluginFiles>,
     pub settings: Arc<SettingsService>,
     pub structures: Arc<Structures>,
+    pub formatters: Arc<Formatters>,
     pub workspaces: Arc<Workspaces>,
     pub run_types: Arc<RunTypes>,
 }
@@ -1023,6 +1025,11 @@ impl Plugins {
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
         }
+        for payload in extensions(manifest, FORMATTER_POINT) {
+            self.targets
+                .formatters
+                .add(file_provider(FORMATTER_POINT, &id, payload)?);
+        }
         for payload in extensions(manifest, THEME_POINT) {
             self.targets
                 .themes
@@ -1052,6 +1059,7 @@ impl Plugins {
         self.targets.files.remove_plugin(plugin);
         self.targets.settings.remove_plugin(plugin);
         self.targets.structures.remove_plugin(plugin);
+        self.targets.formatters.remove_plugin(plugin);
         if let Some(servers) = self.language_servers.get() {
             servers.remove_plugin(plugin);
         }

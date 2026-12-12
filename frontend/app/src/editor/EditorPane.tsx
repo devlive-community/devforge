@@ -113,8 +113,28 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     loadInfo();
     const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) => created.reveal(line, from, to));
     void loadDecorations(id, created.layers);
+    // The file's formatter rewrites it in the core; the editor gets the change like any other.
+    const reformat = async () => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const answer = await client.request<{ changed: boolean; plugin: string | null; reason: string | null }>("format/document", { id });
+        if (!answer.plugin) {
+          toast({ title: i18next.t("editor.noFormatter") });
+        } else if (answer.reason) {
+          await loadNamespaces(client, [answer.plugin]);
+          toast({ title: pluginText(answer.plugin, answer.reason), tone: "warning" });
+        }
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
     const detachCommands = attachCommands(tab.key, {
-      run: (command) => created.run(command),
+      run: (command) => {
+        if (command !== "reformatCode") return created.run(command);
+        void reformat();
+        return true;
+      },
       outline: () => created.outline(),
       goTo: (pos) => created.goTo(pos),
     });

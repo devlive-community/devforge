@@ -113,6 +113,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         views: Arc::new(Views::new()),
         files: Arc::new(PluginFiles::new()),
         structures: Arc::default(),
+        formatters: Arc::default(),
         workspaces: Arc::default(),
         run_types: Arc::default(),
         settings: Arc::new(
