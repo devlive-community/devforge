@@ -1,0 +1,16 @@
+[package]
+name = "devforge-json-parser"
+description = "The JSON lexer and parser: a lossless syntax tree that never gives up"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-parser-kit.workspace = true
+devforge-syntax.workspace = true
+devforge-json-syntax.workspace = true
+
+[lints]
+workspace = true

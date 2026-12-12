@@ -1,0 +1,20 @@
+[package]
+name = "devforge-json-ide"
+description = "What the editor shows of JSON files, from their syntax tree and their schema"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-json-parser.workspace = true
+devforge-json-schema.workspace = true
+devforge-json-syntax.workspace = true
+devforge-parser-kit.workspace = true
+devforge-syntax.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

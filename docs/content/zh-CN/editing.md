@@ -10,7 +10,7 @@
 
 ## 语言服务
 
-TextMate 语法负责着色，直到结构提供者自己为文件着色。更深入的能力来自各语言的提供者。Java 插件用 DevForge 自研的解析器读取 Java 文件，提供着色、语法错误、折叠、括号配对、大纲和格式化。启用过渡用的 JDT LS 插件后，JDT LS 为 Java 文件提供补全、悬停、跳转定义和诊断。XML 插件同样用 DevForge 自研的解析器读取 XML 文件，提供着色、格式错误、折叠、标签配对和大纲。Properties 插件为 `.properties` 文件提供着色、折叠、键的大纲，并提示错误的 `\u` 转义和重复的键。YAML 插件读取 `.yaml` 和 `.yml` 文件，提供着色、语法错误、折叠、键和列表项的大纲，并提示重复的键和找不到锚点的别名。
+TextMate 语法负责着色，直到结构提供者自己为文件着色。更深入的能力来自各语言的提供者。Java 插件用 DevForge 自研的解析器读取 Java 文件，提供着色、语法错误、折叠、括号配对、大纲和格式化。启用过渡用的 JDT LS 插件后，JDT LS 为 Java 文件提供补全、悬停、跳转定义和诊断。XML 插件同样用 DevForge 自研的解析器读取 XML 文件，提供着色、格式错误、折叠、标签配对和大纲。Properties 插件为 `.properties` 文件提供着色、折叠、键的大纲，并提示错误的 `\u` 转义和重复的键。YAML 插件读取 `.yaml` 和 `.yml` 文件，提供着色、语法错误、折叠、键和列表项的大纲，并提示重复的键和找不到锚点的别名。JSON 插件以同样的方式读取 `.json` 和 `.jsonc` 文件，并按 JSON Schema 校验内容：文件用 `"$schema"` 声明的 schema、在 `json.schemas` 设置里映射到这些文件的 schema，或者 schemastore.org 公共目录为 `package.json` 等常见文件列出的 schema。远程 schema 在后台下载并缓存一周；关闭 `json.schemaDownload` 设置后插件不会访问网络。
 
 选择 **编辑 > 重新格式化代码**（`Cmd/Ctrl+Alt+L`）用插件提供的格式化器格式化当前文件；没有已安装的插件能格式化这类文件时会给出提示。
 

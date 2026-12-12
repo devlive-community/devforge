@@ -7,6 +7,7 @@ members = [
     "plugins/xml/xml-*",
     "plugins/properties/properties-*",
     "plugins/yaml/yaml-*",
+    "plugins/json/json-*",
     "xtask",
 ]
 
@@ -73,6 +74,10 @@ devforge-properties-ide = { path = "plugins/properties/properties-ide" }
 devforge-yaml-syntax = { path = "plugins/yaml/yaml-syntax" }
 devforge-yaml-parser = { path = "plugins/yaml/yaml-parser" }
 devforge-yaml-ide = { path = "plugins/yaml/yaml-ide" }
+devforge-json-syntax = { path = "plugins/json/json-syntax" }
+devforge-json-parser = { path = "plugins/json/json-parser" }
+devforge-json-schema = { path = "plugins/json/json-schema" }
+devforge-json-ide = { path = "plugins/json/json-ide" }
 ropey = "1.6"
 portable-pty = "0.9"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode"] }

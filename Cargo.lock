@@ -1524,6 +1524,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-json-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-json-ide",
+ "devforge-json-parser",
+ "devforge-json-schema",
+ "devforge-json-syntax",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "devforge-json-ide"
+version = "0.1.0"
+dependencies = [
+ "devforge-json-parser",
+ "devforge-json-schema",
+ "devforge-json-syntax",
+ "devforge-parser-kit",
+ "devforge-syntax",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-json-parser"
+version = "0.1.0"
+dependencies = [
+ "devforge-json-syntax",
+ "devforge-parser-kit",
+ "devforge-syntax",
+]
+
+[[package]]
+name = "devforge-json-schema"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-json-syntax"
+version = "0.1.0"
+dependencies = [
+ "devforge-syntax",
+]
+
+[[package]]
 name = "devforge-jvm-backend"
 version = "0.1.0"
 dependencies = [

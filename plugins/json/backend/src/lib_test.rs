@@ -1,0 +1,145 @@
+use std::sync::Arc;
+
+use serde_json::json;
+
+use super::schemas::tests::remote;
+use super::schemas::{Loader, Settings};
+use super::{analyze, structure};
+
+fn keys(structure: &devforge_json_ide::Structure) -> Vec<&'static str> {
+    structure.diagnostics.iter().map(|d| d.key).collect()
+}
+
+#[test]
+fn analyze_answers_the_structure_of_the_text() {
+    let loader = Arc::new(Loader::new(remote(&[]), None));
+    let off = Settings {
+        mappings: vec![],
+        download: false,
+    };
+    let answer = analyze(
+        &loader,
+        &off,
+        json!({"path": "/p/a.json", "version": 1, "text": "{\"k\": 1}"}),
+    )
+    .expect("answers");
+    assert_eq!(answer["outline"][0]["name"], "k");
+    assert_eq!(answer["diagnostics"], json!([]));
+    let error = analyze(&loader, &off, json!({"path": "/p/a.json"})).expect_err("no text");
+    assert_eq!(error.code(), "plugin.params.invalid");
+}
+
+#[test]
+fn a_remote_schema_checks_the_file_once_it_arrived() {
+    let remote = remote(&[(
+        "https://s.example/conf.json",
+        json!({"properties": {"port": {"type": "integer"}}, "allowComments": true}),
+    )]);
+    let loader = Arc::new(Loader::new(remote.clone(), None));
+    let settings = Settings {
+        mappings: vec![(
+            vec!["conf.json".into()],
+            "https://s.example/conf.json".into(),
+        )],
+        download: true,
+    };
+    let text = "// the port\n{\"port\": \"80\"}";
+    // The fake network answers at once, so the schema is there for the first analysis.
+    assert_eq!(
+        keys(&structure(&loader, &settings, "/p/conf.json", text)),
+        ["json.schema.type"]
+    );
+    assert_eq!(remote.changes.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn local_references_are_loaded_in_the_same_analysis() {
+    let dir = tempfile::tempdir().expect("temp");
+    std::fs::write(
+        dir.path().join("main.json"),
+        json!({"properties": {"a": {"$ref": "part.json"}}}).to_string(),
+    )
+    .expect("write");
+    std::fs::write(
+        dir.path().join("part.json"),
+        json!({"type": "string"}).to_string(),
+    )
+    .expect("write");
+    let loader = Arc::new(Loader::new(remote(&[]), None));
+    let off = Settings {
+        mappings: vec![],
+        download: false,
+    };
+    let path = dir.path().join("data.json").display().to_string();
+    let text = "{\"$schema\": \"./main.json\", \"a\": 1}";
+    assert_eq!(
+        keys(&structure(&loader, &off, &path, text)),
+        ["json.schema.type"]
+    );
+}
+
+#[test]
+fn a_declared_schema_that_cannot_be_had_is_reported() {
+    let loader = Arc::new(Loader::new(remote(&[]), None));
+    let off = Settings {
+        mappings: vec![],
+        download: false,
+    };
+    let text = "{\"$schema\": \"./missing.json\"}";
+    let found = structure(&loader, &off, "/no/where/a.json", text);
+    assert_eq!(keys(&found), ["json.schema.unavailable"]);
+    assert_eq!(
+        &text[found.diagnostics[0].start..found.diagnostics[0].end],
+        "\"./missing.json\""
+    );
+}
+
+#[test]
+fn comments_are_fine_where_the_kind_of_file_allows_them() {
+    let loader = Arc::new(Loader::new(remote(&[]), None));
+    let off = Settings {
+        mappings: vec![],
+        download: false,
+    };
+    let text = "{\n  // c\n  \"a\": 1,\n}";
+    assert_eq!(
+        keys(&structure(&loader, &off, "/p/a.json", text)),
+        ["json.comment-not-allowed", "json.trailing-comma"]
+    );
+    assert!(keys(&structure(&loader, &off, "/p/tsconfig.app.json", text)).is_empty());
+    assert!(keys(&structure(&loader, &off, "/p/a.jsonc", text)).is_empty());
+}
+
+#[test]
+fn every_problem_the_front_end_reports_has_an_english_message() {
+    let messages: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(include_str!("../../locales/en.json")).expect("locales");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut codes = Vec::new();
+    for file in [
+        "json-parser/src/lexer.rs",
+        "json-parser/src/grammar.rs",
+        "json-ide/src/lib.rs",
+        "json-schema/src/validate.rs",
+        "backend/src/lib.rs",
+    ] {
+        let text = std::fs::read_to_string(root.join(file)).expect("source");
+        for piece in text.split('"').skip(1).step_by(2) {
+            let setting = matches!(piece, "json.schemas" | "json.schemaDownload");
+            if piece.starts_with("json.")
+                && !setting
+                && !piece.contains(' ')
+                && !piece.ends_with(".rs")
+            {
+                codes.push(piece.to_string());
+            }
+        }
+    }
+    assert!(codes.len() >= 30, "found the codes: {codes:?}");
+    for code in codes {
+        assert!(
+            messages.contains_key(&code),
+            "no English message for {code}"
+        );
+    }
+}

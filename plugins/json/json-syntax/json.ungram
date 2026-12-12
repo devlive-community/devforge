@@ -1,0 +1,26 @@
+// JSON, with the comments many tools accept (`//` and `/* */`, trivia). A `word` is a bare
+// word: `true`, `false` and `null` are values, any other is an error. Whether comments and a
+// comma before a closing bracket are allowed is up to the file, not the grammar.
+
+File =
+  Value?
+
+Value =
+  Object
+| Array
+| Literal
+
+Object =
+  '{' (Member (',' Member)* ','?)? '}'
+
+Member =
+  MemberName ':' Value
+
+MemberName =
+  'string' | 'word' | 'number'
+
+Array =
+  '[' (Value (',' Value)* ','?)? ']'
+
+Literal =
+  'string' | 'number' | 'word'

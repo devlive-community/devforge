@@ -1,0 +1,44 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.json"
+name = "plugin.json.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. The front end
+# of JSON files (json-syntax, json-parser, json-schema, json-ide) is compiled into it.
+runtime = "process"
+entry = "bin/{target}/devforge-json{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# Remote schemas: the catalog of public schemas and the schemas it lists. Schemas elsewhere
+# are not downloaded.
+[permissions]
+network = ["*.schemastore.org", "raw.githubusercontent.com"]
+
+# The structure of JSON files for the editor, from their syntax tree: token colors, folds,
+# the outline of keys and items, selection ranges, syntax problems, keys given twice, and
+# what the file's schema says is wrong.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "json"
+impl = "json"
+extensions = [".json", ".jsonc"]
+
+[settings]
+
+[[settings.properties]]
+key = "schemas"
+type = "array"
+default = []
+title = "settings.schemas"
+description = "settings.schemas.hint"
+items = { type = "object", required = ["fileMatch", "url"], properties = { fileMatch = { type = "array", items = { type = "string" } }, url = { type = "string" } } }
+
+[[settings.properties]]
+key = "schemaDownload"
+type = "boolean"
+default = true
+title = "settings.schemaDownload"
+description = "settings.schemaDownload.hint"
