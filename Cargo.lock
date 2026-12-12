@@ -1878,8 +1878,37 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-process-sdk",
+ "devforge-xml-ide",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "devforge-xml-ide"
+version = "0.1.0"
+dependencies = [
+ "devforge-parser-kit",
+ "devforge-syntax",
+ "devforge-xml-parser",
+ "devforge-xml-syntax",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-xml-parser"
+version = "0.1.0"
+dependencies = [
+ "devforge-parser-kit",
+ "devforge-syntax",
+ "devforge-xml-syntax",
+]
+
+[[package]]
+name = "devforge-xml-syntax"
+version = "0.1.0"
+dependencies = [
+ "devforge-syntax",
 ]
 
 [[package]]

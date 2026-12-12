@@ -14,5 +14,7 @@
   "xml.comment-unterminated": "注释缺少结尾的 -->",
   "xml.cdata-unterminated": "CDATA 段缺少结尾的 ]]>",
   "xml.instruction-unterminated": "处理指令缺少结尾的 ?>",
-  "xml.declaration-unterminated": "声明缺少结尾的 >"
+  "xml.declaration-unterminated": "声明缺少结尾的 >",
+  "xml.attribute-name-expected": "此处应为属性名",
+  "xml.end-tag-extra": "结束标签中只能有元素名"
 }

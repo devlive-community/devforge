@@ -1,0 +1,24 @@
+// XML: the tree a document reads as. Comments and the white space between markup are trivia.
+// The prolog's declaration and other processing instructions, the document type declaration,
+// CDATA sections and references are tokens of their own; what may stand where (one root
+// element, no text outside it) is checked on the tree.
+
+Document =
+  (Element | 'text' | 'entity_ref' | 'char_ref' | 'cdata' | 'pi' | 'doctype')*
+
+// `<a>…</a>`, or `<a/>`.
+Element =
+  StartTag (Element | 'text' | 'entity_ref' | 'char_ref' | 'cdata' | 'pi')* EndTag?
+| EmptyTag
+
+StartTag =
+  '<' 'name' Attribute* '>'
+
+EmptyTag =
+  '<' 'name' Attribute* 'empty_tag_close'
+
+EndTag =
+  'end_tag_open' 'name' '>'
+
+Attribute =
+  'name' '=' 'attr_value'

@@ -14,5 +14,7 @@
   "xml.comment-unterminated": "The comment is not closed with -->",
   "xml.cdata-unterminated": "The CDATA section is not closed with ]]>",
   "xml.instruction-unterminated": "The processing instruction is not closed with ?>",
-  "xml.declaration-unterminated": "The declaration is not closed with >"
+  "xml.declaration-unterminated": "The declaration is not closed with >",
+  "xml.attribute-name-expected": "An attribute name is expected here",
+  "xml.end-tag-extra": "An end tag holds only the element's name"
 }

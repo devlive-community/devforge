@@ -39,7 +39,7 @@ const pluginDescriptions: Record<string, { category: Category; description: Loca
   "project-view": { category: "workspace", topic: "workbench", description: { "zh-CN": "提供项目文件树，支持文件浏览、搜索和刷新。", en: "Provide a project tree for browsing, searching, and refreshing files." } },
   terminal: { category: "workspace", topic: "workbench", description: { "zh-CN": "在项目窗口里运行交互式终端会话。", en: "Run interactive terminal sessions from the project window." } },
   textmate: { category: "workspace", topic: "editing", description: { "zh-CN": "为编辑器提供 TextMate 语法规则与着色。", en: "Contribute TextMate grammars for editor syntax highlighting." } },
-  xml: { category: "workspace", topic: "editing", description: { "zh-CN": "为 XML 提供结构分析，包括折叠、标签配对和文件结构。", en: "Provide XML structure analysis for folding, tag matching, and the file outline." } },
+  xml: { category: "workspace", topic: "editing", description: { "zh-CN": "解析 XML 文件，提供语法着色、格式错误、代码折叠、标签配对、文件结构和扩选。", en: "Parse XML files for syntax highlighting, well-formedness problems, code folding, tag matching, the file outline, and expanding selections." } },
   "theme-high-contrast": { category: "appearance", topic: "workbench", description: { "zh-CN": "提供使用平台主题色值的高对比度主题。", en: "Provide a high-contrast theme using the platform’s theme tokens." } },
   "lang-pack-zh-cn": { category: "appearance", topic: "plugins", description: { "zh-CN": "为平台和受支持的内置插件提供简体中文界面。", en: "Translate the platform and supported bundled plugins into Simplified Chinese." } },
 };

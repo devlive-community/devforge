@@ -284,16 +284,24 @@ pub fn render_kinds(config: &Config, grammar: &Grammar) -> Result<String, String
         ("punctuation", "The punctuation written `text`.", false),
     ] {
         out.push_str(&format!(
-            "\n/// {doc}\npub fn {function}(text: &str) -> Option<SyntaxKind> {{\n    Some(match text {{\n"
+            "\n/// {doc}\npub fn {function}(text: &str) -> Option<SyntaxKind> {{\n"
         ));
-        for (name, spelled) in &tokens.all {
-            if let Some(text) = spelled
-                && is_word(text) == words
-            {
-                out.push_str(&format!("        {text:?} => {name},\n"));
-            }
+        let arms: Vec<String> = tokens
+            .all
+            .iter()
+            .filter_map(|(name, spelled)| {
+                let text = spelled.as_ref()?;
+                (is_word(text) == words).then(|| format!("        {text:?} => {name},\n"))
+            })
+            .collect();
+        if arms.is_empty() {
+            // A language without keywords (or punctuation) has none to match.
+            out.push_str("    let _ = text;\n    None\n}\n");
+        } else {
+            out.push_str("    Some(match text {\n");
+            out.extend(arms);
+            out.push_str("        _ => return None,\n    })\n}\n");
         }
-        out.push_str("        _ => return None,\n    })\n}\n");
     }
     Ok(out)
 }
