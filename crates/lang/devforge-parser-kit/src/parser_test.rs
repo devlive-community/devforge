@@ -36,6 +36,20 @@ fn parser<'a>(lexed: &'a Lexed<'static>) -> Parser<'a> {
 }
 
 #[test]
+fn tells_where_a_token_stands_on_its_line() {
+    let text = "a\n  b c";
+    let mut lexed = Lexed::new(text);
+    for c in text.chars() {
+        lexed.push(if c.is_whitespace() { SPACE } else { NAME }, 1);
+    }
+    let p = parser(&lexed);
+    assert_eq!(p.nth_column(0), (0, true));
+    assert_eq!(p.nth_column(1), (2, true));
+    assert_eq!(p.nth_column(2), (4, false));
+    assert_eq!(p.nth_column(3), (0, true));
+}
+
+#[test]
 fn looks_ahead_over_significant_tokens() {
     let lexed = lexed();
     let p = parser(&lexed);

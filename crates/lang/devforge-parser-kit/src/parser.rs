@@ -49,6 +49,8 @@ pub struct Parser<'l> {
     events: Vec<Event>,
     steps: std::cell::Cell<u32>,
     depth: usize,
+    /// For each significant token, its column and whether it is first on its line.
+    columns: std::cell::OnceCell<Vec<(usize, bool)>>,
 }
 
 impl<'l> Parser<'l> {
@@ -70,6 +72,7 @@ impl<'l> Parser<'l> {
             events: Vec::new(),
             steps: std::cell::Cell::new(0),
             depth: 0,
+            columns: std::cell::OnceCell::new(),
         }
     }
 
@@ -118,6 +121,17 @@ impl<'l> Parser<'l> {
         self.tokens
             .get(self.pos + n)
             .map_or("", |&index| self.lexed.token_text(index))
+    }
+
+    /// Where the token `n` places ahead stands on its line, for languages laid out by
+    /// indentation: its column (characters from the start of the line) and whether only
+    /// spaces and tabs come before it there. Past the last token: column 0, first on a line.
+    /// The columns of all tokens are found together, the first time one is asked.
+    pub fn nth_column(&self, n: usize) -> (usize, bool) {
+        let columns = self
+            .columns
+            .get_or_init(|| columns(self.lexed, &self.tokens));
+        columns.get(self.pos + n).copied().unwrap_or((0, true))
     }
 
     /// True when the token `n` places ahead is followed by the next with nothing between, as
@@ -458,6 +472,41 @@ impl CompletedMarker {
         }
         wrapper
     }
+}
+
+/// The column of each of `tokens` and whether it is first on its line, in one pass.
+fn columns(lexed: &Lexed<'_>, tokens: &[usize]) -> Vec<(usize, bool)> {
+    let text = lexed.text();
+    let (mut at, mut column, mut first) = (0, 0, true);
+    tokens
+        .iter()
+        .map(|&index| {
+            let start = usize::from(lexed.range(index).start());
+            for c in text[at..start].chars() {
+                if c == '\n' || c == '\r' {
+                    column = 0;
+                    first = true;
+                } else {
+                    column += 1;
+                    first &= c == ' ' || c == '\t';
+                }
+            }
+            let end = usize::from(lexed.range(index).end());
+            let found = (column, first);
+            // The token itself, which may hold line breaks (a block scalar).
+            for c in text[start..end].chars() {
+                if c == '\n' || c == '\r' {
+                    column = 0;
+                    first = true;
+                } else {
+                    column += 1;
+                    first = false;
+                }
+            }
+            at = end;
+            found
+        })
+        .collect()
 }
 
 #[cfg(test)]
