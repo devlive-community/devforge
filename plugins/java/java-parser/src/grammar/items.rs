@@ -3,10 +3,11 @@
 use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{Parser, TokenSet};
 
+use super::decls::declaration;
 use super::{at_word, expect_word, modifiers, nth_word, qualified_name};
 
 /// Where declarations at the top of a file can start again after an error.
-const TOP_ANCHORS: TokenSet = TokenSet::new(&[
+const TOP_ANCHORS: TokenSet = super::types::PRIMITIVES.union(TokenSet::new(&[
     PACKAGE_KW,
     IMPORT_KW,
     CLASS_KW,
@@ -21,7 +22,8 @@ const TOP_ANCHORS: TokenSet = TokenSet::new(&[
     ABSTRACT_KW,
     FINAL_KW,
     STRICTFP_KW,
-]);
+    L_ANGLE,
+]));
 
 /// A whole file.
 pub(crate) fn source_file(p: &mut Parser<'_>) {
@@ -52,8 +54,8 @@ fn top_level_item(p: &mut Parser<'_>) {
     } else if at_module(p) {
         module_rest(p);
         m.complete(p, MODULE_DECL);
-    } else {
-        // Nothing here starts a declaration: keep the rest up to the next one as an error.
+    } else if let Err(m) = declaration(p, m) {
+        // Nothing here declares anything: keep the rest up to the next declaration as an error.
         p.error("java.parse.expected-declaration");
         if !had_modifiers {
             p.bump_any();

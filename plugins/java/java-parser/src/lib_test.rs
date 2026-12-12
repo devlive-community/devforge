@@ -32,3 +32,73 @@ fn names_relex_unless_they_act_as_keywords() {
     assert_eq!(edit("// a\nimport a;", 4, 5, "\n\n"), Reparsed::Full);
     assert!(Java.relex_token(kinds::STRING_LITERAL, "\"a\"", "\"ab\""));
 }
+
+/// A small, repeatable source of numbers.
+struct Lcg(u64);
+
+impl Lcg {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.0 >> 33) % n as u64) as usize
+    }
+}
+
+#[test]
+fn any_soup_of_java_parses_without_losing_a_byte() {
+    let pieces = [
+        "class ",
+        "interface ",
+        "enum ",
+        "record ",
+        "@interface ",
+        "@A ",
+        "public ",
+        "static ",
+        "sealed ",
+        "non-sealed ",
+        "permits ",
+        "extends ",
+        "implements ",
+        "int ",
+        "void ",
+        "x ",
+        "Y",
+        "<",
+        ">",
+        "?",
+        "&",
+        ",",
+        ";",
+        "(",
+        ")",
+        "{",
+        "}",
+        "[",
+        "]",
+        ".",
+        "...",
+        "=",
+        "1",
+        "\"s\"",
+        "module ",
+        "requires ",
+        "import ",
+        "package ",
+        "throws ",
+        "this",
+        "default ",
+        "// c\n",
+        "\n\n",
+        " ",
+    ];
+    let mut rng = Lcg(3);
+    for _ in 0..2000 {
+        let text: String = (0..rng.below(60))
+            .map(|_| pieces[rng.below(pieces.len())])
+            .collect();
+        assert_eq!(parse(&text).syntax().text(), text);
+    }
+}

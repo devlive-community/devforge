@@ -137,7 +137,7 @@ fn recovers_inside_files_and_modules() {
         ]
     );
     // What starts no declaration is one error up to the next one.
-    let tree = tree("garbage ( more\nimport a;");
-    assert!(tree.contains("  ERROR@0..14\n"), "{tree}");
-    assert!(tree.contains("  IMPORT_DECL@15..24"), "{tree}");
+    let tree = tree("+ ( more\nimport a;");
+    assert!(tree.contains("  ERROR@0..8\n"), "{tree}");
+    assert!(tree.contains("  IMPORT_DECL@9..18"), "{tree}");
 }

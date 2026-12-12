@@ -1,6 +1,8 @@
 //! Java's grammar, as recursive descent over the parser kit.
 
+mod decls;
 mod items;
+mod types;
 
 use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{CompletedMarker, Parser, TokenSet};
@@ -143,4 +145,46 @@ fn annotation_args(p: &mut Parser<'_>) {
     }
     p.close(args, R_PAREN);
     m.complete(p, ANNOTATION_ARGS);
+}
+
+/// Tokens up to the next `,` or `;` (bracketed groups whole) as they are, where an expression
+/// goes until expressions are parsed.
+fn expression_tokens(p: &mut Parser<'_>) {
+    while !p.at_end() && !p.at(COMMA) && !p.at(SEMICOLON) && !p.at(R_CURLY) && !p.at(R_PAREN) {
+        match p.partner(0) {
+            Some(distance) => {
+                for _ in 0..=distance {
+                    p.bump_any();
+                }
+            }
+            None => p.bump_any(),
+        }
+    }
+}
+
+/// A block between braces. Until statements are parsed, its tokens are kept as they are.
+fn block(p: &mut Parser<'_>) {
+    let m = p.start();
+    if !p.at(L_CURLY) {
+        p.expect(L_CURLY);
+        m.complete(p, BLOCK);
+        return;
+    }
+    let body = p.open(L_CURLY);
+    while !p.at_close(&body) {
+        p.bump_any();
+    }
+    p.close(body, R_CURLY);
+    m.complete(p, BLOCK);
+}
+
+/// `(a, b)` after a call. Until expressions are parsed, its tokens are kept as they are.
+fn arguments(p: &mut Parser<'_>) {
+    let m = p.start();
+    let args = p.open(L_PAREN);
+    while !p.at_close(&args) {
+        p.bump_any();
+    }
+    p.close(args, R_PAREN);
+    m.complete(p, ARGUMENTS);
 }
