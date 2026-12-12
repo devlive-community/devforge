@@ -4,6 +4,7 @@ use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{CompletedMarker, Marker, Parser, TokenSet};
 use devforge_syntax::SyntaxKind;
 
+use super::patterns::{at_pattern, pattern};
 use super::stmts::{block, switch_block};
 use super::types::{PRIMITIVES, non_array_type, trailing_dims, type_, type_args};
 use super::{annotation, at_annotation, finish_group, modifiers, name};
@@ -31,6 +32,9 @@ const CAST_OPERAND: TokenSet = LITERALS.union(PRIMITIVES).union(TokenSet::new(&[
 /// Binding powers, loosest first.
 const ASSIGN: u8 = 1;
 const CONDITIONAL: u8 = 2;
+/// Where a case label's expression starts: tighter than a conditional, so that its `:` and
+/// `->` end the label.
+pub(crate) const CASE_LABEL: u8 = 3;
 const RELATIONAL: u8 = 9;
 const UNARY: u8 = 13;
 
@@ -88,7 +92,13 @@ pub(crate) fn expr(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 }
 
 /// An expression whose operators bind at least as tightly as `min`.
-fn expr_bp(p: &mut Parser<'_>, min: u8) -> Option<CompletedMarker> {
+///
+/// A lambda stands only where an assignment or a conditional could: never as the operand of
+/// a tighter operator, so that `case a + b -> ...` holds no lambda.
+pub(crate) fn expr_bp(p: &mut Parser<'_>, min: u8) -> Option<CompletedMarker> {
+    if min <= CONDITIONAL && at_lambda(p) {
+        return Some(lambda(p));
+    }
     let mut lhs = unary(p)?;
     while let Some((kind, tokens, power)) = infix(p) {
         if power < min {
@@ -109,8 +119,9 @@ fn expr_bp(p: &mut Parser<'_>, min: u8) -> Option<CompletedMarker> {
                 m.complete(p, CONDITIONAL_EXPR)
             }
             INSTANCEOF_KW => {
-                p.eat(FINAL_KW);
-                if type_(p).is_none() {
+                if at_pattern(p) {
+                    pattern(p);
+                } else if type_(p).is_none() {
                     p.error("java.parse.expected-type");
                 }
                 m.complete(p, INSTANCEOF_EXPR)
@@ -180,7 +191,11 @@ fn cast(p: &mut Parser<'_>) -> Option<CompletedMarker> {
             None
         }
     })?;
-    operand(p, UNARY);
+    if at_lambda(p) {
+        lambda(p);
+    } else {
+        operand(p, UNARY);
+    }
     Some(m.complete(p, CAST_EXPR))
 }
 
@@ -270,9 +285,6 @@ fn type_use(p: &Parser<'_>) -> Option<TypeUse> {
 }
 
 fn primary(p: &mut Parser<'_>) -> Option<CompletedMarker> {
-    if at_lambda(p) {
-        return Some(lambda(p));
-    }
     if p.at(IDENT) || p.at_set(PRIMITIVES) {
         match type_use(p) {
             Some(TypeUse::ClassLiteral) => {

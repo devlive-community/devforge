@@ -93,9 +93,31 @@ fn any_soup_of_java_parses_without_losing_a_byte() {
         "// c\n",
         "\n\n",
         " ",
+        "->",
+        "::",
+        ":",
+        "+",
+        "!",
+        "++",
+        "instanceof ",
+        "case ",
+        "switch ",
+        "new ",
+        "when ",
+        "_ ",
+        "yield ",
+        "return ",
+        "if ",
+        "for ",
+        "try ",
+        "catch ",
+        "var ",
+        "final ",
+        "super",
+        "&&",
     ];
     let mut rng = Lcg(3);
-    for _ in 0..2000 {
+    for _ in 0..4000 {
         let text: String = (0..rng.below(60))
             .map(|_| pieces[rng.below(pieces.len())])
             .collect();

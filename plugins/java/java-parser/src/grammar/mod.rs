@@ -3,6 +3,7 @@
 mod decls;
 mod exprs;
 mod items;
+mod patterns;
 mod stmts;
 mod types;
 

@@ -5,7 +5,8 @@ use devforge_parser_kit::{Delimited, Parser, TokenSet};
 use devforge_syntax::SyntaxKind;
 
 use super::decls::{at_type_decl, declaration, declarator_rest};
-use super::exprs::{expr, paren_expr};
+use super::exprs::{CASE_LABEL, expr, expr_bp, paren_expr};
+use super::patterns::{at_pattern, pattern};
 use super::types::{PRIMITIVES, type_};
 use super::{at_annotation, at_modifier, at_word, modifiers, name};
 
@@ -504,7 +505,7 @@ fn at_default_label(p: &Parser<'_>) -> bool {
     p.at(DEFAULT_KW) && (p.nth_at(1, COLON) || p.nth_at(1, ARROW))
 }
 
-/// `case A, B` or `default`. The labels are kept as tokens until patterns are parsed.
+/// `case A, B`, `case String s when s.isEmpty()`, `case null, default` or `default`.
 fn switch_label(p: &mut Parser<'_>) {
     let m = p.start();
     if p.eat(DEFAULT_KW) {
@@ -512,17 +513,32 @@ fn switch_label(p: &mut Parser<'_>) {
         return;
     }
     p.bump(CASE_KW);
-    while !p.at_end() && !p.at(ARROW) && !p.at(COLON) && !p.at(R_CURLY) {
-        match p.partner(0) {
-            Some(distance) => {
-                for _ in 0..=distance {
-                    p.bump_any();
-                }
-            }
-            None => p.bump_any(),
+    loop {
+        case_label(p);
+        if !p.eat(COMMA) {
+            break;
         }
     }
+    if at_word(p, "when") {
+        let guard = p.start();
+        p.bump_as(WHEN_KW);
+        expr(p);
+        guard.complete(p, GUARD);
+    }
     m.complete(p, SWITCH_LABEL);
+}
+
+/// One label of a `case`: a pattern, `default` (after `null`), or a constant.
+fn case_label(p: &mut Parser<'_>) {
+    if p.at(DEFAULT_KW) {
+        let m = p.start();
+        p.bump(DEFAULT_KW);
+        m.complete(p, DEFAULT_CASE_LABEL);
+    } else if at_pattern(p) {
+        pattern(p);
+    } else if expr_bp(p, CASE_LABEL).is_none() {
+        p.error("java.parse.expected-expression");
+    }
 }
 
 #[cfg(test)]
