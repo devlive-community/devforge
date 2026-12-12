@@ -123,6 +123,20 @@ fn a_grammar_that_never_moves_is_caught() {
 }
 
 #[test]
+#[should_panic(expected = "the parser is stuck")]
+fn a_grammar_that_only_tries_is_caught() {
+    let lexed = lexed();
+    let mut p = parser(&lexed);
+    loop {
+        // Consumes a token, then takes it back.
+        p.speculate(|p| {
+            p.bump_any();
+            None::<()>
+        });
+    }
+}
+
+#[test]
 fn pairs_brackets_the_way_a_reader_would() {
     const OPEN: SyntaxKind = kind(10);
     const CLOSE: SyntaxKind = kind(11);

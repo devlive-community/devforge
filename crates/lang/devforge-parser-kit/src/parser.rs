@@ -308,11 +308,17 @@ impl<'l> Parser<'l> {
     /// it started. `attempt` must only complete markers it started itself.
     pub fn speculate<T>(&mut self, attempt: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
         let (pos, events, open) = (self.pos, self.events.len(), self.open.clone());
+        let steps = self.steps.get();
         let result = attempt(self);
         if result.is_none() {
             self.pos = pos;
             self.events.truncate(events);
             self.open = open;
+            // What was consumed and forgotten is no progress: a loop that only speculates is
+            // still stuck.
+            let steps = steps + 1;
+            assert!(steps < STUCK, "the parser is stuck at token {}", self.pos);
+            self.steps.set(steps);
         }
         result
     }
