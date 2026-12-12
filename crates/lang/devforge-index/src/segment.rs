@@ -1,0 +1,325 @@
+//! Writing and reading segments.
+
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::Write;
+use std::ops::ControlFlow;
+use std::path::Path;
+use std::sync::Arc;
+
+use devforge_base::{Error, FileId, Result};
+use fst::{IntoStreamer, Streamer};
+use roaring::RoaringBitmap;
+
+use crate::postings::{self, Postings};
+use crate::varint::{self, Reader, corrupt};
+
+/// The first bytes of a segment file.
+pub const MAGIC: &[u8; 8] = b"DFIDXSEG";
+/// The version of the segment format this code writes and reads.
+pub const FORMAT_VERSION: u32 = 1;
+
+/// Which index wrote a segment, and with what.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SegmentHeader {
+    /// The index, such as `java.classes`.
+    pub index: String,
+    /// The version of the index's keys and values; another version reads nothing of it.
+    pub index_version: u32,
+    /// The version of the platform that wrote the segment.
+    pub platform: String,
+}
+
+/// A segment in the making: what an index found in some files, in memory until written.
+#[derive(Debug, Clone)]
+pub struct SegmentWriter {
+    header: SegmentHeader,
+    entries: BTreeMap<Vec<u8>, BTreeMap<u32, Vec<u8>>>,
+    files: RoaringBitmap,
+}
+
+impl SegmentWriter {
+    pub fn new(header: SegmentHeader) -> Self {
+        Self {
+            header,
+            entries: BTreeMap::new(),
+            files: RoaringBitmap::new(),
+        }
+    }
+
+    /// Notes that the segment holds all the index knows of `file`, which may hold no key.
+    pub fn add_file(&mut self, file: FileId) {
+        self.files.insert(file.raw());
+    }
+
+    /// Records that `file` holds `key` with `value`, replacing a value it had for the key.
+    pub fn insert(&mut self, key: &[u8], file: FileId, value: &[u8]) {
+        self.files.insert(file.raw());
+        self.entries
+            .entry(key.to_vec())
+            .or_default()
+            .insert(file.raw(), value.to_vec());
+    }
+
+    /// The number of keys.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// The segment file's bytes.
+    pub fn to_bytes(&self) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        varint::put_bytes(&mut out, self.header.index.as_bytes());
+        varint::put(&mut out, u64::from(self.header.index_version));
+        varint::put_bytes(&mut out, self.header.platform.as_bytes());
+
+        let mut bitmap = Vec::with_capacity(self.files.serialized_size());
+        // Writing to a vector does not fail.
+        let _ = self.files.serialize_into(&mut bitmap);
+        varint::put_bytes(&mut out, &bitmap);
+
+        let mut lists = Vec::new();
+        let mut keys = fst::MapBuilder::memory();
+        for (key, files) in &self.entries {
+            keys.insert(key, lists.len() as u64).map_err(fst_error)?;
+            postings::encode(
+                &mut lists,
+                files.iter().map(|(file, value)| (*file, value.as_slice())),
+            );
+        }
+        let keys = keys.into_inner().map_err(fst_error)?;
+        varint::put_bytes(&mut out, &keys);
+        varint::put_bytes(&mut out, &lists);
+        Ok(out)
+    }
+
+    /// Writes the segment to `path`: to a file beside it first, which then takes its name, so
+    /// that `path` holds either nothing or the whole segment.
+    pub fn write(&self, path: &Path) -> Result<()> {
+        let bytes = self.to_bytes()?;
+        let mut partial = path.as_os_str().to_owned();
+        partial.push(".partial");
+        let partial = Path::new(&partial);
+        let written = File::create(partial)
+            .and_then(|mut file| {
+                file.write_all(&bytes)?;
+                file.sync_all()
+            })
+            .and_then(|()| fs::rename(partial, path));
+        written.map_err(|e| {
+            let _ = fs::remove_file(partial);
+            io_error(path, &e)
+        })
+    }
+}
+
+/// The bytes of a segment: a memory map of its file, or bytes in memory.
+enum Backing {
+    Mapped(memmap2::Mmap),
+    Owned(Vec<u8>),
+}
+
+impl AsRef<[u8]> for Backing {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Mapped(map) => map,
+            Self::Owned(bytes) => bytes,
+        }
+    }
+}
+
+/// A part of a segment's bytes.
+#[derive(Clone)]
+struct Slice {
+    backing: Arc<Backing>,
+    start: usize,
+    end: usize,
+}
+
+impl AsRef<[u8]> for Slice {
+    fn as_ref(&self) -> &[u8] {
+        &(*self.backing).as_ref()[self.start..self.end]
+    }
+}
+
+/// A segment read back: its keys and their posting lists.
+pub struct Segment {
+    header: SegmentHeader,
+    files: RoaringBitmap,
+    keys: fst::Map<Slice>,
+    lists: Slice,
+}
+
+impl std::fmt::Debug for Segment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Segment")
+            .field("header", &self.header)
+            .field("files", &self.files.len())
+            .field("keys", &self.keys.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Segment {
+    /// Maps the segment file at `path`.
+    pub fn open(path: &Path) -> Result<Self> {
+        let file = File::open(path).map_err(|e| io_error(path, &e))?;
+        let len = file.metadata().map_err(|e| io_error(path, &e))?.len();
+        if len < (MAGIC.len() + 4) as u64 {
+            return Err(corrupt("truncated"));
+        }
+        Self::parse(Arc::new(Backing::Mapped(map(&file, path)?)))
+    }
+
+    /// A segment from the bytes of its file.
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
+        Self::parse(Arc::new(Backing::Owned(bytes)))
+    }
+
+    fn parse(backing: Arc<Backing>) -> Result<Self> {
+        let whole = (*backing).as_ref();
+        let mut reader = Reader::new(whole);
+        if reader.take(MAGIC.len())? != MAGIC {
+            return Err(corrupt("magic"));
+        }
+        let version = reader.u32_le()?;
+        if version != FORMAT_VERSION {
+            return Err(Error::new("index.segment.format").with("version", u64::from(version)));
+        }
+        let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).map_err(|_| corrupt("header"));
+        let index = text(reader.bytes()?)?;
+        let index_version = reader.u32_varint()?;
+        let platform = text(reader.bytes()?)?;
+        let files =
+            RoaringBitmap::deserialize_from(reader.bytes()?).map_err(|_| corrupt("files"))?;
+        let section = |reader: &mut Reader<'_>| -> Result<(usize, usize)> {
+            let len = reader.len()?;
+            let start = reader.offset_in(whole);
+            reader.take(len)?;
+            Ok((start, start + len))
+        };
+        let (keys_start, keys_end) = section(&mut reader)?;
+        let (lists_start, lists_end) = section(&mut reader)?;
+        if reader.remaining() != 0 {
+            return Err(corrupt("trailing"));
+        }
+        let slice = |start, end| Slice {
+            backing: Arc::clone(&backing),
+            start,
+            end,
+        };
+        let keys = fst::Map::new(slice(keys_start, keys_end)).map_err(|_| corrupt("keys"))?;
+        Ok(Self {
+            header: SegmentHeader {
+                index,
+                index_version,
+                platform,
+            },
+            files,
+            keys,
+            lists: slice(lists_start, lists_end),
+        })
+    }
+
+    pub fn header(&self) -> &SegmentHeader {
+        &self.header
+    }
+
+    /// The files whose index data the segment holds.
+    pub fn files(&self) -> &RoaringBitmap {
+        &self.files
+    }
+
+    /// The number of keys.
+    pub fn len(&self) -> usize {
+        self.keys.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
+
+    /// The posting list of `key`, if any file holds it.
+    pub fn get(&self, key: &[u8]) -> Result<Option<Postings>> {
+        self.keys.get(key).map(|at| self.postings(at)).transpose()
+    }
+
+    /// Calls `visit` with each key starting with `prefix` and its posting list, in key order,
+    /// until it breaks.
+    pub fn scan_prefix(
+        &self,
+        prefix: &[u8],
+        visit: impl FnMut(&[u8], Postings) -> ControlFlow<()>,
+    ) -> Result<()> {
+        self.scan_range(prefix, after_prefix(prefix).as_deref(), visit)
+    }
+
+    /// Calls `visit` with each key from `start` (included) to `end` (excluded, or the last key
+    /// when `None`) and its posting list, in key order, until it breaks.
+    pub fn scan_range(
+        &self,
+        start: &[u8],
+        end: Option<&[u8]>,
+        mut visit: impl FnMut(&[u8], Postings) -> ControlFlow<()>,
+    ) -> Result<()> {
+        let mut range = self.keys.range().ge(start);
+        if let Some(end) = end {
+            range = range.lt(end);
+        }
+        let mut stream = range.into_stream();
+        while let Some((key, at)) = stream.next() {
+            if visit(key, self.postings(at)?).is_break() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn postings(&self, at: u64) -> Result<Postings> {
+        let lists = self.lists.as_ref();
+        let at = usize::try_from(at).map_err(|_| corrupt("postings-offset"))?;
+        let list = lists.get(at..).ok_or(corrupt("postings-offset"))?;
+        postings::decode(&mut Reader::new(list))
+    }
+}
+
+/// The first key after every key starting with `prefix`; none when no key comes after them.
+fn after_prefix(prefix: &[u8]) -> Option<Vec<u8>> {
+    let mut end = prefix.to_vec();
+    while let Some(last) = end.pop() {
+        if last < u8::MAX {
+            end.push(last + 1);
+            return Some(end);
+        }
+    }
+    None
+}
+
+#[allow(unsafe_code)]
+fn map(file: &File, path: &Path) -> Result<memmap2::Mmap> {
+    // SAFETY: segment files are written once, beside their final name and then renamed into
+    // place, and never changed after: a segment is replaced by writing a new file. The map is
+    // only read. Only something else writing into the index directory could change the bytes
+    // under it.
+    unsafe { memmap2::Mmap::map(file) }.map_err(|e| io_error(path, &e))
+}
+
+fn io_error(path: &Path, error: &std::io::Error) -> Error {
+    Error::new("index.segment.io")
+        .with("path", path.display().to_string())
+        .with("reason", error.to_string())
+}
+
+fn fst_error(error: fst::Error) -> Error {
+    Error::new("index.segment.keys").with("reason", error.to_string())
+}
+
+#[cfg(test)]
+#[path = "segment_test.rs"]
+mod tests;
