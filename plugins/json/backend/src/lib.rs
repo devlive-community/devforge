@@ -68,6 +68,9 @@ struct AnalyzeArgs {
     #[serde(default)]
     path: String,
     text: String,
+    /// A piece of JSON in a file of another language.
+    #[serde(default)]
+    injected: bool,
 }
 
 impl Plugin for JsonPlugin {
@@ -98,24 +101,39 @@ impl Plugin for JsonPlugin {
     }
 }
 
-/// `analyze` of the structure point: `{path, text}` (the version is not needed) to the
-/// structure of that file.
+/// `analyze` of the structure point: `{path, text, injected?}` (the version is not needed) to
+/// the structure of that file. Injected JSON is checked only against a schema it names
+/// itself: the path of its host file says nothing of it.
 pub fn analyze(loader: &Arc<Loader>, settings: &Settings, args: Value) -> Result<Value> {
-    let AnalyzeArgs { path, text } = serde_json::from_value(args)
+    let AnalyzeArgs {
+        path,
+        text,
+        injected,
+    } = serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
-    serde_json::to_value(structure(loader, settings, &path, &text))
+    serde_json::to_value(structure(loader, settings, &path, &text, injected))
         .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
 }
 
-/// The structure of the file at `path` holding `text`.
-pub fn structure(loader: &Arc<Loader>, settings: &Settings, path: &str, text: &str) -> Structure {
+/// The structure of the file at `path` holding `text`, or of a piece of JSON in it.
+pub fn structure(
+    loader: &Arc<Loader>,
+    settings: &Settings,
+    path: &str,
+    text: &str,
+    injected: bool,
+) -> Structure {
     let document = Document::parse(text);
     let declared = document.declared_schema();
-    let url = loader.choose(
-        path,
-        declared.as_ref().map(|(url, _)| url.as_str()),
-        settings,
-    );
+    let url = if injected && declared.is_none() {
+        None
+    } else {
+        loader.choose(
+            path,
+            declared.as_ref().map(|(url, _)| url.as_str()),
+            settings,
+        )
+    };
     let status = url
         .as_ref()
         .map(|url| loader.ensure(url, settings.download));

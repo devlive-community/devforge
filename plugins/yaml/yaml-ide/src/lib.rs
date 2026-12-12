@@ -15,6 +15,10 @@ use devforge_yaml_syntax::kinds::{
 use serde::Serialize;
 use serde_json::Value;
 
+pub use crate::injection::{Injection, Injector};
+
+mod injection;
+
 /// The longest text shown for a value in the outline.
 const DETAIL_MAX: usize = 80;
 /// The longest text naming a sequence item in the outline.
@@ -76,10 +80,18 @@ pub struct Structure {
     pub ranges: Vec<Span>,
     pub diagnostics: Vec<Diagnostic>,
     pub highlights: Vec<Highlight>,
+    /// Pieces of other languages, where injectors ask for them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub injections: Vec<Injection>,
 }
 
 /// The structure of `text`.
 pub fn analyze(text: &str) -> Structure {
+    analyze_with(text, &[])
+}
+
+/// The structure of `text`, with the pieces of other languages `injectors` ask for.
+pub fn analyze_with(text: &str, injectors: &[Injector]) -> Structure {
     let parse = devforge_yaml_parser::parse(text);
     let root = parse.syntax();
     let mut structure = Structure::default();
@@ -166,6 +178,7 @@ pub fn analyze(text: &str) -> Structure {
             .diagnostics
             .push(diagnostic(span, "error", error.code, None));
     }
+    structure.injections = injection::injections(text, &root, injectors);
     structure.diagnostics.sort_by_key(|d| (d.start, d.end));
     structure.ranges.sort_unstable();
     structure.ranges.dedup();

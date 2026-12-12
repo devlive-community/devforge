@@ -38,13 +38,15 @@ export interface Pair {
   close: Span;
 }
 
-/** A problem whose message is `key` in the messages of the structure's plugin. */
+/** A problem whose message is `key` in the messages of `plugin`, else of the structure's plugin. */
 export interface StructureDiagnostic {
   from: number;
   to: number;
   severity: Severity;
   key: string;
   params: Record<string, unknown>;
+  /** The provider of an injected language whose problem it is. */
+  plugin?: string | null;
 }
 
 /** The ranges of one highlight style, `spans` a flat `[from, to, from, to, …]`. */
@@ -65,6 +67,8 @@ export interface StructureParams {
   diagnostics: StructureDiagnostic[];
   /** The colors of the text, when the plugin gives them; `null` leaves the editor's own. */
   highlights: StyleSpans[] | null;
+  /** The providers of injected languages whose answers are part of it. */
+  injected?: string[];
 }
 
 /** The highlights of a structure as a decoration layer lists them. */

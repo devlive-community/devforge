@@ -47,6 +47,7 @@ use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::formatters::{FORMATTER_POINT, Formatters};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
+use crate::injection::{INJECTOR_POINT, injector_def};
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
 use crate::plugin_files::PluginFiles;
 use crate::plugin_resources::PluginResources;
@@ -1024,6 +1025,11 @@ impl Plugins {
         }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
+        }
+        for payload in extensions(manifest, INJECTOR_POINT) {
+            self.targets
+                .structures
+                .add_injector(injector_def(&id, payload)?);
         }
         for payload in extensions(manifest, FORMATTER_POINT) {
             self.targets

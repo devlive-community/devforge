@@ -26,6 +26,22 @@ id = "json"
 impl = "json"
 extensions = [".json", ".jsonc"]
 
+# JSON inside YAML files: the values of keys named like JSON files (a Kubernetes ConfigMap's
+# `config.json: |`) and the configuration kubectl keeps in an annotation.
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "json-in-yaml"
+host = "yaml"
+language = "json"
+place = "value"
+pattern = "*.json"
+
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "json-in-yaml-applied"
+host = "yaml"
+language = "json"
+place = "value"
+pattern = "kubectl.kubernetes.io/last-applied-configuration"
+
 [settings]
 
 [[settings.properties]]

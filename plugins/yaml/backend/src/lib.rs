@@ -14,6 +14,8 @@ pub struct YamlPlugin;
 #[derive(Debug, serde::Deserialize)]
 struct AnalyzeArgs {
     text: String,
+    #[serde(default)]
+    injectors: Vec<devforge_yaml_ide::Injector>,
 }
 
 impl Plugin for YamlPlugin {
@@ -33,12 +35,13 @@ impl Plugin for YamlPlugin {
     }
 }
 
-/// `analyze` of the structure point: `{text}` (the rest of `{path, version, text}` is not
-/// needed) to the structure of that file.
+/// `analyze` of the structure point: `{text, injectors?}` (the rest of `{path, version, text}`
+/// is not needed) to the structure of that file, with the pieces of other languages the
+/// injectors ask for.
 pub fn analyze(args: Value) -> Result<Value> {
-    let AnalyzeArgs { text } = serde_json::from_value(args)
+    let AnalyzeArgs { text, injectors } = serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
-    serde_json::to_value(devforge_yaml_ide::analyze(&text))
+    serde_json::to_value(devforge_yaml_ide::analyze_with(&text, &injectors))
         .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
 }
 

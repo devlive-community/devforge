@@ -144,19 +144,20 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     let timer: ReturnType<typeof setTimeout> | undefined;
     let asking = false;
     let again = false;
-    // The plugin that gave the structure shown, so that its word that it is stale is heard.
-    let shownBy = "";
+    // The plugins that gave the structure shown, so that their word that it is stale is heard.
+    let shownBy: string[] = [];
     const fetchStructure = async () => {
       asking = true;
       try {
         const client = await core();
         if (!client || !live) return;
         const answer = await client.request<StructureParams>("structure/get", { id });
-        if (answer.plugin && answer.diagnostics.length > 0) await loadNamespaces(client, [answer.plugin]);
-        if (!live) return;
         const plugin = answer.plugin ?? "";
-        shownBy = plugin;
-        created.applyStructure(answer, (d) => pluginText(plugin, d.key, d.params));
+        const speakers = [...new Set(answer.diagnostics.map((d) => d.plugin ?? plugin))].filter((p) => p !== "");
+        if (speakers.length > 0) await loadNamespaces(client, speakers);
+        if (!live) return;
+        shownBy = [plugin, ...(answer.injected ?? [])].filter((p) => p !== "");
+        created.applyStructure(answer, (d) => pluginText(d.plugin ?? plugin, d.key, d.params));
       } catch (reason) {
         console.warn("structure/get", reason);
       } finally {
@@ -180,7 +181,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       if (!live) return;
       stopStale = client.subscribe("structure/stale", (params) => {
         const plugin = (params as { plugin?: unknown } | null)?.plugin;
-        if (shownBy !== "" && plugin === shownBy) askStructure();
+        if (typeof plugin === "string" && shownBy.includes(plugin)) askStructure();
       });
     });
     askStructure();

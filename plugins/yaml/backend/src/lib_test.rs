@@ -43,3 +43,19 @@ fn every_problem_the_front_end_reports_has_an_english_message() {
         );
     }
 }
+
+#[test]
+fn analyze_marks_what_the_injectors_ask_for() {
+    let answer = analyze(json!({
+        "path": "/p/a.yaml",
+        "text": "a.json: '[1]'\n",
+        "injectors": [{"language": "json", "place": "value", "pattern": "*.json"}]
+    }))
+    .expect("answers");
+    assert_eq!(
+        answer["injections"],
+        json!([{"language": "json", "pieces": [[9, 12]]}])
+    );
+    let plain = analyze(json!({"text": "a.json: '[1]'\n"})).expect("answers");
+    assert!(plain.get("injections").is_none());
+}

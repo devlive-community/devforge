@@ -46,10 +46,15 @@ fn a_remote_schema_checks_the_file_once_it_arrived() {
     let text = "// the port\n{\"port\": \"80\"}";
     // The fake network answers at once, so the schema is there for the first analysis.
     assert_eq!(
-        keys(&structure(&loader, &settings, "/p/conf.json", text)),
+        keys(&structure(&loader, &settings, "/p/conf.json", text, false)),
         ["json.schema.type"]
     );
     assert_eq!(remote.changes.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // Injected JSON is not matched by its host's path, so only its comment is a problem.
+    assert_eq!(
+        keys(&structure(&loader, &settings, "/p/conf.json", text, true)),
+        ["json.comment-not-allowed"]
+    );
 }
 
 #[test]
@@ -73,7 +78,7 @@ fn local_references_are_loaded_in_the_same_analysis() {
     let path = dir.path().join("data.json").display().to_string();
     let text = "{\"$schema\": \"./main.json\", \"a\": 1}";
     assert_eq!(
-        keys(&structure(&loader, &off, &path, text)),
+        keys(&structure(&loader, &off, &path, text, false)),
         ["json.schema.type"]
     );
 }
@@ -86,7 +91,7 @@ fn a_declared_schema_that_cannot_be_had_is_reported() {
         download: false,
     };
     let text = "{\"$schema\": \"./missing.json\"}";
-    let found = structure(&loader, &off, "/no/where/a.json", text);
+    let found = structure(&loader, &off, "/no/where/a.json", text, false);
     assert_eq!(keys(&found), ["json.schema.unavailable"]);
     assert_eq!(
         &text[found.diagnostics[0].start..found.diagnostics[0].end],
@@ -103,11 +108,20 @@ fn comments_are_fine_where_the_kind_of_file_allows_them() {
     };
     let text = "{\n  // c\n  \"a\": 1,\n}";
     assert_eq!(
-        keys(&structure(&loader, &off, "/p/a.json", text)),
+        keys(&structure(&loader, &off, "/p/a.json", text, false)),
         ["json.comment-not-allowed", "json.trailing-comma"]
     );
-    assert!(keys(&structure(&loader, &off, "/p/tsconfig.app.json", text)).is_empty());
-    assert!(keys(&structure(&loader, &off, "/p/a.jsonc", text)).is_empty());
+    assert!(
+        keys(&structure(
+            &loader,
+            &off,
+            "/p/tsconfig.app.json",
+            text,
+            false
+        ))
+        .is_empty()
+    );
+    assert!(keys(&structure(&loader, &off, "/p/a.jsonc", text, false)).is_empty());
 }
 
 #[test]

@@ -32,6 +32,9 @@
 //! answers depend on) sends [`REFRESH`]; every page then hears [`STALE`] (`{plugin}`) and asks
 //! again for the documents whose structure that plugin gave.
 //!
+//! A provider may also mark pieces of other languages in its file (`injections`), which the
+//! providers of those languages then read; see [`crate::injection`].
+//!
 //! The answer is for the version it names; the page drops it if it has moved past that. Items
 //! with offsets outside the text are left out. Files larger than [`MAX_BYTES`] get no
 //! structure.
@@ -48,6 +51,7 @@ use serde_json::{Map, Value, json};
 
 use crate::decorations::Severity;
 use crate::documents::Documents;
+use crate::injection::{Fragment, InjectorDef, MAX_INJECTIONS, RawInjection, merge};
 use crate::sessions::{from_value, to_value};
 
 /// The platform's extension point for structure providers.
@@ -65,6 +69,9 @@ pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderDef {
     pub plugin: PluginId,
+    /// The language it serves, which injections name: the contribution's `language`, else its
+    /// `id`.
+    pub language: String,
     /// The name of the code to call.
     pub implementation: String,
     /// File name endings, such as `.xml`, matched ignoring case.
@@ -76,6 +83,10 @@ pub struct ProviderDef {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProviderPayload {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    language: Option<String>,
     #[serde(rename = "impl")]
     implementation: String,
     #[serde(default)]
@@ -100,6 +111,7 @@ pub fn file_provider(point: &str, plugin: &PluginId, payload: &Value) -> Result<
     })?;
     Ok(ProviderDef {
         plugin: plugin.clone(),
+        language: parsed.language.or(parsed.id).unwrap_or_default(),
         implementation: parsed.implementation,
         extensions: parsed.extensions,
         filenames: parsed.filenames,
@@ -140,6 +152,9 @@ pub struct StructureDiagnostic {
     pub severity: Severity,
     pub key: String,
     pub params: Map<String, Value>,
+    /// The plugin whose messages `key` names, when it is not the structure's: the provider of
+    /// an injected language.
+    pub plugin: Option<PluginId>,
 }
 
 /// The ranges of one highlight style.
@@ -166,6 +181,8 @@ pub struct Structure {
     pub diagnostics: Vec<StructureDiagnostic>,
     /// The colors of the text, when the provider gives them.
     pub highlights: Option<Vec<Highlight>>,
+    /// The providers of injected languages whose answers are part of it.
+    pub injected: Vec<PluginId>,
 }
 
 impl Structure {
@@ -180,6 +197,7 @@ impl Structure {
             ranges: Vec::new(),
             diagnostics: Vec::new(),
             highlights: None,
+            injected: Vec::new(),
         }
     }
 }
@@ -214,6 +232,7 @@ pub type Caller = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send 
 #[derive(Default)]
 pub struct Structures {
     providers: RwLock<Vec<ProviderDef>>,
+    injectors: RwLock<Vec<InjectorDef>>,
     caller: OnceLock<Box<Caller>>,
 }
 
@@ -221,6 +240,7 @@ impl std::fmt::Debug for Structures {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Structures")
             .field("providers", &self.providers)
+            .field("injectors", &self.injectors)
             .finish_non_exhaustive()
     }
 }
@@ -245,11 +265,46 @@ impl Structures {
             .push(def);
     }
 
+    pub fn add_injector(&self, def: InjectorDef) {
+        self.injectors
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(def);
+    }
+
     pub fn remove_plugin(&self, plugin: &PluginId) {
         self.providers
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|d| &d.plugin != plugin);
+        self.injectors
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|d| &d.plugin != plugin);
+    }
+
+    /// The provider of `language`, the first added.
+    fn provider_of(&self, language: &str) -> Option<ProviderDef> {
+        self.providers
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .find(|d| !d.language.is_empty() && d.language == language)
+            .cloned()
+    }
+
+    /// The injectors meant for providers of `language`, as the host hears them.
+    fn injectors_for(&self, language: &str) -> Vec<Value> {
+        if language.is_empty() {
+            return Vec::new();
+        }
+        self.injectors
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|d| d.host == language)
+            .map(|d| json!({"language": d.language, "place": d.place, "pattern": d.pattern}))
+            .collect()
     }
 
     /// The provider for the file at `path`: a whole-name match first, then the longest ending.
@@ -277,18 +332,48 @@ impl Structures {
             .caller
             .get()
             .ok_or_else(|| Error::new("structure.unavailable"))?;
-        let args = json!({
-            "path": path.display().to_string(),
+        let path = path.display().to_string();
+        let mut args = json!({
+            "path": path,
             "version": snapshot.version,
-            "text": text,
+            "text": &text,
         });
+        let injectors = self.injectors_for(&provider.language);
+        if !injectors.is_empty() {
+            args["injectors"] = Value::Array(injectors);
+        }
         let answer = caller(&provider.plugin, &provider.implementation, ANALYZE, &args)?;
-        let raw: RawStructure = serde_json::from_value(answer).map_err(|e| {
-            Error::new("structure.answer-invalid")
-                .with("plugin", provider.plugin.as_str())
-                .with("reason", e.to_string())
-        })?;
-        Ok(convert(snapshot, provider.plugin, raw))
+        let mut raw = parse_answer(&provider.plugin, answer)?;
+        let mut injected = Vec::new();
+        let injections = std::mem::take(&mut raw.injections);
+        for (n, injection) in injections.iter().take(MAX_INJECTIONS).enumerate() {
+            let Some(target) = self.provider_of(&injection.language) else {
+                continue;
+            };
+            let Some(fragment) = Fragment::new(&text, injection) else {
+                continue;
+            };
+            let args = json!({
+                "path": format!("{path}#{n}"),
+                "version": snapshot.version,
+                "text": fragment.text,
+                "injected": true,
+            });
+            // A piece its provider cannot read keeps the host's colors.
+            let Ok(answer) = caller(&target.plugin, &target.implementation, ANALYZE, &args) else {
+                continue;
+            };
+            let Ok(answer) = parse_answer(&target.plugin, answer) else {
+                continue;
+            };
+            merge(&mut raw, &fragment, &target.plugin, answer);
+            if !injected.contains(&target.plugin) {
+                injected.push(target.plugin);
+            }
+        }
+        let mut structure = convert(snapshot, provider.plugin, raw);
+        structure.injected = injected;
+        Ok(structure)
     }
 
     /// Adds the `structure/*` methods to `router`.
@@ -306,16 +391,25 @@ impl Structures {
     }
 }
 
+/// The answer of `plugin`'s provider.
+fn parse_answer(plugin: &PluginId, answer: Value) -> Result<RawStructure> {
+    serde_json::from_value(answer).map_err(|e| {
+        Error::new("structure.answer-invalid")
+            .with("plugin", plugin.as_str())
+            .with("reason", e.to_string())
+    })
+}
+
 #[derive(Debug, Deserialize)]
 struct IdParams {
     id: DocumentId,
 }
 
 /// `[start, end]` of bytes.
-type RawSpan = (u32, u32);
+pub(crate) type RawSpan = (u32, u32);
 
 #[derive(Debug, Deserialize)]
-struct RawNode {
+pub(crate) struct RawNode {
     name: String,
     #[serde(default)]
     detail: Option<String>,
@@ -328,36 +422,40 @@ struct RawNode {
 }
 
 #[derive(Debug, Deserialize)]
-struct RawPair {
-    open: RawSpan,
-    close: RawSpan,
+pub(crate) struct RawPair {
+    pub open: RawSpan,
+    pub close: RawSpan,
 }
 
 #[derive(Debug, Deserialize)]
-struct RawDiagnostic {
-    start: u32,
-    end: u32,
-    severity: Severity,
-    key: String,
+pub(crate) struct RawDiagnostic {
+    pub start: u32,
+    pub end: u32,
+    pub severity: Severity,
+    pub key: String,
     #[serde(default)]
-    params: Map<String, Value>,
+    pub params: Map<String, Value>,
+    /// Whose messages `key` names, when not the structure's plugin; set by the core.
+    #[serde(skip)]
+    pub plugin: Option<PluginId>,
 }
 
 #[derive(Debug, Deserialize)]
-struct RawHighlight {
-    style: String,
-    spans: Vec<u32>,
+pub(crate) struct RawHighlight {
+    pub style: String,
+    pub spans: Vec<u32>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
-struct RawStructure {
-    folds: Vec<RawSpan>,
-    outline: Vec<RawNode>,
-    pairs: Vec<RawPair>,
-    ranges: Vec<RawSpan>,
-    diagnostics: Vec<RawDiagnostic>,
-    highlights: Option<Vec<RawHighlight>>,
+pub(crate) struct RawStructure {
+    pub folds: Vec<RawSpan>,
+    pub(crate) outline: Vec<RawNode>,
+    pub pairs: Vec<RawPair>,
+    pub ranges: Vec<RawSpan>,
+    pub diagnostics: Vec<RawDiagnostic>,
+    pub highlights: Option<Vec<RawHighlight>>,
+    pub injections: Vec<RawInjection>,
 }
 
 /// Converts byte offsets of one text to UTF-16 offsets; for ASCII text they are the same.
@@ -449,6 +547,7 @@ fn convert(snapshot: &DocumentSnapshot, plugin: PluginId, raw: RawStructure) -> 
                     severity: d.severity,
                     key: d.key,
                     params: d.params,
+                    plugin: d.plugin,
                 })
             })
             .collect(),
@@ -465,6 +564,7 @@ fn convert(snapshot: &DocumentSnapshot, plugin: PluginId, raw: RawStructure) -> 
                 })
                 .collect()
         }),
+        injected: Vec::new(),
     }
 }
 

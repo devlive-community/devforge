@@ -18,6 +18,7 @@ mod fuzzy;
 mod grammars;
 mod hot_exit;
 mod i18n;
+mod injection;
 mod keymaps;
 mod language_servers;
 mod menus;

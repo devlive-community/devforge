@@ -8,6 +8,7 @@ use crate::structure::ProviderDef;
 fn def(extensions: &[&str]) -> ProviderDef {
     ProviderDef {
         plugin: PluginId::parse("com.example.sample").expect("id"),
+        language: String::new(),
         implementation: "format".into(),
         extensions: extensions.iter().map(|e| e.to_string()).collect(),
         filenames: Vec::new(),

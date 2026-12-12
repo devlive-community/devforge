@@ -15,6 +15,7 @@ fn plugin(name: &str) -> PluginId {
 fn def(name: &str, extensions: &[&str], filenames: &[&str]) -> ProviderDef {
     ProviderDef {
         plugin: plugin(name),
+        language: name.into(),
         implementation: "structure".into(),
         extensions: extensions.iter().map(|e| e.to_string()).collect(),
         filenames: filenames.iter().map(|f| f.to_string()).collect(),
@@ -143,4 +144,74 @@ fn files_no_provider_takes_get_no_structure_and_failures_pass_on() {
     structures.add(def("sample", &[".txt"], &[]));
     let error = structures.analyze(&snapshot).expect_err("fails");
     assert_eq!(error.code(), "plugin.not-running");
+}
+
+#[test]
+fn a_host_s_injections_are_read_by_the_provider_of_their_language() {
+    let dir = tempfile::tempdir().expect("temp");
+    let file = dir.path().join("a.yaml");
+    std::fs::write(&file, "k: |\n  [1, x]\n").expect("write");
+    let documents = Documents::new().expect("documents");
+    let opened = documents.open("project-1", &file).expect("open");
+    let snapshot = documents.manager().snapshot(opened.id).expect("snapshot");
+
+    let structures = Structures::new();
+    structures.add(def("host", &[".yaml"], &[]));
+    structures.add(def("guest", &[".guest"], &[]));
+    structures.add_injector(
+        crate::injection::injector_def(
+            &plugin("guest"),
+            &json!({"host": "host", "language": "guest", "place": "value", "pattern": "k"}),
+        )
+        .expect("injector"),
+    );
+    let seen: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+    let log = Arc::clone(&seen);
+    structures.set_caller(move |plugin, _, _, args| {
+        log.lock()
+            .expect("log")
+            .push((plugin.to_string(), args.clone()));
+        if plugin.as_str() == "com.example.host" {
+            return Ok(json!({
+                "highlights": [{"style": "string", "spans": [3, 14]}],
+                "injections": [
+                    {"language": "guest", "pieces": [[7, 14]]},
+                    {"language": "nobody", "pieces": [[7, 14]]}
+                ]
+            }));
+        }
+        Ok(json!({
+            "diagnostics": [{"start": 4, "end": 5, "severity": "error", "key": "guest.word"}],
+            "highlights": [{"style": "number", "spans": [1, 2]}]
+        }))
+    });
+
+    let structure = structures.analyze(&snapshot).expect("analyze");
+    let seen = seen.lock().expect("log").clone();
+    assert_eq!(seen.len(), 2, "no provider reads the language nobody");
+    assert_eq!(
+        seen[0].1["injectors"],
+        json!([{"language": "guest", "place": "value", "pattern": "k"}])
+    );
+    assert_eq!(seen[1].0, "com.example.guest");
+    assert_eq!(seen[1].1["text"], "[1, x]\n");
+    assert_eq!(seen[1].1["injected"], true);
+    assert!(
+        seen[1].1["path"]
+            .as_str()
+            .is_some_and(|p| p.ends_with("a.yaml#0"))
+    );
+
+    assert_eq!(structure.plugin, Some(plugin("host")));
+    assert_eq!(structure.injected, vec![plugin("guest")]);
+    assert_eq!(structure.diagnostics[0].from, 11);
+    assert_eq!(structure.diagnostics[0].plugin, Some(plugin("guest")));
+    let colors = structure.highlights.expect("colors");
+    assert_eq!(colors[0].spans, vec![3, 7]);
+    assert_eq!(colors[1].style, "number");
+    assert_eq!(colors[1].spans, vec![8, 9]);
+
+    structures.remove_plugin(&plugin("guest"));
+    let structure = structures.analyze(&snapshot).expect("analyze");
+    assert!(structure.injected.is_empty());
 }
