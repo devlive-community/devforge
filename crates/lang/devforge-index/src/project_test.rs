@@ -1,0 +1,162 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::{Priority, Progress, ProjectIndex, Stamp};
+use crate::file_index::{Entries, Options};
+use crate::indexes::{FileIndexer, IndexInput};
+
+/// Indexes the words of `.txt` files and counts the files it read.
+struct Words(Arc<AtomicUsize>, u32);
+
+impl FileIndexer for Words {
+    fn id(&self) -> &str {
+        "words"
+    }
+
+    fn version(&self) -> u32 {
+        self.1
+    }
+
+    fn accepts(&self, path: &Path) -> bool {
+        path.extension().is_some_and(|e| e == "txt")
+    }
+
+    fn index(&self, input: &IndexInput<'_>) -> Entries {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        String::from_utf8_lossy(input.content)
+            .split_whitespace()
+            .map(|w| (w.as_bytes().to_vec(), Vec::new()))
+            .collect()
+    }
+}
+
+/// The files of `root` as a sync takes them.
+fn scan(root: &Path, open: &[&str]) -> Vec<(PathBuf, Stamp, Priority)> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(root).expect("lists").flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let stamp = Stamp::of(&entry.metadata().expect("metadata"));
+        let priority = if open.contains(&name.as_str()) {
+            Priority::Open
+        } else {
+            Priority::Project
+        };
+        files.push((path, stamp, priority));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    files
+}
+
+fn open(store: &Path, reads: &Arc<AtomicUsize>, version: u32) -> ProjectIndex {
+    ProjectIndex::open(
+        store,
+        "0.1.0",
+        Options::default(),
+        vec![Arc::new(Words(Arc::clone(reads), version))],
+    )
+    .expect("opens")
+}
+
+fn holders(project: &ProjectIndex, word: &str) -> Vec<String> {
+    let mut names: Vec<String> = project
+        .indexes()
+        .get("words", word.as_bytes())
+        .expect("reads")
+        .into_iter()
+        .filter_map(|(file, _)| project.path(file))
+        .filter_map(|path| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_project_is_indexed_once_and_only_changes_after() {
+    let project_dir = tempfile::tempdir().expect("temp");
+    let store = tempfile::tempdir().expect("temp");
+    let root = project_dir.path();
+    std::fs::write(root.join("a.txt"), "apple pear").expect("write");
+    std::fs::write(root.join("b.txt"), "pear").expect("write");
+    std::fs::write(root.join("c.bin"), [0u8, 1, 2]).expect("write");
+    let reads = Arc::new(AtomicUsize::new(0));
+
+    let mut project = open(store.path(), &reads, 1);
+    assert!(project.is_dumb(), "nothing indexed yet");
+    project.sync(scan(root, &[])).expect("syncs");
+    assert_eq!(project.progress(), Progress { done: 0, total: 3 });
+    assert_eq!(project.run(2).expect("runs"), 2);
+    assert!(project.is_dumb());
+    assert_eq!(project.run(10).expect("runs"), 1);
+    assert!(!project.is_dumb());
+    assert_eq!(project.progress(), Progress { done: 3, total: 3 });
+    assert_eq!(holders(&project, "pear"), ["a.txt", "b.txt"]);
+    assert_eq!(reads.load(Ordering::SeqCst), 2, "the .bin file is not read");
+    project.flush().expect("flushes");
+    drop(project);
+
+    // Opened again: nothing changed, nothing to do.
+    let mut project = open(store.path(), &reads, 1);
+    assert!(project.is_dumb(), "until the files are compared");
+    project.sync(scan(root, &[])).expect("syncs");
+    assert!(!project.is_dumb());
+    assert_eq!(holders(&project, "apple"), ["a.txt"]);
+
+    // One file changes, one goes.
+    std::fs::write(root.join("b.txt"), "plum and more").expect("write");
+    std::fs::remove_file(root.join("a.txt")).expect("remove");
+    project.sync(scan(root, &[])).expect("syncs");
+    assert_eq!(project.progress().total, 1);
+    project.run(10).expect("runs");
+    assert!(holders(&project, "pear").is_empty());
+    assert_eq!(holders(&project, "plum"), ["b.txt"]);
+    assert_eq!(reads.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn open_files_go_first_and_a_new_index_version_reads_everything() {
+    let project_dir = tempfile::tempdir().expect("temp");
+    let store = tempfile::tempdir().expect("temp");
+    let root = project_dir.path();
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        std::fs::write(root.join(name), name).expect("write");
+    }
+    let reads = Arc::new(AtomicUsize::new(0));
+    let mut project = open(store.path(), &reads, 1);
+    project.sync(scan(root, &["c.txt"])).expect("syncs");
+    project.run(1).expect("runs");
+    assert_eq!(holders(&project, "c.txt"), ["c.txt"], "the open file first");
+    // b.txt opens meanwhile: it moves ahead of a.txt.
+    project
+        .touch(&root.join("b.txt"), Priority::Open)
+        .expect("touches");
+    project.run(1).expect("runs");
+    assert_eq!(holders(&project, "b.txt"), ["b.txt"]);
+    assert!(holders(&project, "a.txt").is_empty());
+    project.run(10).expect("runs");
+    project.flush().expect("flushes");
+    drop(project);
+
+    let mut project = open(store.path(), &reads, 2);
+    project.sync(scan(root, &[])).expect("syncs");
+    assert_eq!(
+        project.progress().total,
+        3,
+        "another version reads every file"
+    );
+    project.run(10).expect("runs");
+    assert_eq!(holders(&project, "a.txt"), ["a.txt"]);
+}
+
+#[test]
+fn unreadable_ids_start_the_project_over() {
+    let store = tempfile::tempdir().expect("temp");
+    let reads = Arc::new(AtomicUsize::new(0));
+    drop(open(store.path(), &reads, 1));
+    std::fs::write(store.path().join(super::PATHS), b"garbage").expect("write");
+    let project = open(store.path(), &reads, 1);
+    assert!(project.is_dumb());
+    assert!(project.indexes().index("words").is_some());
+}

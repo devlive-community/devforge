@@ -129,6 +129,13 @@ impl FileIndexes {
             .collect()
     }
 
+    /// Whether any index takes the file at `path`.
+    pub fn accepts_any(&self, path: &Path) -> bool {
+        self.indexes
+            .iter()
+            .any(|(indexer, _)| indexer.accepts(path))
+    }
+
     /// Reads `input` with every index that takes its file; an index that no longer takes it
     /// forgets it. An index that read the same content before (in any file, or at the same
     /// path when it reads paths) takes what it found then.

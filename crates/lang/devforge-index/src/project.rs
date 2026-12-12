@@ -1,0 +1,341 @@
+//! The indexes of one project and the work of keeping them up to date: which files changed
+//! since they were indexed, in what order to index them, and whether the indexes are complete.
+//!
+//! A project's index folder holds `paths` (see [`crate::paths`]), `stamps` (the size and
+//! modification time each file had when it was indexed: the magic `DFIDXSTM`, its version, a
+//! `varint` count, then each id, nanoseconds and size as `varint`s, and the CRC-32 of all
+//! before it) and a folder per index. Stamps are written after the indexes, so they never
+//! claim more than the indexes hold.
+//!
+//! Files wait in three queues, [`Priority::Open`] first, then [`Priority::Project`], then
+//! [`Priority::Library`]. While any file waits the indexes are incomplete ("dumb"): what
+//! depends on them should say so or answer from what there is.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::UNIX_EPOCH;
+
+use devforge_base::{Error, FileId, Result};
+
+use crate::file_index::Options;
+use crate::indexes::{FileIndexer, FileIndexes, IndexInput};
+use crate::paths::{PATHS, PathIds};
+use crate::segment::write_file;
+use crate::varint::{self, Reader, corrupt};
+
+const STAMPS: &str = "stamps";
+const STAMPS_MAGIC: &[u8; 8] = b"DFIDXSTM";
+const STAMPS_VERSION: u32 = 1;
+/// Larger files are indexed as empty.
+pub const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// How soon a file is indexed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Priority {
+    /// Open in an editor.
+    Open,
+    /// The project's own files.
+    Project,
+    /// Libraries the project uses.
+    Library,
+}
+
+/// What a file looked like when it was indexed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    /// Nanoseconds since 1970.
+    pub modified: u64,
+    pub size: u64,
+}
+
+impl Stamp {
+    /// The stamp of `metadata`.
+    pub fn of(metadata: &fs::Metadata) -> Self {
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |since| {
+                u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)
+            });
+        Self {
+            modified,
+            size: metadata.len(),
+        }
+    }
+}
+
+/// How far the indexing is: of the files queued since the queues were last empty, how many
+/// are done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Progress {
+    pub done: usize,
+    pub total: usize,
+}
+
+/// The indexes of a project.
+#[derive(Debug)]
+pub struct ProjectIndex {
+    dir: PathBuf,
+    indexes: FileIndexes,
+    paths: PathIds,
+    stamps: HashMap<u32, Stamp>,
+    stamps_changed: bool,
+    queues: [VecDeque<u32>; 3],
+    /// The files waiting, at the priority they wait at.
+    waiting: HashMap<u32, Priority>,
+    done: usize,
+    /// Whether the next sync must queue every file: an index starts over.
+    full_build: bool,
+    /// Whether the files were compared with the stamps since opening.
+    synced: bool,
+}
+
+impl ProjectIndex {
+    /// The indexes `indexers` read, kept in `dir`. A folder whose ids cannot be read is
+    /// emptied, and every index starts over.
+    pub fn open(
+        dir: &Path,
+        platform: &str,
+        options: Options,
+        indexers: Vec<Arc<dyn FileIndexer>>,
+    ) -> Result<Self> {
+        fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
+        let paths = match PathIds::open(&dir.join(PATHS)) {
+            Ok(paths) => paths,
+            Err(_) => {
+                fs::remove_dir_all(dir).map_err(|e| io_error(dir, &e))?;
+                fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
+                PathIds::open(&dir.join(PATHS))?
+            }
+        };
+        let mut indexes = FileIndexes::new(&dir.join("indexes"), platform, options);
+        for indexer in indexers {
+            indexes.add(indexer)?;
+        }
+        let stamps = read_stamps(&dir.join(STAMPS)).unwrap_or_default();
+        let full_build = !indexes.needing_full_build().is_empty();
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            indexes,
+            paths,
+            stamps,
+            stamps_changed: false,
+            queues: Default::default(),
+            waiting: HashMap::new(),
+            done: 0,
+            full_build,
+            synced: false,
+        })
+    }
+
+    pub fn indexes(&self) -> &FileIndexes {
+        &self.indexes
+    }
+
+    /// The id of the file at `path` in these indexes, if it has one.
+    pub fn file_id(&self, path: &Path) -> Option<FileId> {
+        self.paths.get(path)
+    }
+
+    /// The path of `file`.
+    pub fn path(&self, file: FileId) -> Option<&Path> {
+        self.paths.path(file)
+    }
+
+    /// Whether the indexes are incomplete: the files were not compared with what was indexed
+    /// yet, or some wait to be indexed.
+    pub fn is_dumb(&self) -> bool {
+        !self.synced || !self.waiting.is_empty()
+    }
+
+    pub fn progress(&self) -> Progress {
+        Progress {
+            done: self.done,
+            total: self.done + self.waiting.len(),
+        }
+    }
+
+    /// Takes the project's files as they are now (path, stamp, priority): those changed since
+    /// they were indexed, or all when an index starts over, are queued; those gone are
+    /// forgotten.
+    pub fn sync(
+        &mut self,
+        files: impl IntoIterator<Item = (PathBuf, Stamp, Priority)>,
+    ) -> Result<()> {
+        let mut seen = HashSet::new();
+        for (path, stamp, priority) in files {
+            let id = self.paths.intern(&path);
+            seen.insert(id.raw());
+            if self.full_build || self.stamps.get(&id.raw()) != Some(&stamp) {
+                self.queue(id.raw(), priority);
+            }
+        }
+        let gone: Vec<u32> = self
+            .stamps
+            .keys()
+            .copied()
+            .filter(|id| !seen.contains(id))
+            .collect();
+        for id in gone {
+            self.forget_id(id)?;
+        }
+        self.full_build = false;
+        self.synced = true;
+        self.paths.flush()
+    }
+
+    /// Queues the file at `path`, which changed or opened; one already waiting moves up to
+    /// `priority` when that is sooner.
+    pub fn touch(&mut self, path: &Path, priority: Priority) -> Result<()> {
+        let id = self.paths.intern(path);
+        self.queue(id.raw(), priority);
+        self.paths.flush()
+    }
+
+    /// Forgets the file at `path`, which is gone.
+    pub fn forget(&mut self, path: &Path) -> Result<()> {
+        match self.paths.get(path) {
+            Some(id) => self.forget_id(id.raw()),
+            None => Ok(()),
+        }
+    }
+
+    fn forget_id(&mut self, id: u32) -> Result<()> {
+        self.waiting.remove(&id);
+        if self.stamps.remove(&id).is_some() {
+            self.stamps_changed = true;
+        }
+        self.indexes.remove_file(FileId::new(id))
+    }
+
+    fn queue(&mut self, id: u32, priority: Priority) {
+        if self.waiting.is_empty() {
+            self.done = 0;
+        }
+        match self.waiting.get(&id) {
+            Some(waits) if *waits <= priority => return,
+            _ => {}
+        }
+        self.waiting.insert(id, priority);
+        self.queues[priority as usize].push_back(id);
+    }
+
+    /// The next file to index, soonest first.
+    fn next(&mut self) -> Option<u32> {
+        for at in 0..self.queues.len() {
+            while let Some(id) = self.queues[at].pop_front() {
+                // A file that moved up waits in a sooner queue too.
+                if self.waiting.get(&id).is_some_and(|p| *p as usize == at) {
+                    self.waiting.remove(&id);
+                    return Some(id);
+                }
+            }
+        }
+        None
+    }
+
+    /// Indexes up to `max` waiting files, soonest first; how many it did.
+    pub fn run(&mut self, max: usize) -> Result<usize> {
+        let mut count = 0;
+        while count < max {
+            let Some(id) = self.next() else {
+                break;
+            };
+            count += 1;
+            self.done += 1;
+            let Some(path) = self.paths.path(FileId::new(id)).map(Path::to_path_buf) else {
+                continue;
+            };
+            let Ok(metadata) = fs::metadata(&path) else {
+                self.forget_id(id)?;
+                continue;
+            };
+            let stamp = Stamp::of(&metadata);
+            let wanted = self.indexes.accepts_any(&path)
+                && metadata.is_file()
+                && metadata.len() <= MAX_FILE_BYTES;
+            let content = if !wanted {
+                Vec::new()
+            } else {
+                // Unreadable now (taken away meanwhile, no permission): indexed as empty.
+                fs::read(&path).unwrap_or_default()
+            };
+            self.indexes.index_file(&IndexInput {
+                file: FileId::new(id),
+                path: &path,
+                content: &content,
+            })?;
+            self.stamps.insert(id, stamp);
+            self.stamps_changed = true;
+        }
+        Ok(count)
+    }
+
+    /// Writes the indexes, then the stamps.
+    pub fn flush(&mut self) -> Result<()> {
+        self.paths.flush()?;
+        self.indexes.flush()?;
+        if self.stamps_changed {
+            write_stamps(&self.dir.join(STAMPS), &self.stamps)?;
+            self.stamps_changed = false;
+        }
+        Ok(())
+    }
+}
+
+fn read_stamps(file: &Path) -> Result<HashMap<u32, Stamp>> {
+    let bytes = fs::read(file).map_err(|e| io_error(file, &e))?;
+    if bytes.len() < STAMPS_MAGIC.len() + 8 {
+        return Err(corrupt("stamps"));
+    }
+    let (body, sum) = bytes.split_at(bytes.len() - 4);
+    if crc32fast::hash(body).to_le_bytes() != sum {
+        return Err(corrupt("stamps"));
+    }
+    let mut reader = Reader::new(body);
+    if reader.take(STAMPS_MAGIC.len())? != STAMPS_MAGIC || reader.u32_le()? != STAMPS_VERSION {
+        return Err(corrupt("stamps"));
+    }
+    let count = reader.len()?;
+    if count > reader.remaining() {
+        return Err(corrupt("stamps"));
+    }
+    let mut stamps = HashMap::with_capacity(count);
+    for _ in 0..count {
+        let id = reader.u32_varint()?;
+        let modified = reader.varint()?;
+        let size = reader.varint()?;
+        stamps.insert(id, Stamp { modified, size });
+    }
+    Ok(stamps)
+}
+
+fn write_stamps(file: &Path, stamps: &HashMap<u32, Stamp>) -> Result<()> {
+    let mut out = STAMPS_MAGIC.to_vec();
+    out.extend_from_slice(&STAMPS_VERSION.to_le_bytes());
+    varint::put(&mut out, stamps.len() as u64);
+    let mut ids: Vec<&u32> = stamps.keys().collect();
+    ids.sort_unstable();
+    for id in ids {
+        let stamp = stamps[id];
+        varint::put(&mut out, u64::from(*id));
+        varint::put(&mut out, stamp.modified);
+        varint::put(&mut out, stamp.size);
+    }
+    let sum = crc32fast::hash(&out);
+    out.extend_from_slice(&sum.to_le_bytes());
+    write_file(file, &out)
+}
+
+fn io_error(path: &Path, error: &std::io::Error) -> Error {
+    Error::new("index.io")
+        .with("path", path.display().to_string())
+        .with("reason", error.to_string())
+}
+
+#[cfg(test)]
+#[path = "project_test.rs"]
+mod tests;

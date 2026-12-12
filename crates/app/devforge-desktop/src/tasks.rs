@@ -210,7 +210,6 @@ impl Tasks {
     }
 
     /// Runs `work` as a task of the platform's.
-    #[cfg(test)]
     pub fn spawn(
         &self,
         spec: TaskSpec,
@@ -232,6 +231,17 @@ impl Tasks {
 
     pub fn logs(&self, id: TaskId, from: u64) -> Vec<devforge_tasks::LogLine> {
         self.manager.logs(id, from)
+    }
+
+    /// Forgets the finished task `id`; one still running stays.
+    pub fn forget(&self, id: TaskId) {
+        let finished = self
+            .manager
+            .info(id)
+            .is_some_and(|task| task.state.is_finished());
+        if finished && self.manager.take(id).is_some() {
+            self.listeners.notify(CHANGED, json!({}));
+        }
     }
 
     /// Forgets every finished task.

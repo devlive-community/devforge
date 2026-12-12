@@ -689,5 +689,12 @@
       "when": "当 {condition} 时停下",
       "logs": "记录：{message}"
     }
+  },
+  "index": {
+    "task": "正在索引 {project}",
+    "indexing": "正在索引… {percent}%",
+    "paused": "索引已暂停",
+    "pause": "暂停索引；依赖索引的功能会一直不完整",
+    "resume": "继续索引"
   }
 }

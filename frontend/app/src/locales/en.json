@@ -689,5 +689,12 @@
       "when": "Stops when {condition}",
       "logs": "Logs: {message}"
     }
+  },
+  "index": {
+    "task": "Indexing {project}",
+    "indexing": "Indexing… {percent}%",
+    "paused": "Indexing paused",
+    "pause": "Pause indexing; features that rely on the index stay incomplete",
+    "resume": "Resume indexing"
   }
 }

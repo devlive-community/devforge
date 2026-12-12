@@ -22,6 +22,7 @@ use crate::formatters::Formatters;
 use crate::grammars::Grammars;
 use crate::hot_exit::{self, HotExit};
 use crate::i18n::Translations;
+use crate::indexing::Indexing;
 use crate::language_servers::LanguageServers;
 use crate::menus::Menus;
 use crate::onboarding::Onboarding;
@@ -98,6 +99,7 @@ pub struct Core {
     settings: Arc<SettingsService>,
     search: Arc<Search>,
     find_in_files: Arc<FindInFiles>,
+    indexing: Arc<Indexing>,
     backends: Arc<Backends>,
     notices: Arc<Notices>,
 }
@@ -322,6 +324,13 @@ impl Core {
         // Plugins' own code, behind their UI modules.
         // Background tasks: the platform's and those plugins run.
         let tasks = Arc::new(Tasks::new());
+        // The projects' indexes, kept up to date as tasks.
+        let indexing = Indexing::new(
+            Arc::clone(projects.shell()),
+            Arc::clone(&tasks),
+            Arc::clone(&windows),
+            Arc::clone(&documents),
+        );
         let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
         let network = Arc::new(
             PluginNetwork::new(Arc::clone(&downloads), Arc::clone(&settings))
@@ -465,6 +474,7 @@ impl Core {
             settings,
             search,
             find_in_files,
+            indexing,
             backends,
             notices,
         })
@@ -525,6 +535,11 @@ impl Core {
         &self.quit
     }
 
+    /// The projects' indexes.
+    pub fn indexing(&self) -> &Arc<Indexing> {
+        &self.indexing
+    }
+
     pub fn plugins(&self) -> &Arc<Plugins> {
         &self.plugins
     }
@@ -559,6 +574,7 @@ impl Core {
         self.debugger.window_closed(window);
         self.windows.remove(window);
         self.search.window_closed(window);
+        self.indexing.window_closed(window);
         self.backends.window_closed(window);
         self.notices.window_closed(window);
     }
@@ -647,6 +663,7 @@ impl Core {
         self.settings.serve(&mut router)?;
         self.search.serve(window, &mut router)?;
         self.find_in_files.serve(window, &mut router)?;
+        self.indexing.serve(window, &mut router)?;
         self.backends.serve(window, &mut router)?;
         self.notices.serve(window, &mut router)?;
         Ok(router)

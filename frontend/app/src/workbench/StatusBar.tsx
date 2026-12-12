@@ -2,6 +2,7 @@ import { Tooltip } from "@devforge/ui";
 import { useTranslation } from "react-i18next";
 
 import { pluginText } from "../i18n.ts";
+import { IndexStatus } from "../indexing/IndexStatus.tsx";
 import { TasksIndicator } from "../tasks/TasksIndicator.tsx";
 import type { StatusBarWidget } from "./types.ts";
 
@@ -12,7 +13,7 @@ function Widget({ widget }: { widget: StatusBarWidget }) {
   return widget.tooltip ? <Tooltip content={pluginText(widget.plugin, widget.tooltip)} placement="top">{text}</Tooltip> : text;
 }
 
-/** The strip along the bottom of the window: the widgets plugins contribute, and background tasks. */
+/** The strip along the bottom of the window: the widgets plugins contribute, the indexing, and background tasks. */
 export function StatusBar({ widgets }: { widgets: StatusBarWidget[] }) {
   const { t } = useTranslation();
   const side = (alignment: StatusBarWidget["alignment"]) =>
@@ -25,6 +26,7 @@ export function StatusBar({ widgets }: { widgets: StatusBarWidget[] }) {
       <div className="flex min-w-0 items-center gap-1">{side("left")}</div>
       <div className="flex min-w-0 items-center gap-1">
         {side("right")}
+        <IndexStatus />
         <TasksIndicator />
       </div>
     </footer>

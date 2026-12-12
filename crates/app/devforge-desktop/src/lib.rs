@@ -18,6 +18,7 @@ mod fuzzy;
 mod grammars;
 mod hot_exit;
 mod i18n;
+mod indexing;
 mod injection;
 mod keymaps;
 mod language_servers;
@@ -302,6 +303,8 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
     if let Ok(data) = app.path().data_dir() {
         core.plugins()
             .set_data_root(data.join("devforge").join("plugin-data"));
+        core.indexing()
+            .set_root(data.join("devforge").join("index"));
         if let Err(error) = core.use_resources(data.join("devforge").join("resources")) {
             tracing::warn!(%error, "plugin resources are unavailable");
         }
