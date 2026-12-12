@@ -1407,6 +1407,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-format"
+version = "0.1.0"
+
+[[package]]
 name = "devforge-gradle-backend"
 version = "0.1.0"
 dependencies = [
