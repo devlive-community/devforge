@@ -118,9 +118,16 @@ fn foreign_or_broken_files_are_refused() {
     for len in 0..bytes.len() {
         assert!(Segment::from_bytes(bytes[..len].to_vec()).is_err(), "{len}");
     }
-    let mut longer = bytes;
+    let mut longer = bytes.clone();
     longer.push(0);
     assert!(Segment::from_bytes(longer).is_err());
+    // Any byte changed after the magic and version is caught by the checksum.
+    for at in 12..bytes.len() {
+        let mut changed = bytes.clone();
+        changed[at] ^= 0x10;
+        let error = Segment::from_bytes(changed).expect_err("changed");
+        assert_eq!(error.code(), "index.segment.checksum", "{at}");
+    }
 
     let dir = tempfile::tempdir().expect("temp");
     let empty = dir.path().join("empty.seg");

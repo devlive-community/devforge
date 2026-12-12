@@ -17,7 +17,7 @@ use crate::varint::{self, Reader, corrupt};
 /// The first bytes of a segment file.
 pub const MAGIC: &[u8; 8] = b"DFIDXSEG";
 /// The version of the segment format this code writes and reads.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// Which index wrote a segment, and with what.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,51 +72,93 @@ impl SegmentWriter {
 
     /// The segment file's bytes.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        let mut out = Vec::new();
-        out.extend_from_slice(MAGIC);
-        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
-        varint::put_bytes(&mut out, self.header.index.as_bytes());
-        varint::put(&mut out, u64::from(self.header.index_version));
-        varint::put_bytes(&mut out, self.header.platform.as_bytes());
-
-        let mut bitmap = Vec::with_capacity(self.files.serialized_size());
-        // Writing to a vector does not fail.
-        let _ = self.files.serialize_into(&mut bitmap);
-        varint::put_bytes(&mut out, &bitmap);
-
-        let mut lists = Vec::new();
-        let mut keys = fst::MapBuilder::memory();
+        let mut builder = Builder::new(&self.header, &self.files);
         for (key, files) in &self.entries {
-            keys.insert(key, lists.len() as u64).map_err(fst_error)?;
-            postings::encode(
-                &mut lists,
+            builder.add(
+                key,
                 files.iter().map(|(file, value)| (*file, value.as_slice())),
-            );
+            )?;
         }
-        let keys = keys.into_inner().map_err(fst_error)?;
-        varint::put_bytes(&mut out, &keys);
-        varint::put_bytes(&mut out, &lists);
-        Ok(out)
+        builder.finish()
     }
 
     /// Writes the segment to `path`: to a file beside it first, which then takes its name, so
     /// that `path` holds either nothing or the whole segment.
     pub fn write(&self, path: &Path) -> Result<()> {
-        let bytes = self.to_bytes()?;
-        let mut partial = path.as_os_str().to_owned();
-        partial.push(".partial");
-        let partial = Path::new(&partial);
-        let written = File::create(partial)
-            .and_then(|mut file| {
-                file.write_all(&bytes)?;
-                file.sync_all()
-            })
-            .and_then(|()| fs::rename(partial, path));
-        written.map_err(|e| {
-            let _ = fs::remove_file(partial);
-            io_error(path, &e)
-        })
+        write_file(path, &self.to_bytes()?)
     }
+}
+
+/// Puts a segment's bytes together, its keys added in order.
+pub(crate) struct Builder {
+    out: Vec<u8>,
+    keys: fst::MapBuilder<Vec<u8>>,
+    lists: Vec<u8>,
+}
+
+impl Builder {
+    pub(crate) fn new(header: &SegmentHeader, files: &RoaringBitmap) -> Self {
+        let mut out = Vec::new();
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        varint::put_bytes(&mut out, header.index.as_bytes());
+        varint::put(&mut out, u64::from(header.index_version));
+        varint::put_bytes(&mut out, header.platform.as_bytes());
+        let mut bitmap = Vec::with_capacity(files.serialized_size());
+        // Writing to a vector does not fail.
+        let _ = files.serialize_into(&mut bitmap);
+        varint::put_bytes(&mut out, &bitmap);
+        Self {
+            out,
+            keys: fst::MapBuilder::memory(),
+            lists: Vec::new(),
+        }
+    }
+
+    /// Adds `key`, after the keys added before it, held by `entries` (ascending by file).
+    pub(crate) fn add<'a>(
+        &mut self,
+        key: &[u8],
+        entries: impl Iterator<Item = (u32, &'a [u8])> + Clone,
+    ) -> Result<()> {
+        self.keys
+            .insert(key, self.lists.len() as u64)
+            .map_err(fst_error)?;
+        postings::encode(&mut self.lists, entries);
+        Ok(())
+    }
+
+    /// The bytes, ending with the checksum of all before it.
+    pub(crate) fn finish(self) -> Result<Vec<u8>> {
+        let Self {
+            mut out,
+            keys,
+            lists,
+        } = self;
+        let keys = keys.into_inner().map_err(fst_error)?;
+        varint::put_bytes(&mut out, &keys);
+        varint::put_bytes(&mut out, &lists);
+        let sum = crc32fast::hash(&out);
+        out.extend_from_slice(&sum.to_le_bytes());
+        Ok(out)
+    }
+}
+
+/// Writes `bytes` to `path` through a file beside it that then takes its name.
+pub(crate) fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = Path::new(&partial);
+    let written = File::create(partial)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(partial, path));
+    written.map_err(|e| {
+        let _ = fs::remove_file(partial);
+        io_error(path, &e)
+    })
 }
 
 /// The bytes of a segment: a memory map of its file, or bytes in memory.
@@ -171,7 +213,7 @@ impl Segment {
     pub fn open(path: &Path) -> Result<Self> {
         let file = File::open(path).map_err(|e| io_error(path, &e))?;
         let len = file.metadata().map_err(|e| io_error(path, &e))?.len();
-        if len < (MAGIC.len() + 4) as u64 {
+        if len < (MAGIC.len() + 8) as u64 {
             return Err(corrupt("truncated"));
         }
         Self::parse(Arc::new(Backing::Mapped(map(&file, path)?)))
@@ -183,7 +225,11 @@ impl Segment {
     }
 
     fn parse(backing: Arc<Backing>) -> Result<Self> {
-        let whole = (*backing).as_ref();
+        let all = (*backing).as_ref();
+        if all.len() < MAGIC.len() + 8 || &all[..MAGIC.len()] != MAGIC {
+            return Err(corrupt("magic"));
+        }
+        let (whole, sum) = all.split_at(all.len() - 4);
         let mut reader = Reader::new(whole);
         if reader.take(MAGIC.len())? != MAGIC {
             return Err(corrupt("magic"));
@@ -191,6 +237,9 @@ impl Segment {
         let version = reader.u32_le()?;
         if version != FORMAT_VERSION {
             return Err(Error::new("index.segment.format").with("version", u64::from(version)));
+        }
+        if crc32fast::hash(whole).to_le_bytes() != sum {
+            return Err(Error::new("index.segment.checksum"));
         }
         let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).map_err(|_| corrupt("header"));
         let index = text(reader.bytes()?)?;
@@ -225,6 +274,16 @@ impl Segment {
             keys,
             lists: slice(lists_start, lists_end),
         })
+    }
+
+    /// The key map, for walking several segments' keys together.
+    pub(crate) fn keys(&self) -> &fst::Map<impl AsRef<[u8]>> {
+        &self.keys
+    }
+
+    /// The posting list at `at` of the postings.
+    pub(crate) fn postings_at(&self, at: u64) -> Result<Postings> {
+        self.postings(at)
     }
 
     pub fn header(&self) -> &SegmentHeader {

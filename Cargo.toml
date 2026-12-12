@@ -86,6 +86,7 @@ tempfile = "3"
 fst = { version = "0.4", default-features = false }
 roaring = { version = "0.12", default-features = false, features = ["std"] }
 memmap2 = "0.9"
+crc32fast = "1"
 criterion = { version = "0.7", default-features = false }
 toml = "1.2"
 syn = { version = "2", default-features = false, features = ["full", "parsing"] }
