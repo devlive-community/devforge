@@ -113,6 +113,9 @@ impl Language for Java {
     }
 }
 
+#[doc(hidden)]
+pub mod fuzzing;
+
 #[cfg(test)]
 #[path = "lib_test.rs"]
 mod tests;

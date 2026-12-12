@@ -1,0 +1,44 @@
+# Fuzz targets for the Java lexer and parser, run with cargo-fuzz on a nightly toolchain:
+#
+#     cargo +nightly fuzz run parse
+#
+# The checks they make live in `devforge_java_parser::fuzzing`, which the stable test suite
+# also runs.
+
+[package]
+name = "devforge-java-parser-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+devforge-java-parser = { path = ".." }
+
+# Not a member of the repository's workspace: cargo-fuzz builds it on its own.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "lex"
+path = "fuzz_targets/lex.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reparse"
+path = "fuzz_targets/reparse.rs"
+test = false
+doc = false
+bench = false
