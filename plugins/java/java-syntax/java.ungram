@@ -404,6 +404,7 @@ Expr =
 | ParenExpr
 | FieldAccess
 | MethodCall
+| ConstructorCall
 | NewExpr
 | ArrayCreation
 | ArrayAccess
@@ -445,6 +446,10 @@ MethodCall =
 
 Arguments =
   '(' (Expr (',' Expr)*)? ')'
+
+// `this(a)`, `super(a)` or `outer.super(a)`, first in a constructor.
+ConstructorCall =
+  (qualifier:Expr '.')? TypeArgs? ('this' | 'super') Arguments
 
 NewExpr =
   (outer:Expr '.')? 'new' TypeArgs? Type Arguments ClassBody?

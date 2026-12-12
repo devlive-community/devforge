@@ -4,10 +4,9 @@ use devforge_java_syntax::kinds::*;
 use devforge_parser_kit::{CompletedMarker, Marker, Parser, TokenSet};
 use devforge_syntax::SyntaxKind;
 
+use super::exprs::{arguments, element_value, variable_init};
 use super::types::{PRIMITIVES, at_type, trailing_dims, type_, type_params, types_joined};
-use super::{
-    MODIFIER_KEYWORDS, arguments, at_annotation, at_word, block, expression_tokens, modifiers, name,
-};
+use super::{MODIFIER_KEYWORDS, at_annotation, at_word, block, modifiers, name};
 
 /// Tokens a member always starts with and the member grammar always consumes: where a class
 /// body goes on after an error.
@@ -194,7 +193,7 @@ fn method_or_field(p: &mut Parser<'_>, m: Marker) -> CompletedMarker {
         if p.at(DEFAULT_KW) {
             let value = p.start();
             p.bump(DEFAULT_KW);
-            expression_tokens(p);
+            element_value(p);
             value.complete(p, DEFAULT_VALUE);
         }
         if p.at(L_CURLY) {
@@ -219,7 +218,7 @@ fn method_or_field(p: &mut Parser<'_>, m: Marker) -> CompletedMarker {
 pub(crate) fn declarator_rest(p: &mut Parser<'_>, m: Marker) {
     trailing_dims(p);
     if p.eat(EQ) {
-        expression_tokens(p);
+        variable_init(p);
     }
     m.complete(p, VARIABLE_DECLARATOR);
 }

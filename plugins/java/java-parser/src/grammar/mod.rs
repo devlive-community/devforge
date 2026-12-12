@@ -1,12 +1,14 @@
 //! Java's grammar, as recursive descent over the parser kit.
 
 mod decls;
+mod exprs;
 mod items;
 mod stmts;
 mod types;
 
 use devforge_java_syntax::kinds::*;
-use devforge_parser_kit::{CompletedMarker, Parser, TokenSet};
+use devforge_parser_kit::{CompletedMarker, Delimited, Parser, TokenSet};
+use devforge_syntax::SyntaxKind;
 
 pub(crate) use items::source_file;
 
@@ -136,44 +138,24 @@ fn annotation(p: &mut Parser<'_>) -> CompletedMarker {
     m.complete(p, ANNOTATION)
 }
 
-/// The arguments of an annotation. Until expressions are parsed, their tokens are kept as
-/// they are.
+/// `(value)` or `(name = value, other = {a, b})`.
 fn annotation_args(p: &mut Parser<'_>) {
     let m = p.start();
     let args = p.open(L_PAREN);
     while !p.at_close(&args) {
-        p.bump_any();
+        let arg = p.start();
+        if p.at(IDENT) && p.nth_at(1, EQ) {
+            name(p);
+            p.bump(EQ);
+        }
+        exprs::element_value(p);
+        arg.complete(p, ANNOTATION_ARG);
+        if !p.at_close(&args) && !p.eat(COMMA) {
+            break;
+        }
     }
-    p.close(args, R_PAREN);
+    finish_group(p, args, R_PAREN);
     m.complete(p, ANNOTATION_ARGS);
-}
-
-/// Tokens up to the next `,` or `;`, a closing bracket, or a `:` no `?` waits for, where an
-/// expression goes until expressions are parsed. Bracketed groups are taken whole.
-fn expression_tokens(p: &mut Parser<'_>) {
-    let mut questions = 0usize;
-    loop {
-        let kind = p.current();
-        if p.at_end()
-            || [COMMA, SEMICOLON, R_PAREN, R_CURLY, R_BRACK].contains(&kind)
-            || (kind == COLON && questions == 0)
-        {
-            return;
-        }
-        if kind == QUESTION {
-            questions += 1;
-        } else if kind == COLON {
-            questions -= 1;
-        }
-        match p.partner(0) {
-            Some(distance) => {
-                for _ in 0..=distance {
-                    p.bump_any();
-                }
-            }
-            None => p.bump_any(),
-        }
-    }
 }
 
 /// A block between braces.
@@ -181,13 +163,17 @@ fn block(p: &mut Parser<'_>) {
     stmts::block(p);
 }
 
-/// `(a, b)` after a call. Until expressions are parsed, its tokens are kept as they are.
-fn arguments(p: &mut Parser<'_>) {
-    let m = p.start();
-    let args = p.open(L_PAREN);
-    while !p.at_close(&args) {
-        p.bump_any();
+/// Ends a bracketed group: what is left before its closing bracket becomes one error, then
+/// the bracket is consumed or reported missing. An unpaired group skips nothing, so that it
+/// cannot swallow the rest of the file.
+fn finish_group(p: &mut Parser<'_>, group: Delimited, kind: SyntaxKind) {
+    if group.is_paired() && !p.at_close(&group) {
+        let m = p.start();
+        p.error("java.parse.unexpected");
+        while !p.at_close(&group) {
+            p.bump_any();
+        }
+        m.complete(p, SyntaxKind::ERROR);
     }
-    p.close(args, R_PAREN);
-    m.complete(p, ARGUMENTS);
+    p.close(group, kind);
 }

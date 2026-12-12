@@ -4108,6 +4108,7 @@ pub enum Expr {
     ParenExpr(ParenExpr),
     FieldAccess(FieldAccess),
     MethodCall(MethodCall),
+    ConstructorCall(ConstructorCall),
     NewExpr(NewExpr),
     ArrayCreation(ArrayCreation),
     ArrayAccess(ArrayAccess),
@@ -4133,6 +4134,7 @@ impl AstNode for Expr {
             || ParenExpr::can_cast(kind)
             || FieldAccess::can_cast(kind)
             || MethodCall::can_cast(kind)
+            || ConstructorCall::can_cast(kind)
             || NewExpr::can_cast(kind)
             || ArrayCreation::can_cast(kind)
             || ArrayAccess::can_cast(kind)
@@ -4170,6 +4172,9 @@ impl AstNode for Expr {
         }
         if MethodCall::can_cast(syntax.kind()) {
             return MethodCall::cast(syntax).map(Self::MethodCall);
+        }
+        if ConstructorCall::can_cast(syntax.kind()) {
+            return ConstructorCall::cast(syntax).map(Self::ConstructorCall);
         }
         if NewExpr::can_cast(syntax.kind()) {
             return NewExpr::cast(syntax).map(Self::NewExpr);
@@ -4225,6 +4230,7 @@ impl AstNode for Expr {
             Self::ParenExpr(it) => it.syntax(),
             Self::FieldAccess(it) => it.syntax(),
             Self::MethodCall(it) => it.syntax(),
+            Self::ConstructorCall(it) => it.syntax(),
             Self::NewExpr(it) => it.syntax(),
             Self::ArrayCreation(it) => it.syntax(),
             Self::ArrayAccess(it) => it.syntax(),
@@ -4282,6 +4288,12 @@ impl From<FieldAccess> for Expr {
 impl From<MethodCall> for Expr {
     fn from(it: MethodCall) -> Self {
         Self::MethodCall(it)
+    }
+}
+
+impl From<ConstructorCall> for Expr {
+    fn from(it: ConstructorCall) -> Self {
+        Self::ConstructorCall(it)
     }
 }
 
@@ -4641,6 +4653,46 @@ impl Arguments {
     }
     pub fn r_paren_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, R_PAREN)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ConstructorCall {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for ConstructorCall {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == CONSTRUCTOR_CALL
+    }
+
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        Self::can_cast(syntax.kind()).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl ConstructorCall {
+    pub fn qualifier(&self) -> Option<Expr> {
+        support::child(&self.syntax)
+    }
+    pub fn dot_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, DOT)
+    }
+    pub fn type_args(&self) -> Option<TypeArgs> {
+        support::child(&self.syntax)
+    }
+    pub fn this_kw_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, THIS_KW)
+    }
+    pub fn super_kw_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SUPER_KW)
+    }
+    pub fn arguments(&self) -> Option<Arguments> {
+        support::child(&self.syntax)
     }
 }
 

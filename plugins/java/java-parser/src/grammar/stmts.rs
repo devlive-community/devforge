@@ -5,8 +5,9 @@ use devforge_parser_kit::{Delimited, Parser, TokenSet};
 use devforge_syntax::SyntaxKind;
 
 use super::decls::{at_type_decl, declaration, declarator_rest};
+use super::exprs::{expr, paren_expr};
 use super::types::{PRIMITIVES, type_};
-use super::{at_annotation, at_modifier, at_word, expression_tokens, modifiers, name};
+use super::{at_annotation, at_modifier, at_word, modifiers, name};
 
 /// Tokens an expression can start with.
 pub(crate) const EXPR_START: TokenSet = PRIMITIVES.union(TokenSet::new(&[
@@ -74,27 +75,7 @@ pub(crate) fn block(p: &mut Parser<'_>) {
 
 /// An expression where the grammar needs one, or an error where none starts.
 fn expression(p: &mut Parser<'_>) {
-    if p.at_set(EXPR_START) {
-        expression_tokens(p);
-    } else {
-        p.error("java.parse.expected-expression");
-    }
-}
-
-/// `( expression )`
-fn paren_expression(p: &mut Parser<'_>) {
-    if !p.at(L_PAREN) {
-        p.expect(L_PAREN);
-        return;
-    }
-    let group = p.open(L_PAREN);
-    if p.at_close(&group) {
-        p.error("java.parse.expected-expression");
-    }
-    while !p.at_close(&group) {
-        p.bump_any();
-    }
-    p.close(group, R_PAREN);
+    expr(p);
 }
 
 /// True where `yield` starts a yield statement rather than naming something.
@@ -139,7 +120,7 @@ pub(crate) fn statement(p: &mut Parser<'_>) {
         IF_KW => {
             let m = p.start();
             p.bump(IF_KW);
-            paren_expression(p);
+            paren_expr(p);
             body(p);
             if p.eat(ELSE_KW) {
                 body(p);
@@ -149,7 +130,7 @@ pub(crate) fn statement(p: &mut Parser<'_>) {
         WHILE_KW => {
             let m = p.start();
             p.bump(WHILE_KW);
-            paren_expression(p);
+            paren_expr(p);
             body(p);
             m.complete(p, WHILE_STMT);
         }
@@ -158,7 +139,7 @@ pub(crate) fn statement(p: &mut Parser<'_>) {
             p.bump(DO_KW);
             body(p);
             p.expect(WHILE_KW);
-            paren_expression(p);
+            paren_expr(p);
             p.expect(SEMICOLON);
             m.complete(p, DO_STMT);
         }
@@ -209,14 +190,14 @@ pub(crate) fn statement(p: &mut Parser<'_>) {
         SWITCH_KW if p.nth_at(1, L_PAREN) && switch_is_statement(p) => {
             let m = p.start();
             p.bump(SWITCH_KW);
-            paren_expression(p);
+            paren_expr(p);
             switch_block(p);
             m.complete(p, SWITCH_STMT);
         }
         SYNCHRONIZED_KW if p.nth_at(1, L_PAREN) => {
             let m = p.start();
             p.bump(SYNCHRONIZED_KW);
-            paren_expression(p);
+            paren_expr(p);
             block(p);
             m.complete(p, SYNCHRONIZED_STMT);
         }
@@ -279,7 +260,7 @@ fn declaration_or_expression(p: &mut Parser<'_>) {
     }
     if p.at_set(EXPR_START) {
         let m = p.start();
-        expression_tokens(p);
+        expr(p);
         p.expect(SEMICOLON);
         m.complete(p, EXPR_STMT);
         return;
@@ -452,7 +433,7 @@ fn resources(p: &mut Parser<'_>) {
             expression(p);
             resource.complete(p, RESOURCE_DECL);
         } else if p.at_set(EXPR_START) {
-            expression_tokens(p);
+            expr(p);
         } else {
             p.err_recover("java.parse.expected-resource", TokenSet::new(&[SEMICOLON]));
         }

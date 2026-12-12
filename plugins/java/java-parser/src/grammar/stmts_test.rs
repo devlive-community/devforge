@@ -3,6 +3,33 @@ use devforge_syntax::{NodeOrToken, SyntaxNode};
 
 use crate::parse;
 
+/// Expression nodes, left out of shapes: their own tests look at them.
+const EXPRESSIONS: [devforge_syntax::SyntaxKind; 23] = [
+    kinds::LITERAL,
+    kinds::NAME_EXPR,
+    kinds::THIS_EXPR,
+    kinds::SUPER_EXPR,
+    kinds::PAREN_EXPR,
+    kinds::FIELD_ACCESS,
+    kinds::METHOD_CALL,
+    kinds::CONSTRUCTOR_CALL,
+    kinds::NEW_EXPR,
+    kinds::ARRAY_CREATION,
+    kinds::ARRAY_ACCESS,
+    kinds::METHOD_REF,
+    kinds::CLASS_LITERAL,
+    kinds::LAMBDA_EXPR,
+    kinds::CAST_EXPR,
+    kinds::PREFIX_EXPR,
+    kinds::POSTFIX_EXPR,
+    kinds::BINARY_EXPR,
+    kinds::INSTANCEOF_EXPR,
+    kinds::CONDITIONAL_EXPR,
+    kinds::ASSIGN_EXPR,
+    kinds::SWITCH_EXPR,
+    kinds::ARRAY_INIT,
+];
+
 /// The statements of `body`, inside a method, as nested kinds without tokens and trivia;
 /// checks that the tree keeps every byte.
 fn shape(body: &str) -> String {
@@ -11,6 +38,7 @@ fn shape(body: &str) -> String {
         let children: Vec<SyntaxNode> = node
             .children_with_tokens()
             .filter_map(NodeOrToken::into_node)
+            .filter(|node| !EXPRESSIONS.contains(&node.kind()))
             .collect();
         if !children.is_empty() {
             out.push('(');
@@ -134,6 +162,7 @@ fn recovers_inside_blocks() {
             "java.parse.expected-statement@25",
             "java.parse.expected-statement@26",
             "java.parse.expected-statement@38",
+            "syntax.expected@43 R_PAREN",
         ]
     );
     assert_eq!(
