@@ -216,3 +216,160 @@ fn an_empty_query_finds_nothing() {
     assert!(found.is_empty());
     assert_eq!(summary.searched, 0);
 }
+
+mod indexed {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use devforge_base::{CancellationToken, PluginId};
+
+    use super::super::{FindInFiles, FindQuery, Summary};
+    use super::{project, query, relatives};
+    use crate::documents::Documents;
+    use crate::i18n::{PLATFORM, Translations};
+    use crate::indexing::{Indexing, State};
+    use crate::menus::Menus;
+    use crate::search::Search;
+    use crate::sessions::{Windows, lock};
+    use crate::settings::SettingsService;
+    use crate::tasks::Tasks;
+    use crate::testing::{FakeShell, projects};
+
+    struct Fixture {
+        _project: tempfile::TempDir,
+        _store: tempfile::TempDir,
+        root: std::path::PathBuf,
+        indexing: Arc<Indexing>,
+        find: FindInFiles,
+    }
+
+    fn fixture() -> Fixture {
+        let project = project(&[
+            ("a.txt", b"hello world"),
+            ("b.txt", b"other text"),
+            ("src/c.txt", b"say Hello"),
+        ]);
+        let store = tempfile::tempdir().expect("store");
+        let root = project.path().to_path_buf();
+        let shell = Arc::new(FakeShell::default());
+        lock(&shell.projects).insert("main".into(), root.clone());
+        let documents = Arc::new(Documents::new().expect("documents"));
+        let indexing = Indexing::new(
+            Arc::clone(&shell) as Arc<dyn crate::projects::Shell>,
+            Arc::new(Tasks::new()),
+            Arc::new(Windows::default()),
+            Arc::clone(&documents),
+        );
+        indexing.set_root(store.path().to_path_buf());
+        indexing.add_indexer(Arc::new(devforge_index::TrigramIndexer));
+        let translations = Arc::new(Translations::new(vec!["en-US".into()]).expect("translations"));
+        let settings = Arc::new(
+            SettingsService::new(&PluginId::parse(PLATFORM).expect("id"), None).expect("settings"),
+        );
+        let menus = Arc::new(
+            Menus::new(
+                Arc::clone(&translations),
+                Arc::new(projects(&shell)),
+                Arc::clone(&documents),
+                Arc::default(),
+            )
+            .expect("menus"),
+        );
+        let search = Arc::new(Search::new(shell, menus, settings, translations));
+        Fixture {
+            _project: project,
+            _store: store,
+            root,
+            indexing,
+            find: FindInFiles::new(search, documents),
+        }
+    }
+
+    fn wait_ready(indexing: &Arc<Indexing>) {
+        let started = Instant::now();
+        loop {
+            let status = indexing.status("main").expect("status").expect("a project");
+            if status.state == State::Ready && !indexing.is_busy() {
+                return;
+            }
+            assert!(started.elapsed() < Duration::from_secs(10), "{status:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn run(find: &FindInFiles, query: &FindQuery) -> (Vec<String>, Summary) {
+        let mut found = Vec::new();
+        let summary = find
+            .run("main", query, &CancellationToken::new(), &mut |batch| {
+                found.extend(batch);
+            })
+            .expect("find");
+        let mut names: Vec<String> = relatives(&found).into_iter().map(String::from).collect();
+        names.sort();
+        (names, summary)
+    }
+
+    #[test]
+    fn the_trigram_index_narrows_the_files_read() {
+        let fixture = fixture();
+        let (found, summary) = run(&fixture.find, &query("hello"));
+        assert_eq!(found, ["a.txt", "src/c.txt"]);
+        assert_eq!(summary.searched, 3, "no indexes: every file is read");
+
+        fixture.find.set_indexing(Arc::clone(&fixture.indexing));
+        wait_ready(&fixture.indexing);
+        let (found, summary) = run(&fixture.find, &query("hello"));
+        assert_eq!(found, ["a.txt", "src/c.txt"], "case is ignored as before");
+        assert_eq!(summary.searched, 2, "only the files holding the trigrams");
+
+        let exact = FindQuery {
+            case_sensitive: true,
+            ..query("Hello")
+        };
+        let (found, summary) = run(&fixture.find, &exact);
+        assert_eq!(found, ["src/c.txt"]);
+        assert_eq!(
+            summary.searched, 2,
+            "the index ignores case, the match does not"
+        );
+
+        let regex = FindQuery {
+            regex: true,
+            ..query("wor(ld|ry)")
+        };
+        let (found, summary) = run(&fixture.find, &regex);
+        assert_eq!(found, ["a.txt"]);
+        assert_eq!(summary.searched, 1);
+
+        let (found, summary) = run(&fixture.find, &query("xyz"));
+        assert!(found.is_empty());
+        assert_eq!(summary.searched, 0);
+
+        let open = FindQuery {
+            regex: true,
+            ..query("[a-z]+ text")
+        };
+        let (found, _) = run(&fixture.find, &open);
+        assert_eq!(
+            found,
+            ["b.txt"],
+            "a part it cannot pin down still narrows by the rest"
+        );
+
+        let short = run(&fixture.find, &query("he")).1;
+        assert_eq!(
+            short.searched, 3,
+            "too short for a trigram: every file is read"
+        );
+    }
+
+    #[test]
+    fn files_the_index_does_not_know_are_read() {
+        let fixture = fixture();
+        fixture.find.set_indexing(Arc::clone(&fixture.indexing));
+        wait_ready(&fixture.indexing);
+        std::fs::write(fixture.root.join("new.txt"), "hello again").expect("write");
+        let (found, _) = run(&fixture.find, &query("hello"));
+        assert!(found.contains(&"new.txt".to_string()), "{found:?}");
+    }
+}

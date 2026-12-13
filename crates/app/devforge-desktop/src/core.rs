@@ -362,6 +362,7 @@ impl Core {
             }
         });
         search.set_symbols(Arc::clone(&indexing), symbols);
+        find_in_files.set_indexing(Arc::clone(&indexing));
         let (reach, source) = (Arc::downgrade(&indexing), Arc::downgrade(&declared_indexes));
         declared_indexes.on_change(move || {
             if let (Some(indexing), Some(declared)) = (reach.upgrade(), source.upgrade()) {

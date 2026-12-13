@@ -5,18 +5,25 @@
 //! others are read from disk. Binary files, files that are not UTF-8 and files above the size
 //! limit are skipped. Results stream to the caller in batches as they are found; the search
 //! stops when it is cancelled or the match limit is reached.
+//!
+//! When the project's indexes are complete, the trigram index tells which files can hold a
+//! match at all and only those are read; files open in an editor and files the index does
+//! not know yet are always read. While the indexes are incomplete every file is read.
 
-use std::path::Path;
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use devforge_base::{CancellationToken, Error, Result};
+use devforge_index::TrigramQuery;
 use devforge_protocol::Router;
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::documents::Documents;
+use crate::indexing::Indexing;
 use crate::search::Search;
 use crate::sessions::{from_value, to_value};
 
@@ -334,16 +341,78 @@ pub fn find(
     Ok(summary)
 }
 
+/// The trigrams a match of `query` must hold, or `None` when the query cannot be read.
+fn trigram_query(query: &FindQuery) -> Option<TrigramQuery> {
+    let body = if query.regex {
+        query.query.clone()
+    } else {
+        regex::escape(&query.query)
+    };
+    TrigramQuery::regex(&body, query.case_sensitive).ok()
+}
+
 /// Serves `search/findInFiles` over the project of a window.
 #[derive(Debug)]
 pub struct FindInFiles {
     search: Arc<Search>,
     documents: Arc<Documents>,
+    indexing: OnceLock<Arc<Indexing>>,
 }
 
 impl FindInFiles {
     pub fn new(search: Arc<Search>, documents: Arc<Documents>) -> Self {
-        Self { search, documents }
+        Self {
+            search,
+            documents,
+            indexing: OnceLock::new(),
+        }
+    }
+
+    /// The projects' indexes, whose trigrams narrow the files read.
+    pub fn set_indexing(&self, indexing: Arc<Indexing>) {
+        let _ = self.indexing.set(indexing);
+    }
+
+    /// Those of `files` (relative to `root`) that can hold a match of `query`, or `None` to
+    /// read them all: no indexes, incomplete ones, or a query that pins down no trigram.
+    fn narrowed(
+        &self,
+        root: &Path,
+        files: &[(String, String)],
+        query: &FindQuery,
+    ) -> Option<Vec<(String, String)>> {
+        let indexing = self.indexing.get()?;
+        let trigrams = trigram_query(query)?;
+        if trigrams == TrigramQuery::All {
+            return None;
+        }
+        let open: HashSet<PathBuf> = self
+            .documents
+            .open_documents()
+            .into_iter()
+            .map(|document| PathBuf::from(document.path))
+            .collect();
+        indexing
+            .read(root, |index| {
+                if index.is_dumb() {
+                    return None;
+                }
+                let candidates = trigrams.candidates(index.indexes()).ok()??;
+                Some(
+                    files
+                        .iter()
+                        .filter(|(relative, _)| {
+                            let path = root.join(relative);
+                            open.contains(&path)
+                                || index
+                                    .file_id(&path)
+                                    .is_none_or(|file| candidates.contains(file.raw()))
+                        })
+                        .cloned()
+                        .collect(),
+                )
+            })
+            .flatten()
     }
 
     /// Runs `query` in the project of `window`; `search.project.none` when it has none.
@@ -359,9 +428,14 @@ impl FindInFiles {
             .project_files(window)
             .ok_or_else(|| Error::new("search.project.none"))?;
         let open_text = |path: &Path| self.documents.text_of(path);
+        let narrowed = if query.query.is_empty() {
+            None
+        } else {
+            self.narrowed(&root, &files, query)
+        };
         let scope = Scope {
             root: &root,
-            files: &files,
+            files: narrowed.as_deref().unwrap_or(&files),
             open_text: &open_text,
         };
         find(&scope, query, token, emit)
