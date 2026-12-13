@@ -76,6 +76,8 @@ struct State {
     failed_projects: BTreeSet<PathBuf>,
     /// Projects whose server was started.
     launched: BTreeSet<PathBuf>,
+    /// The importers of JDT LS turned on for each started project (Maven, Gradle).
+    imports: std::collections::BTreeMap<PathBuf, (bool, bool)>,
 }
 
 #[derive(Debug, Clone)]
@@ -107,16 +109,15 @@ impl JdtPlugin {
         self.state.lock()
     }
 
-    /// What JDT LS gets for the project at `root`: its model, or none when the IDE has none.
-    fn settings(host: &Host, root: &Path) -> Value {
-        let model = match host.request("workspace/get", json!({ "project": root })) {
+    /// The model of the project at `root`, as JDT LS gets it; none when the IDE has none.
+    fn model(host: &Host, root: &Path) -> Model {
+        match host.request("workspace/get", json!({ "project": root })) {
             Ok(info) => Model::read(root, &info["project"]),
             Err(error) => {
                 log(&error);
                 Model::default()
             }
-        };
-        model.settings()
+        }
     }
 
     /// Answers `launch` for the project at `root`.
@@ -162,9 +163,12 @@ impl JdtPlugin {
                 }
             }
         };
-        let settings = Self::settings(host, root);
-        let answer = launch(&prepared, &data, root, &settings)?;
-        self.lock().launched.insert(root.to_path_buf());
+        let model = Self::model(host, root);
+        let answer = launch(&prepared, &data, root, &model.settings())?;
+        let mut state = self.lock();
+        state.launched.insert(root.to_path_buf());
+        state.imports.insert(root.to_path_buf(), model.imports());
+        drop(state);
         Ok(answer)
     }
 
@@ -312,13 +316,27 @@ impl JdtPlugin {
         if !self.lock().launched.contains(&root) {
             return;
         }
-        let settings = Self::settings(host, &root);
+        let model = Self::model(host, &root);
         let configured = host.request(
             "language/configure",
-            json!({ "project": root, "server": SERVER, "settings": settings }),
+            json!({ "project": root, "server": SERVER, "settings": model.settings() }),
         );
         if let Err(error) = configured {
             log(&error);
+            return;
+        }
+        // An importer of JDT LS turned on or off reads the project again only when asked.
+        let changed =
+            self.lock().imports.insert(root.clone(), model.imports()) != Some(model.imports());
+        if changed {
+            let imported = host.request_within(
+                EXECUTE_TIMEOUT,
+                "language/execute",
+                json!({ "project": root, "server": SERVER, "command": "java.project.import" }),
+            );
+            if let Err(error) = imported {
+                log(&error);
+            }
         }
     }
 }

@@ -1,9 +1,13 @@
 //! The project model as JDT LS settings: its Java source folders and the jars its modules use.
 //!
-//! JDT LS would import Maven and Gradle projects itself, running their builds a second time.
-//! Instead its own importers are turned off, so it treats the project folder as one plain
-//! project, and the IDE's model (what the project importers found) is handed over as that
-//! project's source paths and referenced libraries, again whenever the model changes.
+//! A project of plain folders is handed over as JDT LS's "invisible project": the IDE's model
+//! (what the project importers found) gives its source paths and referenced libraries, again
+//! whenever the model changes, and JDT LS's own importers are off.
+//!
+//! JDT LS makes no invisible project of sources whose folder above `src` holds a build file
+//! (`pom.xml`, `build.gradle`...): it leaves such sources to its Maven and Gradle importers.
+//! So when the model came from Maven or Gradle, the matching importer of JDT LS is turned on
+//! and reads the project itself; otherwise the project's own classes would resolve nowhere.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -42,6 +46,8 @@ pub struct Model {
     pub source_paths: BTreeSet<String>,
     /// Jars the modules use, with their source jars when known.
     pub libraries: BTreeMap<PathBuf, Option<PathBuf>>,
+    /// The project importers the Java modules came from (`maven`, `gradle`...).
+    pub importers: BTreeSet<String>,
 }
 
 impl Model {
@@ -53,6 +59,9 @@ impl Model {
         for module in modules.values() {
             if module["kind"].as_str() != Some("java") {
                 continue;
+            }
+            if let Some(source) = module["source"].as_str() {
+                model.importers.insert(source.to_string());
             }
             for content in module["contentRoots"].as_array().into_iter().flatten() {
                 for source in content["sourceRoots"].as_array().into_iter().flatten() {
@@ -93,6 +102,21 @@ impl Model {
         model
     }
 
+    /// Whether some Java module came from the importer `id` (an importer's own id, or a
+    /// plugin's importer ending in it).
+    pub fn imported_by(&self, id: &str) -> bool {
+        self.importers.iter().any(|source| {
+            source == id
+                || source.ends_with(&format!("/{id}"))
+                || source.ends_with(&format!(".{id}"))
+        })
+    }
+
+    /// Which of JDT LS's own importers are on: Maven, Gradle.
+    pub fn imports(&self) -> (bool, bool) {
+        (self.imported_by("maven"), self.imported_by("gradle"))
+    }
+
     /// The settings JDT LS is configured with (`{java: …}`).
     pub fn settings(&self) -> Value {
         let mut project = json!({});
@@ -119,8 +143,8 @@ impl Model {
         json!({
             "java": {
                 "import": {
-                    "maven": { "enabled": false },
-                    "gradle": { "enabled": false },
+                    "maven": { "enabled": self.imported_by("maven") },
+                    "gradle": { "enabled": self.imported_by("gradle") },
                 },
                 "project": project,
                 "autobuild": { "enabled": true },
