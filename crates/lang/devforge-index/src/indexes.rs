@@ -2,6 +2,7 @@
 //! value; files are independent, so they can be indexed in any order and in parallel. The
 //! indexes of a project are kept together under one directory, one folder each.
 
+use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -37,6 +38,8 @@ pub struct Computed {
 
 #[derive(Debug)]
 enum Outcome {
+    /// The index was not asked: it keeps what it holds.
+    Keep,
     /// The index does not take the file.
     Forget,
     /// What it found before in the same content.
@@ -65,16 +68,37 @@ impl std::fmt::Debug for Computer {
 impl Computer {
     /// Whether any index takes the file at `path`.
     pub fn accepts_any(&self, path: &Path) -> bool {
-        self.parts.iter().any(|(indexer, _)| indexer.accepts(path))
+        self.accepts_any_of(path, None)
+    }
+
+    /// Whether any index of `only` (all when none) takes the file at `path`.
+    pub fn accepts_any_of(&self, path: &Path, only: Option<&HashSet<String>>) -> bool {
+        self.parts.iter().any(|(indexer, _)| {
+            only.is_none_or(|ids| ids.contains(indexer.id())) && indexer.accepts(path)
+        })
     }
 
     /// What every index finds in `input`; an index that read the same content before (in any
     /// file, or at the same path when it reads paths) takes what it found then.
     pub fn compute(&self, input: &IndexInput<'_>) -> Result<Computed> {
+        self.compute_for(input, None)
+    }
+
+    /// [`Computer::compute`] with the indexes of `only` (all when none); the others keep what
+    /// they hold of the file.
+    pub fn compute_for(
+        &self,
+        input: &IndexInput<'_>,
+        only: Option<&HashSet<String>>,
+    ) -> Result<Computed> {
         let mut by_content = None;
         let mut by_path = None;
         let mut outcomes = Vec::with_capacity(self.parts.len());
         for (indexer, cache) in &self.parts {
+            if only.is_some_and(|ids| !ids.contains(indexer.id())) {
+                outcomes.push(Outcome::Keep);
+                continue;
+            }
             if !indexer.accepts(input.path) {
                 outcomes.push(Outcome::Forget);
                 continue;
@@ -208,6 +232,14 @@ impl FileIndexes {
         Ok(())
     }
 
+    /// The ids of these indexes.
+    pub fn ids(&self) -> Vec<String> {
+        self.indexes
+            .iter()
+            .map(|(indexer, _)| indexer.id().to_string())
+            .collect()
+    }
+
     /// Whether the index `id` is among these.
     pub fn has(&self, id: &str) -> bool {
         self.indexes.iter().any(|(indexer, _)| indexer.id() == id)
@@ -269,6 +301,7 @@ impl FileIndexes {
         let file = computed.file;
         for ((_, index), outcome) in self.indexes.iter_mut().zip(computed.outcomes) {
             match outcome {
+                Outcome::Keep => {}
                 Outcome::Forget => {
                     if index.holds(file) {
                         index.put_removed(file);

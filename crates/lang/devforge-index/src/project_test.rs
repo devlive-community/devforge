@@ -236,3 +236,145 @@ fn an_index_replaced_by_another_version_reads_every_file_again() {
         1
     );
 }
+
+/// Indexes the words of `.txt` files under an id of its own, and counts the files it read.
+struct Named(&'static str, Arc<AtomicUsize>, u32);
+
+impl FileIndexer for Named {
+    fn id(&self) -> &str {
+        self.0
+    }
+
+    fn version(&self) -> u32 {
+        self.2
+    }
+
+    fn accepts(&self, path: &Path) -> bool {
+        path.extension().is_some_and(|e| e == "txt")
+    }
+
+    fn index(&self, input: &IndexInput<'_>) -> Entries {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        Words(Arc::new(AtomicUsize::new(0)), 0).index(input)
+    }
+}
+
+struct Two {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    store: PathBuf,
+    first: Arc<AtomicUsize>,
+    index: ProjectIndex,
+}
+
+fn two() -> Two {
+    let dir = tempfile::tempdir().expect("temp");
+    let root = dir.path().join("root");
+    std::fs::create_dir(&root).expect("creates");
+    for name in ["a", "b", "c"] {
+        std::fs::write(root.join(format!("{name}.txt")), name).expect("writes");
+    }
+    let store = dir.path().join("store");
+    let first = Arc::new(AtomicUsize::new(0));
+    let mut index = ProjectIndex::open(
+        &store,
+        "0.1.0",
+        Options::default(),
+        vec![
+            Arc::new(Named("first", Arc::clone(&first), 1)),
+            Arc::new(Named("second", Arc::new(AtomicUsize::new(0)), 1)),
+        ],
+    )
+    .expect("opens");
+    index.sync(scan(&root, &[])).expect("syncs");
+    while index.run(10).expect("runs") > 0 {}
+    index.flush().expect("flushes");
+    assert_eq!(first.load(Ordering::SeqCst), 3);
+    Two {
+        _dir: dir,
+        root,
+        store,
+        first,
+        index,
+    }
+}
+
+#[test]
+fn an_index_that_starts_over_is_built_alone() {
+    let mut two = two();
+    let second = Arc::new(AtomicUsize::new(0));
+    two.index
+        .replace(Arc::new(Named("second", Arc::clone(&second), 2)))
+        .expect("replaces");
+    std::fs::write(two.root.join("b.txt"), "changed").expect("writes");
+    two.index.sync(scan(&two.root, &[])).expect("syncs");
+    assert!(two.index.is_dumb());
+    while two.index.run(10).expect("runs") > 0 {}
+    assert!(!two.index.is_dumb());
+    assert_eq!(second.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        two.first.load(Ordering::SeqCst),
+        4,
+        "the first index reads the changed file alone"
+    );
+    let holders = |id: &str, word: &[u8]| two.index.indexes().get(id, word).expect("reads").len();
+    assert_eq!(holders("second", b"a"), 1);
+    assert_eq!(holders("first", b"changed"), 1);
+    assert_eq!(holders("second", b"changed"), 1);
+}
+
+#[test]
+fn a_build_cut_short_goes_on_at_the_next_run() {
+    let mut two = two();
+    let second = Arc::new(AtomicUsize::new(0));
+    two.index
+        .replace(Arc::new(Named("second", Arc::clone(&second), 2)))
+        .expect("replaces");
+    two.index.sync(scan(&two.root, &[])).expect("syncs");
+    assert_eq!(two.index.run(1).expect("runs"), 1);
+    two.index.flush().expect("flushes");
+    drop(two.index);
+
+    let first = Arc::new(AtomicUsize::new(0));
+    let again = Arc::new(AtomicUsize::new(0));
+    let mut index = ProjectIndex::open(
+        &two.store,
+        "0.1.0",
+        Options::default(),
+        vec![
+            Arc::new(Named("first", Arc::clone(&first), 1)),
+            Arc::new(Named("second", Arc::clone(&again), 2)),
+        ],
+    )
+    .expect("opens");
+    index.sync(scan(&two.root, &[])).expect("syncs");
+    while index.run(10).expect("runs") > 0 {}
+    index.flush().expect("flushes");
+    assert_eq!(
+        first.load(Ordering::SeqCst),
+        0,
+        "the first index was complete"
+    );
+    assert_eq!(
+        again.load(Ordering::SeqCst),
+        2,
+        "the file read before the cut comes from the content cache"
+    );
+    for word in [b"a", b"b", b"c"] {
+        assert_eq!(index.indexes().get("second", word).expect("reads").len(), 1);
+    }
+    assert!(
+        !two.store.join("building").exists(),
+        "nothing left to build"
+    );
+}
+
+#[test]
+fn a_removed_index_takes_its_data_along() {
+    let mut two = two();
+    two.index.remove("second").expect("removes");
+    assert!(!two.index.indexes().has("second"));
+    assert!(!two.store.join("indexes").join("second").exists());
+    two.index.sync(scan(&two.root, &[])).expect("syncs");
+    assert_eq!(two.index.run(10).expect("runs"), 0);
+}

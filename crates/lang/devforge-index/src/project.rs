@@ -7,6 +7,11 @@
 //! before it) and a folder per index. Stamps are written after the indexes, so they never
 //! claim more than the indexes hold.
 //!
+//! An index that starts over (new, of another version, or with unusable data) is built alone:
+//! the files that did not change go through it and no other. While it is built its id stays in
+//! `building` (one id a line), written before it reads any file, so that a build cut short
+//! goes on at the next run.
+//!
 //! Files wait in three queues, [`Priority::Open`] first, then [`Priority::Project`], then
 //! [`Priority::Library`]. While any file waits the indexes are incomplete ("dumb"): what
 //! depends on them should say so or answer from what there is.
@@ -27,6 +32,7 @@ use crate::segment::write_file;
 use crate::varint::{self, Reader, corrupt};
 
 const STAMPS: &str = "stamps";
+const BUILDING: &str = "building";
 const STAMPS_MAGIC: &[u8; 8] = b"DFIDXSTM";
 const STAMPS_VERSION: u32 = 1;
 /// Threads reading files at most.
@@ -90,8 +96,13 @@ pub struct ProjectIndex {
     /// The files waiting, at the priority they wait at.
     waiting: HashMap<u32, Priority>,
     done: usize,
-    /// Whether the next sync must queue every file: an index starts over.
-    full_build: bool,
+    /// Indexes that start over: the next sync queues every file for them.
+    fresh: HashSet<String>,
+    /// Indexes being built: the files of `partial` go through them alone.
+    building: HashSet<String>,
+    /// Waiting files that only the indexes being built need.
+    partial: HashSet<u32>,
+    building_changed: bool,
     /// Whether the files were compared with the stamps since opening.
     synced: bool,
 }
@@ -119,7 +130,17 @@ impl ProjectIndex {
             indexes.add(indexer)?;
         }
         let stamps = read_stamps(&dir.join(STAMPS)).unwrap_or_default();
-        let full_build = !indexes.needing_full_build().is_empty();
+        let mut fresh: HashSet<String> = indexes.needing_full_build().into_iter().collect();
+        match fs::read_to_string(dir.join(BUILDING)) {
+            Ok(text) => fresh.extend(
+                text.lines()
+                    .filter(|id| indexes.has(id))
+                    .map(str::to_string),
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            // Unreadable: any index may be cut short.
+            Err(_) => fresh.extend(indexes.ids()),
+        }
         Ok(Self {
             dir: dir.to_path_buf(),
             indexes,
@@ -129,7 +150,10 @@ impl ProjectIndex {
             queues: Default::default(),
             waiting: HashMap::new(),
             done: 0,
-            full_build,
+            fresh,
+            building: HashSet::new(),
+            partial: HashSet::new(),
+            building_changed: false,
             synced: false,
         })
     }
@@ -144,8 +168,18 @@ impl ProjectIndex {
         }
         self.indexes.remove(&id, true)?;
         self.indexes.add(indexer)?;
-        if !self.indexes.needing_full_build().is_empty() {
-            self.full_build = true;
+        if self.indexes.needing_full_build().contains(&id) {
+            self.fresh.insert(id);
+        }
+        Ok(())
+    }
+
+    /// Takes the index `id` away and deletes what is stored of it.
+    pub fn remove(&mut self, id: &str) -> Result<()> {
+        self.indexes.remove(id, true)?;
+        self.fresh.remove(id);
+        if self.building.remove(id) {
+            self.write_building()?;
         }
         Ok(())
     }
@@ -184,12 +218,20 @@ impl ProjectIndex {
         &mut self,
         files: impl IntoIterator<Item = (PathBuf, Stamp, Priority)>,
     ) -> Result<()> {
+        let fresh = !self.fresh.is_empty();
+        if fresh {
+            self.building.extend(std::mem::take(&mut self.fresh));
+            // Before any file goes through them, so that a build cut short goes on.
+            self.write_building()?;
+        }
         let mut seen = HashSet::new();
         for (path, stamp, priority) in files {
             let id = self.paths.intern(&path);
             seen.insert(id.raw());
-            if self.full_build || self.stamps.get(&id.raw()) != Some(&stamp) {
-                self.queue(id.raw(), priority);
+            if self.stamps.get(&id.raw()) != Some(&stamp) {
+                self.queue(id.raw(), priority, true);
+            } else if fresh {
+                self.queue(id.raw(), priority, false);
             }
         }
         let gone: Vec<u32> = self
@@ -201,7 +243,6 @@ impl ProjectIndex {
         for id in gone {
             self.forget_id(id)?;
         }
-        self.full_build = false;
         self.synced = true;
         self.paths.flush()
     }
@@ -210,7 +251,7 @@ impl ProjectIndex {
     /// `priority` when that is sooner.
     pub fn touch(&mut self, path: &Path, priority: Priority) -> Result<()> {
         let id = self.paths.intern(path);
-        self.queue(id.raw(), priority);
+        self.queue(id.raw(), priority, true);
         self.paths.flush()
     }
 
@@ -224,15 +265,22 @@ impl ProjectIndex {
 
     fn forget_id(&mut self, id: u32) -> Result<()> {
         self.waiting.remove(&id);
+        self.partial.remove(&id);
         if self.stamps.remove(&id).is_some() {
             self.stamps_changed = true;
         }
         self.indexes.remove_file(FileId::new(id))
     }
 
-    fn queue(&mut self, id: u32, priority: Priority) {
+    /// Queues file `id` for every index (`all`), or for the indexes being built alone.
+    fn queue(&mut self, id: u32, priority: Priority, all: bool) {
         if self.waiting.is_empty() {
             self.done = 0;
+        }
+        if all {
+            self.partial.remove(&id);
+        } else if !self.waiting.contains_key(&id) {
+            self.partial.insert(id);
         }
         match self.waiting.get(&id) {
             Some(waits) if *waits <= priority => return,
@@ -267,13 +315,21 @@ impl ProjectIndex {
             let Some(id) = self.next() else {
                 break;
             };
+            // A file only the indexes being built need goes through them alone, unless it
+            // changed since its stamp.
+            let only = if self.partial.remove(&id) {
+                self.stamps.get(&id).copied()
+            } else {
+                None
+            };
             if let Some(path) = self.paths.path(FileId::new(id)) {
-                batch.push((id, path.to_path_buf()));
+                batch.push((id, path.to_path_buf(), only));
             }
             self.done += 1;
         }
         let count = batch.len();
         if count == 0 {
+            self.built()?;
             return Ok(0);
         }
         // One core stays with this thread: taking results in is what the others wait for.
@@ -282,6 +338,9 @@ impl ProjectIndex {
             .clamp(1, MAX_THREADS)
             .min(count);
         let computer = self.indexes.computer();
+        // A copy: this thread changes the project while the workers read it.
+        let building = self.building.clone();
+        let building = &building;
         let next = AtomicUsize::new(0);
         let (send, receive) = mpsc::sync_channel::<(u32, Option<Read>)>(threads * 4);
         std::thread::scope(|scope| {
@@ -289,10 +348,13 @@ impl ProjectIndex {
                 .map(|_| {
                     let (send, batch, next, computer) = (send.clone(), &batch, &next, &computer);
                     scope.spawn(move || {
-                        while let Some((id, path)) = batch.get(next.fetch_add(1, Ordering::Relaxed))
+                        while let Some((id, path, only)) =
+                            batch.get(next.fetch_add(1, Ordering::Relaxed))
                         {
+                            let only = only.map(|stamp| (building, stamp));
+                            let result = read(computer, *id, path, only);
                             // The receiver is gone when taking in failed: stop.
-                            if send.send((*id, read(computer, *id, path))).is_err() {
+                            if send.send((*id, result)).is_err() {
                                 break;
                             }
                         }
@@ -310,7 +372,36 @@ impl ProjectIndex {
             }
             taken
         })?;
+        if self.partial.is_empty() {
+            self.built()?;
+        }
         Ok(count)
+    }
+
+    /// Notes that the indexes being built are complete once no file waits for them alone.
+    fn built(&mut self) -> Result<()> {
+        if self.partial.is_empty() && !self.building.is_empty() {
+            self.building.clear();
+            self.building_changed = true;
+        }
+        Ok(())
+    }
+
+    fn write_building(&mut self) -> Result<()> {
+        let file = self.dir.join(BUILDING);
+        if self.building.is_empty() {
+            match fs::remove_file(&file) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(io_error(&file, &error)),
+            }
+        } else {
+            let mut ids: Vec<&str> = self.building.iter().map(String::as_str).collect();
+            ids.sort_unstable();
+            write_file(&file, format!("{}\n", ids.join("\n")).as_bytes())?;
+        }
+        self.building_changed = false;
+        Ok(())
     }
 
     /// Takes what was read of file `id` into the indexes; a file that is gone is forgotten.
@@ -334,6 +425,10 @@ impl ProjectIndex {
             write_stamps(&self.dir.join(STAMPS), &self.stamps)?;
             self.stamps_changed = false;
         }
+        // Only once what was built is written.
+        if self.building_changed {
+            self.write_building()?;
+        }
         Ok(())
     }
 }
@@ -342,22 +437,31 @@ impl ProjectIndex {
 type Read = (Stamp, Result<Computed>);
 
 /// What the indexes find in the file `id` at `path`, with its stamp; none when it is gone.
-fn read(computer: &Computer, id: u32, path: &Path) -> Option<Read> {
+/// With `only`, the indexes of the set go through it alone while it still has the stamp.
+fn read(
+    computer: &Computer,
+    id: u32,
+    path: &Path,
+    only: Option<(&HashSet<String>, Stamp)>,
+) -> Option<Read> {
     let metadata = fs::metadata(path).ok()?;
     let stamp = Stamp::of(&metadata);
-    let wanted =
-        computer.accepts_any(path) && metadata.is_file() && metadata.len() <= MAX_FILE_BYTES;
+    let only = only.and_then(|(ids, was)| (was == stamp).then_some(ids));
+    let wanted = computer.accepts_any_of(path, only)
+        && metadata.is_file()
+        && metadata.len() <= MAX_FILE_BYTES;
     // Unreadable now (taken away meanwhile, no permission): indexed as empty.
     let content = if wanted {
         fs::read(path).unwrap_or_default()
     } else {
         Vec::new()
     };
-    let computed = computer.compute(&IndexInput {
+    let input = IndexInput {
         file: FileId::new(id),
         path,
         content: &content,
-    });
+    };
+    let computed = computer.compute_for(&input, only);
     Some((stamp, computed))
 }
 
