@@ -128,13 +128,16 @@ pub fn arguments(options: &Options) -> Result<Vec<String>> {
     Ok(args)
 }
 
-/// The folder Maven runs in: the configured one (relative to the project), else the project.
+/// The folder Maven runs in: the configured one (relative to the project), else the project's
+/// Maven project (the project itself, or the one folder below it holding one).
 pub fn working_folder(project: &Path, options: &Options) -> PathBuf {
     let named = options.working_directory.trim();
-    if named.is_empty() {
-        project.to_path_buf()
-    } else {
-        project.join(named)
+    if !named.is_empty() {
+        return project.join(named);
+    }
+    match crate::import::maven_roots(project).as_slice() {
+        [only] => only.clone(),
+        _ => project.to_path_buf(),
     }
 }
 

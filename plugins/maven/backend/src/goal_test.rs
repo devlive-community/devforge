@@ -260,3 +260,17 @@ fn a_jdk_is_set_when_the_inherited_one_is_not_a_jdk() {
     let launch = answer(&options, Path::new("mvn"), Path::new("/p"), Some(&jdk)).expect("answer");
     assert_eq!(launch["env"]["JAVA_HOME"], json!(jdk));
 }
+
+#[test]
+fn without_a_working_folder_maven_runs_in_the_maven_project_below() {
+    let dir = tempfile::tempdir().expect("temp");
+    let backend = dir.path().join("backend");
+    std::fs::create_dir_all(&backend).expect("dir");
+    std::fs::write(backend.join("pom.xml"), "<project/>").expect("write");
+    assert_eq!(working_folder(dir.path(), &Options::default()), backend);
+    std::fs::write(dir.path().join("pom.xml"), "<project/>").expect("write");
+    assert_eq!(
+        working_folder(dir.path(), &Options::default()),
+        dir.path().to_path_buf()
+    );
+}

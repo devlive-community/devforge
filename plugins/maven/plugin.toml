@@ -34,7 +34,8 @@ product = "Maven"
 [[extensions."org.devlive.devforge.platform.projectImporter"]]
 id = "maven"
 impl = "maven-import"
-patterns = ["pom.xml"]
+# A project's own pom.xml, or Maven projects in folders below it (import::ROOT_DEPTH).
+patterns = ["pom.xml", "*/pom.xml", "*/*/pom.xml"]
 watch = ["**/pom.xml"]
 
 # The Maven tool window: the project's profiles and modules, each with its lifecycle, plugins

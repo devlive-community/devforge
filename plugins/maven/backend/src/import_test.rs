@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{file_url, import, local_repository};
+use super::{file_url, import, import_all, local_repository, maven_roots};
 use crate::pom::{DiskPoms, repository_path};
 
 fn write(path: &Path, text: &str) {
@@ -211,4 +211,69 @@ fn the_local_repository_follows_the_user_settings() {
         "<settings><localRepository>${user.home}/repo</localRepository></settings>",
     );
     assert_eq!(local_repository(home.path()), home.path().join("repo"));
+}
+
+fn pom(artifact: &str, extra: &str) -> String {
+    format!(
+        "<project><groupId>com.acme</groupId><artifactId>{artifact}</artifactId><version>1.0</version>{extra}</project>"
+    )
+}
+
+#[test]
+fn maven_projects_are_found_in_folders_below_a_project_without_a_pom() {
+    let dir = tempfile::tempdir().expect("temp");
+    let root = dir.path();
+    write(&root.join("backend/pom.xml"), &pom("api", ""));
+    write(&root.join("backend/core/pom.xml"), &pom("core", ""));
+    write(&root.join("services/billing/pom.xml"), &pom("billing", ""));
+    write(&root.join("too/deep/down/pom.xml"), &pom("deep", ""));
+    write(&root.join("frontend/node_modules/x/pom.xml"), &pom("x", ""));
+    write(&root.join(".hidden/pom.xml"), &pom("hidden", ""));
+    assert_eq!(
+        maven_roots(root),
+        [root.join("backend"), root.join("services/billing")],
+        "a module's folder belongs to its parent's project; too deep, hidden and output folders are not looked in"
+    );
+    write(&root.join("pom.xml"), &pom("all", ""));
+    assert_eq!(
+        maven_roots(root),
+        [root.to_path_buf()],
+        "a project's own pom.xml wins"
+    );
+}
+
+#[test]
+fn the_maven_projects_below_a_project_import_as_one_model() {
+    let dir = tempfile::tempdir().expect("temp");
+    let repo = dir.path().join("repo");
+    write(
+        &repository_path(&repo, "org.lib", "lib", "2.0", "", "jar"),
+        "",
+    );
+    let root = dir.path().join("app");
+    let uses = "<dependencies><dependency><groupId>org.lib</groupId><artifactId>lib</artifactId><version>2.0</version></dependency></dependencies>";
+    write(&root.join("backend/pom.xml"), &pom("api", uses));
+    write(&root.join("tools/pom.xml"), &pom("tools", uses));
+    let mut poms = DiskPoms::new(Some(repo.clone()));
+    let answer = import_all(&root, &mut poms, Some(&repo)).expect("import");
+    let names: Vec<&str> = answer["modules"]
+        .as_array()
+        .expect("modules")
+        .iter()
+        .filter_map(|m| m["name"].as_str())
+        .collect();
+    assert_eq!(names, ["api", "tools"]);
+    assert_eq!(
+        module(&answer, "api")["contentRoots"][0]["path"],
+        json!(file_url(&root.join("backend")))
+    );
+    assert_eq!(
+        answer["libraries"].as_array().expect("libraries").len(),
+        1,
+        "a library both use is listed once"
+    );
+    let empty = dir.path().join("empty");
+    std::fs::create_dir_all(&empty).expect("dir");
+    let error = import_all(&empty, &mut poms, Some(&repo)).expect_err("no pom");
+    assert_eq!(error.code(), "maven.pom-missing");
 }
