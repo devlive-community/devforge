@@ -17,7 +17,14 @@ fn platform_pages_list_their_settings_in_order() {
     let ids: Vec<String> = service.pages().into_iter().map(|p| p.id).collect();
     assert_eq!(
         ids,
-        ["appearance", "editor", "system", "languages", "network"]
+        [
+            "appearance",
+            "editor",
+            "system",
+            "languages",
+            "network",
+            "indexes"
+        ]
     );
     let editor = service.page("editor").expect("editor");
     let keys: Vec<&str> = editor.properties.iter().map(|p| p.key.as_str()).collect();

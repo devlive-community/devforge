@@ -15,6 +15,7 @@ use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::declared_indexes::DeclaredIndexes;
 use crate::fuzzy::{Match, fuzzy_match};
 use crate::i18n::Translations;
 use crate::indexing::Indexing;
@@ -72,6 +73,15 @@ fn default_limit() -> usize {
     50
 }
 
+/// Where classes and symbols are found: the projects' indexes, the bundles mounted in them
+/// and the names plugins offer.
+#[derive(Debug)]
+struct Symbols {
+    indexing: Arc<Indexing>,
+    declared: Arc<DeclaredIndexes>,
+    sources: Arc<SymbolSources>,
+}
+
 /// A project's files: path relative to the root, and the file name.
 pub type Index = Arc<Vec<(String, String)>>;
 
@@ -84,7 +94,7 @@ pub struct Search {
     indexes: Arc<Mutex<HashMap<PathBuf, Index>>>,
     watch: ProjectWatch,
     /// The projects' indexes and the names plugins offer in them, for classes and symbols.
-    symbols: OnceLock<(Arc<Indexing>, Arc<SymbolSources>)>,
+    symbols: OnceLock<Symbols>,
 }
 
 /// The files under `root`, skipping version control metadata, up to the limit.
@@ -169,8 +179,17 @@ impl Search {
     }
 
     /// Where classes and symbols are found.
-    pub fn set_symbols(&self, indexing: Arc<Indexing>, sources: Arc<SymbolSources>) {
-        let _ = self.symbols.set((indexing, sources));
+    pub fn set_symbols(
+        &self,
+        indexing: Arc<Indexing>,
+        declared: Arc<DeclaredIndexes>,
+        sources: Arc<SymbolSources>,
+    ) {
+        let _ = self.symbols.set(Symbols {
+            indexing,
+            declared,
+            sources,
+        });
     }
 
     /// Stops watching the project of a window that closed.
@@ -224,14 +243,21 @@ impl Search {
 
     /// Declarations whose names match: of classes only, or of every symbol.
     fn symbols(&self, window: &str, query: &str, classes_only: bool, limit: usize) -> Vec<Hit> {
-        let (Some((indexing, sources)), Some(root)) =
-            (self.symbols.get(), self.shell.project_of(window))
+        let (Some(symbols), Some(root)) = (self.symbols.get(), self.shell.project_of(window))
         else {
             return Vec::new();
         };
         let mut texts: HashMap<PathBuf, String> = HashMap::new();
-        sources
-            .find(indexing, &root, query, classes_only, limit)
+        symbols
+            .sources
+            .find(
+                &symbols.indexing,
+                &symbols.declared,
+                &root,
+                query,
+                classes_only,
+                limit,
+            )
             .into_iter()
             .map(|found| {
                 let text = texts.entry(found.path.clone()).or_insert_with(|| {

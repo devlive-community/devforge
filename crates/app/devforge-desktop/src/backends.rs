@@ -190,7 +190,10 @@ impl HostHandler for BackendEvents {
             let executions = self.executions.as_ref().ok_or_else(not_found)?;
             return executions.plugin_request(plugin, method, params);
         }
-        if method == "index/get" || method == "index/keys" {
+        if matches!(
+            method,
+            "index/get" | "index/keys" | "index/shared/locate" | "index/shared/mount"
+        ) {
             let (declared, indexing) = self.indexes.as_ref().ok_or_else(not_found)?;
             return declared.plugin_request(indexing, plugin, method, params);
         }

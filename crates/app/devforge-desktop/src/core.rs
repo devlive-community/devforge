@@ -40,12 +40,14 @@ use crate::run_configurations::RunTypes;
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
+use crate::shared_indexes::SHARED_URL_KEY;
 use crate::structure::Structures;
 use crate::symbols::SymbolSources;
 use crate::tasks::{self, Tasks};
 use crate::themes::Themes;
 use crate::views::Views;
 use crate::workbench::{Anchor, ToolWindow, Workbench};
+use devforge_download::DownloadRequest;
 
 /// The platform's tool window of the run console.
 pub const RUN_TOOL_WINDOW: &str = "org.devlive.devforge.platform.run";
@@ -104,6 +106,7 @@ pub struct Core {
     search: Arc<Search>,
     find_in_files: Arc<FindInFiles>,
     indexing: Arc<Indexing>,
+    declared_indexes: Arc<DeclaredIndexes>,
     backends: Arc<Backends>,
     notices: Arc<Notices>,
 }
@@ -361,7 +364,11 @@ impl Core {
                 indexing.replace_indexer(Arc::new(IdIndexer::new(languages.languages())));
             }
         });
-        search.set_symbols(Arc::clone(&indexing), symbols);
+        search.set_symbols(
+            Arc::clone(&indexing),
+            Arc::clone(&declared_indexes),
+            symbols,
+        );
         find_in_files.set_indexing(Arc::clone(&indexing));
         let (reach, source) = (Arc::downgrade(&indexing), Arc::downgrade(&declared_indexes));
         declared_indexes.on_change(move || {
@@ -370,6 +377,26 @@ impl Core {
             }
         });
         let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
+        // Shared index bundles come from the server the settings name, when they name one.
+        let (fetching, reading) = (Arc::clone(&downloads), Arc::clone(&settings));
+        declared_indexes.shared().set_fetch(move |key, dest| {
+            let base = reading
+                .settings()
+                .get(SHARED_URL_KEY)
+                .and_then(|value| value.as_str().map(str::to_string))
+                .unwrap_or_default();
+            let base = base.trim().trim_end_matches('/');
+            if base.is_empty() {
+                return Ok(false);
+            }
+            let request = DownloadRequest::new(format!("{base}/{key}.dfsi"), dest);
+            fetching.downloader()?.download(
+                &request,
+                &devforge_base::CancellationToken::new(),
+                &mut |_| {},
+            )?;
+            Ok(true)
+        });
         let network = Arc::new(
             PluginNetwork::new(Arc::clone(&downloads), Arc::clone(&settings))
                 .with_tasks(Arc::clone(&tasks)),
@@ -514,6 +541,7 @@ impl Core {
             search,
             find_in_files,
             indexing,
+            declared_indexes,
             backends,
             notices,
         })
@@ -577,6 +605,11 @@ impl Core {
     /// The projects' indexes.
     pub fn indexing(&self) -> &Arc<Indexing> {
         &self.indexing
+    }
+
+    /// The indexes plugins contribute, and the shared bundles mounted in projects.
+    pub fn declared_indexes(&self) -> &Arc<DeclaredIndexes> {
+        &self.declared_indexes
     }
 
     pub fn plugins(&self) -> &Arc<Plugins> {

@@ -18,21 +18,24 @@
 //!
 //! A plugin reads the indexes it declared, in a project open in a window, with `index/get`
 //! (`{root, index, key}` → `{dumb, files: [{path, offsets}]}`) and `index/keys`
-//! (`{root, index, prefix, limit}` → `{dumb, keys}`).
+//! (`{root, index, prefix, limit}` → `{dumb, keys}`), which take in what the shared index
+//! bundles mounted in the project hold (see [`crate::shared_indexes`]).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_index::{DeclaredIndexer, Extractor, FileIndexer, offsets};
+use devforge_index::{DeclaredIndexer, Extractor, FileIndexer, SharedIndex, offsets};
 
 use crate::stub_indexes::{CallerCell, stub_index_defs};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::indexing::Indexing;
 use crate::sessions::{from_value, lock, to_value};
+use crate::shared_indexes::SharedMounts;
 
 pub const FILE_INDEX_POINT: &str = "org.devlive.devforge.platform.fileIndex";
 /// Keys `index/keys` gives at most.
@@ -172,6 +175,8 @@ pub struct DeclaredIndexes {
     defs: Mutex<Vec<IndexDef>>,
     listeners: Mutex<Vec<Listener>>,
     caller: CallerCell,
+    /// Bundles of the indexes plugins compute, mounted in projects.
+    shared: Arc<SharedMounts>,
 }
 
 impl std::fmt::Debug for DeclaredIndexes {
@@ -251,6 +256,38 @@ impl DeclaredIndexes {
             .collect()
     }
 
+    /// The shared index bundles, mounted in projects.
+    pub fn shared(&self) -> &Arc<SharedMounts> {
+        &self.shared
+    }
+
+    /// The ids and current versions of the indexes `plugin` contributed.
+    pub fn versions_of(&self, plugin: &PluginId) -> BTreeMap<String, u32> {
+        lock(&self.defs)
+            .iter()
+            .filter(|def| def.plugin == *plugin)
+            .map(|def| (def.indexer.id().to_string(), def.indexer.version()))
+            .collect()
+    }
+
+    /// The bundles mounted in the project at `root` that hold index `id` at its current
+    /// version, with that version.
+    pub fn shared_holding(&self, root: &Path, id: &str) -> Vec<(Arc<SharedIndex>, u32)> {
+        let Some(version) = lock(&self.defs)
+            .iter()
+            .find(|def| def.indexer.id() == id)
+            .map(|def| def.indexer.version())
+        else {
+            return Vec::new();
+        };
+        self.shared
+            .mounted(root)
+            .into_iter()
+            .filter(|bundle| bundle.index(id, version).is_some())
+            .map(|bundle| (bundle, version))
+            .collect()
+    }
+
     fn owner(&self, id: &str) -> Option<PluginId> {
         lock(&self.defs)
             .iter()
@@ -292,10 +329,24 @@ impl DeclaredIndexes {
                             .collect();
                         Ok((index.is_dumb(), files))
                     });
-                let (dumb, files) = match found {
+                let (dumb, mut files) = match found {
                     Some(found) => found?,
                     None => (true, Vec::new()),
                 };
+                for (bundle, version) in self.shared_holding(Path::new(&params.root), &params.index)
+                {
+                    files.extend(
+                        bundle
+                            .get(&params.index, version, params.key.as_bytes())
+                            .iter()
+                            .filter_map(|(file, value)| {
+                                Some(FileHit {
+                                    path: PathBuf::from(bundle.path(*file)?),
+                                    offsets: offsets(value),
+                                })
+                            }),
+                    );
+                }
                 to_value(&GetAnswer { dumb, files })
             }
             "index/keys" => {
@@ -325,7 +376,35 @@ impl DeclaredIndexes {
                     Some(found) => found?,
                     None => (true, Vec::new()),
                 };
+                let mut keys: BTreeSet<String> = keys.into_iter().collect();
+                for (bundle, version) in self.shared_holding(Path::new(&params.root), &params.index)
+                {
+                    bundle.scan_prefix(
+                        &params.index,
+                        version,
+                        params.prefix.as_bytes(),
+                        |key, _| {
+                            keys.insert(String::from_utf8_lossy(key).into_owned());
+                            ControlFlow::Continue(())
+                        },
+                    );
+                }
+                let keys: Vec<String> = keys.into_iter().take(limit).collect();
                 to_value(&KeysAnswer { dumb, keys })
+            }
+            "index/shared/locate" => {
+                let params: LocateParams = from_value(params)?;
+                let path = self.shared.location(&params.key)?;
+                to_value(&json!({
+                    "path": path.display().to_string(),
+                    "present": path.is_file(),
+                    "versions": self.versions_of(plugin),
+                }))
+            }
+            "index/shared/mount" => {
+                let params: MountParams = from_value(params)?;
+                let mounted = self.shared.mount(Path::new(&params.root), &params.key)?;
+                to_value(&json!({ "mounted": mounted }))
             }
             _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
         }
@@ -339,6 +418,19 @@ impl DeclaredIndexes {
                 .with("plugin", plugin.as_str())),
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LocateParams {
+    key: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MountParams {
+    root: String,
+    key: String,
 }
 
 #[derive(Debug, Deserialize)]

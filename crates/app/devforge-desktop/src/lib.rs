@@ -41,6 +41,7 @@ mod run_configurations;
 mod search;
 mod sessions;
 mod settings;
+mod shared_indexes;
 mod structure;
 mod stub_indexes;
 mod symbols;
@@ -309,6 +310,9 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
             .set_data_root(data.join("devforge").join("plugin-data"));
         core.indexing()
             .set_root(data.join("devforge").join("index"));
+        core.declared_indexes()
+            .shared()
+            .set_dir(data.join("devforge").join(shared_indexes::SHARED_DIR));
         if let Err(error) = core.use_resources(data.join("devforge").join("resources")) {
             tracing::warn!(%error, "plugin resources are unavailable");
         }

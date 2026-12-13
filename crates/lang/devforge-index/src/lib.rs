@@ -27,7 +27,8 @@
 //! its files across runs, which files changed since they were indexed, and the order to index
 //! them in. The [`TrigramIndexer`] is the index text searches narrow their files with, the
 //! [`IdIndexer`] the one searches for the uses of a name do. A [`DeclaredIndexer`] runs an
-//! index a plugin declares without code.
+//! index a plugin declares without code. A [`SharedIndex`] holds the indexes of a library
+//! built once, read by every project that uses it.
 
 mod content_cache;
 mod declared;
@@ -39,6 +40,7 @@ mod paths;
 mod postings;
 mod project;
 mod segment;
+mod shared;
 mod trigram;
 mod varint;
 
@@ -54,4 +56,5 @@ pub use merge::{merge, merge_to};
 pub use postings::Postings;
 pub use project::{MAX_FILE_BYTES, Priority, Progress, ProjectIndex, Stamp};
 pub use segment::{FORMAT_VERSION, MAGIC, Segment, SegmentHeader, SegmentWriter};
+pub use shared::{SHARED_FORMAT, SharedBuilder, SharedEntries, SharedIndex, valid_shared_key};
 pub use trigram::{TRIGRAMS, TrigramIndexer, TrigramQuery, trigrams};

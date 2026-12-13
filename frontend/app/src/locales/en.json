@@ -369,7 +369,8 @@
       "editor": "Editor",
       "system": "System",
       "network": "Network",
-      "languages": "Languages"
+      "languages": "Languages",
+      "indexes": "Indexes"
     },
     "appearance": {
       "theme": "Theme",
@@ -402,6 +403,10 @@
       "reopenProjects": "Reopen projects at startup",
       "hotExit": "Keep unsaved changes when quitting",
       "hotExitHint": "Quitting or closing a window never asks to save; open files and their unsaved changes come back next time."
+    },
+    "indexes": {
+      "sharedUrl": "Shared index server",
+      "sharedUrlHint": "Where bundles of prebuilt indexes (such as a JDK's) are downloaded from: <server>/<key>.dfsi. Empty: they are built on this machine."
     },
     "network": {
       "proxyMode": "Proxy",

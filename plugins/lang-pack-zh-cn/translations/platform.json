@@ -369,7 +369,8 @@
       "editor": "编辑器",
       "system": "系统",
       "network": "网络",
-      "languages": "语言"
+      "languages": "语言",
+      "indexes": "索引"
     },
     "appearance": {
       "theme": "主题",
@@ -402,6 +403,10 @@
       "reopenProjects": "启动时重新打开上次的项目",
       "hotExit": "退出时保留未保存的更改",
       "hotExitHint": "退出或关闭窗口时不再要求保存；下次打开时恢复打开的文件和未保存的更改。"
+    },
+    "indexes": {
+      "sharedUrl": "共享索引服务器",
+      "sharedUrlHint": "预构建索引包（例如 JDK 的索引）的下载地址：<服务器>/<键>.dfsi。留空时在本机构建。"
     },
     "network": {
       "proxyMode": "代理",

@@ -340,6 +340,21 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                 }
             }),
         ),
+        (
+            // Where shared index bundles come from; see shared_indexes.rs.
+            "indexes",
+            "settings.pages.indexes",
+            json!({
+                "type": "object",
+                "properties": {
+                    "sharedUrl": {
+                        "type": "string", "default": "",
+                        "title": "settings.indexes.sharedUrl",
+                        "description": "settings.indexes.sharedUrlHint", "x-order": 1
+                    }
+                }
+            }),
+        ),
     ]
 }
 

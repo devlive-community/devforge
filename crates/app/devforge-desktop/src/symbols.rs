@@ -9,7 +9,8 @@
 //! kind = "class"
 //! ```
 //!
-//! Goto class searches the indexes of classes; goto symbol searches them all.
+//! Goto class searches the indexes of classes; goto symbol searches them all, in the
+//! project's own indexes and in the shared index bundles mounted in it.
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ use devforge_index::offsets;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::declared_indexes::valid_id;
+use crate::declared_indexes::{DeclaredIndexes, valid_id};
 use crate::fuzzy::fuzzy_match;
 use crate::indexing::Indexing;
 use crate::sessions::lock;
@@ -110,6 +111,7 @@ impl SymbolSources {
     pub fn find(
         &self,
         indexing: &Indexing,
+        declared: &DeclaredIndexes,
         root: &Path,
         query: &str,
         classes_only: bool,
@@ -159,6 +161,36 @@ impl SymbolSources {
                 scanned.map(|()| matched).unwrap_or_default()
             });
             found.extend(read.unwrap_or_default());
+            for (bundle, version) in declared.shared_holding(root, &source.index) {
+                let mut matched = 0;
+                bundle.scan_prefix(&source.index, version, b"", |key, files| {
+                    let name = String::from_utf8_lossy(key);
+                    if let Some(hit) = fuzzy_match(query, &name) {
+                        for (file, value) in files {
+                            let Some(path) = bundle.path(*file) else {
+                                continue;
+                            };
+                            let at = offsets(value);
+                            for offset in if at.is_empty() { vec![0] } else { at } {
+                                matched += 1;
+                                found.push(Found {
+                                    name: name.to_string(),
+                                    kind: source.kind,
+                                    path: PathBuf::from(path),
+                                    offset,
+                                    score: hit.score,
+                                    positions: hit.positions.clone(),
+                                });
+                            }
+                        }
+                    }
+                    if matched >= MAX_MATCHES {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                });
+            }
         }
         found.sort_by(|a, b| {
             b.score
