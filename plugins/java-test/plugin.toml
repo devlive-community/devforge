@@ -41,6 +41,6 @@ methodName = { type = "string", default = "", title = "run.junit.methodName", de
 packageName = { type = "string", default = "", title = "run.junit.packageName", description = "run.junit.packageNameHint", "x-order" = 4 }
 module = { type = "string", default = "", title = "run.junit.module", description = "run.junit.moduleHint", "x-order" = 5 }
 vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.junit.vmOptions", description = "run.junit.vmOptionsHint", "x-order" = 6 }
-workingDirectory = { type = "string", default = "", title = "run.junit.workingDirectory", description = "run.junit.workingDirectoryHint", "x-order" = 7 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.junit.workingDirectory", description = "run.junit.workingDirectoryHint", "x-order" = 7 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.junit.environment", description = "run.junit.environmentHint", "x-order" = 8 }
 jdk = { type = "string", default = "", title = "run.junit.jdk", description = "run.junit.jdkHint", "x-order" = 9 }

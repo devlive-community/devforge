@@ -11,6 +11,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Combobox,
   ConfirmDialog,
   Empty,
   IconButton,
@@ -49,6 +50,7 @@ export default function Gallery() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
   const [jdk, setJdk] = useState<string | null>("21");
   const [text, setText] = useState("");
+  const [mainClass, setMainClass] = useState("com.example.App");
   const [checked, setChecked] = useState<boolean | "mixed">(true);
   const [on, setOn] = useState(true);
   const [tab, setTab] = useState("build");
@@ -152,6 +154,22 @@ export default function Gallery() {
           </div>
           <div className="w-40">
             <Select aria-label="Disabled" disabled value="11" onValueChange={() => {}} options={jdks} />
+          </div>
+        </Section>
+
+        <Section title="Combobox">
+          <div className="w-80">
+            <Combobox
+              aria-label="Main class"
+              value={mainClass}
+              onValueChange={setMainClass}
+              options={[
+                { value: "com.example.App", detail: "app" },
+                { value: "com.example.tools.Migrate", detail: "tools" },
+                { value: "org.demo.Main", detail: "demo" },
+              ]}
+              emptyText="Nothing to choose from"
+            />
           </div>
         </Section>
 

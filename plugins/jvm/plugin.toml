@@ -56,13 +56,13 @@ type = "object"
 required = ["mainClass"]
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
-mainClass = { type = "string", minLength = 1, title = "run.mainClass", description = "run.mainClassHint", "x-order" = 1 }
-module = { type = "string", default = "", title = "run.module", description = "run.moduleHint", "x-order" = 2 }
+mainClass = { type = "string", minLength = 1, "x-choices" = "provider", title = "run.mainClass", description = "run.mainClassHint", "x-order" = 1 }
+module = { type = "string", default = "", "x-choices" = "provider", title = "run.module", description = "run.moduleHint", "x-order" = 2 }
 programArguments = { type = "array", items = { type = "string" }, default = [], title = "run.programArguments", description = "run.oneArgumentPerLine", "x-order" = 3 }
 vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.vmOptions", description = "run.vmOptionsHint", "x-order" = 4 }
-workingDirectory = { type = "string", default = "", title = "run.workingDirectory", description = "run.workingDirectoryHint", "x-order" = 5 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.workingDirectory", description = "run.workingDirectoryHint", "x-order" = 5 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
-jdk = { type = "string", default = "", title = "run.jdk", description = "run.jdkHint", "x-order" = 7 }
+jdk = { type = "string", default = "", "x-choices" = "provider", title = "run.jdk", description = "run.jdkHint", "x-order" = 7 }
 
 [[extensions."org.devlive.devforge.platform.runConfigurationType"]]
 id = "jar"
@@ -77,9 +77,9 @@ type = "object"
 required = ["jarPath"]
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
-jarPath = { type = "string", minLength = 1, title = "run.jarPath", description = "run.jarPathHint", "x-order" = 1 }
+jarPath = { type = "string", minLength = 1, "x-choices" = "file", title = "run.jarPath", description = "run.jarPathHint", "x-order" = 1 }
 programArguments = { type = "array", items = { type = "string" }, default = [], title = "run.programArguments", description = "run.oneArgumentPerLine", "x-order" = 3 }
 vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.vmOptions", description = "run.vmOptionsHint", "x-order" = 4 }
-workingDirectory = { type = "string", default = "", title = "run.workingDirectory", description = "run.workingDirectoryHint", "x-order" = 5 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.workingDirectory", description = "run.workingDirectoryHint", "x-order" = 5 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
-jdk = { type = "string", default = "", title = "run.jdk", description = "run.jdkHint", "x-order" = 7 }
+jdk = { type = "string", default = "", "x-choices" = "provider", title = "run.jdk", description = "run.jdkHint", "x-order" = 7 }

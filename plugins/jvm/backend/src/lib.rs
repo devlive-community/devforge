@@ -14,9 +14,11 @@
 //!   strongest first (see [`requirements`]).
 //!
 //! It also contributes the run configuration types `application` and `jar` (implementation
-//! `run`, see [`run`]): the platform asks `launch` how to run one.
+//! `run`, see [`run`]): the platform asks `launch` how to run one, and `choices` (`{project,
+//! key}`) what the form offers for a field: main classes, modules and JDKs (see [`choices`]).
 
 pub mod catalog;
+pub mod choices;
 pub mod detect;
 pub mod release;
 pub mod requirements;
@@ -45,6 +47,12 @@ struct DirArgs {
 #[derive(Debug, serde::Deserialize)]
 struct ProjectArgs {
     project: std::path::PathBuf,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ChoicesArgs {
+    project: std::path::PathBuf,
+    key: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -107,6 +115,24 @@ impl JvmPlugin {
         Ok(text)
     }
 
+    /// The choices of a field of the run configuration form (see [`choices`]).
+    fn choices(&self, host: &Host, args: ChoicesArgs) -> Result<Value> {
+        let choices = match args.key.as_str() {
+            "mainClass" | "module" => {
+                let info = host.request("workspace/get", json!({ "project": args.project }))?;
+                let model = &info["project"];
+                if args.key == "module" {
+                    choices::modules(model)
+                } else {
+                    choices::main_classes(model)
+                }
+            }
+            "jdk" => choices::jdks(&detect(&self.places())),
+            _ => Vec::new(),
+        };
+        Ok(json!({ "choices": choices }))
+    }
+
     /// How to run a configuration of one of this plugin's types (see [`run`]).
     fn launch(&self, host: &Host, args: LaunchArgs) -> Result<Value> {
         let LaunchArgs {
@@ -161,6 +187,7 @@ impl Plugin for JvmPlugin {
         match (implementation, method) {
             ("jdk", "detect") => Ok(json!({ "toolchains": detect(&self.places()) })),
             (run::IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
+            (run::IMPLEMENTATION, "choices") => self.choices(host, parse(args)?),
             (run::IMPLEMENTATION, "debug") => {
                 let launch = self.launch(host, parse(args)?)?;
                 Ok(run::debug_answer(launch, run::free_port()?))

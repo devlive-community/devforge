@@ -64,7 +64,7 @@ required = ["goals"]
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
 goals = { type = "string", minLength = 1, title = "run.goal.goals", description = "run.goal.goalsHint", "x-order" = 1 }
-workingDirectory = { type = "string", default = "", title = "run.goal.workingDirectory", description = "run.goal.workingDirectoryHint", "x-order" = 2 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.goal.workingDirectory", description = "run.goal.workingDirectoryHint", "x-order" = 2 }
 profiles = { type = "array", items = { type = "string" }, default = [], title = "run.goal.profiles", description = "run.goal.profilesHint", "x-order" = 3 }
 properties = { type = "array", items = { type = "string" }, default = [], title = "run.goal.properties", description = "run.goal.propertiesHint", "x-order" = 4 }
 offline = { type = "boolean", default = false, title = "run.goal.offline", "x-order" = 5 }

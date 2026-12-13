@@ -18,6 +18,7 @@ const WINDOW: &str = "project-1";
 
 struct Fixture {
     dir: tempfile::TempDir,
+    shell: Arc<FakeShell>,
     executions: Arc<Executions>,
     #[cfg(unix)]
     types: Arc<RunTypes>,
@@ -34,11 +35,12 @@ fn fixture() -> Fixture {
     let types = Arc::new(RunTypes::default());
     let executions = Executions::new(
         Arc::clone(&types),
-        shell as Arc<dyn Shell>,
+        Arc::clone(&shell) as Arc<dyn Shell>,
         Arc::new(Windows::default()),
     );
     Fixture {
         dir,
+        shell,
         executions,
         #[cfg(unix)]
         types,
@@ -393,5 +395,101 @@ fn a_test_type_reports_its_tests_as_a_tree() {
     assert_eq!(
         asked.lock().expect("lock")[1][1]["location"],
         json!({ "class": "a.S" })
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_field_offers_the_choices_its_type_code_gives() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    f.types.add(
+        type_def(
+            &manifest,
+            &json!({ "id": "app", "title": "t", "impl": "runner", "schema": {
+                "type": "object",
+                "properties": {
+                    "mainClass": { "type": "string", "x-choices": "provider" },
+                    "other": { "type": "string" },
+                },
+            }}),
+        )
+        .expect("type"),
+    );
+    let project = f.dir.path().to_path_buf();
+    f.executions
+        .set_caller(move |_plugin, implementation, method, args, _timeout| {
+            assert_eq!((implementation, method), ("runner", "choices"));
+            assert_eq!(args["project"], json!(project));
+            assert_eq!(args["key"], json!("mainClass"));
+            assert_eq!(args["options"]["module"], json!("app"));
+            Ok(json!({ "choices": [
+                { "value": "a.Main", "detail": "app" },
+                { "value": "" },
+                { "label": "no value" },
+                { "value": "b.Tool", "label": 3 },
+            ]}))
+        });
+    let choices = f
+        .executions
+        .choices(
+            WINDOW,
+            "com.example.sample/app",
+            "mainClass",
+            &json!({ "module": "app" }),
+        )
+        .expect("choices");
+    assert_eq!(
+        choices,
+        json!([
+            { "value": "a.Main", "label": null, "detail": "app" },
+            { "value": "b.Tool", "label": null, "detail": null },
+        ]),
+        "choices without a value are dropped, and only text is kept"
+    );
+    assert_eq!(
+        f.executions
+            .choices(WINDOW, "com.example.sample/app", "other", &json!({}))
+            .expect("none"),
+        json!([]),
+        "a field that names no provider offers nothing"
+    );
+    let unknown = f
+        .executions
+        .choices(WINDOW, "com.example.sample/none", "mainClass", &json!({}))
+        .expect_err("unknown type");
+    assert_eq!(unknown.code(), "run.type-unknown");
+}
+
+#[test]
+fn a_picked_path_is_relative_to_the_project_inside_it() {
+    let f = fixture();
+    *f.shell.pick.lock().expect("pick") = Some(f.dir.path().join("build").join("out"));
+    assert_eq!(
+        f.executions.pick(WINDOW, "directory").expect("picked"),
+        json!("build/out")
+    );
+    *f.shell.pick.lock().expect("pick") = Some(Path::new("/elsewhere/tool.jar").to_path_buf());
+    assert_eq!(
+        f.executions.pick(WINDOW, "file").expect("picked"),
+        json!("/elsewhere/tool.jar")
+    );
+    assert_eq!(
+        f.executions.pick(WINDOW, "file").expect("cancelled"),
+        Value::Null
+    );
+    assert_eq!(
+        f.executions.pick(WINDOW, "image").expect_err("kind").code(),
+        "run.pick.invalid"
+    );
+    assert_eq!(
+        f.executions
+            .pick("no-window", "file")
+            .expect_err("no project")
+            .code(),
+        "run.project.none"
     );
 }

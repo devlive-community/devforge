@@ -177,7 +177,7 @@ pub fn command_type() -> TypeDef {
             "type": "object",
             "properties": {
                 "program": {
-                    "type": "string", "minLength": 1,
+                    "type": "string", "minLength": 1, "x-choices": "file",
                     "title": "run.command.program",
                     "description": "run.command.programHint", "x-order": 1
                 },
@@ -187,7 +187,7 @@ pub fn command_type() -> TypeDef {
                     "description": "run.command.argumentsHint", "x-order": 2
                 },
                 "workingDirectory": {
-                    "type": "string", "default": "",
+                    "type": "string", "default": "", "x-choices": "directory",
                     "title": "run.command.workingDirectory",
                     "description": "run.command.workingDirectoryHint", "x-order": 3
                 },

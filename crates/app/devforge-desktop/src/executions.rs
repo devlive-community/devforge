@@ -25,6 +25,11 @@
 //! `{path, line?}`) asks the type's plugin where a test is written. `run/start` may name the
 //! tests to run (`tests`, their ids), such as the ones that failed.
 //!
+//! The configuration form offers choices: `run/choices` (`{type, key, options}`) lists those
+//! of a field whose schema says `"x-choices": "provider"`, from the type's code, and
+//! `run/pick` (`{kind}`: `directory` or `file`) asks the user for a path, relative to the
+//! project when it is inside.
+//!
 //! Stopping asks the process and what it started to end, and ends them after [`GRACE`] if
 //! they have not. Starting a configuration again closes its finished executions in that window.
 //! Every execution of a window stops when the window closes, and every one when the IDE quits.
@@ -65,6 +70,8 @@ pub const TEST: &str = "run/test";
 pub const READY_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a type's code may take to say how to run a configuration: it may download what
 /// the run needs first.
+/// What a type's code is asked for the choices of a field.
+pub const CHOICES: &str = "choices";
 pub const LAUNCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// How a plugin's code is reached, waiting at most the given time.
@@ -305,6 +312,31 @@ struct SaveParams {
 struct ExecutionParams {
     execution: u64,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChoicesParams {
+    /// The run configuration type.
+    #[serde(rename = "type")]
+    kind: String,
+    /// The option the choices are for.
+    key: String,
+    /// The configuration's options as they are being edited.
+    #[serde(default)]
+    options: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PickParams {
+    /// `directory` or `file`.
+    kind: String,
+}
+
+/// Choices a field offers at most.
+const MAX_CHOICES: usize = 2_000;
+/// The longest a type's code may take to list a field's choices.
+const CHOICES_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1022,6 +1054,71 @@ impl Executions {
         }
     }
 
+    /// The choices the field `key` of a configuration of type `kind` offers, from the type's
+    /// code (`choices` with `{project, key, options}` → `{choices: [{value, label?, detail?}]}`)
+    /// when the field's schema says `"x-choices": "provider"`; none otherwise.
+    pub fn choices(&self, window: &str, kind: &str, key: &str, options: &Value) -> Result<Value> {
+        let def = self
+            .types
+            .get(kind)
+            .ok_or_else(|| Error::new("run.type-unknown").with("type", kind))?;
+        let provided = def.schema["properties"][key]["x-choices"] == "provider";
+        let Starter::Code { implementation } = &def.starter else {
+            return Ok(json!([]));
+        };
+        if !provided {
+            return Ok(json!([]));
+        }
+        let root = self.root(window)?;
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        let answer = caller(
+            &def.plugin,
+            implementation,
+            CHOICES,
+            &json!({ "project": root, "key": key, "options": options }),
+            CHOICES_TIMEOUT,
+        )?;
+        let mut choices: Vec<Value> = answer["choices"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|choice| choice["value"].as_str().is_some_and(|v| !v.is_empty()))
+            .map(|choice| {
+                json!({
+                    "value": choice["value"],
+                    "label": choice.get("label").filter(|l| l.is_string()),
+                    "detail": choice.get("detail").filter(|d| d.is_string()),
+                })
+            })
+            .collect();
+        choices.truncate(MAX_CHOICES);
+        Ok(Value::Array(choices))
+    }
+
+    /// Lets the user pick a folder or a file for a field: its path relative to the project of
+    /// `window` when it is inside, else absolute; null when they cancel.
+    pub fn pick(&self, window: &str, kind: &str) -> Result<Value> {
+        let root = self.root(window)?;
+        let picked = match kind {
+            "directory" => self.shell.pick_folder(),
+            "file" => self.shell.pick_file(Some(&root)),
+            _ => return Err(Error::new("run.pick.invalid").with("kind", kind)),
+        };
+        Ok(match picked {
+            None => Value::Null,
+            Some(path) => {
+                let shown = match path.strip_prefix(&root) {
+                    Ok(relative) => relative.to_string_lossy().replace('\\', "/"),
+                    Err(_) => path.display().to_string(),
+                };
+                json!(shown)
+            }
+        })
+    }
+
     /// Adds the `run/*` methods for `window` to `router`.
     pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let this = Arc::clone(self);
@@ -1102,6 +1199,16 @@ impl Executions {
         router.request("run/output", move |params, _context| {
             let params: ExecutionParams = from_value(params)?;
             this.output(params.execution)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/choices", move |params, _context| {
+            let params: ChoicesParams = from_value(params)?;
+            this.choices(&label, &params.kind, &params.key, &params.options)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/pick", move |params, _context| {
+            let params: PickParams = from_value(params)?;
+            this.pick(&label, &params.kind)
         })?;
         Ok(())
     }

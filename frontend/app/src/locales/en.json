@@ -657,6 +657,9 @@
       "pick": "Choose a configuration on the left",
       "unsaved": "Not applied yet",
       "problems": "Some files in .devforge/run could not be read",
+      "noChoices": "Nothing to choose from",
+      "chooseFolder": "Choose a folder",
+      "chooseFile": "Choose a file",
       "unnamed": "Unnamed"
     },
     "tests": {

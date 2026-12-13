@@ -657,6 +657,9 @@
       "pick": "在左侧选择一个配置",
       "unsaved": "尚未应用",
       "problems": ".devforge/run 中有文件无法读取",
+      "noChoices": "没有可选项",
+      "chooseFolder": "选择文件夹",
+      "chooseFile": "选择文件",
       "unnamed": "未命名"
     },
     "tests": {
