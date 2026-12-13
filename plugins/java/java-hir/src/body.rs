@@ -638,11 +638,13 @@ impl Lower {
                     .for_update()
                     .map(|u| u.exprs().map(|e| self.expr(e)).collect())
                     .unwrap_or_default();
+                // The body is the last statement: the initializer may be one too.
+                let loop_body = s.syntax().children().filter_map(AstStmt::cast).last();
                 Stmt::For {
                     init,
                     condition,
                     update,
-                    body: self.opt_stmt(s.body(), &node),
+                    body: self.opt_stmt(loop_body, &node),
                 }
             }
             AstStmt::ForEachStmt(s) => {

@@ -279,3 +279,23 @@ fn equal_code_lowers_to_equal_bodies() {
     .0;
     assert_eq!(a, b, "where the code is does not matter");
 }
+
+#[test]
+fn a_for_loops_body_is_not_its_initializer() {
+    let (body, _, _) = lower(
+        "class A { void m() { for (int i = 0; i < 3; i++) { i--; } } }",
+        METHOD_DECL,
+        "m",
+    );
+    let stmts = block(&body);
+    let Stmt::For {
+        init,
+        body: loop_body,
+        ..
+    } = &body[stmts[0]]
+    else {
+        panic!("a for")
+    };
+    assert!(matches!(body[init[0]], Stmt::Local(_)));
+    assert!(matches!(&body[*loop_body], Stmt::Block(inner) if inner.len() == 1));
+}
