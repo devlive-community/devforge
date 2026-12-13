@@ -19,7 +19,7 @@ pub use model::{
     ImportStub, MethodStub, Modifiers, ModuleStub, ParameterStub, Primitive, RequiresStub,
     TypeArgument, TypeKind, TypeParameter, TypeRef, TypeStub,
 };
-pub use source::source_stub;
+pub use source::{source_stub, type_ref};
 
 /// The stub of the Java source `text`; see [`source_stub`].
 pub fn parse_stub(text: &str, file_stem: &str) -> FileStub {

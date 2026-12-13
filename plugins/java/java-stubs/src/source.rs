@@ -201,7 +201,8 @@ fn expr_value(expr: &Expr) -> AnnotationValue {
     }
 }
 
-fn type_ref(ty: Option<nodes::Type>) -> TypeRef {
+/// The type a syntax node writes, names as written; [`TypeRef::Unknown`] for none.
+pub fn type_ref(ty: Option<nodes::Type>) -> TypeRef {
     match ty {
         Some(nodes::Type::PrimitiveType(p)) => {
             primitive(&p).map_or(TypeRef::Unknown, TypeRef::Primitive)
