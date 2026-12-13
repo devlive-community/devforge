@@ -8,5 +8,7 @@
   "error.decompiler.io": "{path} could not be read ({reason})",
   "error.decompiler.unavailable": "The decompiler is not installed completely",
   "error.decompiler.request-invalid": "The decompiler was asked something it does not understand",
-  "error.decompiler.failed": "{class} could not be decompiled"
+  "error.decompiler.failed": "{class} could not be decompiled",
+  "view.source": "Source",
+  "view.bytecode": "Bytecode"
 }

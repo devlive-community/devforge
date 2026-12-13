@@ -8,5 +8,7 @@
   "error.decompiler.io": "无法读取 {path}（{reason}）",
   "error.decompiler.unavailable": "反编译器安装不完整",
   "error.decompiler.request-invalid": "反编译器收到了无法理解的请求",
-  "error.decompiler.failed": "无法反编译 {class}"
+  "error.decompiler.failed": "无法反编译 {class}",
+  "view.source": "源码",
+  "view.bytecode": "字节码"
 }

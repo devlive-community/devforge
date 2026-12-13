@@ -4,7 +4,7 @@
 //! `.java` for `.class`: `decompiled:///jar/libs/a.jar!/org/A.java` for
 //! `jar:///libs/a.jar!/org/A.class`, `decompiled:///jrt/<jdk>/lib/modules!/java.base/java/lang/String.java`
 //! for a class of a JDK's runtime image, `decompiled:///file/<folder>/A.java` for a class file
-//! on disk. A nested class (`A$B`) stands for the class that holds it, and the nested classes
+//! on disk. Its bytecode view is at the same path in the `bytecode` scheme, as `.class`. A nested class (`A$B`) stands for the class that holds it, and the nested classes
 //! of the one decompiled are read with it, so they are written inside it.
 
 use std::path::{Path, PathBuf};
@@ -13,6 +13,8 @@ use devforge_base::{Error, Result};
 
 /// The scheme of decompiled files.
 pub const SCHEME: &str = "decompiled";
+/// The scheme of the bytecode views of class files, at the same paths.
+pub const BYTECODE: &str = "bytecode";
 
 /// Where a class file is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,9 +33,9 @@ impl Origin {
     /// The class file the decompiled file at `path` stands for.
     pub fn parse(path: &str) -> Result<Self> {
         let invalid = || Error::new("decompiler.path-invalid").with("path", path);
-        let rest = path
-            .strip_prefix(SCHEME)
-            .and_then(|rest| rest.strip_prefix(":///"))
+        let rest = [SCHEME, BYTECODE]
+            .iter()
+            .find_map(|scheme| path.strip_prefix(scheme)?.strip_prefix(":///"))
             .ok_or_else(invalid)?;
         let (scheme, inner) = rest.split_once('/').ok_or_else(invalid)?;
         let inner = format!("/{inner}");

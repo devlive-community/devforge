@@ -6,7 +6,11 @@
 //! the decompiled file standing for it (see [`origin`]), and reads it with `read` (`{path}` →
 //! `{text}`). The class files of the class and of the classes nested in it are read here and
 //! sent to the sidecar; the last texts made are kept, so opening one again is immediate.
+//!
+//! The `bytecode` file system (implementation `bytecode`) is the other view of the same files:
+//! the class file's declarations and instructions (see [`bytecode`]), at the same path.
 
+pub mod bytecode;
 pub mod origin;
 
 use std::collections::{HashMap, VecDeque};
@@ -85,6 +89,20 @@ impl DecompilerPlugin {
         kept.push_back((path.to_string(), text.clone()));
         while kept.len() > KEPT {
             kept.pop_front();
+        }
+        Ok(text)
+    }
+
+    /// The bytecode view of the class file at `path` (`bytecode:///…`, see [`origin`]): its
+    /// top-level class, then each class nested in it.
+    fn bytecode(&self, path: &str) -> Result<String> {
+        let origin = Origin::parse(path)?;
+        let mut text = String::new();
+        for (index, (_, bytes)) in self.class_files(&origin)?.iter().enumerate() {
+            if index > 0 {
+                text.push('\n');
+            }
+            text.push_str(&bytecode::render(bytes)?);
         }
         Ok(text)
     }
@@ -258,6 +276,10 @@ impl Plugin for DecompilerPlugin {
             ("decompiler", "read") => {
                 let ReadArgs { path } = parse(args)?;
                 Ok(json!({ "text": self.read(cx.host(), &path)? }))
+            }
+            ("bytecode", "read") => {
+                let ReadArgs { path } = parse(args)?;
+                Ok(json!({ "text": self.bytecode(&path)? }))
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

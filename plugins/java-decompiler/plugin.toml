@@ -24,3 +24,12 @@ scheme = "decompiled"
 impl = "decompiler"
 opens = ["*.class"]
 extension = "java"
+title = "view.source"
+
+# The other view of a class file: its declarations and each method's instructions.
+[[extensions."org.devlive.devforge.platform.fileSystem"]]
+scheme = "bytecode"
+impl = "bytecode"
+extension = "class"
+title = "view.bytecode"
+views = "decompiled"
