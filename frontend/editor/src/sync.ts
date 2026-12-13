@@ -37,6 +37,8 @@ export interface DocumentInfo {
   text: string;
   dirty: boolean;
   lossy: boolean;
+  /** A file of a plugin's file system, such as decompiled source: it cannot be changed. */
+  readonly: boolean;
 }
 
 /** How the sync reaches the core. */

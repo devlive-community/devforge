@@ -71,6 +71,7 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       options: editorOptions(useSettings.getState().values),
       text: tab.document.text,
       version: tab.document.version,
+      readOnly: tab.document.readonly,
       channel: {
         edit: (version, changes, group) => call<{ version: number }>("document/edit", { version, changes, group, source }),
         get: () => call<DocumentInfo>("document/get", {}),

@@ -172,3 +172,58 @@ fn a_document_lives_while_any_window_has_it_open() {
     // Closing what a window does not have open is harmless.
     f.documents.close("project-2", first.id).expect("again");
 }
+
+#[test]
+fn a_file_a_plugin_serves_opens_read_only_and_class_files_open_as_it() {
+    use crate::file_systems::{FileSystems, file_system};
+
+    let f = fixture("class A {}");
+    let class = f.file.with_file_name("A.class");
+    std::fs::write(&class, [0xCA, 0xFE]).expect("write");
+    let systems = Arc::new(FileSystems::new(Arc::clone(f.documents.vfs())));
+    let plugin = devforge_base::PluginId::parse("com.example.decompiler").expect("id");
+    systems
+        .add(
+            file_system(
+                &plugin,
+                &serde_json::json!({ "scheme": "decompiled", "impl": "d", "opens": ["*.class"], "extension": "java" }),
+            )
+            .expect("def"),
+        )
+        .expect("add");
+    systems.set_caller(|_plugin, _implementation, _method, args, _timeout| {
+        Ok(serde_json::json!({ "text": format!("// {}", args["path"].as_str().unwrap_or_default()) }))
+    });
+    let redirects = Arc::clone(&systems);
+    f.documents
+        .set_redirect(move |path| redirects.opened_as(path));
+
+    let opened = f
+        .documents
+        .open_requested("w", &class.display().to_string())
+        .expect("open");
+    let expected = format!(
+        "decompiled:///file{}",
+        class.with_extension("java").display()
+    );
+    assert_eq!(opened.path, expected);
+    assert_eq!(opened.name, "A.java");
+    assert_eq!(opened.text, format!("// {expected}"));
+    assert!(opened.readonly);
+    let refused = f
+        .documents
+        .edit("w", opened.id, opened.version, &[change(0, 0, "x")], None)
+        .expect_err("read-only");
+    assert_eq!(refused.code(), "document.read-only");
+
+    let again = f
+        .documents
+        .open_requested("w", &expected)
+        .expect("by its path");
+    assert_eq!(again.id, opened.id, "its own path opens the same document");
+    let source = f
+        .documents
+        .open_requested("w", &f.file.display().to_string())
+        .expect("source");
+    assert!(!source.readonly);
+}

@@ -13,6 +13,7 @@ mod decorations;
 mod documents;
 mod downloads;
 mod executions;
+mod file_systems;
 mod find_in_files;
 mod formatters;
 mod fuzzy;

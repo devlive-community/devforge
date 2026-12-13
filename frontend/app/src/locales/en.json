@@ -260,6 +260,9 @@
       },
       "locate": {
         "unsupported": "Tests of this type cannot be found in the sources"
+      },
+      "pick": {
+        "invalid": "Nothing can be chosen for this field"
       }
     },
     "debug": {
@@ -287,6 +290,16 @@
         "malformed": "The debugger sent something that could not be read",
         "io": "The connection to the debugger broke: {reason}"
       }
+    },
+    "document": {
+      "read-only": "This file cannot be changed"
+    },
+    "vfs": {
+      "scheme": {
+        "taken": "The {scheme} files are already served by {plugin}"
+      },
+      "not-a-directory": "{path} is not a folder",
+      "unavailable": "The {scheme} files cannot be read yet"
     }
   },
   "menu": {

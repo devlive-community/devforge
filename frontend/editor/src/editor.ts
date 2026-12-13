@@ -108,6 +108,8 @@ export interface EditorOptions {
   language?: LanguageProvider;
   /** Breakpoints in a gutter, if the page keeps them. */
   breakpoints?: BreakpointOptions;
+  /** The text cannot be changed (the cursor and selection still move). */
+  readOnly?: boolean;
   /**
    * Where the cursor is in the outline, outermost first, whenever that changes; `null` while
    * the file has no outline.
@@ -316,6 +318,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   const extensions: Extension[] = [
     lineNumbers(),
     options.breakpoints ? breakpoints(options.breakpoints) : [],
+    options.readOnly ? EditorState.readOnly.of(true) : [],
     decorations(),
     structure(),
     highlighting.of([]),

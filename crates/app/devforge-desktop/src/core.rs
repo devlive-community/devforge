@@ -19,6 +19,7 @@ use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::downloads::Downloads;
 use crate::executions::Executions;
+use crate::file_systems::FileSystems;
 use crate::find_in_files::FindInFiles;
 use crate::formatters::Formatters;
 use crate::grammars::Grammars;
@@ -123,6 +124,10 @@ impl Core {
         let translations = Arc::new(translations);
         let projects = Arc::new(projects);
         let documents = Arc::new(Documents::new()?);
+        // Schemes plugins serve (decompiled sources, say), read through the documents' VFS.
+        let file_systems = Arc::new(FileSystems::new(Arc::clone(documents.vfs())));
+        let redirects = Arc::downgrade(&file_systems);
+        documents.set_redirect(move |path| redirects.upgrade()?.opened_as(path));
         // Unsaved changes outlive the application.
         let hot_exit = HotExit::new(
             Arc::clone(&store),
@@ -232,6 +237,7 @@ impl Core {
             languages: Arc::clone(&languages),
             indexes: Arc::clone(&declared_indexes),
             symbols: Arc::clone(&symbols),
+            file_systems: Arc::clone(&file_systems),
         }));
         let reach = Arc::downgrade(&plugins);
         structures.set_caller(move |plugin, implementation, method, args| {
@@ -304,6 +310,13 @@ impl Core {
                 .call_code(plugin, implementation, method, args)
         });
         plugins.set_language_servers(Arc::clone(&language_servers));
+        let reach = Arc::downgrade(&plugins);
+        file_systems.set_caller(move |plugin, implementation, method, args, timeout| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("vfs.unavailable"))?
+                .call_code_within(plugin, implementation, method, args, timeout)
+        });
         let reach = Arc::downgrade(&plugins);
         executions.set_caller(move |plugin, implementation, method, args, timeout| {
             reach

@@ -260,6 +260,9 @@
       },
       "locate": {
         "unsupported": "这种类型的测试无法定位到源码"
+      },
+      "pick": {
+        "invalid": "此字段没有可选择的内容"
       }
     },
     "debug": {
@@ -287,6 +290,16 @@
         "malformed": "调试器发送了无法识别的内容",
         "io": "与调试器的连接已断开：{reason}"
       }
+    },
+    "document": {
+      "read-only": "此文件不能修改"
+    },
+    "vfs": {
+      "scheme": {
+        "taken": "{scheme} 文件已由 {plugin} 提供"
+      },
+      "not-a-directory": "{path} 不是文件夹",
+      "unavailable": "暂时无法读取 {scheme} 文件"
     }
   },
   "menu": {

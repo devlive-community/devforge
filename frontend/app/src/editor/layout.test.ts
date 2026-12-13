@@ -22,7 +22,7 @@ import {
 let counter = 0;
 function tab(path: string, preview = false, id = path.length): Tab {
   counter += 1;
-  const document: DocumentInfo = { id, path, name: path, version: 0, text: "", dirty: false, lossy: false };
+  const document: DocumentInfo = { id, path, name: path, version: 0, text: "", dirty: false, lossy: false, readonly: false };
   return { key: `t${counter}`, document, preview };
 }
 

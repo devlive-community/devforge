@@ -4,7 +4,10 @@
 //!
 //! A plugin asks where the bundle of a key lives and which versions its indexes have now with
 //! `index/shared/locate` (`{key}` → `{path, present, versions}`), builds it there when it is
-//! not, and mounts it in a project with `index/shared/mount` (`{root, key}` → `{mounted}`).
+//! not, and mounts it in a project with `index/shared/mount` (`{root, key, base?}` →
+//! `{mounted}`). A bundle names its files relative to where it was built from; `base` says
+//! which folder that is here (a JDK's home, say), so goto opens them (see
+//! [`SharedMounts::resolve`]).
 //! A bundle not on this machine is downloaded first from `<indexes.sharedUrl>/<key>.dfsi`
 //! when that setting names a server; `mounted` is false when there is none, it has no such
 //! bundle or the one there cannot be read, and the plugin may build it itself.
@@ -39,6 +42,8 @@ pub struct SharedMounts {
     /// Bundles read, by key: projects mounting the same one share it.
     loaded: Mutex<HashMap<String, Arc<SharedIndex>>>,
     mounts: Mutex<HashMap<PathBuf, BTreeMap<String, Arc<SharedIndex>>>>,
+    /// The folder a mounted bundle's file paths are relative to, by project and bundle key.
+    bases: Mutex<HashMap<(PathBuf, String), PathBuf>>,
     fetch: OnceLock<Fetch>,
 }
 
@@ -131,6 +136,37 @@ impl SharedMounts {
     }
 
     /// The bundles mounted in the project at `root`.
+    /// Says the file paths of bundle `key` mounted in the project at `root` are relative to
+    /// the folder `base` (a JDK's home, say).
+    pub fn set_base(&self, root: &Path, key: &str, base: &Path) {
+        lock(&self.bases).insert((root.to_path_buf(), key.to_string()), base.to_path_buf());
+    }
+
+    /// Where file `path` of `bundle`, mounted in the project at `root`, is: `scheme:rel`
+    /// becomes `scheme:///<base>/rel` and a plain relative path `<base>/rel`, when the bundle
+    /// was given a base; the path as it is otherwise.
+    pub fn resolve(&self, root: &Path, bundle: &SharedIndex, path: &str) -> String {
+        let bases = lock(&self.bases);
+        let Some(base) = bases.get(&(root.to_path_buf(), bundle.key().to_string())) else {
+            return path.to_string();
+        };
+        let base = base.display().to_string().replace('\\', "/");
+        let base = base.trim_end_matches('/');
+        match path.split_once(':') {
+            Some((scheme, rest))
+                if !rest.starts_with("//")
+                    && !scheme.is_empty()
+                    && scheme.chars().all(|c| c.is_ascii_lowercase()) =>
+            {
+                let rest = rest.trim_start_matches('/');
+                let base = base.trim_start_matches('/');
+                format!("{scheme}:///{base}/{rest}")
+            }
+            _ if Path::new(path).is_absolute() => path.to_string(),
+            _ => format!("{base}/{path}"),
+        }
+    }
+
     pub fn mounted(&self, root: &Path) -> Vec<Arc<SharedIndex>> {
         lock(&self.mounts)
             .get(root)

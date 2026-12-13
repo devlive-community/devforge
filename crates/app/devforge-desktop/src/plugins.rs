@@ -45,6 +45,7 @@ use serde_json::{Value, json};
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
+use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
 use crate::formatters::{FORMATTER_POINT, Formatters};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
@@ -100,6 +101,7 @@ pub struct Targets {
     pub languages: Arc<Languages>,
     pub indexes: Arc<DeclaredIndexes>,
     pub symbols: Arc<SymbolSources>,
+    pub file_systems: Arc<FileSystems>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -1042,6 +1044,9 @@ impl Plugins {
         for payload in extensions(manifest, GOTO_SYMBOL_POINT) {
             self.targets.symbols.add(symbol_source(&id, payload)?);
         }
+        for payload in extensions(manifest, FILE_SYSTEM_POINT) {
+            self.targets.file_systems.add(file_system(&id, payload)?)?;
+        }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
         }
@@ -1087,6 +1092,7 @@ impl Plugins {
         self.targets.languages.remove_plugin(plugin);
         self.targets.indexes.remove_plugin(plugin);
         self.targets.symbols.remove_plugin(plugin);
+        self.targets.file_systems.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         if let Some(servers) = self.language_servers.get() {
             servers.remove_plugin(plugin);

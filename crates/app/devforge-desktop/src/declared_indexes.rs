@@ -288,6 +288,12 @@ impl DeclaredIndexes {
             .collect()
     }
 
+    /// Where file `path` of `bundle`, mounted in the project at `root`, is (see
+    /// [`SharedMounts::resolve`]).
+    pub fn shared_path(&self, root: &Path, bundle: &SharedIndex, path: &str) -> String {
+        self.shared.resolve(root, bundle, path)
+    }
+
     fn owner(&self, id: &str) -> Option<PluginId> {
         lock(&self.defs)
             .iter()
@@ -403,7 +409,11 @@ impl DeclaredIndexes {
             }
             "index/shared/mount" => {
                 let params: MountParams = from_value(params)?;
-                let mounted = self.shared.mount(Path::new(&params.root), &params.key)?;
+                let root = Path::new(&params.root);
+                let mounted = self.shared.mount(root, &params.key)?;
+                if mounted && let Some(base) = &params.base {
+                    self.shared.set_base(root, &params.key, Path::new(base));
+                }
                 to_value(&json!({ "mounted": mounted }))
             }
             _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
@@ -431,6 +441,9 @@ struct LocateParams {
 struct MountParams {
     root: String,
     key: String,
+    /// The folder the bundle's file paths are relative to.
+    #[serde(default)]
+    base: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

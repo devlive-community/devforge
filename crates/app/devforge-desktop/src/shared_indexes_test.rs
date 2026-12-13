@@ -163,3 +163,36 @@ fn plugins_locate_mount_and_read_bundles_with_their_indexes() {
         .expect_err("invalid key");
     assert_eq!(invalid.code(), "index.shared.key-invalid");
 }
+
+#[test]
+fn a_bundles_relative_paths_resolve_against_the_base_it_was_mounted_with() {
+    let dir = tempfile::tempdir().expect("temp");
+    let mounts = SharedMounts::default();
+    mounts.set_dir(dir.path().to_path_buf());
+    let location = mounts.location("jdk-9").expect("location");
+    bundle("jdk-9", &[("demo.classes".into(), 1)], "A")
+        .write(&location, "test")
+        .expect("write");
+    let root = Path::new("/project");
+    assert!(mounts.mount(root, "jdk-9").expect("mounted"));
+    let bundle = mounts.mounted(root).pop().expect("bundle");
+    assert_eq!(
+        mounts.resolve(root, &bundle, "jrt:lib/modules!/java.base/A.class"),
+        "jrt:lib/modules!/java.base/A.class",
+        "without a base the path stays"
+    );
+    mounts.set_base(root, "jdk-9", Path::new("/jdks/21/"));
+    assert_eq!(
+        mounts.resolve(root, &bundle, "jrt:lib/modules!/java.base/A.class"),
+        "jrt:///jdks/21/lib/modules!/java.base/A.class"
+    );
+    assert_eq!(
+        mounts.resolve(root, &bundle, "src/A.java"),
+        "/jdks/21/src/A.java"
+    );
+    assert_eq!(
+        mounts.resolve(Path::new("/other"), &bundle, "src/A.java"),
+        "src/A.java",
+        "the base is the mount's, project by project"
+    );
+}

@@ -18,7 +18,7 @@ use devforge_core::{
 use devforge_ext::{MessageBus, Scope};
 use devforge_protocol::{Endpoint, Router};
 use devforge_text::{TextBuffer, TextEdit, TextRange, TextSize};
-use devforge_vfs::{Vfs, VfsPath};
+use devforge_vfs::{Scheme, Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -54,6 +54,8 @@ pub struct DocumentInfo {
     pub dirty: bool,
     /// Some bytes could not be decoded; saving would replace them.
     pub lossy: bool,
+    /// A file of a plugin's file system (see [`crate::file_systems`]): it cannot be changed.
+    pub readonly: bool,
 }
 
 /// What `document/changed` carries.
@@ -110,6 +112,8 @@ struct Shadows {
 #[derive(Debug)]
 pub struct Documents {
     manager: Arc<DocumentManager>,
+    vfs: Arc<Vfs>,
+    redirect: RedirectSlot,
     opened: OpenedHooks,
     changed: Arc<ChangedHooks>,
     shadows: Arc<Mutex<Shadows>>,
@@ -232,6 +236,14 @@ fn to_edits(text: &TextBuffer, changes: &[Change]) -> Result<Vec<TextEdit>> {
         .collect()
 }
 
+/// Fails with `document.read-only` for a document of a file that cannot be changed.
+fn refuse_read_only(snapshot: &DocumentSnapshot) -> Result<()> {
+    if read_only(&snapshot.path) {
+        return Err(Error::new("document.read-only").with("path", snapshot.path.to_string()));
+    }
+    Ok(())
+}
+
 fn info(snapshot: &DocumentSnapshot) -> DocumentInfo {
     let local = snapshot.path.to_local();
     DocumentInfo {
@@ -247,6 +259,37 @@ fn info(snapshot: &DocumentSnapshot) -> DocumentInfo {
         text: snapshot.text.to_string(),
         dirty: snapshot.dirty,
         lossy: snapshot.lossy,
+        readonly: read_only(&snapshot.path),
+    }
+}
+
+/// Whether the file at `path` cannot be changed: one not on disk nor untitled.
+pub fn read_only(path: &VfsPath) -> bool {
+    !matches!(path.scheme().as_str(), Scheme::FILE | Scheme::UNTITLED)
+}
+
+/// What a file opened by the path the page gives opens as: the text form of a path
+/// (`jar:///a.jar!/A.class`), or a local path.
+pub fn requested_path(text: &str) -> Result<VfsPath> {
+    match text.split_once("://") {
+        Some((scheme, _)) if Scheme::parse(scheme).is_ok() => VfsPath::parse(text),
+        _ => VfsPath::from_local(Path::new(text)),
+    }
+}
+
+/// What a file opens as instead, if anything (see [`Documents::set_redirect`]).
+type Redirect = Arc<dyn Fn(&VfsPath) -> Option<VfsPath> + Send + Sync>;
+
+#[derive(Default)]
+struct RedirectSlot(std::sync::OnceLock<Redirect>);
+
+impl std::fmt::Debug for RedirectSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.get().is_some() {
+            "RedirectSlot(set)"
+        } else {
+            "RedirectSlot"
+        })
     }
 }
 
@@ -254,7 +297,8 @@ impl Documents {
     pub fn new() -> Result<Self> {
         let bus = MessageBus::new("desktop");
         let scope = Scope::root("documents");
-        let manager = DocumentManager::new(Arc::new(Vfs::new()), Arc::clone(&bus));
+        let vfs = Arc::new(Vfs::new());
+        let manager = DocumentManager::new(Arc::clone(&vfs), Arc::clone(&bus));
         let shadows: Arc<Mutex<Shadows>> = Arc::default();
         let listeners: Arc<Listeners> = Arc::default();
         let changed: Arc<ChangedHooks> = Arc::default();
@@ -272,6 +316,8 @@ impl Documents {
         })?;
         Ok(Self {
             manager,
+            vfs,
+            redirect: RedirectSlot::default(),
             opened: OpenedHooks::default(),
             changed,
             shadows,
@@ -288,10 +334,39 @@ impl Documents {
         &self.manager
     }
 
+    /// The VFS documents are read from, where plugins' file systems are served.
+    pub fn vfs(&self) -> &Arc<Vfs> {
+        &self.vfs
+    }
+
+    /// Has a file open as the one `redirect` names instead, when it names one (a class file
+    /// as its decompiled source, say).
+    pub fn set_redirect(
+        &self,
+        redirect: impl Fn(&VfsPath) -> Option<VfsPath> + Send + Sync + 'static,
+    ) {
+        let _ = self.redirect.0.set(Arc::new(redirect));
+    }
+
+    /// Opens the file the page names (see [`requested_path`]) for `window`.
+    pub fn open_requested(&self, window: &str, text: &str) -> Result<DocumentInfo> {
+        self.open_path(window, requested_path(text)?)
+    }
+
     /// Opens the file at `path` for `window`. A document opened for the first time takes the
     /// unsaved changes kept for it, if any (see [`Documents::set_restorer`]).
     pub fn open(&self, window: &str, path: &Path) -> Result<DocumentInfo> {
-        let path = VfsPath::from_local(path)?;
+        self.open_path(window, VfsPath::from_local(path)?)
+    }
+
+    /// Opens the file at `path` (or the one it opens as) for `window`.
+    pub fn open_path(&self, window: &str, path: VfsPath) -> Result<DocumentInfo> {
+        let path = self
+            .redirect
+            .0
+            .get()
+            .and_then(|redirect| redirect(&path))
+            .unwrap_or(path);
         let snapshot = self.manager.open(&path, FALLBACK_ENCODING)?;
         let first = {
             let mut shadows = lock(&self.shadows);
@@ -409,6 +484,7 @@ impl Documents {
             .manager
             .snapshot(id)
             .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
+        refuse_read_only(&snapshot)?;
         if snapshot.version != version {
             return Err(Error::new("document.version-conflict")
                 .with("document", id.to_string())
@@ -435,6 +511,7 @@ impl Documents {
             .manager
             .snapshot(id)
             .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
+        refuse_read_only(&snapshot)?;
         if snapshot.version != version {
             return Err(Error::new("document.version-conflict")
                 .with("document", id.to_string())
@@ -579,7 +656,7 @@ impl Documents {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("document/open", move |params, _context| {
             let params: OpenParams = from_value(params)?;
-            to_value(&this.open(&label, Path::new(&params.path))?)
+            to_value(&this.open_requested(&label, &params.path)?)
         })?;
         let this = Arc::clone(self);
         router.request("document/get", move |params, _context| {

@@ -45,6 +45,7 @@ class FakeCore {
         text: this.text.toString(),
         dirty: false,
         lossy: false,
+    readonly: false,
       }),
     };
   }

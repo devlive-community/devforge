@@ -70,6 +70,7 @@ fn fixture() -> Fixture {
         languages: Arc::default(),
         indexes: Arc::default(),
         symbols: Arc::default(),
+        file_systems: Arc::default(),
         settings: Arc::new(
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)
                 .expect("settings"),

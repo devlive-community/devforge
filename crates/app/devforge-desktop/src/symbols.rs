@@ -176,7 +176,7 @@ impl SymbolSources {
                                 found.push(Found {
                                     name: name.to_string(),
                                     kind: source.kind,
-                                    path: PathBuf::from(path),
+                                    path: PathBuf::from(declared.shared_path(root, &bundle, path)),
                                     offset,
                                     score: hit.score,
                                     positions: hit.positions.clone(),
