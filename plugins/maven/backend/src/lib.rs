@@ -51,7 +51,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, Serial, TASK_CANCELLED, Turn, UiCaller};
+use devforge_process_sdk::roots::Nested;
+use devforge_process_sdk::{
+    Cx, Host, Plugin, PluginMutex, SETTINGS_CHANGED, Serial, TASK_CANCELLED, Turn, UiCaller,
+};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
@@ -75,7 +78,12 @@ pub struct MavenPlugin {
     catalog: PluginMutex<Cache>,
     full: Arc<FullImports>,
     choosing: Serial<PathBuf>,
+    /// How Maven projects below an opened project are looked for, as last read from the settings.
+    nested: PluginMutex<Nested>,
 }
+
+/// The plugin's settings section.
+const SECTION: &str = "maven";
 
 fn env_dir(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).map(PathBuf::from)
@@ -151,6 +159,21 @@ impl MavenPlugin {
         }
     }
 
+    /// How Maven projects below an opened project are looked for, read from the settings (the
+    /// last known way when they cannot be read).
+    fn read_nested(&self, host: &Host) -> Nested {
+        let keys = Nested::keys(SECTION);
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        match host.settings(&keys) {
+            Ok(values) => {
+                let nested = Nested::from_settings(SECTION, &values);
+                *self.nested.lock() = nested;
+                nested
+            }
+            Err(_) => *self.nested.lock(),
+        }
+    }
+
     /// The project's model: the fast import, refined with the last full import's answer; a
     /// full import starts in the background when that answer is missing or out of date.
     fn import(&self, host: &Host, project: &Path) -> Result<Value> {
@@ -160,7 +183,7 @@ impl MavenPlugin {
     /// [`Self::import`]; with `again`, the full import starts even if its answer is current.
     fn read(&self, host: &Host, project: &Path, again: bool) -> Result<Value> {
         let home = home();
-        let fast = import::import_project(project, home.as_deref())?;
+        let fast = import::import_project(project, home.as_deref(), self.read_nested(host))?;
         self.full
             .models
             .lock()
@@ -209,7 +232,7 @@ impl MavenPlugin {
         let remembered = self.full.models.lock().get(project).cloned();
         let fast = match remembered {
             Some(model) => model,
-            None => import::import_project(project, home().as_deref())?,
+            None => import::import_project(project, home().as_deref(), *self.nested.lock())?,
         };
         let data = env_dir("DEVFORGE_PLUGIN_DATA");
         let mut model = match self.answer(project, data.as_deref()) {
@@ -282,7 +305,7 @@ impl MavenPlugin {
         let remembered = self.full.models.lock().get(project).cloned();
         let model = match remembered {
             Some(model) => model,
-            None => match import::import_project(project, home().as_deref()) {
+            None => match import::import_project(project, home().as_deref(), *self.nested.lock()) {
                 Ok(model) => model,
                 Err(error) if error.code() == "maven.pom-missing" => json!({ "modules": [] }),
                 Err(error) => return Err(error),
@@ -329,7 +352,7 @@ impl MavenPlugin {
             configuration,
         } = parse(args)?;
         let options = configuration.options;
-        let folder = goal::working_folder(&project, &options);
+        let folder = goal::working_folder(&project, &options, *self.nested.lock());
         let places = self.places.clone().unwrap_or_else(Places::current);
         let mvn = goal::maven(&project, &folder, &options, || {
             detect(&places)
@@ -466,6 +489,19 @@ impl Plugin for MavenPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if topic == SETTINGS_CHANGED {
+            // Where the projects are may have changed: every project read so far is read again.
+            let projects: Vec<PathBuf> = self.full.models.lock().keys().cloned().collect();
+            for project in projects {
+                if let Err(error) = cx
+                    .host()
+                    .request("workspace/reimport", json!({ "project": project }))
+                {
+                    eprintln!("maven: the project could not be imported again: {error}");
+                }
+            }
+            return;
+        }
         let Some(key) = event.get("key").and_then(Value::as_str) else {
             return;
         };

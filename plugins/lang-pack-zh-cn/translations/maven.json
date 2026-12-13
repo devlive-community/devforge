@@ -61,5 +61,9 @@
   "maven.sources.download": "下载源码",
   "maven.sources.started": "正在查找 {count} 个源码 jar",
   "maven.sources.complete": "所有库都已有源码",
-  "error.maven.sources-unsaved": "无法保存找到的源码 jar：{reason}"
+  "error.maven.sources-unsaved": "无法保存找到的源码 jar：{reason}",
+  "settings.nestedProjects": "查找子文件夹中的 Maven 项目",
+  "settings.nestedProjects.hint": "项目文件夹没有 pom.xml 时，导入其下各文件夹中的 Maven 项目",
+  "settings.nestedProjectsDepth": "子文件夹扫描层级",
+  "settings.nestedProjectsDepth.hint": "在项目下最多查找几层文件夹；0 表示不限"
 }

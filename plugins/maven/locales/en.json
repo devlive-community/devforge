@@ -61,5 +61,9 @@
   "maven.sources.download": "Download sources",
   "maven.sources.started": "Looking for {count, plural, one {# sources jar} other {# sources jars}}",
   "maven.sources.complete": "Every library has its sources",
-  "error.maven.sources-unsaved": "The sources jars found could not be kept: {reason}"
+  "error.maven.sources-unsaved": "The sources jars found could not be kept: {reason}",
+  "settings.nestedProjects": "Find Maven projects in subfolders",
+  "settings.nestedProjects.hint": "When the project folder has no pom.xml, import the Maven projects in the folders below it",
+  "settings.nestedProjectsDepth": "Subfolder search depth",
+  "settings.nestedProjectsDepth.hint": "How many folder levels below the project to look; 0 for no limit"
 }

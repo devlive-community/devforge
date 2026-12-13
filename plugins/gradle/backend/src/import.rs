@@ -11,12 +11,17 @@
 //! (`classes/java/main`, `resources/main` and their `test` siblings).
 //!
 //! Before Gradle answered for a build, it is one module with the conventional source folders
-//! that are there ([`fallback`]). The answer has the platform's project model shape
+//! that are there ([`fallback`]). A project that is no build itself may hold builds in folders
+//! below it ([`build_roots`], as the settings `gradle.nestedProjects` and
+//! `gradle.nestedProjectsDepth` allow); their models are merged ([`merge_models`]).
+//!
+//! The answer has the platform's project model shape
 //! (`devforge-workspace`): `{modules, libraries}`, paths as `file://` paths.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
+use devforge_process_sdk::roots::{Nested, project_roots};
 use serde_json::{Map, Value, json};
 
 /// The build files whose change makes the model out of date.
@@ -317,6 +322,29 @@ pub fn build_files(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     walk(root, 0, &mut files);
     files
+}
+
+/// The folders of the Gradle builds of `project`: the project itself when it is one, else the
+/// builds in the folders below it, as `nested` allows (see [`project_roots`]).
+pub fn build_roots(project: &Path, nested: Nested) -> Vec<PathBuf> {
+    project_roots(project, nested, is_build)
+}
+
+/// The project models of several builds, as one: their modules, and their libraries once each.
+pub fn merge_models(models: &[Value]) -> Value {
+    let mut modules = Vec::new();
+    let mut libraries: BTreeMap<String, Value> = BTreeMap::new();
+    for model in models {
+        modules.extend(model["modules"].as_array().cloned().unwrap_or_default());
+        for library in model["libraries"].as_array().into_iter().flatten() {
+            if let Some(name) = library["name"].as_str() {
+                libraries
+                    .entry(name.to_string())
+                    .or_insert_with(|| library.clone());
+            }
+        }
+    }
+    json!({ "modules": modules, "libraries": libraries.into_values().collect::<Vec<_>>() })
 }
 
 /// Whether `root` holds a Gradle build.

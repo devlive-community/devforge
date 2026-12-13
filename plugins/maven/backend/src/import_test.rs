@@ -2,6 +2,8 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use devforge_process_sdk::roots::Nested;
+
 use super::{file_url, import, import_all, local_repository, maven_roots};
 use crate::pom::{DiskPoms, repository_path};
 
@@ -230,13 +232,25 @@ fn maven_projects_are_found_in_folders_below_a_project_without_a_pom() {
     write(&root.join("frontend/node_modules/x/pom.xml"), &pom("x", ""));
     write(&root.join(".hidden/pom.xml"), &pom("hidden", ""));
     assert_eq!(
-        maven_roots(root),
-        [root.join("backend"), root.join("services/billing")],
-        "a module's folder belongs to its parent's project; too deep, hidden and output folders are not looked in"
+        maven_roots(root, Nested::default()),
+        [
+            root.join("backend"),
+            root.join("services/billing"),
+            root.join("too/deep/down")
+        ],
+        "a module's folder belongs to its parent's project; hidden and output folders are not looked in"
+    );
+    let shallow = Nested {
+        enabled: true,
+        depth: Some(2),
+    };
+    assert_eq!(
+        maven_roots(root, shallow),
+        [root.join("backend"), root.join("services/billing")]
     );
     write(&root.join("pom.xml"), &pom("all", ""));
     assert_eq!(
-        maven_roots(root),
+        maven_roots(root, Nested::default()),
         [root.to_path_buf()],
         "a project's own pom.xml wins"
     );
@@ -255,7 +269,7 @@ fn the_maven_projects_below_a_project_import_as_one_model() {
     write(&root.join("backend/pom.xml"), &pom("api", uses));
     write(&root.join("tools/pom.xml"), &pom("tools", uses));
     let mut poms = DiskPoms::new(Some(repo.clone()));
-    let answer = import_all(&root, &mut poms, Some(&repo)).expect("import");
+    let answer = import_all(&root, &mut poms, Some(&repo), Nested::default()).expect("import");
     let names: Vec<&str> = answer["modules"]
         .as_array()
         .expect("modules")
@@ -274,6 +288,18 @@ fn the_maven_projects_below_a_project_import_as_one_model() {
     );
     let empty = dir.path().join("empty");
     std::fs::create_dir_all(&empty).expect("dir");
-    let error = import_all(&empty, &mut poms, Some(&repo)).expect_err("no pom");
-    assert_eq!(error.code(), "maven.pom-missing");
+    assert_eq!(
+        import_all(&empty, &mut poms, Some(&repo), Nested::default()).expect("nothing"),
+        json!({ "modules": [], "libraries": [] }),
+        "a project without Maven projects has nothing from Maven"
+    );
+    let off = Nested {
+        enabled: false,
+        depth: None,
+    };
+    assert_eq!(
+        import_all(&root, &mut poms, Some(&repo), off).expect("off"),
+        json!({ "modules": [], "libraries": [] }),
+        "with the search below turned off, only the project's own pom.xml counts"
+    );
 }

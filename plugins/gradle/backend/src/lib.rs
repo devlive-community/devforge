@@ -32,8 +32,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use devforge_base::{Error, Result};
+use devforge_process_sdk::roots::Nested;
 use devforge_process_sdk::{
-    Cx, Host, Plugin, PluginMutex, SERVICE_NOTE, Serial, TASK_CANCELLED, Turn,
+    Cx, Host, Plugin, PluginMutex, SERVICE_NOTE, SETTINGS_CHANGED, Serial, TASK_CANCELLED, Turn,
 };
 use serde_json::{Value, json};
 
@@ -60,11 +61,21 @@ pub struct GradlePlugin {
     places: Option<Places>,
     catalog: PluginMutex<Cache>,
     imports: Arc<Imports>,
+    /// How builds below an opened project are looked for, as last read from the settings.
+    nested: PluginMutex<Nested>,
+    /// The projects imported so far, imported again when where the builds are may change.
+    projects: PluginMutex<std::collections::BTreeSet<PathBuf>>,
 }
+
+/// The plugin's settings section.
+const SECTION: &str = "gradle";
 
 /// One import to run.
 struct Job {
+    /// The opened project, imported again once Gradle answers.
     project: PathBuf,
+    /// The build's folder: the project, or a folder below it.
+    build: PathBuf,
     fingerprint: String,
     params: Value,
     classpath: Vec<String>,
@@ -128,18 +139,43 @@ impl GradlePlugin {
             .ok_or_else(|| Error::new("gradle.not-installed"))
     }
 
-    /// The model of the build at `project`: the last answer, else one module; asks Gradle again
-    /// in the background when that answer is missing or out of date.
-    fn import(&self, host: &Host, project: &Path) -> Result<Value> {
-        if !import::is_build(project) {
-            return Err(
-                Error::new("gradle.build-missing").with("dir", project.display().to_string())
-            );
+    /// How builds below an opened project are looked for, read from the settings (the last
+    /// known way when they cannot be read).
+    fn read_nested(&self, host: &Host) -> Nested {
+        let keys = Nested::keys(SECTION);
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        match host.settings(&keys) {
+            Ok(values) => {
+                let nested = Nested::from_settings(SECTION, &values);
+                *self.nested.lock() = nested;
+                nested
+            }
+            Err(_) => *self.nested.lock(),
         }
+    }
+
+    /// The model of the builds of `project`: the project itself, or those in folders below it
+    /// (see [`import::build_roots`]), merged; nothing when there are none.
+    fn import(&self, host: &Host, project: &Path) -> Result<Value> {
+        self.projects.lock().insert(project.to_path_buf());
+        let roots = import::build_roots(project, self.read_nested(host));
+        let mut models = Vec::with_capacity(roots.len());
+        for root in &roots {
+            models.push(self.import_build(host, project, root)?);
+        }
+        Ok(match models.len() {
+            1 => models.swap_remove(0),
+            _ => import::merge_models(&models),
+        })
+    }
+
+    /// The model of the build at `build` in `project`: the last answer, else one module; asks
+    /// Gradle again in the background when that answer is missing or out of date.
+    fn import_build(&self, host: &Host, project: &Path, build: &Path) -> Result<Value> {
         let data = env_dir("DEVFORGE_PLUGIN_DATA");
-        let known = self.answer(project, data.as_deref());
-        let (gradle_home, version) = self.gradle_for(project)?;
-        let java_home = if jdk::named_by_build(project) {
+        let known = self.answer(build, data.as_deref());
+        let (gradle_home, version) = self.gradle_for(build)?;
+        let java_home = if jdk::named_by_build(build) {
             None
         } else {
             let found: Vec<(PathBuf, u32)> = jdk::candidates()
@@ -149,13 +185,14 @@ impl GradlePlugin {
             Some(jdk::choose(&version, &found)?)
         };
         let with = format!("{gradle_home:?}|{version}|{java_home:?}");
-        let fingerprint = full::fingerprint(&import::build_files(project), &with);
+        let fingerprint = full::fingerprint(&import::build_files(build), &with);
         let current = known.as_ref().is_some_and(|(made, _)| *made == fingerprint);
         if !current && let Some(dir) = env_dir("DEVFORGE_PLUGIN_DIR") {
             let job = Job {
                 project: project.to_path_buf(),
+                build: build.to_path_buf(),
                 fingerprint,
-                params: full::request(project, gradle_home.as_deref(), java_home.as_deref()),
+                params: full::request(build, gradle_home.as_deref(), java_home.as_deref()),
                 classpath: full::classpath(&dir),
                 data,
             };
@@ -164,7 +201,7 @@ impl GradlePlugin {
         // Until Gradle answers again, the last answer is closer than none.
         Ok(match known {
             Some((_, answer)) => import::model(&answer),
-            None => import::fallback(project),
+            None => import::fallback(build),
         })
     }
 
@@ -251,6 +288,19 @@ impl Plugin for GradlePlugin {
     }
 
     fn event(&self, host: &Cx, topic: &str, event: Value) {
+        if topic == SETTINGS_CHANGED {
+            // Where the builds are may have changed: the projects are imported again.
+            let projects: Vec<PathBuf> = self.projects.lock().iter().cloned().collect();
+            for project in projects {
+                if let Err(error) = host
+                    .host()
+                    .request("workspace/reimport", json!({ "project": project }))
+                {
+                    eprintln!("gradle: the project could not be imported again: {error}");
+                }
+            }
+            return;
+        }
         if topic == SERVICE_NOTE {
             // Gradle's output while it imports, for the import task's log.
             if let Some((key, level, text)) = full::log_line(&event) {
@@ -278,7 +328,7 @@ impl Plugin for GradlePlugin {
 /// Runs `job` on a thread of its own as a cancellable task, unless one runs for its build: asks
 /// the sidecar, keeps the answer and has the IDE import the build again.
 fn start(host: &Host, imports: &Arc<Imports>, job: Job) {
-    let Some(turn) = imports.running.try_claim(job.project.clone()) else {
+    let Some(turn) = imports.running.try_claim(job.build.clone()) else {
         return;
     };
     let (worker, shared) = (host.clone(), Arc::clone(imports));
@@ -289,9 +339,9 @@ fn start(host: &Host, imports: &Arc<Imports>, job: Job) {
 }
 
 fn run(host: &Host, imports: &Imports, job: &Job, _turn: Turn<PathBuf>) {
-    let key = format!("{}{}", full::TASK_PREFIX, job.project.display());
+    let key = format!("{}{}", full::TASK_PREFIX, job.build.display());
     let name = job
-        .project
+        .build
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let Ok(task) = host.start_task(&key, "task.import", json!({ "project": name }), true) else {
@@ -316,14 +366,14 @@ fn run(host: &Host, imports: &Imports, job: &Job, _turn: Turn<PathBuf>) {
         }
     };
     if let Some(data) = &job.data
-        && let Err(error) = full::save(data, &job.project, &job.fingerprint, &answer)
+        && let Err(error) = full::save(data, &job.build, &job.fingerprint, &answer)
     {
         let _ = task.log("warn", &error.to_string());
     }
     imports
         .answers
         .lock()
-        .insert(job.project.clone(), (job.fingerprint.clone(), answer));
+        .insert(job.build.clone(), (job.fingerprint.clone(), answer));
     let _ = task.succeed();
     if let Err(error) = host.request("workspace/reimport", json!({ "project": job.project })) {
         eprintln!("gradle: the build could not be imported again: {error}");

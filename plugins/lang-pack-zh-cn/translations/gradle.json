@@ -7,10 +7,13 @@
   "error.gradle.not-found": "{dir} 中没有找到 Gradle 发行版",
   "error.gradle.ambiguous": "{dir} 中有多个 Gradle 发行版",
   "task.import": "正在导入 Gradle 构建 {project}",
-  "error.gradle.build-missing": "{dir} 中没有 Gradle 构建",
   "error.gradle.not-installed": "构建没有 Gradle Wrapper，本机也没有找到 Gradle",
   "error.gradle.no-compatible-jdk": "本机没有能运行 Gradle {gradle} 的 JDK：需要 Java {min} 到 {max}",
   "error.gradle.import-failed": "Gradle 无法读取构建：{reason}",
   "error.gradle.project-missing": "{dir} 不是文件夹",
-  "error.gradle.io": "无法写入 {path}：{reason}"
+  "error.gradle.io": "无法写入 {path}：{reason}",
+  "settings.nestedProjects": "查找子文件夹中的 Gradle 构建",
+  "settings.nestedProjects.hint": "项目文件夹不是 Gradle 构建时，导入其下各文件夹中的 Gradle 构建",
+  "settings.nestedProjectsDepth": "子文件夹扫描层级",
+  "settings.nestedProjectsDepth.hint": "在项目下最多查找几层文件夹；0 表示不限"
 }

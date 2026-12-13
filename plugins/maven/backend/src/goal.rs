@@ -13,6 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
+use devforge_process_sdk::roots::Nested;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -130,12 +131,12 @@ pub fn arguments(options: &Options) -> Result<Vec<String>> {
 
 /// The folder Maven runs in: the configured one (relative to the project), else the project's
 /// Maven project (the project itself, or the one folder below it holding one).
-pub fn working_folder(project: &Path, options: &Options) -> PathBuf {
+pub fn working_folder(project: &Path, options: &Options, nested: Nested) -> PathBuf {
     let named = options.working_directory.trim();
     if !named.is_empty() {
         return project.join(named);
     }
-    match crate::import::maven_roots(project).as_slice() {
+    match crate::import::maven_roots(project, nested).as_slice() {
         [only] => only.clone(),
         _ => project.to_path_buf(),
     }

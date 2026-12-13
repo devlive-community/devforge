@@ -3,7 +3,9 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{build_files, fallback, file_url, is_build, merge, model};
+use devforge_process_sdk::roots::Nested;
+
+use super::{build_files, build_roots, fallback, file_url, is_build, merge, merge_models, model};
 
 fn dir(path: &Path) {
     fs::create_dir_all(path).expect("dir");
@@ -233,4 +235,36 @@ fn the_build_files_are_found_outside_output_folders() {
     );
     assert!(is_build(root));
     assert!(!is_build(&root.join("gradle")));
+}
+
+#[test]
+fn builds_below_a_project_that_is_none_are_found_and_merged() {
+    let temp = tempfile::tempdir().expect("temp");
+    let root = temp.path();
+    fs::create_dir_all(root.join("server/app")).expect("dirs");
+    fs::write(root.join("server/settings.gradle.kts"), "").expect("write");
+    fs::write(root.join("server/app/build.gradle.kts"), "").expect("write");
+    fs::create_dir_all(root.join("tools/cli")).expect("dirs");
+    fs::write(root.join("tools/cli/build.gradle"), "").expect("write");
+    assert_eq!(
+        build_roots(root, Nested::default()),
+        [root.join("server"), root.join("tools/cli")],
+        "a subproject belongs to the build holding it"
+    );
+    let off = Nested {
+        enabled: false,
+        depth: None,
+    };
+    assert!(build_roots(root, off).is_empty());
+
+    let library = json!({ "name": "org:lib:1" });
+    let merged = merge_models(&[
+        json!({ "modules": [{ "name": "app" }], "libraries": [library] }),
+        json!({ "modules": [{ "name": "cli" }], "libraries": [library] }),
+    ]);
+    assert_eq!(
+        merged,
+        json!({ "modules": [{ "name": "app" }, { "name": "cli" }], "libraries": [library] })
+    );
+    assert_eq!(merge_models(&[]), json!({ "modules": [], "libraries": [] }));
 }

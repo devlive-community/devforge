@@ -42,6 +42,9 @@
 //!   ([`Host::settings`], [`Host::set_setting`]); the event [`SETTINGS_CHANGED`] (`{keys}`) says
 //!   some of them changed.
 //!
+//! - **Project roots**: [`roots::project_roots`] finds a build tool's projects in an opened
+//!   project, also in folders below it as the plugin's settings allow ([`roots::Nested`]).
+//!
 //! - **Cancellation**: `$/cancelRequest` (`{id}`) says the IDE gave up on a request: one not
 //!   started yet is answered `cancelled` without being handled; one being handled sees it in
 //!   [`Cx::cancelled`], and its further questions to the IDE fail.
@@ -54,6 +57,7 @@ mod context;
 mod framing;
 mod jsonrpc;
 mod pool;
+pub mod roots;
 mod serial;
 mod serve;
 mod sync;

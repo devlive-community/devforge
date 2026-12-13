@@ -6,8 +6,9 @@
 //! import.
 //!
 //! A project with no `pom.xml` of its own may hold Maven projects in folders below it (a
-//! `backend/` beside a `frontend/`, say): those found within [`ROOT_DEPTH`] folders, not
-//! inside another one found, are imported together (see [`maven_roots`]).
+//! `backend/` beside a `frontend/`, say): those found, not inside another one found, are
+//! imported together (see [`maven_roots`]). The settings `maven.nestedProjects` and
+//! `maven.nestedProjectsDepth` turn that search off or bound its depth.
 //!
 //! The answer has the platform's project model shape (`devforge-workspace`): `{modules,
 //! libraries}`, paths as `file://` paths.
@@ -16,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Component, Path, PathBuf};
 
 use devforge_base::{Error, Result};
+use devforge_process_sdk::roots::{Nested, project_roots};
 use serde_json::{Map, Value, json};
 
 use crate::pom::{
@@ -24,44 +26,11 @@ use crate::pom::{
 
 /// How many POMs one import reads as modules, at most.
 const MAX_MODULES: usize = 2_000;
-/// How many folders below the project a Maven project is looked for, when the project has no
-/// `pom.xml` of its own. The importer's `patterns` in plugin.toml match the same depth.
-pub const ROOT_DEPTH: usize = 2;
-/// Folders not looked in for Maven projects (besides hidden ones): dependencies and output.
-const SKIPPED: &[&str] = &["node_modules", "target", "build", "dist", "out", "bin"];
-
 /// The folders of the Maven projects of `project`: the project itself when it has a
-/// `pom.xml`, else the folders within [`ROOT_DEPTH`] below it that have one, without those
-/// inside another (a module's folder belongs to its parent's project). Sorted.
-pub fn maven_roots(project: &Path) -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    let mut pending = VecDeque::from([(project.to_path_buf(), 0)]);
-    while let Some((dir, depth)) = pending.pop_front() {
-        if dir.join("pom.xml").is_file() {
-            roots.push(dir);
-            continue;
-        }
-        if depth == ROOT_DEPTH {
-            continue;
-        }
-        let Ok(listing) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        let mut children: Vec<PathBuf> = listing
-            .flatten()
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-            .filter(|entry| {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                !name.starts_with('.') && !SKIPPED.contains(&name.as_ref())
-            })
-            .map(|entry| entry.path())
-            .collect();
-        children.sort();
-        pending.extend(children.into_iter().map(|child| (child, depth + 1)));
-    }
-    roots.sort();
-    roots
+/// `pom.xml`, else the folders below it that have one, as `nested` allows (see
+/// [`project_roots`]).
+pub fn maven_roots(project: &Path, nested: Nested) -> Vec<PathBuf> {
+    project_roots(project, nested, |dir| dir.join("pom.xml").is_file())
 }
 
 /// The platform's text form of the local path `path`.
@@ -417,17 +386,23 @@ pub fn local_repository(home: &Path) -> PathBuf {
 }
 
 /// The fast import of the project at `root` with the user's local repository.
-pub fn import_project(root: &Path, home: Option<&Path>) -> Result<Value> {
+pub fn import_project(root: &Path, home: Option<&Path>, nested: Nested) -> Result<Value> {
     let repository = home.map(local_repository);
     let mut poms = DiskPoms::new(repository.clone());
-    import_all(root, &mut poms, repository.as_deref())
+    import_all(root, &mut poms, repository.as_deref(), nested)
 }
 
 /// The project model of the Maven projects of `project` (see [`maven_roots`]), one model.
-pub fn import_all(project: &Path, poms: &mut dyn Poms, repository: Option<&Path>) -> Result<Value> {
-    let roots = maven_roots(project);
+pub fn import_all(
+    project: &Path,
+    poms: &mut dyn Poms,
+    repository: Option<&Path>,
+    nested: Nested,
+) -> Result<Value> {
+    let roots = maven_roots(project, nested);
     match roots.as_slice() {
-        [] => import(project, poms, repository),
+        // Nothing for Maven here, as the user may have turned the search below off.
+        [] => Ok(json!({ "modules": [], "libraries": [] })),
         [root] => import(root, poms, repository),
         _ => {
             let mut modules = Vec::new();

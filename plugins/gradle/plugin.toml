@@ -32,10 +32,29 @@ product = "Gradle"
 [[extensions."org.devlive.devforge.platform.projectImporter"]]
 id = "gradle"
 impl = "gradle-import"
-patterns = ["settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts"]
+# A project's own build, or Gradle builds in folders below it (settings nestedProjects*).
+patterns = ["settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts", "**/settings.gradle", "**/settings.gradle.kts", "**/build.gradle", "**/build.gradle.kts"]
 watch = ["**/*.gradle", "**/*.gradle.kts", "**/gradle.properties", "gradle/*.versions.toml", "gradle/wrapper/gradle-wrapper.properties"]
 
 # The releases and their SHA-256 checksums are listed by services.gradle.org, which also serves
 # the downloads; it redirects them to the distributions GitHub publishes.
+# Whether Gradle builds in folders below the opened project are found, and how deep.
+[settings]
+
+[[settings.properties]]
+key = "nestedProjects"
+type = "boolean"
+default = true
+title = "settings.nestedProjects"
+description = "settings.nestedProjects.hint"
+
+[[settings.properties]]
+key = "nestedProjectsDepth"
+type = "integer"
+minimum = 0
+default = 0
+title = "settings.nestedProjectsDepth"
+description = "settings.nestedProjectsDepth.hint"
+
 [permissions]
 network = ["services.gradle.org", "github.com"]

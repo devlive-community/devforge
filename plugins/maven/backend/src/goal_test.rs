@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use devforge_process_sdk::roots::Nested;
 use serde_json::json;
 
 use super::{
@@ -137,10 +138,10 @@ fn the_command_runs_in_the_working_folder_with_the_jdk_and_vm_options() {
         jdk: "/jdk".into(),
         ..Options::default()
     };
-    let folder = working_folder(project, &options);
+    let folder = working_folder(project, &options, Nested::default());
     assert_eq!(folder, PathBuf::from("/p/core"));
     assert_eq!(
-        working_folder(project, &Options::default()),
+        working_folder(project, &Options::default(), Nested::default()),
         PathBuf::from("/p")
     );
     let launch = answer(
@@ -267,10 +268,13 @@ fn without_a_working_folder_maven_runs_in_the_maven_project_below() {
     let backend = dir.path().join("backend");
     std::fs::create_dir_all(&backend).expect("dir");
     std::fs::write(backend.join("pom.xml"), "<project/>").expect("write");
-    assert_eq!(working_folder(dir.path(), &Options::default()), backend);
+    assert_eq!(
+        working_folder(dir.path(), &Options::default(), Nested::default()),
+        backend
+    );
     std::fs::write(dir.path().join("pom.xml"), "<project/>").expect("write");
     assert_eq!(
-        working_folder(dir.path(), &Options::default()),
+        working_folder(dir.path(), &Options::default(), Nested::default()),
         dir.path().to_path_buf()
     );
 }

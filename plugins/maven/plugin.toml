@@ -34,8 +34,8 @@ product = "Maven"
 [[extensions."org.devlive.devforge.platform.projectImporter"]]
 id = "maven"
 impl = "maven-import"
-# A project's own pom.xml, or Maven projects in folders below it (import::ROOT_DEPTH).
-patterns = ["pom.xml", "*/pom.xml", "*/*/pom.xml"]
+# A project's own pom.xml, or Maven projects in folders below it (settings nestedProjects*).
+patterns = ["pom.xml", "**/pom.xml"]
 watch = ["**/pom.xml"]
 
 # The Maven tool window: the project's profiles and modules, each with its lifecycle, plugins
@@ -77,6 +77,24 @@ mavenHome = { type = "string", default = "", title = "run.goal.mavenHome", descr
 
 # The releases are listed and downloaded from Maven Central; their SHA-512 checksums come from
 # Maven Central or, for older releases, the Apache archive.
+# Whether Maven projects in folders below the opened project are found, and how deep.
+[settings]
+
+[[settings.properties]]
+key = "nestedProjects"
+type = "boolean"
+default = true
+title = "settings.nestedProjects"
+description = "settings.nestedProjects.hint"
+
+[[settings.properties]]
+key = "nestedProjectsDepth"
+type = "integer"
+minimum = 0
+default = 0
+title = "settings.nestedProjectsDepth"
+description = "settings.nestedProjectsDepth.hint"
+
 [permissions]
 network = ["repo.maven.apache.org", "archive.apache.org"]
 ui = ["toolwindow", "ui-module"]
