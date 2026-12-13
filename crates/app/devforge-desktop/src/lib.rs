@@ -8,6 +8,7 @@ mod bridge;
 mod capability_routes;
 mod core;
 mod debugger;
+mod declared_indexes;
 mod decorations;
 mod documents;
 mod downloads;

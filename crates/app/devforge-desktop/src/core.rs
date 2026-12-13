@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::backends::{BackendEvents, BackendProviders, Backends};
 use crate::debugger::{DebugAdapters, Debugger};
+use crate::declared_indexes::DeclaredIndexes;
 use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::downloads::Downloads;
@@ -197,6 +198,8 @@ impl Core {
         let structures = Arc::new(Structures::new());
         // How the languages plugins declare write comments and strings, for the id index.
         let languages = Arc::new(Languages::default());
+        // The indexes plugins declare without code.
+        let declared_indexes = Arc::new(DeclaredIndexes::default());
         let formatters = Arc::new(Formatters::default());
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
@@ -221,6 +224,7 @@ impl Core {
             workspaces: Arc::clone(&workspaces),
             run_types: Arc::clone(&run_types),
             languages: Arc::clone(&languages),
+            indexes: Arc::clone(&declared_indexes),
         }));
         let reach = Arc::downgrade(&plugins);
         structures.set_caller(move |plugin, implementation, method, args| {
@@ -346,6 +350,12 @@ impl Core {
                 indexing.replace_indexer(Arc::new(IdIndexer::new(languages.languages())));
             }
         });
+        let (reach, source) = (Arc::downgrade(&indexing), Arc::downgrade(&declared_indexes));
+        declared_indexes.on_change(move || {
+            if let (Some(indexing), Some(declared)) = (reach.upgrade(), source.upgrade()) {
+                indexing.set_declared(&declared.indexers());
+            }
+        });
         let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
         let network = Arc::new(
             PluginNetwork::new(Arc::clone(&downloads), Arc::clone(&settings))
@@ -403,6 +413,7 @@ impl Core {
             .with_network(network)
             .with_notices(Arc::clone(&notices))
             .with_workspaces(Arc::clone(&workspaces))
+            .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))
             .with_settings(Arc::clone(&settings))
             .with_executions(Arc::clone(&executions)),
         ));

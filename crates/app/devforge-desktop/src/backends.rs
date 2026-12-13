@@ -28,7 +28,9 @@ use devforge_protocol::Router;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::declared_indexes::DeclaredIndexes;
 use crate::executions::Executions;
+use crate::indexing::Indexing;
 use crate::plugin_network::PluginNetwork;
 use crate::plugin_notices::Notices;
 use crate::plugins::Plugins;
@@ -63,6 +65,8 @@ pub struct BackendEvents {
     settings: Option<Arc<SettingsService>>,
     /// For plugins running configurations of their own types (see `executions.rs`).
     executions: Option<Arc<Executions>>,
+    /// For plugins reading the indexes they declared (see `declared_indexes.rs`).
+    indexes: Option<(Arc<DeclaredIndexes>, Arc<Indexing>)>,
 }
 
 impl BackendEvents {
@@ -82,7 +86,15 @@ impl BackendEvents {
             workspaces: None,
             settings: None,
             executions: None,
+            indexes: None,
         }
+    }
+
+    /// Lets plugins read the indexes they declared with `index/get` and `index/keys`.
+    #[must_use]
+    pub fn with_indexes(mut self, declared: Arc<DeclaredIndexes>, indexing: Arc<Indexing>) -> Self {
+        self.indexes = Some((declared, indexing));
+        self
     }
 
     /// Lets plugins read and write their own settings with `settings/get` and `settings/set`.
@@ -177,6 +189,10 @@ impl HostHandler for BackendEvents {
         if method == "run/start" {
             let executions = self.executions.as_ref().ok_or_else(not_found)?;
             return executions.plugin_request(plugin, method, params);
+        }
+        if method == "index/get" || method == "index/keys" {
+            let (declared, indexing) = self.indexes.as_ref().ok_or_else(not_found)?;
+            return declared.plugin_request(indexing, plugin, method, params);
         }
         if method.starts_with("workspace/") {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;

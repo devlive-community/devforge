@@ -1,0 +1,346 @@
+//! Indexes plugins declare without code, by contributing to [`FILE_INDEX_POINT`]; the platform
+//! builds them natively with the other indexes of each project:
+//!
+//! ```toml
+//! [[extensions."org.devlive.devforge.platform.fileIndex"]]
+//! id = "maven.gav"
+//! version = 1
+//! files = ["pom.xml"]
+//! key = { xpath = "/project/(groupId|parent/groupId)" }
+//! ```
+//!
+//! `files` are globs matched against the end of a file's path. `key` (or `keys`, a list) picks
+//! the keys: `{ regex = "...", group = 1 }` (a group by number or name), `{ xpath = "..." }`,
+//! `{ jsonpath = "..." }` or `{ keyPaths = true }` (see `devforge_index::Extractor`). An id
+//! holds a dot, which keeps it apart from the platform's own indexes. The index starts over
+//! whenever its declaration changes; it is built alone, and it goes away with its plugin.
+//!
+//! A plugin reads the indexes it declared, in a project open in a window, with `index/get`
+//! (`{root, index, key}` → `{dumb, files: [{path, offsets}]}`) and `index/keys`
+//! (`{root, index, prefix, limit}` → `{dumb, keys}`).
+
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_index::{DeclaredIndexer, Extractor, FileIndexer, offsets};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::indexing::Indexing;
+use crate::sessions::{from_value, lock, to_value};
+
+pub const FILE_INDEX_POINT: &str = "org.devlive.devforge.platform.fileIndex";
+/// Keys `index/keys` gives at most.
+const MAX_KEYS: usize = 10_000;
+
+/// An index a plugin declares.
+#[derive(Debug, Clone)]
+pub struct IndexDef {
+    pub plugin: PluginId,
+    pub indexer: Arc<DeclaredIndexer>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct IndexPayload {
+    id: String,
+    version: u32,
+    files: Vec<String>,
+    key: Option<ExtractorPayload>,
+    #[serde(default)]
+    keys: Vec<ExtractorPayload>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ExtractorPayload {
+    regex: Option<String>,
+    group: Option<Value>,
+    xpath: Option<String>,
+    jsonpath: Option<String>,
+    key_paths: Option<bool>,
+}
+
+/// The index `plugin` declares in `payload`.
+pub fn index_def(plugin: &PluginId, payload: &Value) -> Result<IndexDef> {
+    let invalid = |reason: String| {
+        Error::new("plugin.contribution.invalid")
+            .with("plugin", plugin.as_str())
+            .with("contribution", FILE_INDEX_POINT)
+            .with("reason", reason)
+    };
+    let parsed: IndexPayload =
+        serde_json::from_value(payload.clone()).map_err(|e| invalid(e.to_string()))?;
+    let id_ok = parsed.id.contains('.')
+        && !parsed.id.starts_with('.')
+        && parsed
+            .id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b));
+    if !id_ok {
+        return Err(invalid(format!(
+            "id {:?} is not lowercase letters, digits, '.', '_' and '-' with a dot",
+            parsed.id
+        )));
+    }
+    if parsed.files.is_empty() || parsed.files.iter().any(|f| f.trim().is_empty()) {
+        return Err(invalid("files are missing or empty".into()));
+    }
+    let mut extractors = Vec::new();
+    for extractor in parsed.key.into_iter().chain(parsed.keys) {
+        extractors
+            .push(extractor_of(extractor).map_err(|e| invalid(e.code().to_string()).caused_by(e))?);
+    }
+    if extractors.is_empty() {
+        return Err(invalid("no key".into()));
+    }
+    // A change to the declaration starts the index over, as a new version does.
+    let mut declared = parsed.version.to_le_bytes().to_vec();
+    declared.extend(serde_json::to_vec(payload).unwrap_or_default());
+    let hash = devforge_index::hash(&declared);
+    let version = u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]);
+    Ok(IndexDef {
+        plugin: plugin.clone(),
+        indexer: Arc::new(DeclaredIndexer::new(
+            &parsed.id,
+            version,
+            &parsed.files,
+            extractors,
+        )),
+    })
+}
+
+fn extractor_of(payload: ExtractorPayload) -> Result<Extractor> {
+    let kinds = usize::from(payload.regex.is_some())
+        + usize::from(payload.xpath.is_some())
+        + usize::from(payload.jsonpath.is_some())
+        + usize::from(payload.key_paths.is_some());
+    if kinds != 1 {
+        return Err(Error::new("index.extractor-invalid")
+            .with("reason", "one of regex, xpath, jsonpath and keyPaths"));
+    }
+    if payload.group.is_some() && payload.regex.is_none() {
+        return Err(Error::new("index.extractor-invalid").with("reason", "group without regex"));
+    }
+    if let Some(pattern) = payload.regex {
+        let group = match payload.group {
+            None => None,
+            Some(Value::Number(n)) => Some(n.to_string()),
+            Some(Value::String(name)) => Some(name),
+            Some(_) => {
+                return Err(Error::new("index.extractor-invalid")
+                    .with("reason", "group is a number or a name"));
+            }
+        };
+        return Extractor::regex(&pattern, group.as_deref());
+    }
+    if let Some(xpath) = payload.xpath {
+        return Extractor::xpath(&xpath);
+    }
+    if let Some(jsonpath) = payload.jsonpath {
+        return Extractor::jsonpath(&jsonpath);
+    }
+    match payload.key_paths {
+        Some(true) => Ok(Extractor::KeyPaths),
+        _ => Err(Error::new("index.extractor-invalid").with("reason", "keyPaths is true")),
+    }
+}
+
+type Listener = Arc<dyn Fn() + Send + Sync>;
+
+/// The indexes plugins declare; what listens hears when they change.
+#[derive(Default)]
+pub struct DeclaredIndexes {
+    defs: Mutex<Vec<IndexDef>>,
+    listeners: Mutex<Vec<Listener>>,
+}
+
+impl std::fmt::Debug for DeclaredIndexes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeclaredIndexes")
+            .field("defs", &lock(&self.defs).len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl DeclaredIndexes {
+    /// Adds `def`, refused when another plugin declared its id.
+    pub fn add(&self, def: IndexDef) -> Result<()> {
+        {
+            let mut defs = lock(&self.defs);
+            let id = def.indexer.id();
+            if let Some(taken) = defs
+                .iter()
+                .find(|d| d.indexer.id() == id && d.plugin != def.plugin)
+            {
+                return Err(Error::new("index.id-taken")
+                    .with("id", id)
+                    .with("plugin", taken.plugin.as_str()));
+            }
+            defs.retain(|d| d.indexer.id() != id);
+            defs.push(def);
+        }
+        self.changed();
+        Ok(())
+    }
+
+    pub fn remove_plugin(&self, plugin: &PluginId) {
+        let removed = {
+            let mut defs = lock(&self.defs);
+            let before = defs.len();
+            defs.retain(|def| def.plugin != *plugin);
+            defs.len() != before
+        };
+        if removed {
+            self.changed();
+        }
+    }
+
+    /// Calls `listener` whenever the indexes change.
+    pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
+        lock(&self.listeners).push(Arc::new(listener));
+    }
+
+    /// The indexers of the declared indexes.
+    pub fn indexers(&self) -> Vec<Arc<dyn FileIndexer>> {
+        lock(&self.defs)
+            .iter()
+            .map(|def| Arc::clone(&def.indexer) as Arc<dyn FileIndexer>)
+            .collect()
+    }
+
+    fn owner(&self, id: &str) -> Option<PluginId> {
+        lock(&self.defs)
+            .iter()
+            .find(|def| def.indexer.id() == id)
+            .map(|def| def.plugin.clone())
+    }
+
+    fn changed(&self) {
+        let listeners = lock(&self.listeners).clone();
+        for listener in listeners {
+            listener();
+        }
+    }
+
+    /// Answers `index/get` and `index/keys` of `plugin`, about an index it declared.
+    pub fn plugin_request(
+        &self,
+        indexing: &Indexing,
+        plugin: &PluginId,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        match method {
+            "index/get" => {
+                let params: GetParams = from_value(params)?;
+                self.check_owner(plugin, &params.index)?;
+                let found: Option<Result<(bool, Vec<FileHit>)>> =
+                    indexing.read(Path::new(&params.root), |index| {
+                        let files = index
+                            .indexes()
+                            .get(&params.index, params.key.as_bytes())?
+                            .into_iter()
+                            .filter_map(|(file, value)| {
+                                Some(FileHit {
+                                    path: index.path(file)?.to_path_buf(),
+                                    offsets: offsets(&value),
+                                })
+                            })
+                            .collect();
+                        Ok((index.is_dumb(), files))
+                    });
+                let (dumb, files) = match found {
+                    Some(found) => found?,
+                    None => (true, Vec::new()),
+                };
+                to_value(&GetAnswer { dumb, files })
+            }
+            "index/keys" => {
+                let params: KeysParams = from_value(params)?;
+                self.check_owner(plugin, &params.index)?;
+                let limit = params.limit.unwrap_or(MAX_KEYS).min(MAX_KEYS);
+                let found: Option<Result<(bool, Vec<String>)>> =
+                    indexing.read(Path::new(&params.root), |index| {
+                        let mut keys = Vec::new();
+                        index.indexes().scan_prefix(
+                            &params.index,
+                            params.prefix.as_bytes(),
+                            |key, files| {
+                                if !files.is_empty() {
+                                    keys.push(String::from_utf8_lossy(key).into_owned());
+                                }
+                                if keys.len() >= limit {
+                                    ControlFlow::Break(())
+                                } else {
+                                    ControlFlow::Continue(())
+                                }
+                            },
+                        )?;
+                        Ok((index.is_dumb(), keys))
+                    });
+                let (dumb, keys) = match found {
+                    Some(found) => found?,
+                    None => (true, Vec::new()),
+                };
+                to_value(&KeysAnswer { dumb, keys })
+            }
+            _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
+        }
+    }
+
+    fn check_owner(&self, plugin: &PluginId, index: &str) -> Result<()> {
+        match self.owner(index) {
+            Some(owner) if owner == *plugin => Ok(()),
+            _ => Err(Error::new("index.not-declared")
+                .with("index", index)
+                .with("plugin", plugin.as_str())),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct GetParams {
+    root: String,
+    index: String,
+    key: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct KeysParams {
+    root: String,
+    index: String,
+    #[serde(default)]
+    prefix: String,
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileHit {
+    path: PathBuf,
+    offsets: Vec<u32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GetAnswer {
+    /// Whether the indexes are incomplete: more may be found later.
+    dumb: bool,
+    files: Vec<FileHit>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KeysAnswer {
+    dumb: bool,
+    keys: Vec<String>,
+}
+
+#[cfg(test)]
+#[path = "declared_indexes_test.rs"]
+mod tests;

@@ -26,9 +26,11 @@
 //! project over each file. [`ProjectIndex`] keeps a project's indexes up to date: the ids of
 //! its files across runs, which files changed since they were indexed, and the order to index
 //! them in. The [`TrigramIndexer`] is the index text searches narrow their files with, the
-//! [`IdIndexer`] the one searches for the uses of a name do.
+//! [`IdIndexer`] the one searches for the uses of a name do. A [`DeclaredIndexer`] runs an
+//! index a plugin declares without code.
 
 mod content_cache;
+mod declared;
 mod file_index;
 mod ids;
 mod indexes;
@@ -41,6 +43,7 @@ mod trigram;
 mod varint;
 
 pub use content_cache::{ContentHash, hash};
+pub use declared::{DeclaredIndexer, Extractor, JsonPath, MAX_OFFSETS, XPath, offsets};
 pub use file_index::{Entries, FileIndex, Options};
 pub use ids::{IDS, IdIndexer, IdLanguage, IdSyntax, files_with_id, place};
 pub use indexes::{Computed, Computer, FileIndexer, FileIndexes, IndexInput, Indexed};

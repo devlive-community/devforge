@@ -103,6 +103,8 @@ pub struct Indexing {
     windows: Arc<Windows>,
     documents: Arc<Documents>,
     indexers: Mutex<Vec<Arc<dyn FileIndexer>>>,
+    /// The ids of the indexes plugins declared, among `indexers`.
+    declared: Mutex<Vec<String>>,
     projects: Projects,
     watch: OnceLock<ProjectWatch>,
 }
@@ -130,6 +132,7 @@ impl Indexing {
             windows,
             documents,
             indexers: Mutex::default(),
+            declared: Mutex::default(),
             projects: Arc::default(),
             watch: OnceLock::new(),
         });
@@ -174,6 +177,55 @@ impl Indexing {
                 tracing::warn!(code = error.code(), %error, "indexing did not start");
             }
         }
+    }
+
+    /// Takes the index `id` away, from the projects opened from now on and from those open,
+    /// with what they stored of it.
+    pub fn remove_indexer(&self, id: &str) {
+        lock(&self.indexers).retain(|indexer| indexer.id() != id);
+        let projects: Vec<Arc<Project>> = lock(&self.projects).values().cloned().collect();
+        for project in projects {
+            if let Err(error) = lock(&project.index).remove(id) {
+                tracing::warn!(code = error.code(), %error, "index not removed");
+            }
+        }
+    }
+
+    /// Makes `indexers` the indexes plugins declare: those no longer among them go away, new
+    /// ones and changed ones are built.
+    pub fn set_declared(self: &Arc<Self>, indexers: &[Arc<dyn FileIndexer>]) {
+        let gone: Vec<String> = {
+            let mut declared = lock(&self.declared);
+            let gone = declared
+                .iter()
+                .filter(|id| !indexers.iter().any(|i| i.id() == id.as_str()))
+                .cloned()
+                .collect();
+            *declared = indexers.iter().map(|i| i.id().to_string()).collect();
+            gone
+        };
+        for id in gone {
+            self.remove_indexer(&id);
+        }
+        for indexer in indexers {
+            self.replace_indexer(Arc::clone(indexer));
+        }
+    }
+
+    /// What `read` makes of the indexes of the project at `root`; none when no window showed
+    /// it yet.
+    pub fn read<T>(&self, root: &Path, read: impl FnOnce(&ProjectIndex) -> T) -> Option<T> {
+        let project = lock(&self.projects).get(root).cloned()?;
+        let index = lock(&project.index);
+        Some(read(&index))
+    }
+
+    /// Whether a task indexes a project now.
+    #[cfg(test)]
+    pub fn is_busy(&self) -> bool {
+        lock(&self.projects)
+            .values()
+            .any(|p| lock(&p.run).task.is_some())
     }
 
     /// Whether the indexes of the project at `root` are incomplete (or not started).
