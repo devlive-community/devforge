@@ -1566,6 +1566,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-resolve"
+version = "0.1.0"
+dependencies = [
+ "devforge-java-hir",
+ "devforge-java-stubs",
+]
+
+[[package]]
 name = "devforge-java-stubs"
 version = "0.1.0"
 dependencies = [
