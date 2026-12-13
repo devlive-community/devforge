@@ -1608,6 +1608,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-types"
+version = "0.1.0"
+dependencies = [
+ "devforge-java-hir",
+ "devforge-java-resolve",
+ "devforge-java-stubs",
+]
+
+[[package]]
 name = "devforge-json-backend"
 version = "0.1.0"
 dependencies = [
