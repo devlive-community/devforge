@@ -1614,6 +1614,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-jvm-api"
+version = "0.1.0"
+dependencies = [
+ "devforge-jvm-archive",
+ "devforge-jvm-classfile",
+]
+
+[[package]]
 name = "devforge-jvm-archive"
 version = "0.1.0"
 dependencies = [

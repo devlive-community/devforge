@@ -1,0 +1,15 @@
+[package]
+name = "devforge-jvm-api"
+description = "What the JVM plugin offers other plugins to build on: class files and where classes are kept"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-jvm-archive.workspace = true
+devforge-jvm-classfile.workspace = true
+
+[lints]
+workspace = true
