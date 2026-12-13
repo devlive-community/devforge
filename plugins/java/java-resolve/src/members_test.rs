@@ -176,3 +176,33 @@ fn cycles_in_broken_code_end() {
     let a = tree.top_level[0];
     assert_eq!(scope.resolve("X", Some(a), &[]), Resolution::NotFound);
 }
+
+#[test]
+fn type_parameter_bounds_are_resolved() {
+    let mut set = base();
+    set.add_class("java.lang.Comparable");
+    set.add_sources(&[ItemTree::parse(
+        "package b; class Box<T extends Comparable<T>> { <U extends Number & Comparable<U>> U pick(U u) { return u; } } class Number {}",
+        "Box",
+    )
+    .0]);
+    let info = set.class("b.Box").expect("Box");
+    let bound = |ty: &devforge_java_stubs::TypeRef| match ty {
+        devforge_java_stubs::TypeRef::Class(c) => c.name.clone(),
+        other => format!("{other:?}"),
+    };
+    assert_eq!(
+        bound(&info.type_parameter_bounds[0][0]),
+        "java.lang.Comparable"
+    );
+    let pick = &info
+        .methods
+        .iter()
+        .find(|m| m.name == "pick")
+        .expect("pick")
+        .type_parameters[0];
+    assert_eq!(
+        pick.bounds.iter().map(bound).collect::<Vec<_>>(),
+        ["b.Number", "java.lang.Comparable"]
+    );
+}

@@ -17,6 +17,8 @@ pub struct ClassInfo {
     pub kind: TypeKind,
     pub modifiers: Modifiers,
     pub type_parameters: Vec<String>,
+    /// The bounds of each type parameter, in their order: none for `Object`.
+    pub type_parameter_bounds: Vec<Vec<TypeRef>>,
     /// None for `java.lang.Object` and for interfaces.
     pub superclass: Option<TypeRef>,
     pub interfaces: Vec<TypeRef>,
@@ -69,6 +71,11 @@ impl ClassInfo {
             kind: ty.kind,
             modifiers: ty.modifiers,
             type_parameters: ty.type_parameters.iter().map(|p| p.name.clone()).collect(),
+            type_parameter_bounds: ty
+                .type_parameters
+                .iter()
+                .map(|p| p.bounds.clone())
+                .collect(),
             superclass,
             interfaces,
             member_types: ty.types.iter().map(|t| t.name.clone()).collect(),
@@ -160,6 +167,11 @@ impl ClassSet {
                 let mut stub = TypeStub::new(item.kind, item.name.clone());
                 stub.modifiers = item.modifiers;
                 stub.type_parameters.clone_from(&item.type_parameters);
+                for parameter in &mut stub.type_parameters {
+                    for bound in &mut parameter.bounds {
+                        *bound = scope.resolve_header_type(bound, id).ty;
+                    }
+                }
                 stub.types = item
                     .types
                     .iter()
@@ -192,6 +204,12 @@ impl ClassSet {
                             .iter()
                             .map(|p| p.name.clone())
                             .collect();
+                        let mut type_parameters = method.type_parameters.clone();
+                        for parameter in &mut type_parameters {
+                            for bound in &mut parameter.bounds {
+                                *bound = resolve(bound, &params);
+                            }
+                        }
                         let mut parameters = method.parameters.clone();
                         for parameter in &mut parameters {
                             parameter.ty = resolve(&parameter.ty, &params);
@@ -200,7 +218,7 @@ impl ClassSet {
                             name: method.name.clone(),
                             modifiers: method.modifiers,
                             annotations: method.annotations.clone(),
-                            type_parameters: method.type_parameters.clone(),
+                            type_parameters,
                             parameters,
                             return_type: resolve(&method.return_type, &params),
                             throws: method.throws.iter().map(|t| resolve(t, &params)).collect(),
