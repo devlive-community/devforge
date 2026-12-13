@@ -59,6 +59,7 @@ use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::{PageInfo, PageModule, SettingsService};
 use crate::structure::{STRUCTURE_POINT, Structures, file_provider, provider_def};
 use crate::stub_indexes::STUB_INDEX_POINT;
+use crate::symbols::{GOTO_SYMBOL_POINT, SymbolSources, symbol_source};
 use crate::themes::{ThemeDef, ThemeInfo, Themes};
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
@@ -98,6 +99,7 @@ pub struct Targets {
     pub run_types: Arc<RunTypes>,
     pub languages: Arc<Languages>,
     pub indexes: Arc<DeclaredIndexes>,
+    pub symbols: Arc<SymbolSources>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -1037,6 +1039,9 @@ impl Plugins {
         for payload in extensions(manifest, STUB_INDEX_POINT) {
             self.targets.indexes.add_stub(&id, payload)?;
         }
+        for payload in extensions(manifest, GOTO_SYMBOL_POINT) {
+            self.targets.symbols.add(symbol_source(&id, payload)?);
+        }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
         }
@@ -1081,6 +1086,7 @@ impl Plugins {
         self.targets.structures.remove_plugin(plugin);
         self.targets.languages.remove_plugin(plugin);
         self.targets.indexes.remove_plugin(plugin);
+        self.targets.symbols.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         if let Some(servers) = self.language_servers.get() {
             servers.remove_plugin(plugin);

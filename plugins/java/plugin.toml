@@ -93,3 +93,11 @@ maximum = 10
 default = 2
 title = "settings.keepBlankLines"
 description = "settings.keepBlankLines.hint"
+
+[[extensions."org.devlive.devforge.platform.gotoSymbol"]]
+index = "java.classes"
+kind = "class"
+
+[[extensions."org.devlive.devforge.platform.gotoSymbol"]]
+index = "java.members"
+kind = "symbol"

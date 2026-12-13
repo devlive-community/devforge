@@ -43,6 +43,7 @@ mod sessions;
 mod settings;
 mod structure;
 mod stub_indexes;
+mod symbols;
 mod tasks;
 mod test_events;
 #[cfg(test)]

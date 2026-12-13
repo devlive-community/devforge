@@ -48,8 +48,14 @@ pub const OPEN_SETTINGS: &str = "platform.settings.open";
 pub const SETTINGS_OPEN: &str = "settings/open";
 /// Opens search everywhere in the window it runs for.
 pub const SEARCH_EVERYWHERE: &str = "platform.search.everywhere";
-/// Tells a window to show search everywhere.
+/// Tells a window to show search everywhere (`{category}`: on a tab, or on all when none).
 pub const SEARCH_OPEN: &str = "search/open";
+/// Open search everywhere on its tab of classes, files or symbols.
+const GOTO_COMMANDS: [(&str, &str); 3] = [
+    ("platform.search.class", "class"),
+    ("platform.search.file", "file"),
+    ("platform.search.symbol", "symbol"),
+];
 /// Opens find in files in the window it runs for.
 pub const FIND_IN_FILES: &str = "platform.search.findInFiles";
 /// Tells a window to show find in files.
@@ -276,6 +282,14 @@ impl Menus {
                 Ok(Value::Null)
             },
         )?;
+        for (id, category) in GOTO_COMMANDS {
+            let windows = Arc::clone(&windows);
+            commands.register(id, &platform, &scope, None, move |context, _| {
+                let window = window_of(context)?;
+                windows.notify(&window, SEARCH_OPEN, json!({ "category": category }));
+                Ok(Value::Null)
+            })?;
+        }
         let find_windows = Arc::clone(&windows);
         commands.register(FIND_IN_FILES, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
@@ -835,6 +849,30 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "action.searchEverywhere",
             SEARCH_EVERYWHERE,
         )
+        .in_group("Navigate.Search"),
+        command(
+            "platform.gotoClass",
+            "action.gotoClass",
+            "platform.search.class",
+        )
+        .keys("CmdOrCtrl+N")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Search"),
+        command(
+            "platform.gotoFile",
+            "action.gotoFile",
+            "platform.search.file",
+        )
+        .keys("CmdOrCtrl+Shift+N")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Search"),
+        command(
+            "platform.gotoSymbol",
+            "action.gotoSymbol",
+            "platform.search.symbol",
+        )
+        .keys("CmdOrCtrl+Alt+Shift+N")
+        .when("window.kind == 'project'")
         .in_group("Navigate.Search"),
         command("platform.findInFiles", "action.findInFiles", FIND_IN_FILES)
             .keys("CmdOrCtrl+Shift+F")

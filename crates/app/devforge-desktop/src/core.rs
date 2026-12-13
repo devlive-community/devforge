@@ -41,6 +41,7 @@ use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
 use crate::structure::Structures;
+use crate::symbols::SymbolSources;
 use crate::tasks::{self, Tasks};
 use crate::themes::Themes;
 use crate::views::Views;
@@ -200,6 +201,8 @@ impl Core {
         let languages = Arc::new(Languages::default());
         // The indexes plugins declare without code.
         let declared_indexes = Arc::new(DeclaredIndexes::default());
+        // The names in those indexes goto class and goto symbol search.
+        let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
@@ -225,6 +228,7 @@ impl Core {
             run_types: Arc::clone(&run_types),
             languages: Arc::clone(&languages),
             indexes: Arc::clone(&declared_indexes),
+            symbols: Arc::clone(&symbols),
         }));
         let reach = Arc::downgrade(&plugins);
         structures.set_caller(move |plugin, implementation, method, args| {
@@ -357,6 +361,7 @@ impl Core {
                 indexing.replace_indexer(Arc::new(IdIndexer::new(languages.languages())));
             }
         });
+        search.set_symbols(Arc::clone(&indexing), symbols);
         let (reach, source) = (Arc::downgrade(&indexing), Arc::downgrade(&declared_indexes));
         declared_indexes.on_change(move || {
             if let (Some(indexing), Some(declared)) = (reach.upgrade(), source.upgrade()) {

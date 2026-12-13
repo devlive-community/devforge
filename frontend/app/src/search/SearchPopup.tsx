@@ -1,5 +1,5 @@
 import { Kbd, Spinner, cn, toast } from "@devforge/ui";
-import { Command, FileText, Search, Settings } from "lucide-react";
+import { Box, Command, FileText, Hash, Search, Settings } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
@@ -12,7 +12,7 @@ import { errorText } from "../errors.ts";
 import { openSettings } from "../settings/store.ts";
 import { doubleShiftDetector } from "./doubleShift.ts";
 
-type Category = "file" | "action" | "setting";
+type Category = "class" | "file" | "symbol" | "action" | "setting";
 
 interface Hit {
   category: Category;
@@ -20,25 +20,30 @@ interface Hit {
   detail: string;
   positions: number[];
   score: number;
-  data: { path?: string; id?: string; page?: string; key?: string };
+  data: { path?: string; line?: number; from?: number; to?: number; id?: string; page?: string; key?: string };
   enabled: boolean;
   keybinding: string | null;
 }
 
 const TABS: { value: Category | null; label: string }[] = [
   { value: null, label: "search.all" },
+  { value: "class", label: "search.classes" },
   { value: "file", label: "search.files" },
+  { value: "symbol", label: "search.symbols" },
   { value: "action", label: "search.actions" },
   { value: "setting", label: "search.settings" },
 ];
 
 const ICONS: Record<Category, ReactNode> = {
+  class: <Box size={14} />,
+  symbol: <Hash size={14} />,
   file: <FileText size={14} />,
   action: <Command size={14} />,
   setting: <Settings size={14} />,
 };
 
-export const useSearch = create<{ open: boolean }>()(() => ({ open: false }));
+/** Whether search is open, and the tab it opens on (`undefined` keeps the last one). */
+export const useSearch = create<{ open: boolean; category?: Category | null | undefined }>()(() => ({ open: false }));
 
 /** Opens search on the core's request (the menu) and on a double Shift. */
 export async function connectSearch(): Promise<void> {
@@ -51,7 +56,11 @@ export async function connectSearch(): Promise<void> {
     true,
   );
   const client = await core();
-  client?.subscribe("search/open", () => useSearch.setState({ open: true }));
+  // Goto class, file or symbol opens on its tab; search everywhere keeps the last one.
+  client?.subscribe("search/open", (params) => {
+    const category = (params as { category?: Category } | null)?.category;
+    useSearch.setState({ open: true, category });
+  });
 }
 
 /** The title with the matched characters marked. */
@@ -88,7 +97,10 @@ function Highlighted({ text, positions }: { text: string; positions: number[] })
 
 async function choose(hit: Hit): Promise<void> {
   try {
-    if (hit.category === "file" && hit.data.path) {
+    if ((hit.category === "class" || hit.category === "symbol") && hit.data.path) {
+      const { line = 0, from = 0, to = 0 } = hit.data;
+      await openFile(hit.data.path, { reveal: { line, from, to } });
+    } else if (hit.category === "file" && hit.data.path) {
       await openFile(hit.data.path);
     } else if (hit.category === "action" && hit.data.id) {
       const client = await core();
@@ -105,6 +117,7 @@ async function choose(hit: Hit): Promise<void> {
 export function SearchPopup() {
   const { t } = useTranslation();
   const open = useSearch((state) => state.open);
+  const opening = useSearch((state) => state.category);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -116,10 +129,11 @@ export function SearchPopup() {
 
   useEffect(() => {
     if (open) {
+      if (opening !== undefined) setCategory(opening);
       setActive(0);
       requestAnimationFrame(() => input.current?.select());
     }
-  }, [open]);
+  }, [open, opening]);
 
   // Each keystroke asks again; the answer to an older query is cancelled.
   useEffect(() => {
@@ -152,7 +166,7 @@ export function SearchPopup() {
   }, [active]);
 
   if (!open) return null;
-  const close = () => useSearch.setState({ open: false });
+  const close = () => useSearch.setState({ open: false, category: undefined });
   const run = (hit: Hit | undefined) => {
     if (!hit || !hit.enabled) return;
     close();

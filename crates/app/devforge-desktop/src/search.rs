@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use devforge_base::{PluginId, Result};
 use devforge_protocol::Router;
@@ -17,11 +17,13 @@ use serde_json::{Value, json};
 
 use crate::fuzzy::{Match, fuzzy_match};
 use crate::i18n::Translations;
+use crate::indexing::Indexing;
 use crate::menus::Menus;
 use crate::project_watch::{HIDDEN, ProjectWatch};
 use crate::projects::Shell;
 use crate::sessions::{from_value, lock, to_value};
 use crate::settings::SettingsService;
+use crate::symbols::{SymbolKind, SymbolSources, line_column};
 
 /// Files a project index holds at most.
 const INDEX_LIMIT: usize = 200_000;
@@ -31,7 +33,9 @@ const PER_CATEGORY: usize = 8;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Category {
+    Class,
     File,
+    Symbol,
     Action,
     Setting,
 }
@@ -79,6 +83,8 @@ pub struct Search {
     translations: Arc<Translations>,
     indexes: Arc<Mutex<HashMap<PathBuf, Index>>>,
     watch: ProjectWatch,
+    /// The projects' indexes and the names plugins offer in them, for classes and symbols.
+    symbols: OnceLock<(Arc<Indexing>, Arc<SymbolSources>)>,
 }
 
 /// The files under `root`, skipping version control metadata, up to the limit.
@@ -158,7 +164,13 @@ impl Search {
             indexes,
             // A change anywhere forgets every index; the next search builds its own again.
             watch: ProjectWatch::new(move || lock(&changed).clear()),
+            symbols: OnceLock::new(),
         }
+    }
+
+    /// Where classes and symbols are found.
+    pub fn set_symbols(&self, indexing: Arc<Indexing>, sources: Arc<SymbolSources>) {
+        let _ = self.symbols.set((indexing, sources));
     }
 
     /// Stops watching the project of a window that closed.
@@ -208,6 +220,53 @@ impl Search {
             })
             .collect();
         best(hits, limit)
+    }
+
+    /// Declarations whose names match: of classes only, or of every symbol.
+    fn symbols(&self, window: &str, query: &str, classes_only: bool, limit: usize) -> Vec<Hit> {
+        let (Some((indexing, sources)), Some(root)) =
+            (self.symbols.get(), self.shell.project_of(window))
+        else {
+            return Vec::new();
+        };
+        let mut texts: HashMap<PathBuf, String> = HashMap::new();
+        sources
+            .find(indexing, &root, query, classes_only, limit)
+            .into_iter()
+            .map(|found| {
+                let text = texts.entry(found.path.clone()).or_insert_with(|| {
+                    std::fs::read(&found.path)
+                        .map(|b| String::from_utf8_lossy(&b).into_owned())
+                        .unwrap_or_default()
+                });
+                let (line, from) = line_column(text, found.offset as usize);
+                let to = from + found.name.encode_utf16().count();
+                let relative = found
+                    .path
+                    .strip_prefix(&root)
+                    .unwrap_or(&found.path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                Hit {
+                    category: match found.kind {
+                        SymbolKind::Class => Category::Class,
+                        SymbolKind::Symbol => Category::Symbol,
+                    },
+                    title: found.name,
+                    detail: relative,
+                    positions: found.positions,
+                    score: found.score,
+                    data: json!({
+                        "path": found.path.display().to_string(),
+                        "line": line,
+                        "from": from,
+                        "to": to,
+                    }),
+                    enabled: true,
+                    keybinding: None,
+                }
+            })
+            .collect()
     }
 
     fn actions(&self, window: &str, query: &str, limit: usize) -> Vec<Hit> {
@@ -287,12 +346,15 @@ impl Search {
     ) -> Vec<Hit> {
         let limit = limit.clamp(1, 200);
         match category {
+            Some(Category::Class) => self.symbols(window, query, true, limit),
             Some(Category::File) => self.files(window, query, limit),
+            Some(Category::Symbol) => self.symbols(window, query, false, limit),
             Some(Category::Action) => self.actions(window, query, limit),
             Some(Category::Setting) => self.settings(query, limit),
             None => {
                 let each = PER_CATEGORY.min(limit);
-                let mut hits = self.actions(window, query, each);
+                let mut hits = self.symbols(window, query, true, each);
+                hits.extend(self.actions(window, query, each));
                 hits.extend(self.files(window, query, each));
                 hits.extend(self.settings(query, each));
                 hits
