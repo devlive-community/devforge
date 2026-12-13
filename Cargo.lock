@@ -1467,12 +1467,15 @@ name = "devforge-java-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-index",
  "devforge-java-format",
  "devforge-java-ide",
  "devforge-java-stubs",
  "devforge-process-sdk",
  "serde",
  "serde_json",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]
@@ -1542,10 +1545,13 @@ name = "devforge-java-stubs"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-index",
  "devforge-java-parser",
  "devforge-java-syntax",
  "devforge-jvm-api",
  "devforge-syntax",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]

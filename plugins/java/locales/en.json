@@ -41,5 +41,8 @@
   "settings.keepBlankLines.hint": "The empty lines in a row kept between members and statements.",
   "java.format.syntax-errors": "The file has syntax errors; fix them before formatting it",
   "java.format.too-deep": "The file is nested too deeply to format",
-  "java.format.unsafe": "The file was not formatted, as formatting it would have changed its code"
+  "java.format.unsafe": "The file was not formatted, as formatting it would have changed its code",
+  "task.jdkIndex": "Indexing the JDK at {jdk}",
+  "java.jdk.invalid": "No JDK classes were found in {path}",
+  "java.io": "Cannot read {path}: {reason}"
 }

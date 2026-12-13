@@ -10,6 +10,11 @@
 //! Its implementation `stubs` of `org.devlive.devforge.platform.stubIndex` answers `index`
 //! (`{path, text}`) with the keys of the Java stub indexes in the file (see
 //! [`devforge_java_stubs::stub_keys`]).
+//!
+//! When a project opens, it mounts the shared index of the JDK in it, building it first when
+//! the IDE has none (see [`jdk_index`]).
+
+pub mod jdk_index;
 
 use devforge_base::{Error, Result};
 use devforge_java_format::JavaStyle;
@@ -41,6 +46,12 @@ struct IndexArgs {
 }
 
 impl Plugin for JavaPlugin {
+    fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if topic == devforge_process_sdk::PROJECT_OPENED {
+            jdk_index::project_opened(cx.host(), event);
+        }
+    }
+
     fn call_extension(
         &self,
         host: &Cx,

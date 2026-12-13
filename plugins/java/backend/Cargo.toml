@@ -23,5 +23,10 @@ devforge-process-sdk.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+devforge-index.workspace = true
+tempfile.workspace = true
+zip.workspace = true
+
 [lints]
 workspace = true

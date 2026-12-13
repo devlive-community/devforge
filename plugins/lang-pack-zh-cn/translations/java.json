@@ -41,5 +41,8 @@
   "settings.keepBlankLines.hint": "成员与语句之间最多保留的连续空行数。",
   "java.format.syntax-errors": "文件有语法错误，请先修正再格式化",
   "java.format.too-deep": "文件嵌套过深，无法格式化",
-  "java.format.unsafe": "未格式化：格式化会改变文件的代码"
+  "java.format.unsafe": "未格式化：格式化会改变文件的代码",
+  "task.jdkIndex": "正在为 {jdk} 的 JDK 建立索引",
+  "java.jdk.invalid": "在 {path} 中没有找到 JDK 的类",
+  "java.io": "无法读取 {path}：{reason}"
 }

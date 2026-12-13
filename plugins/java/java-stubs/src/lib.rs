@@ -5,12 +5,14 @@
 
 mod binary;
 mod codec;
+mod jdk;
 mod keys;
 mod model;
 mod source;
 
 pub use binary::binary_stub;
 pub use codec::FORMAT_VERSION;
+pub use jdk::{JdkClasses, jdk_bundle, jdk_key};
 pub use keys::{ANNOTATIONS, CLASSES, INDEXES, Keys, MEMBERS, QUALIFIED, SUPERTYPES, stub_keys};
 pub use model::{
     Annotation, AnnotationValue, ClassRef, ComponentStub, ExportsStub, FieldStub, FileStub,

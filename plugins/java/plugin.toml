@@ -14,6 +14,10 @@ entry = "bin/{target}/devforge-java{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# A project with Java files or a Java build starts the plugin, which mounts the JDK's shared index in it.
+[activation]
+on = ["workspaceContains:**/*.java", "workspaceContains:pom.xml", "workspaceContains:build.gradle", "workspaceContains:build.gradle.kts"]
+
 # How Java writes comments and strings, so the id index tells a name in code from one in a
 # comment or a string.
 [[extensions."org.devlive.devforge.platform.language"]]
