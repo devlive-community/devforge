@@ -14,6 +14,17 @@ entry = "bin/{target}/devforge-java{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# How Java writes comments and strings, so the id index tells a name in code from one in a
+# comment or a string.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "java"
+extensions = [".java"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"""', '"', "'"]
+escape = "\\"
+wordChars = "_$"
+
 # The structure of Java files for the editor, from their syntax tree: token colors, folds, the
 # brackets that pair up, the outline, the ranges a selection grows through and syntax errors.
 [[extensions."org.devlive.devforge.platform.languageStructure"]]

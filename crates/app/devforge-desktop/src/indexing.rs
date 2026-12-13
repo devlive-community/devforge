@@ -152,6 +152,30 @@ impl Indexing {
         lock(&self.indexers).push(indexer);
     }
 
+    /// Puts `indexer` in place of the index of the same id, in the projects opened from now on
+    /// and in those open: one of another version starts over in each.
+    pub fn replace_indexer(self: &Arc<Self>, indexer: Arc<dyn FileIndexer>) {
+        {
+            let mut indexers = lock(&self.indexers);
+            match indexers.iter_mut().find(|i| i.id() == indexer.id()) {
+                Some(found) if found.version() == indexer.version() => return,
+                Some(found) => *found = Arc::clone(&indexer),
+                None => indexers.push(Arc::clone(&indexer)),
+            }
+        }
+        let projects: Vec<Arc<Project>> = lock(&self.projects).values().cloned().collect();
+        for project in projects {
+            if let Err(error) = lock(&project.index).replace(Arc::clone(&indexer)) {
+                tracing::warn!(code = error.code(), %error, "index not replaced");
+                continue;
+            }
+            lock(&project.run).rescan = true;
+            if let Err(error) = self.start(&project) {
+                tracing::warn!(code = error.code(), %error, "indexing did not start");
+            }
+        }
+    }
+
     /// Whether the indexes of the project at `root` are incomplete (or not started).
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn is_dumb(&self, root: &Path) -> bool {

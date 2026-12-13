@@ -22,6 +22,7 @@ mod indexing;
 mod injection;
 mod keymaps;
 mod language_servers;
+mod languages;
 mod menus;
 mod native_menu;
 mod onboarding;

@@ -13,6 +13,14 @@ entry = "bin/{target}/devforge-yaml{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# How YAML writes comments and quoted strings, for the id index.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "yaml"
+extensions = [".yaml", ".yml"]
+lineComments = ["#"]
+strings = ['"']
+escape = "\\"
+
 # The structure of YAML files for the editor, from their syntax tree: token colors, folds,
 # the outline of keys and items, selection ranges, syntax problems, keys given twice and
 # aliases to no anchor.

@@ -18,6 +18,15 @@ platform = ">=0.1.0, <2.0.0"
 [permissions]
 network = ["*.schemastore.org", "raw.githubusercontent.com"]
 
+# How JSON writes strings (and comments, in JSON with comments), for the id index.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "json"
+extensions = [".json", ".jsonc"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"']
+escape = "\\"
+
 # The structure of JSON files for the editor, from their syntax tree: token colors, folds,
 # the outline of keys and items, selection ranges, syntax problems, keys given twice, and
 # what the file's schema says is wrong.

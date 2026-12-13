@@ -147,20 +147,35 @@ impl FileIndex {
 
     /// Records what `file` holds now, replacing what it held.
     pub fn update(&mut self, file: FileId, entries: Entries) -> Result<()> {
-        self.removed.remove(file.raw());
-        self.buffer.insert(file.raw(), entries);
+        self.put(file, entries);
         self.flush_if_full()
     }
 
     /// Forgets `file`.
     pub fn remove(&mut self, file: FileId) -> Result<()> {
-        self.removed.insert(file.raw());
-        self.buffer.insert(file.raw(), Entries::new());
+        self.put_removed(file);
         self.flush_if_full()
     }
 
+    /// [`FileIndex::update`] without writing a full buffer: see [`FileIndex::is_full`].
+    pub(crate) fn put(&mut self, file: FileId, entries: Entries) {
+        self.removed.remove(file.raw());
+        self.buffer.insert(file.raw(), entries);
+    }
+
+    /// [`FileIndex::remove`] without writing a full buffer.
+    pub(crate) fn put_removed(&mut self, file: FileId) {
+        self.removed.insert(file.raw());
+        self.buffer.insert(file.raw(), Entries::new());
+    }
+
+    /// Whether enough files changed to be written as a segment.
+    pub(crate) fn is_full(&self) -> bool {
+        self.buffer.len() >= self.options.flush_files
+    }
+
     fn flush_if_full(&mut self) -> Result<()> {
-        if self.buffer.len() >= self.options.flush_files {
+        if self.is_full() {
             self.flush()?;
         }
         Ok(())

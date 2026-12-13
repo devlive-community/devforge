@@ -1,0 +1,180 @@
+//! The languages plugins declare without code, by contributing to [`LANGUAGE_POINT`]:
+//!
+//! ```toml
+//! [[extensions."org.devlive.devforge.platform.language"]]
+//! id = "java"
+//! extensions = [".java"]
+//! lineComments = ["//"]
+//! blockComments = [["/*", "*/"]]
+//! strings = ['"""', '"', "'"]
+//! escape = "\\"
+//! wordChars = "_$"
+//! ```
+//!
+//! A language names the files that are of it (`extensions`, `filenames`, matched ignoring
+//! case) and how its comments and strings are written, and which characters besides letters
+//! and digits its names hold (`_` when it does not say). The id index reads files with it, so
+//! that a search for the uses of a name knows a name in code from one in a comment or a string.
+
+use std::sync::{Arc, Mutex};
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_index::{IdLanguage, IdSyntax};
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::sessions::lock;
+
+pub const LANGUAGE_POINT: &str = "org.devlive.devforge.platform.language";
+
+/// A language a plugin declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LanguageDef {
+    pub plugin: PluginId,
+    pub id: String,
+    pub language: IdLanguage,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LanguagePayload {
+    id: String,
+    #[serde(default)]
+    extensions: Vec<String>,
+    #[serde(default)]
+    filenames: Vec<String>,
+    #[serde(default)]
+    line_comments: Vec<String>,
+    #[serde(default)]
+    block_comments: Vec<(String, String)>,
+    #[serde(default)]
+    strings: Vec<String>,
+    escape: Option<String>,
+    word_chars: Option<String>,
+}
+
+/// The language `plugin` declares in `payload`.
+pub fn language_def(plugin: &PluginId, payload: &Value) -> Result<LanguageDef> {
+    let invalid = |reason: String| {
+        Error::new("plugin.contribution.invalid")
+            .with("plugin", plugin.as_str())
+            .with("contribution", LANGUAGE_POINT)
+            .with("reason", reason)
+    };
+    let parsed: LanguagePayload =
+        serde_json::from_value(payload.clone()).map_err(|e| invalid(e.to_string()))?;
+    if parsed.id.trim().is_empty() {
+        return Err(invalid("id is empty".into()));
+    }
+    if parsed.extensions.is_empty() && parsed.filenames.is_empty() {
+        return Err(invalid("no extensions or filenames".into()));
+    }
+    if let Some(extension) = parsed.extensions.iter().find(|e| !e.starts_with('.')) {
+        return Err(invalid(format!(
+            "extension {extension} does not start with a dot"
+        )));
+    }
+    let delimiters = parsed
+        .line_comments
+        .iter()
+        .chain(parsed.strings.iter())
+        .chain(parsed.block_comments.iter().flat_map(|(o, c)| [o, c]));
+    for delimiter in delimiters {
+        if delimiter.is_empty() || delimiter.chars().any(char::is_whitespace) {
+            return Err(invalid(format!(
+                "delimiter {delimiter:?} is empty or has spaces"
+            )));
+        }
+    }
+    let escape = match parsed.escape.as_deref() {
+        None => None,
+        Some(text) => match text.as_bytes() {
+            [byte] if byte.is_ascii_punctuation() => Some(*byte),
+            _ => return Err(invalid(format!("escape {text:?} is not one ASCII sign"))),
+        },
+    };
+    let word_chars = match parsed.word_chars {
+        None => Vec::new(),
+        Some(chars) => {
+            if chars.is_empty() || !chars.bytes().all(|b| b.is_ascii_punctuation()) {
+                return Err(invalid(format!("wordChars {chars:?} are not ASCII signs")));
+            }
+            chars.into_bytes()
+        }
+    };
+    Ok(LanguageDef {
+        plugin: plugin.clone(),
+        id: parsed.id,
+        language: IdLanguage {
+            extensions: parsed.extensions,
+            filenames: parsed.filenames,
+            syntax: IdSyntax {
+                line_comments: parsed.line_comments,
+                block_comments: parsed.block_comments,
+                strings: parsed.strings,
+                escape,
+                word_chars,
+            },
+        },
+    })
+}
+
+type Listener = Arc<dyn Fn() + Send + Sync>;
+
+/// The languages plugins declare; what listens hears when they change.
+#[derive(Default)]
+pub struct Languages {
+    defs: Mutex<Vec<LanguageDef>>,
+    listeners: Mutex<Vec<Listener>>,
+}
+
+impl std::fmt::Debug for Languages {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Languages")
+            .field("defs", &lock(&self.defs).len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Languages {
+    pub fn add(&self, def: LanguageDef) {
+        lock(&self.defs).push(def);
+        self.changed();
+    }
+
+    pub fn remove_plugin(&self, plugin: &PluginId) {
+        let removed = {
+            let mut defs = lock(&self.defs);
+            let before = defs.len();
+            defs.retain(|def| def.plugin != *plugin);
+            defs.len() != before
+        };
+        if removed {
+            self.changed();
+        }
+    }
+
+    /// Calls `listener` whenever the languages change.
+    pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
+        lock(&self.listeners).push(Arc::new(listener));
+    }
+
+    /// The languages, in an order that does not depend on the order plugins started in: by
+    /// plugin, then id.
+    pub fn languages(&self) -> Vec<IdLanguage> {
+        let mut defs = lock(&self.defs).clone();
+        defs.sort_by(|a, b| (a.plugin.as_str(), &a.id).cmp(&(b.plugin.as_str(), &b.id)));
+        defs.into_iter().map(|def| def.language).collect()
+    }
+
+    fn changed(&self) {
+        let listeners = lock(&self.listeners).clone();
+        for listener in listeners {
+            listener();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "languages_test.rs"]
+mod tests;

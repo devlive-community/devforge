@@ -13,6 +13,13 @@ entry = "bin/{target}/devforge-xml{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# How XML writes comments, for the id index. Attribute values are not taken as strings: an
+# apostrophe in text would make the rest of its line one.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "xml"
+extensions = [".xml", ".pom", ".xsd", ".xsl", ".xslt", ".wsdl", ".svg", ".fxml", ".jnlp", ".plist", ".iml", ".csproj", ".props", ".targets", ".resx", ".xaml", ".tld"]
+blockComments = [["<!--", "-->"]]
+
 # The structure of XML files for the editor, from their syntax tree: token colors, folds, the
 # outline, matching tags, the ranges selection expands through and well-formedness problems.
 [[extensions."org.devlive.devforge.platform.languageStructure"]]

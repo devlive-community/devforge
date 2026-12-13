@@ -134,6 +134,22 @@ impl ProjectIndex {
         })
     }
 
+    /// Puts `indexer` in place of the index of the same id, whose data is deleted unless it
+    /// has the same version (then nothing changes), or adds it. An index of another version
+    /// starts over: the next sync queues every file.
+    pub fn replace(&mut self, indexer: Arc<dyn FileIndexer>) -> Result<()> {
+        let id = indexer.id().to_string();
+        if self.indexes.version(&id) == Some(indexer.version()) {
+            return Ok(());
+        }
+        self.indexes.remove(&id, true)?;
+        self.indexes.add(indexer)?;
+        if !self.indexes.needing_full_build().is_empty() {
+            self.full_build = true;
+        }
+        Ok(())
+    }
+
     pub fn indexes(&self) -> &FileIndexes {
         &self.indexes
     }

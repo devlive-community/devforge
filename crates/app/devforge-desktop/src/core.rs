@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use devforge_base::{Error, Result};
+use devforge_index::IdIndexer;
 use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
 use devforge_protocol::{Endpoint, Router, Session};
 use devforge_store::Store;
@@ -24,6 +25,7 @@ use crate::hot_exit::{self, HotExit};
 use crate::i18n::Translations;
 use crate::indexing::Indexing;
 use crate::language_servers::LanguageServers;
+use crate::languages::Languages;
 use crate::menus::Menus;
 use crate::onboarding::Onboarding;
 use crate::plugin_files::PluginFiles;
@@ -193,6 +195,8 @@ impl Core {
         let views = Arc::new(Views::new());
         let files = Arc::new(PluginFiles::new());
         let structures = Arc::new(Structures::new());
+        // How the languages plugins declare write comments and strings, for the id index.
+        let languages = Arc::new(Languages::default());
         let formatters = Arc::new(Formatters::default());
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
@@ -216,6 +220,7 @@ impl Core {
             formatters: Arc::clone(&formatters),
             workspaces: Arc::clone(&workspaces),
             run_types: Arc::clone(&run_types),
+            languages: Arc::clone(&languages),
         }));
         let reach = Arc::downgrade(&plugins);
         structures.set_caller(move |plugin, implementation, method, args| {
@@ -333,6 +338,14 @@ impl Core {
         );
         // Text searches narrow their files with it.
         indexing.add_indexer(Arc::new(devforge_index::TrigramIndexer));
+        // Searches for the uses of a name narrow their files with it; it follows the languages.
+        indexing.add_indexer(Arc::new(IdIndexer::new(languages.languages())));
+        let (reach, source) = (Arc::downgrade(&indexing), Arc::downgrade(&languages));
+        languages.on_change(move || {
+            if let (Some(indexing), Some(languages)) = (reach.upgrade(), source.upgrade()) {
+                indexing.replace_indexer(Arc::new(IdIndexer::new(languages.languages())));
+            }
+        });
         let downloads = Arc::new(Downloads::new(Arc::clone(&settings)));
         let network = Arc::new(
             PluginNetwork::new(Arc::clone(&downloads), Arc::clone(&settings))

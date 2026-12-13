@@ -25,10 +25,12 @@
 //! and the files changed since, in memory), and [`FileIndexes`] runs the [`FileIndexer`]s of a
 //! project over each file. [`ProjectIndex`] keeps a project's indexes up to date: the ids of
 //! its files across runs, which files changed since they were indexed, and the order to index
-//! them in. The [`TrigramIndexer`] is the index text searches narrow their files with.
+//! them in. The [`TrigramIndexer`] is the index text searches narrow their files with, the
+//! [`IdIndexer`] the one searches for the uses of a name do.
 
 mod content_cache;
 mod file_index;
+mod ids;
 mod indexes;
 mod merge;
 mod paths;
@@ -40,6 +42,7 @@ mod varint;
 
 pub use content_cache::{ContentHash, hash};
 pub use file_index::{Entries, FileIndex, Options};
+pub use ids::{IDS, IdIndexer, IdLanguage, IdSyntax, files_with_id, place};
 pub use indexes::{Computed, Computer, FileIndexer, FileIndexes, IndexInput, Indexed};
 pub use merge::{merge, merge_to};
 pub use postings::Postings;

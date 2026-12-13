@@ -49,6 +49,7 @@ use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::injection::{INJECTOR_POINT, injector_def};
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
+use crate::languages::{LANGUAGE_POINT, Languages, language_def};
 use crate::plugin_files::PluginFiles;
 use crate::plugin_resources::PluginResources;
 use crate::projects::Shell;
@@ -93,6 +94,7 @@ pub struct Targets {
     pub formatters: Arc<Formatters>,
     pub workspaces: Arc<Workspaces>,
     pub run_types: Arc<RunTypes>,
+    pub languages: Arc<Languages>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -1023,6 +1025,9 @@ impl Plugins {
                 adapters.add(adapter_def(manifest, &record.location, payload)?);
             }
         }
+        for payload in extensions(manifest, LANGUAGE_POINT) {
+            self.targets.languages.add(language_def(&id, payload)?);
+        }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);
         }
@@ -1065,6 +1070,7 @@ impl Plugins {
         self.targets.files.remove_plugin(plugin);
         self.targets.settings.remove_plugin(plugin);
         self.targets.structures.remove_plugin(plugin);
+        self.targets.languages.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         if let Some(servers) = self.language_servers.get() {
             servers.remove_plugin(plugin);

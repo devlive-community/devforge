@@ -152,3 +152,49 @@ fn a_window_without_a_project_has_no_status() {
     assert!(setup.indexing.status("other").expect("status").is_none());
     setup.indexing.pause("other").expect("nothing to pause");
 }
+
+/// The words index, version 2: the words of `.txt` files in capitals.
+struct Shout;
+
+impl FileIndexer for Shout {
+    fn id(&self) -> &str {
+        "words"
+    }
+
+    fn version(&self) -> u32 {
+        2
+    }
+
+    fn accepts(&self, path: &Path) -> bool {
+        Words.accepts(path)
+    }
+
+    fn index(&self, input: &IndexInput<'_>) -> Entries {
+        String::from_utf8_lossy(input.content)
+            .split_whitespace()
+            .map(|w| (w.to_uppercase().into_bytes(), Vec::new()))
+            .collect()
+    }
+}
+
+#[test]
+fn an_index_replaced_with_another_version_is_built_again_in_open_projects() {
+    let setup = setup();
+    let root = setup.project.path();
+    ready(&setup.indexing);
+    setup.indexing.replace_indexer(Arc::new(Words));
+    ready(&setup.indexing);
+    assert_eq!(
+        holders(&setup.indexing, root, "pear").len(),
+        2,
+        "same version: kept"
+    );
+
+    setup.indexing.replace_indexer(Arc::new(Shout));
+    ready(&setup.indexing);
+    assert!(holders(&setup.indexing, root, "pear").is_empty());
+    assert_eq!(
+        holders(&setup.indexing, root, "PEAR"),
+        ["a.txt", "src/b.txt"]
+    );
+}

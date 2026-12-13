@@ -196,3 +196,43 @@ fn files_read_on_several_threads_all_land_in_the_index() {
         assert_eq!(path, root.join(format!("f{n:03}.txt")));
     }
 }
+
+#[test]
+fn an_index_replaced_by_another_version_reads_every_file_again() {
+    let dir = tempfile::tempdir().expect("temp");
+    let root = dir.path().join("root");
+    std::fs::create_dir(&root).expect("creates");
+    std::fs::write(root.join("a.txt"), "alpha").expect("writes");
+    std::fs::write(root.join("b.txt"), "beta").expect("writes");
+    let reads = Arc::new(AtomicUsize::new(0));
+    let mut index = open(&dir.path().join("store"), &reads, 1);
+    index.sync(scan(&root, &[])).expect("syncs");
+    while index.run(10).expect("runs") > 0 {}
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+
+    // The same version: nothing to do.
+    index
+        .replace(Arc::new(Words(Arc::clone(&reads), 1)))
+        .expect("replaces");
+    index.sync(scan(&root, &[])).expect("syncs");
+    assert_eq!(index.run(10).expect("runs"), 0);
+
+    let again = Arc::new(AtomicUsize::new(0));
+    index
+        .replace(Arc::new(Words(Arc::clone(&again), 2)))
+        .expect("replaces");
+    assert!(
+        index
+            .indexes()
+            .get("words", b"alpha")
+            .expect("reads")
+            .is_empty()
+    );
+    index.sync(scan(&root, &[])).expect("syncs");
+    while index.run(10).expect("runs") > 0 {}
+    assert_eq!(again.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        index.indexes().get("words", b"alpha").expect("reads").len(),
+        1
+    );
+}

@@ -14,6 +14,12 @@ entry = "bin/{target}/devforge-properties{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# How properties files write comments, for the id index. Only `#`: `!` is common inside values.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "properties"
+extensions = [".properties"]
+lineComments = ["#"]
+
 # The structure of `.properties` files for the editor, from their syntax tree: token colors,
 # folds, the outline of properties, selection ranges, malformed escapes and keys given twice.
 [[extensions."org.devlive.devforge.platform.languageStructure"]]

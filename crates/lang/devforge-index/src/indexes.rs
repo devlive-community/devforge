@@ -208,6 +208,19 @@ impl FileIndexes {
         Ok(())
     }
 
+    /// Whether the index `id` is among these.
+    pub fn has(&self, id: &str) -> bool {
+        self.indexes.iter().any(|(indexer, _)| indexer.id() == id)
+    }
+
+    /// The version of the index `id`, if it is among these.
+    pub fn version(&self, id: &str) -> Option<u32> {
+        self.indexes
+            .iter()
+            .find(|(indexer, _)| indexer.id() == id)
+            .map(|(indexer, _)| indexer.version())
+    }
+
     /// The indexes whose stored data was missing or unusable: every file must go through them.
     pub fn needing_full_build(&self) -> Vec<String> {
         self.indexes
@@ -258,39 +271,62 @@ impl FileIndexes {
             match outcome {
                 Outcome::Forget => {
                     if index.holds(file) {
-                        index.remove(file)?;
+                        index.put_removed(file);
                     }
                 }
                 Outcome::Reused(entries) => {
                     done.reused += 1;
-                    index.update(file, entries)?;
+                    index.put(file, entries);
                 }
                 Outcome::Read(entries, hash) => {
                     done.read += 1;
                     if let Some(hash) = hash {
                         index.remember(hash, &entries);
                     }
-                    index.update(file, entries)?;
+                    index.put(file, entries);
                 }
             }
         }
+        self.flush_where(FileIndex::is_full)?;
         Ok(done)
     }
 
     /// Forgets `file` in every index.
     pub fn remove_file(&mut self, file: FileId) -> Result<()> {
         for (_, index) in &mut self.indexes {
-            index.remove(file)?;
+            index.put_removed(file);
         }
-        Ok(())
+        self.flush_where(FileIndex::is_full)
     }
 
     /// Writes what changed in every index.
     pub fn flush(&mut self) -> Result<()> {
-        for (_, index) in &mut self.indexes {
-            index.flush()?;
+        self.flush_where(|_| true)
+    }
+
+    /// Writes the indexes `pick` picks, each on a thread of its own when there are several:
+    /// writing a segment and merging segments is most of what indexing costs.
+    fn flush_where(&mut self, pick: fn(&FileIndex) -> bool) -> Result<()> {
+        let mut picked: Vec<&mut FileIndex> = self
+            .indexes
+            .iter_mut()
+            .map(|(_, index)| index)
+            .filter(|index| pick(index))
+            .collect();
+        if picked.len() <= 1 {
+            return picked.iter_mut().try_for_each(|index| index.flush());
         }
-        Ok(())
+        std::thread::scope(|scope| {
+            let writers: Vec<_> = picked
+                .into_iter()
+                .map(|index| scope.spawn(move || index.flush()))
+                .collect();
+            writers.into_iter().try_for_each(|writer| {
+                writer
+                    .join()
+                    .unwrap_or_else(|_| Err(Error::new("index.write-failed")))
+            })
+        })
     }
 
     /// The index `id`.
