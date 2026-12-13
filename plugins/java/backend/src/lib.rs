@@ -6,6 +6,10 @@
 //! It also contributes `java` to `org.devlive.devforge.platform.formatter`, whose `format`
 //! (`{path, version, text}`) answers the text laid out by the code style the user set in the
 //! plugin's settings (`{text}`), or why it was not formatted (`{reason}`, a message key).
+//!
+//! Its implementation `stubs` of `org.devlive.devforge.platform.stubIndex` answers `index`
+//! (`{path, text}`) with the keys of the Java stub indexes in the file (see
+//! [`devforge_java_stubs::stub_keys`]).
 
 use devforge_base::{Error, Result};
 use devforge_java_format::JavaStyle;
@@ -30,6 +34,12 @@ struct AnalyzeArgs {
     text: String,
 }
 
+#[derive(Debug, serde::Deserialize)]
+struct IndexArgs {
+    path: String,
+    text: String,
+}
+
 impl Plugin for JavaPlugin {
     fn call_extension(
         &self,
@@ -41,6 +51,7 @@ impl Plugin for JavaPlugin {
         match (implementation, method) {
             ("java", "analyze") => analyze(args),
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
+            ("stubs", "index") => index(args),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
@@ -63,6 +74,21 @@ pub fn format(args: Value, style: &JavaStyle) -> Result<Value> {
         Ok(text) => json!({ "text": text }),
         Err(declined) => json!({ "reason": declined.key() }),
     })
+}
+
+/// `index` of the stub index point: `{path, text}` to the keys of each Java stub index, with
+/// the offsets of the declarations they find. The file's name names the class a file of bare
+/// methods declares.
+pub fn index(args: Value) -> Result<Value> {
+    let IndexArgs { path, text } = serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
+    let stem = std::path::Path::new(&path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let stub = devforge_java_stubs::parse_stub(&text, stem);
+    serde_json::to_value(devforge_java_stubs::stub_keys(&stub))
+        .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
 }
 
 /// The code style the settings say, each value kept within its bounds; one missing or of the

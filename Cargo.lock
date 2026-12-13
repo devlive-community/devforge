@@ -1469,6 +1469,7 @@ dependencies = [
  "devforge-base",
  "devforge-java-format",
  "devforge-java-ide",
+ "devforge-java-stubs",
  "devforge-process-sdk",
  "serde",
  "serde_json",

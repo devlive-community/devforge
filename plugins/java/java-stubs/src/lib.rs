@@ -5,11 +5,13 @@
 
 mod binary;
 mod codec;
+mod keys;
 mod model;
 mod source;
 
 pub use binary::binary_stub;
 pub use codec::FORMAT_VERSION;
+pub use keys::{ANNOTATIONS, CLASSES, INDEXES, Keys, MEMBERS, QUALIFIED, SUPERTYPES, stub_keys};
 pub use model::{
     Annotation, AnnotationValue, ClassRef, ComponentStub, ExportsStub, FieldStub, FileStub,
     ImportStub, MethodStub, Modifiers, ModuleStub, ParameterStub, Primitive, RequiresStub,

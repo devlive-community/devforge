@@ -2,7 +2,7 @@ use serde_json::json;
 
 use devforge_java_format::JavaStyle;
 
-use super::{analyze, format, style};
+use super::{analyze, format, index, style};
 
 #[test]
 fn format_answers_the_formatted_text_or_why_not() {
@@ -15,6 +15,24 @@ fn format_answers_the_formatted_text_or_why_not() {
     assert_eq!(answer, json!({"text": "class A {\n    int x;\n}\n"}));
     let answer = format(json!({"path": "/p/A.java", "text": "class A{"}), &style).expect("answers");
     assert_eq!(answer, json!({"reason": "java.format.syntax-errors"}));
+}
+
+#[test]
+fn index_answers_the_keys_of_the_stub_indexes() {
+    let answer =
+        index(json!({"path": "/p/src/Main.java", "text": "void main() {}"})).expect("answers");
+    assert_eq!(
+        answer["java.classes"],
+        json!({ "Main": [] }),
+        "the implicit class of Main.java"
+    );
+    assert_eq!(answer["java.members"], json!({ "main": [5] }));
+    let answer = index(json!({"path": "/p/A.java", "text": "package p; @Deprecated class A {}"}))
+        .expect("answers");
+    assert_eq!(answer["java.qualified"], json!({ "p.A": [29] }));
+    assert_eq!(answer["java.annotations"], json!({ "Deprecated": [29] }));
+    let error = index(json!({"text": "class A {}"})).expect_err("no path");
+    assert_eq!(error.code(), "plugin.params.invalid");
 }
 
 #[test]

@@ -32,6 +32,16 @@ id = "java"
 impl = "java"
 extensions = [".java"]
 
+# The Java stub indexes, computed from each Java file's declarations: types by simple and
+# canonical name, members by name, declarations by the annotations they carry, and types by
+# their direct supertypes.
+[[extensions."org.devlive.devforge.platform.stubIndex"]]
+id = "java"
+impl = "stubs"
+version = 1
+files = ["*.java"]
+indexes = ["java.classes", "java.qualified", "java.members", "java.annotations", "java.supertypes"]
+
 # Formats Java files by the code style below (Edit > Reformat Code).
 [[extensions."org.devlive.devforge.platform.formatter"]]
 id = "java"
