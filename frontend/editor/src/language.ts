@@ -10,8 +10,10 @@ import {
   type CompletionSource,
 } from "@codemirror/autocomplete";
 import { type ChangeSpec, type Extension } from "@codemirror/state";
+import DOMPurify from "dompurify";
 import { EditorView, type Tooltip, hoverTooltip, keymap } from "@codemirror/view";
 
+import { linkPath, renderMarkdown } from "./markdown.ts";
 import type { DocumentSync } from "./sync.ts";
 
 /** What the document's servers can do. */
@@ -206,70 +208,49 @@ function completionSource(provider: LanguageProvider, sync: DocumentSync): Compl
   };
 }
 
-/** A small Markdown view: paragraphs, fenced code, inline code, bold, italics and links' text. */
-export function markdownElement(markdown: string): HTMLElement {
+/**
+ * What sanitizing keeps of rendered Markdown: no images (nothing loads from elsewhere), no
+ * styles, no forms; links of any scheme but those that run code.
+ */
+const SANITIZE = {
+  FORBID_TAGS: ["img", "style", "form", "input", "button", "textarea", "select", "iframe", "object", "embed", "svg", "math"],
+  FORBID_ATTR: ["style", "class", "id"],
+  ALLOWED_URI_REGEXP: /^(?!(?:javascript|vbscript|data):)(?:[a-z][a-z0-9+.-]*:|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
+};
+
+/**
+ * Markdown (with HTML in it, as Javadoc has) shown as elements, sanitized. A link to what the
+ * IDE opens (a file, a library's class) is followed with `open`; another only shows where it
+ * goes, as the page itself never navigates.
+ */
+export function markdownElement(markdown: string, open?: (path: string) => void): HTMLElement {
   const root = document.createElement("div");
   root.className = "cm-df-markdown";
-  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  let paragraph: string[] = [];
-  const flush = () => {
-    const text = paragraph.join(" ").trim();
-    paragraph = [];
-    if (!text) return;
-    const p = document.createElement("p");
-    appendInline(p, text);
-    root.append(p);
-  };
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    const fence = /^\s*(```|~~~)/.exec(line);
-    if (fence) {
-      flush();
-      const code: string[] = [];
-      for (i += 1; i < lines.length && !(lines[i] ?? "").trimStart().startsWith(fence[1] ?? "```"); i += 1) {
-        code.push(lines[i] ?? "");
-      }
-      const pre = document.createElement("pre");
-      pre.textContent = code.join("\n");
-      root.append(pre);
-    } else if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) {
-      flush();
-      root.append(document.createElement("hr"));
-    } else if (line.trim() === "") {
-      flush();
-    } else {
-      paragraph.push(line.replace(/^#{1,6}\s+/, "").replace(/^\s*[-*]\s+/, "• "));
+  root.innerHTML = DOMPurify.sanitize(renderMarkdown(markdown), SANITIZE);
+  for (const link of root.querySelectorAll("a")) {
+    const href = link.getAttribute("href") ?? "";
+    const path = linkPath(href);
+    link.removeAttribute("href");
+    link.setAttribute("role", "link");
+    if (path && open) {
+      link.className = "cm-df-markdown-link";
+      // The editor keeps its selection, and the tooltip stays until the click is done.
+      link.addEventListener("mousedown", (event) => event.preventDefault());
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        open(path);
+      });
+    } else if (href) {
+      link.title = href;
     }
   }
-  flush();
   return root;
 }
 
-/** Inline Markdown as text nodes and elements; nothing is parsed as HTML. */
-function appendInline(parent: HTMLElement, text: string): void {
-  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|\[([^\]]+)\]\([^)]*\)|\\([\\`*_[\]()#.!-])/g;
-  let last = 0;
-  for (const match of text.matchAll(pattern)) {
-    const at = match.index ?? 0;
-    if (at > last) parent.append(text.slice(last, at));
-    last = at + match[0].length;
-    if (match[1] !== undefined) {
-      const code = document.createElement("code");
-      code.textContent = match[1];
-      parent.append(code);
-    } else if (match[2] !== undefined || match[3] !== undefined) {
-      const strong = document.createElement("strong");
-      strong.textContent = match[2] ?? match[3] ?? "";
-      parent.append(strong);
-    } else if (match[4] !== undefined) {
-      const em = document.createElement("em");
-      em.textContent = match[4];
-      parent.append(em);
-    } else {
-      parent.append(match[5] ?? match[6] ?? "");
-    }
-  }
-  if (last < text.length) parent.append(text.slice(last));
+/** A target at the start of the file at `path`: where a link to it goes. */
+function atStart(path: string): Target {
+  const start = { line: 0, character: 0 };
+  return { path, range: { start, end: start } };
 }
 
 function hoverSource(provider: LanguageProvider, sync: DocumentSync) {
@@ -291,7 +272,7 @@ function hoverSource(provider: LanguageProvider, sync: DocumentSync) {
       pos: from,
       end: Math.max(to, from),
       above: true,
-      create: () => ({ dom: markdownElement(answer.markdown) }),
+      create: () => ({ dom: markdownElement(answer.markdown, (path) => provider.open(atStart(path))) }),
     };
   };
 }
