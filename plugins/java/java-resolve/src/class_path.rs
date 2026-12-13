@@ -1,8 +1,82 @@
 //! The classes a file sees.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
-use devforge_java_stubs::{FileStub, TypeStub};
+use devforge_java_hir::ItemTree;
+use devforge_java_stubs::{
+    ClassRef, FieldStub, FileStub, MethodStub, Modifiers, TypeArgument, TypeKind, TypeRef, TypeStub,
+};
+
+use crate::scope::FileScope;
+
+/// What a class declares, its types resolved: classes by binary name, type parameters as
+/// variables.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassInfo {
+    pub kind: TypeKind,
+    pub modifiers: Modifiers,
+    pub type_parameters: Vec<String>,
+    /// None for `java.lang.Object` and for interfaces.
+    pub superclass: Option<TypeRef>,
+    pub interfaces: Vec<TypeRef>,
+    /// The simple names of its member types.
+    pub member_types: Vec<String>,
+    pub fields: Vec<FieldStub>,
+    pub methods: Vec<MethodStub>,
+}
+
+impl ClassInfo {
+    /// What a stub's type declares, its types as they are in the stub, with the supertypes
+    /// a class has without writing them: `Object`, `Enum<E>`, `Record`, `Annotation`.
+    fn of(binary: &str, ty: &TypeStub, extends: Vec<TypeRef>, implements: Vec<TypeRef>) -> Self {
+        let class = |name: &str| TypeRef::Class(ClassRef::named(name));
+        let (superclass, interfaces) = match ty.kind {
+            TypeKind::Interface => (None, extends),
+            TypeKind::Annotation => {
+                let mut interfaces = extends;
+                if interfaces.is_empty() {
+                    interfaces.push(class("java.lang.annotation.Annotation"));
+                }
+                (None, interfaces)
+            }
+            TypeKind::Enum => (
+                extends.into_iter().next().or_else(|| {
+                    Some(TypeRef::Class(ClassRef {
+                        name: "java.lang.Enum".into(),
+                        arguments: vec![TypeArgument::Type(class(binary))],
+                        outer: None,
+                    }))
+                }),
+                implements,
+            ),
+            TypeKind::Record => (
+                extends
+                    .into_iter()
+                    .next()
+                    .or_else(|| Some(class("java.lang.Record"))),
+                implements,
+            ),
+            TypeKind::Class => (
+                extends
+                    .into_iter()
+                    .next()
+                    .or_else(|| (binary != "java.lang.Object").then(|| class("java.lang.Object"))),
+                implements,
+            ),
+        };
+        Self {
+            kind: ty.kind,
+            modifiers: ty.modifiers,
+            type_parameters: ty.type_parameters.iter().map(|p| p.name.clone()).collect(),
+            superclass,
+            interfaces,
+            member_types: ty.types.iter().map(|t| t.name.clone()).collect(),
+            fields: ty.fields.clone(),
+            methods: ty.methods.clone(),
+        }
+    }
+}
 
 /// The classes and packages a file sees. Classes are named by binary name: the package,
 /// then the class with its outer classes separated by `$` (`java.util.Map$Entry`).
@@ -18,6 +92,12 @@ pub trait ClassPath {
         let _ = module;
         Vec::new()
     }
+
+    /// What the class `binary` declares, when known.
+    fn class(&self, binary: &str) -> Option<Arc<ClassInfo>> {
+        let _ = binary;
+        None
+    }
 }
 
 /// Classes kept in memory.
@@ -26,6 +106,7 @@ pub struct ClassSet {
     classes: HashSet<String>,
     packages: HashSet<String>,
     modules: BTreeMap<String, BTreeSet<String>>,
+    infos: HashMap<String, Arc<ClassInfo>>,
 }
 
 impl ClassSet {
@@ -50,9 +131,108 @@ impl ClassSet {
         self.classes.insert(binary.to_string());
     }
 
-    /// Adds the classes a stub declares, member classes too.
+    /// Adds the classes of source files, with what they declare: their names first, then
+    /// their declarations resolved against every class there is by then.
+    pub fn add_sources(&mut self, files: &[ItemTree]) {
+        for tree in files {
+            let package = tree.package.clone().unwrap_or_default();
+            for (id, _) in tree.types() {
+                let nested = tree.qualified_name(id).replace('.', "$");
+                let binary = if package.is_empty() {
+                    nested
+                } else {
+                    format!("{package}.{nested}")
+                };
+                self.add_class(&binary);
+            }
+        }
+        let mut infos = Vec::new();
+        for tree in files {
+            let scope = FileScope::new(tree, &*self);
+            for (id, item) in tree.types() {
+                let binary = scope.binary_name(id);
+                let header = |types: &[TypeRef]| -> Vec<TypeRef> {
+                    types
+                        .iter()
+                        .map(|t| scope.resolve_header_type(t, id).ty)
+                        .collect()
+                };
+                let mut stub = TypeStub::new(item.kind, item.name.clone());
+                stub.modifiers = item.modifiers;
+                stub.type_parameters.clone_from(&item.type_parameters);
+                stub.types = item
+                    .types
+                    .iter()
+                    .map(|&m| TypeStub::new(tree[m].kind, tree[m].name.clone()))
+                    .collect();
+                let resolve =
+                    |ty: &TypeRef, params: &[String]| scope.resolve_type(ty, Some(id), params).ty;
+                stub.fields = item
+                    .fields
+                    .iter()
+                    .map(|&f| {
+                        let field = &tree[f];
+                        FieldStub {
+                            name: field.name.clone(),
+                            modifiers: field.modifiers,
+                            annotations: field.annotations.clone(),
+                            ty: resolve(&field.ty, &[]),
+                            initializer: field.initializer.clone(),
+                            offset: None,
+                        }
+                    })
+                    .collect();
+                stub.methods = item
+                    .methods
+                    .iter()
+                    .map(|&m| {
+                        let method = &tree[m];
+                        let params: Vec<String> = method
+                            .type_parameters
+                            .iter()
+                            .map(|p| p.name.clone())
+                            .collect();
+                        let mut parameters = method.parameters.clone();
+                        for parameter in &mut parameters {
+                            parameter.ty = resolve(&parameter.ty, &params);
+                        }
+                        MethodStub {
+                            name: method.name.clone(),
+                            modifiers: method.modifiers,
+                            annotations: method.annotations.clone(),
+                            type_parameters: method.type_parameters.clone(),
+                            parameters,
+                            return_type: resolve(&method.return_type, &params),
+                            throws: method.throws.iter().map(|t| resolve(t, &params)).collect(),
+                            default_value: method.default_value.clone(),
+                            offset: None,
+                        }
+                    })
+                    .collect();
+                let info = ClassInfo::of(
+                    &binary,
+                    &stub,
+                    header(&item.extends),
+                    header(&item.implements),
+                );
+                infos.push((binary, info));
+            }
+        }
+        for (binary, info) in infos {
+            self.infos.insert(binary, Arc::new(info));
+        }
+    }
+
+    /// Adds the classes a stub declares, member classes too; a class file's stub with what
+    /// they declare.
     pub fn add_stub(&mut self, stub: &FileStub) {
-        fn walk(set: &mut ClassSet, prefix: &str, separator: char, types: &[TypeStub]) {
+        fn walk(
+            set: &mut ClassSet,
+            prefix: &str,
+            separator: char,
+            types: &[TypeStub],
+            binary: bool,
+        ) {
             for ty in types {
                 let name = if prefix.is_empty() {
                     ty.name.clone()
@@ -60,11 +240,15 @@ impl ClassSet {
                     format!("{prefix}{separator}{}", ty.name)
                 };
                 set.add_class(&name);
-                walk(set, &name, '$', &ty.types);
+                if binary {
+                    let info = ClassInfo::of(&name, ty, ty.extends.clone(), ty.implements.clone());
+                    set.infos.insert(name.clone(), Arc::new(info));
+                }
+                walk(set, &name, '$', &ty.types, binary);
             }
         }
         let package = stub.package.clone().unwrap_or_default();
-        walk(self, &package, '.', &stub.types);
+        walk(self, &package, '.', &stub.types, stub.binary);
         if let Some(module) = &stub.module {
             let exported = self.modules.entry(module.name.clone()).or_default();
             exported.extend(
@@ -93,6 +277,10 @@ impl ClassPath for ClassSet {
 
     fn has_package(&self, name: &str) -> bool {
         self.packages.contains(name)
+    }
+
+    fn class(&self, binary: &str) -> Option<Arc<ClassInfo>> {
+        self.infos.get(binary).cloned()
     }
 
     fn module_packages(&self, module: &str) -> Vec<String> {

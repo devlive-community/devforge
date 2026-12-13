@@ -7,10 +7,14 @@
 //!   for, from where it is written: type parameters, the enclosing types and their member
 //!   types, the single-type imports and the file's own types, its package, the on-demand
 //!   imports with `java.lang`. A qualified name is a type's member types after it, or a
-//!   package and the types in it.
+//!   package and the types in it. Member types are looked for in the supertypes too.
+//! - [`Members`]: what a class has with what it inherits: supertypes, member types, the field
+//!   a name stands for, the methods of a name that no nearer one overrides.
 
 mod class_path;
+mod members;
 mod scope;
 
-pub use class_path::{ClassPath, ClassSet};
+pub use class_path::{ClassInfo, ClassPath, ClassSet};
+pub use members::{FieldLookup, Member, Members, OBJECT, erased_parameters};
 pub use scope::{FileScope, ImportResolution, Resolution, Resolved};

@@ -1,12 +1,14 @@
 //! The scope of a file's names: its imports resolved, and what a type name stands for where
 //! it is written.
 
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 
 use devforge_java_hir::{ItemTree, TypeId};
 use devforge_java_stubs::{ClassRef, TypeArgument, TypeRef};
 
 use crate::class_path::ClassPath;
+use crate::members::Members;
 
 /// What a type name stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +67,12 @@ pub struct FileScope<'a, C: ClassPath + ?Sized> {
     /// Where on-demand imports look: `java.util.` for a package, `java.util.Map$` for a
     /// class's member types; `java.lang.` last.
     on_demand: Vec<String>,
+    /// How deep inherited member types are being looked for, against cycles in broken code.
+    depth: Cell<usize>,
 }
+
+/// How many supertypes deep inherited member types are looked for.
+const MAX_DEPTH: usize = 32;
 
 impl<C: ClassPath + ?Sized> std::fmt::Debug for FileScope<'_, C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -86,6 +93,7 @@ impl<'a, C: ClassPath + ?Sized> FileScope<'a, C> {
             imports: Vec::new(),
             single: HashMap::new(),
             on_demand: Vec::new(),
+            depth: Cell::new(0),
         };
         for import in &tree.imports {
             let resolved = scope.import(import);
@@ -180,12 +188,52 @@ impl<'a, C: ClassPath + ?Sized> FileScope<'a, C> {
     fn members(&self, class: String, path: &[&str]) -> Option<String> {
         let mut binary = class;
         for segment in path {
-            binary = format!("{binary}${segment}");
-            if !self.has(&binary) {
-                return None;
-            }
+            let direct = format!("{binary}${segment}");
+            binary = if self.has(&direct) {
+                direct
+            } else {
+                self.member_of(&binary, segment)?
+            };
         }
         Some(binary)
+    }
+
+    /// The member type `name` of class `binary`, its own or inherited: from the file's own
+    /// declarations when it is one of the file's types, else from the class path.
+    fn member_of(&self, binary: &str, name: &str) -> Option<String> {
+        let depth = self.depth.get();
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        self.depth.set(depth + 1);
+        let found = match self
+            .tree
+            .types()
+            .find(|(id, _)| self.binary_name(*id) == binary)
+        {
+            Some((id, item)) => item
+                .types
+                .iter()
+                .find(|&&m| self.tree[m].name == name)
+                .map(|&m| self.binary_name(m))
+                .or_else(|| self.inherited_member(id, name)),
+            None => Members::new(self.classes).member_type(binary, name),
+        };
+        self.depth.set(depth);
+        found
+    }
+
+    /// The member type `name` the file's type `id` inherits from its supertypes.
+    fn inherited_member(&self, id: TypeId, name: &str) -> Option<String> {
+        let item = &self.tree[id];
+        item.extends
+            .iter()
+            .chain(&item.implements)
+            .filter_map(|ty| match self.resolve_header_type(ty, id).ty {
+                TypeRef::Class(class) => Some(class.name),
+                _ => None,
+            })
+            .find_map(|supertype| self.member_of(&supertype, name))
     }
 
     /// The binary name of the file's type `id`.
@@ -243,6 +291,9 @@ impl<'a, C: ClassPath + ?Sized> FileScope<'a, C> {
             let item = &self.tree[id];
             if let Some(&member) = item.types.iter().find(|&&m| self.tree[m].name == name) {
                 return Resolution::Class(self.binary_name(member));
+            }
+            if let Some(member) = self.inherited_member(id, name) {
+                return Resolution::Class(member);
             }
             if item.name == name {
                 return Resolution::Class(self.binary_name(id));
