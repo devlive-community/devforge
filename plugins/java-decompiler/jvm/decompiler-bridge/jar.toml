@@ -1,0 +1,9 @@
+# The Java decompiler plugin's work, run in the JVM Bridge plugin's sidecar: built into the
+# plugin package as lib/decompiler-bridge.jar, with Vineflower (Apache-2.0) next to it.
+release = 21
+# The sidecar's service API; the JVM Bridge plugin puts it on the class path.
+provided = ["org.devlive.devforge.jvm-bridge:sidecar"]
+
+[[libraries]]
+coordinates = "org.vineflower:vineflower:1.11.2"
+sha256 = "e1e2415e7f78b34960402c4beddfc88e033d7842a23ecd132a8ec2eadd54f6bf"

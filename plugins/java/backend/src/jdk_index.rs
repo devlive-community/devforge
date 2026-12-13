@@ -104,7 +104,12 @@ impl Kernel for Host {
 /// the IDE has none.
 pub fn mount(kernel: &dyn Kernel, root: &Path, home: &Path) -> Result<()> {
     let key = jdk_key(home)?;
-    let request = json!({ "root": root.display().to_string(), "key": key });
+    // The bundle names classes relative to the JDK's folder.
+    let request = json!({
+        "root": root.display().to_string(),
+        "key": key,
+        "base": home.display().to_string(),
+    });
     let mounted = || -> Result<bool> {
         let answer = kernel.request("index/shared/mount", request.clone())?;
         Ok(answer.get("mounted").and_then(Value::as_bool) == Some(true))

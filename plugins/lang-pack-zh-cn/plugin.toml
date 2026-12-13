@@ -20,6 +20,7 @@ targets = [
   { plugin = "org.devlive.devforge.java", version = ">=0.1.0, <1.0.0", file = "translations/java.json" },
   { plugin = "org.devlive.devforge.java-jdt", version = ">=0.1.0, <1.0.0", file = "translations/java-jdt.json" },
   { plugin = "org.devlive.devforge.java-test", version = ">=0.1.0, <1.0.0", file = "translations/java-test.json" },
+  { plugin = "org.devlive.devforge.java-decompiler", version = ">=0.1.0, <1.0.0", file = "translations/java-decompiler.json" },
   { plugin = "org.devlive.devforge.jvm", version = ">=0.1.0, <1.0.0", file = "translations/jvm.json" },
   { plugin = "org.devlive.devforge.jvm-bridge", version = ">=0.1.0, <1.0.0", file = "translations/jvm-bridge.json" },
   { plugin = "org.devlive.devforge.jvm-repository", version = ">=0.1.0, <1.0.0", file = "translations/jvm-repository.json" },

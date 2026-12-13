@@ -1,0 +1,12 @@
+{
+  "plugin.java-decompiler.name": "Java 反编译器",
+  "error.unknown": "出现问题（{code}）",
+  "error.decompiler.path-invalid": "{path} 不是反编译文件",
+  "error.decompiler.nested-archive": "无法反编译嵌套在归档内归档中的 class 文件（{path}）",
+  "error.decompiler.scheme-unsupported": "无法反编译以 {scheme} 方式存放的 class 文件",
+  "error.decompiler.class-missing": "找不到 class 文件 {class}",
+  "error.decompiler.io": "无法读取 {path}（{reason}）",
+  "error.decompiler.unavailable": "反编译器安装不完整",
+  "error.decompiler.request-invalid": "反编译器收到了无法理解的请求",
+  "error.decompiler.failed": "无法反编译 {class}"
+}

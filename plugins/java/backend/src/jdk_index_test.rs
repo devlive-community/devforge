@@ -39,6 +39,10 @@ impl Kernel for FakeKernel {
         let key = params["key"].as_str().unwrap_or_default().to_string();
         match method {
             "index/shared/mount" => {
+                assert!(
+                    params["base"].as_str().is_some_and(|base| !base.is_empty()),
+                    "a JDK's bundle is mounted with the JDK's folder"
+                );
                 let there = self.path(&key).is_file();
                 if there {
                     self.mounted.borrow_mut().insert(key);

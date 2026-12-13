@@ -1,0 +1,29 @@
+# The Java decompiler plugin's own code: class files read from where they are kept and turned
+# into Java source by Vineflower on the JVM Bridge plugin's sidecar. Built into the plugin
+# package as `bin/<target>/devforge-java-decompiler`; the IDE starts it as a process plugin.
+[package]
+name = "devforge-java-decompiler-backend"
+description = "The Java decompiler plugin's process: decompiled sources"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-java-decompiler"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.23"
+devforge-base.workspace = true
+devforge-jvm-api.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

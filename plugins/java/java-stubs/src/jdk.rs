@@ -3,9 +3,10 @@
 //!
 //! A JDK's classes are read from its runtime image (`lib/modules`, JDK 9 and later) or from
 //! `rt.jar` (JDK 8: `jre/lib/rt.jar`, or `lib/rt.jar` in a runtime alone). A class in the
-//! image is at `jrt:/<module>/<path>.class`, one in `rt.jar` at `jar:<rt.jar>!/<path>.class`
-//! with the jar's path relative to the JDK's folder (`jar:jre/lib/rt.jar!/java/lang/A.class`):
-//! no path in a bundle names the machine it was built on.
+//! image is at `jrt:lib/modules!/<module>/<path>.class`, one in `rt.jar` at
+//! `jar:<rt.jar>!/<path>.class`, each with the file's path relative to the JDK's folder
+//! (`jar:jre/lib/rt.jar!/java/lang/A.class`): no path in a bundle names the machine it was
+//! built on, and the IDE finds the class with the JDK's folder the bundle is mounted with.
 //!
 //! The bundle's key names the JDK's version and its content (its `release` file and the size
 //! of the file its classes come from), so the same JDK has the same key on every machine.
@@ -32,7 +33,7 @@ pub enum JdkClasses {
 impl JdkClasses {
     /// The classes of the JDK at `home`; `java.jdk.invalid` (`path`) when it has none.
     pub fn of(home: &Path) -> Result<Self> {
-        let image = home.join("lib").join("modules");
+        let image = home.join(IMAGE);
         if image.is_file() {
             return Ok(Self::Image(image));
         }
@@ -50,6 +51,11 @@ impl JdkClasses {
         }
     }
 }
+
+/// The runtime image's path in a JDK.
+pub const IMAGE: &str = "lib/modules";
+/// How a bundle names its files: raised when that changes, so bundles are made again.
+const LAYOUT: u32 = 2;
 
 /// The key of the bundle of the JDK at `home`: `jdk-<version>-<hash>`.
 pub fn jdk_key(home: &Path) -> Result<String> {
@@ -70,6 +76,7 @@ pub fn jdk_key(home: &Path) -> Result<String> {
         .collect();
     let mut identity = release;
     identity.extend_from_slice(&size.to_le_bytes());
+    identity.extend_from_slice(&LAYOUT.to_le_bytes());
     let hash: String = devforge_index::hash(&identity)[..6]
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -112,7 +119,12 @@ pub fn jdk_bundle(
                         .ok()
                         .flatten()
                 };
-                add(&mut builder, &format!("jrt:{name}"), &bytes, &mut nested);
+                add(
+                    &mut builder,
+                    &format!("jrt:{IMAGE}!{name}"),
+                    &bytes,
+                    &mut nested,
+                );
             }
         }
         JdkClasses::Jar(path) => {

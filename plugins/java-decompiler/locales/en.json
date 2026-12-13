@@ -1,0 +1,12 @@
+{
+  "plugin.java-decompiler.name": "Java Decompiler",
+  "error.unknown": "Something went wrong ({code})",
+  "error.decompiler.path-invalid": "{path} is not a decompiled file",
+  "error.decompiler.nested-archive": "Class files inside an archive within an archive cannot be decompiled ({path})",
+  "error.decompiler.scheme-unsupported": "Class files kept as {scheme} files cannot be decompiled",
+  "error.decompiler.class-missing": "The class file {class} is not there",
+  "error.decompiler.io": "{path} could not be read ({reason})",
+  "error.decompiler.unavailable": "The decompiler is not installed completely",
+  "error.decompiler.request-invalid": "The decompiler was asked something it does not understand",
+  "error.decompiler.failed": "{class} could not be decompiled"
+}

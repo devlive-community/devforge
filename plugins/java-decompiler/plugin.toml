@@ -1,0 +1,26 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.java-decompiler"
+name = "plugin.java-decompiler.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. Its Java code
+# (jvm/decompiler-bridge) is built into lib/decompiler-bridge.jar, with Vineflower next to it.
+runtime = "process"
+entry = "bin/{target}/devforge-java-decompiler{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[dependencies]
+# The decompiler runs on the JVM Bridge plugin's sidecar.
+"org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
+
+# Class files open as their decompiled Java source: in JAR and JMOD files, in a JDK's runtime
+# image and on disk. The IDE reads such a file with `read` ({path} → {text}); it is read-only.
+[[extensions."org.devlive.devforge.platform.fileSystem"]]
+scheme = "decompiled"
+impl = "decompiler"
+opens = ["*.class"]
+extension = "java"
