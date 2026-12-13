@@ -224,6 +224,7 @@ const theme = EditorView.theme({
   ".cm-df-markdown dt": { fontWeight: "600", marginTop: "6px" },
   ".cm-df-markdown dd": { margin: "2px 0 2px 16px" },
   ".cm-df-markdown dd > p, .cm-df-markdown dt > p, .cm-df-markdown li > p": { margin: "0" },
+  ".cm-df-definition-link": { textDecoration: "underline", color: "var(--df-primary)", cursor: "pointer" },
   ".cm-df-markdown a.cm-df-markdown-link": { color: "var(--df-primary)", textDecoration: "none", cursor: "pointer" },
   ".cm-df-markdown a.cm-df-markdown-link:hover": { textDecoration: "underline" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-mono)", maxHeight: "16em" },

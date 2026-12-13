@@ -9,9 +9,9 @@ import {
   type CompletionResult,
   type CompletionSource,
 } from "@codemirror/autocomplete";
-import { type ChangeSpec, type Extension } from "@codemirror/state";
+import { type ChangeSpec, type Extension, StateEffect, StateField } from "@codemirror/state";
 import DOMPurify from "dompurify";
-import { EditorView, type Tooltip, hoverTooltip, keymap } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, type Tooltip, ViewPlugin, hoverTooltip, keymap } from "@codemirror/view";
 
 import { linkPath, renderMarkdown } from "./markdown.ts";
 import type { DocumentSync } from "./sync.ts";
@@ -289,6 +289,121 @@ export async function goToDefinition(view: EditorView, provider: LanguageProvide
   return true;
 }
 
+/** Whether the key that makes a click go to a definition is down: Cmd on macOS, Ctrl elsewhere. */
+function definitionKey(event: MouseEvent | KeyboardEvent): boolean {
+  return /Mac/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
+}
+
+/** Underlines the word a click with that key would go to the definition of. */
+const setDefinitionLink = StateEffect.define<{ from: number; to: number } | null>();
+
+const definitionLinkField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(links, transaction) {
+    let next = links.map(transaction.changes);
+    for (const effect of transaction.effects) {
+      if (effect.is(setDefinitionLink)) {
+        next = effect.value ? Decoration.set([Decoration.mark({ class: "cm-df-definition-link" }).range(effect.value.from, effect.value.to)]) : Decoration.none;
+      }
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/**
+ * While the definition key is down, the word under the pointer looks like a link when the
+ * servers know where it is defined: asked once the pointer rests on it, the answer kept for the
+ * word until the text changes.
+ */
+function definitionLinks(provider: LanguageProvider, sync: DocumentSync): Extension {
+  const plugin = ViewPlugin.define((view) => {
+    let shown: { from: number; to: number } | null = null;
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    let asked = 0;
+    let pointer: { x: number; y: number } | null = null;
+    const known = new Map<string, boolean>();
+    let knownFor = view.state.doc;
+    const show = (range: { from: number; to: number } | null) => {
+      if (shown?.from === range?.from && shown?.to === range?.to) return;
+      shown = range;
+      view.dispatch({ effects: setDefinitionLink.of(range) });
+    };
+    const clear = () => {
+      if (pending) clearTimeout(pending);
+      pending = null;
+      asked += 1;
+      show(null);
+    };
+    const look = (held: boolean) => {
+      if (!held || !pointer || !provider.info().definition) return clear();
+      const pos = view.posAtCoords(pointer);
+      const word = pos === null ? null : view.state.wordAt(pos);
+      if (pos === null || !word) return clear();
+      if (shown && shown.from === word.from && shown.to === word.to) return;
+      if (knownFor !== view.state.doc) {
+        known.clear();
+        knownFor = view.state.doc;
+      }
+      const key = `${word.from}:${word.to}`;
+      const answer = known.get(key);
+      if (answer !== undefined) return answer ? show({ from: word.from, to: word.to }) : clear();
+      show(null);
+      if (pending) clearTimeout(pending);
+      const ask = ++asked;
+      pending = setTimeout(() => {
+        pending = null;
+        void (async () => {
+          const version = await settled(sync, 300);
+          if (version === null || ask !== asked) return;
+          const targets = await provider.definition(version, pos).catch(() => []);
+          if (ask !== asked) return;
+          known.set(key, targets.length > 0);
+          if (targets.length > 0) show({ from: word.from, to: word.to });
+        })();
+      }, 80);
+    };
+    const onKey = (event: KeyboardEvent) => look(definitionKey(event));
+    const onBlur = () => clear();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", onBlur);
+    return {
+      update(update) {
+        if (update.docChanged) clear();
+      },
+      destroy() {
+        clear();
+        window.removeEventListener("keydown", onKey);
+        window.removeEventListener("keyup", onKey);
+        window.removeEventListener("blur", onBlur);
+      },
+      track(event: MouseEvent) {
+        pointer = { x: event.clientX, y: event.clientY };
+        look(definitionKey(event));
+      },
+      leave() {
+        pointer = null;
+        clear();
+      },
+    };
+  });
+  return [
+    definitionLinkField,
+    plugin,
+    EditorView.domEventHandlers({
+      mousemove(event, view) {
+        view.plugin(plugin)?.track(event);
+        return false;
+      },
+      mouseleave(_event, view) {
+        view.plugin(plugin)?.leave();
+        return false;
+      },
+    }),
+  ];
+}
+
 /** Completion, hovers and go to definition (F12, Mod-b, Mod-click) for `provider`. */
 export function language(provider: LanguageProvider, sync: DocumentSync, onError: (reason: unknown) => void): Extension {
   const definition = (view: EditorView, pos: number) => {
@@ -303,14 +418,14 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
       maxRenderedOptions: 200,
     }),
     hoverTooltip(hoverSource(provider, sync), { hideOnChange: true, hoverTime: 400 }),
+    definitionLinks(provider, sync),
     keymap.of([
       { key: "F12", run: (view) => definition(view, view.state.selection.main.head) },
       { key: "Mod-b", run: (view) => definition(view, view.state.selection.main.head) },
     ]),
     EditorView.domEventHandlers({
       mousedown(event, view) {
-        const mod = /Mac/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
-        if (!mod || event.button !== 0 || !provider.info().definition) return false;
+        if (!definitionKey(event) || event.button !== 0 || !provider.info().definition) return false;
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
         if (pos === null) return false;
         event.preventDefault();
