@@ -53,7 +53,7 @@ impl PathIds {
             let version = reader.u32_le()?;
             (magic == MAGIC && version == VERSION)
                 .then_some(())
-                .ok_or(corrupt("paths"))
+                .ok_or_else(|| corrupt("paths"))
         });
         if head.is_err() {
             return Err(Error::new("index.paths-unreadable"));

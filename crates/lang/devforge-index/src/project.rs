@@ -14,13 +14,14 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::UNIX_EPOCH;
 
 use devforge_base::{Error, FileId, Result};
 
 use crate::file_index::Options;
-use crate::indexes::{Computed, FileIndexer, FileIndexes, IndexInput};
+use crate::indexes::{Computed, Computer, FileIndexer, FileIndexes, IndexInput};
 use crate::paths::{PATHS, PathIds};
 use crate::segment::write_file;
 use crate::varint::{self, Reader, corrupt};
@@ -239,8 +240,11 @@ impl ProjectIndex {
         None
     }
 
-    /// Indexes up to `max` waiting files, soonest first; how many it did. The files are read
-    /// and indexed on several threads, and taken into the indexes in order.
+    /// Indexes up to `max` waiting files, soonest first; how many it did.
+    ///
+    /// A pipeline: worker threads take the files one by one, read them and compute what the
+    /// indexes find in them, while this thread takes each result into the indexes as it
+    /// arrives, so that computing and writing go on at the same time.
     pub fn run(&mut self, max: usize) -> Result<usize> {
         let mut batch = Vec::new();
         while batch.len() < max {
@@ -253,39 +257,57 @@ impl ProjectIndex {
             self.done += 1;
         }
         let count = batch.len();
+        if count == 0 {
+            return Ok(0);
+        }
+        // One core stays with this thread: taking results in is what the others wait for.
         let threads = std::thread::available_parallelism()
-            .map_or(1, std::num::NonZeroUsize::get)
-            .clamp(1, MAX_THREADS);
-        let chunk = count.div_ceil(threads).max(1);
-        let indexes = &self.indexes;
-        let results: Vec<(u32, Option<Read>)> = std::thread::scope(|scope| {
-            let workers: Vec<_> = batch
-                .chunks(chunk)
-                .map(|part| {
+            .map_or(1, |n| n.get().saturating_sub(1))
+            .clamp(1, MAX_THREADS)
+            .min(count);
+        let computer = self.indexes.computer();
+        let next = AtomicUsize::new(0);
+        let (send, receive) = mpsc::sync_channel::<(u32, Option<Read>)>(threads * 4);
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..threads)
+                .map(|_| {
+                    let (send, batch, next, computer) = (send.clone(), &batch, &next, &computer);
                     scope.spawn(move || {
-                        part.iter()
-                            .map(|(id, path)| (*id, read(indexes, *id, path)))
-                            .collect::<Vec<_>>()
+                        while let Some((id, path)) = batch.get(next.fetch_add(1, Ordering::Relaxed))
+                        {
+                            // The receiver is gone when taking in failed: stop.
+                            if send.send((*id, read(computer, *id, path))).is_err() {
+                                break;
+                            }
+                        }
                     })
                 })
                 .collect();
-            workers
-                .into_iter()
-                // An indexer that panicked leaves its files unstamped: the next sync queues them.
-                .flat_map(|worker| worker.join().unwrap_or_default())
-                .collect()
-        });
-        for (id, result) in results {
-            match result {
-                None => self.forget_id(id)?,
-                Some((stamp, computed)) => {
-                    self.indexes.apply(computed?)?;
-                    self.stamps.insert(id, stamp);
-                    self.stamps_changed = true;
-                }
+            drop(send);
+            let taken = receive
+                .iter()
+                .try_for_each(|(id, result)| self.take(id, result));
+            drop(receive);
+            // A worker that panicked leaves its files unstamped: the next sync queues them.
+            for worker in workers {
+                let _ = worker.join();
+            }
+            taken
+        })?;
+        Ok(count)
+    }
+
+    /// Takes what was read of file `id` into the indexes; a file that is gone is forgotten.
+    fn take(&mut self, id: u32, result: Option<Read>) -> Result<()> {
+        match result {
+            None => self.forget_id(id),
+            Some((stamp, computed)) => {
+                self.indexes.apply(computed?)?;
+                self.stamps.insert(id, stamp);
+                self.stamps_changed = true;
+                Ok(())
             }
         }
-        Ok(count)
     }
 
     /// Writes the indexes, then the stamps.
@@ -304,18 +326,18 @@ impl ProjectIndex {
 type Read = (Stamp, Result<Computed>);
 
 /// What the indexes find in the file `id` at `path`, with its stamp; none when it is gone.
-fn read(indexes: &FileIndexes, id: u32, path: &Path) -> Option<Read> {
+fn read(computer: &Computer, id: u32, path: &Path) -> Option<Read> {
     let metadata = fs::metadata(path).ok()?;
     let stamp = Stamp::of(&metadata);
     let wanted =
-        indexes.accepts_any(path) && metadata.is_file() && metadata.len() <= MAX_FILE_BYTES;
+        computer.accepts_any(path) && metadata.is_file() && metadata.len() <= MAX_FILE_BYTES;
     // Unreadable now (taken away meanwhile, no permission): indexed as empty.
     let content = if wanted {
         fs::read(path).unwrap_or_default()
     } else {
         Vec::new()
     };
-    let computed = indexes.compute(&IndexInput {
+    let computed = computer.compute(&IndexInput {
         file: FileId::new(id),
         path,
         content: &content,

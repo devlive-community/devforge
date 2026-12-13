@@ -40,7 +40,7 @@ mod varint;
 
 pub use content_cache::{ContentHash, hash};
 pub use file_index::{Entries, FileIndex, Options};
-pub use indexes::{Computed, FileIndexer, FileIndexes, IndexInput, Indexed};
+pub use indexes::{Computed, Computer, FileIndexer, FileIndexes, IndexInput, Indexed};
 pub use merge::{merge, merge_to};
 pub use postings::Postings;
 pub use project::{MAX_FILE_BYTES, Priority, Progress, ProjectIndex, Stamp};

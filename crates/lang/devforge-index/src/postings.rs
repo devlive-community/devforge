@@ -114,7 +114,9 @@ pub fn decode(reader: &mut Reader<'_>) -> Result<Postings> {
             if at > 0 && delta == 0 {
                 return Err(corrupt("postings-order"));
             }
-            last = last.checked_add(delta).ok_or(corrupt("postings-order"))?;
+            last = last
+                .checked_add(delta)
+                .ok_or_else(|| corrupt("postings-order"))?;
             files.insert(last);
         }
         files

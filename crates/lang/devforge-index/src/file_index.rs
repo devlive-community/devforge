@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
 
 use devforge_base::{Error, FileId, Result};
 use roaring::RoaringBitmap;
@@ -75,7 +76,8 @@ pub struct FileIndex {
     removed: RoaringBitmap,
     next: u64,
     full_build: bool,
-    content: ContentCache,
+    /// Shared with what computes entries on other threads (see [`FileIndex::content`]).
+    content: Arc<RwLock<ContentCache>>,
 }
 
 impl FileIndex {
@@ -91,7 +93,10 @@ impl FileIndex {
             removed: RoaringBitmap::new(),
             next: 0,
             full_build: false,
-            content: ContentCache::empty(&dir.join(CACHE), options.max_cache_bytes),
+            content: Arc::new(RwLock::new(ContentCache::empty(
+                &dir.join(CACHE),
+                options.max_cache_bytes,
+            ))),
         };
         if index.load().is_err() {
             index.segments.clear();
@@ -104,7 +109,10 @@ impl FileIndex {
             index.write_manifest()?;
         }
         // After the manifest was checked: what another index version found is gone by now.
-        index.content = ContentCache::open(&dir.join(CACHE), options.max_cache_bytes)?;
+        index.content = Arc::new(RwLock::new(ContentCache::open(
+            &dir.join(CACHE),
+            options.max_cache_bytes,
+        )?));
         Ok(index)
     }
 
@@ -124,12 +132,17 @@ impl FileIndex {
 
     /// What the index found before in a content of hash `hash`, if it read one.
     pub fn cached(&self, hash: &ContentHash) -> Result<Option<Entries>> {
-        self.content.get(hash)
+        read(&self.content).get(hash)
+    }
+
+    /// The content cache, for computing entries on other threads while the index changes.
+    pub(crate) fn content(&self) -> &Arc<RwLock<ContentCache>> {
+        &self.content
     }
 
     /// Remembers what the index found in a content of hash `hash`.
     pub fn remember(&mut self, hash: ContentHash, entries: &Entries) {
-        self.content.put(hash, entries);
+        write(&self.content).put(hash, entries);
     }
 
     /// Records what `file` holds now, replacing what it held.
@@ -155,7 +168,7 @@ impl FileIndex {
 
     /// Writes the changed files as a segment, and merges the segments when there are too many.
     pub fn flush(&mut self) -> Result<()> {
-        self.content.flush()?;
+        write(&self.content).flush()?;
         if self.buffer.is_empty() {
             return Ok(());
         }
@@ -374,6 +387,19 @@ impl FileIndex {
         }
         Ok(())
     }
+}
+
+/// The cache to read, even after a thread panicked holding it.
+pub(crate) fn read(cache: &RwLock<ContentCache>) -> std::sync::RwLockReadGuard<'_, ContentCache> {
+    cache
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn write(cache: &RwLock<ContentCache>) -> std::sync::RwLockWriteGuard<'_, ContentCache> {
+    cache
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn is_segment_name(name: &str) -> bool {

@@ -91,27 +91,36 @@ impl SegmentWriter {
         for (at, number) in order.iter().enumerate() {
             rank[*number as usize] = u32::try_from(at).unwrap_or(u32::MAX);
         }
-        // By key, then file, then as recorded, so that the last of a key and file comes last.
-        let mut sorted: Vec<(u32, u32, usize)> = self
-            .entries
-            .iter()
-            .enumerate()
-            .map(|(at, (number, file, _))| (rank[*number as usize], *file, at))
-            .collect();
-        sorted.sort_unstable();
+        // Entries by key rank with a counting sort, which keeps them in the order recorded.
+        let mut starts = vec![0usize; order.len() + 1];
+        for (number, _, _) in &self.entries {
+            starts[rank[*number as usize] as usize + 1] += 1;
+        }
+        for at in 1..starts.len() {
+            starts[at] += starts[at - 1];
+        }
+        let mut next = starts.clone();
+        let mut sorted = vec![(0u32, 0usize); self.entries.len()];
+        for (at, (number, file, _)) in self.entries.iter().enumerate() {
+            let slot = &mut next[rank[*number as usize] as usize];
+            sorted[*slot] = (*file, at);
+            *slot += 1;
+        }
         let mut builder = Builder::new(&self.header, &self.files);
-        let mut start = 0;
-        while start < sorted.len() {
-            let key = sorted[start].0;
-            let end = start + sorted[start..].iter().take_while(|e| e.0 == key).count();
-            let group = &sorted[start..end];
+        for (key, bounds) in starts.windows(2).enumerate() {
+            let group = &mut sorted[bounds[0]..bounds[1]];
+            // Files are mostly recorded in order already; a stable sort keeps the order recorded
+            // within a file, so the last value of a key and file comes last.
+            if !group.windows(2).all(|w| w[0].0 < w[1].0) {
+                group.sort_by_key(|e| e.0);
+            }
+            let group = &*group;
             let last_of_file = group
                 .iter()
                 .enumerate()
-                .filter(|(at, e)| group.get(at + 1).is_none_or(|next| next.1 != e.1))
-                .map(|(_, e)| (e.1, self.entries[e.2].2.as_slice()));
-            builder.add(&self.keys[order[key as usize] as usize], last_of_file)?;
-            start = end;
+                .filter(|(at, e)| group.get(at + 1).is_none_or(|next| next.0 != e.0))
+                .map(|(_, e)| (e.0, self.entries[e.1].2.as_slice()));
+            builder.add(&self.keys[order[key] as usize], last_of_file)?;
         }
         builder.finish()
     }
@@ -377,7 +386,7 @@ impl Segment {
     fn postings(&self, at: u64) -> Result<Postings> {
         let lists = self.lists.as_ref();
         let at = usize::try_from(at).map_err(|_| corrupt("postings-offset"))?;
-        let list = lists.get(at..).ok_or(corrupt("postings-offset"))?;
+        let list = lists.get(at..).ok_or_else(|| corrupt("postings-offset"))?;
         postings::decode(&mut Reader::new(list))
     }
 }

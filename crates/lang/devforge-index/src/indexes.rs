@@ -4,12 +4,12 @@
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use devforge_base::{Error, FileId, Result};
 
-use crate::content_cache;
-use crate::file_index::{Entries, FileIndex, Options};
+use crate::content_cache::{self, ContentCache};
+use crate::file_index::{self, Entries, FileIndex, Options};
 use crate::segment::SegmentHeader;
 
 /// A file to index.
@@ -43,6 +43,69 @@ enum Outcome {
     Reused(Entries),
     /// What it found now, and the hash to keep it by.
     Read(Entries, Option<content_cache::ContentHash>),
+}
+
+/// An index's content cache, shared with what computes for it.
+type SharedCache = Arc<RwLock<ContentCache>>;
+
+/// Computes what the indexes find in files, apart from the indexes (see
+/// [`FileIndexes::computer`]).
+pub struct Computer {
+    parts: Vec<(Arc<dyn FileIndexer>, SharedCache)>,
+}
+
+impl std::fmt::Debug for Computer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Computer")
+            .field("indexes", &self.parts.len())
+            .finish()
+    }
+}
+
+impl Computer {
+    /// Whether any index takes the file at `path`.
+    pub fn accepts_any(&self, path: &Path) -> bool {
+        self.parts.iter().any(|(indexer, _)| indexer.accepts(path))
+    }
+
+    /// What every index finds in `input`; an index that read the same content before (in any
+    /// file, or at the same path when it reads paths) takes what it found then.
+    pub fn compute(&self, input: &IndexInput<'_>) -> Result<Computed> {
+        let mut by_content = None;
+        let mut by_path = None;
+        let mut outcomes = Vec::with_capacity(self.parts.len());
+        for (indexer, cache) in &self.parts {
+            if !indexer.accepts(input.path) {
+                outcomes.push(Outcome::Forget);
+                continue;
+            }
+            if !indexer.cacheable() {
+                outcomes.push(Outcome::Read(indexer.index(input), None));
+                continue;
+            }
+            let hash = if indexer.reads_path() {
+                *by_path.get_or_insert_with(|| {
+                    let path = input.path.to_string_lossy();
+                    let mut keyed = Vec::with_capacity(path.len() + 1 + input.content.len());
+                    keyed.extend_from_slice(path.as_bytes());
+                    keyed.push(0);
+                    keyed.extend_from_slice(input.content);
+                    content_cache::hash(&keyed)
+                })
+            } else {
+                *by_content.get_or_insert_with(|| content_cache::hash(input.content))
+            };
+            let cached = file_index::read(cache).get(&hash)?;
+            outcomes.push(match cached {
+                Some(entries) => Outcome::Reused(entries),
+                None => Outcome::Read(indexer.index(input), Some(hash)),
+            });
+        }
+        Ok(Computed {
+            file: input.file,
+            outcomes,
+        })
+    }
 }
 
 /// What reads files for one index.
@@ -172,39 +235,19 @@ impl FileIndexes {
     /// What every index finds in `input`, without changing them: the part of
     /// [`FileIndexes::index_file`] that may run for several files at once.
     pub fn compute(&self, input: &IndexInput<'_>) -> Result<Computed> {
-        let mut by_content = None;
-        let mut by_path = None;
-        let mut outcomes = Vec::with_capacity(self.indexes.len());
-        for (indexer, index) in &self.indexes {
-            if !indexer.accepts(input.path) {
-                outcomes.push(Outcome::Forget);
-                continue;
-            }
-            if !indexer.cacheable() {
-                outcomes.push(Outcome::Read(indexer.index(input), None));
-                continue;
-            }
-            let hash = if indexer.reads_path() {
-                *by_path.get_or_insert_with(|| {
-                    let path = input.path.to_string_lossy();
-                    let mut keyed = Vec::with_capacity(path.len() + 1 + input.content.len());
-                    keyed.extend_from_slice(path.as_bytes());
-                    keyed.push(0);
-                    keyed.extend_from_slice(input.content);
-                    content_cache::hash(&keyed)
-                })
-            } else {
-                *by_content.get_or_insert_with(|| content_cache::hash(input.content))
-            };
-            outcomes.push(match index.cached(&hash)? {
-                Some(entries) => Outcome::Reused(entries),
-                None => Outcome::Read(indexer.index(input), Some(hash)),
-            });
+        self.computer().compute(input)
+    }
+
+    /// What computes for these indexes on other threads, while they take in what it computed
+    /// before. What it computes fits these indexes as long as none is added or removed.
+    pub fn computer(&self) -> Computer {
+        Computer {
+            parts: self
+                .indexes
+                .iter()
+                .map(|(indexer, index)| (Arc::clone(indexer), Arc::clone(index.content())))
+                .collect(),
         }
-        Ok(Computed {
-            file: input.file,
-            outcomes,
-        })
     }
 
     /// Takes what [`FileIndexes::compute`] found into the indexes.

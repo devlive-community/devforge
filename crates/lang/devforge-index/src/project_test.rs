@@ -160,3 +160,39 @@ fn unreadable_ids_start_the_project_over() {
     assert!(project.is_dumb());
     assert!(project.indexes().index("words").is_some());
 }
+
+#[test]
+fn files_read_on_several_threads_all_land_in_the_index() {
+    let dir = tempfile::tempdir().expect("temp");
+    let root = dir.path().join("root");
+    std::fs::create_dir(&root).expect("creates");
+    let count = 500;
+    for n in 0..count {
+        std::fs::write(root.join(format!("f{n:03}.txt")), format!("common word{n}"))
+            .expect("writes");
+    }
+    let reads = Arc::new(AtomicUsize::new(0));
+    let mut index = open(&dir.path().join("store"), &reads, 1);
+    index.sync(scan(&root, &[])).expect("syncs");
+    let mut done = 0;
+    loop {
+        let did = index.run(37).expect("runs");
+        if did == 0 {
+            break;
+        }
+        done += did;
+    }
+    assert_eq!(done, count);
+    assert_eq!(reads.load(Ordering::SeqCst), count);
+    assert!(!index.is_dumb());
+    let common = index.indexes().get("words", b"common").expect("reads");
+    assert_eq!(common.len(), count);
+    for n in [0, 199, 499] {
+        let found = index
+            .indexes()
+            .get("words", format!("word{n}").as_bytes())
+            .expect("reads");
+        let path = index.path(found[0].0).expect("known");
+        assert_eq!(path, root.join(format!("f{n:03}.txt")));
+    }
+}

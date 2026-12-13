@@ -32,8 +32,9 @@ use crate::tasks::Tasks;
 
 /// What the pages hear when the indexing of a project moves on.
 pub const CHANGED: &str = "index/changed";
-/// Files indexed between two looks at cancellation and progress.
-const BATCH: usize = 64;
+/// Files indexed between two looks at cancellation and progress. The index stays locked
+/// meanwhile (some 30 ms on a laptop); a smaller batch leaves the indexing threads idle more.
+const BATCH: usize = 128;
 /// Files of a project indexed at most.
 const MAX_FILES: usize = 500_000;
 /// The least time between two progress notices.
