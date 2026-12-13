@@ -162,7 +162,7 @@ impl HostHandler for BackendEvents {
         }
         if matches!(
             method,
-            "language/configure" | "language/start" | "language/execute"
+            "language/configure" | "language/start" | "language/execute" | "language/request"
         ) {
             let servers = plugins.language_servers().ok_or_else(not_found)?;
             return servers.plugin_request(plugin, method, params);

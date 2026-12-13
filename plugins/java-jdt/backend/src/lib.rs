@@ -26,6 +26,7 @@
 //! Errors: `jdt.no-data`, `jdt.server-broken` (`dir`), `jdt.platform-unsupported` (`os`,
 //! `arch`), `jdt.runtime-invalid`, `jdt.runtime-too-old` (`version`, `needed`), and those of the resource download and the runtime.
 
+pub mod classfile;
 pub mod launch;
 pub mod settings;
 
@@ -354,6 +355,9 @@ impl Plugin for JdtPlugin {
         method: &str,
         args: Value,
     ) -> Result<Value> {
+        if implementation == classfile::IMPLEMENTATION && method == "read" {
+            return classfile::read(host.host(), &args);
+        }
         if implementation != IMPLEMENTATION || method != launch::LAUNCH {
             return Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

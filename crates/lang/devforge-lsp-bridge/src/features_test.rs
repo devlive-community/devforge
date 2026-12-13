@@ -96,8 +96,15 @@ fn definitions_are_places_in_files() {
     let location = json!({ "uri": "file:///p/b.rs", "range": range(3, 1, 3, 4) });
     let link = json!({ "targetUri": "file:///p/c.rs", "targetRange": range(0, 0, 9, 0),
                        "targetSelectionRange": range(2, 3, 2, 6) });
-    let found = targets(&json!([location, link, { "uri": "jdt://x", "range": range(0, 0, 0, 0) }]));
-    assert_eq!(found.len(), 2);
+    let found = targets(
+        &json!([location, link, { "uri": "jdt://contents/a.jar/p/A.class?=x", "range": range(0, 0, 0, 0) }, { "uri": "not a uri", "range": range(0, 0, 0, 0) }]),
+    );
+    assert_eq!(
+        found.len(),
+        3,
+        "a place of another scheme is kept, what is no URI is not"
+    );
+    assert!(found[2].path.to_string_lossy().starts_with("jdt:///"));
     assert_eq!(found[0].path, PathBuf::from("/p/b.rs"));
     assert_eq!(found[1].range.start.line, 2);
     assert_eq!(targets(&location).len(), 1);

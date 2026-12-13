@@ -152,7 +152,7 @@ pub fn launch(prepared: &Prepared, data: &Path, root: &Path, settings: &Value) -
             "bundles": prepared.bundles.iter().map(|b| path(&b.path)).collect::<Vec<_>>(),
             "settings": settings,
             "extendedClientCapabilities": {
-                "classFileContentsSupport": false,
+                "classFileContentsSupport": true,
                 "progressReportProvider": false,
             },
         },

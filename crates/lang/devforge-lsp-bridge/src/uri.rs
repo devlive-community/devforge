@@ -1,4 +1,5 @@
-//! `file:` URIs, as language servers name documents and folders.
+//! `file:` URIs, as language servers name documents and folders, and the paths in the IDE of
+//! what servers name otherwise (`jdt://contents/...` for a library's class).
 
 use std::path::{Path, PathBuf};
 
@@ -65,6 +66,70 @@ pub fn file_path(uri: &str) -> Option<PathBuf> {
         return Some(PathBuf::from(format!("{letter}{}", &text[2..])));
     }
     Some(PathBuf::from(text))
+}
+
+/// Where in the IDE a place a server names is: the local path of a `file:` URI; for another
+/// scheme, `<scheme>:///<the URI encoded>/<name>`, the URI kept whole in one segment for the
+/// plugin serving the scheme to read it back (see [`opaque_uri`]), and the name the file shows
+/// after it (its last segment, `.class` read as `.java`). None for what is not a URI.
+pub fn location_path(uri: &str) -> Option<String> {
+    if uri.starts_with("file:") {
+        return file_path(uri).map(|path| path.display().to_string());
+    }
+    let (scheme, rest) = uri.split_once("://")?;
+    let valid = scheme
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic())
+        && scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
+    if !valid {
+        return None;
+    }
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let last = path
+        .rsplit('/')
+        .find(|segment| !segment.is_empty())
+        .unwrap_or(scheme);
+    let name = match last.strip_suffix(".class") {
+        Some(stem) => format!("{stem}.java"),
+        None => last.to_string(),
+    };
+    let mut encoded = String::with_capacity(uri.len() * 2);
+    for byte in uri.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Some(format!(
+        "{}:///{encoded}/{}",
+        scheme.to_ascii_lowercase(),
+        name
+    ))
+}
+
+/// The URI a path of [`location_path`] keeps: its first segment decoded.
+pub fn opaque_uri(path: &str) -> Option<String> {
+    let (_, rest) = path.split_once(":///")?;
+    let encoded = rest.split('/').next()?;
+    let raw = encoded.as_bytes();
+    let mut bytes = Vec::with_capacity(raw.len());
+    let mut index = 0;
+    while index < raw.len() {
+        if raw[index] == b'%' {
+            let high = hex(*raw.get(index + 1)?)?;
+            let low = hex(*raw.get(index + 2)?)?;
+            bytes.push(high * 16 + low);
+            index += 3;
+        } else {
+            bytes.push(raw[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 #[cfg(test)]

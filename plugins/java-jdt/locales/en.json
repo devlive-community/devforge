@@ -8,5 +8,7 @@
   "error.jdt.platform-unsupported": "The Java language server does not run on {os} ({arch})",
   "error.jdt.runtime-invalid": "The Java runtime for the language server could not be found",
   "error.jdt.io": "The Java language server could not be prepared ({reason})",
-  "error.jdt.runtime-too-old": "The Java language server needs Java {needed} or later, but its runtime is Java {version}"
+  "error.jdt.runtime-too-old": "The Java language server needs Java {needed} or later, but its runtime is Java {version}",
+  "error.jdt.classfile-invalid": "{path} is not a class of the Java language server",
+  "error.jdt.classfile-unavailable": "The Java language server gives nothing for {path}"
 }

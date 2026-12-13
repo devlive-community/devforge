@@ -624,3 +624,52 @@ fn capabilities_go_where_their_route_says() {
     assert_eq!(completion["providers"][0]["name"], json!("plugin.name"));
     assert_eq!(language["capabilities"][1]["choice"], json!("off"));
 }
+
+#[test]
+fn a_plugin_sends_its_server_a_request_of_its_own() {
+    let f = fixture();
+    let plugin = def().plugin;
+    f.servers.remove_plugin(&plugin);
+    f.servers.add(ServerDef {
+        launch: Launch::Code {
+            implementation: "server".into(),
+        },
+        ..def()
+    });
+    f.servers
+        .set_caller(|_plugin, _implementation, _method, _args| {
+            Ok(json!({ "command": fake_language_server() }))
+        });
+    let send = |params: serde_json::Value| {
+        f.servers
+            .plugin_request(&plugin, "language/request", params)
+    };
+    assert_eq!(
+        send(json!({ "server": "fake", "method": "fake/text", "params": { "uri": "file:///x" } }))
+            .expect_err("none runs")
+            .code(),
+        "language.server-not-running"
+    );
+    assert_eq!(
+        send(json!({ "project": f.dir.path(), "server": "fake", "method": "fake/text", "params": { "uri": "file:///x" } }))
+            .expect("started for the project"),
+        json!(null)
+    );
+    assert_eq!(
+        send(json!({ "server": "fake", "method": "fake/text", "params": { "uri": "file:///x" } }))
+            .expect("any running one"),
+        json!(null)
+    );
+    assert_eq!(
+        send(json!({ "server": "fake", "method": "shutdown" }))
+            .expect_err("the core's")
+            .code(),
+        "language.request-refused"
+    );
+    assert_eq!(
+        send(json!({ "server": "other", "method": "fake/text" }))
+            .expect_err("unknown")
+            .code(),
+        "language.server-unknown"
+    );
+}

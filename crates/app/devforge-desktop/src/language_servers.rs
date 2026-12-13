@@ -33,7 +33,10 @@
 //! a server that gave up, after the plugin dealt with what stopped it. It runs one of the
 //! server's commands with `language/execute` (`{project, server, command, arguments?}`, the
 //! answer of `workspace/executeCommand`), the server started first and waited for when it is
-//! not running (`language.server-failed` when it does not start).
+//! not running (`language.server-failed` when it does not start). It sends the server a
+//! request of its own with `language/request` (`{project?, server, method, params}`): to the
+//! project's server, or without a project to any running one (`language.server-not-running`
+//! when none); the lifecycle and document sync stay the core's.
 //!
 //! When several servers take a document, capability routing (see
 //! [`crate::capability_routes`]) says which is asked first for what; `language/routes` lists
@@ -1197,6 +1200,9 @@ impl LanguageServers {
     /// Answers `plugin`'s own `language/configure`, `language/start` and `language/execute`
     /// about one of its servers for a project.
     pub fn plugin_request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
+        if method == "language/request" {
+            return self.forward(plugin, from_value(params)?);
+        }
         let params: ServerParams = from_value(params)?;
         let declared = self
             .defs
@@ -1249,6 +1255,55 @@ impl LanguageServers {
             }
             _ => Err(Error::new("process.rpc.method-not-found").with("method", method)),
         }
+    }
+
+    /// Sends `plugin`'s own request to one of its servers: the one of the project named, else
+    /// any running (for what is not about one project, such as a library's class file). The
+    /// lifecycle stays the core's.
+    fn forward(&self, plugin: &PluginId, params: RequestParams) -> Result<Value> {
+        if matches!(params.method.as_str(), "initialize" | "shutdown" | "exit")
+            || params.method.starts_with("textDocument/did")
+        {
+            return Err(
+                Error::new("language.request-refused").with("method", params.method.as_str())
+            );
+        }
+        let declared = self
+            .defs
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .find(|d| &d.plugin == plugin && d.id == params.server)
+            .cloned()
+            .ok_or_else(|| {
+                Error::new("language.server-unknown")
+                    .with("plugin", plugin.as_str())
+                    .with("server", params.server.as_str())
+            })?;
+        let running = match params.project {
+            Some(project) => {
+                self.started((project, plugin.clone(), params.server.clone()), declared)?
+            }
+            None => {
+                let state = lock(&self.state);
+                state
+                    .servers
+                    .iter()
+                    .find_map(|((_, owner, server), slot)| match slot {
+                        Slot::Ready(running) if owner == plugin && *server == params.server => {
+                            Some(Arc::clone(running))
+                        }
+                        _ => None,
+                    })
+                    .ok_or_else(|| {
+                        Error::new("language.server-not-running")
+                            .with("server", params.server.as_str())
+                    })?
+            }
+        };
+        running
+            .server
+            .request(&params.method, params.params, EXECUTE_TIMEOUT)
     }
 
     /// Whether the plugin's `language/start` starts the server of `key`: one that waits for
@@ -1468,6 +1523,16 @@ struct ServerParams {
     command: Option<String>,
     #[serde(default)]
     arguments: Vec<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RequestParams {
+    #[serde(default)]
+    project: Option<PathBuf>,
+    server: String,
+    method: String,
+    #[serde(default)]
+    params: Value,
 }
 
 #[derive(Debug, Deserialize)]

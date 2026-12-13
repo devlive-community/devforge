@@ -202,7 +202,9 @@
       "launch-invalid": "插件没有说明如何启动其语言服务器",
       "unavailable": "语言服务不可用",
       "server-unknown": "插件没有名为 {server} 的语言服务器",
-      "server-failed": "{plugin} 的语言服务器 {server} 没有启动"
+      "server-failed": "{plugin} 的语言服务器 {server} 没有启动",
+      "request-refused": "不能向语言服务器发送 {method} 请求",
+      "server-not-running": "语言服务器 {server} 未运行"
     },
     "lsp": {
       "spawn-failed": "无法启动语言服务器 {server}",

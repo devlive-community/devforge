@@ -202,7 +202,9 @@
       "launch-invalid": "The plugin did not say how to start its language server",
       "unavailable": "Language services are not available",
       "server-unknown": "The plugin has no language server named {server}",
-      "server-failed": "The language server {server} of {plugin} did not start"
+      "server-failed": "The language server {server} of {plugin} did not start",
+      "request-refused": "The language server cannot be asked {method}",
+      "server-not-running": "The language server {server} is not running"
     },
     "lsp": {
       "spawn-failed": "The language server {server} could not be started",

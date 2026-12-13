@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::lines::{LineIndex, Position, Range};
 use crate::sync::SyncedDocument;
-use crate::uri::file_path;
+use crate::uri::location_path;
 
 /// The params of a request at `offset` in `document`: `{textDocument, position}`.
 pub fn position_params(document: &SyncedDocument, offset: usize) -> Value {
@@ -360,7 +360,7 @@ pub fn targets(answer: &Value) -> Vec<Target> {
                 None => (item.get("uri")?, item.get("range")?),
             };
             Some(Target {
-                path: file_path(uri.as_str()?)?,
+                path: PathBuf::from(location_path(uri.as_str()?)?),
                 range: serde_json::from_value(range.clone()).ok()?,
             })
         })

@@ -20,6 +20,12 @@ platform = ">=0.1.0, <2.0.0"
 # Completion, hovers, go to definition and problems for the Java files of project windows. The
 # plugin's code answers `launch` with the command and the project model as the server's
 # settings (`waiting` while the server and its runtime are still being prepared).
+# A library's classes, as the server names them (`jdt://contents/...`): their attached source,
+# read from the server; the editor goes there from a definition in a library.
+[[extensions."org.devlive.devforge.platform.fileSystem"]]
+scheme = "jdt"
+impl = "classfile"
+
 [[extensions."org.devlive.devforge.platform.languageServer"]]
 id = "jdtls"
 languageId = "java"

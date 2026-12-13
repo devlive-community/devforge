@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{file_path, file_uri};
+use super::{file_path, file_uri, location_path, opaque_uri};
 
 #[test]
 fn paths_become_file_uris_and_back() {
@@ -35,4 +35,17 @@ fn other_uris_have_no_path() {
     assert_eq!(file_path("file://server/share/a"), None);
     assert_eq!(file_path("file:///bad%zz"), None);
     assert_eq!(file_path("file://localhost/a"), Some(PathBuf::from("/a")));
+}
+
+#[test]
+fn places_of_other_schemes_keep_their_uri_and_show_a_name() {
+    let uri = "jdt://contents/rt.jar/java.util/LinkedHashMap.class?=demo/%5C/jdk%5C/rt.jar%3Cjava.util(LinkedHashMap.class";
+    let path = location_path(uri).expect("a path");
+    assert!(path.starts_with("jdt:///jdt%3A%2F%2Fcontents"));
+    assert!(path.ends_with("/LinkedHashMap.java"), "{path}");
+    assert_eq!(path.matches('/').count(), 4, "the URI is one segment");
+    assert_eq!(opaque_uri(&path).as_deref(), Some(uri));
+    assert_eq!(location_path("file:///p/a.rs").as_deref(), Some("/p/a.rs"));
+    assert_eq!(location_path("no uri"), None);
+    assert_eq!(location_path("1x://a"), None);
 }
