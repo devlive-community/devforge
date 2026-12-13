@@ -116,10 +116,10 @@ pub fn index_def(plugin: &PluginId, payload: &Value) -> Result<IndexDef> {
         return Err(invalid("no key".into()));
     }
     // A change to the declaration starts the index over, as a new version does.
-    let mut declared = parsed.version.to_le_bytes().to_vec();
-    declared.extend(serde_json::to_vec(payload).unwrap_or_default());
-    let hash = devforge_index::hash(&declared);
-    let version = u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]);
+    let version = devforge_index::contribution_version(
+        parsed.version,
+        &serde_json::to_vec(payload).unwrap_or_default(),
+    );
     Ok(IndexDef {
         plugin: plugin.clone(),
         indexer: Arc::new(DeclaredIndexer::new(

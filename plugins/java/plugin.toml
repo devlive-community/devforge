@@ -98,6 +98,11 @@ default = 2
 title = "settings.keepBlankLines"
 description = "settings.keepBlankLines.hint"
 
+# Builds the shared index of a JDK for `devforge-cli index build jdk <home>`.
+[[extensions."org.devlive.devforge.platform.sharedIndex"]]
+kind = "jdk"
+impl = "stubs"
+
 [[extensions."org.devlive.devforge.platform.gotoSymbol"]]
 index = "java.classes"
 kind = "class"

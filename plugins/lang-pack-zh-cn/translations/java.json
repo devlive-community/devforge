@@ -44,5 +44,7 @@
   "java.format.unsafe": "未格式化：格式化会改变文件的代码",
   "task.jdkIndex": "正在为 {jdk} 的 JDK 建立索引",
   "java.jdk.invalid": "在 {path} 中没有找到 JDK 的类",
-  "java.io": "无法读取 {path}：{reason}"
+  "java.io": "无法读取 {path}：{reason}",
+  "java.shared.kind-unsupported": "Java 插件不构建这种共享索引（{kind}）",
+  "java.shared.no-indexes": "Java 插件没有可构建的 stub 索引"
 }

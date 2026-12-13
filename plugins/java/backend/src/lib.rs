@@ -12,7 +12,9 @@
 //! [`devforge_java_stubs::stub_keys`]).
 //!
 //! When a project opens, it mounts the shared index of the JDK in it, building it first when
-//! the IDE has none (see [`jdk_index`]).
+//! the IDE has none (see [`jdk_index`]). Its contribution `jdk` to
+//! `org.devlive.devforge.platform.sharedIndex` builds that bundle for `devforge-cli index
+//! build` with `buildShared` (`{kind, input, dir, versions}`).
 
 pub mod jdk_index;
 
@@ -63,6 +65,7 @@ impl Plugin for JavaPlugin {
             ("java", "analyze") => analyze(args),
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
             ("stubs", "index") => index(args),
+            ("stubs", "buildShared") => jdk_index::build_shared(args),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),

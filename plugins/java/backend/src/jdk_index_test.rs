@@ -124,3 +124,34 @@ fn a_folder_that_is_no_jdk_mounts_nothing() {
     assert_eq!(error.code(), "java.jdk.invalid");
     assert!(kernel.methods.borrow().is_empty());
 }
+
+#[test]
+fn build_shared_writes_the_bundle_of_a_jdk() {
+    let home = tempfile::tempdir().expect("temp");
+    let dir = tempfile::tempdir().expect("temp");
+    jdk8(home.path());
+    let versions: serde_json::Map<String, Value> = INDEXES
+        .iter()
+        .map(|id| (id.to_string(), json!(4)))
+        .collect();
+    let answer = super::build_shared(json!({
+        "kind": "jdk", "input": home.path(), "dir": dir.path(), "versions": versions,
+    }))
+    .expect("builds");
+    assert_eq!(answer["files"], json!(1));
+    let path = PathBuf::from(answer["path"].as_str().expect("path"));
+    let bundle = SharedIndex::open(&path).expect("bundle");
+    assert_eq!(bundle.key(), answer["key"].as_str().expect("key"));
+    assert_eq!(bundle.get(CLASSES, 4, b"Outer").len(), 1);
+
+    let other = super::build_shared(json!({
+        "kind": "maven", "input": home.path(), "dir": dir.path(), "versions": {},
+    }))
+    .expect_err("kind");
+    assert_eq!(other.code(), "java.shared.kind-unsupported");
+    let none = super::build_shared(json!({
+        "kind": "jdk", "input": home.path(), "dir": dir.path(), "versions": {},
+    }))
+    .expect_err("no indexes");
+    assert_eq!(none.code(), "java.shared.no-indexes");
+}

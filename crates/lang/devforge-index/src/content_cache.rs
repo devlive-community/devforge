@@ -34,6 +34,15 @@ pub fn hash(content: &[u8]) -> ContentHash {
     Sha256::digest(content).into()
 }
 
+/// The version of an index a plugin contributes: of the version it gives and its whole
+/// declaration (`declaration`, its JSON), so a change to either starts the index over.
+pub fn contribution_version(version: u32, declaration: &[u8]) -> u32 {
+    let mut declared = version.to_le_bytes().to_vec();
+    declared.extend_from_slice(declaration);
+    let hash = hash(&declared);
+    u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]])
+}
+
 #[derive(Debug)]
 pub struct ContentCache {
     path: PathBuf,

@@ -44,7 +44,7 @@ mod shared;
 mod trigram;
 mod varint;
 
-pub use content_cache::{ContentHash, hash};
+pub use content_cache::{ContentHash, contribution_version, hash};
 pub use declared::{
     DeclaredIndexer, Extractor, FileGlobs, JsonPath, MAX_KEY, MAX_OFFSETS, XPath, offsets,
     offsets_value,

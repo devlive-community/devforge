@@ -44,5 +44,7 @@
   "java.format.unsafe": "The file was not formatted, as formatting it would have changed its code",
   "task.jdkIndex": "Indexing the JDK at {jdk}",
   "java.jdk.invalid": "No JDK classes were found in {path}",
-  "java.io": "Cannot read {path}: {reason}"
+  "java.io": "Cannot read {path}: {reason}",
+  "java.shared.kind-unsupported": "This shared index kind ({kind}) is not built by the Java plugin",
+  "java.shared.no-indexes": "The Java plugin computes no stub index to build"
 }

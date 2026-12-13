@@ -141,6 +141,38 @@ pub fn mount(kernel: &dyn Kernel, root: &Path, home: &Path) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BuildArgs {
+    kind: String,
+    input: PathBuf,
+    dir: PathBuf,
+    versions: HashMap<String, u32>,
+}
+
+/// `buildShared` of the shared index point: `{kind: "jdk", input, dir, versions}` builds the
+/// bundle of the JDK at `input` into `dir`, of the stub indexes at `versions`, and answers
+/// `{key, path, files}`.
+pub fn build_shared(args: Value) -> Result<Value> {
+    let args: BuildArgs = serde_json::from_value(args)
+        .map_err(|e| Error::new("plugin.args.invalid").with("reason", e.to_string()))?;
+    if args.kind != "jdk" {
+        return Err(Error::new("java.shared.kind-unsupported").with("kind", args.kind));
+    }
+    let versions: Vec<(String, u32)> = INDEXES
+        .iter()
+        .filter_map(|id| Some((id.to_string(), *args.versions.get(*id)?)))
+        .collect();
+    if versions.is_empty() {
+        return Err(Error::new("java.shared.no-indexes"));
+    }
+    let key = jdk_key(&args.input)?;
+    let bundle = jdk_bundle(&args.input, &key, &versions, &mut |_| Ok(()))?;
+    let path = args.dir.join(format!("{key}.dfsi"));
+    bundle.write(&path, env!("CARGO_PKG_VERSION"))?;
+    Ok(json!({ "key": key, "path": path, "files": bundle.files() }))
+}
+
 /// The JDK projects compile against when they name none.
 pub fn jdk_home() -> Option<PathBuf> {
     let is_jdk = |home: &Path| JdkClasses::of(home).is_ok();

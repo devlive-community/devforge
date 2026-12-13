@@ -1,5 +1,6 @@
 //! `devforge-cli`: the headless entry point to the DevForge core.
 
+mod index;
 mod open_project;
 mod plugin;
 mod version;
@@ -49,6 +50,67 @@ enum Command {
     /// Tools for plugin authors.
     #[command(subcommand)]
     Plugin(PluginCommand),
+    /// Shared indexes.
+    #[command(subcommand)]
+    Index(IndexCommand),
+}
+
+#[derive(Debug, Subcommand)]
+enum IndexCommand {
+    /// Build the shared index bundle of a library, e.g. `index build jdk <JDK folder>`, with
+    /// the installed plugin that builds that kind.
+    Build {
+        /// What the library is, e.g. `jdk`.
+        kind: String,
+        /// The library.
+        input: PathBuf,
+        /// Folder to write the bundle to (defaults to the current one).
+        #[arg(short, long, default_value = ".")]
+        output: PathBuf,
+        /// Folder of installed plugins; may repeat (defaults to the per-user one).
+        #[arg(long = "plugins")]
+        plugins: Vec<PathBuf>,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn run_index(command: IndexCommand) -> devforge_base::Result<()> {
+    match command {
+        IndexCommand::Build {
+            kind,
+            input,
+            output,
+            mut plugins,
+            json,
+        } => {
+            if plugins.is_empty() {
+                let data = open_project::default_data_dir()?;
+                plugins.push(
+                    devforge_plugin_manager::PluginDirs::under(&data)
+                        .root()
+                        .to_path_buf(),
+                );
+            }
+            let built = index::build(&plugins, &kind, &input, &output, &index::call_plugin)?;
+            if json {
+                let text = serde_json::to_string_pretty(&built).map_err(|e| {
+                    devforge_base::Error::new("cli.output.serialize-failed")
+                        .with("reason", e.to_string())
+                })?;
+                println!("{text}");
+            } else {
+                println!(
+                    "built {} ({} files) at {}",
+                    built.key,
+                    built.files,
+                    built.path.display()
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Subcommand)]
@@ -167,6 +229,7 @@ fn main() -> ExitCode {
             json,
         } => open_project::run(&path, data_dir.as_deref(), json),
         Command::Plugin(command) => run_plugin(command),
+        Command::Index(command) => run_index(command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
