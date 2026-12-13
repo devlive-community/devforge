@@ -34,7 +34,7 @@ use crate::varint;
 /// Offsets kept of one key in one file at most.
 pub const MAX_OFFSETS: usize = 64;
 /// Longer keys are left out.
-const MAX_KEY: usize = 1024;
+pub const MAX_KEY: usize = 1024;
 
 /// How an index picks its keys.
 #[derive(Debug, Clone)]
@@ -132,12 +132,51 @@ fn matches_part(glob: &[u8], name: &[u8]) -> bool {
     glob[g..].iter().all(|b| *b == b'*')
 }
 
+/// The files an index reads, by globs matched against the end of their paths (`pom.xml`,
+/// `*.java`, `src/*.properties`), case aside.
+#[derive(Debug, Clone)]
+pub struct FileGlobs(Vec<Glob>);
+
+impl FileGlobs {
+    pub fn new(globs: &[String]) -> Self {
+        Self(globs.iter().map(|g| Glob::new(g)).collect())
+    }
+
+    pub fn accepts(&self, path: &Path) -> bool {
+        let parts: Vec<Vec<u8>> = path
+            .components()
+            .map(|c| {
+                c.as_os_str()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .into_bytes()
+            })
+            .collect();
+        self.0.iter().any(|glob| glob.matches(&parts))
+    }
+}
+
+/// The value a key keeps of where it stands in a file: up to [`MAX_OFFSETS`] offsets, sorted,
+/// as differences; [`offsets`] reads it back.
+pub fn offsets_value(mut at: Vec<u32>) -> Vec<u8> {
+    at.sort_unstable();
+    at.dedup();
+    at.truncate(MAX_OFFSETS);
+    let mut value = Vec::new();
+    let mut last = 0;
+    for offset in at {
+        varint::put(&mut value, u64::from(offset - last));
+        last = offset;
+    }
+    value
+}
+
 /// An index declared without code.
 #[derive(Debug, Clone)]
 pub struct DeclaredIndexer {
     id: String,
     version: u32,
-    files: Vec<Glob>,
+    files: FileGlobs,
     extractors: Vec<Extractor>,
 }
 
@@ -148,7 +187,7 @@ impl DeclaredIndexer {
         Self {
             id: id.to_string(),
             version,
-            files: files.iter().map(|f| Glob::new(f)).collect(),
+            files: FileGlobs::new(files),
             extractors,
         }
     }
@@ -164,16 +203,7 @@ impl FileIndexer for DeclaredIndexer {
     }
 
     fn accepts(&self, path: &Path) -> bool {
-        let parts: Vec<Vec<u8>> = path
-            .components()
-            .map(|c| {
-                c.as_os_str()
-                    .to_string_lossy()
-                    .to_ascii_lowercase()
-                    .into_bytes()
-            })
-            .collect();
-        self.files.iter().any(|glob| glob.matches(&parts))
+        self.files.accepts(path)
     }
 
     fn index(&self, input: &IndexInput<'_>) -> Entries {
@@ -222,18 +252,7 @@ impl FileIndexer for DeclaredIndexer {
         }
         found
             .into_iter()
-            .map(|(key, mut at)| {
-                at.sort_unstable();
-                at.dedup();
-                at.truncate(MAX_OFFSETS);
-                let mut value = Vec::new();
-                let mut last = 0;
-                for offset in at {
-                    varint::put(&mut value, u64::from(offset - last));
-                    last = offset;
-                }
-                (key, value)
-            })
+            .map(|(key, at)| (key, offsets_value(at)))
             .collect()
     }
 }

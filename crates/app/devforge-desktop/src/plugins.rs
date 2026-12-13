@@ -58,6 +58,7 @@ use crate::run_configurations::{RUN_CONFIGURATION_TYPE_POINT, RunTypes, type_def
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::{PageInfo, PageModule, SettingsService};
 use crate::structure::{STRUCTURE_POINT, Structures, file_provider, provider_def};
+use crate::stub_indexes::STUB_INDEX_POINT;
 use crate::themes::{ThemeDef, ThemeInfo, Themes};
 use crate::views::{ViewNode, Views, read_view};
 use crate::workbench::{Alignment, Anchor, StatusBarWidget, ToolWindow, Workbench};
@@ -1032,6 +1033,9 @@ impl Plugins {
         }
         for payload in extensions(manifest, FILE_INDEX_POINT) {
             self.targets.indexes.add(index_def(&id, payload)?)?;
+        }
+        for payload in extensions(manifest, STUB_INDEX_POINT) {
+            self.targets.indexes.add_stub(&id, payload)?;
         }
         for payload in extensions(manifest, STRUCTURE_POINT) {
             self.targets.structures.add(provider_def(&id, payload)?);

@@ -1,5 +1,6 @@
-//! Indexes plugins declare without code, by contributing to [`FILE_INDEX_POINT`]; the platform
-//! builds them natively with the other indexes of each project:
+//! Indexes plugins contribute. Those they declare without code, contributed to
+//! [`FILE_INDEX_POINT`], the platform builds natively with the other indexes of each project;
+//! those their code computes come from [`crate::stub_indexes`]:
 //!
 //! ```toml
 //! [[extensions."org.devlive.devforge.platform.fileIndex"]]
@@ -25,6 +26,8 @@ use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_index::{DeclaredIndexer, Extractor, FileIndexer, offsets};
+
+use crate::stub_indexes::{CallerCell, stub_index_defs};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -35,11 +38,30 @@ pub const FILE_INDEX_POINT: &str = "org.devlive.devforge.platform.fileIndex";
 /// Keys `index/keys` gives at most.
 const MAX_KEYS: usize = 10_000;
 
-/// An index a plugin declares.
-#[derive(Debug, Clone)]
+/// An index a plugin contributes.
+#[derive(Clone)]
 pub struct IndexDef {
     pub plugin: PluginId,
-    pub indexer: Arc<DeclaredIndexer>,
+    pub indexer: Arc<dyn FileIndexer>,
+}
+
+impl std::fmt::Debug for IndexDef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IndexDef")
+            .field("plugin", &self.plugin)
+            .field("index", &self.indexer.id())
+            .finish()
+    }
+}
+
+/// Whether `id` may name a plugin's index: lowercase letters, digits, `.`, `_` and `-`, with a
+/// dot that keeps it apart from the platform's own indexes.
+pub fn valid_id(id: &str) -> bool {
+    id.contains('.')
+        && !id.starts_with('.')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
 }
 
 #[derive(Debug, Deserialize)]
@@ -73,13 +95,7 @@ pub fn index_def(plugin: &PluginId, payload: &Value) -> Result<IndexDef> {
     };
     let parsed: IndexPayload =
         serde_json::from_value(payload.clone()).map_err(|e| invalid(e.to_string()))?;
-    let id_ok = parsed.id.contains('.')
-        && !parsed.id.starts_with('.')
-        && parsed
-            .id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b));
-    if !id_ok {
+    if !valid_id(&parsed.id) {
         return Err(invalid(format!(
             "id {:?} is not lowercase letters, digits, '.', '_' and '-' with a dot",
             parsed.id
@@ -150,11 +166,12 @@ fn extractor_of(payload: ExtractorPayload) -> Result<Extractor> {
 
 type Listener = Arc<dyn Fn() + Send + Sync>;
 
-/// The indexes plugins declare; what listens hears when they change.
+/// The indexes plugins contribute; what listens hears when they change.
 #[derive(Default)]
 pub struct DeclaredIndexes {
     defs: Mutex<Vec<IndexDef>>,
     listeners: Mutex<Vec<Listener>>,
+    caller: CallerCell,
 }
 
 impl std::fmt::Debug for DeclaredIndexes {
@@ -166,21 +183,44 @@ impl std::fmt::Debug for DeclaredIndexes {
 }
 
 impl DeclaredIndexes {
-    /// Adds `def`, refused when another plugin declared its id.
+    /// How the indexes plugins compute call the plugins' code.
+    pub fn set_caller(
+        &self,
+        caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
+    ) {
+        let _ = self.caller.set(Box::new(caller));
+    }
+
+    /// Adds `def`, refused when another plugin contributed its id.
     pub fn add(&self, def: IndexDef) -> Result<()> {
+        self.add_all(vec![def])
+    }
+
+    /// Adds the indexes `plugin` computes, contributed to the stub index point in `payload`.
+    pub fn add_stub(&self, plugin: &PluginId, payload: &Value) -> Result<()> {
+        self.add_all(stub_index_defs(plugin, payload, self.caller.clone())?)
+    }
+
+    /// Adds every def or none: all are refused when another plugin contributed one of the ids.
+    fn add_all(&self, new: Vec<IndexDef>) -> Result<()> {
         {
             let mut defs = lock(&self.defs);
-            let id = def.indexer.id();
-            if let Some(taken) = defs
-                .iter()
-                .find(|d| d.indexer.id() == id && d.plugin != def.plugin)
-            {
-                return Err(Error::new("index.id-taken")
-                    .with("id", id)
-                    .with("plugin", taken.plugin.as_str()));
+            for def in &new {
+                let id = def.indexer.id();
+                if let Some(taken) = defs
+                    .iter()
+                    .find(|d| d.indexer.id() == id && d.plugin != def.plugin)
+                {
+                    return Err(Error::new("index.id-taken")
+                        .with("id", id)
+                        .with("plugin", taken.plugin.as_str()));
+                }
             }
-            defs.retain(|d| d.indexer.id() != id);
-            defs.push(def);
+            for def in new {
+                let id = def.indexer.id().to_string();
+                defs.retain(|d| d.indexer.id() != id);
+                defs.push(def);
+            }
         }
         self.changed();
         Ok(())
@@ -207,7 +247,7 @@ impl DeclaredIndexes {
     pub fn indexers(&self) -> Vec<Arc<dyn FileIndexer>> {
         lock(&self.defs)
             .iter()
-            .map(|def| Arc::clone(&def.indexer) as Arc<dyn FileIndexer>)
+            .map(|def| Arc::clone(&def.indexer))
             .collect()
     }
 

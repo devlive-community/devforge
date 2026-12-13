@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use devforge_base::PluginId;
-use devforge_index::FileIndexer;
 use serde_json::{Value, json};
 
 use super::{DeclaredIndexes, index_def};

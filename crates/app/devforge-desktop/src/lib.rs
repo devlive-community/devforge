@@ -42,6 +42,7 @@ mod search;
 mod sessions;
 mod settings;
 mod structure;
+mod stub_indexes;
 mod tasks;
 mod test_events;
 #[cfg(test)]

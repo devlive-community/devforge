@@ -43,7 +43,10 @@ mod trigram;
 mod varint;
 
 pub use content_cache::{ContentHash, hash};
-pub use declared::{DeclaredIndexer, Extractor, JsonPath, MAX_OFFSETS, XPath, offsets};
+pub use declared::{
+    DeclaredIndexer, Extractor, FileGlobs, JsonPath, MAX_KEY, MAX_OFFSETS, XPath, offsets,
+    offsets_value,
+};
 pub use file_index::{Entries, FileIndex, Options};
 pub use ids::{IDS, IdIndexer, IdLanguage, IdSyntax, files_with_id, place};
 pub use indexes::{Computed, Computer, FileIndexer, FileIndexes, IndexInput, Indexed};

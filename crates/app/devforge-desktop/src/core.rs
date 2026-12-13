@@ -234,6 +234,13 @@ impl Core {
                 .call_code(plugin, implementation, method, args)
         });
         let reach = Arc::downgrade(&plugins);
+        declared_indexes.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("index.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
         formatters.set_caller(move |plugin, implementation, method, args| {
             reach
                 .upgrade()
