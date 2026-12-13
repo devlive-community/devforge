@@ -1537,6 +1537,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-stubs"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+]
+
+[[package]]
 name = "devforge-java-syntax"
 version = "0.1.0"
 dependencies = [
