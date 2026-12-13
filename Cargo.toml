@@ -61,6 +61,7 @@ devforge-syntax = { path = "crates/lang/devforge-syntax" }
 devforge-parser-kit = { path = "crates/lang/devforge-parser-kit" }
 devforge-format = { path = "crates/lang/devforge-format" }
 devforge-index = { path = "crates/lang/devforge-index" }
+devforge-query = { path = "crates/lang/devforge-query" }
 devforge-java-syntax = { path = "plugins/java/java-syntax" }
 devforge-java-lexer = { path = "plugins/java/java-lexer" }
 devforge-java-parser = { path = "plugins/java/java-parser" }
@@ -81,6 +82,7 @@ devforge-json-schema = { path = "plugins/json/json-schema" }
 devforge-json-ide = { path = "plugins/json/json-ide" }
 ropey = "1.6"
 portable-pty = "0.9"
+salsa = { version = "0.28", default-features = false, features = ["macros", "inventory"] }
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode"] }
 tempfile = "3"
 fst = { version = "0.4", default-features = false }

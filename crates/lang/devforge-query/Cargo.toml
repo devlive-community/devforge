@@ -1,0 +1,20 @@
+[package]
+name = "devforge-query"
+description = "Incremental computation over files and the project model, on salsa"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+devforge-vfs.workspace = true
+devforge-workspace.workspace = true
+salsa.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
