@@ -63,8 +63,12 @@ fn classes_arrays_null_and_variables_are_subtypes_as_declared() {
         outer: None,
     };
     assert!(
-        ts.is_subtype(&Ty::class("java.util.ArrayList"), &list),
-        "by class, arguments aside"
+        !ts.is_subtype(&Ty::class("java.util.ArrayList"), &list),
+        "a raw type is no subtype of a parameterization"
+    );
+    assert!(
+        ts.is_assignable(&Ty::class("java.util.ArrayList"), &list),
+        "it converts unchecked"
     );
     assert!(ts.is_subtype(
         &Ty::class("java.util.ArrayList"),

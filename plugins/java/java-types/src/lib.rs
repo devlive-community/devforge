@@ -6,13 +6,17 @@
 //! - [`TypeSystem`]: erasure, subtyping and the conversions of assignment over the classes of
 //!   a class path, with the bounds of the type variables in scope ([`TypeVars`]). Class types
 //!   are compared by their classes, their arguments left to the generics of a later stage.
+//! - Generics: substitution, a parameterized type as one of its supertypes, containment of
+//!   type arguments and the types of members seen from a parameterized type.
 //! - [`resolve_overload`]: the method a call invokes among those of its name, by the phases
 //!   of strict, loose and variable arity invocation and the most specific method.
 
+mod generics;
 mod overload;
 mod system;
 mod ty;
 
+pub use generics::Substitution;
 pub use overload::{Candidate, Overload, Phase, resolve as resolve_overload};
 pub use system::{TypeSystem, TypeVars};
 pub use ty::{Ty, TyArg};

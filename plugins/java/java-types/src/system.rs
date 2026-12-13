@@ -47,8 +47,9 @@ const MAX_DEPTH: usize = 16;
 /// The type system over the classes of a class path.
 #[derive(Debug)]
 pub struct TypeSystem<'a, C: ClassPath + ?Sized> {
-    members: Members<'a, C>,
-    vars: &'a TypeVars,
+    pub(crate) classes: &'a C,
+    pub(crate) members: Members<'a, C>,
+    pub(crate) vars: &'a TypeVars,
 }
 
 /// The rank of a primitive type in the widening order: `byte < short < int < long < float <
@@ -83,6 +84,7 @@ pub fn widens(from: Primitive, to: Primitive) -> bool {
 impl<'a, C: ClassPath + ?Sized> TypeSystem<'a, C> {
     pub fn new(classes: &'a C, vars: &'a TypeVars) -> Self {
         Self {
+            classes,
             members: Members::new(classes),
             vars,
         }
@@ -147,6 +149,19 @@ impl<'a, C: ClassPath + ?Sized> TypeSystem<'a, C> {
                 (a, b) => self.subtype(a, b, depth + 1),
             },
             (Ty::Array(_), Ty::Class { name, .. }) => ARRAY_SUPERTYPES.contains(&name.as_str()),
+            // A parameterized supertype: the subtype seen as it, each argument contained.
+            (Ty::Class { .. }, Ty::Class { name: b, args, .. }) if !args.is_empty() => {
+                match self.as_super(sub, b) {
+                    Some(Ty::Class { args: found, .. }) => {
+                        found.len() == args.len()
+                            && args
+                                .iter()
+                                .zip(&found)
+                                .all(|(outer, inner)| self.contains(outer, inner))
+                    }
+                    _ => false,
+                }
+            }
             (Ty::Class { name: a, .. }, Ty::Class { name: b, .. }) => {
                 a == b || b == Ty::OBJECT || self.members.ancestors(a).iter().any(|c| c == b)
             }
@@ -164,6 +179,12 @@ impl<'a, C: ClassPath + ?Sized> TypeSystem<'a, C> {
             return true;
         }
         match (from, to) {
+            // Unchecked conversion: a raw type to a parameterization of it or its supertypes.
+            (Ty::Class { args: raw, .. }, Ty::Class { name, args, .. })
+                if raw.is_empty() && !args.is_empty() =>
+            {
+                self.is_subtype(from, &Ty::class(name))
+            }
             // Boxing, then widening reference: `int` to `Integer`, `Number`, `Object`.
             (Ty::Primitive(p), to) if to.is_reference() => {
                 Ty::boxed(*p).is_some_and(|boxed| self.is_subtype(&boxed, to))
