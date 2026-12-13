@@ -373,6 +373,7 @@ record!(ParameterStub {
 record!(ImportStub {
     name,
     is_static,
+    is_module,
     on_demand,
     offset
 });

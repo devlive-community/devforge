@@ -141,12 +141,14 @@ fn sample() -> FileStub {
             ImportStub {
                 name: "java.util.List".into(),
                 is_static: false,
+                is_module: false,
                 on_demand: false,
                 offset: Some(20),
             },
             ImportStub {
                 name: "java.lang.Math".into(),
                 is_static: true,
+                is_module: true,
                 on_demand: true,
                 offset: None,
             },

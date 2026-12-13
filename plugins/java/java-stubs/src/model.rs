@@ -269,6 +269,8 @@ pub struct ImportStub {
     /// Dotted: `java.util.List`, `java.util` for `java.util.*`.
     pub name: String,
     pub is_static: bool,
+    /// `import module java.base;`: the name is a module's.
+    pub is_module: bool,
     /// `.*`
     pub on_demand: bool,
     pub offset: Option<u32>,
