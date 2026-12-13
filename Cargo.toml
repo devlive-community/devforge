@@ -66,6 +66,7 @@ devforge-query = { path = "crates/lang/devforge-query" }
 devforge-java-syntax = { path = "plugins/java/java-syntax" }
 devforge-java-lexer = { path = "plugins/java/java-lexer" }
 devforge-jvm-classfile = { path = "plugins/jvm/jvm-classfile" }
+devforge-jvm-archive = { path = "plugins/jvm/jvm-archive" }
 devforge-java-parser = { path = "plugins/java/java-parser" }
 devforge-java-format = { path = "plugins/java/java-format" }
 devforge-java-ide = { path = "plugins/java/java-ide" }

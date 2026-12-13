@@ -1,0 +1,19 @@
+[package]
+name = "devforge-jvm-archive"
+description = "Reads where JVM classes are kept: JAR and multi-release JAR files, JMOD files, JDK runtime images and ct.sym"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+flate2.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

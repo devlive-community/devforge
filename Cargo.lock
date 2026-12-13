@@ -1607,6 +1607,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-jvm-archive"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "flate2",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "devforge-jvm-backend"
 version = "0.1.0"
 dependencies = [
