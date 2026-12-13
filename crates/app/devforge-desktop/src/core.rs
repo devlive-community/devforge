@@ -128,6 +128,13 @@ impl Core {
         let file_systems = Arc::new(FileSystems::new(Arc::clone(documents.vfs())));
         let redirects = Arc::downgrade(&file_systems);
         documents.set_redirect(move |path| redirects.upgrade()?.opened_as(path));
+        let viewed = Arc::downgrade(&file_systems);
+        documents.set_views(move |path| {
+            viewed
+                .upgrade()
+                .map(|systems| systems.views_of(path))
+                .unwrap_or_default()
+        });
         // Unsaved changes outlive the application.
         let hot_exit = HotExit::new(
             Arc::clone(&store),

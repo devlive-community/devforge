@@ -4,6 +4,7 @@ import {
   textmateHighlighting,
   type Completions,
   type DocumentInfo,
+  type DocumentView,
   type HoverAnswer,
   type LanguageInfo,
   type OutlineNode,
@@ -21,8 +22,20 @@ import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { editorOptions, useSettings } from "../settings/store.ts";
-import { type Breakpoint, setFileBreakpoints, useDebug } from "../debug/store.ts";
-import { attachCommands, attachEditor, attachRevealer, documentCall, editorSource, loadDecorations, openFile } from "./store.ts";
+import {
+  type Breakpoint,
+  setFileBreakpoints,
+  useDebug,
+} from "../debug/store.ts";
+import {
+  attachCommands,
+  attachEditor,
+  attachRevealer,
+  documentCall,
+  editorSource,
+  loadDecorations,
+  openFile,
+} from "./store.ts";
 
 /** How long the text rests before its structure is asked for again. */
 const STRUCTURE_PAUSE_MS = 300;
@@ -30,18 +43,67 @@ const STRUCTURE_PAUSE_MS = 300;
 /** What a breakpoint's mark says when pointed at. */
 function describeBreakpoint(spec: Breakpoint): string {
   const lines: string[] = [];
-  if (spec.verified === false) lines.push(spec.message ?? i18next.t("debug.breakpoints.unverified"));
+  if (spec.verified === false)
+    lines.push(spec.message ?? i18next.t("debug.breakpoints.unverified"));
   if (!spec.enabled) lines.push(i18next.t("debug.breakpoints.disabled"));
-  if (spec.condition) lines.push(i18next.t("debug.breakpoints.when", { condition: spec.condition }));
-  if (spec.logMessage) lines.push(i18next.t("debug.breakpoints.logs", { message: spec.logMessage }));
+  if (spec.condition)
+    lines.push(
+      i18next.t("debug.breakpoints.when", { condition: spec.condition }),
+    );
+  if (spec.logMessage)
+    lines.push(
+      i18next.t("debug.breakpoints.logs", { message: spec.logMessage }),
+    );
   return lines.join("\n");
+}
+
+/** The ways to show the file (its source, its bytecode...), when there are several: the one shown marked. */
+function Views({ views, current }: { views: DocumentView[]; current: string }) {
+  if (views.length < 2) return null;
+  return (
+    <div
+      role="tablist"
+      className="flex h-7 shrink-0 items-end gap-1 border-b border-border px-2"
+    >
+      {views.map((view) => {
+        const selected = view.path === current;
+        return (
+          <button
+            key={view.path}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            onClick={() => {
+              if (!selected) void openFile(view.path);
+            }}
+            className={cn(
+              "-mb-px inline-flex h-6 cursor-default items-center border-b-2 px-2 text-xs outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+              selected
+                ? "border-primary text-fg"
+                : "border-transparent text-fg-muted hover:text-fg",
+            )}
+          >
+            {pluginText(view.plugin, view.title)}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Tabs whose editor was created before: if one is created again, its text may be stale. */
 const shownBefore = new Set<string>();
 
 /** A CodeMirror editor for one tab, kept in step with the core. Hidden tabs stay mounted. */
-export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean; focus: boolean }) {
+export function EditorPane({
+  tab,
+  visible,
+  focus,
+}: {
+  tab: Tab;
+  visible: boolean;
+  focus: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<ReturnType<typeof createEditor> | null>(null);
   // Where the cursor is in the file's outline; `null` while the file has none.
@@ -52,7 +114,10 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
     if (!parent) return;
     const { id } = tab.document;
     const source = editorSource(tab);
-    const call = async <T,>(method: string, params: Record<string, unknown>) => {
+    const call = async <T,>(
+      method: string,
+      params: Record<string, unknown>,
+    ) => {
       const client = await core();
       if (!client) throw new Error("no core");
       return client.request<T>(method, { id, ...params });
@@ -73,7 +138,13 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       version: tab.document.version,
       readOnly: tab.document.readonly,
       channel: {
-        edit: (version, changes, group) => call<{ version: number }>("document/edit", { version, changes, group, source }),
+        edit: (version, changes, group) =>
+          call<{ version: number }>("document/edit", {
+            version,
+            changes,
+            group,
+            source,
+          }),
         get: () => call<DocumentInfo>("document/get", {}),
       },
       undo: () => void documentCall("document/undo", id),
@@ -87,44 +158,71 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       },
       language: {
         info: () => info,
-        completion: (version, offset, trigger) => call<Completions>("language/completion", { version, offset, trigger }),
-        hover: (version, offset) => call<HoverAnswer | null>("language/hover", { version, offset }),
-        definition: (version, offset) => call<Target[]>("language/definition", { version, offset }),
+        completion: (version, offset, trigger) =>
+          call<Completions>("language/completion", {
+            version,
+            offset,
+            trigger,
+          }),
+        hover: (version, offset) =>
+          call<HoverAnswer | null>("language/hover", { version, offset }),
+        definition: (version, offset) =>
+          call<Target[]>("language/definition", { version, offset }),
         open: (target: Target) => {
           const { start, end } = target.range;
           const to = end.line === start.line ? end.character : start.character;
-          void openFile(target.path, { reveal: { line: start.line, from: start.character, to } });
+          void openFile(target.path, {
+            reveal: { line: start.line, from: start.character, to },
+          });
         },
       },
     });
     editor.current = created;
     // The file's breakpoints and the line the debugged program stopped on, as they change.
-    const showDebug = (state: ReturnType<typeof useDebug.getState>, previous?: ReturnType<typeof useDebug.getState>) => {
+    const showDebug = (
+      state: ReturnType<typeof useDebug.getState>,
+      previous?: ReturnType<typeof useDebug.getState>,
+    ) => {
       const path = tab.document.path;
       if (state.breakpoints[path] !== previous?.breakpoints[path]) {
         created.setBreakpoints(state.breakpoints[path] ?? []);
       }
       if (state.location !== previous?.location) {
-        created.setExecutionLine(state.location?.path === path ? state.location.line : null);
+        created.setExecutionLine(
+          state.location?.path === path ? state.location.line : null,
+        );
       }
     };
     showDebug(useDebug.getState());
     const stopDebug = useDebug.subscribe(showDebug);
-    const detach = attachEditor(id, { sync: created.sync, layers: created.layers, languageChanged: loadInfo });
+    const detach = attachEditor(id, {
+      sync: created.sync,
+      layers: created.layers,
+      languageChanged: loadInfo,
+    });
     loadInfo();
-    const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) => created.reveal(line, from, to));
+    const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) =>
+      created.reveal(line, from, to),
+    );
     void loadDecorations(id, created.layers);
     // The file's formatter rewrites it in the core; the editor gets the change like any other.
     const reformat = async () => {
       try {
         const client = await core();
         if (!client) return;
-        const answer = await client.request<{ changed: boolean; plugin: string | null; reason: string | null }>("format/document", { id });
+        const answer = await client.request<{
+          changed: boolean;
+          plugin: string | null;
+          reason: string | null;
+        }>("format/document", { id });
         if (!answer.plugin) {
           toast({ title: i18next.t("editor.noFormatter") });
         } else if (answer.reason) {
           await loadNamespaces(client, [answer.plugin]);
-          toast({ title: pluginText(answer.plugin, answer.reason), tone: "warning" });
+          toast({
+            title: pluginText(answer.plugin, answer.reason),
+            tone: "warning",
+          });
         }
       } catch (reason) {
         toast({ title: errorText(reason), tone: "danger" });
@@ -152,13 +250,19 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       try {
         const client = await core();
         if (!client || !live) return;
-        const answer = await client.request<StructureParams>("structure/get", { id });
+        const answer = await client.request<StructureParams>("structure/get", {
+          id,
+        });
         const plugin = answer.plugin ?? "";
-        const speakers = [...new Set(answer.diagnostics.map((d) => d.plugin ?? plugin))].filter((p) => p !== "");
+        const speakers = [
+          ...new Set(answer.diagnostics.map((d) => d.plugin ?? plugin)),
+        ].filter((p) => p !== "");
         if (speakers.length > 0) await loadNamespaces(client, speakers);
         if (!live) return;
         shownBy = [plugin, ...(answer.injected ?? [])].filter((p) => p !== "");
-        created.applyStructure(answer, (d) => pluginText(d.plugin ?? plugin, d.key, d.params));
+        created.applyStructure(answer, (d) =>
+          pluginText(d.plugin ?? plugin, d.key, d.params),
+        );
       } catch (reason) {
         console.warn("structure/get", reason);
       } finally {
@@ -182,12 +286,16 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
       if (!live) return;
       stopStale = client.subscribe("structure/stale", (params) => {
         const plugin = (params as { plugin?: unknown } | null)?.plugin;
-        if (typeof plugin === "string" && shownBy.includes(plugin)) askStructure();
+        if (typeof plugin === "string" && shownBy.includes(plugin))
+          askStructure();
       });
     });
     askStructure();
     void grammarFor(tab.document.path).then((grammar) => {
-      if (live && grammar) created.setHighlighting(textmateHighlighting(grammar.registry, grammar.scopeName));
+      if (live && grammar)
+        created.setHighlighting(
+          textmateHighlighting(grammar.registry, grammar.scopeName),
+        );
     });
     // Moved within the splits: the text it was opened with may be out of date.
     if (shownBefore.has(tab.key)) void created.sync.resync();
@@ -218,9 +326,20 @@ export function EditorPane({ tab, visible, focus }: { tab: Tab; visible: boolean
   }, [values]);
 
   return (
-    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !visible && "hidden")}>
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col",
+        !visible && "hidden",
+      )}
+    >
+      <Views views={tab.document.views} current={tab.document.path} />
       <div ref={host} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
-      {path && <Breadcrumbs path={path} onGo={(node) => editor.current?.goTo(node.from)} />}
+      {path && (
+        <Breadcrumbs
+          path={path}
+          onGo={(node) => editor.current?.goTo(node.from)}
+        />
+      )}
     </div>
   );
 }

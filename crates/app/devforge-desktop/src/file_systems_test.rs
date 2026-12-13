@@ -87,3 +87,57 @@ fn contributions_are_checked() {
         .expect_err("taken");
     assert_eq!(taken.code(), "vfs.scheme.taken");
 }
+
+#[test]
+fn a_file_lists_the_views_of_it_when_there_are_several() {
+    let vfs = Arc::new(Vfs::new());
+    let systems = FileSystems::new(vfs);
+    let def = |payload| file_system(&plugin(), &payload).expect("def");
+    systems
+        .add(def(json!({
+            "scheme": "decompiled", "impl": "d", "opens": ["*.class"], "extension": "java",
+            "title": "view.source",
+        })))
+        .expect("source");
+    let source = VfsPath::parse("decompiled:///jar/a.jar!/org/A.java").expect("path");
+    assert!(
+        systems.views_of(&source).is_empty(),
+        "one way to show it is no choice"
+    );
+    systems
+        .add(def(json!({
+            "scheme": "bytecode", "impl": "b", "extension": "class",
+            "title": "view.bytecode", "views": "decompiled",
+        })))
+        .expect("bytecode");
+    let views: Vec<(String, String)> = systems
+        .views_of(&source)
+        .into_iter()
+        .map(|view| (view.title, view.path))
+        .collect();
+    let expected = [
+        (
+            "view.source".to_string(),
+            "decompiled:///jar/a.jar!/org/A.java".to_string(),
+        ),
+        (
+            "view.bytecode".to_string(),
+            "bytecode:///jar/a.jar!/org/A.class".to_string(),
+        ),
+    ];
+    assert_eq!(views, expected);
+    let bytecode = VfsPath::parse("bytecode:///jar/a.jar!/org/A.class").expect("path");
+    assert_eq!(
+        systems.views_of(&bytecode).len(),
+        2,
+        "the view lists the same ones"
+    );
+    assert!(
+        file_system(
+            &plugin(),
+            &json!({ "scheme": "x", "impl": "b", "views": "decompiled" })
+        )
+        .is_err(),
+        "a view needs a title"
+    );
+}

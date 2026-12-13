@@ -39,11 +39,24 @@ export interface DocumentInfo {
   lossy: boolean;
   /** A file of a plugin's file system, such as decompiled source: it cannot be changed. */
   readonly: boolean;
+  /** The ways to show the file (its source, its bytecode...) when there are several. */
+  views: DocumentView[];
+}
+
+/** One way to show a file: its title is the plugin's translation key. */
+export interface DocumentView {
+  plugin: string;
+  title: string;
+  path: string;
 }
 
 /** How the sync reaches the core. */
 export interface SyncChannel {
-  edit(version: number, changes: Change[], group: string | null): Promise<{ version: number }>;
+  edit(
+    version: number,
+    changes: Change[],
+    group: string | null,
+  ): Promise<{ version: number }>;
   get(): Promise<DocumentInfo>;
 }
 
@@ -66,7 +79,11 @@ export function toChanges(changes: ChangeSet): Change[] {
 /** Protocol changes on a text of `length` as a change set. */
 export function fromChanges(changes: Change[], length: number): ChangeSet {
   return ChangeSet.of(
-    changes.map((change) => ({ from: change.from, to: change.to, insert: change.insert })),
+    changes.map((change) => ({
+      from: change.from,
+      to: change.to,
+      insert: change.insert,
+    })),
     length,
   );
 }
@@ -171,7 +188,10 @@ export class DocumentSync {
       this.#flush();
       return;
     }
-    const base = this.#inflight?.changes.length ?? this.#pending?.changes.length ?? this.#view.length();
+    const base =
+      this.#inflight?.changes.length ??
+      this.#pending?.changes.length ??
+      this.#view.length();
     let incoming: ChangeSet;
     try {
       incoming = fromChanges(params.changes, base);
@@ -210,7 +230,8 @@ export class DocumentSync {
   }
 
   #flush(): void {
-    if (this.#inflight || !this.#pending || this.#resyncing || this.#disposed) return;
+    if (this.#inflight || !this.#pending || this.#resyncing || this.#disposed)
+      return;
     this.#inflight = this.#pending;
     this.#pending = null;
     this.#send(this.#inflight);

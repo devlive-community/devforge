@@ -22,12 +22,24 @@ import {
 let counter = 0;
 function tab(path: string, preview = false, id = path.length): Tab {
   counter += 1;
-  const document: DocumentInfo = { id, path, name: path, version: 0, text: "", dirty: false, lossy: false, readonly: false };
+  const document: DocumentInfo = {
+    id,
+    path,
+    name: path,
+    version: 0,
+    text: "",
+    dirty: false,
+    lossy: false,
+    readonly: false,
+    views: [],
+  };
   return { key: `t${counter}`, document, preview };
 }
 
 const names = (layout: EditorLayout, group = layout.activeGroup) =>
-  layout.groups[group]?.tabs.map((t) => `${t.document.path}${t.preview ? "*" : ""}`).join(" ");
+  layout.groups[group]?.tabs
+    .map((t) => `${t.document.path}${t.preview ? "*" : ""}`)
+    .join(" ");
 
 test("opens tabs after the active one and reuses a tab showing the same file", () => {
   let layout = initial("g1");
@@ -89,7 +101,13 @@ test("closing activates a neighbour and removes an emptied split group", () => {
 test("splits nest and keep their ratio in bounds", () => {
   let layout = initial("g1");
   layout = split(layout, "g1", "row", { group: "g2", split: "s1" }, tab("a"));
-  layout = split(layout, "g2", "column", { group: "g3", split: "s2" }, tab("b"));
+  layout = split(
+    layout,
+    "g2",
+    "column",
+    { group: "g3", split: "s2" },
+    tab("b"),
+  );
   assert.deepEqual(layout.root, {
     kind: "split",
     id: "s1",
@@ -106,7 +124,12 @@ test("splits nest and keep their ratio in bounds", () => {
     },
   });
   layout = setRatio(layout, "s2", 0.99);
-  assert.equal(layout.root.kind === "split" && layout.root.second.kind === "split" && layout.root.second.ratio, 0.9);
+  assert.equal(
+    layout.root.kind === "split" &&
+      layout.root.second.kind === "split" &&
+      layout.root.second.ratio,
+    0.9,
+  );
 });
 
 test("a layout is kept by file path and comes back with the tabs that still open", () => {
@@ -119,10 +142,22 @@ test("a layout is kept by file path and comes back with the tabs that still open
   assert.deepEqual(saved, {
     version: 1,
     groups: [
-      { tabs: [{ path: "/a", preview: false }, { path: "/b", preview: true }], active: 1 },
+      {
+        tabs: [
+          { path: "/a", preview: false },
+          { path: "/b", preview: true },
+        ],
+        active: 1,
+      },
       { tabs: [{ path: "/c", preview: false }], active: 0 },
     ],
-    root: { kind: "split", direction: "row", ratio: 0.3, first: { kind: "group", group: 0 }, second: { kind: "group", group: 1 } },
+    root: {
+      kind: "split",
+      direction: "row",
+      ratio: 0.3,
+      first: { kind: "group", group: 0 },
+      second: { kind: "group", group: 1 },
+    },
     activeGroup: 1,
   });
   assert.ok(isSaved(JSON.parse(JSON.stringify(saved))));
@@ -130,7 +165,11 @@ test("a layout is kept by file path and comes back with the tabs that still open
 
   let n = 0;
   const ids = () => `n${++n}`;
-  const restored = fromSaved(saved, [[tab("/a"), tab("/b", true)], [tab("/c")]], ids);
+  const restored = fromSaved(
+    saved,
+    [[tab("/a"), tab("/b", true)], [tab("/c")]],
+    ids,
+  );
   assert.equal(toSaved(restored).root.kind, "split");
   assert.deepEqual(toSaved(restored), saved);
 
@@ -138,7 +177,11 @@ test("a layout is kept by file path and comes back with the tabs that still open
   const without = fromSaved(saved, [[tab("/a")], []], ids);
   assert.equal(without.root.kind, "group");
   assert.equal(names(without), "/a");
-  assert.equal(activeTab(without)?.document.path, "/a", "the saved active tab is gone; the first is shown");
+  assert.equal(
+    activeTab(without)?.document.path,
+    "/a",
+    "the saved active tab is gone; the first is shown",
+  );
 
   // Nothing opens: an empty area.
   const empty = fromSaved(saved, [[], []], ids);

@@ -3,7 +3,14 @@ import { test } from "node:test";
 
 import { ChangeSet, Text } from "@codemirror/state";
 
-import { DocumentSync, fromChanges, toChanges, type Change, type ChangedParams, type DocumentInfo } from "./sync.ts";
+import {
+  DocumentSync,
+  fromChanges,
+  toChanges,
+  type Change,
+  type ChangedParams,
+  type DocumentInfo,
+} from "./sync.ts";
 
 /** The core: authoritative text and version; pushes every change to every window. */
 class FakeCore {
@@ -24,7 +31,14 @@ class FakeCore {
     const set = fromChanges(changes, this.text.length);
     this.text = set.apply(this.text);
     this.version += 1;
-    this.queue.push({ id: 1, version: this.version, changes, origin: source ? "user" : "undo", source, dirty: true });
+    this.queue.push({
+      id: 1,
+      version: this.version,
+      changes,
+      origin: source ? "user" : "undo",
+      source,
+      dirty: true,
+    });
     return this.version;
   }
 
@@ -45,7 +59,8 @@ class FakeCore {
         text: this.text.toString(),
         dirty: false,
         lossy: false,
-    readonly: false,
+        readonly: false,
+        views: [],
       }),
     };
   }
@@ -53,7 +68,8 @@ class FakeCore {
   deliver(): void {
     const queue = this.queue;
     this.queue = [];
-    for (const params of queue) for (const window of this.windows) window.sync.remote(params);
+    for (const params of queue)
+      for (const window of this.windows) window.sync.remote(params);
   }
 }
 
@@ -109,7 +125,12 @@ test("serializes change sets for the protocol", () => {
     { from: 1, to: 2, insert: "X" },
     { from: 4, to: 4, insert: "Y" },
   ]);
-  assert.equal(fromChanges(toChanges(set), 5).apply(Text.of(["hello"])).toString(), "hXllYo");
+  assert.equal(
+    fromChanges(toChanges(set), 5)
+      .apply(Text.of(["hello"]))
+      .toString(),
+    "hXllYo",
+  );
 });
 
 test("typing reaches the core and is confirmed by its echo", async () => {

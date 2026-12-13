@@ -16,6 +16,11 @@
 //! `<scheme>:///<its scheme><its path>`, with its extension replaced by `extension` when one
 //! is given, so `jar:///libs/a.jar!/org/A.class` opens as
 //! `decompiled:///jar/libs/a.jar!/org/A.java`.
+//!
+//! A file system may be another view of one (`views = "decompiled"`, with a `title` such as
+//! "Bytecode"): the same file shown otherwise. A document of either lists them all (see
+//! [`FileSystems::views_of`]), so the editor switches between them; a view's file has the
+//! same path after the scheme, its extension being the view's.
 
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -49,6 +54,20 @@ pub struct FileSystemDef {
     pub opens: Vec<String>,
     /// The extension the files standing for those take.
     pub extension: Option<String>,
+    /// What the editor calls its files among the views of one (translation key).
+    pub title: Option<String>,
+    /// The scheme whose files it shows otherwise.
+    pub views: Option<String>,
+}
+
+/// One way to show a file, as a document lists them.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub plugin: PluginId,
+    /// Translation key of the plugin.
+    pub title: String,
+    pub path: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -61,6 +80,10 @@ struct Payload {
     opens: Vec<String>,
     #[serde(default)]
     extension: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    views: Option<String>,
 }
 
 /// Schemes the core serves itself, which no plugin may take.
@@ -89,12 +112,22 @@ pub fn file_system(plugin: &PluginId, payload: &Value) -> Result<FileSystemDef> 
     {
         return Err(invalid(format!("bad extension {extension:?}")));
     }
+    if let Some(base) = &parsed.views
+        && (Scheme::parse(base).is_err() || *base == parsed.scheme)
+    {
+        return Err(invalid(format!("bad views {base:?}")));
+    }
+    if parsed.views.is_some() && parsed.title.is_none() {
+        return Err(invalid("a view needs a title".into()));
+    }
     Ok(FileSystemDef {
         plugin: plugin.clone(),
         scheme: parsed.scheme,
         implementation: parsed.implementation,
         opens: parsed.opens,
         extension: parsed.extension,
+        title: parsed.title,
+        views: parsed.views,
     })
 }
 
@@ -179,15 +212,57 @@ impl FileSystems {
                 && d.opens.iter().any(|glob| glob_matches(glob, name))
         })?;
         let mut inner = format!("/{}{}", path.scheme().as_str(), path.path());
-        if let Some(extension) = &def.extension
-            && let Some(dot) = inner
-                .rfind('.')
-                .filter(|dot| *dot > inner.rfind('/').unwrap_or(0))
-        {
-            inner.truncate(dot + 1);
-            inner.push_str(extension);
+        if let Some(extension) = &def.extension {
+            swap_extension(&mut inner, extension);
         }
         VfsPath::new(Scheme::parse(&def.scheme).ok()?, &inner).ok()
+    }
+}
+
+impl FileSystems {
+    /// The ways to show the file at `path` when its scheme is one of several views of the
+    /// same files (the scheme viewed and those viewing it, each with a title); none otherwise.
+    pub fn views_of(&self, path: &VfsPath) -> Vec<View> {
+        let defs = lock(&self.defs);
+        let scheme = path.scheme().as_str();
+        let Some(own) = defs.iter().find(|d| d.scheme == scheme) else {
+            return Vec::new();
+        };
+        let base = own.views.as_deref().unwrap_or(scheme);
+        let group: Vec<&FileSystemDef> = defs
+            .iter()
+            .filter(|d| d.scheme == base || d.views.as_deref() == Some(base))
+            .filter(|d| d.title.is_some())
+            .collect();
+        if group.len() < 2 {
+            return Vec::new();
+        }
+        group
+            .into_iter()
+            .filter_map(|def| {
+                let mut inner = path.path().to_string();
+                if let Some(extension) = &def.extension {
+                    swap_extension(&mut inner, extension);
+                }
+                let path = VfsPath::new(Scheme::parse(&def.scheme).ok()?, &inner).ok()?;
+                Some(View {
+                    plugin: def.plugin.clone(),
+                    title: def.title.clone()?,
+                    path: path.to_string(),
+                })
+            })
+            .collect()
+    }
+}
+
+/// Replaces the extension of the file `path` names with `extension`, if it has one.
+fn swap_extension(path: &mut String, extension: &str) {
+    if let Some(dot) = path
+        .rfind('.')
+        .filter(|dot| *dot > path.rfind('/').unwrap_or(0))
+    {
+        path.truncate(dot + 1);
+        path.push_str(extension);
     }
 }
 

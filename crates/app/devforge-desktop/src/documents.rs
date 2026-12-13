@@ -22,6 +22,7 @@ use devforge_vfs::{Scheme, Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::file_systems::View;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::text_diff::text_edits;
 
@@ -56,6 +57,8 @@ pub struct DocumentInfo {
     pub lossy: bool,
     /// A file of a plugin's file system (see [`crate::file_systems`]): it cannot be changed.
     pub readonly: bool,
+    /// The ways to show the file, when it is one of several views of the same file.
+    pub views: Vec<View>,
 }
 
 /// What `document/changed` carries.
@@ -260,6 +263,7 @@ fn info(snapshot: &DocumentSnapshot) -> DocumentInfo {
         dirty: snapshot.dirty,
         lossy: snapshot.lossy,
         readonly: read_only(&snapshot.path),
+        views: Vec::new(),
     }
 }
 
@@ -279,9 +283,11 @@ pub fn requested_path(text: &str) -> Result<VfsPath> {
 
 /// What a file opens as instead, if anything (see [`Documents::set_redirect`]).
 type Redirect = Arc<dyn Fn(&VfsPath) -> Option<VfsPath> + Send + Sync>;
+/// The ways to show a file (see [`Documents::set_views`]).
+type Views = Arc<dyn Fn(&VfsPath) -> Vec<View> + Send + Sync>;
 
 #[derive(Default)]
-struct RedirectSlot(std::sync::OnceLock<Redirect>);
+struct RedirectSlot(std::sync::OnceLock<Redirect>, std::sync::OnceLock<Views>);
 
 impl std::fmt::Debug for RedirectSlot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -348,6 +354,20 @@ impl Documents {
         let _ = self.redirect.0.set(Arc::new(redirect));
     }
 
+    /// Has a document list the ways `views` gives to show its file.
+    pub fn set_views(&self, views: impl Fn(&VfsPath) -> Vec<View> + Send + Sync + 'static) {
+        let _ = self.redirect.1.set(Arc::new(views));
+    }
+
+    /// What the page is told of a document: [`info`] with the ways to show its file.
+    fn described(&self, snapshot: &DocumentSnapshot) -> DocumentInfo {
+        let mut document = info(snapshot);
+        if let Some(views) = self.redirect.1.get() {
+            document.views = views(&snapshot.path);
+        }
+        document
+    }
+
     /// Opens the file the page names (see [`requested_path`]) for `window`.
     pub fn open_requested(&self, window: &str, text: &str) -> Result<DocumentInfo> {
         self.open_path(window, requested_path(text)?)
@@ -385,7 +405,7 @@ impl Documents {
         for hook in lock(&self.opened.0).iter() {
             hook(window, &snapshot);
         }
-        let document = info(&snapshot);
+        let document = self.described(&snapshot);
         if first
             && !snapshot.dirty
             && let Some(restorer) = self.recovery.restorer.get()
@@ -465,7 +485,7 @@ impl Documents {
     pub fn get(&self, id: DocumentId) -> Result<DocumentInfo> {
         self.manager
             .snapshot(id)
-            .map(|snapshot| info(&snapshot))
+            .map(|snapshot| self.described(&snapshot))
             .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))
     }
 

@@ -1,8 +1,22 @@
 // The code editor: a CodeMirror view over a document the core owns.
 
 export { DocumentSync, fromChanges, toChanges } from "./sync.ts";
-export type { ChangedParams, Change, DocumentInfo, SyncChannel, SyncView } from "./sync.ts";
-export { DEFAULT_OPTIONS, createEditor, optionExtensions, type Editor, type EditorOptions, type EditorOptionsValues } from "./editor.ts";
+export type {
+  ChangedParams,
+  Change,
+  DocumentInfo,
+  DocumentView,
+  SyncChannel,
+  SyncView,
+} from "./sync.ts";
+export {
+  DEFAULT_OPTIONS,
+  createEditor,
+  optionExtensions,
+  type Editor,
+  type EditorOptions,
+  type EditorOptionsValues,
+} from "./editor.ts";
 export {
   NO_LANGUAGE,
   completionResult,
@@ -12,11 +26,36 @@ export {
   markdownElement,
   settled,
 } from "./language.ts";
-export type { CompletionItem, Completions, HoverAnswer, LanguageInfo, LanguageProvider, Target, TextEdit } from "./language.ts";
+export type {
+  CompletionItem,
+  Completions,
+  HoverAnswer,
+  LanguageInfo,
+  LanguageProvider,
+  Target,
+  TextEdit,
+} from "./language.ts";
 export { DecorationLayers, highlightClass, mapLayer } from "./decorations.ts";
-export { breakpointKind, breakpoints, currentBreakpoints, setBreakpoints, setExecutionLine, toggleBreakpoint, toggleLine } from "./breakpoints.ts";
-export type { BreakpointOptions, BreakpointSetting, BreakpointSpec } from "./breakpoints.ts";
-export type { Diagnostic, Highlight, LayerParams, Severity } from "./decorations.ts";
+export {
+  breakpointKind,
+  breakpoints,
+  currentBreakpoints,
+  setBreakpoints,
+  setExecutionLine,
+  toggleBreakpoint,
+  toggleLine,
+} from "./breakpoints.ts";
+export type {
+  BreakpointOptions,
+  BreakpointSetting,
+  BreakpointSpec,
+} from "./breakpoints.ts";
+export type {
+  Diagnostic,
+  Highlight,
+  LayerParams,
+  Severity,
+} from "./decorations.ts";
 export { textmateHighlighting } from "./textmate/highlight.ts";
 export { styleOf } from "./textmate/styles.ts";
 export { LineState, Registry, sameState } from "./textmate/tokenizer.ts";
@@ -33,4 +72,12 @@ export {
   shrinkSelection,
   structure,
 } from "./structure.ts";
-export type { EditorStructure, OutlineNode, Pair, Span, StructureDiagnostic, StructureParams, StyleSpans } from "./structure.ts";
+export type {
+  EditorStructure,
+  OutlineNode,
+  Pair,
+  Span,
+  StructureDiagnostic,
+  StructureParams,
+  StyleSpans,
+} from "./structure.ts";
