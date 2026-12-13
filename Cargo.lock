@@ -1514,6 +1514,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-hir"
+version = "0.1.0"
+dependencies = [
+ "devforge-java-parser",
+ "devforge-java-stubs",
+ "devforge-java-syntax",
+ "devforge-syntax",
+]
+
+[[package]]
 name = "devforge-java-ide"
 version = "0.1.0"
 dependencies = [
