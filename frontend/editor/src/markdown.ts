@@ -17,9 +17,26 @@ reader.validateLink = (url: string) =>
   !/^\s*(javascript|vbscript|data):/i.test(url);
 reader.normalizeLink = (url: string) => url;
 
+/** Block tags a server may wrap Markdown in (`<dl><dd>* [a](b)</dd></dl>` in Javadoc). */
+const BLOCK_TAG = /<\/?(?:address|article|aside|blockquote|dd|details|div|dl|dt|figure|footer|h[1-6]|header|li|ol|p|section|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?:\s[^<>]*)?>/gi;
+
+/**
+ * `markdown` with blank lines around its block tags, outside code. In CommonMark the lines
+ * after a block tag are HTML until a blank line, Markdown in them left as text; servers write
+ * Markdown inside such tags, meant to be read.
+ */
+export function separateHtmlBlocks(markdown: string): string {
+  // Fenced blocks and code spans stay as they are.
+  const parts = markdown.split(/(^[ \t]*(?:```|~~~)[\s\S]*?^[ \t]*(?:```|~~~)[^\n]*$|`+[^`\n][^`]*?`+)/m);
+  return parts
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(BLOCK_TAG, (tag) => `\n\n${tag}\n\n`)))
+    .join("")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
 /** The HTML of `markdown`, not yet sanitized. */
 export function renderMarkdown(markdown: string): string {
-  return reader.render(markdown);
+  return reader.render(separateHtmlBlocks(markdown));
 }
 
 /**
@@ -51,4 +68,20 @@ export function linkPath(href: string): string | null {
       : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
   }
   return `${scheme.toLowerCase()}:///${encoded}/${name}`;
+}
+
+/**
+ * A path as people read it: a place a language server names, kept as
+ * `<scheme>:///<the URI encoded>/<name>` (see `linkPath`), as that URI without its query
+ * (`jdt://contents/java.base/java.lang/String.class`); any other path as it is.
+ */
+export function displayPath(path: string): string {
+  const kept = /^[a-z][a-z0-9+.-]*:\/\/\/([^/]+)\/[^/]+$/i.exec(path)?.[1];
+  if (!kept) return path;
+  try {
+    const uri = decodeURIComponent(kept);
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(uri) ? (uri.split(/[?#]/)[0] ?? uri) : path;
+  } catch {
+    return path;
+  }
 }

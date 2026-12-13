@@ -81,3 +81,4 @@ export type {
   StructureParams,
   StyleSpans,
 } from "./structure.ts";
+export { displayPath } from "./markdown.ts";

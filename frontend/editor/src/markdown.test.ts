@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { linkPath, renderMarkdown } from "./markdown.ts";
+import { displayPath, linkPath, renderMarkdown, separateHtmlBlocks } from "./markdown.ts";
 
 test("a server's markdown with javadoc html renders as html", () => {
   const html = renderMarkdown(
@@ -42,4 +42,26 @@ test("links go where the IDE opens them: files and a server's own places", () =>
   );
   assert.ok(path?.endsWith("/String.java"));
   assert.equal(path?.split("/").length, 5, "the URI is one segment");
+});
+
+test("markdown inside html blocks is read: javadoc's notes", () => {
+  const html = renderMarkdown(
+    '<dl class="notes">\n<dt>Since:</dt>\n<dd>1.5</dd>\n<dt>See Also:</dt>\n<dd>\n* [Serialized Form](../../serialized-form.html#x)\n</dd>\n</dl>',
+  );
+  assert.match(html, /<dt>\s*<p>Since:<\/p>\s*<\/dt>|<dt>\s*Since:\s*<\/dt>/);
+  assert.match(html, /<ul>\s*<li><a href="..\/..\/serialized-form.html#x">Serialized Form<\/a><\/li>\s*<\/ul>/, "the list inside is a list");
+  assert.doesNotMatch(html, /\* \[Serialized Form\]/);
+});
+
+test("code keeps its tags as written", () => {
+  assert.equal(separateHtmlBlocks("`<p>` and\n```\n<div>x</div>\n```"), "`<p>` and\n```\n<div>x</div>\n```");
+  assert.match(renderMarkdown("use `<li>` here"), /<code>&lt;li&gt;<\/code>/);
+});
+
+test("a kept server place reads as its uri, other paths as they are", () => {
+  const uri = "jdt://contents/java.base/java.lang/String.class?=project/%5C/jrt-fs.jar#12";
+  const kept = linkPath(uri) ?? "";
+  assert.equal(displayPath(kept), "jdt://contents/java.base/java.lang/String.class");
+  assert.equal(displayPath("/p/src/A.java"), "/p/src/A.java");
+  assert.equal(displayPath("decompiled:///jar/libs/a.jar!/org/A.java"), "decompiled:///jar/libs/a.jar!/org/A.java");
 });

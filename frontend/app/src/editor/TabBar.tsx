@@ -1,3 +1,4 @@
+import { displayPath } from "@devforge/editor";
 import { IconButton, Tooltip, cn } from "@devforge/ui";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -15,7 +16,7 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
         const active = tab.key === group.active;
         const modified = dirty[tab.document.id] ?? false;
         return (
-          <Tooltip key={tab.key} content={tab.document.path} placement="bottom">
+          <Tooltip key={tab.key} content={displayPath(tab.document.path)} placement="bottom">
           <div
             role="tab"
             aria-selected={active}
