@@ -240,7 +240,8 @@ fn create(
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(14.0, 18.0));
+        // Centers the traffic lights on the page's 40px title bar, level with its title.
+        .traffic_light_position(tauri::LogicalPosition::new(14.0, 22.0));
 
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false);
