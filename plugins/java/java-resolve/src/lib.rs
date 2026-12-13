@@ -11,14 +11,18 @@
 //! - [`BodyNames`]: the local variables, parameters and pattern variables the names of a body
 //!   stand for, with flow-sensitive scopes for pattern variables, and its labels and local
 //!   classes.
+//! - [`ModuleGraph`] and [`Access`]: which modules read which, which packages a module sees,
+//!   and whether code in a class may use a type or a member.
 //! - [`Members`]: what a class has with what it inherits: supertypes, member types, the field
 //!   a name stands for, the methods of a name that no nearer one overrides.
 
+mod access;
 mod class_path;
 mod locals;
 mod members;
 mod scope;
 
+pub use access::{Access, ModuleGraph, package_of, top_level_of};
 pub use class_path::{ClassInfo, ClassPath, ClassSet};
 pub use locals::{BodyNames, NameRef};
 pub use members::{FieldLookup, Member, Members, OBJECT, erased_parameters};
