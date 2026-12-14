@@ -131,8 +131,10 @@ fn reads_a_package_back() {
     // Executable bits survive a round trip.
     let again = written(&read);
     let mut zip = zip::ZipArchive::new(Cursor::new(again)).expect("zip");
-    let mode = zip.by_name("bin/echo").expect("bin").unix_mode();
-    assert_eq!(mode.map(|m| m & 0o777), Some(0o755));
+    let binary = zip.by_name("bin/echo").expect("bin");
+    // Marked as made on Unix on every machine, so the modes are read back everywhere.
+    assert_eq!(binary.system(), zip::System::Unix);
+    assert_eq!(binary.unix_mode().map(|m| m & 0o777), Some(0o755));
 }
 
 #[test]

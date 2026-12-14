@@ -15,7 +15,7 @@ use devforge_base::{Error, Result};
 use devforge_plugin_manifest::{Manifest, Severity, validate, validate_files};
 use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
+use zip::{CompressionMethod, System, ZipWriter};
 
 pub const MANIFEST_FILE: &str = "plugin.toml";
 pub const DIGESTS_FILE: &str = "META-INF/MANIFEST.sha256";
@@ -153,9 +153,12 @@ impl PackageBuilder {
             Error::new("plugin.package.write-failed").with("reason", e.to_string())
         };
         let mut zip = ZipWriter::new(writer);
+        // Made on Unix whatever the machine: a zip made on Windows is marked DOS otherwise,
+        // and its readers drop the modes, so binaries would no longer run where they unpack.
         let options = |executable: bool| {
             SimpleFileOptions::default()
                 .compression_method(CompressionMethod::Deflated)
+                .system(System::Unix)
                 .unix_permissions(if executable { 0o755 } else { 0o644 })
         };
         let digests = self.digests();
