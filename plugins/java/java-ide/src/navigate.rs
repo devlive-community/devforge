@@ -17,8 +17,13 @@
 //! What is declared outside the sources (the JDK, a jar) has no place, and neither has what
 //! needs inference (a receiver typed by a lambda or a generic method), so the answer is empty
 //! and the next provider is asked.
+//!
+//! From the declaration (or from a declaration's own name), [`Project::implementations`] finds
+//! the classes of the sources that extend or implement a type and the methods that override a
+//! method, and [`Project::type_declaration`] the declaration of the type of a variable, a
+//! field or what a method returns.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -116,13 +121,248 @@ impl Project {
     /// The declarations of what the name at `offset` (in bytes) of `file` stands for; `file`
     /// may be newer than the project's copy of it, or not in the project yet.
     pub fn declaration(&self, file: &SourceFile, offset: usize) -> Vec<Place> {
+        self.as_of(file, |project| project.declaration_in(file, offset))
+    }
+
+    /// What implements or overrides what the name at `offset` of `file` stands for: the
+    /// classes of the sources that extend or implement a type, the methods that override a
+    /// method.
+    pub fn implementations(&self, file: &SourceFile, offset: usize) -> Vec<Place> {
+        self.as_of(file, |project| {
+            let mut found = Vec::new();
+            for symbol in project.symbols(file, offset) {
+                match symbol {
+                    Declared::Class(class) => found.extend(
+                        project
+                            .subtypes(&class)
+                            .iter()
+                            .filter_map(|sub| project.class_place(sub)),
+                    ),
+                    Declared::Method(owner, at) => found.extend(project.overriding(&owner, at)),
+                    Declared::Typed(..) | Declared::TypeParameter => {}
+                }
+            }
+            unique(found)
+        })
+    }
+
+    /// The declaration of the type of what the name at `offset` of `file` stands for: a
+    /// variable's or a field's type, what a method returns, a type itself.
+    pub fn type_declaration(&self, file: &SourceFile, offset: usize) -> Vec<Place> {
+        self.as_of(file, |project| {
+            let mut found = Vec::new();
+            for symbol in project.symbols(file, offset) {
+                match symbol {
+                    Declared::Class(class) => found.extend(project.class_place(&class)),
+                    Declared::Method(owner, at) => {
+                        let Some(method) = project.method(&owner, at) else {
+                            continue;
+                        };
+                        found.extend(project.type_places(&method.return_type, None));
+                    }
+                    Declared::Typed(ty, node) => {
+                        let file = project.file(&node.0).cloned();
+                        let at = file.as_deref().map(|file| (file, &node.1));
+                        found.extend(project.type_places(&ty, at));
+                    }
+                    Declared::TypeParameter => {}
+                }
+            }
+            unique(found)
+        })
+    }
+
+    /// What `ask` answers of the project as of `file`, which may be newer than the project's
+    /// copy of it or not in the project yet.
+    fn as_of<T>(&self, file: &SourceFile, ask: impl FnOnce(&Self) -> T) -> T {
         if self
             .file(&file.path)
             .is_some_and(|known| known.text == file.text)
         {
-            return self.declaration_in(file, offset);
+            return ask(self);
         }
-        self.with_file(file).declaration_in(file, offset)
+        ask(&self.with_file(file))
+    }
+
+    /// What the identifier at `offset` declares, or else what it stands for.
+    fn symbols(&self, file: &SourceFile, offset: usize) -> Vec<Declared> {
+        let Some(token) = ident_at(&file.root, offset) else {
+            return Vec::new();
+        };
+        if let Some(own) = place(file, token.text_range())
+            && let Some(declared) = self.declared(&own)
+        {
+            return vec![declared];
+        }
+        self.declaration_in(file, offset)
+            .iter()
+            .filter_map(|found| self.declared(found))
+            .collect()
+    }
+
+    /// What is declared with its name at `at`.
+    fn declared(&self, at: &Place) -> Option<Declared> {
+        let file = self.file(&at.path)?;
+        let range = TextRange::new(
+            TextSize::from(u32::try_from(at.start).ok()?),
+            TextSize::from(u32::try_from(at.end).ok()?),
+        );
+        let named = |ast: Option<_>| {
+            ast.and_then(|ast| file.map.get(ast))
+                .and_then(|(kind, node)| binding_name(&file.root, kind, node))
+                == Some(range)
+        };
+        let scope = FileScope::new(&file.tree, &self.classes);
+        for (id, item) in file.tree.types() {
+            if named(item.ast) {
+                return Some(Declared::Class(scope.binary_name(id)));
+            }
+            if let Some(at) = item.methods.iter().position(|&m| named(file.tree[m].ast)) {
+                return Some(Declared::Method(scope.binary_name(id), at));
+            }
+            let field = item
+                .fields
+                .iter()
+                .map(|&f| (&file.tree[f].name, file.tree[f].ast))
+                .chain(
+                    item.components
+                        .iter()
+                        .map(|&c| (&file.tree[c].name, file.tree[c].ast)),
+                )
+                .find(|(_, ast)| named(*ast));
+            if let Some((name, _)) = field {
+                let FieldLookup::Found(_, field) =
+                    Members::new(&self.classes).field(&scope.binary_name(id), name)
+                else {
+                    return None;
+                };
+                let node = file.root.covering_element(range).parent()?;
+                return Some(Declared::Typed(field.ty, (at.path.clone(), node)));
+            }
+        }
+        let token = file.root.covering_element(range).into_token()?;
+        let name = token.parent();
+        if name.parent().is_some_and(|p| p.kind() == TYPE_PARAM) {
+            return Some(Declared::TypeParameter);
+        }
+        // A variable: a parameter, a local or a pattern's binding.
+        let owner = name.ancestors().find(is_body_owner)?;
+        let (body, map) = Body::lower(&owner);
+        body.pats().find_map(|(pat, declared)| {
+            let (kind, node) = map.pat_syntax(pat)?;
+            if binding_name(&file.root, kind, node)? != range {
+                return None;
+            }
+            let Pat::Bind { ty: Some(ty), .. } = declared else {
+                return None;
+            };
+            let ty = Reader::new(self, file).resolve_type(ty, &name);
+            Some(Declared::Typed(ty, (at.path.clone(), name.clone())))
+        })
+    }
+
+    /// Method `at` of the class `owner`, as its class declares it.
+    fn method(&self, owner: &str, at: usize) -> Option<MethodStub> {
+        self.classes.class(owner)?.methods.get(at).cloned()
+    }
+
+    /// The classes of the sources that extend or implement `class`, near or far.
+    fn subtypes(&self, class: &str) -> Vec<String> {
+        let mut direct: HashMap<String, Vec<&str>> = HashMap::new();
+        for binary in self.declared.keys() {
+            let Some(info) = self.classes.class(binary) else {
+                continue;
+            };
+            for supertype in info.superclass.iter().chain(&info.interfaces) {
+                if let TypeRef::Class(supertype) = supertype {
+                    direct
+                        .entry(supertype.name.clone())
+                        .or_default()
+                        .push(binary);
+                }
+            }
+        }
+        let mut seen: HashSet<&str> = HashSet::from([class]);
+        let mut queue = VecDeque::from([class]);
+        let mut found = Vec::new();
+        while let Some(at) = queue.pop_front() {
+            for &sub in direct.get(at).into_iter().flatten() {
+                if seen.insert(sub) {
+                    found.push(sub.to_string());
+                    queue.push_back(sub);
+                }
+            }
+        }
+        found
+    }
+
+    /// The methods of the sources that override method `at` of `owner`.
+    fn overriding(&self, owner: &str, at: usize) -> Vec<Place> {
+        let Some(base) = self.method(owner, at) else {
+            return Vec::new();
+        };
+        let fixed = Modifiers::STATIC | Modifiers::PRIVATE | Modifiers::CONSTRUCTOR;
+        if base.modifiers.0 & fixed != 0 {
+            return Vec::new();
+        }
+        self.subtypes(owner)
+            .iter()
+            .flat_map(|sub| {
+                let methods = self
+                    .classes
+                    .class(sub)
+                    .map(|info| info.methods.clone())
+                    .unwrap_or_default();
+                methods
+                    .into_iter()
+                    .filter(|method| self.overrides(method, &base))
+                    .filter_map(|method| self.method_place(sub, &method))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// Whether `method`, of a subtype, overrides `base`: the same name and parameters, as far
+    /// as they can be told apart without the subtype's type arguments.
+    fn overrides(&self, method: &MethodStub, base: &MethodStub) -> bool {
+        method.name == base.name
+            && method.modifiers.0 & (Modifiers::STATIC | Modifiers::CONSTRUCTOR) == 0
+            && method.parameters.len() == base.parameters.len()
+            && method
+                .parameters
+                .iter()
+                .zip(&base.parameters)
+                .all(|(a, b)| self.same_parameter(&a.ty, &b.ty))
+    }
+
+    /// Whether parameter types may be the same: equal when erased, or one of them a type
+    /// variable, which a subtype's type arguments may make anything.
+    fn same_parameter(&self, a: &TypeRef, b: &TypeRef) -> bool {
+        let variable = |ty: &TypeRef| match ty {
+            TypeRef::Variable(_) | TypeRef::Unknown => true,
+            TypeRef::Class(class) => self.classes.class(&class.name).is_none(),
+            _ => false,
+        };
+        match (a, b) {
+            _ if variable(a) || variable(b) => true,
+            (TypeRef::Class(a), TypeRef::Class(b)) => a.name == b.name,
+            (TypeRef::Array(a), TypeRef::Array(b)) => self.same_parameter(a, b),
+            _ => a == b,
+        }
+    }
+
+    /// Where type `ty` is declared: a class of the sources, an array's element type, or a type
+    /// parameter in scope at `at`.
+    fn type_places(&self, ty: &TypeRef, at: Option<(&SourceFile, &SyntaxNode)>) -> Vec<Place> {
+        match ty {
+            TypeRef::Class(class) => self.class_place(&class.name).into_iter().collect(),
+            TypeRef::Array(element) => self.type_places(element, at),
+            TypeRef::Variable(name) => at
+                .and_then(|(file, node)| Reader::new(self, file).type_parameter(node, name))
+                .into_iter()
+                .collect(),
+            TypeRef::Primitive(_) | TypeRef::Unknown => Vec::new(),
+        }
     }
 
     /// The project with `file` in place of its copy: its classes as `file` declares them, and
@@ -225,6 +465,28 @@ impl Project {
         let (kind, range) = file.map.get(file.tree[*item].ast?)?;
         place(file, binding_name(&file.root, kind, range)?)
     }
+}
+
+/// What a declaration declares.
+#[derive(Debug, Clone)]
+enum Declared {
+    /// A class, by binary name.
+    Class(String),
+    /// A method of a class of the sources: the class, and where the method is among its
+    /// methods.
+    Method(String, usize),
+    /// A field or a variable of a known type, and the file and node that declare it.
+    Typed(TypeRef, (PathBuf, SyntaxNode)),
+    TypeParameter,
+}
+
+/// `places` without repeats, in their order.
+fn unique(places: Vec<Place>) -> Vec<Place> {
+    let mut seen = HashSet::new();
+    places
+        .into_iter()
+        .filter(|p| seen.insert((p.path.clone(), p.start)))
+        .collect()
 }
 
 fn place(file: &SourceFile, range: TextRange) -> Option<Place> {

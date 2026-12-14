@@ -1,7 +1,8 @@
-//! Go to declaration: the plugin's language service `java` answers `definition`
-//! (`{path, version, text, offset}`, `offset` in bytes) with the declarations in the project's
-//! sources of what the name there stands for, `[{path, start, end}]` (see
-//! [`devforge_java_ide::Project::declaration`]).
+//! Going to declarations, implementations and types: the plugin's language service `java`
+//! answers `definition`, `implementation` and `typeDefinition` (`{path, version, text,
+//! offset}`, `offset` in bytes) with places in the project's sources, `[{path, start, end}]`:
+//! the declarations of what the name there stands for, what implements or overrides it, and
+//! the declaration of its type (see [`devforge_java_ide::Project`]).
 //!
 //! Each open project has a model: its Java sources (the main and test source roots the
 //! project model gives, or the whole project folder without build output when it gives none)
@@ -16,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
-use devforge_java_ide::{Place, Project, SourceFile};
+use devforge_java_ide::{Project, SourceFile};
 use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
 use serde::Deserialize;
 use serde_json::Value;
@@ -44,8 +45,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// What a question asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    Declaration,
+    Implementations,
+    TypeDeclaration,
+}
+
 #[derive(Debug, Deserialize)]
-struct DefinitionArgs {
+struct PlaceArgs {
     path: PathBuf,
     text: String,
     offset: usize,
@@ -71,28 +80,22 @@ impl Navigation {
         lock(&self.models).remove(root);
     }
 
-    /// `definition` of the language service.
-    pub fn definition(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
-        let DefinitionArgs { path, text, offset } = serde_json::from_value(args)
+    /// `definition`, `implementation` or `typeDefinition` of the language service.
+    pub fn places(&self, asked: Asked, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
             .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
-        let places = self.declaration(&path, text, offset, sources)?;
-        serde_json::to_value(places)
-            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
-    }
-
-    fn declaration(
-        &self,
-        path: &Path,
-        text: String,
-        offset: usize,
-        sources: &dyn Sources,
-    ) -> Result<Vec<Place>> {
-        let Some(root) = self.root_of(path) else {
-            return Ok(Vec::new());
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Array(Vec::new()));
         };
         let project = self.project(&root, sources)?;
-        let file = SourceFile::parse(path.to_path_buf(), text);
-        Ok(project.declaration(&file, offset))
+        let file = SourceFile::parse(path, text);
+        let places = match asked {
+            Asked::Declaration => project.declaration(&file, offset),
+            Asked::Implementations => project.implementations(&file, offset),
+            Asked::TypeDeclaration => project.type_declaration(&file, offset),
+        };
+        serde_json::to_value(places)
+            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
 
     /// The open project `path` is in: the innermost.

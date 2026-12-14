@@ -46,14 +46,15 @@ version = 1
 files = ["*.java"]
 indexes = ["java.classes", "java.qualified", "java.members", "java.annotations", "java.supertypes"]
 
-# Go to declaration from the plugin's own model of the project: its sources and the classes
-# they compile against. Routed after any Java language server unless the user puts it first.
+# Go to declarations, implementations and types from the plugin's own model of the project: its
+# sources and the classes they compile against. Routed after any Java language server unless the
+# user puts it first.
 [[extensions."org.devlive.devforge.platform.languageService"]]
 id = "java"
 language = "java"
 impl = "java"
 extensions = [".java"]
-capabilities = ["definition"]
+capabilities = ["definition", "implementation", "typeDefinition"]
 
 # Formats Java files by the code style below (Edit > Reformat Code).
 [[extensions."org.devlive.devforge.platform.formatter"]]

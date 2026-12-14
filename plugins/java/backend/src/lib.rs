@@ -12,7 +12,8 @@
 //! [`devforge_java_stubs::stub_keys`]).
 //!
 //! Its language service `java` (`org.devlive.devforge.platform.languageService`) answers
-//! `definition` from a model of each open project (see [`navigation`]).
+//! `definition`, `implementation` and `typeDefinition` from a model of each open project (see
+//! [`navigation`]).
 //!
 //! When a project opens, it mounts the shared index of the JDK in it, building it first when
 //! the IDE has none (see [`jdk_index`]). Its contribution `jdk` to
@@ -29,6 +30,8 @@ use devforge_base::{Error, Result};
 use devforge_java_format::JavaStyle;
 use devforge_process_sdk::{Cx, Host, Plugin};
 use serde_json::{Map, Value, json};
+
+use navigation::Asked;
 
 /// The settings of the code style, as the IDE keeps them.
 const STYLE_KEYS: [&str; 5] = [
@@ -99,9 +102,15 @@ impl Plugin for JavaPlugin {
     ) -> Result<Value> {
         match (implementation, method) {
             ("java", "analyze") => analyze(args),
-            ("java", "definition") => self
-                .navigation
-                .definition(args, &HostSources(host.host().clone())),
+            ("java", "definition" | "implementation" | "typeDefinition") => {
+                let asked = match method {
+                    "definition" => Asked::Declaration,
+                    "implementation" => Asked::Implementations,
+                    _ => Asked::TypeDeclaration,
+                };
+                self.navigation
+                    .places(asked, args, &HostSources(host.host().clone()))
+            }
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
             ("stubs", "index") => index(args),
             ("stubs", "buildShared") => jdk_index::build_shared(args),

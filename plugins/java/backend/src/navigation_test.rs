@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 use devforge_base::Result;
 use serde_json::{Value, json};
 
-use super::{Navigation, Sources};
+use super::{Asked, Navigation, Sources};
 
 /// The IDE as a test sets it: one project model, no JDK.
 struct Fake(Mutex<Value>);
@@ -47,13 +47,26 @@ fn go(
     text: &str,
     word: &str,
 ) -> Vec<(String, String)> {
+    ask(Asked::Declaration, navigation, sources, path, text, word)
+}
+
+/// What `asked` finds for `word` in `text` (the file at `path`), as `(file name, text)`.
+fn ask(
+    asked: Asked,
+    navigation: &Navigation,
+    sources: &Fake,
+    path: &Path,
+    text: &str,
+    word: &str,
+) -> Vec<(String, String)> {
     let offset = text.find(word).expect("word");
     let answer = navigation
-        .definition(
+        .places(
+            asked,
             json!({ "path": path, "version": 1, "text": text, "offset": offset }),
             sources,
         )
-        .expect("definition");
+        .expect("places");
     answer
         .as_array()
         .expect("list")
@@ -147,6 +160,51 @@ fn declarations_are_found_in_the_sources_the_project_model_names() {
 }
 
 #[test]
+fn implementations_and_types_are_answered_from_the_same_model() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    write(
+        &main.join("p/Thing.java"),
+        "package p;\ninterface Thing { void spin(); }\n",
+    );
+    write(
+        &main.join("p/Top.java"),
+        "package p;\nclass Top implements Thing { public void spin() {} }\n",
+    );
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(root, Arc::clone(&sources) as Arc<dyn Sources + Send>);
+
+    let text = "package p;\nclass User { Thing it; void go() { it.spin(); } }\n";
+    write(&user, text);
+    let implementations = |word| {
+        ask(
+            Asked::Implementations,
+            &navigation,
+            &sources,
+            &user,
+            text,
+            word,
+        )
+    };
+    assert_eq!(implementations("Thing"), found("Top.java", "Top"));
+    assert_eq!(implementations("spin"), found("Top.java", "spin"));
+    assert_eq!(
+        ask(
+            Asked::TypeDeclaration,
+            &navigation,
+            &sources,
+            &user,
+            text,
+            "it."
+        ),
+        found("Thing.java", "Thing")
+    );
+}
+
+#[test]
 fn without_a_project_model_the_project_folder_is_read_without_build_output() {
     let dir = tempfile::tempdir().expect("dir");
     let root = dir.path().to_path_buf();
@@ -175,7 +233,7 @@ fn without_a_project_model_the_project_folder_is_read_without_build_output() {
         found("Thing.java", "Thing")
     );
     let answer = navigation
-        .definition(
+        .places(Asked::Declaration,
             json!({ "path": user, "version": 1, "text": USER, "offset": USER.find("Thing").expect("at") }),
             sources.as_ref(),
         )
@@ -195,7 +253,7 @@ fn without_a_project_model_the_project_folder_is_read_without_build_output() {
     write(&other.join("p/User.java"), USER);
     navigation.changed(&root);
     let answer = navigation
-        .definition(
+        .places(Asked::Declaration,
             json!({ "path": user, "version": 1, "text": USER, "offset": USER.find("Thing").expect("at") }),
             sources.as_ref(),
         )
@@ -214,7 +272,7 @@ fn arguments_that_are_no_definition_question_are_refused() {
     let navigation = Navigation::default();
     let sources = Fake(Mutex::new(json!({})));
     let error = navigation
-        .definition(json!({ "path": "/x/A.java" }), &sources)
+        .places(Asked::Declaration, json!({ "path": "/x/A.java" }), &sources)
         .expect_err("no text");
     assert_eq!(error.code(), "plugin.params.invalid");
 }

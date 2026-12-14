@@ -20,11 +20,11 @@ Install a JDK compatible with the project’s Gradle version. If DevForge cannot
 
 After enabling Java language support, opening the first Java file may download JDT LS and prepare a Java runtime. Once available, it provides completion, hover information, definitions, and diagnostics. Use the Maven tool window to request available dependency sources. The artifact index can look in local repositories or download source JARs on demand.
 
-## Go to declaration
+## Go to declarations, implementations and types
 
-The Java plugin can find declarations itself, from its own model of the project: the source roots Maven or Gradle import (or the whole project folder when no build tool describes it) and the classes they compile against. It goes from a name to the local variable, parameter, field, method, type or type parameter it stands for, including fields and methods a class inherits and variables a local or anonymous class captures. Unsaved changes in the current file count.
+The Java plugin can find declarations itself, from its own model of the project: the source roots Maven or Gradle import (or the whole project folder when no build tool describes it) and the classes they compile against. It goes from a name to the local variable, parameter, field, method, type or type parameter it stands for, including fields and methods a class inherits and variables a local or anonymous class captures. From there it also finds implementations (the classes of your sources that extend or implement a type, and the methods that override a method) and the declaration of a variable's or field's type, or of what a method returns. Unsaved changes in the current file count.
 
-While JDT LS is enabled it still answers first. To have the Java plugin answer, open **Settings > Languages** and choose it for **Go to definition** under **Who answers what**. It finds only declarations in your project's sources, and it does not yet work out the type of every receiver, for example one a lambda or a generic method gives. When it finds nothing, JDT LS is asked next. Turn on **Compare with the next provider** to have both asked; DevForge keeps how their answers differ so that the Java plugin's answers can be checked.
+While JDT LS is enabled it still answers first. To have the Java plugin answer, open **Settings > Languages** and choose it for **Go to definition**, **Go to implementation** or **Go to type declaration** under **Who answers what**. It finds only declarations in your project's sources, and it does not yet work out the type of every receiver, for example one a lambda or a generic method gives. When it finds nothing, JDT LS is asked next. Turn on **Compare with the next provider** to have both asked; DevForge keeps how their answers differ so that the Java plugin's answers can be checked.
 
 ## Format Java code
 

@@ -225,3 +225,155 @@ fn the_file_asked_about_may_be_newer_than_the_project() {
         }]
     );
 }
+
+const SHAPES: &str = "package s;
+public interface Shape { double area(); static Shape none() { return null; } }
+abstract class Polygon implements Shape { abstract int sides(); }
+class Square extends Polygon {
+  public double area() { return 1; }
+  int sides() { return 4; }
+  Square twice() { return this; }
+}
+class Circle implements Shape { public double area() { return 3; } }
+class Box<T> {
+  T item;
+  Shape shape;
+  Square[] all;
+  void use(Shape s, int n) {
+    s.area();
+    Square q = new Square();
+    q.twice();
+    item.hashCode();
+    Shape.none();
+  }
+}
+";
+
+fn shapes() -> Project {
+    let mut classes = ClassSet::new();
+    classes.add_class("java.lang.Object");
+    let file = Arc::new(SourceFile::parse(
+        PathBuf::from("/src/s/Shape.java"),
+        SHAPES.to_string(),
+    ));
+    Project::new(classes, vec![file])
+}
+
+/// What `ask` finds for `word` of the `nth` `pattern` of Shape.java, as `(line, word)`s.
+fn ask(
+    project: &Project,
+    ask: fn(&Project, &SourceFile, usize) -> Vec<Place>,
+    pattern: &str,
+    nth: usize,
+    word: &str,
+) -> Vec<(usize, String)> {
+    let file = project
+        .file(Path::new("/src/s/Shape.java"))
+        .expect("shapes");
+    let (start, _) = range(SHAPES, pattern, nth, word);
+    let mut found: Vec<(usize, String)> = ask(project, file, start)
+        .iter()
+        .map(|p| {
+            let line = SHAPES[..p.start].matches('\n').count() + 1;
+            (line, SHAPES[p.start..p.end].to_string())
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+fn at(found: &[(usize, &str)]) -> Vec<(usize, String)> {
+    found.iter().map(|(l, w)| (*l, (*w).to_string())).collect()
+}
+
+#[test]
+fn types_and_methods_go_to_what_implements_them() {
+    let project = shapes();
+    let implementations = Project::implementations;
+    let all = at(&[(3, "Polygon"), (4, "Square"), (9, "Circle")]);
+    assert_eq!(
+        ask(&project, implementations, "interface Shape", 0, "Shape"),
+        all
+    );
+    assert_eq!(
+        ask(&project, implementations, "use(Shape", 0, "Shape"),
+        all,
+        "from a use"
+    );
+    assert_eq!(
+        ask(
+            &project,
+            implementations,
+            "abstract class Polygon",
+            0,
+            "Polygon"
+        ),
+        at(&[(4, "Square")])
+    );
+
+    let areas = at(&[(5, "area"), (9, "area")]);
+    assert_eq!(
+        ask(&project, implementations, "double area()", 0, "area"),
+        areas
+    );
+    assert_eq!(
+        ask(&project, implementations, "s.area()", 0, "area"),
+        areas,
+        "from a call"
+    );
+    assert_eq!(
+        ask(&project, implementations, "abstract int sides", 0, "sides"),
+        at(&[(6, "sides")])
+    );
+    assert!(ask(&project, implementations, "static Shape none", 0, "none").is_empty());
+    assert!(ask(&project, implementations, "Square twice", 0, "twice").is_empty());
+    assert!(ask(&project, implementations, "int n", 0, "n").is_empty());
+}
+
+#[test]
+fn names_go_to_the_declaration_of_their_type() {
+    let project = shapes();
+    let types = Project::type_declaration;
+    let shape = at(&[(2, "Shape")]);
+    let square = at(&[(4, "Square")]);
+    assert_eq!(
+        ask(&project, types, "s.area", 0, "s"),
+        shape,
+        "a parameter, used"
+    );
+    assert_eq!(
+        ask(&project, types, "Shape s,", 0, "s"),
+        shape,
+        "a parameter, declared"
+    );
+    assert_eq!(
+        ask(&project, types, "Shape shape", 0, "shape"),
+        shape,
+        "a field"
+    );
+    assert_eq!(ask(&project, types, "q.twice", 0, "q"), square, "a local");
+    assert_eq!(
+        ask(&project, types, "q.twice", 0, "twice"),
+        square,
+        "what a method returns"
+    );
+    assert_eq!(
+        ask(&project, types, "Square[] all", 0, "all"),
+        square,
+        "an array's element"
+    );
+    assert_eq!(
+        ask(&project, types, "item.hashCode", 0, "item"),
+        at(&[(10, "T")]),
+        "a type variable"
+    );
+    assert_eq!(
+        ask(&project, types, "class Circle", 0, "Circle"),
+        at(&[(9, "Circle")])
+    );
+    assert!(
+        ask(&project, types, "int n", 0, "n").is_empty(),
+        "a primitive"
+    );
+    assert!(ask(&project, types, "double area()", 0, "area").is_empty());
+}
