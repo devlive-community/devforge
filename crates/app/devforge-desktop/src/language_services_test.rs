@@ -236,5 +236,22 @@ fn completions_replace_the_word_before_the_offset_unless_they_say() {
     )
     .expect("snippet");
     assert!(snippet.items[0].snippet);
+    // Edits elsewhere come along, in UTF-16; an item with one outside the text is left out.
+    let imports = completions(
+        &plugin,
+        &document,
+        5,
+        &json!({ "items": [
+            { "label": "List", "edits": [{ "start": 0, "end": 0, "insert": "import x;\n" }] },
+            { "label": "Lost", "edits": [{ "start": 2, "end": 99, "insert": "" }] },
+        ] }),
+    )
+    .expect("edits");
+    assert_eq!(imports.items.len(), 1);
+    let edit = &imports.items[0].additional_edits[0];
+    assert_eq!(
+        (edit.from, edit.to, edit.insert.as_str()),
+        (0, 0, "import x;\n")
+    );
     assert!(!found.items[0].snippet);
 }

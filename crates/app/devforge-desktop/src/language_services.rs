@@ -25,7 +25,8 @@
 //! - `completion` with `{path, version, text, offset, trigger}` (`trigger` the character
 //!   typed that asked, one of `triggers`, or `null`): `{items, incomplete?}`, each item
 //!   `{label, kind?, detail?, insert?, start?, end?, sort?, filter?, deprecated?,
-//!   documentation?, snippet?}`. An item replaces `start..end` (by default the word before `offset`)
+//!   documentation?, snippet?, edits?}`. `edits` are more changes the item makes when picked,
+//!   `[{start, end, insert}]` (bytes, outside the item's own range), such as an `import`. An item replaces `start..end` (by default the word before `offset`)
 //!   with `insert` (by default its label); items keep the service's order unless they say
 //!   `sort`. `kind` is a completion kind by name (`method`, `field`, `class`…). With `snippet`,
 //!   `insert` is a template of fields to fill in (see [`CompletionItem::snippet`]).
@@ -33,7 +34,7 @@
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_lsp_bridge::features::{self, CompletionItem, Completions, Hover, Target};
+use devforge_lsp_bridge::features::{self, CompletionItem, Completions, Hover, Target, TextEdit};
 use devforge_lsp_bridge::lines::LineIndex;
 use devforge_plugin_manifest::Manifest;
 use serde::Deserialize;
@@ -262,10 +263,20 @@ struct RawItem {
     documentation: Option<String>,
     #[serde(default)]
     snippet: bool,
+    #[serde(default)]
+    edits: Vec<RawEdit>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawEdit {
+    start: usize,
+    end: usize,
+    insert: String,
 }
 
 /// A service's `completion` answer for the UTF-16 `offset` of `document`, offsets in UTF-16.
-/// An item whose range is not in the text, or does not reach `offset`, is left out.
+/// An item whose range or one of whose edits is not in the text, or whose range does not reach
+/// `offset`, is left out.
 pub fn completions(
     plugin: &PluginId,
     document: &ServedDocument,
@@ -296,13 +307,28 @@ pub fn completions(
         let (Some(from), Some(to)) = (utf16_offset(text, start), utf16_offset(text, end)) else {
             continue;
         };
+        let additional_edits: Option<Vec<TextEdit>> = item
+            .edits
+            .into_iter()
+            .map(|edit| {
+                (edit.start <= edit.end).then_some(())?;
+                Some(TextEdit {
+                    from: utf16_offset(text, edit.start)?,
+                    to: utf16_offset(text, edit.end)?,
+                    insert: edit.insert,
+                })
+            })
+            .collect();
+        let Some(additional_edits) = additional_edits else {
+            continue;
+        };
         items.push(CompletionItem {
             detail: item.detail,
             kind: item.kind.as_deref().and_then(features::kind_named),
             from,
             to,
             insert: item.insert.unwrap_or_else(|| item.label.clone()),
-            additional_edits: Vec::new(),
+            additional_edits,
             documentation: item.documentation,
             sort: item.sort.unwrap_or_else(|| format!("{index:0width$}")),
             filter: item.filter.unwrap_or_else(|| item.label.clone()),
