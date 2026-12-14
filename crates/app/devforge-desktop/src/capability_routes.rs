@@ -19,8 +19,8 @@
 //!
 //!    providers listed nowhere coming last, in the order they were declared.
 //!
-//! With the setting [`SHADOW`] on, the next provider is asked too, in the background, and how
-//! its answer differs from the one used is written to the log (target `devforge::shadow`).
+//! With the setting [`SHADOW`] on, the next provider is asked too, in the background, and both
+//! answers are kept in the shadow log, which `cargo xtask shadow-report` sums up.
 
 use std::sync::RwLock;
 
@@ -33,7 +33,7 @@ use serde_json::Value;
 pub const CAPABILITY_ROUTE_POINT: &str = "org.devlive.devforge.platform.capabilityRoute";
 /// The user's choices.
 pub const ROUTES: &str = "languages.routes";
-/// Whether the next provider is asked too and differences logged.
+/// Whether the next provider is asked too and both answers kept.
 pub const SHADOW: &str = "languages.shadow";
 /// The capabilities routed.
 pub const CAPABILITIES: [&str; 4] = ["completion", "hover", "definition", "diagnostics"];
