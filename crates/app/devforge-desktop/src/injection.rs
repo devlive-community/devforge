@@ -203,8 +203,10 @@ pub fn merge(
     for color in colors {
         let spans: Vec<u32> = color
             .spans
-            .chunks_exact(2)
-            .flat_map(|pair| fragment.split((pair[0], pair[1])))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|&[start, end]| fragment.split((start, end)))
             .flat_map(|(start, end)| [start, end])
             .collect();
         match list.iter_mut().find(|h| h.style == color.style) {
@@ -220,8 +222,7 @@ pub fn merge(
 /// The flat `[start, end, …]` ranges `spans` without what `pieces` (in order) cover.
 fn cut(spans: &[u32], pieces: &[RawSpan]) -> Vec<u32> {
     let mut out = Vec::with_capacity(spans.len());
-    for pair in spans.chunks_exact(2) {
-        let (mut start, end) = (pair[0], pair[1]);
+    for &[mut start, end] in spans.as_chunks::<2>().0 {
         for &(from, to) in pieces {
             if to <= start || from >= end {
                 continue;

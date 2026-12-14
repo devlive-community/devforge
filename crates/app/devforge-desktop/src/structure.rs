@@ -557,8 +557,10 @@ fn convert(snapshot: &DocumentSnapshot, plugin: PluginId, raw: RawStructure) -> 
                     style: h.style,
                     spans: h
                         .spans
-                        .chunks_exact(2)
-                        .filter_map(|pair| text.span(pair[0], pair[1]))
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .filter_map(|&[from, to]| text.span(from, to))
                         .flat_map(|Span { from, to }| [from, to])
                         .collect(),
                 })
