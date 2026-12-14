@@ -20,6 +20,23 @@ impl Sources for Fake {
     }
 }
 
+/// Sources that tell when a model was made.
+struct Telling(Fake, std::sync::mpsc::Sender<PathBuf>);
+
+impl Sources for Telling {
+    fn workspace(&self, root: &Path) -> Result<Value> {
+        self.0.workspace(root)
+    }
+
+    fn jdk(&self, root: &Path) -> Option<PathBuf> {
+        self.0.jdk(root)
+    }
+
+    fn made(&self, root: &Path) {
+        let _ = self.1.send(root.to_path_buf());
+    }
+}
+
 fn url(path: &Path) -> String {
     format!("file://{}", path.display())
 }
@@ -251,7 +268,7 @@ fn without_a_project_model_the_project_folder_is_read_without_build_output() {
     );
     *sources.0.lock().expect("model") = model(&other);
     write(&other.join("p/User.java"), USER);
-    navigation.changed(&root);
+    navigation.changed(&root, Arc::clone(&sources) as Arc<dyn Sources + Send>);
     let answer = navigation
         .places(Asked::Declaration,
             json!({ "path": user, "version": 1, "text": USER, "offset": USER.find("Thing").expect("at") }),
@@ -275,4 +292,46 @@ fn arguments_that_are_no_definition_question_are_refused() {
         .places(Asked::Declaration, json!({ "path": "/x/A.java" }), &sources)
         .expect_err("no text");
     assert_eq!(error.code(), "plugin.params.invalid");
+}
+
+#[test]
+fn once_the_model_is_made_files_are_colored_by_what_their_names_are() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    write(
+        &main.join("p/Thing.java"),
+        "package p;\nclass Thing { static int count; }\n",
+    );
+    let text = "package p;\nclass User { int go() { return Thing.count; } }\n";
+    write(&user, text);
+    let navigation = Arc::new(Navigation::default());
+    let args = json!({ "path": user, "version": 1, "text": text });
+    let styles = |answer: &Value| -> Vec<String> {
+        answer["highlights"]
+            .as_array()
+            .expect("highlights")
+            .iter()
+            .map(|h| h["style"].as_str().expect("style").to_string())
+            .collect()
+    };
+    let before = crate::analyze_in(args.clone(), &navigation).expect("analyze");
+    assert!(
+        !styles(&before).contains(&"field".to_string()),
+        "no model yet"
+    );
+
+    let (tell, told) = std::sync::mpsc::channel();
+    navigation.opened(
+        root.clone(),
+        Arc::new(Telling(Fake(Mutex::new(model(&main))), tell)),
+    );
+    let made = told.recv_timeout(Duration::from_secs(10)).expect("made");
+    assert_eq!(made, root);
+    let after = crate::analyze_in(args, &navigation).expect("analyze");
+    let styles = styles(&after);
+    for style in ["keyword", "type", "field", "static", "method"] {
+        assert!(styles.contains(&style.to_string()), "{style} in {styles:?}");
+    }
 }

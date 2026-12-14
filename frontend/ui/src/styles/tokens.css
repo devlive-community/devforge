@@ -50,6 +50,7 @@
   --df-syntax-number: #c2410c;
   --df-syntax-comment: #8a919c;
   --df-syntax-type: #0e7490;
+  --df-syntax-type-parameter: #4d7c0f;
   --df-syntax-function: #1d4ed8;
   --df-syntax-property: #9d174d;
   --df-syntax-annotation: #a16207;
@@ -122,6 +123,7 @@
   --df-syntax-number: #f5a97f;
   --df-syntax-comment: #7d8590;
   --df-syntax-type: #67d4e6;
+  --df-syntax-type-parameter: #b5e48c;
   --df-syntax-function: #7aa8ff;
   --df-syntax-property: #f28dba;
   --df-syntax-annotation: #e8c26a;

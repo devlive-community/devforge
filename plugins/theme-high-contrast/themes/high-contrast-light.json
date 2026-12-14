@@ -33,6 +33,7 @@
     "syntax-number": "#933400",
     "syntax-comment": "#4d4d4d",
     "syntax-type": "#005a6b",
+    "syntax-type-parameter": "#2f5300",
     "syntax-function": "#0033b8",
     "syntax-property": "#850d4a",
     "syntax-annotation": "#6b4500",

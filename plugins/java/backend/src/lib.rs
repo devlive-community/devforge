@@ -3,6 +3,10 @@
 //! (`{path, version, text}`) answers what the editor shows of the file from its syntax tree
 //! (see [`devforge_java_ide::analyze`]).
 //!
+//! Once the model of a file's project is made (see [`navigation`]), `analyze` also colors the
+//! file's names by what they stand for: types, type parameters, fields, methods, parameters,
+//! static members and what is deprecated.
+//!
 //! It also contributes `java` to `org.devlive.devforge.platform.formatter`, whose `format`
 //! (`{path, version, text}`) answers the text laid out by the code style the user set in the
 //! plugin's settings (`{text}`), or why it was not formatted (`{reason}`, a message key).
@@ -42,6 +46,9 @@ const STYLE_KEYS: [&str; 5] = [
     "java.keepBlankLines",
 ];
 
+/// What tells the IDE that open files' structure is to be asked for again.
+const STRUCTURE_REFRESH: &str = "structure/refresh";
+
 /// What the IDE says when a project's model changes: `{project}`.
 pub const WORKSPACE_CHANGED: &str = "platform.workspace.changed";
 
@@ -62,6 +69,11 @@ impl navigation::Sources for HostSources {
 
     fn jdk(&self, _root: &Path) -> Option<PathBuf> {
         jdk_index::jdk_home()
+    }
+
+    fn made(&self, _root: &Path) {
+        // Open files are colored again, now by what their names stand for.
+        let _ = self.0.notify(STRUCTURE_REFRESH, json!({}));
     }
 }
 
@@ -89,7 +101,8 @@ impl Plugin for JavaPlugin {
         } else if topic == WORKSPACE_CHANGED
             && let Some(project) = event["project"].as_str()
         {
-            self.navigation.changed(Path::new(project));
+            self.navigation
+                .changed(Path::new(project), Arc::new(HostSources(cx.host().clone())));
         }
     }
 
@@ -101,7 +114,7 @@ impl Plugin for JavaPlugin {
         args: Value,
     ) -> Result<Value> {
         match (implementation, method) {
-            ("java", "analyze") => analyze(args),
+            ("java", "analyze") => analyze_in(args, &self.navigation),
             ("java", "definition" | "implementation" | "typeDefinition") => {
                 let asked = match method {
                     "definition" => Asked::Declaration,
@@ -126,6 +139,29 @@ impl Plugin for JavaPlugin {
 pub fn analyze(args: Value) -> Result<Value> {
     let AnalyzeArgs { text } = text_of(args)?;
     serde_json::to_value(devforge_java_ide::analyze(&text))
+        .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+}
+
+/// `analyze` with the colors of names by what they stand for added, when the model of the
+/// file's project is ready (`{path, version, text}`).
+pub fn analyze_in(args: Value, navigation: &navigation::Navigation) -> Result<Value> {
+    #[derive(serde::Deserialize)]
+    struct Args {
+        path: Option<PathBuf>,
+        text: String,
+    }
+    let Args { path, text } = serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
+    let mut structure = devforge_java_ide::analyze(&text);
+    if let Some(path) = path
+        && let Some(project) = navigation.ready(&path)
+    {
+        let file = devforge_java_ide::SourceFile::parse(path, text);
+        structure
+            .highlights
+            .extend(project.semantic_highlights(&file));
+    }
+    serde_json::to_value(structure)
         .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
 }
 

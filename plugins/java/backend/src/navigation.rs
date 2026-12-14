@@ -10,6 +10,10 @@
 //! made when the project opens, its sources read again when they change on disk, and it is
 //! made anew when the project model changes. The file asked about is read from the text the
 //! editor sends.
+//!
+//! The model, once made, also colors names by what they stand for ([`Navigation::ready`]);
+//! when it is made or made anew the IDE is told ([`Sources::made`]) so open files are
+//! colored again.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -31,6 +35,8 @@ pub trait Sources: Sync {
     fn workspace(&self, root: &Path) -> Result<Value>;
     /// The JDK the project compiles against.
     fn jdk(&self, root: &Path) -> Option<PathBuf>;
+    /// The model of the project at `root` was made.
+    fn made(&self, _root: &Path) {}
 }
 
 /// The models of the open projects.
@@ -69,15 +75,34 @@ impl Navigation {
                 opened.push(root.clone());
             }
         }
+        self.make(root, sources);
+    }
+
+    /// The model of the project at `root` changed: its model is made anew.
+    pub fn changed(self: &Arc<Self>, root: &Path, sources: Arc<dyn Sources + Send>) {
+        lock(&self.models).remove(root);
+        if lock(&self.opened).iter().any(|r| r == root) {
+            self.make(root.to_path_buf(), sources);
+        }
+    }
+
+    /// Makes the model of the project at `root` in the background.
+    fn make(self: &Arc<Self>, root: PathBuf, sources: Arc<dyn Sources + Send>) {
         let this = Arc::clone(self);
         std::thread::spawn(move || {
-            let _ = this.project(&root, sources.as_ref());
+            if this.project(&root, sources.as_ref()).is_ok() {
+                sources.made(&root);
+            }
         });
     }
 
-    /// The model of the project at `root` changed: its model is made anew when next asked.
-    pub fn changed(&self, root: &Path) {
-        lock(&self.models).remove(root);
+    /// The model of the project `path` is in, as last made; none while it is being made, so
+    /// a question that must not wait goes without.
+    pub fn ready(&self, path: &Path) -> Option<Arc<Project>> {
+        let root = self.root_of(path)?;
+        let slot = Arc::clone(lock(&self.models).get(&root)?);
+        let model = slot.try_lock().ok()?;
+        model.as_ref()?.project.clone()
     }
 
     /// `definition`, `implementation` or `typeDefinition` of the language service.

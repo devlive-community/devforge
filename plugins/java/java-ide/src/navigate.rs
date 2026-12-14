@@ -23,6 +23,7 @@
 //! method, and [`Project::type_declaration`] the declaration of the type of a variable, a
 //! field or what a method returns.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -525,7 +526,12 @@ struct Reader<'a> {
     members: Members<'a, ClassSet>,
     /// The file's types by the node that declares them.
     types: HashMap<(SyntaxKind, TextRange), TypeId>,
+    /// Type names resolved so far: a file names the same types over and over.
+    resolved: RefCell<HashMap<ResolveKey, Resolution>>,
 }
+
+/// A type name, the type it is written in and the method type parameters in scope there.
+type ResolveKey = (String, Option<TypeId>, Vec<String>);
 
 impl<'a> Reader<'a> {
     fn new(project: &'a Project, file: &'a SourceFile) -> Self {
@@ -540,6 +546,7 @@ impl<'a> Reader<'a> {
             scope: FileScope::new(&file.tree, &project.classes),
             members: Members::new(&project.classes),
             types,
+            resolved: RefCell::default(),
         }
     }
 
@@ -585,8 +592,17 @@ impl<'a> Reader<'a> {
 
     /// A type name as written at `node` (`List`, `Map.Entry`, `java.util.List`).
     fn resolve_name(&self, name: &str, node: &SyntaxNode) -> Resolution {
-        let params = Self::method_type_params(node);
-        self.scope.resolve(name, self.enclosing(node), &params)
+        let key = (
+            name.to_string(),
+            self.enclosing(node),
+            Self::method_type_params(node),
+        );
+        if let Some(found) = self.resolved.borrow().get(&key) {
+            return found.clone();
+        }
+        let found = self.scope.resolve(name, key.1, &key.2);
+        self.resolved.borrow_mut().insert(key, found.clone());
+        found
     }
 
     /// Where a resolved type name is declared: a class of the sources, or a type parameter.
@@ -692,7 +708,7 @@ impl<'a> Reader<'a> {
                         Some(Receiver::Class(class)) => vec![class],
                         _ => return Vec::new(),
                     },
-                    None => self.enclosing_classes(context),
+                    None => self.callee_classes(context, name),
                 };
                 classes
                     .iter()
@@ -720,6 +736,46 @@ impl<'a> Reader<'a> {
             .filter(|(_, method)| arity.is_none_or(|n| takes(method, n)))
             .filter_map(|(owner, method)| self.project.method_place(owner, method))
             .collect()
+    }
+
+    /// The classes whose static members named `name` the file imports: `import static C.name`
+    /// and `import static C.*`, single imports first.
+    fn static_imports(&self, name: &str) -> Vec<String> {
+        let imports = &self.file.tree.imports;
+        let single = imports
+            .iter()
+            .filter(|i| i.is_static && !i.on_demand)
+            .filter_map(|i| {
+                let (class, member) = i.name.rsplit_once('.')?;
+                (member == name)
+                    .then(|| self.scope.canonical(class))
+                    .flatten()
+            });
+        let on_demand = imports
+            .iter()
+            .filter(|i| i.is_static && i.on_demand)
+            .filter_map(|i| self.scope.canonical(&i.name));
+        single.chain(on_demand).collect()
+    }
+
+    /// The field `name` a static import brings in, with its class.
+    fn imported_field(&self, name: &str) -> Option<(String, devforge_java_stubs::FieldStub)> {
+        self.static_imports(name).into_iter().find_map(|class| {
+            match self.members.field(&class, name) {
+                FieldLookup::Found(owner, field) if field.modifiers.has(Modifiers::STATIC) => {
+                    Some((owner, field))
+                }
+                _ => None,
+            }
+        })
+    }
+
+    /// The classes an unqualified call of `name` at `node` may mean, nearest first: those
+    /// around it, then those whose static methods are imported.
+    fn callee_classes(&self, node: &SyntaxNode, name: &str) -> Vec<String> {
+        let mut classes = self.enclosing_classes(node);
+        classes.extend(self.static_imports(name));
+        classes
     }
 
     /// The field `name` of the classes around `node`, innermost first, with its class.
@@ -783,6 +839,13 @@ impl Walk<'_, '_> {
                         .into_iter()
                         .collect();
                 }
+                if let Some((owner, _)) = reader.imported_field(name) {
+                    return reader
+                        .project
+                        .field_place(&owner, name)
+                        .into_iter()
+                        .collect();
+                }
                 reader.resolution_places(&reader.resolve_name(name, at), at)
             }
         }
@@ -820,6 +883,9 @@ impl Walk<'_, '_> {
                 _ => {
                     if let Some((_, ty)) = reader.enclosing_field(&node, name) {
                         return class_of(&ty);
+                    }
+                    if let Some((_, field)) = reader.imported_field(name) {
+                        return class_of(&field.ty);
                     }
                     match reader.resolve_name(name, &node) {
                         Resolution::Class(binary) => Some(Receiver::Class(binary)),
@@ -865,7 +931,7 @@ impl Walk<'_, '_> {
                         Receiver::Class(class) => vec![class],
                         Receiver::Package(_) => return None,
                     },
-                    None => reader.enclosing_classes(&node),
+                    None => reader.callee_classes(&node, name),
                 };
                 let methods = classes
                     .iter()
@@ -910,6 +976,9 @@ fn first_token(node: &SyntaxNode) -> Option<SyntaxToken> {
         .filter_map(NodeOrToken::into_token)
         .find(|token| token.kind() == IDENT)
 }
+
+#[path = "semantic.rs"]
+mod semantic;
 
 #[cfg(test)]
 #[path = "navigate_test.rs"]
