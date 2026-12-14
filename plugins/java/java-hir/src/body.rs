@@ -1022,7 +1022,9 @@ impl Lower {
                 params.push(self.alloc_pat(pat, name.syntax()));
             }
             for param in list.lambda_params() {
-                let ty = declared(child_type(param.syntax()))
+                // `(a, b) -> ...`: no type, inferred like `var`.
+                let ty = child_type(param.syntax())
+                    .and_then(|t| declared(Some(t)))
                     .map(|t| with_dims(t, param.dims().count()))
                     .map(|t| {
                         if param.dot3_token().is_some() {

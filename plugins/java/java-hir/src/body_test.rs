@@ -299,3 +299,27 @@ fn a_for_loops_body_is_not_its_initializer() {
     assert!(matches!(body[init[0]], Stmt::Local(_)));
     assert!(matches!(&body[*loop_body], Stmt::Block(inner) if inner.len() == 1));
 }
+
+#[test]
+fn untyped_lambda_parameters_in_parentheses_have_no_type() {
+    let text = "class A { void m() { java.util.function.BiFunction<String, Integer, String> f = (a, b) -> a; java.util.function.BiFunction<String, Integer, String> g = (String a, var b) -> a; } }";
+    let (body, _, _) = lower(text, METHOD_DECL, "m");
+    let params = |stmt: StmtId| {
+        let Stmt::Local(local) = &body[stmt] else {
+            panic!("local")
+        };
+        let Expr::Lambda { params, .. } = &body[local[0].1.expect("lambda")] else {
+            panic!("lambda")
+        };
+        params
+            .iter()
+            .map(|&p| match &body[p] {
+                Pat::Bind { ty, .. } => ty.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let stmts = block(&body);
+    assert_eq!(params(stmts[0]), [None, None]);
+    assert_eq!(params(stmts[1]), [Some(class("String")), None]);
+}

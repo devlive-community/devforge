@@ -100,6 +100,8 @@ public class Shapes<T extends Comparable<T> & Serializable> extends AbstractList
         final int counted = found;
         Function<String, Integer> length = s -> s.length() + counted;
         Function<Integer, Integer> twice = (Integer x) -> x * 2;
+        java.util.function.BiFunction<Integer, Integer, Integer> plus = (a, b) -> a + b;
+        found = plus.apply(found, 1);
         return twice.apply(length.apply(text));
     }
 
