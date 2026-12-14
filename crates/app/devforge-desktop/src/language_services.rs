@@ -25,9 +25,10 @@
 //! - `completion` with `{path, version, text, offset, trigger}` (`trigger` the character
 //!   typed that asked, one of `triggers`, or `null`): `{items, incomplete?}`, each item
 //!   `{label, kind?, detail?, insert?, start?, end?, sort?, filter?, deprecated?,
-//!   documentation?}`. An item replaces `start..end` (by default the word before `offset`)
+//!   documentation?, snippet?}`. An item replaces `start..end` (by default the word before `offset`)
 //!   with `insert` (by default its label); items keep the service's order unless they say
-//!   `sort`. `kind` is a completion kind by name (`method`, `field`, `class`…).
+//!   `sort`. `kind` is a completion kind by name (`method`, `field`, `class`…). With `snippet`,
+//!   `insert` is a template of fields to fill in (see [`CompletionItem::snippet`]).
 
 use std::path::{Path, PathBuf};
 
@@ -259,6 +260,8 @@ struct RawItem {
     #[serde(default)]
     deprecated: bool,
     documentation: Option<String>,
+    #[serde(default)]
+    snippet: bool,
 }
 
 /// A service's `completion` answer for the UTF-16 `offset` of `document`, offsets in UTF-16.
@@ -304,6 +307,7 @@ pub fn completions(
             sort: item.sort.unwrap_or_else(|| format!("{index:0width$}")),
             filter: item.filter.unwrap_or_else(|| item.label.clone()),
             deprecated: item.deprecated,
+            snippet: item.snippet,
             label: item.label,
         });
     }

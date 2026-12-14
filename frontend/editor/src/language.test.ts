@@ -134,3 +134,35 @@ test("quick documentation shows the hover at the cursor until the cursor moves",
   assert.equal(shownDocumentation(view.state), null);
   assert.deepEqual(none, ["documentation"], "nothing found is said");
 });
+
+test("a snippet item fills in its template and selects its first field", () => {
+  // `item.var` at the end of the line: the item replaces `item.var` from 0.
+  const result = completionResult(
+    {
+      version: 1,
+      incomplete: false,
+      items: [item("var", 0, 8, { insert: "Item ${1:item} = item;${0}", snippet: true })],
+    },
+    8,
+  );
+  const option = result?.options[0];
+  assert.equal(typeof option?.apply, "function");
+  const view = headless(EditorState.create({ doc: "item.var", selection: EditorSelection.cursor(8) }));
+  (option?.apply as (view: EditorView, completion: unknown, from: number, to: number) => void)(view, option, result?.from ?? 0, 8);
+  assert.equal(view.state.doc.toString(), "Item item = item;");
+  const selected = view.state.selection.main;
+  assert.deepEqual([selected.from, selected.to], [5, 9], "the name is selected to type over");
+});
+
+test("the list's range is the one most items replace", () => {
+  // `list.va`: members replace `va`, a postfix template the whole `list.va`.
+  const result = completionResult(
+    {
+      version: 1,
+      incomplete: false,
+      items: [item("value", 5, 7), item("valid", 5, 7), item("var", 0, 7, { insert: "var x = list;", snippet: true })],
+    },
+    7,
+  );
+  assert.equal(result?.from, 5);
+});

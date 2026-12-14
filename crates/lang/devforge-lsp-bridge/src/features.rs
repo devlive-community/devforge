@@ -71,6 +71,10 @@ pub struct CompletionItem {
     pub sort: String,
     pub filter: String,
     pub deprecated: bool,
+    /// `insert` is a template with fields to fill in: `${name}` (its text the field's), `${1}`
+    /// or `${1:name}` in that order, `${0}` the last stop; `\{` and `\}` are braces.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub snippet: bool,
 }
 
 /// The server's completions.
@@ -290,6 +294,7 @@ pub fn completions(document: &SyncedDocument, offset: usize, answer: &Value) -> 
                     .as_array()
                     .is_some_and(|tags| tags.contains(&json!(1)));
             Some(CompletionItem {
+                snippet: false,
                 sort: item["sortText"].as_str().unwrap_or(&label).to_string(),
                 filter: item["filterText"].as_str().unwrap_or(&label).to_string(),
                 kind: kind(&item["kind"]),

@@ -5,6 +5,7 @@
 
 import {
   autocompletion,
+  snippet,
   type Completion,
   type CompletionContext,
   type CompletionResult,
@@ -64,6 +65,8 @@ export interface CompletionItem extends TextEdit {
   sort: string;
   filter: string;
   deprecated: boolean;
+  /** `insert` is a template with fields to fill in (`${name}`, `${1:name}`, `${0}`). */
+  snippet?: boolean;
 }
 
 export interface Completions {
@@ -177,13 +180,35 @@ export function completionType(kind: string | undefined): string | undefined {
 /** The CodeMirror result for `answer`, asked at `offset`. */
 export function completionResult(answer: Completions, offset: number): CompletionResult | null {
   if (answer.items.length === 0) return null;
-  // The range most items replace is the list's; the others apply their own.
-  const from = answer.items.reduce((least, item) => Math.min(least, item.from), offset);
+  // The range most items replace is the list's; the others apply their own (a postfix
+  // template replaces the expression before the dot, but is matched against the word after it).
+  const counts = new Map<number, number>();
+  for (const item of answer.items) counts.set(item.from, (counts.get(item.from) ?? 0) + 1);
+  let from = offset;
+  let most = 0;
+  for (const [start, count] of counts) {
+    if (count > most || (count === most && start > from)) [from, most] = [start, count];
+  }
   const options: Completion[] = answer.items.map((item, index) => {
     const extra = item.additionalEdits ?? [];
     const own = item.from === from && item.to === offset && extra.length === 0;
     const type = completionType(item.kind);
     const documentation = item.documentation;
+    if (item.snippet) {
+      const fill = snippet(item.insert);
+      return {
+        label: item.filter || item.label,
+        displayLabel: item.label,
+        ...(item.detail ? { detail: item.detail } : {}),
+        ...(type ? { type } : {}),
+        ...(documentation ? { info: () => markdownElement(documentation) } : {}),
+        boost: Math.max(-99, 99 - index),
+        apply: (view: EditorView, completion: Completion, applyFrom: number, applyTo: number) => {
+          const end = item.to + (applyTo - offset);
+          fill(view, completion, item.from === from ? applyFrom : item.from, Math.max(end, applyTo));
+        },
+      };
+    }
     return {
       label: item.filter || item.label,
       displayLabel: item.label,

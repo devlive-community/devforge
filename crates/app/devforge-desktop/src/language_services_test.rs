@@ -228,4 +228,13 @@ fn completions_replace_the_word_before_the_offset_unless_they_say() {
     assert!(found.items[1].deprecated);
     assert_eq!(found.items[0].filter, "size");
     assert!(completions(&plugin, &document, 5, &json!({ "list": [] })).is_err());
+    let snippet = completions(
+        &plugin,
+        &document,
+        5,
+        &json!({ "items": [{ "label": "par", "insert": "(${0})", "snippet": true }] }),
+    )
+    .expect("snippet");
+    assert!(snippet.items[0].snippet);
+    assert!(!found.items[0].snippet);
 }
