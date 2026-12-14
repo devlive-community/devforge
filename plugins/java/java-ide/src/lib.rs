@@ -9,6 +9,7 @@ mod braces;
 mod diagnostics;
 mod folding;
 mod highlight;
+mod navigate;
 mod outline;
 mod ranges;
 
@@ -19,6 +20,7 @@ pub use braces::pairs;
 pub use diagnostics::{Diagnostic, diagnostics};
 pub use folding::folds;
 pub use highlight::{Highlight, highlights};
+pub use navigate::{Place, Project, SourceFile};
 pub use outline::{OutlineNode, outline};
 pub use ranges::ranges;
 

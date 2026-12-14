@@ -8,7 +8,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+devforge-java-hir.workspace = true
 devforge-java-parser.workspace = true
+devforge-java-resolve.workspace = true
+devforge-java-stubs.workspace = true
 devforge-java-syntax.workspace = true
 devforge-parser-kit.workspace = true
 devforge-syntax.workspace = true

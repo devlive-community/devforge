@@ -1541,7 +1541,10 @@ dependencies = [
 name = "devforge-java-ide"
 version = "0.1.0"
 dependencies = [
+ "devforge-java-hir",
  "devforge-java-parser",
+ "devforge-java-resolve",
+ "devforge-java-stubs",
  "devforge-java-syntax",
  "devforge-parser-kit",
  "devforge-syntax",
