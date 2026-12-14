@@ -13,6 +13,11 @@
 //!
 //! Every name of a kind is offered; the editor filters them by what is typed. Private members
 //! are offered in their own top-level class only, and classes of other packages when public.
+//!
+//! Where the code expects a type (a variable's initializer, `return`, an argument, the right
+//! of an assignment, `new` in an initializer), what fits it comes first: smart type completion
+//! (see [`expected`]). After a value's `.`, postfix templates turn the expression into a
+//! statement or another expression: `.var`, `.if`, `.for`, `.null`… (see [`postfix`]).
 
 use std::collections::HashSet;
 
@@ -25,7 +30,8 @@ use devforge_java_stubs::{FieldStub, MethodStub, Modifiers, TypeArgument, TypeKi
 use devforge_java_syntax::kinds::{
     BLOCK, CATCH_CLAUSE, CLASS_TYPE, COMPACT_CONSTRUCTOR_DECL, CONSTRUCTOR_DECL, DOT, FIELD_ACCESS,
     FOR_EACH_STMT, FOR_STMT, IMPORT_DECL, LAMBDA_EXPR, METHOD_CALL, METHOD_DECL, NAME, NAME_EXPR,
-    QUALIFIED_NAME, STATIC_KW, SWITCH_GROUP, SWITCH_RULE, TRY_STMT, TYPE_PARAM, TYPE_PARAMS,
+    NEW_EXPR, QUALIFIED_NAME, STATIC_KW, SWITCH_GROUP, SWITCH_RULE, TRY_STMT, TYPE_PARAM,
+    TYPE_PARAMS, VARIABLE_DECLARATOR,
 };
 use devforge_syntax::SyntaxNode;
 
@@ -35,7 +41,7 @@ use super::{Project, Reader, Receiver, SourceFile, Walk, ident_at, qualified_typ
 const PLACEHOLDER: &str = "devforgeCompletionPlaceholder";
 
 /// A name that can be written: `label` shown, `filter` matched against what is typed,
-/// `insert` written.
+/// `insert` written over the word before the offset (from `start`, in bytes, when given).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Completion {
     pub label: String,
@@ -46,6 +52,11 @@ pub struct Completion {
     pub insert: String,
     pub filter: String,
     pub deprecated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<usize>,
+    /// `insert` is a template with fields to fill in (`${1:name}`, `${0}`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub snippet: bool,
 }
 
 /// The nodes that end where the variables declared in them are seen.
@@ -81,7 +92,9 @@ impl Project {
                 reader: Reader::new(project, &read),
                 offset,
                 call_follows,
+                constructing: false,
                 items: Vec::new(),
+                types: Vec::new(),
                 seen: HashSet::new(),
             };
             collector.collect();
@@ -104,7 +117,11 @@ struct Collector<'a> {
     offset: usize,
     /// A `(` follows the name: a method is offered without one.
     call_follows: bool,
+    /// The name is the class of a `new`: a class is offered as the type it makes.
+    constructing: bool,
     items: Vec<Completion>,
+    /// The type of the value of each item, where it has one.
+    types: Vec<Option<TypeRef>>,
     /// What is offered, by kind and name, so that a nearer one hides a farther one.
     seen: HashSet<String>,
 }
@@ -125,6 +142,20 @@ impl Collector<'_> {
         let Some(context) = name.parent() else {
             return;
         };
+        self.constructing = context.kind() == CLASS_TYPE
+            && context
+                .ancestors()
+                .skip(1)
+                .find(|n| n.kind() != CLASS_TYPE)
+                .is_some_and(|n| n.kind() == NEW_EXPR);
+        self.complete_at(&context, &name);
+        if let Some(expected) = self.expected(&context) {
+            self.rank(&expected);
+        }
+    }
+
+    fn complete_at(&mut self, context: &SyntaxNode, name: &SyntaxNode) {
+        let context = context.clone();
         match context.kind() {
             NAME_EXPR => self.in_scope(&context),
             FIELD_ACCESS | METHOD_CALL => {
@@ -143,7 +174,7 @@ impl Collector<'_> {
                     .parent()
                     .is_some_and(|parent| parent.kind() == IMPORT_DECL) =>
             {
-                self.imported(&context, &name);
+                self.imported(&context, name);
             }
             _ => {}
         }
@@ -176,10 +207,17 @@ impl Collector<'_> {
         };
         let found = walk.receiver(receiver);
         let is_type = names_type(&walk, receiver);
-        match found {
-            Some(Receiver::Class(class)) => self.members(&class, is_type, context),
-            Some(Receiver::Package(package)) => self.package(&package),
+        let value = !is_type && !matches!(found, Some(Receiver::Package(_)));
+        // The receiver as written, parentheses kept: the body drops them.
+        let written = context.children().next();
+        let postfix = value.then(|| (written, expected::expr_type(&walk, receiver)));
+        match &found {
+            Some(Receiver::Class(class)) => self.members(class, is_type, context),
+            Some(Receiver::Package(package)) => self.package(package),
             None => {}
+        }
+        if let Some((Some(node), ty)) = postfix {
+            self.postfix(&node, ty.as_ref(), context);
         }
     }
 
@@ -233,27 +271,28 @@ impl Collector<'_> {
                         usize::from(range.start()) <= self.offset
                             && self.offset <= usize::from(range.end())
                     });
-                if !reaches {
+                // Not in its own initializer: `int n = n` reads it unassigned.
+                let initializing = node
+                    .ancestors()
+                    .find(|n| n.kind() == VARIABLE_DECLARATOR)
+                    .is_some_and(|declarator| {
+                        let range = declarator.text_range();
+                        usize::from(range.start()) <= self.offset
+                            && self.offset <= usize::from(range.end())
+                    });
+                if !reaches || initializing {
                     continue;
                 }
-                let detail = ty
-                    .as_ref()
-                    .map(|ty| type_text(&self.reader.resolve_type(ty, &node)));
+                let ty = ty.as_ref().map(|ty| self.reader.resolve_type(ty, &node));
                 // The nearest declaration last in the source wins.
-                found.push((usize::from(at.start()), name.clone(), detail));
+                found.push((usize::from(at.start()), name.clone(), ty));
             }
             found.sort_by_key(|(start, ..)| std::cmp::Reverse(*start));
-            for (_, name, detail) in found {
+            for (_, name, ty) in found {
                 self.offer(
                     format!("v:{name}"),
-                    Completion {
-                        label: name.clone(),
-                        kind: "variable",
-                        detail,
-                        insert: name.clone(),
-                        filter: name,
-                        deprecated: false,
-                    },
+                    plain(&name, "variable", ty.as_ref().map(type_text)),
+                    ty,
                 );
             }
         }
@@ -278,7 +317,11 @@ impl Collector<'_> {
                 {
                     continue;
                 }
-                self.offer(format!("f:{}", field.name), field_item(field));
+                self.offer(
+                    format!("f:{}", field.name),
+                    field_item(field),
+                    Some(field.ty.clone()),
+                );
             }
             for method in &info.methods {
                 let fixed = Modifiers::CONSTRUCTOR | Modifiers::SYNTHETIC;
@@ -290,7 +333,11 @@ impl Collector<'_> {
                     continue;
                 }
                 let item = self.method_item(method);
-                self.offer(format!("m:{}", item.label), item);
+                self.offer(
+                    format!("m:{}", item.label),
+                    item,
+                    Some(method.return_type.clone()),
+                );
             }
         }
         if statics {
@@ -327,7 +374,11 @@ impl Collector<'_> {
                         && (!modifiers.has(Modifiers::PRIVATE) || top_level(&owner) == home)
                 };
                 for field in info.fields.iter().filter(|f| visible(f.modifiers, &f.name)) {
-                    self.offer(format!("f:{}", field.name), field_item(field));
+                    self.offer(
+                        format!("f:{}", field.name),
+                        field_item(field),
+                        Some(field.ty.clone()),
+                    );
                 }
                 for method in info
                     .methods
@@ -335,7 +386,11 @@ impl Collector<'_> {
                     .filter(|m| visible(m.modifiers, &m.name))
                 {
                     let item = self.method_item(method);
-                    self.offer(format!("m:{}", item.label), item);
+                    self.offer(
+                        format!("m:{}", item.label),
+                        item,
+                        Some(method.return_type.clone()),
+                    );
                 }
             }
         }
@@ -399,14 +454,8 @@ impl Collector<'_> {
         for name in parameters {
             self.offer(
                 format!("t:{name}"),
-                Completion {
-                    label: name.clone(),
-                    kind: "typeParameter",
-                    detail: None,
-                    insert: name.clone(),
-                    filter: name,
-                    deprecated: false,
-                },
+                plain(&name, "typeParameter", None),
+                None,
             );
         }
         let tree = &self.reader.file.tree;
@@ -462,17 +511,7 @@ impl Collector<'_> {
     fn package(&mut self, package: &str) {
         for sub in self.reader.project.classes.packages_in(package) {
             let name = sub.rsplit('.').next().unwrap_or(&sub).to_string();
-            self.offer(
-                format!("p:{name}"),
-                Completion {
-                    label: name.clone(),
-                    kind: "module",
-                    detail: None,
-                    insert: name.clone(),
-                    filter: name,
-                    deprecated: false,
-                },
-            );
+            self.offer(format!("p:{name}"), plain(&name, "module", None), None);
         }
         self.public_classes(package);
     }
@@ -513,17 +552,12 @@ impl Collector<'_> {
         let deprecated = info
             .as_ref()
             .is_some_and(|i| i.modifiers.has(Modifiers::DEPRECATED));
-        self.offer(
-            format!("t:{simple}"),
-            Completion {
-                label: simple.to_string(),
-                kind,
-                detail: (!container.is_empty()).then_some(container),
-                insert: simple.to_string(),
-                filter: simple.to_string(),
-                deprecated,
-            },
-        );
+        let mut item = plain(simple, kind, (!container.is_empty()).then_some(container));
+        item.deprecated = deprecated;
+        let ty = self
+            .constructing
+            .then(|| TypeRef::Class(devforge_java_stubs::ClassRef::named(binary)));
+        self.offer(format!("t:{simple}"), item, ty);
     }
 
     fn method_item(&self, method: &MethodStub) -> Completion {
@@ -544,12 +578,13 @@ impl Collector<'_> {
                 }
             })
             .collect();
-        let insert = if self.call_follows {
-            method.name.clone()
+        // The arguments are typed between the parentheses; Tab leaves them.
+        let (insert, snippet) = if self.call_follows {
+            (method.name.clone(), false)
         } else if parameters.is_empty() {
-            format!("{}()", method.name)
+            (format!("{}()", method.name), false)
         } else {
-            format!("{}(", method.name)
+            (format!("{}(${{1}})${{0}}", method.name), true)
         };
         Completion {
             label: format!("{}({})", method.name, parameters.join(", ")),
@@ -558,6 +593,8 @@ impl Collector<'_> {
             insert,
             filter: method.name.clone(),
             deprecated: method.modifiers.has(Modifiers::DEPRECATED),
+            start: None,
+            snippet,
         }
     }
 
@@ -570,13 +607,29 @@ impl Collector<'_> {
             .unwrap_or_default()
     }
 
-    /// Offers `item` unless one of the same key came first.
-    fn offer(&mut self, key: String, item: Completion) {
+    /// Offers `item`, whose value is of type `ty`, unless one of the same key came first.
+    fn offer(&mut self, key: String, item: Completion, ty: Option<TypeRef>) {
         if item.label.contains(PLACEHOLDER) {
             return;
         }
         if self.seen.insert(key) {
             self.items.push(item);
+            self.types.push(ty);
+        }
+    }
+
+    /// Puts the items whose type fits `expected` first, each group in its order.
+    fn rank(&mut self, expected: &TypeRef) {
+        let items = std::mem::take(&mut self.items);
+        let types = std::mem::take(&mut self.types);
+        let (fitting, rest): (Vec<_>, Vec<_>) =
+            items.into_iter().zip(types).partition(|(_, ty)| {
+                ty.as_ref()
+                    .is_some_and(|ty| expected::fits(&self.reader, ty, expected))
+            });
+        for (item, ty) in fitting.into_iter().chain(rest) {
+            self.items.push(item);
+            self.types.push(ty);
         }
     }
 }
@@ -610,6 +663,20 @@ fn names_type(walk: &Walk<'_, '_>, expr: devforge_java_hir::ExprId) -> bool {
     }
 }
 
+/// An item that writes its label.
+fn plain(label: &str, kind: &'static str, detail: Option<String>) -> Completion {
+    Completion {
+        label: label.to_string(),
+        kind,
+        detail,
+        insert: label.to_string(),
+        filter: label.to_string(),
+        deprecated: false,
+        start: None,
+        snippet: false,
+    }
+}
+
 fn field_item(field: &FieldStub) -> Completion {
     let modifiers = field.modifiers;
     let kind = if modifiers.has(Modifiers::ENUM_CONSTANT) {
@@ -619,14 +686,9 @@ fn field_item(field: &FieldStub) -> Completion {
     } else {
         "field"
     };
-    Completion {
-        label: field.name.clone(),
-        kind,
-        detail: Some(type_text(&field.ty)),
-        insert: field.name.clone(),
-        filter: field.name.clone(),
-        deprecated: modifiers.has(Modifiers::DEPRECATED),
-    }
+    let mut item = plain(&field.name, kind, Some(type_text(&field.ty)));
+    item.deprecated = modifiers.has(Modifiers::DEPRECATED);
+    item
 }
 
 /// Whether a member is static: declared so, or an enum constant.
@@ -668,6 +730,11 @@ pub fn type_text(ty: &TypeRef) -> String {
         TypeRef::Unknown => "?".to_string(),
     }
 }
+
+#[path = "expected.rs"]
+mod expected;
+#[path = "postfix.rs"]
+mod postfix;
 
 #[cfg(test)]
 #[path = "complete_test.rs"]

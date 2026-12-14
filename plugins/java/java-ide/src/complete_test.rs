@@ -57,7 +57,7 @@ fn project() -> Project {
     for class in [
         "java.lang.Object",
         "java.lang.String",
-        "java.util.List",
+        "java.lang.Integer",
         "java.util.Map",
     ] {
         classes.add_class(class);
@@ -66,27 +66,53 @@ fn project() -> Project {
         ("/src/shop/Shop.java", SHOP),
         ("/src/shop/Prices.java", PRICES),
         ("/src/shop/Item.java", ITEM),
+        // A List is an Iterable: a `for` goes over it.
+        (
+            "/jdk/java/util/List.java",
+            "package java.util; public interface List<E> extends Iterable<E> {}",
+        ),
+        (
+            "/jdk/java/lang/Iterable.java",
+            "package java.lang; public interface Iterable<T> {}",
+        ),
     ]
     .map(|(path, text)| Arc::new(SourceFile::parse(PathBuf::from(path), text.to_string())));
     Project::new(classes, files.to_vec())
 }
 
 /// The labels offered with `typed` written in place of `/*HERE*/` in Shop.java, the cursor at
-/// its end.
+/// its end; postfix templates left out.
 fn offered(typed: &str) -> Vec<String> {
-    items(typed).into_iter().map(|(label, ..)| label).collect()
+    items(typed)
+        .into_iter()
+        .filter(|(_, kind, ..)| *kind != "snippet")
+        .map(|(label, ..)| label)
+        .collect()
 }
 
 fn items(typed: &str) -> Vec<(String, &'static str, Option<String>, String)> {
-    let project = project();
-    let text = SHOP.replace("/*HERE*/", typed);
-    let offset = SHOP.find("/*HERE*/").expect("here") + typed.len();
-    let file = SourceFile::parse(PathBuf::from("/src/shop/Shop.java"), text);
-    project
-        .complete(&file, offset)
+    completions(typed)
         .into_iter()
         .map(|c| (c.label, c.kind, c.detail, c.insert))
         .collect()
+}
+
+/// What is offered with `typed` written in place of `/*HERE*/`, the cursor at `|` in it or at
+/// its end.
+fn completions(typed: &str) -> Vec<super::Completion> {
+    let project = project();
+    let at = typed.find('|').unwrap_or(typed.len());
+    let typed = typed.replace('|', "");
+    let text = SHOP.replace("/*HERE*/", &typed);
+    let offset = SHOP.find("/*HERE*/").expect("here") + at;
+    let file = SourceFile::parse(PathBuf::from("/src/shop/Shop.java"), text);
+    project.complete(&file, offset)
+}
+
+/// The labels offered with `typed` in place of `/*HERE*/`, up to the first that is no
+/// variable, field or method: those the expected type ranks first.
+fn ranked(typed: &str) -> Vec<String> {
+    offered(typed).into_iter().take(4).collect()
 }
 
 #[test]
@@ -193,8 +219,12 @@ fn methods_insert_their_parentheses_unless_one_follows() {
         (weigh.2.as_deref(), weigh.3.as_str()),
         (Some("int"), "weigh()")
     );
-    let of = items("Item.");
-    assert_eq!(of[0].3, "of(");
+    let of = completions("Item.").remove(0);
+    assert_eq!(
+        (of.insert.as_str(), of.snippet),
+        ("of(${1})${0}", true),
+        "the arguments are typed between the parentheses"
+    );
 
     let project = project();
     let text = SHOP.replace("/*HERE*/", "item.we();");
@@ -258,5 +288,114 @@ fn types_are_written_by_simple_name() {
             Primitive::Int
         )))),
         "int[]"
+    );
+}
+
+#[test]
+fn what_fits_the_expected_type_comes_first() {
+    // An int is expected: the int variables and members first, in their order.
+    assert_eq!(
+        ranked("int n = |;"),
+        ["local", "at", "LIMIT", "old"],
+        "then the rest as before"
+    );
+    let rest = offered("int n = |;");
+    assert!(
+        rest.iter().position(|l| l == "item") > rest.iter().position(|l| l == "size()"),
+        "an Item does not fit an int: {rest:?}"
+    );
+    // A return of the method's type, T: what is a T (or an Item it extends? no: T is no class).
+    assert_eq!(
+        offered("return |")[0],
+        "item",
+        "T expects nothing: the order stands"
+    );
+    // An argument: `Item.of(int)` takes an int.
+    assert_eq!(ranked("Item.of(|)")[0], "local");
+    // The right of an assignment takes the type of its left.
+    assert_eq!(ranked("item = |;")[0], "item");
+    // `new` makes what the variable is declared as: the class first.
+    assert_eq!(offered("Item made = new |")[0], "Item");
+    // A boxed type takes its primitive, and a wider primitive a narrower one.
+    assert_eq!(ranked("Integer boxed = |;")[0], "local");
+    assert_eq!(ranked("long wide = |;")[0], "local");
+}
+
+#[test]
+fn postfix_templates_wrap_the_expression_before_the_dot() {
+    let found = completions("item.");
+    let postfix: Vec<&str> = found
+        .iter()
+        .filter(|c| c.kind == "snippet")
+        .map(|c| c.label.as_str())
+        .collect();
+    assert_eq!(
+        postfix,
+        ["var", "null", "nn", "return", "sout", "par", "cast"],
+        "an Item is no boolean, array or Iterable"
+    );
+    let var = found.iter().find(|c| c.label == "var").expect("var");
+    let start = SHOP.find("/*HERE*/").expect("here");
+    assert_eq!(
+        (var.insert.as_str(), var.start, var.detail.as_deref()),
+        (
+            "Item ${1:item} = item;${0}",
+            Some(start),
+            Some("Item item = item;")
+        )
+    );
+    let nn = found.iter().find(|c| c.label == "nn").expect("nn");
+    assert_eq!(nn.insert, "if (item != null) \\{\n\t${0}\n\\}");
+
+    let boolean = completions("(local > 1).");
+    let labels: Vec<&str> = boolean
+        .iter()
+        .filter(|c| c.kind == "snippet")
+        .map(|c| c.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "var", "if", "else", "while", "return", "sout", "not", "par", "cast"
+        ]
+    );
+    let var = boolean.iter().find(|c| c.label == "var").expect("var");
+    assert_eq!(var.insert, "boolean ${1:value} = (local > 1);${0}");
+
+    // Inside an expression only those that make one.
+    let inner: Vec<String> = completions("int n = item.|;")
+        .into_iter()
+        .filter(|c| c.kind == "snippet")
+        .map(|c| c.label)
+        .collect();
+    assert_eq!(inner, ["par", "cast"]);
+    // A method call names the variable after what it gets.
+    let call = completions("item.weigh().");
+    let var = call.iter().find(|c| c.label == "var").expect("var");
+    assert_eq!(var.insert, "int ${1:value} = item.weigh();${0}");
+}
+
+#[test]
+fn for_templates_take_the_element_type() {
+    let found = completions("items.");
+    let each = found
+        .iter()
+        .find(|c| c.label == "for")
+        .expect("for over a List");
+    assert_eq!(each.insert, "for (T ${1:item} : items) \\{\n\t${0}\n\\}");
+    let array = completions("String[] names = null;\n        names.");
+    let labels: Vec<&str> = array
+        .iter()
+        .filter(|c| c.kind == "snippet")
+        .map(|c| c.label.as_str())
+        .collect();
+    assert!(
+        labels.contains(&"fori") && labels.contains(&"for"),
+        "{labels:?}"
+    );
+    let fori = array.iter().find(|c| c.label == "fori").expect("fori");
+    assert_eq!(
+        fori.insert,
+        "for (int ${1:i} = 0; ${1:i} < names.length; ${1:i}++) \\{\n\t${0}\n\\}"
     );
 }

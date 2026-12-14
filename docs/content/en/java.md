@@ -32,7 +32,25 @@ The Java plugin can also describe a name of your sources: its declaration as you
 
 ## Completion
 
-The Java plugin can also complete names itself. After a `.` it offers the members of what is before it: a value's fields and methods, including inherited ones; a type's static members and member types; a package's packages and classes. For a simple name it offers the variables in scope, the members of the classes around the cursor, statically imported members, and the types the file sees: its own, imported ones, those of its package and of `java.lang`. Imports complete packages and classes. A method inserts its parentheses unless one already follows. To have it answer, choose it for **Completion** under **Who answers what**; until then JDT LS answers. It does not yet offer keywords, classes that still need an import, or members of a receiver whose type needs inference, for example one a lambda gives; JDT LS is asked for those.
+The Java plugin can also complete names itself. After a `.` it offers the members of what is before it: a value's fields and methods, including inherited ones; a type's static members and member types; a package's packages and classes. For a simple name it offers the variables in scope, the members of the classes around the cursor, statically imported members, and the types the file sees: its own, imported ones, those of its package and of `java.lang`. Imports complete packages and classes. A method inserts its parentheses unless one already follows; with parameters, the cursor goes between them, and Tab leaves them.
+
+Where the code expects a type, what fits it comes first: in a variable's initializer, after `return`, in an argument when every method that may be called takes the same type there, on the right of `=`, and after `new`. A value fits its own type and those it extends, a boxed type its primitive, and a wider primitive a narrower one.
+
+After a value's `.`, postfix templates turn the expression before the dot into the code around it:
+
+| Template | Fits | Writes |
+|---|---|---|
+| `var` | any value | `Item item = expr;` |
+| `if`, `else`, `while` | a boolean | `if (expr) { }`, `if (!expr) { }`, `while (expr) { }` |
+| `null`, `nn` | an object | `if (expr == null) { }`, `if (expr != null) { }` |
+| `for` | an array or an `Iterable` | `for (Item item : expr) { }` |
+| `fori` | an array | `for (int i = 0; i < expr.length; i++) { }` |
+| `return`, `throw`, `sout` | any value; `throw` an exception | `return expr;`, `throw expr;`, `System.out.println(expr);` |
+| `not`, `par`, `cast` | `not` a boolean | `!expr`, `(expr)`, `((Object) expr)` |
+
+Those that write a statement are offered only where the expression is a statement of its own; `not`, `par` and `cast` anywhere. Tab moves through the names a template leaves to fill in.
+
+To have it answer, choose it for **Completion** under **Who answers what**; until then JDT LS answers. It does not yet offer keywords, classes that still need an import, or members of a receiver whose type needs inference, for example one a lambda gives; JDT LS is asked for those.
 
 ## Colors by meaning
 
