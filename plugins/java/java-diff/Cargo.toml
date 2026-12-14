@@ -1,0 +1,25 @@
+[package]
+name = "devforge-java-diff"
+description = "Differential tests of DevForge's Java semantics against javac"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "java-diff"
+path = "src/main.rs"
+
+[dependencies]
+devforge-java-hir.workspace = true
+devforge-java-parser.workspace = true
+devforge-java-resolve.workspace = true
+devforge-java-stubs.workspace = true
+devforge-java-syntax.workspace = true
+devforge-jvm-api.workspace = true
+devforge-syntax.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

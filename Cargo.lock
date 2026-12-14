@@ -1503,6 +1503,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-diff"
+version = "0.1.0"
+dependencies = [
+ "devforge-java-hir",
+ "devforge-java-parser",
+ "devforge-java-resolve",
+ "devforge-java-stubs",
+ "devforge-java-syntax",
+ "devforge-jvm-api",
+ "devforge-syntax",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-java-format"
 version = "0.1.0"
 dependencies = [

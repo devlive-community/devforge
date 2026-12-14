@@ -4,6 +4,7 @@ mod bench;
 mod bundle;
 mod check;
 mod codegen;
+mod diff_javac;
 mod parity;
 mod rules;
 mod shell;
@@ -26,6 +27,7 @@ fn main() -> ExitCode {
         Some("check") => check::run(&rest),
         Some("api-parity") => parity::run(&rest),
         Some("codegen") => codegen::run(&rest),
+        Some("diff-javac") => diff_javac::run(&rest),
         Some("rules") => rules::run(&rest),
         Some(other) => Err(format!("unknown command: {other}")),
     };
@@ -51,6 +53,9 @@ fn print_usage() {
     println!("  rules [--file <path>]   run the convention scanner (or scan the given files)");
     println!(
         "  codegen [--check]     generate protocol bindings and typed syntax (or verify they are current)"
+    );
+    println!(
+        "  diff-javac [--jdk <home>] [--classpath <jars>] [--min-agreement <percent>] <file or folder>...  compare DevForge's Java semantics with javac"
     );
     println!("  help                  show this message");
 }
