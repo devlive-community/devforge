@@ -1,4 +1,5 @@
-// Language services in the editor: completion, hovers and go to definition, answered by the
+// Language services in the editor: completion, hovers and going to declarations, implementations
+// and types, answered by the
 // language servers the core runs for the document. The core answers about the text of a
 // version it has confirmed, so a question waits until the editor's typing has reached it.
 
@@ -21,10 +22,22 @@ export interface LanguageInfo {
   completion: boolean;
   hover: boolean;
   definition: boolean;
+  implementation: boolean;
+  typeDefinition: boolean;
   triggerCharacters: string[];
 }
 
-export const NO_LANGUAGE: LanguageInfo = { completion: false, hover: false, definition: false, triggerCharacters: [] };
+export const NO_LANGUAGE: LanguageInfo = {
+  completion: false,
+  hover: false,
+  definition: false,
+  implementation: false,
+  typeDefinition: false,
+  triggerCharacters: [],
+};
+
+/** What a jump looks for: the declaration of a name, what implements it, or its type's declaration. */
+export type PlaceKind = "definition" | "implementation" | "typeDefinition";
 
 export interface TextEdit {
   from: number;
@@ -56,10 +69,11 @@ export interface HoverAnswer {
   to?: number;
 }
 
-/** A place in a file: zero-based lines, UTF-16 columns. */
+/** A place in a file: zero-based lines, UTF-16 columns; `preview` the text of its line, when known. */
 export interface Target {
   path: string;
   range: { start: { line: number; character: number }; end: { line: number; character: number } };
+  preview?: string;
 }
 
 /** How the editor reaches the document's servers. */
@@ -68,8 +82,14 @@ export interface LanguageProvider {
   completion(version: number, offset: number, trigger: string | null): Promise<Completions>;
   hover(version: number, offset: number): Promise<HoverAnswer | null>;
   definition(version: number, offset: number): Promise<Target[]>;
-  /** Shows a definition: the editor's own file or another one. */
+  implementation(version: number, offset: number): Promise<Target[]>;
+  typeDefinition(version: number, offset: number): Promise<Target[]>;
+  /** Shows a place: the editor's own file or another one. */
   open(target: Target): void;
+  /** Lets the user pick one of several places found; without it the first is shown. */
+  choose?(targets: Target[], kind: PlaceKind): void;
+  /** Says a jump the user asked for found nothing. */
+  none?(kind: PlaceKind): void;
 }
 
 /** How long a question waits for the editor's typing to reach the core. */
@@ -277,16 +297,35 @@ function hoverSource(provider: LanguageProvider, sync: DocumentSync) {
   };
 }
 
-/** Goes to the definition of what is at `pos`; false when the servers cannot tell. */
-export async function goToDefinition(view: EditorView, provider: LanguageProvider, sync: DocumentSync, pos: number): Promise<boolean> {
-  if (!provider.info().definition) return false;
+/** Goes to what `kind` looks for at `pos`: one place at once, several to choose from; false when nothing is found. */
+export async function goToPlace(
+  kind: PlaceKind,
+  view: EditorView,
+  provider: LanguageProvider,
+  sync: DocumentSync,
+  pos: number,
+): Promise<boolean> {
+  if (!provider.info()[kind]) {
+    provider.none?.(kind);
+    return false;
+  }
   const version = await settled(sync);
   if (version === null) return false;
-  const targets = await provider.definition(version, pos);
-  const target = targets[0];
-  if (!target || view.state.doc.length < pos) return false;
-  provider.open(target);
+  const targets = await provider[kind](version, pos);
+  if (view.state.doc.length < pos) return false;
+  const [first] = targets;
+  if (!first) {
+    provider.none?.(kind);
+    return false;
+  }
+  if (targets.length > 1 && provider.choose) provider.choose(targets, kind);
+  else provider.open(first);
   return true;
+}
+
+/** Goes to the definition of what is at `pos`; false when the servers cannot tell. */
+export function goToDefinition(view: EditorView, provider: LanguageProvider, sync: DocumentSync, pos: number): Promise<boolean> {
+  return goToPlace("definition", view, provider, sync, pos);
 }
 
 /** Whether the key that makes a click go to a definition is down: Cmd on macOS, Ctrl elsewhere. */
@@ -404,12 +443,17 @@ function definitionLinks(provider: LanguageProvider, sync: DocumentSync): Extens
   ];
 }
 
-/** Completion, hovers and go to definition (F12, Mod-b, Mod-click) for `provider`. */
+/**
+ * Completion, hovers and jumps for `provider`: to the declaration (F12, Mod-b, Mod-click), to
+ * implementations (Mod-Alt-b, Mod-Alt-click) and to the type's declaration (Mod-Shift-b).
+ */
 export function language(provider: LanguageProvider, sync: DocumentSync, onError: (reason: unknown) => void): Extension {
-  const definition = (view: EditorView, pos: number) => {
-    void goToDefinition(view, provider, sync, pos).catch(onError);
+  const jump = (kind: PlaceKind) => (view: EditorView, pos: number) => {
+    void goToPlace(kind, view, provider, sync, pos).catch(onError);
     return true;
   };
+  const definition = jump("definition");
+  const atCursor = (kind: PlaceKind) => (view: EditorView) => jump(kind)(view, view.state.selection.main.head);
   return [
     autocompletion({
       override: [completionSource(provider, sync)],
@@ -420,16 +464,20 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
     hoverTooltip(hoverSource(provider, sync), { hideOnChange: true, hoverTime: 400 }),
     definitionLinks(provider, sync),
     keymap.of([
-      { key: "F12", run: (view) => definition(view, view.state.selection.main.head) },
-      { key: "Mod-b", run: (view) => definition(view, view.state.selection.main.head) },
+      { key: "F12", run: atCursor("definition") },
+      { key: "Mod-b", run: atCursor("definition") },
+      { key: "Mod-Alt-b", run: atCursor("implementation") },
+      { key: "Mod-Shift-b", run: atCursor("typeDefinition") },
     ]),
     EditorView.domEventHandlers({
       mousedown(event, view) {
-        if (!definitionKey(event) || event.button !== 0 || !provider.info().definition) return false;
+        if (!definitionKey(event) || event.button !== 0 || event.shiftKey) return false;
+        const kind: PlaceKind = event.altKey ? "implementation" : "definition";
+        if (!provider.info()[kind]) return false;
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
         if (pos === null) return false;
         event.preventDefault();
-        return definition(view, pos);
+        return (kind === "definition" ? definition : jump(kind))(view, pos);
       },
     }),
   ];

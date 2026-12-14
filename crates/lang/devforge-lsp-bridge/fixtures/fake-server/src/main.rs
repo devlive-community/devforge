@@ -140,6 +140,7 @@ fn main() {
                     "completionProvider": { "triggerCharacters": ["."] },
                     "hoverProvider": true,
                     "definitionProvider": true,
+                    "implementationProvider": true,
                 } }));
             }
             "initialized" => {
@@ -202,6 +203,25 @@ fn main() {
                     }
                 };
                 respond(&id.unwrap_or_default(), answer);
+            }
+            // Every later use of the word.
+            "textDocument/implementation" => {
+                let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+                let text = documents.get(uri).cloned().unwrap_or_default();
+                let at = index(&text, &params["position"]);
+                let answer: Vec<Value> = word_at(&text, at)
+                    .map(|(start, end)| {
+                        let word = &text[start..end];
+                        text.match_indices(word)
+                            .filter(|(i, _)| *i > start)
+                            .map(|(i, _)| json!({ "uri": uri, "range": {
+                                "start": position(&text, i),
+                                "end": position(&text, i + word.len()),
+                            } }))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                respond(&id.unwrap_or_default(), json!(answer));
             }
             "fake/config" => respond(&id.unwrap_or_default(), configuration.clone()),
             "fake/text" => {

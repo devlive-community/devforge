@@ -35,10 +35,18 @@ import {
   loadDecorations,
   openFile,
 } from "./store.ts";
+import { choosePlace } from "./PlacePicker.tsx";
 import { attachRevealer, flushReveal } from "./reveals.ts";
 
 /** How long the text rests before its structure is asked for again. */
 const STRUCTURE_PAUSE_MS = 300;
+
+/** Shows `target` in an editor, its name selected. */
+function showTarget(target: Target): void {
+  const { start, end } = target.range;
+  const to = end.line === start.line ? end.character : start.character;
+  void openFile(target.path, { reveal: { line: start.line, from: start.character, to } });
+}
 
 /** What a breakpoint's mark says when pointed at. */
 function describeBreakpoint(spec: Breakpoint): string {
@@ -171,13 +179,13 @@ export function EditorPane({
           call<HoverAnswer | null>("language/hover", { version, offset }),
         definition: (version, offset) =>
           call<Target[]>("language/definition", { version, offset }),
-        open: (target: Target) => {
-          const { start, end } = target.range;
-          const to = end.line === start.line ? end.character : start.character;
-          void openFile(target.path, {
-            reveal: { line: start.line, from: start.character, to },
-          });
-        },
+        implementation: (version, offset) =>
+          call<Target[]>("language/implementation", { version, offset }),
+        typeDefinition: (version, offset) =>
+          call<Target[]>("language/typeDefinition", { version, offset }),
+        open: showTarget,
+        choose: (targets, kind) => choosePlace(targets, kind, showTarget),
+        none: (kind) => toast({ title: i18next.t(`places.none.${kind}`) }),
       },
     });
     editor.current = created;

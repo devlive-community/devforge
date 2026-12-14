@@ -311,7 +311,14 @@ export async function connectEditor(): Promise<void> {
       void splitActive("row");
     } else if (command === "splitDown") {
       void splitActive("column");
-    } else if (command === "expandSelection" || command === "shrinkSelection" || command === "reformatCode") {
+    } else if (
+      command === "expandSelection" ||
+      command === "shrinkSelection" ||
+      command === "reformatCode" ||
+      command === "gotoDeclaration" ||
+      command === "gotoImplementation" ||
+      command === "gotoTypeDeclaration"
+    ) {
       activeCommands()?.run(command);
     } else if (command === "fileStructure") {
       showFileStructure();

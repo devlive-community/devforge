@@ -4,7 +4,7 @@ use devforge_base::PluginId;
 use devforge_plugin_manifest::Manifest;
 use serde_json::json;
 
-use super::{ServedDocument, byte_offset, definition_params, service_def, targets, utf16_offset};
+use super::{ServedDocument, byte_offset, place_params, service_def, targets, utf16_offset};
 
 fn manifest() -> Manifest {
     Manifest::parse(
@@ -85,7 +85,7 @@ fn offsets_go_between_the_page_and_bytes() {
         version: 3,
         text: text.to_string(),
     };
-    let params = definition_params(&document, 4);
+    let params = place_params(&document, 4);
     assert_eq!(params["offset"], json!(7));
     assert_eq!(params["version"], json!(3));
     assert_eq!(params["text"], json!(text));

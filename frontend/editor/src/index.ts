@@ -22,6 +22,7 @@ export {
   completionResult,
   completionType,
   goToDefinition,
+  goToPlace,
   language,
   markdownElement,
   settled,
@@ -32,6 +33,7 @@ export type {
   HoverAnswer,
   LanguageInfo,
   LanguageProvider,
+  PlaceKind,
   Target,
   TextEdit,
 } from "./language.ts";

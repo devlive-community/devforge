@@ -43,7 +43,7 @@ import {
   shrinkSelection,
   structure,
 } from "./structure.ts";
-import { type LanguageProvider, language } from "./language.ts";
+import { type LanguageProvider, type PlaceKind, goToPlace, language } from "./language.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
@@ -51,6 +51,13 @@ const fromCore = Annotation.define<boolean>();
 
 /** Consecutive typing within this many milliseconds undoes as one step. */
 const GROUP_PAUSE_MS = 1200;
+
+/** The jumps `run` takes, by command. */
+const JUMPS: Partial<Record<string, PlaceKind>> = {
+  gotoDeclaration: "definition",
+  gotoImplementation: "implementation",
+  gotoTypeDeclaration: "typeDefinition",
+};
 
 /** The editor settings the user can change. */
 export interface EditorOptionsValues {
@@ -140,7 +147,10 @@ export interface Editor {
   outline(): OutlineNode[];
   /** Puts the cursor at `pos`, centred on screen. */
   goTo(pos: number): void;
-  /** Runs an editor command: `expandSelection`, `shrinkSelection` or `toggleBreakpoint`. */
+  /**
+   * Runs an editor command: `expandSelection`, `shrinkSelection`, `toggleBreakpoint`, or a jump
+   * from the cursor: `gotoDeclaration`, `gotoImplementation` or `gotoTypeDeclaration`.
+   */
   run(command: string): boolean;
   /** Shows the file's breakpoints. */
   setBreakpoints(list: BreakpointSpec[]): void;
@@ -456,6 +466,11 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (command === "expandSelection") return expandSelection(view);
       if (command === "shrinkSelection") return shrinkSelection(view);
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
+      const kind = JUMPS[command];
+      if (kind && options.language) {
+        void goToPlace(kind, view, options.language, sync, view.state.selection.main.head).catch(options.onError ?? (() => {}));
+        return true;
+      }
       return false;
     },
     setBreakpoints(list) {

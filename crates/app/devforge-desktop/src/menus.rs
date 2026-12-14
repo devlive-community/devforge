@@ -90,7 +90,7 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 7] = [
+const EDITOR_COMMANDS: [(&str, &str); 10] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
@@ -98,6 +98,9 @@ const EDITOR_COMMANDS: [(&str, &str); 7] = [
     ("platform.editor.shrinkSelection", "shrinkSelection"),
     ("platform.editor.fileStructure", "fileStructure"),
     ("platform.editor.reformatCode", "reformatCode"),
+    ("platform.editor.gotoDeclaration", "gotoDeclaration"),
+    ("platform.editor.gotoImplementation", "gotoImplementation"),
+    ("platform.editor.gotoTypeDeclaration", "gotoTypeDeclaration"),
 ];
 
 /// An action as search finds it.
@@ -784,7 +787,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 22] = [
+    let groups: [(&str, Option<&str>, bool, &str); 23] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -815,6 +818,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.Find", None, false, "MainMenu.Edit"),
         ("Edit.Format", None, false, "MainMenu.Edit"),
         ("Navigate.Search", None, false, "MainMenu.Navigate"),
+        ("Navigate.Code", None, false, "MainMenu.Navigate"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
         ("Window.Editor", None, false, "MainMenu.Window"),
     ];
@@ -910,6 +914,30 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("CmdOrCtrl+F12")
         .when("window.kind == 'project'")
         .in_group("Navigate.Search"),
+        command(
+            "platform.gotoDeclaration",
+            "action.gotoDeclaration",
+            "platform.editor.gotoDeclaration",
+        )
+        .keys("CmdOrCtrl+B")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Code"),
+        command(
+            "platform.gotoImplementation",
+            "action.gotoImplementation",
+            "platform.editor.gotoImplementation",
+        )
+        .keys("CmdOrCtrl+Alt+B")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Code"),
+        command(
+            "platform.gotoTypeDeclaration",
+            "action.gotoTypeDeclaration",
+            "platform.editor.gotoTypeDeclaration",
+        )
+        .keys("CmdOrCtrl+Shift+B")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Code"),
         command(
             "platform.closeTab",
             "action.closeTab",

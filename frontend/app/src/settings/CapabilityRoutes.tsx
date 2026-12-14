@@ -32,6 +32,8 @@ const CAPABILITY_TITLES = {
   completion: "settings.languages.capability.completion",
   hover: "settings.languages.capability.hover",
   definition: "settings.languages.capability.definition",
+  implementation: "settings.languages.capability.implementation",
+  typeDefinition: "settings.languages.capability.typeDefinition",
   diagnostics: "settings.languages.capability.diagnostics",
 } as const;
 

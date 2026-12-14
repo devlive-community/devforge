@@ -748,6 +748,77 @@ platform = ">=0.1.0"
 }
 
 #[test]
+fn implementations_and_types_are_asked_like_definitions() {
+    let f = fixture();
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({
+                "id": "svc",
+                "language": "plaintext",
+                "impl": "native",
+                "extensions": [".txt"],
+                "capabilities": ["typeDefinition"],
+            }),
+        )
+        .expect("service"),
+    );
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let heard = Arc::clone(&asked);
+    f.servers
+        .set_caller(move |_plugin, _implementation, method, args| {
+            heard.lock().expect("asked").push(method.into());
+            Ok(json!([{ "path": args["path"], "start": 0, "end": 3 }]))
+        });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "one two one one\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+
+    let can = f.servers.info(info.id);
+    assert_eq!(can["implementation"], json!(true), "the server offers it");
+    assert_eq!(can["typeDefinition"], json!(true), "the service offers it");
+
+    // The server: every later "one".
+    let found = f
+        .servers
+        .implementation(info.id, info.version, 1)
+        .expect("implementation");
+    let columns: Vec<&Value> = found
+        .as_array()
+        .expect("places")
+        .iter()
+        .map(|t| &t["range"]["start"]["character"])
+        .collect();
+    assert_eq!(columns, [&json!(8), &json!(12)]);
+    assert_eq!(
+        found[0]["preview"],
+        json!("one two one one"),
+        "several come with their lines"
+    );
+    assert!(asked.lock().expect("asked").is_empty());
+
+    // Only the service answers types; it is asked by the capability's name.
+    let found = f
+        .servers
+        .type_definition(info.id, info.version, 5)
+        .expect("type");
+    assert_eq!(found[0]["range"]["end"]["character"], json!(3));
+    assert_eq!(*asked.lock().expect("asked"), ["typeDefinition"]);
+}
+
+#[test]
 fn shadow_mode_keeps_what_both_providers_answered() {
     use crate::capability_routes::SHADOW;
     use devforge_settings::Layer;

@@ -47,7 +47,8 @@
 //!
 //! Its problems become the document's decoration layer `lsp:<plugin>/<id>`. The page asks
 //! `language/info` (`{id}`), `language/completion` (`{id, version, offset, trigger?}`),
-//! `language/hover` and `language/definition` (`{id, version, offset}`), offsets in UTF-16
+//! `language/hover`, `language/definition`, `language/implementation` and
+//! `language/typeDefinition` (`{id, version, offset}`), offsets in UTF-16
 //! of the document at `version`; sessions hear `language/changed` (`{id}`) when what a
 //! document's servers can do changes.
 
@@ -93,6 +94,42 @@ const START_TIMEOUT: Duration = Duration::from_secs(180);
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 const HOVER_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFINITION_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The questions answered with places in files.
+#[derive(Debug, Clone, Copy)]
+enum Places {
+    Definition,
+    Implementation,
+    TypeDefinition,
+}
+
+impl Places {
+    /// Its name among capabilities, and the method of plugin code that answers it.
+    const fn capability(self) -> &'static str {
+        match self {
+            Self::Definition => "definition",
+            Self::Implementation => "implementation",
+            Self::TypeDefinition => "typeDefinition",
+        }
+    }
+
+    /// The server capability that says a server answers it.
+    const fn server_provider(self) -> &'static str {
+        match self {
+            Self::Definition => "definitionProvider",
+            Self::Implementation => "implementationProvider",
+            Self::TypeDefinition => "typeDefinitionProvider",
+        }
+    }
+
+    const fn server_method(self) -> &'static str {
+        match self {
+            Self::Definition => "textDocument/definition",
+            Self::Implementation => "textDocument/implementation",
+            Self::TypeDefinition => "textDocument/typeDefinition",
+        }
+    }
+}
 /// How long a plugin's command waits for its server to start, preparing it included.
 const EXECUTE_START_TIMEOUT: Duration = Duration::from_secs(600);
 /// How long a plugin's command may run.
@@ -1200,6 +1237,8 @@ impl LanguageServers {
             "completion": !completion.is_empty(),
             "hover": !routed("hoverProvider", "hover").is_empty(),
             "definition": !routed("definitionProvider", "definition").is_empty(),
+            "implementation": !routed("implementationProvider", "implementation").is_empty(),
+            "typeDefinition": !routed("typeDefinitionProvider", "typeDefinition").is_empty(),
             "triggerCharacters": triggers,
         })
     }
@@ -1260,19 +1299,32 @@ impl LanguageServers {
     }
 
     pub fn definition(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
-        let routed = self.routed(id, Some(version), Some("definitionProvider"), "definition")?;
+        self.places(Places::Definition, id, version, offset)
+    }
+
+    pub fn implementation(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        self.places(Places::Implementation, id, version, offset)
+    }
+
+    pub fn type_definition(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        self.places(Places::TypeDefinition, id, version, offset)
+    }
+
+    /// The places `kind` asks for about what is at `offset`, from the first provider that knows.
+    fn places(&self, kind: Places, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        let capability = kind.capability();
+        let routed = self.routed(id, Some(version), Some(kind.server_provider()), capability)?;
         let this = self.this.clone();
         let found = self.ask(
             routed,
-            "definition",
+            capability,
             Arc::new(move |answerer: &Answerer| match answerer {
                 Answerer::Server(running, document) => {
                     let params = features::position_params(document, offset);
-                    let answer = running.server.request(
-                        "textDocument/definition",
-                        params,
-                        DEFINITION_TIMEOUT,
-                    )?;
+                    let answer =
+                        running
+                            .server
+                            .request(kind.server_method(), params, DEFINITION_TIMEOUT)?;
                     Ok(features::targets(&answer))
                 }
                 Answerer::Code(def, document) => {
@@ -1286,8 +1338,8 @@ impl LanguageServers {
                     let answer = caller(
                         &def.plugin,
                         &def.implementation,
-                        "definition",
-                        &language_services::definition_params(document, offset),
+                        capability,
+                        &language_services::place_params(document, offset),
                     )?;
                     language_services::targets(&def.plugin, &answer, |path| {
                         servers
@@ -1299,15 +1351,37 @@ impl LanguageServers {
             }),
             |found: &Vec<features::Target>| found.is_empty(),
             |found: &Vec<features::Target>| {
-                json!(
-                    found
-                        .iter()
-                        .map(|t| format!("{}:{}", t.path.display(), t.range.start.line))
-                        .collect::<Vec<_>>()
-                )
+                let mut places: Vec<String> = found
+                    .iter()
+                    .map(|t| format!("{}:{}", t.path.display(), t.range.start.line))
+                    .collect();
+                places.sort_unstable();
+                json!(places)
             },
         )?;
-        to_value(&found.unwrap_or_default())
+        let found = found.unwrap_or_default();
+        if found.len() < 2 {
+            return to_value(&found);
+        }
+        // Several to choose from: each with the text of its line.
+        let mut texts: HashMap<PathBuf, Option<String>> = HashMap::new();
+        let mut places = Vec::with_capacity(found.len());
+        for target in found {
+            let text = texts.entry(target.path.clone()).or_insert_with(|| {
+                self.documents
+                    .text_of(&target.path)
+                    .or_else(|| std::fs::read_to_string(&target.path).ok())
+            });
+            let mut place = to_value(&target)?;
+            if let Some(line) = text
+                .as_deref()
+                .and_then(|t| t.lines().nth(target.range.start.line as usize))
+            {
+                place["preview"] = json!(preview(line));
+            }
+            places.push(place);
+        }
+        Ok(Value::Array(places))
     }
 
     /// The routes the user can choose among: for each language a server is declared for, each
@@ -1631,7 +1705,29 @@ impl LanguageServers {
             let params: AtParams = from_value(params)?;
             this.definition(params.id, params.version, params.offset)
         })?;
+        let this = Arc::clone(self);
+        router.request("language/implementation", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.implementation(params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/typeDefinition", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.type_definition(params.id, params.version, params.offset)
+        })?;
         Ok(())
+    }
+}
+
+/// The longest line text shown beside a place.
+const PREVIEW_CHARS: usize = 160;
+
+/// `line` as shown beside a place: trimmed, and cut when long.
+fn preview(line: &str) -> String {
+    let line = line.trim();
+    match line.char_indices().nth(PREVIEW_CHARS) {
+        Some((cut, _)) => format!("{}…", &line[..cut]),
+        None => line.to_string(),
     }
 }
 

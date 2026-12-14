@@ -7,7 +7,7 @@
 //! language = "java"
 //! extensions = [".java"]
 //! impl = "java"
-//! capabilities = ["definition"]
+//! capabilities = ["definition", "implementation", "typeDefinition"]
 //! ```
 //!
 //! Its name among providers is `<plugin>/<id>`; unless a route says otherwise it comes after
@@ -17,6 +17,8 @@
 //! - `definition` with `{path, version, text, offset}`: the declarations of what is at
 //!   `offset`, `[{path, start, end}]` (`start` and `end` of the declaration's name in the file
 //!   at `path`); `[]` when it knows none, which hands over to the next provider.
+//! - `implementation`, asked the same way: what implements or overrides what is at `offset`.
+//! - `typeDefinition`, asked the same way: the declaration of the type of what is at `offset`.
 
 use std::path::{Path, PathBuf};
 
@@ -30,7 +32,7 @@ use serde_json::{Value, json};
 /// The platform's extension point for language services.
 pub const SERVICE_POINT: &str = "org.devlive.devforge.platform.languageService";
 /// The capabilities a service may answer.
-pub const SERVED: &[&str] = &["definition"];
+pub const SERVED: &[&str] = &["definition", "implementation", "typeDefinition"];
 /// Larger files are not sent.
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 
@@ -156,8 +158,9 @@ pub fn utf16_offset(text: &str, offset: usize) -> Option<usize> {
     Some(before.encode_utf16().count())
 }
 
-/// What `definition` is sent for the UTF-16 `offset` of `document`.
-pub fn definition_params(document: &ServedDocument, offset: usize) -> Value {
+/// What `definition`, `implementation` and `typeDefinition` are sent for the UTF-16 `offset`
+/// of `document`.
+pub fn place_params(document: &ServedDocument, offset: usize) -> Value {
     json!({
         "path": document.path,
         "version": document.version,

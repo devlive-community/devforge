@@ -339,6 +339,9 @@
     "expandSelection": "Expand Selection",
     "shrinkSelection": "Shrink Selection",
     "fileStructure": "File Structure…",
+    "gotoDeclaration": "Declaration",
+    "gotoImplementation": "Implementations",
+    "gotoTypeDeclaration": "Type Declaration",
     "reformatCode": "Reformat Code",
     "run": "Run",
     "stop": "Stop",
@@ -470,6 +473,8 @@
         "completion": "Completion",
         "hover": "Hover",
         "definition": "Go to definition",
+        "implementation": "Go to implementation",
+        "typeDefinition": "Go to type declaration",
         "diagnostics": "Problems"
       }
     }
@@ -539,6 +544,16 @@
     "nothing": "Nothing found",
     "typeToSearch": "Type to search",
     "hint": "Tab switches · Shift Shift opens"
+  },
+  "places": {
+    "definition": "Choose a declaration ({count})",
+    "implementation": "Choose an implementation ({count})",
+    "typeDefinition": "Choose a type ({count})",
+    "none": {
+      "definition": "No declaration found",
+      "implementation": "No implementations found",
+      "typeDefinition": "No type declaration found"
+    }
   },
   "fileStructure": {
     "placeholder": "Filter the structure",

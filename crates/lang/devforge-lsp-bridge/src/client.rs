@@ -157,6 +157,8 @@ pub fn client_capabilities() -> Value {
             },
             "hover": { "contentFormat": ["markdown", "plaintext"] },
             "definition": { "linkSupport": true },
+            "implementation": { "linkSupport": true },
+            "typeDefinition": { "linkSupport": true },
             "publishDiagnostics": { "relatedInformation": false, "versionSupport": true },
         },
         "window": { "workDoneProgress": true },

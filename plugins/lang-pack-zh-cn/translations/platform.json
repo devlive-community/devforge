@@ -339,6 +339,9 @@
     "expandSelection": "扩展选区",
     "shrinkSelection": "收缩选区",
     "fileStructure": "文件结构…",
+    "gotoDeclaration": "声明",
+    "gotoImplementation": "实现",
+    "gotoTypeDeclaration": "类型声明",
     "reformatCode": "重新格式化代码",
     "run": "运行",
     "stop": "停止",
@@ -470,6 +473,8 @@
         "completion": "补全",
         "hover": "悬停提示",
         "definition": "跳转到定义",
+        "implementation": "跳转到实现",
+        "typeDefinition": "跳转到类型声明",
         "diagnostics": "问题"
       }
     }
@@ -539,6 +544,16 @@
     "nothing": "没有找到",
     "typeToSearch": "输入以搜索",
     "hint": "Tab 切换 · 连按两次 Shift 打开"
+  },
+  "places": {
+    "definition": "选择声明（{count} 个）",
+    "implementation": "选择实现（{count} 个）",
+    "typeDefinition": "选择类型（{count} 个）",
+    "none": {
+      "definition": "找不到声明",
+      "implementation": "找不到实现",
+      "typeDefinition": "找不到类型声明"
+    }
   },
   "fileStructure": {
     "placeholder": "筛选结构",
