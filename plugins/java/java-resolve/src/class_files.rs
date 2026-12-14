@@ -29,6 +29,9 @@ pub fn add_jdk(classes: &mut ClassSet, home: &Path) -> Result<(), String> {
                         .flatten()
                 };
                 if let Ok(Some(stub)) = binary_stub(&bytes, &mut nested) {
+                    if let Some(package) = &stub.package {
+                        classes.add_module_package(module, package);
+                    }
                     classes.add_stub(&stub);
                 }
             }

@@ -50,7 +50,7 @@ After a value's `.`, postfix templates turn the expression before the dot into t
 
 Those that write a statement are offered only where the expression is a statement of its own; `not`, `par` and `cast` anywhere. Tab moves through the names a template leaves to fill in.
 
-To have it answer, choose it for **Completion** under **Who answers what**; until then JDT LS answers. It does not yet offer keywords, classes that still need an import, or members of a receiver whose type needs inference, for example one a lambda gives; JDT LS is asked for those.
+To have it answer, choose it for **Completion** under **Who answers what**; until then JDT LS answers. Classes of other packages that the file does not import yet are offered too, once you type a letter: those whose names match what you typed, up to 100 at a time, more as you type. Picking one adds its `import`, in order among the file's imports, or after the `package` line when there are none. Packages a JDK module keeps to itself, such as `jdk.internal`, are left out. It does not yet offer keywords, or members of a receiver whose type needs inference, for example one a lambda gives; JDT LS is asked for those.
 
 ## Colors by meaning
 

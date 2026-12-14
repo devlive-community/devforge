@@ -391,7 +391,7 @@ fn completions_come_from_the_model_once_it_is_made() {
     let args = json!({ "path": user, "text": text, "offset": offset, "trigger": "." });
     assert_eq!(
         navigation.complete(args.clone()).expect("complete"),
-        json!({ "items": [] }),
+        json!({ "items": [], "incomplete": false }),
         "no model yet"
     );
 

@@ -134,6 +134,7 @@ impl Collector<'_> {
                     deprecated: false,
                     start: Some(start),
                     snippet: true,
+                    edits: Vec::new(),
                 },
                 None,
             );

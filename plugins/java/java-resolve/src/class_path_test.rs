@@ -48,3 +48,23 @@ fn packages_list_their_classes_and_subpackages() {
     assert_eq!(classes.packages_in("java.util"), ["java.util.concurrent"]);
     assert_eq!(classes.packages_in(""), ["java"]);
 }
+
+#[test]
+fn a_module_package_is_seen_only_when_exported() {
+    let mut set = ClassSet::new();
+    set.add_class("java.util.List");
+    set.add_class("jdk.internal.Secret");
+    set.add_class("com.example.Free");
+    set.add_module_package("java.base", "java.util");
+    set.add_module_package("java.base", "jdk.internal");
+    set.add_export("java.base", "java.util");
+    assert!(set.exported("java.util"));
+    assert!(!set.exported("jdk.internal"), "java.base keeps it");
+    assert!(set.exported("com.example"), "in no module");
+    let mut top: Vec<&str> = set.top_level_classes().collect();
+    top.sort();
+    assert_eq!(
+        top,
+        ["com.example.Free", "java.util.List", "jdk.internal.Secret"]
+    );
+}

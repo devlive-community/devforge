@@ -142,11 +142,11 @@ impl Navigation {
     pub fn complete(&self, args: Value) -> Result<Value> {
         let PlaceArgs { path, text, offset } = serde_json::from_value(args)
             .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
-        let items = match self.ready(&path) {
-            Some(project) => project.complete(&SourceFile::parse(path, text), offset),
-            None => Vec::new(),
+        let found = match self.ready(&path) {
+            Some(project) => project.completions(&SourceFile::parse(path, text), offset),
+            None => Default::default(),
         };
-        Ok(serde_json::json!({ "items": items }))
+        Ok(serde_json::to_value(found).unwrap_or_default())
     }
 
     /// The open project `path` is in: the innermost.

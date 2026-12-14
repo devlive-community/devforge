@@ -409,3 +409,112 @@ fn a_lambda_parameter_is_offered_in_the_initializer_around_it() {
         "not in its own initializer: {found:?}"
     );
 }
+
+#[test]
+fn classes_not_imported_are_offered_with_their_import() {
+    let project = project();
+    let typed = "Ma";
+    let text = SHOP.replace("/*HERE*/", typed);
+    let offset = SHOP.find("/*HERE*/").expect("here") + typed.len();
+    let file = SourceFile::parse(PathBuf::from("/src/shop/Shop.java"), text.clone());
+    let found = project.completions(&file, offset);
+    let map = found.items.iter().find(|c| c.label == "Map").expect("Map");
+    assert_eq!(map.detail.as_deref(), Some("java.util"));
+    // After the last import, the static ones before it.
+    let after =
+        text.find("import java.util.List;").expect("import") + "import java.util.List;".len();
+    assert_eq!(
+        map.edits,
+        [super::Edit {
+            start: after,
+            end: after,
+            insert: "\nimport java.util.Map;".to_string()
+        }]
+    );
+    // What the file sees already needs no import, and comes once.
+    let list = completions("Li");
+    let lists: Vec<_> = list.iter().filter(|c| c.label == "List").collect();
+    assert_eq!(lists.len(), 1);
+    assert!(lists[0].edits.is_empty());
+    assert!(
+        completions("Str").iter().all(|c| c.edits.is_empty()),
+        "java.lang needs none"
+    );
+    // Nothing typed: the classes to import come with the first letter.
+    let nothing = project.completions(
+        &SourceFile::parse(
+            PathBuf::from("/src/shop/Shop.java"),
+            SHOP.replace("/*HERE*/", ""),
+        ),
+        SHOP.find("/*HERE*/").expect("here"),
+    );
+    assert!(nothing.incomplete);
+    assert!(nothing.items.iter().all(|c| c.edits.is_empty()));
+}
+
+#[test]
+fn imports_go_in_order_after_the_package_or_first() {
+    let mut classes = ClassSet::new();
+    for class in [
+        "java.util.Map",
+        "java.util.ArrayList",
+        "jdk.internal.Hidden",
+        "java.io.File",
+    ] {
+        classes.add_class(class);
+    }
+    classes.add_module_package("java.base", "java.util");
+    classes.add_module_package("java.base", "java.io");
+    classes.add_module_package("java.base", "jdk.internal");
+    classes.add_export("java.base", "java.util");
+    classes.add_export("java.base", "java.io");
+    let project = Project::new(classes, Vec::new());
+    let ask = |text: &str, typed: &str| {
+        let at = text.find("/*HERE*/").expect("here");
+        let file = SourceFile::parse(
+            PathBuf::from("/src/a/A.java"),
+            text.replace("/*HERE*/", typed),
+        );
+        project.completions(&file, at + typed.len()).items
+    };
+    // Between the imports, by name.
+    let text = "package a;\n\nimport java.io.File;\nimport java.util.Map;\n\nclass A { /*HERE*/ }";
+    let found = ask(text, "Arr");
+    let array = found
+        .iter()
+        .find(|c| c.label == "ArrayList")
+        .expect("ArrayList");
+    let at = text.find("import java.util.Map;").expect("map");
+    assert_eq!(
+        (array.edits[0].start, array.edits[0].insert.as_str()),
+        (at, "import java.util.ArrayList;\n")
+    );
+    // After the package when there is no import, first when there is no package.
+    let text = "package a;\nclass A { /*HERE*/ }";
+    let found = ask(text, "Fi");
+    let edit = &found
+        .iter()
+        .find(|c| c.label == "File")
+        .expect("File")
+        .edits[0];
+    assert_eq!(
+        (edit.start, edit.insert.as_str()),
+        ("package a;".len(), "\n\nimport java.io.File;")
+    );
+    let text = "class A { /*HERE*/ }";
+    let found = ask(text, "Fi");
+    let edit = &found
+        .iter()
+        .find(|c| c.label == "File")
+        .expect("File")
+        .edits[0];
+    assert_eq!(
+        (edit.start, edit.insert.as_str()),
+        (0, "import java.io.File;\n\n")
+    );
+    // A package its module keeps is not offered.
+    assert!(ask(text, "Hid").iter().all(|c| c.label != "Hidden"));
+    // Matched as the editor does: the first letter, then the rest in order.
+    assert!(ask(text, "AL").iter().any(|c| c.label == "ArrayList"));
+    assert!(ask(text, "rL").iter().all(|c| c.label != "ArrayList"));
+}

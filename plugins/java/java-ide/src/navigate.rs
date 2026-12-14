@@ -986,7 +986,7 @@ pub use hover::Hover;
 
 #[path = "complete.rs"]
 mod complete;
-pub use complete::Completion;
+pub use complete::{Completion, Completions, Edit};
 
 #[cfg(test)]
 #[path = "navigate_test.rs"]

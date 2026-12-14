@@ -114,11 +114,40 @@ pub struct ClassSet {
     packages: HashSet<String>,
     modules: BTreeMap<String, BTreeSet<String>>,
     infos: HashMap<String, Arc<ClassInfo>>,
+    /// The module each package of a module's is in: the JDK's.
+    package_modules: HashMap<String, String>,
 }
 
 impl ClassSet {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Every top-level class, by binary name, in no order.
+    pub fn top_level_classes(&self) -> impl Iterator<Item = &str> {
+        self.classes
+            .iter()
+            .map(String::as_str)
+            .filter(|binary| !binary.contains('$'))
+    }
+
+    /// Says package `package` is in module `module`: it is seen outside the module only when
+    /// the module exports it.
+    pub fn add_module_package(&mut self, module: &str, package: &str) {
+        if !self.package_modules.contains_key(package) {
+            self.package_modules
+                .insert(package.to_string(), module.to_string());
+        }
+    }
+
+    /// Whether code outside any module sees package `package`: one in no module, or one its
+    /// module exports to everyone.
+    pub fn exported(&self, package: &str) -> bool {
+        self.package_modules.get(package).is_none_or(|module| {
+            self.modules
+                .get(module)
+                .is_some_and(|exported| exported.contains(package))
+        })
     }
 
     /// The top-level classes of package `package` (dotted; empty for the unnamed package), by

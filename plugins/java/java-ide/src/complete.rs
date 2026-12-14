@@ -30,8 +30,8 @@ use devforge_java_stubs::{FieldStub, MethodStub, Modifiers, TypeArgument, TypeKi
 use devforge_java_syntax::kinds::{
     BLOCK, CATCH_CLAUSE, CLASS_TYPE, COMPACT_CONSTRUCTOR_DECL, CONSTRUCTOR_DECL, DOT, FIELD_ACCESS,
     FOR_EACH_STMT, FOR_STMT, IMPORT_DECL, LAMBDA_EXPR, METHOD_CALL, METHOD_DECL, NAME, NAME_EXPR,
-    NEW_EXPR, QUALIFIED_NAME, STATIC_KW, SWITCH_GROUP, SWITCH_RULE, TRY_STMT, TYPE_PARAM,
-    TYPE_PARAMS, VARIABLE_DECLARATOR,
+    NEW_EXPR, PACKAGE_DECL, QUALIFIED_NAME, STATIC_KW, SWITCH_GROUP, SWITCH_RULE, TRY_STMT,
+    TYPE_PARAM, TYPE_PARAMS, VARIABLE_DECLARATOR,
 };
 use devforge_syntax::SyntaxNode;
 
@@ -57,7 +57,29 @@ pub struct Completion {
     /// `insert` is a template with fields to fill in (`${1:name}`, `${0}`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub snippet: bool,
+    /// More changes it makes when picked: the `import` of a class not yet imported.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub edits: Vec<Edit>,
 }
+
+/// A change of the file: `start..end` (bytes) replaced by `insert`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Edit {
+    pub start: usize,
+    pub end: usize,
+    pub insert: String,
+}
+
+/// What can be written at an offset; `incomplete` when typing more may offer what is not
+/// here (classes to import are offered by what is typed, and only so many).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Completions {
+    pub items: Vec<Completion>,
+    pub incomplete: bool,
+}
+
+/// The classes to import offered at once at most.
+const IMPORTABLE: usize = 100;
 
 /// The nodes that end where the variables declared in them are seen.
 const SCOPES: &[devforge_syntax::SyntaxKind] = &[
@@ -78,8 +100,13 @@ impl Project {
     /// The names that can be written at `offset` (in bytes) of `file`, in the order to offer
     /// them; `file` may be newer than the project's copy of it.
     pub fn complete(&self, file: &SourceFile, offset: usize) -> Vec<Completion> {
+        self.completions(file, offset).items
+    }
+
+    /// [`Project::complete`], and whether typing more may offer more.
+    pub fn completions(&self, file: &SourceFile, offset: usize) -> Completions {
         if !file.text.is_char_boundary(offset) {
-            return Vec::new();
+            return Completions::default();
         }
         let (before, after) = file.text.split_at(offset);
         let call_follows = after
@@ -96,9 +123,13 @@ impl Project {
                 items: Vec::new(),
                 types: Vec::new(),
                 seen: HashSet::new(),
+                incomplete: false,
             };
             collector.collect();
-            collector.items
+            Completions {
+                items: collector.items,
+                incomplete: collector.incomplete,
+            }
         };
         // Typing in a body changes no declaration: the project's classes stand as they are,
         // and only the file's text is read anew.
@@ -122,6 +153,7 @@ struct Collector<'a> {
     items: Vec<Completion>,
     /// The type of the value of each item, where it has one.
     types: Vec<Option<TypeRef>>,
+    incomplete: bool,
     /// What is offered, by kind and name, so that a nearer one hides a farther one.
     seen: HashSet<String>,
 }
@@ -497,6 +529,136 @@ impl Collector<'_> {
             }
         }
         self.public_classes("java.lang");
+        self.importable();
+    }
+
+    /// The public classes of other packages the file does not see yet, by what is typed: each
+    /// imports itself when picked.
+    fn importable(&mut self) {
+        let text = &self.reader.file.text;
+        let typed: String = text[..self.offset]
+            .chars()
+            .rev()
+            .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '$')
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        // Nothing typed would offer every class: they come with the first letter.
+        if typed.is_empty() {
+            self.incomplete = true;
+            return;
+        }
+        let wanted = typed.to_lowercase();
+        let classes = &self.reader.project.classes;
+        let own = self.reader.file.tree.package.clone().unwrap_or_default();
+        let mut found: Vec<&str> = classes
+            .top_level_classes()
+            .filter(|binary| {
+                let (package, simple) = binary.rsplit_once('.').unwrap_or(("", binary));
+                !package.is_empty()
+                    && package != own
+                    && package != "java.lang"
+                    && matches_typed(simple, &wanted)
+                    && !self.seen.contains(&format!("t:{simple}"))
+                    && classes.exported(package)
+                    && classes
+                        .class(binary)
+                        .is_none_or(|info| info.modifiers.has(Modifiers::PUBLIC))
+            })
+            .collect();
+        let simple = |binary: &str| {
+            binary
+                .rsplit_once('.')
+                .map_or(binary, |(_, s)| s)
+                .to_string()
+        };
+        // Those that start with what is typed as typed first, then the shorter names.
+        found.sort_by_key(|binary| {
+            let name = simple(binary);
+            (!name.starts_with(&typed), name.len(), binary.to_string())
+        });
+        if found.len() > IMPORTABLE {
+            found.truncate(IMPORTABLE);
+            self.incomplete = true;
+        }
+        let found: Vec<String> = found.into_iter().map(str::to_string).collect();
+        let mut offered = HashSet::new();
+        for binary in found {
+            let name = simple(&binary);
+            let before = self.items.len();
+            // Two classes of one name: both are offered, each with its package.
+            let key = if offered.insert(name.clone()) {
+                format!("t:{name}")
+            } else {
+                format!("t:{binary}")
+            };
+            self.class_as(&binary, key);
+            if self.items.len() > before {
+                let edit = self.import_edit(&binary);
+                if let Some(item) = self.items.last_mut() {
+                    item.edits = vec![edit];
+                }
+            }
+        }
+    }
+
+    /// The edit that imports class `binary`: among the file's imports in their order, else
+    /// after its package.
+    fn import_edit(&self, binary: &str) -> Edit {
+        let root = &self.reader.file.root;
+        let imports: Vec<SyntaxNode> = root
+            .children()
+            .filter(|c| c.kind() == IMPORT_DECL)
+            .collect();
+        let line = format!("import {};", binary.replace('$', "."));
+        let name = |import: &SyntaxNode| {
+            import
+                .children()
+                .find(|c| c.kind() == QUALIFIED_NAME)
+                .map(|n| n.text().to_string().split_whitespace().collect::<String>())
+                .unwrap_or_default()
+        };
+        let is_static =
+            |import: &SyntaxNode| import.children_with_tokens().any(|e| e.kind() == STATIC_KW);
+        if let Some(next) = imports
+            .iter()
+            .find(|import| !is_static(import) && name(import).as_str() > binary)
+        {
+            let start = usize::from(next.text_range().start());
+            return Edit {
+                start,
+                end: start,
+                insert: format!("{line}\n"),
+            };
+        }
+        if let Some(last) = imports
+            .iter()
+            .rfind(|import| !is_static(import))
+            .or(imports.last())
+        {
+            let end = usize::from(last.text_range().end());
+            return Edit {
+                start: end,
+                end,
+                insert: format!("\n{line}"),
+            };
+        }
+        match root.children().find(|c| c.kind() == PACKAGE_DECL) {
+            Some(package) => {
+                let end = usize::from(package.text_range().end());
+                Edit {
+                    start: end,
+                    end,
+                    insert: format!("\n\n{line}"),
+                }
+            }
+            None => Edit {
+                start: 0,
+                end: 0,
+                insert: format!("{line}\n\n"),
+            },
+        }
     }
 
     /// The member types of `class`, its own and those it inherits.
@@ -539,6 +701,12 @@ impl Collector<'_> {
 
     /// The class `binary`, by its simple name.
     fn class(&mut self, binary: &str) {
+        let simple = binary.rsplit(['.', '$']).next().unwrap_or(binary);
+        self.class_as(binary, format!("t:{simple}"));
+    }
+
+    /// The class `binary`, unless one offered under `key` came first.
+    fn class_as(&mut self, binary: &str, key: String) {
         let (container, simple) = match binary.rsplit_once('$') {
             Some((outer, simple)) => (outer.replace('$', "."), simple),
             None => match binary.rsplit_once('.') {
@@ -564,7 +732,7 @@ impl Collector<'_> {
         let ty = self
             .constructing
             .then(|| TypeRef::Class(devforge_java_stubs::ClassRef::named(binary)));
-        self.offer(format!("t:{simple}"), item, ty);
+        self.offer(key, item, ty);
     }
 
     fn method_item(&self, method: &MethodStub) -> Completion {
@@ -602,6 +770,7 @@ impl Collector<'_> {
             deprecated: method.modifiers.has(Modifiers::DEPRECATED),
             start: None,
             snippet,
+            edits: Vec::new(),
         }
     }
 
@@ -670,6 +839,20 @@ fn names_type(walk: &Walk<'_, '_>, expr: devforge_java_hir::ExprId) -> bool {
     }
 }
 
+/// Whether the simple name `simple` matches `wanted` (typed, in lower case): its first letter,
+/// then the rest in order, as the editor matches.
+fn matches_typed(simple: &str, wanted: &str) -> bool {
+    let mut name = simple.chars().flat_map(char::to_lowercase);
+    let mut wanted = wanted.chars();
+    let Some(first) = wanted.next() else {
+        return true;
+    };
+    if name.next() != Some(first) {
+        return false;
+    }
+    wanted.all(|c| name.any(|n| n == c))
+}
+
 /// An item that writes its label.
 fn plain(label: &str, kind: &'static str, detail: Option<String>) -> Completion {
     Completion {
@@ -681,6 +864,7 @@ fn plain(label: &str, kind: &'static str, detail: Option<String>) -> Completion 
         deprecated: false,
         start: None,
         snippet: false,
+        edits: Vec::new(),
     }
 }
 
