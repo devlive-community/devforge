@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use super::{Model, local};
+use super::{Jdk, Model, Runtime, local, runtimes};
 
 fn project() -> serde_json::Value {
     json!({
@@ -132,4 +132,80 @@ fn modules_from_maven_or_gradle_turn_on_the_servers_own_importer() {
         "plain folders: the invisible project"
     );
     assert_eq!(read(&["maven", "gradle"]).imports(), (true, true));
+}
+
+/// A JDK of `version` in a folder of its own under `root`, with sources when `sources`.
+fn jdk(root: &Path, name: &str, version: &str, sources: bool) -> Jdk {
+    let home = root.join(name);
+    std::fs::create_dir_all(home.join("lib")).expect("home");
+    if sources {
+        std::fs::write(home.join("lib/src.zip"), b"").expect("src.zip");
+    }
+    Jdk {
+        home,
+        version: version.to_string(),
+    }
+}
+
+#[test]
+fn each_java_version_gets_one_runtime_the_projects_jdk_the_default() {
+    let root = tempfile::tempdir().expect("root");
+    let root = root.path();
+    let older_21 = jdk(root, "a", "21.0.5+11", true);
+    let newer_21 = jdk(root, "b", "21.0.8+9", true);
+    let bare_21 = jdk(root, "c", "21.0.9+1", false);
+    let java_8 = jdk(root, "d", "1.8.0_202", true);
+    let java_17 = jdk(root, "e", "17.0.12+1", false);
+    let all = [&older_21, &newer_21, &bare_21, &java_8, &java_17].map(Clone::clone);
+
+    let runtime = |name: &str, jdk: &Jdk, default: bool| Runtime {
+        name: name.to_string(),
+        path: jdk.home.clone(),
+        default,
+    };
+    // The newest with sources for each version; the project's JDK the default.
+    assert_eq!(
+        runtimes(&all, Some(&java_17.home)),
+        vec![
+            runtime("JavaSE-1.8", &java_8, false),
+            runtime("JavaSE-17", &java_17, true),
+            runtime("JavaSE-21", &newer_21, false),
+        ]
+    );
+    // The project's JDK stands for its version even when another is newer.
+    assert_eq!(
+        runtimes(&all, Some(&older_21.home))[2],
+        runtime("JavaSE-21", &older_21, true)
+    );
+    // With no JDK of its own, the project leaves the default to the server.
+    assert!(runtimes(&all, None).iter().all(|runtime| !runtime.default));
+    assert!(runtimes(&[], None).is_empty());
+}
+
+#[test]
+fn runtimes_are_configured_only_when_there_are_some() {
+    let mut model = Model::default();
+    assert_eq!(
+        model.settings()["java"]["configuration"],
+        json!({ "updateBuildConfiguration": "disabled" })
+    );
+    model.runtimes = vec![
+        Runtime {
+            name: "JavaSE-17".to_string(),
+            path: PathBuf::from("/jdk/17"),
+            default: false,
+        },
+        Runtime {
+            name: "JavaSE-21".to_string(),
+            path: PathBuf::from("/jdk/21"),
+            default: true,
+        },
+    ];
+    assert_eq!(
+        model.settings()["java"]["configuration"]["runtimes"],
+        json!([
+            { "name": "JavaSE-17", "path": "/jdk/17" },
+            { "name": "JavaSE-21", "path": "/jdk/21", "default": true },
+        ])
+    );
 }

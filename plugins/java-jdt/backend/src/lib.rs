@@ -13,7 +13,8 @@
 //!
 //! The project model is the server's (see [`settings`]): handed over in `launch` and again
 //! with `language/configure` whenever the IDE's model of a project with a running server
-//! changes (`platform.workspace.changed`).
+//! changes (`platform.workspace.changed`). So are the JDKs the toolchains plugin knows (its
+//! service [`TOOLCHAINS`]), the one it gave the project the default.
 //!
 //! Other plugins extend the server. A plugin contributing to the extension point
 //! [`BUNDLES_POINT`] names a jar resource of its own (`resource = "<id>"`, an OSGi bundle for
@@ -52,6 +53,10 @@ pub const RESOURCE: &str = "jdtls";
 pub const TASK: &str = "prepare";
 /// The service lending the Java runtime it runs on.
 pub const RUNTIME: &str = "devforge:jvm-bridge/runtime@1.0.0";
+/// The service of the JDKs on this machine, and which one a project was given.
+pub const TOOLCHAINS: &str = "devforge:toolchains/registry@1.0.0";
+/// How long reading them may take.
+const TOOLCHAINS_TIMEOUT: Duration = Duration::from_secs(10);
 /// The extension point other plugins name their bundles at.
 pub const BUNDLES_POINT: &str = "org.devlive.devforge.java-jdt.bundles";
 /// The service running the server's commands, and its implementation.
@@ -111,13 +116,51 @@ impl JdtPlugin {
 
     /// The model of the project at `root`, as JDT LS gets it; none when the IDE has none.
     fn model(host: &Host, root: &Path) -> Model {
-        match host.request("workspace/get", json!({ "project": root })) {
+        let mut model = match host.request("workspace/get", json!({ "project": root })) {
             Ok(info) => Model::read(root, &info["project"]),
             Err(error) => {
                 log(&error);
                 Model::default()
             }
+        };
+        match Self::jdks(host, root) {
+            Ok((jdks, chosen)) => model.runtimes = settings::runtimes(&jdks, chosen.as_deref()),
+            Err(error) => log(&error),
         }
+        model
+    }
+
+    /// The JDKs on this machine, and the one the project at `root` gets: the one it was given,
+    /// else the default.
+    fn jdks(host: &Host, root: &Path) -> Result<(Vec<settings::Jdk>, Option<PathBuf>)> {
+        let call = |method: &str, args: Value| {
+            host.call_service(TOOLCHAINS, method, args, TOOLCHAINS_TIMEOUT)
+        };
+        let listed = call("list", json!({ "kind": "jdk" }))?;
+        let entries: Vec<&Value> = listed
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|entry| entry["missing"] != json!(true))
+            .collect();
+        let home = |value: &Value| value["home"].as_str().map(PathBuf::from);
+        let jdks = entries
+            .iter()
+            .filter_map(|entry| {
+                Some(settings::Jdk {
+                    home: home(entry)?,
+                    version: entry["version"].as_str()?.to_string(),
+                })
+            })
+            .collect();
+        let bound = call("bound", json!({ "project": root, "kind": "jdk" }))?;
+        let chosen = home(&bound).or_else(|| {
+            entries
+                .iter()
+                .find(|entry| entry["default"] == json!(true))
+                .and_then(|entry| home(entry))
+        });
+        Ok((jdks, chosen))
     }
 
     /// Answers `launch` for the project at `root`.
