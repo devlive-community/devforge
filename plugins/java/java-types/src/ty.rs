@@ -24,9 +24,22 @@ pub enum Ty {
     Null,
     /// `A & B`: a type variable's bounds, a cast's types.
     Intersection(Vec<Ty>),
+    /// A wildcard captured (JLS 5.1.10): a fresh type variable between its bounds.
+    Captured(Box<Captured>),
     /// What is not known: an unresolved name, a broken expression. It converts to and from
     /// anything, so one error does not make others.
     Error,
+}
+
+/// A captured wildcard: its own type variable, told apart by `id`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Captured {
+    pub id: u32,
+    pub upper: Ty,
+    /// For `? super T`: `T`.
+    pub lower: Option<Ty>,
+    /// The wildcard captured, for showing it.
+    pub wildcard: TyArg,
 }
 
 /// A type argument.
@@ -112,6 +125,7 @@ impl Ty {
                 | Self::Variable(_)
                 | Self::Null
                 | Self::Intersection(_)
+                | Self::Captured(_)
         )
     }
 
@@ -192,6 +206,15 @@ impl fmt::Display for Ty {
                     write!(f, "{t}")?;
                 }
                 Ok(())
+            }
+            Self::Captured(captured) => {
+                write!(f, "capture#{} of ", captured.id)?;
+                match &captured.wildcard {
+                    TyArg::Any => f.write_str("?"),
+                    TyArg::Extends(t) => write!(f, "? extends {t}"),
+                    TyArg::Super(t) => write!(f, "? super {t}"),
+                    TyArg::Type(t) => write!(f, "{t}"),
+                }
             }
             Self::Error => f.write_str("<error>"),
         }

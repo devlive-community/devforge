@@ -293,7 +293,7 @@ impl<C: ClassPath + ?Sized> Inference<'_, '_, C> {
                     }
                     Some(first.clone())
                 } else if !lower.is_empty() {
-                    Some(self.lub(&lower))
+                    Some(self.system.lub(&lower))
                 } else if waiting {
                     None
                 } else if !upper.is_empty() {
@@ -343,11 +343,13 @@ impl<C: ClassPath + ?Sized> Inference<'_, '_, C> {
         }
         found
     }
+}
 
+impl<C: ClassPath + ?Sized> TypeSystem<'_, C> {
     /// The least upper bound of proper types (JLS 4.10.4), as far as T3 needs: a common type
     /// when one is a supertype of all, else the most specific class all share, parameterized
     /// as the first when they agree and with `?` where they do not.
-    fn lub(&self, types: &[Ty]) -> Ty {
+    pub fn lub(&self, types: &[Ty]) -> Ty {
         let types: Vec<Ty> = types
             .iter()
             .map(|t| match t {
@@ -361,7 +363,7 @@ impl<C: ClassPath + ?Sized> Inference<'_, '_, C> {
         };
         if let Some(top) = types
             .iter()
-            .find(|t| types.iter().all(|u| self.system.is_subtype(u, t)))
+            .find(|t| types.iter().all(|u| self.is_subtype(u, t)))
         {
             return top.clone();
         }
@@ -371,7 +373,7 @@ impl<C: ClassPath + ?Sized> Inference<'_, '_, C> {
                 return vec![Ty::OBJECT.to_string()];
             };
             std::iter::once(name.to_string())
-                .chain(self.system.members.ancestors(name))
+                .chain(self.members.ancestors(name))
                 .collect()
         };
         let shared: Vec<String> = candidates(first)
@@ -384,13 +386,13 @@ impl<C: ClassPath + ?Sized> Inference<'_, '_, C> {
             .filter(|c| {
                 !shared
                     .iter()
-                    .any(|d| d != *c && self.system.is_subtype(&Ty::class(d), &Ty::class(c)))
+                    .any(|d| d != *c && self.is_subtype(&Ty::class(d), &Ty::class(c)))
             })
             .collect();
         let parameterized = |class: &str| -> Ty {
             let views: Vec<Ty> = types
                 .iter()
-                .filter_map(|t| self.system.as_super(t, class))
+                .filter_map(|t| self.as_super(t, class))
                 .collect();
             match views.first() {
                 Some(Ty::Class { name, args, .. }) if !args.is_empty() => {
@@ -418,9 +420,6 @@ impl<C: ClassPath + ?Sized> Inference<'_, '_, C> {
             several => Ty::Intersection(several.iter().map(|c| parameterized(c)).collect()),
         }
     }
-}
-
-impl<C: ClassPath + ?Sized> TypeSystem<'_, C> {
     /// Infers the type arguments of an invocation of `method` of class `owner` with arguments
     /// of types `args` (`Ty::Error` for one not known yet, as an implicitly typed lambda), the
     /// class seen from `receiver` (its type variables standing for the receiver's arguments),

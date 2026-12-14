@@ -107,6 +107,8 @@ impl<'a, C: ClassPath + ?Sized> TypeSystem<'a, C> {
                 None => Ty::object(),
             },
             Ty::Variable(_) => Ty::object(),
+            Ty::Captured(captured) if depth < MAX_DEPTH => self.erase(&captured.upper, depth + 1),
+            Ty::Captured(_) => Ty::object(),
             Ty::Intersection(types) => types
                 .first()
                 .map_or_else(Ty::object, |first| self.erase(first, depth)),
@@ -129,6 +131,12 @@ impl<'a, C: ClassPath + ?Sized> TypeSystem<'a, C> {
         match (sub, sup) {
             (Ty::Primitive(a), Ty::Primitive(b)) => *a != Primitive::Void && widens(*a, *b),
             (Ty::Null, sup) => sup.is_reference(),
+            // A captured wildcard is below its upper bound and above its lower one.
+            (Ty::Captured(captured), sup) => self.subtype(&captured.upper, sup, depth + 1),
+            (sub, Ty::Captured(captured)) => captured
+                .lower
+                .as_ref()
+                .is_some_and(|lower| self.subtype(sub, lower, depth + 1)),
             // A variable is a subtype of what its bounds are subtypes of.
             (Ty::Variable(name), sup) => {
                 if let Ty::Variable(other) = sup
@@ -254,7 +262,7 @@ impl<'a, C: ClassPath + ?Sized> TypeSystem<'a, C> {
                     && outer.as_ref().is_none_or(|o| self.is_reifiable(o))
             }
             Ty::Array(element) => self.is_reifiable(element),
-            Ty::Variable(_) | Ty::Intersection(_) => false,
+            Ty::Variable(_) | Ty::Intersection(_) | Ty::Captured(_) => false,
         }
     }
 }
