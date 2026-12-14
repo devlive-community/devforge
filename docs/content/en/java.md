@@ -30,6 +30,10 @@ While JDT LS is enabled it still answers first. To have the Java plugin answer, 
 
 The Java plugin can also describe a name of your sources: its declaration as you wrote it (annotations, modifiers, type, parameters and `throws`), the class or package it is in, and its Javadoc. To have it answer, choose it for **Hover** under **Who answers what**; until then JDT LS answers. Classes of the JDK and of libraries are left to JDT LS, which reads their documentation, and the plugin answers only once it has read the project.
 
+## Completion
+
+The Java plugin can also complete names itself. After a `.` it offers the members of what is before it: a value's fields and methods, including inherited ones; a type's static members and member types; a package's packages and classes. For a simple name it offers the variables in scope, the members of the classes around the cursor, statically imported members, and the types the file sees: its own, imported ones, those of its package and of `java.lang`. Imports complete packages and classes. A method inserts its parentheses unless one already follows. To have it answer, choose it for **Completion** under **Who answers what**; until then JDT LS answers. It does not yet offer keywords, classes that still need an import, or members of a receiver whose type needs inference, for example one a lambda gives; JDT LS is asked for those.
+
 ## Colors by meaning
 
 Once the Java plugin has read the project, which takes a few seconds after it opens, it also colors names by what they stand for: types, type parameters, fields, methods and parameters each get their own color, static members are shown in italics, and deprecated classes and members are struck through. This needs no language server. A name whose meaning needs type inference keeps the colors of the syntax.

@@ -373,3 +373,41 @@ fn hovers_describe_the_sources_once_the_model_is_made() {
         })
     );
 }
+
+#[test]
+fn completions_come_from_the_model_once_it_is_made() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    write(
+        &main.join("p/Thing.java"),
+        "package p;\nclass Thing { static int count; static void reset() {} }\n",
+    );
+    let text = "package p;\nclass User { int go() { return Thing.; } }\n";
+    write(&user, text);
+    let navigation = Arc::new(Navigation::default());
+    let offset = text.find("Thing.").expect("thing") + "Thing.".len();
+    let args = json!({ "path": user, "text": text, "offset": offset, "trigger": "." });
+    assert_eq!(
+        navigation.complete(args.clone()).expect("complete"),
+        json!({ "items": [] }),
+        "no model yet"
+    );
+
+    let (tell, told) = std::sync::mpsc::channel();
+    navigation.opened(
+        root.clone(),
+        Arc::new(Telling(Fake(Mutex::new(model(&main))), tell)),
+    );
+    told.recv_timeout(Duration::from_secs(10)).expect("made");
+    let found = navigation.complete(args).expect("complete");
+    let labels: Vec<&str> = found["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|i| i["label"].as_str().expect("label"))
+        .collect();
+    assert_eq!(labels, ["count", "reset()"]);
+    assert_eq!(found["items"][1]["kind"], json!("method"));
+}

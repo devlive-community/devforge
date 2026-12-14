@@ -137,6 +137,18 @@ impl Navigation {
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
 
+    /// `completion` (`{path, text, offset, trigger}`): the names that can be written at
+    /// `offset`, `{items}`, from the project's model as last made; none while it is being made.
+    pub fn complete(&self, args: Value) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let items = match self.ready(&path) {
+            Some(project) => project.complete(&SourceFile::parse(path, text), offset),
+            None => Vec::new(),
+        };
+        Ok(serde_json::json!({ "items": items }))
+    }
+
     /// The open project `path` is in: the innermost.
     fn root_of(&self, path: &Path) -> Option<PathBuf> {
         lock(&self.opened)

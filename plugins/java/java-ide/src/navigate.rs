@@ -984,6 +984,10 @@ mod semantic;
 mod hover;
 pub use hover::Hover;
 
+#[path = "complete.rs"]
+mod complete;
+pub use complete::Completion;
+
 #[cfg(test)]
 #[path = "navigate_test.rs"]
 mod tests;

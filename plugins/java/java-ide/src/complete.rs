@@ -1,0 +1,674 @@
+//! Completion: the names that can be written at an offset, from the project's model.
+//!
+//! The text is read with a placeholder identifier at the offset, so that what is being typed
+//! (even nothing, after a `.`) parses as a name. By where that name is:
+//!
+//! - after `.` in an expression, the members of what is before it: a value's fields and
+//!   methods (its class's and those it inherits), a type's static members and member types, a
+//!   package's packages and classes;
+//! - a simple name in an expression: the variables in scope there, the members of the classes
+//!   around it, those imported statically, and the types it sees;
+//! - a type: the types it sees, or those of the package or class before its `.`;
+//! - an import: packages, classes and, in a static import, static members.
+//!
+//! Every name of a kind is offered; the editor filters them by what is typed. Private members
+//! are offered in their own top-level class only, and classes of other packages when public.
+
+use std::collections::HashSet;
+
+use devforge_java_hir::{Body, Expr, Pat};
+use devforge_java_resolve::{
+    BodyNames, ClassInfo, ClassPath, FieldLookup, ImportResolution, NameRef, Resolution,
+    binding_name, is_body_owner,
+};
+use devforge_java_stubs::{FieldStub, MethodStub, Modifiers, TypeArgument, TypeKind, TypeRef};
+use devforge_java_syntax::kinds::{
+    BLOCK, CATCH_CLAUSE, CLASS_TYPE, COMPACT_CONSTRUCTOR_DECL, CONSTRUCTOR_DECL, DOT, FIELD_ACCESS,
+    FOR_EACH_STMT, FOR_STMT, IMPORT_DECL, LAMBDA_EXPR, METHOD_CALL, METHOD_DECL, NAME, NAME_EXPR,
+    QUALIFIED_NAME, STATIC_KW, SWITCH_GROUP, SWITCH_RULE, TRY_STMT, TYPE_PARAM, TYPE_PARAMS,
+};
+use devforge_syntax::SyntaxNode;
+
+use super::{Project, Reader, Receiver, SourceFile, Walk, ident_at, qualified_type_name};
+
+/// What is put where the user types, to read it as a name.
+const PLACEHOLDER: &str = "devforgeCompletionPlaceholder";
+
+/// A name that can be written: `label` shown, `filter` matched against what is typed,
+/// `insert` written.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Completion {
+    pub label: String,
+    /// A completion kind by name: `method`, `field`, `variable`, `class`, `module`…
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    pub insert: String,
+    pub filter: String,
+    pub deprecated: bool,
+}
+
+/// The nodes that end where the variables declared in them are seen.
+const SCOPES: &[devforge_syntax::SyntaxKind] = &[
+    BLOCK,
+    FOR_STMT,
+    FOR_EACH_STMT,
+    CATCH_CLAUSE,
+    LAMBDA_EXPR,
+    METHOD_DECL,
+    CONSTRUCTOR_DECL,
+    COMPACT_CONSTRUCTOR_DECL,
+    TRY_STMT,
+    SWITCH_RULE,
+    SWITCH_GROUP,
+];
+
+impl Project {
+    /// The names that can be written at `offset` (in bytes) of `file`, in the order to offer
+    /// them; `file` may be newer than the project's copy of it.
+    pub fn complete(&self, file: &SourceFile, offset: usize) -> Vec<Completion> {
+        if !file.text.is_char_boundary(offset) {
+            return Vec::new();
+        }
+        let (before, after) = file.text.split_at(offset);
+        let call_follows = after
+            .trim_start_matches(|c: char| c.is_alphanumeric() || c == '_' || c == '$')
+            .trim_start()
+            .starts_with('(');
+        let read = SourceFile::parse(file.path.clone(), format!("{before}{PLACEHOLDER}{after}"));
+        let collect = |project: &Project| {
+            let mut collector = Collector {
+                reader: Reader::new(project, &read),
+                offset,
+                call_follows,
+                items: Vec::new(),
+                seen: HashSet::new(),
+            };
+            collector.collect();
+            collector.items
+        };
+        // Typing in a body changes no declaration: the project's classes stand as they are,
+        // and only the file's text is read anew.
+        if self
+            .file(&read.path)
+            .is_some_and(|known| known.tree == read.tree)
+        {
+            return collect(self);
+        }
+        self.as_of(&read, collect)
+    }
+}
+
+struct Collector<'a> {
+    reader: Reader<'a>,
+    offset: usize,
+    /// A `(` follows the name: a method is offered without one.
+    call_follows: bool,
+    items: Vec<Completion>,
+    /// What is offered, by kind and name, so that a nearer one hides a farther one.
+    seen: HashSet<String>,
+}
+
+impl Collector<'_> {
+    fn collect(&mut self) {
+        let root = self.reader.file.root.clone();
+        let Some(token) = ident_at(&root, self.offset + 1) else {
+            return;
+        };
+        if !token.text().contains(PLACEHOLDER) {
+            return;
+        }
+        let name = token.parent();
+        if name.kind() != NAME {
+            return;
+        }
+        let Some(context) = name.parent() else {
+            return;
+        };
+        match context.kind() {
+            NAME_EXPR => self.in_scope(&context),
+            FIELD_ACCESS | METHOD_CALL => {
+                let qualified = context
+                    .children_with_tokens()
+                    .any(|e| e.kind() == DOT && e.text_range().end() <= name.text_range().start());
+                if qualified {
+                    self.after_dot(&context);
+                } else {
+                    self.in_scope(&context);
+                }
+            }
+            CLASS_TYPE => self.type_at(&context),
+            QUALIFIED_NAME
+                if context
+                    .parent()
+                    .is_some_and(|parent| parent.kind() == IMPORT_DECL) =>
+            {
+                self.imported(&context, &name);
+            }
+            _ => {}
+        }
+    }
+
+    /// After `receiver.` in an expression.
+    fn after_dot(&mut self, context: &SyntaxNode) {
+        let Some(owner) = context.ancestors().find(is_body_owner) else {
+            return;
+        };
+        let (body, map) = Body::lower(&owner);
+        let Some(expr) = map.expr_of(context) else {
+            return;
+        };
+        let receiver = match &body[expr] {
+            Expr::Field { receiver, .. }
+            | Expr::Call {
+                receiver: Some(receiver),
+                ..
+            } => *receiver,
+            _ => return,
+        };
+        let names = BodyNames::resolve(&body);
+        let walk = Walk {
+            reader: &self.reader,
+            owner: &owner,
+            body: &body,
+            map: &map,
+            names: &names,
+        };
+        let found = walk.receiver(receiver);
+        let is_type = names_type(&walk, receiver);
+        match found {
+            Some(Receiver::Class(class)) => self.members(&class, is_type, context),
+            Some(Receiver::Package(package)) => self.package(&package),
+            None => {}
+        }
+    }
+
+    /// A simple name in an expression.
+    fn in_scope(&mut self, context: &SyntaxNode) {
+        self.variables(context);
+        for class in self.reader.enclosing_classes(context) {
+            self.members(&class, false, context);
+        }
+        self.static_imports(context);
+        self.visible_types(context);
+    }
+
+    /// The variables declared before the offset whose scope reaches it, nearest first: those
+    /// of the body around it, then of the bodies around that (a local or anonymous class's).
+    fn variables(&mut self, context: &SyntaxNode) {
+        let root = self.reader.file.root.clone();
+        for owner in context.ancestors().filter(is_body_owner) {
+            let (body, map) = Body::lower(&owner);
+            let mut found = Vec::new();
+            for (pat, declared) in body.pats() {
+                let Pat::Bind {
+                    name: Some(name),
+                    ty,
+                    ..
+                } = declared
+                else {
+                    continue;
+                };
+                if name.contains(PLACEHOLDER) {
+                    continue;
+                }
+                let Some((kind, range)) = map.pat_syntax(pat) else {
+                    continue;
+                };
+                let Some(at) = binding_name(&root, kind, range) else {
+                    continue;
+                };
+                if usize::from(at.end()) > self.offset {
+                    continue;
+                }
+                let node = match root.covering_element(at) {
+                    devforge_syntax::NodeOrToken::Node(node) => node,
+                    devforge_syntax::NodeOrToken::Token(token) => token.parent(),
+                };
+                let reaches = node
+                    .ancestors()
+                    .find(|n| SCOPES.contains(&n.kind()))
+                    .is_some_and(|scope| {
+                        let range = scope.text_range();
+                        usize::from(range.start()) <= self.offset
+                            && self.offset <= usize::from(range.end())
+                    });
+                if !reaches {
+                    continue;
+                }
+                let detail = ty
+                    .as_ref()
+                    .map(|ty| type_text(&self.reader.resolve_type(ty, &node)));
+                // The nearest declaration last in the source wins.
+                found.push((usize::from(at.start()), name.clone(), detail));
+            }
+            found.sort_by_key(|(start, ..)| std::cmp::Reverse(*start));
+            for (_, name, detail) in found {
+                self.offer(
+                    format!("v:{name}"),
+                    Completion {
+                        label: name.clone(),
+                        kind: "variable",
+                        detail,
+                        insert: name.clone(),
+                        filter: name,
+                        deprecated: false,
+                    },
+                );
+            }
+        }
+    }
+
+    /// The fields and methods of `class` (its own, then those it inherits, nearest first);
+    /// for a type, its static ones and its member types.
+    fn members(&mut self, class: &str, statics: bool, at: &SyntaxNode) {
+        let home = self.home(at);
+        let owners: Vec<String> = std::iter::once(class.to_string())
+            .chain(self.reader.members.ancestors(class))
+            .collect();
+        for owner in &owners {
+            let Some(info) = self.reader.project.classes.class(owner) else {
+                continue;
+            };
+            let private_ok = top_level(owner) == home;
+            for field in &info.fields {
+                if (statics && !is_static(field.modifiers))
+                    || (field.modifiers.has(Modifiers::PRIVATE) && !private_ok)
+                    || field.modifiers.has(Modifiers::SYNTHETIC)
+                {
+                    continue;
+                }
+                self.offer(format!("f:{}", field.name), field_item(field));
+            }
+            for method in &info.methods {
+                let fixed = Modifiers::CONSTRUCTOR | Modifiers::SYNTHETIC;
+                if method.modifiers.0 & fixed != 0
+                    || method.name.starts_with('<')
+                    || (statics && !method.modifiers.has(Modifiers::STATIC))
+                    || (method.modifiers.has(Modifiers::PRIVATE) && !private_ok)
+                {
+                    continue;
+                }
+                let item = self.method_item(method);
+                self.offer(format!("m:{}", item.label), item);
+            }
+        }
+        if statics {
+            for owner in &owners {
+                let Some(info) = self.reader.project.classes.class(owner) else {
+                    continue;
+                };
+                for name in &info.member_types {
+                    self.class(&format!("{owner}${name}"));
+                }
+            }
+        }
+    }
+
+    /// The members static imports bring: `import static C.m` those named `m`, `import static
+    /// C.*` every static one.
+    fn static_imports(&mut self, at: &SyntaxNode) {
+        let imports = self.reader.scope.imports().to_vec();
+        let home = self.home(at);
+        for import in imports {
+            let ImportResolution::Static { class, member } = import else {
+                continue;
+            };
+            let owners: Vec<String> = std::iter::once(class.clone())
+                .chain(self.reader.members.ancestors(&class))
+                .collect();
+            for owner in owners {
+                let Some(info) = self.reader.project.classes.class(&owner) else {
+                    continue;
+                };
+                let visible = |modifiers: Modifiers, name: &str| {
+                    is_static(modifiers)
+                        && member.as_deref().is_none_or(|m| m == name)
+                        && (!modifiers.has(Modifiers::PRIVATE) || top_level(&owner) == home)
+                };
+                for field in info.fields.iter().filter(|f| visible(f.modifiers, &f.name)) {
+                    self.offer(format!("f:{}", field.name), field_item(field));
+                }
+                for method in info
+                    .methods
+                    .iter()
+                    .filter(|m| visible(m.modifiers, &m.name))
+                {
+                    let item = self.method_item(method);
+                    self.offer(format!("m:{}", item.label), item);
+                }
+            }
+        }
+    }
+
+    /// A type name: after its qualifier's `.`, or any type seen there.
+    fn type_at(&mut self, node: &SyntaxNode) {
+        let written = qualified_type_name(node);
+        let Some((qualifier, _)) = written.rsplit_once('.') else {
+            self.visible_types(node);
+            return;
+        };
+        match self.reader.resolve_name(qualifier, node) {
+            Resolution::Class(class) => self.member_types(&class),
+            _ => self.package(qualifier),
+        }
+    }
+
+    /// A name of an import: what the package or class before it holds.
+    fn imported(&mut self, qualified: &SyntaxNode, name: &SyntaxNode) {
+        let prefix: Vec<String> = qualified
+            .children()
+            .filter(|c| c.kind() == NAME)
+            .take_while(|c| c.text_range().start() < name.text_range().start())
+            .map(|c| c.text().to_string().trim().to_string())
+            .collect();
+        let dotted = prefix.join(".");
+        let is_static = qualified
+            .parent()
+            .is_some_and(|import| import.children_with_tokens().any(|e| e.kind() == STATIC_KW));
+        match self.reader.scope.canonical(&dotted) {
+            Some(class) if !dotted.is_empty() => {
+                self.member_types(&class);
+                if is_static {
+                    let at = qualified.clone();
+                    self.members(&class, true, &at);
+                }
+            }
+            _ => self.package(&dotted),
+        }
+    }
+
+    /// The types a name sees: member types of the classes around it, type parameters, the
+    /// file's types, those imported, those of its package and of `java.lang`.
+    fn visible_types(&mut self, at: &SyntaxNode) {
+        for class in self.reader.enclosing_classes(at) {
+            self.member_types(&class);
+        }
+        let parameters: Vec<String> = at
+            .ancestors()
+            .flat_map(|ancestor| {
+                ancestor
+                    .children()
+                    .filter(|c| c.kind() == TYPE_PARAMS)
+                    .flat_map(|params| params.children().filter(|p| p.kind() == TYPE_PARAM))
+                    .filter_map(|p| p.children().find(|c| c.kind() == NAME))
+                    .map(|n| n.text().to_string().trim().to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for name in parameters {
+            self.offer(
+                format!("t:{name}"),
+                Completion {
+                    label: name.clone(),
+                    kind: "typeParameter",
+                    detail: None,
+                    insert: name.clone(),
+                    filter: name,
+                    deprecated: false,
+                },
+            );
+        }
+        let tree = &self.reader.file.tree;
+        let top: Vec<String> = tree
+            .top_level
+            .iter()
+            .map(|&id| self.reader.scope.binary_name(id))
+            .collect();
+        for class in top {
+            self.class(&class);
+        }
+        let imports = self.reader.scope.imports().to_vec();
+        for import in &imports {
+            if let ImportResolution::Class(class) = import {
+                self.class(class);
+            }
+        }
+        let package = tree.package.clone().unwrap_or_default();
+        for class in self.reader.project.classes.classes_in(&package) {
+            self.class(&class);
+        }
+        for import in &imports {
+            match import {
+                ImportResolution::Package(package) => self.public_classes(package),
+                ImportResolution::Members(class) => self.member_types(class),
+                ImportResolution::Module(packages) => {
+                    for package in packages {
+                        self.public_classes(package);
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.public_classes("java.lang");
+    }
+
+    /// The member types of `class`, its own and those it inherits.
+    fn member_types(&mut self, class: &str) {
+        let owners: Vec<String> = std::iter::once(class.to_string())
+            .chain(self.reader.members.ancestors(class))
+            .collect();
+        for owner in owners {
+            let Some(info) = self.reader.project.classes.class(&owner) else {
+                continue;
+            };
+            for name in &info.member_types {
+                self.class(&format!("{owner}${name}"));
+            }
+        }
+    }
+
+    /// The packages under `package` and its public classes.
+    fn package(&mut self, package: &str) {
+        for sub in self.reader.project.classes.packages_in(package) {
+            let name = sub.rsplit('.').next().unwrap_or(&sub).to_string();
+            self.offer(
+                format!("p:{name}"),
+                Completion {
+                    label: name.clone(),
+                    kind: "module",
+                    detail: None,
+                    insert: name.clone(),
+                    filter: name,
+                    deprecated: false,
+                },
+            );
+        }
+        self.public_classes(package);
+    }
+
+    fn public_classes(&mut self, package: &str) {
+        for class in self.reader.project.classes.classes_in(package) {
+            let public = self
+                .reader
+                .project
+                .classes
+                .class(&class)
+                .is_none_or(|info| info.modifiers.has(Modifiers::PUBLIC));
+            if public {
+                self.class(&class);
+            }
+        }
+    }
+
+    /// The class `binary`, by its simple name.
+    fn class(&mut self, binary: &str) {
+        let (container, simple) = match binary.rsplit_once('$') {
+            Some((outer, simple)) => (outer.replace('$', "."), simple),
+            None => match binary.rsplit_once('.') {
+                Some((package, simple)) => (package.to_string(), simple),
+                None => (String::new(), binary),
+            },
+        };
+        // Anonymous and local classes have no name to write.
+        if simple.is_empty() || simple.starts_with(|c: char| c.is_ascii_digit()) {
+            return;
+        }
+        let info: Option<std::sync::Arc<ClassInfo>> = self.reader.project.classes.class(binary);
+        let kind = match info.as_ref().map(|i| i.kind) {
+            Some(TypeKind::Interface | TypeKind::Annotation) => "interface",
+            Some(TypeKind::Enum) => "enum",
+            _ => "class",
+        };
+        let deprecated = info
+            .as_ref()
+            .is_some_and(|i| i.modifiers.has(Modifiers::DEPRECATED));
+        self.offer(
+            format!("t:{simple}"),
+            Completion {
+                label: simple.to_string(),
+                kind,
+                detail: (!container.is_empty()).then_some(container),
+                insert: simple.to_string(),
+                filter: simple.to_string(),
+                deprecated,
+            },
+        );
+    }
+
+    fn method_item(&self, method: &MethodStub) -> Completion {
+        let varargs = method.modifiers.has(Modifiers::VARARGS);
+        let count = method.parameters.len();
+        let parameters: Vec<String> = method
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(index, parameter)| {
+                let ty = match (&parameter.ty, varargs && index + 1 == count) {
+                    (TypeRef::Array(element), true) => format!("{}...", type_text(element)),
+                    (ty, _) => type_text(ty),
+                };
+                match &parameter.name {
+                    Some(name) => format!("{ty} {name}"),
+                    None => ty,
+                }
+            })
+            .collect();
+        let insert = if self.call_follows {
+            method.name.clone()
+        } else if parameters.is_empty() {
+            format!("{}()", method.name)
+        } else {
+            format!("{}(", method.name)
+        };
+        Completion {
+            label: format!("{}({})", method.name, parameters.join(", ")),
+            kind: "method",
+            detail: Some(type_text(&method.return_type)),
+            insert,
+            filter: method.name.clone(),
+            deprecated: method.modifiers.has(Modifiers::DEPRECATED),
+        }
+    }
+
+    /// The top-level class the code at `at` is in, by binary name.
+    fn home(&self, at: &SyntaxNode) -> String {
+        self.reader
+            .enclosing_classes(at)
+            .last()
+            .map(|class| top_level(class).to_string())
+            .unwrap_or_default()
+    }
+
+    /// Offers `item` unless one of the same key came first.
+    fn offer(&mut self, key: String, item: Completion) {
+        if item.label.contains(PLACEHOLDER) {
+            return;
+        }
+        if self.seen.insert(key) {
+            self.items.push(item);
+        }
+    }
+}
+
+/// Whether `expr`, the receiver of a member, names a type (its static members are meant)
+/// rather than a value.
+fn names_type(walk: &Walk<'_, '_>, expr: devforge_java_hir::ExprId) -> bool {
+    let reader = walk.reader;
+    let Some(node) = walk.node(expr) else {
+        return false;
+    };
+    match &walk.body[expr] {
+        Expr::Name(name) => {
+            !matches!(walk.names.name(expr), Some(NameRef::Local(_)))
+                && reader.enclosing_field(&node, name).is_none()
+                && reader.imported_field(name).is_none()
+                && matches!(reader.resolve_name(name, &node), Resolution::Class(_))
+        }
+        Expr::Field { receiver, name } => match walk.receiver(*receiver) {
+            Some(Receiver::Class(class)) => {
+                matches!(reader.members.field(&class, name), FieldLookup::NotFound)
+                    && reader.members.member_type(&class, name).is_some()
+            }
+            Some(Receiver::Package(package)) => matches!(
+                reader.resolve_name(&format!("{package}.{name}"), &node),
+                Resolution::Class(_)
+            ),
+            None => false,
+        },
+        _ => false,
+    }
+}
+
+fn field_item(field: &FieldStub) -> Completion {
+    let modifiers = field.modifiers;
+    let kind = if modifiers.has(Modifiers::ENUM_CONSTANT) {
+        "enumMember"
+    } else if is_static(modifiers) && modifiers.has(Modifiers::FINAL) {
+        "constant"
+    } else {
+        "field"
+    };
+    Completion {
+        label: field.name.clone(),
+        kind,
+        detail: Some(type_text(&field.ty)),
+        insert: field.name.clone(),
+        filter: field.name.clone(),
+        deprecated: modifiers.has(Modifiers::DEPRECATED),
+    }
+}
+
+/// Whether a member is static: declared so, or an enum constant.
+fn is_static(modifiers: Modifiers) -> bool {
+    modifiers.has(Modifiers::STATIC) || modifiers.has(Modifiers::ENUM_CONSTANT)
+}
+
+/// The top-level class of the class `binary`.
+fn top_level(binary: &str) -> &str {
+    binary.split('$').next().unwrap_or(binary)
+}
+
+/// A type as Java writes it, classes by simple name: `List<String>`, `int[]`, `Map.Entry`.
+pub fn type_text(ty: &TypeRef) -> String {
+    match ty {
+        TypeRef::Class(class) => {
+            let simple = class.name.rsplit('.').next().unwrap_or(&class.name);
+            let mut text = simple.replace('$', ".");
+            if !class.arguments.is_empty() {
+                let arguments: Vec<String> = class
+                    .arguments
+                    .iter()
+                    .map(|argument| match argument {
+                        TypeArgument::Type(ty) => type_text(ty),
+                        TypeArgument::Any => "?".to_string(),
+                        TypeArgument::Extends(ty) => format!("? extends {}", type_text(ty)),
+                        TypeArgument::Super(ty) => format!("? super {}", type_text(ty)),
+                    })
+                    .collect();
+                text.push('<');
+                text.push_str(&arguments.join(", "));
+                text.push('>');
+            }
+            text
+        }
+        TypeRef::Array(element) => format!("{}[]", type_text(element)),
+        TypeRef::Primitive(primitive) => format!("{primitive:?}").to_lowercase(),
+        TypeRef::Variable(name) => name.clone(),
+        TypeRef::Unknown => "?".to_string(),
+    }
+}
+
+#[cfg(test)]
+#[path = "complete_test.rs"]
+mod tests;

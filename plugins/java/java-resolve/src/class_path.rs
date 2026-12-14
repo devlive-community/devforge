@@ -121,6 +121,38 @@ impl ClassSet {
         Self::default()
     }
 
+    /// The top-level classes of package `package` (dotted; empty for the unnamed package), by
+    /// binary name, sorted.
+    pub fn classes_in(&self, package: &str) -> Vec<String> {
+        let mut found: Vec<String> = self
+            .classes
+            .iter()
+            .filter(|binary| {
+                let (own, name) = binary.rsplit_once('.').unwrap_or(("", binary));
+                own == package && !name.contains('$')
+            })
+            .cloned()
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
+    /// The packages right under `package` (the top-level ones for an empty name), by dotted
+    /// name, sorted.
+    pub fn packages_in(&self, package: &str) -> Vec<String> {
+        let mut found: Vec<String> = self
+            .packages
+            .iter()
+            .filter(|name| match name.rsplit_once('.') {
+                Some((parent, _)) => parent == package,
+                None => package.is_empty(),
+            })
+            .cloned()
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
     /// Adds the class `binary` and its package (and those above it).
     pub fn add_class(&mut self, binary: &str) {
         if let Some((package, _)) = binary.rsplit_once('.') {
