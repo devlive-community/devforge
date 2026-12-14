@@ -34,9 +34,67 @@ export function separateHtmlBlocks(markdown: string): string {
     .replace(/\n{3,}/g, "\n\n");
 }
 
+const FENCE = /^[ \t]*(?:```|~~~)/;
+const LIST_ITEM = /^[ \t]*(?:[*+-]|\d+[.)])[ \t]/;
+
+/**
+ * `markdown` with its indented blocks moved back to the margin, outside fences and lists.
+ * Servers write code in fences; the HTML converters they read documentation with indent what
+ * a block tag holds (Javadoc's `<dd>`: a See Also list, a specification's link), which
+ * CommonMark would read as code and show as written.
+ */
+export function dedentIndentedBlocks(markdown: string): string {
+  const lines = markdown.split("\n");
+  let fenced = false;
+  let previous = ""; // the last line that is not blank, before a blank one
+  let blankBefore = true;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+    }
+    if (fenced || FENCE.test(line)) {
+      previous = line;
+      blankBefore = false;
+      continue;
+    }
+    if (line.trim() === "") {
+      blankBefore = true;
+      continue;
+    }
+    const indented = /^(?: {4}|\t)/.test(line);
+    if (indented && blankBefore && !LIST_ITEM.test(previous) && !/^[ \t]/.test(previous)) {
+      // The block runs to the next blank line.
+      let end = i;
+      while (end < lines.length && (lines[end] ?? "").trim() !== "") end++;
+      const block = lines.slice(i, end);
+      const indent = Math.min(...block.map((l) => /^[ \t]*/.exec(l)?.[0].length ?? 0));
+      for (let j = i; j < end; j++) lines[j] = (lines[j] ?? "").slice(indent);
+      previous = lines[end - 1] ?? "";
+      i = end - 1;
+      blankBefore = false;
+      continue;
+    }
+    previous = line;
+    blankBefore = false;
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Link targets whose `(` a server encoded and whose `)` it left as written
+ * (`[a](Object.html#toString%28))`, a Javadoc anchor), with the `)` encoded too: written, it
+ * ends the link.
+ */
+export function encodeHalfEncodedParens(markdown: string): string {
+  return markdown.replace(/(\]\([^()\s]*%28)\)/g, "$1%29");
+}
+
 /** The HTML of `markdown`, not yet sanitized. */
 export function renderMarkdown(markdown: string): string {
-  return reader.render(separateHtmlBlocks(markdown));
+  return reader.render(
+    separateHtmlBlocks(dedentIndentedBlocks(encodeHalfEncodedParens(markdown))),
+  );
 }
 
 /**

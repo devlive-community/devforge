@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { displayPath, linkPath, renderMarkdown, separateHtmlBlocks } from "./markdown.ts";
+import {
+  dedentIndentedBlocks,
+  displayPath,
+  encodeHalfEncodedParens,
+  linkPath,
+  renderMarkdown,
+  separateHtmlBlocks,
+} from "./markdown.ts";
 
 test("a server's markdown with javadoc html renders as html", () => {
   const html = renderMarkdown(
@@ -64,4 +71,57 @@ test("a kept server place reads as its uri, other paths as they are", () => {
   assert.equal(displayPath(kept), "jdt://contents/java.base/java.lang/String.class");
   assert.equal(displayPath("/p/src/A.java"), "/p/src/A.java");
   assert.equal(displayPath("decompiled:///jar/libs/a.jar!/org/A.java"), "decompiled:///jar/libs/a.jar!/org/A.java");
+});
+
+// What JDT LS writes for a JDK class whose documentation it reads from the web: what a <dd>
+// holds is indented.
+const NOTES =
+  "Implementation Note:  \n" +
+  "The implementation is left to\n" +
+  "    the discretion of a Java compiler, see `javac`.  \n" +
+  "\n" +
+  "See *Java Language Specification*:  \n" +
+  "\n" +
+  "    [15.18.1 String Concatenation Operator +](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.18.1)  \n" +
+  "\n" +
+  "See Also:  \n" +
+  "\n" +
+  "    * [`Object.toString()`](Object.html#toString%28))\n" +
+  '    * [`StringBuffer`](StringBuffer.html "class in java.lang")\n' +
+  "    * [Serialized Form](../../../serialized-form.html#java.lang.String)";
+
+test("indented notes of a server's documentation are read as markdown", () => {
+  const html = renderMarkdown(NOTES);
+  assert.doesNotMatch(html, /<pre>/, "no code block");
+  assert.match(
+    html,
+    /<a href="https:\/\/docs\.oracle\.com\/javase\/specs\/jls\/se25\/html\/jls-15\.html#jls-15\.18\.1">15\.18\.1 String Concatenation Operator \+<\/a>/,
+  );
+  assert.match(
+    html,
+    /<li><a href="Object\.html#toString%28%29"><code>Object\.toString\(\)<\/code><\/a><\/li>/,
+    "a half-encoded anchor is one link",
+  );
+  assert.match(
+    html,
+    /<li><a href="StringBuffer\.html" title="class in java\.lang"><code>StringBuffer<\/code><\/a><\/li>/,
+  );
+  assert.match(html, /<li><a href="..\/..\/..\/serialized-form\.html#java\.lang\.String">Serialized Form<\/a><\/li>/);
+  assert.match(html, /the discretion of a Java compiler, see <code>javac<\/code>/, "a paragraph's indented lines stay in it");
+});
+
+test("fences, lists and paragraphs keep their indentation", () => {
+  const fenced = "```\n\n    int x;\n```";
+  assert.equal(dedentIndentedBlocks(fenced), fenced);
+  const list = "* item\n\n    more of the item";
+  assert.equal(dedentIndentedBlocks(list), list);
+  const paragraph = "text\n    continued";
+  assert.equal(dedentIndentedBlocks(paragraph), paragraph);
+  assert.equal(dedentIndentedBlocks("a\n\n      x\n    y"), "a\n\n  x\ny");
+});
+
+test("only a half-encoded link target is repaired", () => {
+  assert.equal(encodeHalfEncodedParens("[a](A.html#m%28))"), "[a](A.html#m%28%29)");
+  assert.equal(encodeHalfEncodedParens("[a](A.html#m%28int%29)"), "[a](A.html#m%28int%29)");
+  assert.equal(encodeHalfEncodedParens("f(x%28) and (y)"), "f(x%28) and (y)");
 });
