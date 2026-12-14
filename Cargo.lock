@@ -1588,6 +1588,7 @@ dependencies = [
  "devforge-java-parser",
  "devforge-java-stubs",
  "devforge-java-syntax",
+ "devforge-syntax",
 ]
 
 [[package]]

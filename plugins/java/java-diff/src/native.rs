@@ -3,19 +3,13 @@
 
 use std::collections::HashMap;
 
-use devforge_java_hir::{AstIdMap, Body, BodySourceMap, Expr, ItemTree, MethodId, Pat, TypeId};
+use devforge_java_hir::{AstIdMap, Body, Expr, ItemTree, MethodId, Pat, TypeId};
 use devforge_java_resolve::{
-    BodyNames, ClassAt, ClassPath, ClassSet, FieldLookup, FileScope, Members, NameRef,
+    BodyNames, Captures, ClassPath, ClassSet, FieldLookup, FileScope, Members, NameRef,
+    binding_name, first_ident, is_body_owner, supertypes,
 };
-use devforge_java_stubs::{Modifiers, TypeKind, TypeParameter, TypeRef, type_ref};
-use devforge_java_syntax::kinds::{
-    ANNOTATION_TYPE_DECL, CLASS_BODY, CLASS_DECL, COMPACT_CONSTRUCTOR_DECL, CONSTRUCTOR_DECL,
-    ENUM_BODY, ENUM_CONSTANT, ENUM_DECL, EXTENDS_CLAUSE, FIELD_DECL, IDENT, IMPLEMENTS_CLAUSE,
-    INITIALIZER_BLOCK, INTERFACE_DECL, METHOD_DECL, NAME, NEW_EXPR, RECORD_DECL, RECORD_HEADER,
-    SOURCE_FILE, VARIABLE_DECLARATOR,
-};
-use devforge_java_syntax::nodes;
-use devforge_syntax::{AstNode, SyntaxKind, SyntaxNode, TextRange};
+use devforge_java_stubs::{Modifiers, TypeKind, TypeParameter, TypeRef};
+use devforge_syntax::{SyntaxKind, SyntaxNode, TextRange};
 
 use crate::fact::{DECL, Fact, LTYPE, NAME as NAME_FACT, render};
 
@@ -208,7 +202,7 @@ fn bodies<C: ClassPath + ?Sized>(
             }
         })
     };
-    let mut outer_bodies = HashMap::new();
+    let mut captures = Captures::new();
     for node in file.root.descendants().filter(is_body_owner) {
         let (enclosing, type_params) = context(&node);
         let (body, map) = Body::lower(&node);
@@ -221,9 +215,7 @@ fn bodies<C: ClassPath + ?Sized>(
                 Some(NameRef::Local(pat)) => map
                     .pat_syntax(pat)
                     .and_then(|(kind, range)| binding_name(&file.root, kind, range)),
-                Some(NameRef::Outside) => {
-                    captured(&file.root, &node, name, &inherits, &mut outer_bodies)
-                }
+                Some(NameRef::Outside) => captures.declaration(&file.root, &node, name, &inherits),
                 None => None,
             };
             let used = map
@@ -233,8 +225,8 @@ fn bodies<C: ClassPath + ?Sized>(
                 facts.push(Fact::new(
                     path,
                     NAME_FACT,
-                    used.to_string(),
-                    declared.to_string(),
+                    usize::from(used.start()).to_string(),
+                    usize::from(declared.start()).to_string(),
                 ));
             }
         }
@@ -257,177 +249,14 @@ fn bodies<C: ClassPath + ?Sized>(
                 continue;
             };
             let resolved = scope.resolve_type(ty, enclosing, &type_params).ty;
-            facts.push(Fact::new(path, LTYPE, at.to_string(), render(&resolved)));
+            facts.push(Fact::new(
+                path,
+                LTYPE,
+                usize::from(at.start()).to_string(),
+                render(&resolved),
+            ));
         }
     }
-}
-
-/// A body lowered, with its names.
-struct Lowered {
-    map: BodySourceMap,
-    names: BodyNames,
-}
-
-/// Where the variable that `name`, used in the body of `owner` and declared in none of its
-/// scopes, is declared when it is captured: a local variable of a body around a local or
-/// anonymous class that `owner` is in, which no field of a class in between hides: one it
-/// declares, or one it inherits (`inherits`).
-fn captured(
-    root: &SyntaxNode,
-    owner: &SyntaxNode,
-    name: &str,
-    inherits: &dyn Fn(&SyntaxNode, &str) -> bool,
-    lowered: &mut HashMap<(SyntaxKind, TextRange), Lowered>,
-) -> Option<usize> {
-    let mut at = owner.parent();
-    while let Some(node) = at {
-        let class = class_body(&node);
-        if class
-            .as_ref()
-            .is_some_and(|members| declares_field(&node, members, name) || inherits(&node, name))
-        {
-            return None;
-        }
-        let local = class.is_some()
-            && (node.kind() == NEW_EXPR
-                || node
-                    .parent()
-                    .is_some_and(|p| !matches!(p.kind(), CLASS_BODY | ENUM_BODY | SOURCE_FILE)));
-        if !local {
-            at = node.parent();
-            continue;
-        }
-        if matches!(
-            node.kind(),
-            RECORD_DECL | ENUM_DECL | INTERFACE_DECL | ANNOTATION_TYPE_DECL
-        ) {
-            // Static: they capture nothing.
-            return None;
-        }
-        let outer = node.ancestors().skip(1).find(is_body_owner)?;
-        let entry = lowered
-            .entry((outer.kind(), outer.text_range()))
-            .or_insert_with(|| {
-                let (body, map) = Body::lower(&outer);
-                Lowered {
-                    names: BodyNames::resolve(&body),
-                    map,
-                }
-            });
-        let class_at = if node.kind() == NEW_EXPR {
-            entry.map.expr_of(&node).map(ClassAt::Anonymous)
-        } else {
-            entry.map.stmt_of(&node).map(ClassAt::Local)
-        };
-        if let Some(pat) = class_at.and_then(|at| entry.names.class_scope(at, name)) {
-            let (kind, range) = entry.map.pat_syntax(pat)?;
-            return binding_name(root, kind, range);
-        }
-        at = outer.parent();
-    }
-    None
-}
-
-/// The member list of a class declaration or an anonymous class's `new`, if `node` is one.
-fn class_body(node: &SyntaxNode) -> Option<SyntaxNode> {
-    if !matches!(
-        node.kind(),
-        CLASS_DECL | INTERFACE_DECL | ENUM_DECL | RECORD_DECL | ANNOTATION_TYPE_DECL | NEW_EXPR
-    ) {
-        return None;
-    }
-    node.children()
-        .find(|child| matches!(child.kind(), CLASS_BODY | ENUM_BODY))
-}
-
-/// The supertypes a class declaration or an anonymous class's `new` names, as written.
-fn supertypes(class: &SyntaxNode) -> Vec<TypeRef> {
-    let direct = |node: &SyntaxNode| {
-        node.children()
-            .filter_map(nodes::Type::cast)
-            .map(|ty| type_ref(Some(ty)))
-            .collect::<Vec<_>>()
-    };
-    if class.kind() == NEW_EXPR {
-        return direct(class);
-    }
-    class
-        .children()
-        .filter(|child| matches!(child.kind(), EXTENDS_CLAUSE | IMPLEMENTS_CLAUSE))
-        .flat_map(|clause| direct(&clause))
-        .collect()
-}
-
-/// Whether the class `class` with the members `body` declares a field `name`: one of its
-/// fields, enum constants or record components.
-fn declares_field(class: &SyntaxNode, body: &SyntaxNode, name: &str) -> bool {
-    let named = |node: &SyntaxNode| {
-        node.children()
-            .find(|child| child.kind() == NAME)
-            .is_some_and(|n| n.text().trim() == name)
-    };
-    let fields = body
-        .children()
-        .filter(|member| member.kind() == FIELD_DECL)
-        .flat_map(|field| field.children())
-        .filter(|node| node.kind() == VARIABLE_DECLARATOR);
-    let constants = body
-        .children()
-        .filter(|member| member.kind() == ENUM_CONSTANT);
-    let components = class
-        .children()
-        .filter(|child| child.kind() == RECORD_HEADER)
-        .flat_map(|header| header.children());
-    fields
-        .chain(constants)
-        .chain(components)
-        .any(|node| named(&node))
-}
-
-/// Whether `node` has a body of its own: a method, constructor, initializer, field
-/// initializer or enum constant.
-fn is_body_owner(node: &SyntaxNode) -> bool {
-    match node.kind() {
-        METHOD_DECL
-        | CONSTRUCTOR_DECL
-        | COMPACT_CONSTRUCTOR_DECL
-        | INITIALIZER_BLOCK
-        | ENUM_CONSTANT => true,
-        VARIABLE_DECLARATOR => node.parent().is_some_and(|p| p.kind() == FIELD_DECL),
-        _ => false,
-    }
-}
-
-/// The node of `kind` that spans `range`.
-fn node_at(root: &SyntaxNode, kind: SyntaxKind, range: TextRange) -> Option<SyntaxNode> {
-    let covering = root.covering_element(range);
-    let start = match covering {
-        devforge_syntax::NodeOrToken::Node(node) => node,
-        devforge_syntax::NodeOrToken::Token(token) => token.parent(),
-    };
-    start
-        .ancestors()
-        .find(|n| n.kind() == kind && n.text_range() == range)
-}
-
-/// Where the first identifier of the node of `kind` at `range` starts.
-fn first_ident(root: &SyntaxNode, kind: SyntaxKind, range: TextRange) -> Option<usize> {
-    node_at(root, kind, range)?
-        .descendants_with_tokens()
-        .filter_map(devforge_syntax::NodeOrToken::into_token)
-        .find(|token| token.kind() == IDENT)
-        .map(|token| usize::from(token.text_range().start()))
-}
-
-/// Where the name a binding declares starts: its own name node, or the one under it.
-fn binding_name(root: &SyntaxNode, kind: SyntaxKind, range: TextRange) -> Option<usize> {
-    let node = node_at(root, kind, range)?;
-    let name = if node.kind() == NAME {
-        node
-    } else {
-        node.children().find(|child| child.kind() == NAME)?
-    };
-    first_ident(root, NAME, name.text_range())
 }
 
 #[cfg(test)]

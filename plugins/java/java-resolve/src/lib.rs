@@ -17,12 +17,16 @@
 //!   a name stands for, the methods of a name that no nearer one overrides.
 
 mod access;
+mod captures;
 mod class_path;
 mod locals;
 mod members;
 mod scope;
 
 pub use access::{Access, ModuleGraph, package_of, top_level_of};
+pub use captures::{
+    Captures, binding_name, class_body, first_ident, is_body_owner, node_at, supertypes,
+};
 pub use class_path::{ClassInfo, ClassPath, ClassSet};
 pub use locals::{BodyNames, ClassAt, NameRef};
 pub use members::{FieldLookup, Member, Members, OBJECT, erased_parameters};
