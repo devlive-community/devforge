@@ -1380,6 +1380,7 @@ dependencies = [
  "devforge-process-host",
  "devforge-protocol",
  "devforge-settings",
+ "devforge-shadow",
  "devforge-store",
  "devforge-tasks",
  "devforge-text",
@@ -1987,6 +1988,16 @@ dependencies = [
  "keyring",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "devforge-shadow"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]
@@ -7953,6 +7964,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "devforge-protocol",
+ "devforge-shadow",
  "serde",
  "serde_json",
  "sha2 0.10.9",

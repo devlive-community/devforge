@@ -313,6 +313,8 @@ pub struct LanguageServers {
     settings: OnceLock<Arc<SettingsService>>,
     /// The windows told when a server of their project does not start.
     windows: OnceLock<Arc<crate::sessions::Windows>>,
+    /// Where shadow mode keeps what both providers answered; set once.
+    shadow_log: OnceLock<Arc<devforge_shadow::Log>>,
     /// Itself, for the threads and server events that outlive a call.
     this: Weak<Self>,
 }
@@ -382,6 +384,7 @@ impl LanguageServers {
             routes: Routes::default(),
             settings: OnceLock::new(),
             windows: OnceLock::new(),
+            shadow_log: OnceLock::new(),
             this: this.clone(),
         })
     }
@@ -438,6 +441,12 @@ impl LanguageServers {
     /// Where the user's routes and shadowing are read; set once.
     pub fn set_settings(&self, settings: Arc<SettingsService>) {
         let _ = self.settings.set(settings);
+    }
+
+    /// Where shadow mode keeps its records (`cargo xtask shadow-report` reads them); set once.
+    /// Without one, differences are only logged.
+    pub fn set_shadow_log(&self, log: Arc<devforge_shadow::Log>) {
+        let _ = self.shadow_log.set(log);
     }
 
     /// A default route a plugin declares.
@@ -979,7 +988,7 @@ impl LanguageServers {
 
     /// Asks the routed servers in turn: the first answer that is not empty is the answer; a
     /// failure or an empty answer hands over to the next. With shadowing on, the next one is
-    /// asked too, in the background, and the difference logged.
+    /// asked too, in the background, and both answers are kept in the shadow log.
     fn ask<T: Send + 'static>(
         &self,
         routed: Vec<Routed>,
@@ -999,21 +1008,40 @@ impl LanguageServers {
                     {
                         let used = summary(&answer);
                         let question = Arc::clone(&question);
+                        let log = self.shadow_log.get().cloned();
                         let _ = std::thread::Builder::new().name("lsp-shadow".into()).spawn(
                             move || {
                                 let theirs = question(&shadow, &document)
                                     .map(|answer| summary(&answer))
                                     .unwrap_or_else(|error| json!({ "error": error.code() }));
-                                tracing::info!(
+                                let record = devforge_shadow::Record {
+                                    at: std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .map_or(0, |since| {
+                                            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+                                        }),
+                                    capability: capability.to_string(),
+                                    language: shadow.def.language_id.clone(),
+                                    category: devforge_shadow::category(&used, &theirs),
+                                    file: devforge_shadow::fingerprint(document.text()),
+                                    used: provider,
+                                    other,
+                                    used_answer: used,
+                                    other_answer: theirs,
+                                };
+                                tracing::debug!(
                                     target: "devforge::shadow",
                                     capability,
-                                    used = provider,
-                                    other,
-                                    same = used == theirs,
-                                    used_answer = %used,
-                                    other_answer = %theirs,
+                                    used = record.used,
+                                    other = record.other,
+                                    category = record.category,
                                     "capability shadow"
                                 );
+                                if let Some(log) = log
+                                    && let Err(error) = log.write(&record)
+                                {
+                                    tracing::warn!(%error, "a shadow record was not kept");
+                                }
                             },
                         );
                     }

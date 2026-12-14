@@ -626,6 +626,55 @@ fn capabilities_go_where_their_route_says() {
 }
 
 #[test]
+fn shadow_mode_keeps_what_both_providers_answered() {
+    use crate::capability_routes::SHADOW;
+    use devforge_settings::Layer;
+
+    let f = fixture();
+    f.servers.add(ServerDef {
+        id: "second".into(),
+        ..def()
+    });
+    let records = f.dir.path().join("shadow");
+    f.servers
+        .set_shadow_log(Arc::new(devforge_shadow::Log::new(&records)));
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "hello TODO\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    until("both servers have the document", || {
+        f.servers
+            .running()
+            .iter()
+            .filter(|r| lock(&r.documents).contains_key(&info.id))
+            .count()
+            == 2
+    });
+    f.settings
+        .settings()
+        .set(Layer::User, SHADOW, Some(json!(true)))
+        .expect("shadow on");
+    let found = f
+        .servers
+        .completion(info.id, info.version, 2, None)
+        .expect("completion");
+    assert_eq!(found.items.len(), 2);
+
+    let mut kept = Vec::new();
+    until("the comparison was kept", || {
+        kept = devforge_shadow::read_dir(&records).expect("read").0;
+        !kept.is_empty()
+    });
+    let record = &kept[0];
+    assert_eq!(record.capability, "completion");
+    assert_eq!(record.language, "plaintext");
+    assert_eq!(record.used, "com.example.sample/fake");
+    assert_eq!(record.other, "com.example.sample/second");
+    // The same fake server behind both: they agree.
+    assert!(record.same(), "{record:?}");
+    assert_eq!(record.file, devforge_shadow::fingerprint("hello TODO\n"));
+}
+
+#[test]
 fn a_plugin_sends_its_server_a_request_of_its_own() {
     let f = fixture();
     let plugin = def().plugin;

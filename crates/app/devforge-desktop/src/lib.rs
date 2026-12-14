@@ -311,6 +311,10 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
             .set_data_root(data.join("devforge").join("plugin-data"));
         core.indexing()
             .set_root(data.join("devforge").join("index"));
+        core.language_servers()
+            .set_shadow_log(Arc::new(devforge_shadow::Log::new(
+                data.join("devforge").join("shadow"),
+            )));
         core.declared_indexes()
             .shared()
             .set_dir(data.join("devforge").join(shared_indexes::SHARED_DIR));

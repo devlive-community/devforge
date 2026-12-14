@@ -622,6 +622,11 @@ impl Core {
         &self.quit
     }
 
+    /// The language servers, and how their answers are routed.
+    pub fn language_servers(&self) -> &Arc<LanguageServers> {
+        &self.language_servers
+    }
+
     /// The projects' indexes.
     pub fn indexing(&self) -> &Arc<Indexing> {
         &self.indexing

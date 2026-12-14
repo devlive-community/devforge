@@ -7,6 +7,7 @@ mod codegen;
 mod diff_javac;
 mod parity;
 mod rules;
+mod shadow_report;
 mod shell;
 mod syntax_gen;
 mod ungrammar;
@@ -29,6 +30,7 @@ fn main() -> ExitCode {
         Some("codegen") => codegen::run(&rest),
         Some("diff-javac") => diff_javac::run(&rest),
         Some("rules") => rules::run(&rest),
+        Some("shadow-report") => shadow_report::run(&rest),
         Some(other) => Err(format!("unknown command: {other}")),
     };
     match result {
@@ -56,6 +58,9 @@ fn print_usage() {
     );
     println!(
         "  diff-javac [--jdk <home>] [--classpath <jars>] [--min-agreement <percent>] <file or folder>...  compare DevForge's Java semantics with javac"
+    );
+    println!(
+        "  shadow-report [--dir <folder>] [--top <n>] [--width <n>] [--max-rate <percent>]  sum up what shadow mode compared"
     );
     println!("  help                  show this message");
 }
