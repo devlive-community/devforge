@@ -17,7 +17,6 @@ devforge-java-parser.workspace = true
 devforge-java-resolve.workspace = true
 devforge-java-stubs.workspace = true
 devforge-java-syntax.workspace = true
-devforge-jvm-api.workspace = true
 devforge-syntax.workspace = true
 tempfile.workspace = true
 

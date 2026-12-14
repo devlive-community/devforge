@@ -70,9 +70,9 @@ pub fn run(options: &Options) -> Result<Outcome, String> {
         .collect::<Result<_, _>>()?;
     let javac = javac_facts(&options.jdk, &files, &options.classpath)?;
     let mut classes = ClassSet::new();
-    classes::add_jdk(&mut classes, &options.jdk)?;
+    devforge_java_resolve::add_jdk(&mut classes, &options.jdk)?;
     for jar in &options.classpath {
-        classes::add_jar(&mut classes, jar)?;
+        devforge_java_resolve::add_jar(&mut classes, jar)?;
     }
     let native = native_facts(&sources, &mut classes);
     Ok(Outcome {

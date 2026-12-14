@@ -1512,7 +1512,6 @@ dependencies = [
  "devforge-java-resolve",
  "devforge-java-stubs",
  "devforge-java-syntax",
- "devforge-jvm-api",
  "devforge-syntax",
  "tempfile",
 ]
@@ -1588,6 +1587,7 @@ dependencies = [
  "devforge-java-parser",
  "devforge-java-stubs",
  "devforge-java-syntax",
+ "devforge-jvm-api",
  "devforge-syntax",
 ]
 

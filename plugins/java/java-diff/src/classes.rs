@@ -1,11 +1,7 @@
-//! The classes the compared sources compile against: a JDK's and the libraries' jars, read
-//! into a [`ClassSet`] from their class files.
+//! The JDK the compared sources compile against. Its classes and the libraries' are read
+//! with [`devforge_java_resolve::add_jdk`] and [`devforge_java_resolve::add_jar`].
 
 use std::path::{Path, PathBuf};
-
-use devforge_java_resolve::ClassSet;
-use devforge_java_stubs::{JdkClasses, binary_stub};
-use devforge_jvm_api::archive::{JImage, Jar};
 
 /// The JDK to compare with: `JAVA_HOME`, else on macOS the one `/usr/libexec/java_home`
 /// names, else the one `java` on the `PATH` belongs to.
@@ -47,50 +43,4 @@ pub fn jdk_version(home: &Path) -> Option<u32> {
         .next()?
         .parse()
         .ok()
-}
-
-/// Adds the classes of the JDK at `home`.
-pub fn add_jdk(classes: &mut ClassSet, home: &Path) -> Result<(), String> {
-    match JdkClasses::of(home).map_err(|e| format!("not a JDK: {} ({e:?})", home.display()))? {
-        JdkClasses::Image(path) => {
-            let image = JImage::open(&path).map_err(|e| format!("{}: {e:?}", path.display()))?;
-            let names = image
-                .names()
-                .map_err(|e| format!("{}: {e:?}", path.display()))?;
-            for name in names.iter().filter(|name| name.ends_with(".class")) {
-                let Some(module) = name.split('/').nth(1) else {
-                    continue;
-                };
-                let Ok(Some(bytes)) = image.read(name) else {
-                    continue;
-                };
-                let mut nested = |internal: &str| {
-                    image
-                        .read(&format!("/{module}/{internal}.class"))
-                        .ok()
-                        .flatten()
-                };
-                if let Ok(Some(stub)) = binary_stub(&bytes, &mut nested) {
-                    classes.add_stub(&stub);
-                }
-            }
-            Ok(())
-        }
-        JdkClasses::Jar(path) => add_jar(classes, &path),
-    }
-}
-
-/// Adds the classes of the jar at `path`.
-pub fn add_jar(classes: &mut ClassSet, path: &Path) -> Result<(), String> {
-    let jar = Jar::open(path).map_err(|e| format!("{}: {e:?}", path.display()))?;
-    for name in jar.entries().iter().filter(|name| name.ends_with(".class")) {
-        let Ok(Some(bytes)) = jar.read(name) else {
-            continue;
-        };
-        let mut nested = |internal: &str| jar.read(&format!("{internal}.class")).ok().flatten();
-        if let Ok(Some(stub)) = binary_stub(&bytes, &mut nested) {
-            classes.add_stub(&stub);
-        }
-    }
-    Ok(())
 }
