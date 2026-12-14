@@ -1445,6 +1445,9 @@ impl RecordComponent {
     pub fn r#type(&self) -> Option<Type> {
         support::child(&self.syntax)
     }
+    pub fn annotations(&self) -> AstChildren<Annotation> {
+        support::children(&self.syntax)
+    }
     pub fn dot3_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, DOT3)
     }
@@ -2061,6 +2064,9 @@ impl Param {
     }
     pub fn r#type(&self) -> Option<Type> {
         support::child(&self.syntax)
+    }
+    pub fn annotations(&self) -> AstChildren<Annotation> {
+        support::children(&self.syntax)
     }
     pub fn dot3_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, DOT3)
@@ -5014,6 +5020,9 @@ impl LambdaParam {
     }
     pub fn r#type(&self) -> Option<Type> {
         support::child(&self.syntax)
+    }
+    pub fn annotations(&self) -> AstChildren<Annotation> {
+        support::children(&self.syntax)
     }
     pub fn dot3_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, DOT3)

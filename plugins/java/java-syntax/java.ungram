@@ -142,7 +142,7 @@ RecordHeader =
   '(' (RecordComponent (',' RecordComponent)*)? ')'
 
 RecordComponent =
-  Modifiers? Type '...'? Name
+  Modifiers? Type Annotation* '...'? Name
 
 // ---------------------------------------------------------------------------------------------
 // Members
@@ -197,8 +197,9 @@ ParamList =
 ReceiverParam =
   Modifiers? Type (Name '.')? 'this'
 
+// The annotations before `...` are those of the array a variable arity parameter is.
 Param =
-  Modifiers? Type '...'? Name Dim*
+  Modifiers? Type Annotation* '...'? Name Dim*
 
 ThrowsClause =
   'throws' Type (',' Type)*
@@ -478,7 +479,7 @@ LambdaParams =
 
 // A parameter whose type is inferred has none.
 LambdaParam =
-  Modifiers? Type? '...'? Name Dim*
+  Modifiers? Type? Annotation* '...'? Name Dim*
 
 CastExpr =
   '(' Type ('&' Type)* ')' Expr

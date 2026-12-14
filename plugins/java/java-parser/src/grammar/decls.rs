@@ -7,7 +7,7 @@ use devforge_syntax::SyntaxKind;
 use super::anchors::{at_brace_end, at_stray_statement, member_shape, unpaired_close_ahead};
 use super::exprs::{arguments, element_value, variable_init};
 use super::stmts::statement;
-use super::types::{PRIMITIVES, at_type, trailing_dims, type_, type_params, types_joined};
+use super::types::{PRIMITIVES, at_type, trailing_dims, type_, type_params, types_joined, varargs};
 use super::{MODIFIER_KEYWORDS, at_annotation, at_word, block, modifiers, name, too_deep};
 
 /// Tokens a member always starts with and the member grammar always consumes: where a class
@@ -311,7 +311,7 @@ fn param(p: &mut Parser<'_>) {
         m.complete(p, RECEIVER_PARAM);
         return;
     }
-    p.eat(DOT3);
+    varargs(p);
     name(p);
     trailing_dims(p);
     m.complete(p, PARAM);
@@ -378,7 +378,7 @@ fn record_header(p: &mut Parser<'_>) {
             let component = p.start();
             modifiers(p);
             type_(p);
-            p.eat(DOT3);
+            varargs(p);
             name(p);
             component.complete(p, RECORD_COMPONENT);
         } else {

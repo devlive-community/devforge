@@ -182,3 +182,40 @@ fn recovers_inside_class_bodies() {
         "{shape}"
     );
 }
+
+#[test]
+fn annotations_on_dimensions_and_varargs_are_part_of_the_type() {
+    let text = "class A {\n\
+      transient int @Nullable [] entries;\n\
+      String @A [] @B [] grid @C [];\n\
+      static int hash(@Nullable Object @Nullable ... objects) { return 0; }\n\
+      record R(int @A ... xs) {}\n\
+    }";
+    assert!(errors(text).is_empty(), "{:?}", errors(text));
+    assert_eq!(
+        shape(text),
+        "SOURCE_FILE(CLASS_DECL(NAME CLASS_BODY(\
+         FIELD_DECL(MODIFIERS ARRAY_TYPE(PRIMITIVE_TYPE DIM(ANNOTATION(QUALIFIED_NAME(NAME)))) VARIABLE_DECLARATOR(NAME)) \
+         FIELD_DECL(ARRAY_TYPE(ARRAY_TYPE(CLASS_TYPE(NAME) DIM(ANNOTATION(QUALIFIED_NAME(NAME)))) DIM(ANNOTATION(QUALIFIED_NAME(NAME)))) \
+         VARIABLE_DECLARATOR(NAME DIM(ANNOTATION(QUALIFIED_NAME(NAME))))) \
+         METHOD_DECL(MODIFIERS PRIMITIVE_TYPE NAME PARAM_LIST(PARAM(MODIFIERS(ANNOTATION(QUALIFIED_NAME(NAME))) CLASS_TYPE(NAME) \
+         ANNOTATION(QUALIFIED_NAME(NAME)) NAME)) BLOCK(RETURN_STMT)) \
+         RECORD_DECL(NAME RECORD_HEADER(RECORD_COMPONENT(PRIMITIVE_TYPE ANNOTATION(QUALIFIED_NAME(NAME)) NAME)) CLASS_BODY))))"
+    );
+}
+
+#[test]
+fn annotated_dimensions_parse_in_bodies_too() {
+    let text = "class A { void m() {\n\
+      int @A [] xs = new int[3] @B [];\n\
+      java.util.function.Consumer<String[]> f = (String @C ... rest) -> {};\n\
+      for (String @D [] row : grid) {}\n\
+    } }";
+    assert!(errors(text).is_empty(), "{:?}", errors(text));
+    let root = parse(text).syntax();
+    let local = root
+        .descendants()
+        .find(|n| n.kind() == kinds::LOCAL_VAR_DECL)
+        .expect("a local declaration");
+    assert!(local.text().to_string().starts_with("int @A [] xs"));
+}

@@ -6,7 +6,7 @@ use devforge_syntax::SyntaxKind;
 
 use super::patterns::{at_pattern, pattern};
 use super::stmts::{block, switch_block};
-use super::types::{PRIMITIVES, non_array_type, trailing_dims, type_, type_args};
+use super::types::{PRIMITIVES, at_dim, non_array_type, trailing_dims, type_, type_args, varargs};
 use super::{annotation, at_annotation, finish_group, modifiers, name, too_deep};
 
 /// Tokens that are literals.
@@ -250,7 +250,7 @@ fn lambda_param(p: &mut Parser<'_>) {
         m.complete(p, LAMBDA_PARAM);
         return;
     }
-    p.eat(DOT3);
+    varargs(p);
     name(p);
     trailing_dims(p);
     m.complete(p, LAMBDA_PARAM);
@@ -404,7 +404,8 @@ fn creation(p: &mut Parser<'_>, m: Marker) -> CompletedMarker {
     }
     if p.at(L_BRACK) || at_annotation(p) {
         // Sizes first, then empty brackets, then perhaps the elements.
-        while p.at(L_BRACK) && !p.nth_at(1, R_BRACK) || at_annotation(p) {
+        // An annotated `[]` is no size: the empty brackets after them.
+        while p.at(L_BRACK) && !p.nth_at(1, R_BRACK) || at_annotation(p) && !at_dim(p) {
             let dim = p.start();
             while at_annotation(p) {
                 annotation(p);

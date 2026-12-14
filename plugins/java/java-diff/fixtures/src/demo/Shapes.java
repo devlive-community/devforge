@@ -9,6 +9,16 @@ public class Shapes<T extends Comparable<T> & Serializable> extends AbstractList
     private final List<T> items = new ArrayList<>();
     protected Map.Entry<String, ? extends Number> last;
     static int[][] grid;
+    transient int @Tag [] entries;
+    String @Tag [] @Tag [] names @Tag [];
+
+    @java.lang.annotation.Target(java.lang.annotation.ElementType.TYPE_USE)
+    @interface Tag {}
+
+    static int hash(@Tag Object @Tag ... objects) {
+        int @Tag [] @Tag [] seen = new int[1] @Tag [];
+        return objects.length + seen.length;
+    }
     Kind kind = Kind.ROUND;
 
     enum Kind implements Comparator<String> {

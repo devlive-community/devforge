@@ -62,9 +62,35 @@ fn non_array_type_here(p: &mut Parser<'_>) -> CompletedMarker {
     ty
 }
 
-/// True at `[]`, possibly annotated.
-fn at_dim(p: &Parser<'_>) -> bool {
-    p.at(L_BRACK) && p.nth_at(1, R_BRACK)
+/// How many tokens the annotations here take (`@A @b.C(x = 1)`); none when one of them does
+/// not end.
+fn annotations_len(p: &Parser<'_>) -> Option<usize> {
+    let mut n = 0;
+    while p.nth_at(n, AT) && !p.nth_at(n + 1, INTERFACE_KW) {
+        n += 1;
+        while p.nth_at(n, IDENT) && p.nth_at(n + 1, DOT) {
+            n += 2;
+        }
+        n += 1;
+        if p.nth_at(n, L_PAREN) {
+            n += p.partner(n)? + 1;
+        }
+    }
+    Some(n)
+}
+
+/// True at `[]`, possibly annotated: `@Nullable []`.
+pub(crate) fn at_dim(p: &Parser<'_>) -> bool {
+    annotations_len(p).is_some_and(|n| p.nth_at(n, L_BRACK) && p.nth_at(n + 1, R_BRACK))
+}
+
+/// `...` of a variable arity parameter, with the annotations of the array it makes
+/// (`Object @Nullable ... args`), where there is one.
+pub(crate) fn varargs(p: &mut Parser<'_>) {
+    if annotations_len(p).is_some_and(|n| p.nth_at(n, DOT3)) {
+        type_annotations(p);
+        p.bump(DOT3);
+    }
 }
 
 /// `[]` after a type, each wrapping it in an array type.
@@ -80,6 +106,7 @@ pub(crate) fn dims(p: &mut Parser<'_>, mut ty: CompletedMarker) -> CompletedMark
 /// One `[]`.
 pub(crate) fn dim(p: &mut Parser<'_>) {
     let m = p.start();
+    type_annotations(p);
     p.bump(L_BRACK);
     p.expect(R_BRACK);
     m.complete(p, DIM);
@@ -115,21 +142,7 @@ pub(crate) fn type_args(p: &mut Parser<'_>) {
 
 /// True when the annotations here are followed by `?`.
 fn wildcard_after_annotations(p: &Parser<'_>) -> bool {
-    let mut n = 0;
-    while p.nth_at(n, AT) {
-        n += 1;
-        while p.nth_at(n, IDENT) && p.nth_at(n + 1, DOT) {
-            n += 2;
-        }
-        n += 1;
-        if p.nth_at(n, L_PAREN) {
-            match p.partner(n) {
-                Some(distance) => n += distance + 1,
-                None => return false,
-            }
-        }
-    }
-    p.nth_at(n, QUESTION)
+    annotations_len(p).is_some_and(|n| p.nth_at(n, QUESTION))
 }
 
 fn wildcard(p: &mut Parser<'_>) {
