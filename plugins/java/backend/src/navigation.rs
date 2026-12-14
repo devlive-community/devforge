@@ -123,6 +123,20 @@ impl Navigation {
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
 
+    /// `hover` (`{path, text, offset}`): what to show about the name at `offset`, from the
+    /// project's model as last made; `null` while it is being made, or for a name the sources
+    /// do not declare.
+    pub fn hover(&self, args: Value) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(project) = self.ready(&path) else {
+            return Ok(Value::Null);
+        };
+        let file = SourceFile::parse(path, text);
+        serde_json::to_value(project.hover(&file, offset))
+            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+    }
+
     /// The open project `path` is in: the innermost.
     fn root_of(&self, path: &Path) -> Option<PathBuf> {
         lock(&self.opened)

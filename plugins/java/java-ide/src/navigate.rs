@@ -980,6 +980,10 @@ fn first_token(node: &SyntaxNode) -> Option<SyntaxToken> {
 #[path = "semantic.rs"]
 mod semantic;
 
+#[path = "hover.rs"]
+mod hover;
+pub use hover::Hover;
+
 #[cfg(test)]
 #[path = "navigate_test.rs"]
 mod tests;

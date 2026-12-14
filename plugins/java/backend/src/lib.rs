@@ -16,8 +16,8 @@
 //! [`devforge_java_stubs::stub_keys`]).
 //!
 //! Its language service `java` (`org.devlive.devforge.platform.languageService`) answers
-//! `definition`, `implementation` and `typeDefinition` from a model of each open project (see
-//! [`navigation`]).
+//! `definition`, `implementation`, `typeDefinition` and `hover` from a model of each open
+//! project (see [`navigation`]).
 //!
 //! When a project opens, it mounts the shared index of the JDK in it, building it first when
 //! the IDE has none (see [`jdk_index`]). Its contribution `jdk` to
@@ -124,6 +124,7 @@ impl Plugin for JavaPlugin {
                 self.navigation
                     .places(asked, args, &HostSources(host.host().clone()))
             }
+            ("java", "hover") => self.navigation.hover(args),
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
             ("stubs", "index") => index(args),
             ("stubs", "buildShared") => jdk_index::build_shared(args),

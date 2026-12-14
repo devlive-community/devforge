@@ -54,7 +54,7 @@ id = "java"
 language = "java"
 impl = "java"
 extensions = [".java"]
-capabilities = ["definition", "implementation", "typeDefinition"]
+capabilities = ["definition", "implementation", "typeDefinition", "hover"]
 
 # Formats Java files by the code style below (Edit > Reformat Code).
 [[extensions."org.devlive.devforge.platform.formatter"]]

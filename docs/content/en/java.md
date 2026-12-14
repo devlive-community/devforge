@@ -26,6 +26,10 @@ The Java plugin can find declarations itself, from its own model of the project:
 
 While JDT LS is enabled it still answers first. To have the Java plugin answer, open **Settings > Languages** and choose it for **Go to definition**, **Go to implementation** or **Go to type declaration** under **Who answers what**. It finds only declarations in your project's sources, and it does not yet work out the type of every receiver, for example one a lambda or a generic method gives. When it finds nothing, JDT LS is asked next. Turn on **Compare with the next provider** to have both asked; DevForge keeps how their answers differ so that the Java plugin's answers can be checked.
 
+## Hover and quick documentation
+
+The Java plugin can also describe a name of your sources: its declaration as you wrote it (annotations, modifiers, type, parameters and `throws`), the class or package it is in, and its Javadoc. To have it answer, choose it for **Hover** under **Who answers what**; until then JDT LS answers. Classes of the JDK and of libraries are left to JDT LS, which reads their documentation, and the plugin answers only once it has read the project.
+
 ## Colors by meaning
 
 Once the Java plugin has read the project, which takes a few seconds after it opens, it also colors names by what they stand for: types, type parameters, fields, methods and parameters each get their own color, static members are shown in italics, and deprecated classes and members are struck through. This needs no language server. A name whose meaning needs type inference keeps the colors of the syntax.

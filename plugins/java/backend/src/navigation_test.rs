@@ -335,3 +335,41 @@ fn once_the_model_is_made_files_are_colored_by_what_their_names_are() {
         assert!(styles.contains(&style.to_string()), "{style} in {styles:?}");
     }
 }
+
+#[test]
+fn hovers_describe_the_sources_once_the_model_is_made() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    write(
+        &main.join("p/Thing.java"),
+        "package p;\nclass Thing {\n  /** How many. */\n  static int count;\n}\n",
+    );
+    let text = "package p;\nclass User { int go() { return Thing.count; } }\n";
+    write(&user, text);
+    let navigation = Arc::new(Navigation::default());
+    let offset = text.find("count").expect("count");
+    let args = json!({ "path": user, "text": text, "offset": offset });
+    assert_eq!(
+        navigation.hover(args.clone()).expect("hover"),
+        Value::Null,
+        "no model yet"
+    );
+
+    let (tell, told) = std::sync::mpsc::channel();
+    navigation.opened(
+        root.clone(),
+        Arc::new(Telling(Fake(Mutex::new(model(&main))), tell)),
+    );
+    told.recv_timeout(Duration::from_secs(10)).expect("made");
+    let found = navigation.hover(args).expect("hover");
+    assert_eq!(
+        found,
+        json!({
+            "markdown": "<code>p.Thing</code>\n\n```java\nstatic int count\n```\n\nHow many.",
+            "start": offset,
+            "end": offset + "count".len(),
+        })
+    );
+}
