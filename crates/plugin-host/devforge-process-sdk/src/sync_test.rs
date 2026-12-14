@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Barrier};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::{Duration, Instant};
 
 use devforge_base::Result;
@@ -98,11 +98,14 @@ fn work_for_one_key_takes_turns_and_other_keys_go_on() {
     let (inside, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
     let start = Arc::new(Barrier::new(4));
     let began = Instant::now();
+    // When each finished, by key.
+    let finished = Arc::new(Mutex::new(Vec::<(String, Instant)>::new()));
     let workers: Vec<_> = ["a", "a", "a", "b"]
         .into_iter()
         .map(|key| {
             let (serial, start) = (serial.clone(), Arc::clone(&start));
             let (inside, most) = (Arc::clone(&inside), Arc::clone(&most));
+            let finished = Arc::clone(&finished);
             std::thread::spawn(move || {
                 start.wait();
                 serial.run(key.to_string(), || {
@@ -115,6 +118,8 @@ fn work_for_one_key_takes_turns_and_other_keys_go_on() {
                         inside.fetch_sub(1, Ordering::SeqCst);
                     }
                 });
+                let mut finished = finished.lock().expect("finished");
+                finished.push((key.to_string(), Instant::now()));
             })
         })
         .collect();
@@ -125,7 +130,17 @@ fn work_for_one_key_takes_turns_and_other_keys_go_on() {
     assert_eq!(most.load(Ordering::SeqCst), 1);
     let took = began.elapsed();
     assert!(took >= Duration::from_millis(450), "{took:?}");
-    assert!(took < Duration::from_millis(600), "{took:?}");
+    // "b" did not wait for them: it was done before the last "a", however slow the machine.
+    let finished = finished.lock().expect("finished");
+    let done = |wanted: &str| {
+        finished
+            .iter()
+            .filter(|(key, _)| key == wanted)
+            .map(|(_, at)| *at)
+            .max()
+            .expect("finished")
+    };
+    assert!(done("b") < done("a"), "{finished:?}");
 }
 
 #[test]

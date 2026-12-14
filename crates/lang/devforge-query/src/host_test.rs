@@ -1,6 +1,7 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
+use std::thread::LocalKey;
 use std::time::Duration;
 
 use devforge_base::{FileId, ProjectId};
@@ -42,13 +43,16 @@ fn a_line_index_turns_offsets_into_lines_and_back() {
     assert_eq!(LineIndex::new("").lines(), 1);
 }
 
-static WORDS_RUNS: AtomicUsize = AtomicUsize::new(0);
-static MODULE_RUNS: AtomicUsize = AtomicUsize::new(0);
+// Per thread: tests run side by side, and queries run on the thread that asks them.
+thread_local! {
+    static WORDS_RUNS: Cell<usize> = const { Cell::new(0) };
+    static MODULE_RUNS: Cell<usize> = const { Cell::new(0) };
+}
 
 /// The words of a file's text, counting its runs.
 #[salsa::tracked(returns(copy))]
 fn words(db: &dyn Db, file: SourceFile) -> usize {
-    WORDS_RUNS.fetch_add(1, Ordering::SeqCst);
+    WORDS_RUNS.set(WORDS_RUNS.get() + 1);
     file.text(db)
         .as_deref()
         .map_or(0, |t| t.split_whitespace().count())
@@ -57,7 +61,7 @@ fn words(db: &dyn Db, file: SourceFile) -> usize {
 /// The module of a file, counting its runs.
 #[salsa::tracked(returns(clone))]
 fn module_of(db: &dyn Db, file: SourceFile) -> Option<String> {
-    MODULE_RUNS.fetch_add(1, Ordering::SeqCst);
+    MODULE_RUNS.set(MODULE_RUNS.get() + 1);
     locate(db, file).as_ref().map(|l| l.module.clone())
 }
 
@@ -109,7 +113,7 @@ fn queries_run_again_only_when_what_they_read_changed() {
     let mut host = QueryHost::default();
     host.set_project(Some(project(vec![module("app", Vec::new())])));
     let file = host.set_file(FileId::new(1), p("/app/src/A.java"), text("class A {}"));
-    let runs = |counter: &AtomicUsize| counter.load(Ordering::SeqCst);
+    let runs = |counter: &'static LocalKey<Cell<usize>>| counter.get();
     let (words_before, module_before) = (runs(&WORDS_RUNS), runs(&MODULE_RUNS));
     assert_eq!(words(host.db(), file), 3);
     assert_eq!(module_of(host.db(), file).as_deref(), Some("app"));
