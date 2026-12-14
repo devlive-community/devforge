@@ -90,7 +90,7 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 10] = [
+const EDITOR_COMMANDS: [(&str, &str); 11] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
@@ -101,6 +101,7 @@ const EDITOR_COMMANDS: [(&str, &str); 10] = [
     ("platform.editor.gotoDeclaration", "gotoDeclaration"),
     ("platform.editor.gotoImplementation", "gotoImplementation"),
     ("platform.editor.gotoTypeDeclaration", "gotoTypeDeclaration"),
+    ("platform.editor.quickDocumentation", "quickDocumentation"),
 ];
 
 /// An action as search finds it.
@@ -936,6 +937,19 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.editor.gotoTypeDeclaration",
         )
         .keys("CmdOrCtrl+Shift+B")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Code"),
+        command(
+            "platform.quickDocumentation",
+            "action.quickDocumentation",
+            "platform.editor.quickDocumentation",
+        )
+        // F1 on macOS, where Cmd+Q quits; Ctrl+Q elsewhere.
+        .keys(if cfg!(target_os = "macos") {
+            "F1"
+        } else {
+            "Ctrl+Q"
+        })
         .when("window.kind == 'project'")
         .in_group("Navigate.Code"),
         command(

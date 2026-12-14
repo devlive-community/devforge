@@ -342,6 +342,7 @@
     "gotoDeclaration": "声明",
     "gotoImplementation": "实现",
     "gotoTypeDeclaration": "类型声明",
+    "quickDocumentation": "快速文档",
     "reformatCode": "重新格式化代码",
     "run": "运行",
     "stop": "停止",
@@ -552,7 +553,8 @@
     "none": {
       "definition": "找不到声明",
       "implementation": "找不到实现",
-      "typeDefinition": "找不到类型声明"
+      "typeDefinition": "找不到类型声明",
+      "documentation": "找不到文档"
     }
   },
   "fileStructure": {

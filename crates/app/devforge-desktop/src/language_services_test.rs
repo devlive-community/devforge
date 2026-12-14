@@ -4,7 +4,7 @@ use devforge_base::PluginId;
 use devforge_plugin_manifest::Manifest;
 use serde_json::json;
 
-use super::{ServedDocument, byte_offset, place_params, service_def, targets, utf16_offset};
+use super::{ServedDocument, byte_offset, hover, place_params, service_def, targets, utf16_offset};
 
 fn manifest() -> Manifest {
     Manifest::parse(
@@ -45,7 +45,10 @@ fn services_are_declared_for_files_and_known_capabilities() {
 
     let base = json!({ "id": "java", "language": "java", "impl": "java", "extensions": [".java"] });
     for (change, reason) in [
-        (json!({ "capabilities": ["hover"] }), "unknown capability"),
+        (
+            json!({ "capabilities": ["completion"] }),
+            "unknown capability",
+        ),
         (json!({ "capabilities": [] }), "no capabilities"),
         (
             json!({ "capabilities": ["definition"], "extensions": [] }),
@@ -115,4 +118,50 @@ fn answers_become_places_in_the_target_files() {
 
     let error = targets(&plugin, &json!({ "not": "a list" }), text_of).expect_err("shape");
     assert_eq!(error.code(), "language.service.answer");
+}
+
+#[test]
+fn hovers_say_what_they_are_about_in_the_page_s_offsets() {
+    let plugin = PluginId::parse("com.example.native").expect("id");
+    let document = ServedDocument {
+        path: PathBuf::from("/p/A.java"),
+        version: 1,
+        text: "héllo wörld".to_string(),
+    };
+    // "wörld": bytes 7 to 13, UTF-16 6 to 11.
+    let found = hover(
+        &plugin,
+        &document,
+        &json!({ "markdown": "**wörld**", "start": 7, "end": 13 }),
+    )
+    .expect("answer")
+    .expect("hover");
+    assert_eq!(found.markdown, "**wörld**");
+    assert_eq!((found.from, found.to), (Some(6), Some(11)));
+
+    let unranged = hover(&plugin, &document, &json!({ "markdown": "x", "start": 2 }))
+        .expect("answer")
+        .expect("hover");
+    assert_eq!((unranged.from, unranged.to), (None, None));
+    // Inside "é": no range rather than a wrong one.
+    let inside = hover(
+        &plugin,
+        &document,
+        &json!({ "markdown": "x", "start": 2, "end": 3 }),
+    )
+    .expect("answer")
+    .expect("hover");
+    assert_eq!((inside.from, inside.to), (None, None));
+
+    assert!(
+        hover(&plugin, &document, &json!(null))
+            .expect("null")
+            .is_none()
+    );
+    assert!(
+        hover(&plugin, &document, &json!({ "markdown": " " }))
+            .expect("blank")
+            .is_none()
+    );
+    assert!(hover(&plugin, &document, &json!({ "text": "x" })).is_err());
 }

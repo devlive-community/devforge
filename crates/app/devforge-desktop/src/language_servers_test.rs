@@ -769,7 +769,7 @@ platform = ">=0.1.0"
                 "language": "plaintext",
                 "impl": "native",
                 "extensions": [".txt"],
-                "capabilities": ["typeDefinition"],
+                "capabilities": ["typeDefinition", "hover"],
             }),
         )
         .expect("service"),
@@ -779,6 +779,9 @@ platform = ">=0.1.0"
     f.servers
         .set_caller(move |_plugin, _implementation, method, args| {
             heard.lock().expect("asked").push(method.into());
+            if method == "hover" {
+                return Ok(json!({ "markdown": "*native*", "start": 4, "end": 7 }));
+            }
             Ok(json!([{ "path": args["path"], "start": 0, "end": 3 }]))
         });
     let file = f.dir.path().join("a.txt");
@@ -808,6 +811,20 @@ platform = ">=0.1.0"
         "several come with their lines"
     );
     assert!(asked.lock().expect("asked").is_empty());
+
+    // A service's hover, once routed first.
+    use devforge_settings::Layer;
+    f.settings
+        .settings()
+        .set(
+            Layer::User,
+            crate::capability_routes::ROUTES,
+            Some(json!({ "plaintext": { "hover": "com.example.native/svc" } })),
+        )
+        .expect("route");
+    let found = f.servers.hover(info.id, info.version, 5).expect("hover");
+    assert_eq!(found, json!({ "markdown": "*native*", "from": 4, "to": 7 }));
+    asked.lock().expect("asked").clear();
 
     // Only the service answers types; it is asked by the capability's name.
     let found = f

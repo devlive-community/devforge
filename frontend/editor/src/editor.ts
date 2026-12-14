@@ -43,7 +43,7 @@ import {
   shrinkSelection,
   structure,
 } from "./structure.ts";
-import { type LanguageProvider, type PlaceKind, goToPlace, language } from "./language.ts";
+import { type LanguageProvider, type PlaceKind, goToPlace, language, showDocumentation } from "./language.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
@@ -467,6 +467,12 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (command === "expandSelection") return expandSelection(view);
       if (command === "shrinkSelection") return shrinkSelection(view);
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
+      if (command === "quickDocumentation" && options.language) {
+        void showDocumentation(view, options.language, sync, view.state.selection.main.head).catch(
+          options.onError ?? (() => {}),
+        );
+        return true;
+      }
       const kind = JUMPS[command];
       if (kind && options.language) {
         void goToPlace(kind, view, options.language, sync, view.state.selection.main.head).catch(options.onError ?? (() => {}));

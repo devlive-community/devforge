@@ -7,7 +7,7 @@
 //! language = "java"
 //! extensions = [".java"]
 //! impl = "java"
-//! capabilities = ["definition", "implementation", "typeDefinition"]
+//! capabilities = ["definition", "implementation", "typeDefinition", "hover"]
 //! ```
 //!
 //! Its name among providers is `<plugin>/<id>`; unless a route says otherwise it comes after
@@ -19,11 +19,13 @@
 //!   at `path`); `[]` when it knows none, which hands over to the next provider.
 //! - `implementation`, asked the same way: what implements or overrides what is at `offset`.
 //! - `typeDefinition`, asked the same way: the declaration of the type of what is at `offset`.
+//! - `hover`, asked the same way: what to show about what is at `offset`, `{markdown, start?,
+//!   end?}` (`start` and `end` of what it is about), or `null`.
 
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_lsp_bridge::features::Target;
+use devforge_lsp_bridge::features::{Hover, Target};
 use devforge_lsp_bridge::lines::LineIndex;
 use devforge_plugin_manifest::Manifest;
 use serde::Deserialize;
@@ -32,7 +34,7 @@ use serde_json::{Value, json};
 /// The platform's extension point for language services.
 pub const SERVICE_POINT: &str = "org.devlive.devforge.platform.languageService";
 /// The capabilities a service may answer.
-pub const SERVED: &[&str] = &["definition", "implementation", "typeDefinition"];
+pub const SERVED: &[&str] = &["definition", "implementation", "typeDefinition", "hover"];
 /// Larger files are not sent.
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 
@@ -167,6 +169,48 @@ pub fn place_params(document: &ServedDocument, offset: usize) -> Value {
         "text": document.text,
         "offset": byte_offset(&document.text, offset),
     })
+}
+
+#[derive(Debug, Deserialize)]
+struct RawHover {
+    markdown: String,
+    start: Option<usize>,
+    end: Option<usize>,
+}
+
+/// A service's `hover` answer about `document`, offsets in UTF-16; `None` for `null` or no
+/// text. A range that is not in the text is left out.
+pub fn hover(
+    plugin: &PluginId,
+    document: &ServedDocument,
+    answer: &Value,
+) -> Result<Option<Hover>> {
+    if answer.is_null() {
+        return Ok(None);
+    }
+    let raw: RawHover = serde_json::from_value(answer.clone()).map_err(|e| {
+        Error::new("language.service.answer")
+            .with("plugin", plugin.as_str())
+            .with("reason", e.to_string())
+    })?;
+    if raw.markdown.trim().is_empty() {
+        return Ok(None);
+    }
+    let text = &document.text;
+    let (from, to) = match (raw.start, raw.end) {
+        (Some(start), Some(end)) if start <= end => {
+            match (utf16_offset(text, start), utf16_offset(text, end)) {
+                (Some(from), Some(to)) => (Some(from), Some(to)),
+                _ => (None, None),
+            }
+        }
+        _ => (None, None),
+    };
+    Ok(Some(Hover {
+        markdown: raw.markdown,
+        from,
+        to,
+    }))
 }
 
 #[derive(Debug, Deserialize)]

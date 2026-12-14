@@ -6,6 +6,8 @@ Open the current file’s structure with `Cmd/Ctrl+F12` by default and select an
 
 Where a language provider supports it, the **Navigate** menu jumps from the name at the cursor: **Declaration** (`Cmd/Ctrl+B`, `F12`, or `Cmd/Ctrl`-click) to where it is declared, **Implementations** (`Cmd/Ctrl+Alt+B`, or `Cmd/Ctrl+Alt`-click) to the classes that extend or implement a type and the methods that override a method, and **Type Declaration** (`Cmd/Ctrl+Shift+B`) to the declaration of its type. When a jump finds more than one place, pick one from the list.
 
+Hold the pointer over a name to see what it is and its documentation. **Navigate > Quick Documentation** (`F1` on macOS, `Ctrl+Q` on Windows and Linux) shows the same for the name at the cursor; it closes with `Escape` or when the cursor moves.
+
 ## Search the project
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.

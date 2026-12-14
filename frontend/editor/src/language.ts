@@ -10,9 +10,18 @@ import {
   type CompletionResult,
   type CompletionSource,
 } from "@codemirror/autocomplete";
-import { type ChangeSpec, type Extension, StateEffect, StateField } from "@codemirror/state";
+import { type ChangeSpec, type EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
 import DOMPurify from "dompurify";
-import { Decoration, type DecorationSet, EditorView, type Tooltip, ViewPlugin, hoverTooltip, keymap } from "@codemirror/view";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  type Tooltip,
+  ViewPlugin,
+  hoverTooltip,
+  keymap,
+  showTooltip,
+} from "@codemirror/view";
 
 import { linkPath, renderMarkdown } from "./markdown.ts";
 import type { DocumentSync } from "./sync.ts";
@@ -88,8 +97,8 @@ export interface LanguageProvider {
   open(target: Target): void;
   /** Lets the user pick one of several places found; without it the first is shown. */
   choose?(targets: Target[], kind: PlaceKind): void;
-  /** Says a jump the user asked for found nothing. */
-  none?(kind: PlaceKind): void;
+  /** Says a jump or the documentation the user asked for found nothing. */
+  none?(kind: PlaceKind | "documentation"): void;
 }
 
 /** How long a question waits for the editor's typing to reach the core. */
@@ -273,28 +282,80 @@ function atStart(path: string): Target {
   return { path, range: { start, end: start } };
 }
 
-function hoverSource(provider: LanguageProvider, sync: DocumentSync) {
-  return async (view: EditorView, pos: number): Promise<Tooltip | null> => {
-    if (!provider.info().hover) return null;
-    const version = await settled(sync, 500);
-    if (version === null) return null;
-    let answer: HoverAnswer | null;
-    try {
-      answer = await provider.hover(version, pos);
-    } catch {
-      return null;
-    }
-    if (!answer || !answer.markdown.trim() || !unchanged(sync, version)) return null;
-    const length = view.state.doc.length;
-    const from = Math.min(answer.from ?? pos, length);
-    const to = Math.min(answer.to ?? pos, length);
-    return {
-      pos: from,
-      end: Math.max(to, from),
-      above: true,
-      create: () => ({ dom: markdownElement(answer.markdown, (path) => provider.open(atStart(path))) }),
-    };
+/** The hover at `pos` as a tooltip, or `null` when there is none (or the text moved on). */
+async function hoverAt(
+  view: EditorView,
+  provider: LanguageProvider,
+  sync: DocumentSync,
+  pos: number,
+  wait: number,
+): Promise<Tooltip | null> {
+  if (!provider.info().hover) return null;
+  const version = await settled(sync, wait);
+  if (version === null) return null;
+  const answer = await provider.hover(version, pos);
+  if (!answer || !answer.markdown.trim() || !unchanged(sync, version)) return null;
+  const length = view.state.doc.length;
+  const from = Math.min(answer.from ?? pos, length);
+  const to = Math.min(answer.to ?? pos, length);
+  return {
+    pos: from,
+    end: Math.max(to, from),
+    above: true,
+    create: () => ({ dom: markdownElement(answer.markdown, (path) => provider.open(atStart(path))) }),
   };
+}
+
+function hoverSource(provider: LanguageProvider, sync: DocumentSync) {
+  return (view: EditorView, pos: number): Promise<Tooltip | null> =>
+    hoverAt(view, provider, sync, pos, 500).catch(() => null);
+}
+
+/** Shows or hides the documentation asked for at the cursor. */
+const setDocumentation = StateEffect.define<Tooltip | null>();
+
+/** The documentation asked for, shown until Escape, an edit or the cursor moves. */
+const documentation = StateField.define<Tooltip | null>({
+  create: () => null,
+  update(shown, tr) {
+    for (const effect of tr.effects) if (effect.is(setDocumentation)) return effect.value;
+    return shown && (tr.docChanged || tr.selection) ? null : shown;
+  },
+  provide: (field) => showTooltip.from(field),
+});
+
+/**
+ * Shows the documentation of what is at `pos` (quick documentation), or says there is none;
+ * false when nothing was found.
+ */
+export async function showDocumentation(
+  view: EditorView,
+  provider: LanguageProvider,
+  sync: DocumentSync,
+  pos: number,
+): Promise<boolean> {
+  const head = view.state.selection.main.head;
+  const tooltip = await hoverAt(view, provider, sync, pos, SETTLE_MS);
+  // The user moved on while it was asked.
+  if (view.state.selection.main.head !== head) return false;
+  if (!tooltip) {
+    provider.none?.("documentation");
+    return false;
+  }
+  view.dispatch({ effects: setDocumentation.of(tooltip) });
+  return true;
+}
+
+/** The documentation shown at the cursor, if any. */
+export function shownDocumentation(state: EditorState): Tooltip | null {
+  return state.field(documentation, false) ?? null;
+}
+
+/** Hides the documentation shown, if any. */
+function hideDocumentation(view: EditorView): boolean {
+  if (!view.state.field(documentation, false)) return false;
+  view.dispatch({ effects: setDocumentation.of(null) });
+  return true;
 }
 
 /** Goes to what `kind` looks for at `pos`: one place at once, several to choose from; false when nothing is found. */
@@ -462,8 +523,10 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
       maxRenderedOptions: 200,
     }),
     hoverTooltip(hoverSource(provider, sync), { hideOnChange: true, hoverTime: 400 }),
+    documentation,
     definitionLinks(provider, sync),
     keymap.of([
+      { key: "Escape", run: hideDocumentation },
       { key: "F12", run: atCursor("definition") },
       { key: "Mod-b", run: atCursor("definition") },
       { key: "Mod-Alt-b", run: atCursor("implementation") },

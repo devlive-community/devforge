@@ -342,6 +342,7 @@
     "gotoDeclaration": "Declaration",
     "gotoImplementation": "Implementations",
     "gotoTypeDeclaration": "Type Declaration",
+    "quickDocumentation": "Quick Documentation",
     "reformatCode": "Reformat Code",
     "run": "Run",
     "stop": "Stop",
@@ -552,7 +553,8 @@
     "none": {
       "definition": "No declaration found",
       "implementation": "No implementations found",
-      "typeDefinition": "No type declaration found"
+      "typeDefinition": "No type declaration found",
+      "documentation": "No documentation found"
     }
   },
   "fileStructure": {

@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ChangeSet } from "@codemirror/state";
+import { ChangeSet, EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 
-import { completionResult, completionType, settled, type CompletionItem } from "./language.ts";
+import {
+  completionResult,
+  completionType,
+  language,
+  type LanguageInfo,
+  type LanguageProvider,
+  settled,
+  showDocumentation,
+  shownDocumentation,
+  type CompletionItem,
+} from "./language.ts";
 import { DocumentSync, type ChangedParams, type DocumentInfo } from "./sync.ts";
 
 function item(label: string, from: number, to: number, extra: Partial<CompletionItem> = {}): CompletionItem {
@@ -73,4 +84,53 @@ test("a question waits for typing to reach the core", async () => {
   stuck.local(ChangeSet.of([{ from: 0, insert: "a" }], 0), null);
   assert.equal(await settled(stuck, 20), null);
   stuck.remote({ id: 1, version: 2, changes: [], origin: "user", source: "me", dirty: true } as ChangedParams);
+});
+
+/** A view over a state, enough for what does not draw. */
+function headless(state: EditorState): EditorView {
+  const view = {
+    state,
+    dispatch(spec: TransactionSpec) {
+      view.state = view.state.update(spec).state;
+    },
+  };
+  return view as unknown as EditorView;
+}
+
+test("quick documentation shows the hover at the cursor until the cursor moves", async () => {
+  const none: string[] = [];
+  let markdown: string | null = "**List** of items";
+  const provider: LanguageProvider = {
+    info: () => ({ hover: true }) as LanguageInfo,
+    completion: () => Promise.reject(new Error("unused")),
+    hover: (version, offset) => {
+      assert.deepEqual([version, offset], [1, 6]);
+      return Promise.resolve(markdown === null ? null : { markdown, from: 4, to: 8 });
+    },
+    definition: () => Promise.resolve([]),
+    implementation: () => Promise.resolve([]),
+    typeDefinition: () => Promise.resolve([]),
+    open: () => {},
+    none: (kind) => none.push(kind),
+  };
+  const document = sync(() => Promise.resolve({ version: 1 }));
+  const view = headless(
+    EditorState.create({
+      doc: "new List<>()",
+      selection: EditorSelection.cursor(6),
+      extensions: language(provider, document, () => {}),
+    }),
+  );
+
+  assert.equal(await showDocumentation(view, provider, document, 6), true);
+  const shown = shownDocumentation(view.state);
+  assert.deepEqual([shown?.pos, shown?.end], [4, 8]);
+  view.dispatch({ selection: { anchor: 7 } });
+  assert.equal(shownDocumentation(view.state), null, "moving the cursor hides it");
+
+  view.dispatch({ selection: { anchor: 6 } });
+  markdown = null;
+  assert.equal(await showDocumentation(view, provider, document, 6), false);
+  assert.equal(shownDocumentation(view.state), null);
+  assert.deepEqual(none, ["documentation"], "nothing found is said");
 });

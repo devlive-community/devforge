@@ -1279,16 +1279,35 @@ impl LanguageServers {
 
     pub fn hover(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
         let routed = self.routed(id, Some(version), Some("hoverProvider"), "hover")?;
+        let this = self.this.clone();
         let found = self.ask(
             routed,
             "hover",
-            Arc::new(move |answerer: &Answerer| {
-                let (running, document) = answerer.server()?;
-                let params = features::position_params(document, offset);
-                let answer = running
-                    .server
-                    .request("textDocument/hover", params, HOVER_TIMEOUT)?;
-                Ok(features::hover(document, &answer))
+            Arc::new(move |answerer: &Answerer| match answerer {
+                Answerer::Server(running, document) => {
+                    let params = features::position_params(document, offset);
+                    let answer =
+                        running
+                            .server
+                            .request("textDocument/hover", params, HOVER_TIMEOUT)?;
+                    Ok(features::hover(document, &answer))
+                }
+                Answerer::Code(def, document) => {
+                    let servers = this
+                        .upgrade()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let caller = servers
+                        .caller
+                        .get()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let answer = caller(
+                        &def.plugin,
+                        &def.implementation,
+                        "hover",
+                        &language_services::place_params(document, offset),
+                    )?;
+                    language_services::hover(&def.plugin, document, &answer)
+                }
             }),
             |found: &Option<features::Hover>| found.is_none(),
             |found: &Option<features::Hover>| {

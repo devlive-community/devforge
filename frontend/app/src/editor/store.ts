@@ -317,7 +317,8 @@ export async function connectEditor(): Promise<void> {
       command === "reformatCode" ||
       command === "gotoDeclaration" ||
       command === "gotoImplementation" ||
-      command === "gotoTypeDeclaration"
+      command === "gotoTypeDeclaration" ||
+      command === "quickDocumentation"
     ) {
       activeCommands()?.run(command);
     } else if (command === "fileStructure") {
