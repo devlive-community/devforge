@@ -202,10 +202,9 @@ fn a_file_a_plugin_serves_opens_read_only_and_class_files_open_as_it() {
         .documents
         .open_requested("w", &class.display().to_string())
         .expect("open");
-    let expected = format!(
-        "decompiled:///file{}",
-        class.with_extension("java").display()
-    );
+    // The class's own path inside, as the IDE writes paths: `/C:/...` on Windows.
+    let source = devforge_vfs::VfsPath::from_local(&class.with_extension("java")).expect("path");
+    let expected = format!("decompiled:///file{}", source.path());
     assert_eq!(opened.path, expected);
     assert_eq!(opened.name, "A.java");
     assert_eq!(opened.text, format!("// {expected}"));

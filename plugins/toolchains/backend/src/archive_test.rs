@@ -99,16 +99,19 @@ fn a_tarball_unpacks_with_modes_and_inner_links() {
 
 #[test]
 fn entries_leaving_the_folder_are_refused() {
-    let cases: [&[Item<'_>]; 4] = [
+    let mut cases: Vec<&[Item<'_>]> = vec![
         &[Item::File("../evil", b"x", 0o644)],
         &[Item::File("/tmp/evil", b"x", 0o644)],
         &[Item::Link("jdk/l", "../../evil")],
-        &[
+    ];
+    // Through a link made inside: only where links are made (Windows makes none).
+    if cfg!(unix) {
+        cases.push(&[
             Item::Dir("a/"),
             Item::Link("a/s", ".."),
             Item::Link("a/s/l", "../x"),
-        ],
-    ];
+        ]);
+    }
     for (index, items) in cases.iter().enumerate() {
         let dir = tempfile::tempdir().expect("dir");
         let archive = dir.path().join("a.tar.gz");

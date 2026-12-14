@@ -133,8 +133,9 @@ fn a_failing_relaunch_counts_as_a_crash() {
     let events = Events::default();
     let supervisor = Supervisor::start(spec, Arc::new(NoHost), fast_policy(3), events.listener())
         .expect("start");
-    // The executable disappears, e.g. a broken update.
-    std::fs::remove_file(&program).expect("remove");
+    // The executable disappears, e.g. a broken update. Moved away, not deleted: Windows
+    // deletes no program that runs, but lets it be renamed.
+    std::fs::rename(&program, dir.path().join("gone")).expect("move away");
     crash(&supervisor);
     events.wait_for("gave up 3", 1);
     assert_eq!(

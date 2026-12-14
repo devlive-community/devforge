@@ -276,6 +276,11 @@ fn the_wasm_sample_goes_through_the_hot_lifecycle() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "Windows moves no folder whose program runs: updating a running process plugin \
+              there must stop it before its folder moves aside"
+)]
 fn the_process_sample_goes_through_the_hot_lifecycle() {
     hot_lifecycle(counter_process(), PROCESS);
 }

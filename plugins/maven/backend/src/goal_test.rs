@@ -153,7 +153,7 @@ fn the_command_runs_in_the_working_folder_with_the_jdk_and_vm_options() {
     .expect("answer");
     assert_eq!(launch["command"], "/m/bin/mvn");
     assert_eq!(launch["args"], json!(["package"]));
-    assert_eq!(launch["cwd"], "/p/core");
+    assert_eq!(launch["cwd"], json!(folder));
     assert_eq!(
         launch["env"],
         json!({ "A": "1", "JAVA_HOME": "/jdk", "MAVEN_OPTS": "-Xmx1g -Dx=1" })
