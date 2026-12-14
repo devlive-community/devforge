@@ -110,6 +110,11 @@ const KINDS: &[&str] = &[
     "typeParameter",
 ];
 
+/// A completion kind by name, as [`CompletionItem::kind`] holds it; `None` for one unknown.
+pub fn kind_named(name: &str) -> Option<&'static str> {
+    KINDS.iter().copied().find(|k| *k == name)
+}
+
 fn kind(value: &Value) -> Option<&'static str> {
     let number = usize::try_from(value.as_u64()?).ok()?;
     KINDS.get(number.checked_sub(1)?).copied()

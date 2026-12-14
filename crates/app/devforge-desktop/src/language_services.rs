@@ -7,7 +7,8 @@
 //! language = "java"
 //! extensions = [".java"]
 //! impl = "java"
-//! capabilities = ["definition", "implementation", "typeDefinition", "hover"]
+//! capabilities = ["definition", "implementation", "typeDefinition", "hover", "completion"]
+//! triggers = ["."]
 //! ```
 //!
 //! Its name among providers is `<plugin>/<id>`; unless a route says otherwise it comes after
@@ -21,11 +22,17 @@
 //! - `typeDefinition`, asked the same way: the declaration of the type of what is at `offset`.
 //! - `hover`, asked the same way: what to show about what is at `offset`, `{markdown, start?,
 //!   end?}` (`start` and `end` of what it is about), or `null`.
+//! - `completion` with `{path, version, text, offset, trigger}` (`trigger` the character
+//!   typed that asked, one of `triggers`, or `null`): `{items, incomplete?}`, each item
+//!   `{label, kind?, detail?, insert?, start?, end?, sort?, filter?, deprecated?,
+//!   documentation?}`. An item replaces `start..end` (by default the word before `offset`)
+//!   with `insert` (by default its label); items keep the service's order unless they say
+//!   `sort`. `kind` is a completion kind by name (`method`, `field`, `class`…).
 
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_lsp_bridge::features::{Hover, Target};
+use devforge_lsp_bridge::features::{self, CompletionItem, Completions, Hover, Target};
 use devforge_lsp_bridge::lines::LineIndex;
 use devforge_plugin_manifest::Manifest;
 use serde::Deserialize;
@@ -34,7 +41,13 @@ use serde_json::{Value, json};
 /// The platform's extension point for language services.
 pub const SERVICE_POINT: &str = "org.devlive.devforge.platform.languageService";
 /// The capabilities a service may answer.
-pub const SERVED: &[&str] = &["definition", "implementation", "typeDefinition", "hover"];
+pub const SERVED: &[&str] = &[
+    "definition",
+    "implementation",
+    "typeDefinition",
+    "hover",
+    "completion",
+];
 /// Larger files are not sent.
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 
@@ -51,6 +64,8 @@ pub struct ServiceDef {
     pub filenames: Vec<String>,
     /// What it answers, among [`SERVED`].
     pub capabilities: Vec<String>,
+    /// The characters that ask it for completions as they are typed.
+    pub triggers: Vec<String>,
     /// Its plugin's name, a key of the plugin's messages.
     pub plugin_name: String,
 }
@@ -90,6 +105,8 @@ struct ServicePayload {
     #[serde(default)]
     filenames: Vec<String>,
     capabilities: Vec<String>,
+    #[serde(default)]
+    triggers: Vec<String>,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -128,6 +145,7 @@ pub fn service_def(manifest: &Manifest, payload: &Value) -> Result<ServiceDef> {
         extensions: parsed.extensions,
         filenames: parsed.filenames,
         capabilities: parsed.capabilities,
+        triggers: parsed.triggers,
         plugin_name: manifest.plugin.name.clone(),
     })
 }
@@ -211,6 +229,88 @@ pub fn hover(
         from,
         to,
     }))
+}
+
+/// What `completion` is sent for the UTF-16 `offset` of `document`, asked by typing
+/// `trigger` or not.
+pub fn completion_params(document: &ServedDocument, offset: usize, trigger: Option<&str>) -> Value {
+    let mut params = place_params(document, offset);
+    params["trigger"] = json!(trigger);
+    params
+}
+
+#[derive(Debug, Deserialize)]
+struct RawCompletions {
+    items: Vec<RawItem>,
+    #[serde(default)]
+    incomplete: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawItem {
+    label: String,
+    kind: Option<String>,
+    detail: Option<String>,
+    insert: Option<String>,
+    start: Option<usize>,
+    end: Option<usize>,
+    sort: Option<String>,
+    filter: Option<String>,
+    #[serde(default)]
+    deprecated: bool,
+    documentation: Option<String>,
+}
+
+/// A service's `completion` answer for the UTF-16 `offset` of `document`, offsets in UTF-16.
+/// An item whose range is not in the text, or does not reach `offset`, is left out.
+pub fn completions(
+    plugin: &PluginId,
+    document: &ServedDocument,
+    offset: usize,
+    answer: &Value,
+) -> Result<Completions> {
+    let raw: RawCompletions = serde_json::from_value(answer.clone()).map_err(|e| {
+        Error::new("language.service.answer")
+            .with("plugin", plugin.as_str())
+            .with("reason", e.to_string())
+    })?;
+    let text = &document.text;
+    let at = byte_offset(text, offset);
+    let word = text[..at]
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| c.is_alphanumeric() || *c == '_' || *c == '$')
+        .last()
+        .map_or(at, |(start, _)| start);
+    let width = raw.items.len().to_string().len();
+    let mut items = Vec::new();
+    for (index, item) in raw.items.into_iter().enumerate() {
+        let start = item.start.unwrap_or(word);
+        let end = item.end.unwrap_or(at);
+        if start > at || end < at {
+            continue;
+        }
+        let (Some(from), Some(to)) = (utf16_offset(text, start), utf16_offset(text, end)) else {
+            continue;
+        };
+        items.push(CompletionItem {
+            detail: item.detail,
+            kind: item.kind.as_deref().and_then(features::kind_named),
+            from,
+            to,
+            insert: item.insert.unwrap_or_else(|| item.label.clone()),
+            additional_edits: Vec::new(),
+            documentation: item.documentation,
+            sort: item.sort.unwrap_or_else(|| format!("{index:0width$}")),
+            filter: item.filter.unwrap_or_else(|| item.label.clone()),
+            deprecated: item.deprecated,
+            label: item.label,
+        });
+    }
+    Ok(Completions {
+        items,
+        incomplete: raw.incomplete,
+    })
 }
 
 #[derive(Debug, Deserialize)]

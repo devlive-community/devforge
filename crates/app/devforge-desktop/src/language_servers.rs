@@ -354,16 +354,6 @@ impl Answerer {
             Self::Code(_, document) => &document.text,
         }
     }
-
-    /// The server and its document; a plugin's code is not asked what only servers answer.
-    fn server(&self) -> Result<(&Running, &SyncedDocument)> {
-        match self {
-            Self::Server(running, document) => Ok((running, document)),
-            Self::Code(def, _) => {
-                Err(Error::new("language.service.unsupported").with("provider", def.provider()))
-            }
-        }
-    }
 }
 
 /// A provider's name and what answers for it.
@@ -1223,10 +1213,13 @@ impl LanguageServers {
         let completion = routed("completionProvider", "completion");
         let mut triggers: Vec<String> = Vec::new();
         for (_, answerer) in &completion {
-            let Answerer::Server(running, _) = answerer else {
-                continue;
+            let characters = match answerer {
+                Answerer::Server(running, _) => {
+                    features::trigger_characters(running.server.capabilities())
+                }
+                Answerer::Code(def, _) => def.triggers.clone(),
             };
-            for character in features::trigger_characters(running.server.capabilities()) {
+            for character in characters {
                 if !triggers.contains(&character) {
                     triggers.push(character);
                 }
@@ -1252,17 +1245,54 @@ impl LanguageServers {
     ) -> Result<Completions> {
         let routed = self.routed(id, Some(version), Some("completionProvider"), "completion")?;
         let trigger = trigger.map(str::to_string);
+        let this = self.this.clone();
         let found = self.ask(
             routed,
             "completion",
-            Arc::new(move |answerer: &Answerer| {
-                let (running, document) = answerer.server()?;
-                let params = features::completion_params(document, offset, trigger.as_deref());
-                let answer =
-                    running
-                        .server
-                        .request("textDocument/completion", params, COMPLETION_TIMEOUT)?;
-                Ok(features::completions(document, offset, &answer))
+            Arc::new(move |answerer: &Answerer| match answerer {
+                Answerer::Server(running, document) => {
+                    // A character only some servers take does not ask the others.
+                    if let Some(character) = &trigger
+                        && !features::trigger_characters(running.server.capabilities())
+                            .contains(character)
+                    {
+                        return Ok(Completions {
+                            items: Vec::new(),
+                            incomplete: false,
+                        });
+                    }
+                    let params = features::completion_params(document, offset, trigger.as_deref());
+                    let answer = running.server.request(
+                        "textDocument/completion",
+                        params,
+                        COMPLETION_TIMEOUT,
+                    )?;
+                    Ok(features::completions(document, offset, &answer))
+                }
+                Answerer::Code(def, document) => {
+                    if let Some(character) = &trigger
+                        && !def.triggers.contains(character)
+                    {
+                        return Ok(Completions {
+                            items: Vec::new(),
+                            incomplete: false,
+                        });
+                    }
+                    let servers = this
+                        .upgrade()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let caller = servers
+                        .caller
+                        .get()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let answer = caller(
+                        &def.plugin,
+                        &def.implementation,
+                        "completion",
+                        &language_services::completion_params(document, offset, trigger.as_deref()),
+                    )?;
+                    language_services::completions(&def.plugin, document, offset, &answer)
+                }
             }),
             |found: &Completions| found.items.is_empty() && !found.incomplete,
             |found: &Completions| {

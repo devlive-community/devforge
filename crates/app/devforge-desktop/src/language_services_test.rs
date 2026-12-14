@@ -4,7 +4,10 @@ use devforge_base::PluginId;
 use devforge_plugin_manifest::Manifest;
 use serde_json::json;
 
-use super::{ServedDocument, byte_offset, hover, place_params, service_def, targets, utf16_offset};
+use super::{
+    ServedDocument, byte_offset, completion_params, completions, hover, place_params, service_def,
+    targets, utf16_offset,
+};
 
 fn manifest() -> Manifest {
     Manifest::parse(
@@ -45,10 +48,7 @@ fn services_are_declared_for_files_and_known_capabilities() {
 
     let base = json!({ "id": "java", "language": "java", "impl": "java", "extensions": [".java"] });
     for (change, reason) in [
-        (
-            json!({ "capabilities": ["completion"] }),
-            "unknown capability",
-        ),
+        (json!({ "capabilities": ["rename"] }), "unknown capability"),
         (json!({ "capabilities": [] }), "no capabilities"),
         (
             json!({ "capabilities": ["definition"], "extensions": [] }),
@@ -164,4 +164,68 @@ fn hovers_say_what_they_are_about_in_the_page_s_offsets() {
             .is_none()
     );
     assert!(hover(&plugin, &document, &json!({ "text": "x" })).is_err());
+}
+
+#[test]
+fn completions_replace_the_word_before_the_offset_unless_they_say() {
+    let plugin = PluginId::parse("com.example.native").expect("id");
+    let document = ServedDocument {
+        path: PathBuf::from("/p/A.java"),
+        version: 2,
+        text: "é.siz x".to_string(),
+    };
+    // After "siz": UTF-16 5, byte 6.
+    let params = completion_params(&document, 5, Some("."));
+    assert_eq!(
+        (params["offset"].clone(), params["trigger"].clone()),
+        (json!(6), json!("."))
+    );
+    assert_eq!(
+        completion_params(&document, 5, None)["trigger"],
+        json!(null)
+    );
+
+    let found = completions(
+        &plugin,
+        &document,
+        5,
+        &json!({
+            "items": [
+                { "label": "size", "kind": "method", "detail": "int", "insert": "size()" },
+                { "label": "sizes", "kind": "spaceship", "deprecated": true },
+                { "label": "whole", "start": 0, "end": 6, "sort": "0" },
+                { "label": "elsewhere", "start": 7, "end": 8 },
+                { "label": "inside", "start": 1, "end": 6 },
+            ],
+            "incomplete": true,
+        }),
+    )
+    .expect("answer");
+    assert!(found.incomplete);
+    let items: Vec<_> = found
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.label.as_str(),
+                i.kind,
+                i.from,
+                i.to,
+                i.insert.as_str(),
+                i.sort.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        items,
+        [
+            ("size", Some("method"), 2, 5, "size()", "0"),
+            ("sizes", None, 2, 5, "sizes", "1"),
+            ("whole", None, 0, 5, "whole", "0"),
+        ],
+        "the service's order; ranges not reaching the offset or inside a character left out"
+    );
+    assert!(found.items[1].deprecated);
+    assert_eq!(found.items[0].filter, "size");
+    assert!(completions(&plugin, &document, 5, &json!({ "list": [] })).is_err());
 }

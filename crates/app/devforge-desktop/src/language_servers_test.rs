@@ -769,7 +769,8 @@ platform = ">=0.1.0"
                 "language": "plaintext",
                 "impl": "native",
                 "extensions": [".txt"],
-                "capabilities": ["typeDefinition", "hover"],
+                "capabilities": ["typeDefinition", "hover", "completion"],
+                "triggers": ["#"],
             }),
         )
         .expect("service"),
@@ -781,6 +782,9 @@ platform = ">=0.1.0"
             heard.lock().expect("asked").push(method.into());
             if method == "hover" {
                 return Ok(json!({ "markdown": "*native*", "start": 4, "end": 7 }));
+            }
+            if method == "completion" {
+                return Ok(json!({ "items": [{ "label": "native", "kind": "field" }] }));
             }
             Ok(json!([{ "path": args["path"], "start": 0, "end": 3 }]))
         });
@@ -824,6 +828,31 @@ platform = ">=0.1.0"
         .expect("route");
     let found = f.servers.hover(info.id, info.version, 5).expect("hover");
     assert_eq!(found, json!({ "markdown": "*native*", "from": 4, "to": 7 }));
+
+    // Its completions once routed first, and its trigger characters.
+    f.settings
+        .settings()
+        .set(
+            Layer::User,
+            crate::capability_routes::ROUTES,
+            Some(json!({ "plaintext": { "completion": "com.example.native/svc" } })),
+        )
+        .expect("route");
+    let triggers = f.servers.info(info.id)["triggerCharacters"].clone();
+    assert!(
+        triggers.as_array().expect("triggers").contains(&json!("#")),
+        "{triggers}"
+    );
+    let found = f
+        .servers
+        .completion(info.id, info.version, 6, Some("#"))
+        .expect("completion");
+    let labels: Vec<&str> = found.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels, ["native"]);
+    assert_eq!(
+        (found.items[0].from, found.items[0].to, found.items[0].kind),
+        (4, 6, Some("field"))
+    );
     asked.lock().expect("asked").clear();
 
     // Only the service answers types; it is asked by the capability's name.
