@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use devforge_base::{Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
 
-use super::{ChangeOutcome, PluginManager, not_found};
+use super::{ChangeOutcome, PluginManager, UpdateFiles, not_found};
 use crate::dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
 use crate::journal::{Journal, PendingAction, PendingOp};
 use crate::layout::PluginDirs;
@@ -62,6 +62,40 @@ impl Moves {
     }
 }
 
+/// The kept and the current version trading places, once neither runs.
+struct RollbackFiles<'a> {
+    dirs: &'a PluginDirs,
+    id: &'a PluginId,
+    from: &'a semver::Version,
+    to: &'a semver::Version,
+    kept: &'a Path,
+    moves: Moves,
+    /// Whether moving the files failed.
+    busy: bool,
+}
+
+impl UpdateFiles for RollbackFiles<'_> {
+    fn apply(&mut self) -> Result<()> {
+        let (dirs, id) = (self.dirs, self.id);
+        let live = dirs.live(id);
+        let staged = dirs.staged_of(id, self.to);
+        let moves = &mut self.moves;
+        let swapped = moves
+            .rename(self.kept, &staged)
+            .and_then(|()| moves.rename(&live, &dirs.rollback_of(id, self.from)))
+            .and_then(|()| moves.rename(&staged, &live));
+        if swapped.is_err() {
+            std::mem::take(&mut self.moves).undo();
+            self.busy = true;
+        }
+        swapped
+    }
+
+    fn undo(&mut self) {
+        std::mem::take(&mut self.moves).undo();
+    }
+}
+
 impl PluginManager {
     /// Brings back the kept version of `id`. `plugin.rollback.none` when there is none.
     pub fn rollback(
@@ -99,32 +133,27 @@ impl PluginManager {
             return later(reasons);
         }
 
-        let live = dirs.live(id);
-        let mut moves = Moves::default();
-        let swapped = moves
-            .rename(&kept.dir, &dirs.staged_of(id, &to))
-            .and_then(|()| moves.rename(&live, &dirs.rollback_of(id, &from)))
-            .and_then(|()| moves.rename(&dirs.staged_of(id, &to), &live));
-        if let Err(problem) = swapped {
-            // Files in use (a running executable on some systems): finish at the next start.
-            moves.undo();
-            return later(vec![
+        let mut files = RollbackFiles {
+            dirs,
+            id,
+            from: &from,
+            to: &to,
+            kept: &kept.dir,
+            moves: Moves::default(),
+            busy: false,
+        };
+        match self.update_with(kept.manifest, dirs.live(id), &mut files) {
+            // Refused before anything stopped or moved.
+            Ok(ChangeOutcome::RestartRequired { reasons }) => later(reasons),
+            // The new files are in place, so a pending restart starts the kept version.
+            Ok(outcome) => Ok(outcome),
+            // Files in use (a program still running on some systems): finish at the next start.
+            Err(problem) if files.busy => later(vec![
                 Error::new("plugin.rollback.files-busy")
                     .with("plugin", id.as_str())
                     .caused_by(problem),
-            ]);
-        }
-        match self.update(kept.manifest, live) {
-            Ok(ChangeOutcome::RestartRequired { reasons }) => {
-                moves.undo();
-                later(reasons)
-            }
-            // The new files are in place, so a pending restart starts the kept version.
-            Ok(outcome) => Ok(outcome),
-            Err(error) => {
-                moves.undo();
-                Err(error)
-            }
+            ]),
+            Err(error) => Err(error),
         }
     }
 }

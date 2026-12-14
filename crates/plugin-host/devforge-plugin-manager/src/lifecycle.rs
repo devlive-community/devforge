@@ -189,6 +189,26 @@ impl std::fmt::Debug for PluginManager {
     }
 }
 
+/// Puts an update's files in place while neither version runs.
+pub trait UpdateFiles {
+    /// Moves the new version's files in place. On error the old files are where they were.
+    fn apply(&mut self) -> Result<()>;
+
+    /// Puts the old version's files back after a successful [`apply`](Self::apply).
+    fn undo(&mut self);
+}
+
+/// The new version's files are in place already.
+struct FilesInPlace;
+
+impl UpdateFiles for FilesInPlace {
+    fn apply(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    fn undo(&mut self) {}
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
@@ -372,6 +392,20 @@ impl PluginManager {
     /// version cannot be started, the old one is restored and the error returned; if even
     /// that fails, the plugin is left `PendingRestart`.
     pub fn update(&self, manifest: Manifest, location: PathBuf) -> Result<ChangeOutcome> {
+        self.update_with(manifest, location, &mut FilesInPlace)
+    }
+
+    /// [`update`](Self::update), with the new version's files put in place by `files` once the
+    /// old version has stopped (some systems move no folder whose program runs) and before the
+    /// new one starts. When `files` cannot apply, the old version runs again and its error is
+    /// returned; when the new version cannot start, `files` is undone before the old one
+    /// starts again.
+    pub fn update_with(
+        &self,
+        manifest: Manifest,
+        location: PathBuf,
+        files: &mut dyn UpdateFiles,
+    ) -> Result<ChangeOutcome> {
         let mut loaded = lock(&self.operation);
         let id = manifest.id().clone();
         let old = self.plugins.get(&id).ok_or_else(|| not_found(&id))?;
@@ -402,10 +436,24 @@ impl PluginManager {
         };
         let (own, mut failed) = self.stop_all(&order, &id);
         if let Some(problem) = own {
+            // The new files still go in place: the next start runs the new version.
+            files.apply()?;
             self.sync_locked(&mut loaded);
             return Ok(ChangeOutcome::PendingRestart {
                 problems: vec![problem],
             });
+        }
+        if let Err(error) = files.apply() {
+            self.roll_back(
+                &mut loaded,
+                &old,
+                &was_running,
+                state.as_ref(),
+                &error,
+                || {},
+            );
+            failed.extend(self.restart(&order, &was_running, &id));
+            return Err(error);
         }
 
         let swapped = self.swap(
@@ -420,7 +468,14 @@ impl PluginManager {
             let error = Error::new("plugin.update.failed")
                 .with("plugin", id.as_str())
                 .caused_by(cause);
-            self.roll_back(&mut loaded, &old, &was_running, state.as_ref(), &error);
+            self.roll_back(
+                &mut loaded,
+                &old,
+                &was_running,
+                state.as_ref(),
+                &error,
+                || files.undo(),
+            );
             failed.extend(self.restart(&order, &was_running, &id));
             return Err(error);
         }
@@ -460,7 +515,8 @@ impl PluginManager {
         Ok(())
     }
 
-    /// Puts `old` back after a failed update; on failure the plugin waits for a restart.
+    /// Puts `old` back after a failed update, its files by `undo_files` once the new version
+    /// has stopped; on failure the plugin waits for a restart.
     fn roll_back(
         &self,
         loaded: &mut Loaded,
@@ -468,10 +524,13 @@ impl PluginManager {
         was_running: &BTreeSet<PluginId>,
         state: Option<&Value>,
         error: &Error,
+        undo_files: impl FnOnce(),
     ) {
         let id = old.id().clone();
         let restored = (|| -> Result<()> {
-            if let Some(problem) = self.stop_one(&id) {
+            let stopped = self.stop_one(&id);
+            undo_files();
+            if let Some(problem) = stopped {
                 return Err(problem);
             }
             self.replace_record(loaded, old, (*old.manifest).clone(), old.location.clone())?;

@@ -413,6 +413,129 @@ fn a_failed_update_rolls_back_to_the_old_version() {
     );
 }
 
+/// Files that note when they move, failing to apply on request.
+struct Files {
+    runtime: Arc<Runtime>,
+    fail: bool,
+}
+
+impl super::UpdateFiles for Files {
+    fn apply(&mut self) -> Result<()> {
+        self.runtime.note("move files".into());
+        if self.fail {
+            return Err(Error::new("test.files.busy"));
+        }
+        Ok(())
+    }
+
+    fn undo(&mut self) {
+        self.runtime.note("put files back".into());
+    }
+}
+
+#[test]
+fn update_files_move_while_neither_version_runs() {
+    let world = World::new();
+    world.install(manifest("maven", "1.0.0", "", ""));
+    world.manager.activate(&id("maven")).expect("activate");
+    world.set_count("maven", 5);
+    world.runtime.take_log();
+
+    let mut files = Files {
+        runtime: Arc::clone(&world.runtime),
+        fail: false,
+    };
+    let outcome = world
+        .manager
+        .update_with(
+            manifest("maven", "1.1.0", "", ""),
+            PathBuf::from("/plugins"),
+            &mut files,
+        )
+        .expect("update");
+    applied(&outcome);
+    assert_eq!(
+        world.runtime.take_log(),
+        [
+            "deactivate maven@1.0.0",
+            "move files",
+            "activate maven@1.1.0"
+        ]
+    );
+    assert_eq!(world.count("maven"), Some(json!(5)));
+}
+
+#[test]
+fn files_that_cannot_move_leave_the_old_version_running() {
+    let world = World::new();
+    world.install(manifest("maven", "1.0.0", "", ""));
+    world.manager.activate(&id("maven")).expect("activate");
+    world.set_count("maven", 5);
+    world.runtime.take_log();
+
+    let mut files = Files {
+        runtime: Arc::clone(&world.runtime),
+        fail: true,
+    };
+    let error = world
+        .manager
+        .update_with(
+            manifest("maven", "1.1.0", "", ""),
+            PathBuf::from("/plugins"),
+            &mut files,
+        )
+        .expect_err("busy");
+    assert_eq!(error.code(), "test.files.busy");
+    assert_eq!(
+        world.runtime.take_log(),
+        [
+            "deactivate maven@1.0.0",
+            "move files",
+            "activate maven@1.0.0"
+        ]
+    );
+    assert_eq!(world.state("maven"), Some(PluginState::Active));
+    assert_eq!(world.count("maven"), Some(json!(5)));
+}
+
+#[test]
+fn a_failed_update_puts_the_files_back_before_the_old_version_starts() {
+    let world = World::new();
+    world.install(manifest("maven", "1.0.0", "", ""));
+    world.manager.activate(&id("maven")).expect("activate");
+    world
+        .runtime
+        .script
+        .lock()
+        .expect("lock")
+        .fail_activation
+        .insert("maven@2.0.0".into());
+    world.runtime.take_log();
+
+    let mut files = Files {
+        runtime: Arc::clone(&world.runtime),
+        fail: false,
+    };
+    world
+        .manager
+        .update_with(
+            manifest("maven", "2.0.0", "", ""),
+            PathBuf::from("/plugins"),
+            &mut files,
+        )
+        .expect_err("refused");
+    assert_eq!(
+        world.runtime.take_log(),
+        [
+            "deactivate maven@1.0.0",
+            "move files",
+            "put files back",
+            "activate maven@1.0.0",
+        ]
+    );
+    assert_eq!(world.state("maven"), Some(PluginState::Active));
+}
+
 #[test]
 fn an_unresolvable_update_rolls_back() {
     let world = World::new();

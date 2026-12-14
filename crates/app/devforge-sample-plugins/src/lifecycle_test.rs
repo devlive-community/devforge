@@ -11,7 +11,7 @@ use devforge_plugin_manager::{
     ChangeOutcome, CrashPolicy, FailureRelay, InstallReason, Journal, Origin, PackageBuilder,
     PendingAction, PendingOp, PluginDirs, PluginInstance, PluginLoader, PluginManager,
     PluginRecord, PluginRegistry, PluginState, RuntimeLoaders, StagedPlugin, Staging, Target,
-    Trigger,
+    Trigger, UpdateFiles,
 };
 use devforge_plugin_manifest::{Manifest, Runtime};
 use devforge_plugin_resolver::Environment;
@@ -57,6 +57,26 @@ impl PluginLoader for NativeLoader {
         let instance = Arc::new(NativeCounter);
         scope.track("native", &instance);
         Ok(instance)
+    }
+}
+
+/// Keeps the live folder aside and moves the staged one in its place.
+struct Swap {
+    staged: PathBuf,
+    live: PathBuf,
+    kept: PathBuf,
+}
+
+impl UpdateFiles for Swap {
+    fn apply(&mut self) -> Result<()> {
+        fs::create_dir_all(self.kept.parent().expect("rollback dir")).expect("rollback dir");
+        fs::rename(&self.live, &self.kept).expect("keep");
+        fs::rename(&self.staged, &self.live).expect("move into place");
+        Ok(())
+    }
+
+    fn undo(&mut self) {
+        panic!("the update failed");
     }
 }
 
@@ -165,17 +185,21 @@ impl World {
         id
     }
 
-    /// Updates to the staged `version` while the IDE runs, keeping the replaced version.
+    /// Updates to the staged `version` while the IDE runs, keeping the replaced version. The
+    /// folders move once the old version has stopped, as the desktop does it.
     fn update(&self, sample: &Sample, version: &str) -> ChangeOutcome {
         let staged = self.stage(sample, version);
         let id = staged.manifest.id().clone();
         let from = self.manager.plugins().get(&id).expect("installed");
         let live = self.dirs.live(&id);
-        let kept = self.dirs.rollback_of(&id, &from.manifest.plugin.version);
-        fs::create_dir_all(self.dirs.rollback()).expect("rollback dir");
-        fs::rename(&live, &kept).expect("keep");
-        fs::rename(&staged.dir, &live).expect("move into place");
-        self.manager.update(staged.manifest, live).expect("update")
+        let mut files = Swap {
+            staged: staged.dir,
+            live: live.clone(),
+            kept: self.dirs.rollback_of(&id, &from.manifest.plugin.version),
+        };
+        self.manager
+            .update_with(staged.manifest, live, &mut files)
+            .expect("update")
     }
 
     fn call(&self, plugin: &str, command: &str) -> Result<Value> {
@@ -276,11 +300,6 @@ fn the_wasm_sample_goes_through_the_hot_lifecycle() {
 }
 
 #[test]
-#[cfg_attr(
-    windows,
-    ignore = "Windows moves no folder whose program runs: updating a running process plugin \
-              there must stop it before its folder moves aside"
-)]
 fn the_process_sample_goes_through_the_hot_lifecycle() {
     hot_lifecycle(counter_process(), PROCESS);
 }

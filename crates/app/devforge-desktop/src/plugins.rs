@@ -30,8 +30,8 @@ use devforge_i18n::{Messages, SOURCE_LOCALE, parse_messages};
 use devforge_plugin_manager::{
     ChangeOutcome, DisabledList, InstallReason, InstalledPlugin, Journal, Origin, PluginDirs,
     PluginInstance, PluginManager, PluginRecord, PluginRegistry, PluginState, RuntimeLoaders,
-    StagedPlugin, Staging, Target, added_permissions, check_path, kept_version, read_language_pack,
-    scan_installed,
+    StagedPlugin, Staging, Target, UpdateFiles, added_permissions, check_path, kept_version,
+    read_language_pack, scan_installed,
 };
 use devforge_plugin_manifest::{ActionDecl, Manifest, Permissions, Runtime};
 use devforge_plugin_resolver::Environment;
@@ -311,6 +311,45 @@ fn move_dir(from: &Path, to: &Path) -> Result<()> {
         fs::create_dir_all(parent).map_err(|e| io_error(parent, &e))?;
     }
     fs::rename(from, to).map_err(|e| io_error(from, &e))
+}
+
+/// Finishing changes at the next start is not wired into the shell yet.
+fn needs_restart(id: &PluginId, reasons: Vec<Error>) -> Error {
+    let error = Error::new("plugin.change.needs-restart").with("plugin", id.as_str());
+    reasons.into_iter().fold(error, Error::caused_by)
+}
+
+/// An update's folders: the live one moves aside to `kept` (when the user's copy is kept for a
+/// rollback) and the staged one takes its place.
+struct UpdateFolders<'a> {
+    dirs: &'a PluginDirs,
+    id: &'a PluginId,
+    staged: &'a Path,
+    live: &'a Path,
+    kept: Option<PathBuf>,
+}
+
+impl UpdateFiles for UpdateFolders<'_> {
+    fn apply(&mut self) -> Result<()> {
+        if let Some(kept) = &self.kept {
+            for previous in self.dirs.rollbacks(self.id) {
+                let _ = fs::remove_dir_all(previous);
+            }
+            move_dir(self.live, kept)?;
+        }
+        move_dir(self.staged, self.live).inspect_err(|_| {
+            if let Some(kept) = &self.kept {
+                let _ = move_dir(kept, self.live);
+            }
+        })
+    }
+
+    fn undo(&mut self) {
+        let _ = fs::remove_dir_all(self.live);
+        if let Some(kept) = &self.kept {
+            let _ = move_dir(kept, self.live);
+        }
+    }
 }
 
 fn io_error(path: &Path, error: &std::io::Error) -> Error {
@@ -890,44 +929,52 @@ impl Plugins {
         let id = manifest.id().clone();
         let live = dirs.live(&id);
         let existing = self.registry.get(&id);
-        // The user's copy of an updated plugin moves aside, to be rolled back to.
-        let kept = match &existing {
-            Some(old) if old.origin == Origin::User && live.exists() => {
-                for previous in dirs.rollbacks(&id) {
-                    let _ = fs::remove_dir_all(previous);
-                }
-                let kept = dirs.rollback_of(&id, &old.manifest.plugin.version);
-                move_dir(&live, &kept)?;
-                Some(kept)
-            }
-            _ => None,
-        };
-        let undo = |error: Error| -> Error {
-            let _ = fs::remove_dir_all(&live);
-            if let Some(kept) = &kept {
-                let _ = move_dir(kept, &live);
-            }
-            error
-        };
-        move_dir(&staged.dir, &live).map_err(&undo)?;
         let outcome = match &existing {
-            Some(_) => self.manager()?.update(manifest, live.clone()),
-            None => self.manager()?.install(
-                manifest,
-                live.clone(),
-                Origin::User,
-                BTreeSet::from([InstallReason::Explicit]),
-            ),
-        };
-        let outcome = match outcome {
-            Ok(ChangeOutcome::RestartRequired { reasons }) => {
-                // Finishing changes at the next start is not wired into the shell yet.
-                let error = Error::new("plugin.change.needs-restart").with("plugin", id.as_str());
-                let error = reasons.into_iter().fold(error, Error::caused_by);
-                return Err(undo(error));
+            Some(old) => {
+                // The user's copy of an updated plugin moves aside, to be rolled back to, once
+                // the old version has stopped: some systems move no folder whose program runs.
+                let kept = (old.origin == Origin::User && live.exists())
+                    .then(|| dirs.rollback_of(&id, &old.manifest.plugin.version));
+                let mut files = UpdateFolders {
+                    dirs: &dirs,
+                    id: &id,
+                    staged: &staged.dir,
+                    live: &live,
+                    kept,
+                };
+                let outcome = self
+                    .manager()?
+                    .update_with(manifest, live.clone(), &mut files);
+                // A staged copy that did not move into place is no longer wanted.
+                if staged.dir.exists() {
+                    let _ = self.discard_staged(&staged);
+                }
+                match outcome? {
+                    ChangeOutcome::RestartRequired { reasons } => {
+                        return Err(needs_restart(&id, reasons));
+                    }
+                    outcome => outcome,
+                }
             }
-            Ok(outcome) => outcome,
-            Err(error) => return Err(undo(error)),
+            None => {
+                let undo = |error: Error| -> Error {
+                    let _ = fs::remove_dir_all(&live);
+                    error
+                };
+                move_dir(&staged.dir, &live)?;
+                match self.manager()?.install(
+                    manifest,
+                    live.clone(),
+                    Origin::User,
+                    BTreeSet::from([InstallReason::Explicit]),
+                ) {
+                    Ok(ChangeOutcome::RestartRequired { reasons }) => {
+                        return Err(undo(needs_restart(&id, reasons)));
+                    }
+                    Ok(outcome) => outcome,
+                    Err(error) => return Err(undo(error)),
+                }
+            }
         };
         self.reconcile();
         Ok(ChangeReport::of(outcome))

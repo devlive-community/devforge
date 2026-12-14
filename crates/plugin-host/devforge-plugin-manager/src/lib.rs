@@ -36,7 +36,7 @@ pub use layout::PluginDirs;
 pub use lifecycle::{
     ChangeOutcome, CrashPolicy, DisableImpact, FailureRelay, FailureWindow, KeptVersion,
     PackChanges, PluginInstance, PluginLoader, PluginManager, PluginSettingsStore, StoredSettings,
-    kept_version, pack_changes,
+    UpdateFiles, kept_version, pack_changes,
 };
 pub use package::{
     AUTHOR_SIGNATURE, DIGESTS_FILE, MANIFEST_FILE, MARKETPLACE_SIGNATURE, PackageBuilder,
