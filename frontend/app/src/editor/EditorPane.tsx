@@ -30,12 +30,12 @@ import {
 import {
   attachCommands,
   attachEditor,
-  attachRevealer,
   documentCall,
   editorSource,
   loadDecorations,
   openFile,
 } from "./store.ts";
+import { attachRevealer, flushReveal } from "./reveals.ts";
 
 /** How long the text rests before its structure is asked for again. */
 const STRUCTURE_PAUSE_MS = 300;
@@ -106,6 +106,9 @@ export function EditorPane({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<ReturnType<typeof createEditor> | null>(null);
+  // Read by the editor's revealer, which outlives renders: a hidden editor cannot scroll.
+  const shown = useRef(visible);
+  shown.current = visible;
   // Where the cursor is in the file's outline; `null` while the file has none.
   const [path, setPath] = useState<OutlineNode[] | null>(null);
 
@@ -201,9 +204,11 @@ export function EditorPane({
       languageChanged: loadInfo,
     });
     loadInfo();
-    const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) =>
-      created.reveal(line, from, to),
-    );
+    const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) => {
+      if (!shown.current) return false;
+      created.reveal(line, from, to);
+      return true;
+    });
     void loadDecorations(id, created.layers);
     // The file's formatter rewrites it in the core; the editor gets the change like any other.
     const reformat = async () => {
@@ -318,6 +323,11 @@ export function EditorPane({
   useEffect(() => {
     if (visible && focus) editor.current?.view.focus();
   }, [visible, focus]);
+
+  // Shown again: a place it was asked to show while hidden.
+  useEffect(() => {
+    if (visible) flushReveal(tab.key);
+  }, [visible, tab.key]);
 
   // The user's editor settings apply to open editors at once.
   const values = useSettings((state) => state.values);
