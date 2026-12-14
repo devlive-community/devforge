@@ -1,0 +1,213 @@
+//! Language services: a plugin's own code answering language capabilities for some files,
+//! routed beside the language servers of the same language (see [`crate::capability_routes`]).
+//!
+//! ```toml
+//! [[extensions."org.devlive.devforge.platform.languageService"]]
+//! id = "java"
+//! language = "java"
+//! extensions = [".java"]
+//! impl = "java"
+//! capabilities = ["definition"]
+//! ```
+//!
+//! Its name among providers is `<plugin>/<id>`; unless a route says otherwise it comes after
+//! the language servers of its language. For a capability the core calls the code's method of
+//! that name, every offset in UTF-8 bytes:
+//!
+//! - `definition` with `{path, version, text, offset}`: the declarations of what is at
+//!   `offset`, `[{path, start, end}]` (`start` and `end` of the declaration's name in the file
+//!   at `path`); `[]` when it knows none, which hands over to the next provider.
+
+use std::path::{Path, PathBuf};
+
+use devforge_base::{Error, PluginId, Result};
+use devforge_lsp_bridge::features::Target;
+use devforge_lsp_bridge::lines::LineIndex;
+use devforge_plugin_manifest::Manifest;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+/// The platform's extension point for language services.
+pub const SERVICE_POINT: &str = "org.devlive.devforge.platform.languageService";
+/// The capabilities a service may answer.
+pub const SERVED: &[&str] = &["definition"];
+/// Larger files are not sent.
+pub const MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// One service, as its plugin's manifest contributes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceDef {
+    pub plugin: PluginId,
+    pub id: String,
+    /// The language it serves, as its language servers name it (`java`).
+    pub language: String,
+    /// The name of the code to call.
+    pub implementation: String,
+    pub extensions: Vec<String>,
+    pub filenames: Vec<String>,
+    /// What it answers, among [`SERVED`].
+    pub capabilities: Vec<String>,
+    /// Its plugin's name, a key of the plugin's messages.
+    pub plugin_name: String,
+}
+
+impl ServiceDef {
+    /// Its name among providers of capabilities: `<plugin>/<id>`.
+    pub fn provider(&self) -> String {
+        format!("{}/{}", self.plugin, self.id)
+    }
+
+    pub fn answers(&self, capability: &str) -> bool {
+        self.capabilities.iter().any(|c| c == capability)
+    }
+
+    /// Whether it serves the file at `path`: by its whole name or its ending, ignoring case.
+    pub fn takes(&self, path: &Path) -> bool {
+        let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
+            return false;
+        };
+        self.filenames.iter().any(|f| f.to_lowercase() == name)
+            || self.extensions.iter().any(|e| {
+                let e = e.to_lowercase();
+                name.ends_with(&e) && name.len() > e.len()
+            })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ServicePayload {
+    id: String,
+    language: String,
+    #[serde(rename = "impl")]
+    implementation: String,
+    #[serde(default)]
+    extensions: Vec<String>,
+    #[serde(default)]
+    filenames: Vec<String>,
+    capabilities: Vec<String>,
+}
+
+fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
+    Error::new("plugin.contribution.invalid")
+        .with("plugin", plugin.as_str())
+        .with("contribution", SERVICE_POINT)
+        .with("reason", reason.into())
+}
+
+/// A language service extension of `manifest`'s plugin.
+pub fn service_def(manifest: &Manifest, payload: &Value) -> Result<ServiceDef> {
+    let plugin = manifest.id();
+    let parsed: ServicePayload =
+        serde_json::from_value(payload.clone()).map_err(|e| invalid(plugin, e.to_string()))?;
+    if parsed.id.is_empty() || parsed.language.is_empty() || parsed.implementation.is_empty() {
+        return Err(invalid(plugin, "id, language and impl must not be empty"));
+    }
+    if parsed.extensions.is_empty() && parsed.filenames.is_empty() {
+        return Err(invalid(plugin, "no extensions or filenames"));
+    }
+    if parsed.capabilities.is_empty() {
+        return Err(invalid(plugin, "no capabilities"));
+    }
+    if let Some(unknown) = parsed
+        .capabilities
+        .iter()
+        .find(|c| !SERVED.contains(&c.as_str()))
+    {
+        return Err(invalid(plugin, format!("unknown capability {unknown}")));
+    }
+    Ok(ServiceDef {
+        plugin: plugin.clone(),
+        id: parsed.id,
+        language: parsed.language,
+        implementation: parsed.implementation,
+        extensions: parsed.extensions,
+        filenames: parsed.filenames,
+        capabilities: parsed.capabilities,
+        plugin_name: manifest.plugin.name.clone(),
+    })
+}
+
+/// A document as a service is sent it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServedDocument {
+    pub path: PathBuf,
+    pub version: u64,
+    pub text: String,
+}
+
+/// The byte offset of the UTF-16 `offset` of `text`; past the end is the end, inside a
+/// character its start.
+pub fn byte_offset(text: &str, offset: usize) -> usize {
+    let mut units = 0;
+    for (at, c) in text.char_indices() {
+        if units + c.len_utf16() > offset {
+            return at;
+        }
+        units += c.len_utf16();
+    }
+    text.len()
+}
+
+/// The UTF-16 offset of byte `offset` of `text`, `None` when it is past the end or inside a
+/// character.
+pub fn utf16_offset(text: &str, offset: usize) -> Option<usize> {
+    let before = text.get(..offset)?;
+    Some(before.encode_utf16().count())
+}
+
+/// What `definition` is sent for the UTF-16 `offset` of `document`.
+pub fn definition_params(document: &ServedDocument, offset: usize) -> Value {
+    json!({
+        "path": document.path,
+        "version": document.version,
+        "text": document.text,
+        "offset": byte_offset(&document.text, offset),
+    })
+}
+
+#[derive(Debug, Deserialize)]
+struct RawTarget {
+    path: PathBuf,
+    start: usize,
+    end: usize,
+}
+
+/// The places of a `definition` answer, each in the text `text_of` gives for its file (the
+/// open document, else the file). Places in files without text, outside it or not on
+/// character boundaries are left out.
+pub fn targets(
+    plugin: &PluginId,
+    answer: &Value,
+    text_of: impl Fn(&Path) -> Option<String>,
+) -> Result<Vec<Target>> {
+    let raw: Vec<RawTarget> = serde_json::from_value(answer.clone()).map_err(|e| {
+        Error::new("language.service.answer")
+            .with("plugin", plugin.as_str())
+            .with("reason", e.to_string())
+    })?;
+    let mut targets = Vec::new();
+    for target in raw {
+        if !target.path.is_absolute() || target.end < target.start {
+            continue;
+        }
+        let Some(text) = text_of(&target.path) else {
+            continue;
+        };
+        let (Some(start), Some(end)) = (
+            utf16_offset(&text, target.start),
+            utf16_offset(&text, target.end),
+        ) else {
+            continue;
+        };
+        targets.push(Target {
+            range: LineIndex::new(&text).range(start, end),
+            path: target.path,
+        });
+    }
+    Ok(targets)
+}
+
+#[cfg(test)]
+#[path = "language_services_test.rs"]
+mod tests;

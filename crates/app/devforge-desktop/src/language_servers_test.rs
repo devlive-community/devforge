@@ -626,6 +626,128 @@ fn capabilities_go_where_their_route_says() {
 }
 
 #[test]
+fn a_plugin_service_answers_definitions_beside_the_servers() {
+    use crate::capability_routes::ROUTES;
+    use devforge_settings::Layer;
+
+    let f = fixture();
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({
+                "id": "svc",
+                "language": "plaintext",
+                "impl": "native",
+                "extensions": [".txt"],
+                "capabilities": ["definition"],
+            }),
+        )
+        .expect("service"),
+    );
+    let asked: Arc<Mutex<Vec<(String, String, Value)>>> = Arc::default();
+    let heard = Arc::clone(&asked);
+    f.servers
+        .set_caller(move |plugin, implementation, method, args| {
+            heard.lock().expect("asked").push((
+                format!("{plugin}/{implementation}"),
+                method.into(),
+                args.clone(),
+            ));
+            // The second "héllo": bytes 13 to 19.
+            Ok(json!([{ "path": args["path"], "start": 13, "end": 19 }]))
+        });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "héllo world héllo\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    let (server, native) = ("com.example.sample/fake", "com.example.native/svc");
+    let order: Vec<String> = f
+        .servers
+        .routed(info.id, None, Some("definitionProvider"), "definition")
+        .expect("routed")
+        .into_iter()
+        .map(|(provider, _)| provider)
+        .collect();
+    assert_eq!(order, [server, native], "services come after the servers");
+    let hover: Vec<String> = f
+        .servers
+        .routed(info.id, None, Some("hoverProvider"), "hover")
+        .expect("routed")
+        .into_iter()
+        .map(|(provider, _)| provider)
+        .collect();
+    assert_eq!(hover, [server], "only what a service declares");
+
+    let place = |found: &Value| {
+        (
+            found[0]["range"]["start"]["character"].clone(),
+            found[0]["range"]["end"]["character"].clone(),
+        )
+    };
+    // The server answers first: the first use.
+    let found = f
+        .servers
+        .definition(info.id, info.version, 13)
+        .expect("server");
+    assert_eq!(place(&found), (json!(0), json!(5)));
+    assert!(asked.lock().expect("asked").is_empty());
+
+    f.settings
+        .settings()
+        .set(
+            Layer::User,
+            ROUTES,
+            Some(json!({ "plaintext": { "definition": native } })),
+        )
+        .expect("set");
+    let found = f
+        .servers
+        .definition(info.id, info.version, 13)
+        .expect("service");
+    assert_eq!(place(&found), (json!(12), json!(17)));
+    assert_eq!(found[0]["path"], json!(file));
+    let asked = asked.lock().expect("asked").clone();
+    assert_eq!(asked.len(), 1);
+    let (code, method, args) = &asked[0];
+    assert_eq!(
+        (code.as_str(), method.as_str()),
+        ("com.example.native/native", "definition")
+    );
+    // Page offset 13 is the second "é", byte 14.
+    assert_eq!(args["offset"], json!(14));
+    assert_eq!(args["version"], json!(info.version));
+    assert_eq!(args["text"], json!("héllo world héllo\n"));
+
+    let routes = f.servers.routes();
+    let definition = routes["languages"][0]["capabilities"]
+        .as_array()
+        .expect("capabilities")
+        .iter()
+        .find(|c| c["id"] == json!("definition"))
+        .cloned()
+        .expect("definition");
+    let ids: Vec<&Value> = definition["providers"]
+        .as_array()
+        .expect("providers")
+        .iter()
+        .map(|p| &p["id"])
+        .collect();
+    assert_eq!(ids, [&json!(server), &json!(native)]);
+    assert_eq!(definition["providers"][1]["name"], json!("native.name"));
+}
+
+#[test]
 fn shadow_mode_keeps_what_both_providers_answered() {
     use crate::capability_routes::SHADOW;
     use devforge_settings::Layer;

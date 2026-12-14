@@ -51,6 +51,7 @@ use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::injection::{INJECTOR_POINT, injector_def};
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
+use crate::language_services::{SERVICE_POINT, service_def};
 use crate::languages::{LANGUAGE_POINT, Languages, language_def};
 use crate::plugin_files::PluginFiles;
 use crate::plugin_resources::PluginResources;
@@ -1069,6 +1070,9 @@ impl Plugins {
             }
             for payload in extensions(manifest, CAPABILITY_ROUTE_POINT) {
                 servers.add_route(route_def(manifest, payload)?);
+            }
+            for payload in extensions(manifest, SERVICE_POINT) {
+                servers.add_service(service_def(manifest, payload)?);
             }
         }
         for payload in extensions(manifest, RUN_CONFIGURATION_TYPE_POINT) {
