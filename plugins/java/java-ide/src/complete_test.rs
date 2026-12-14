@@ -399,3 +399,13 @@ fn for_templates_take_the_element_type() {
         "for (int ${1:i} = 0; ${1:i} < names.length; ${1:i}++) \\{\n\t${0}\n\\}"
     );
 }
+
+#[test]
+fn a_lambda_parameter_is_offered_in_the_initializer_around_it() {
+    let found = offered("java.util.function.IntUnaryOperator f = x -> |");
+    assert!(found.contains(&"x".to_string()), "{found:?}");
+    assert!(
+        !found.contains(&"f".to_string()),
+        "not in its own initializer: {found:?}"
+    );
+}

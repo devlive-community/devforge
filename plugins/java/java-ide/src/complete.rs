@@ -275,6 +275,13 @@ impl Collector<'_> {
                 let initializing = node
                     .ancestors()
                     .find(|n| n.kind() == VARIABLE_DECLARATOR)
+                    // The declarator of this name, not one around a lambda that binds it.
+                    .filter(|declarator| {
+                        declarator
+                            .children()
+                            .find(|c| c.kind() == NAME)
+                            .is_some_and(|name| name.text_range() == at)
+                    })
                     .is_some_and(|declarator| {
                         let range = declarator.text_range();
                         usize::from(range.start()) <= self.offset
