@@ -1,7 +1,7 @@
 use devforge_java_hir::{Body, Expr, ExprId, Pat, PatId, Stmt};
 use devforge_java_syntax::kinds::METHOD_DECL;
 
-use super::{BodyNames, NameRef};
+use super::{BodyNames, ClassAt, NameRef};
 
 /// The body of the method `m` in class text `members`, with its names resolved.
 fn resolve(members: &str) -> (Body, BodyNames) {
@@ -158,4 +158,40 @@ fn local_classes_are_named_in_their_scope_and_inner_names_shadow_outer_ones() {
     assert_eq!(names.expr_classes.len(), 1, "new Local()");
     assert_eq!(names.pat_classes.len(), 1, "Local a");
     assert_eq!(uses(&body, &names, "a"), ["a:int", "a:Local"]);
+}
+
+#[test]
+fn classes_in_a_body_keep_the_variables_in_scope_where_they_are_declared() {
+    let (body, names) = resolve(
+        "void m(int a) { int b = 1; Runnable r = new Runnable() { public void run() {} }; class L {} int c = 2; }",
+    );
+    let anonymous = body
+        .exprs()
+        .find(|(_, e)| {
+            matches!(
+                e,
+                Expr::New {
+                    anonymous: true,
+                    ..
+                }
+            )
+        })
+        .map(|(id, _)| ClassAt::Anonymous(id))
+        .expect("anonymous class");
+    let local = body
+        .stmts()
+        .find(|(_, s)| matches!(s, Stmt::LocalClass { .. }))
+        .map(|(id, _)| ClassAt::Local(id))
+        .expect("local class");
+    let seen = |at: ClassAt, name: &str| names.class_scope(at, name).map(|p| binding(&body, p));
+    assert_eq!(seen(anonymous, "a").as_deref(), Some("a:int"));
+    assert_eq!(seen(anonymous, "b").as_deref(), Some("b:int"));
+    assert_eq!(
+        seen(anonymous, "r"),
+        Some("r:Runnable".into()),
+        "its own initializer's variable"
+    );
+    assert_eq!(seen(local, "r"), Some("r:Runnable".into()));
+    assert_eq!(seen(local, "c"), None, "declared after the class");
+    assert_eq!(seen(local, "x"), None);
 }

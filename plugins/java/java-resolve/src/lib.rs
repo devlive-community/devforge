@@ -24,6 +24,6 @@ mod scope;
 
 pub use access::{Access, ModuleGraph, package_of, top_level_of};
 pub use class_path::{ClassInfo, ClassPath, ClassSet};
-pub use locals::{BodyNames, NameRef};
+pub use locals::{BodyNames, ClassAt, NameRef};
 pub use members::{FieldLookup, Member, Members, OBJECT, erased_parameters};
 pub use scope::{FileScope, ImportResolution, Resolution, Resolved};

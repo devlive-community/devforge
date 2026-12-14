@@ -13,7 +13,10 @@
 //! its body and, without a `break`, its false ones after it. A switch case's pattern
 //! variables are in its guard and its body.
 //!
-//! A name in no local scope is left to the members and types around the body.
+//! A name in no local scope is left to the members and types around the body. For a body in a
+//! local or anonymous class, the variables in scope where that class is declared are kept
+//! ([`BodyNames::class_scope`]): what a name of the class's bodies stands for when neither those
+//! bodies nor the class's members declare it (a captured variable).
 
 use std::collections::HashMap;
 
@@ -21,6 +24,15 @@ use devforge_java_hir::{
     ArmBody, Body, BodyRoot, Expr, ExprId, Label, LambdaBody, Pat, PatId, Stmt, StmtId, TryResource,
 };
 use devforge_java_stubs::TypeRef;
+
+/// Where a class is declared in a body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClassAt {
+    /// A local class, interface, enum or record: its statement.
+    Local(StmtId),
+    /// An anonymous class: its `new`.
+    Anonymous(ExprId),
+}
 
 /// What a simple name in an expression stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +54,8 @@ pub struct BodyNames {
     /// literal or an instanceof as an expression, and for a binding's declared type.
     pub expr_classes: HashMap<ExprId, StmtId>,
     pub pat_classes: HashMap<PatId, StmtId>,
+    /// The variables in scope where each local or anonymous class is declared, by name.
+    pub class_scopes: HashMap<ClassAt, HashMap<String, PatId>>,
 }
 
 impl BodyNames {
@@ -69,6 +83,12 @@ impl BodyNames {
     /// What the simple name `expr` stands for; none when it is not a name.
     pub fn name(&self, expr: ExprId) -> Option<NameRef> {
         self.names.get(&expr).copied()
+    }
+
+    /// The variable `name` stands for in the bodies of the class declared at `at`, when they
+    /// and the class's members do not declare it: one in scope where the class is declared.
+    pub fn class_scope(&self, at: ClassAt, name: &str) -> Option<PatId> {
+        self.class_scopes.get(&at)?.get(name).copied()
     }
 }
 
@@ -159,6 +179,17 @@ impl Walk<'_> {
         })
     }
 
+    /// Every variable in scope, the innermost of a name.
+    fn visible(&self) -> HashMap<String, PatId> {
+        let mut visible = HashMap::new();
+        for frame in &self.frames {
+            for (name, pat) in &frame.variables {
+                visible.insert(name.clone(), *pat);
+            }
+        }
+        visible
+    }
+
     fn lookup(&self, name: &str) -> NameRef {
         self.frames
             .iter()
@@ -217,6 +248,8 @@ impl Walk<'_> {
                 if let Some(frame) = self.frames.last_mut() {
                     frame.classes.push((name.clone(), id));
                 }
+                let visible = self.visible();
+                self.out.class_scopes.insert(ClassAt::Local(id), visible);
                 None
             }
             Stmt::Expr(expr) => {
@@ -501,13 +534,22 @@ impl Walk<'_> {
                 Flow::default()
             }
             Expr::New {
-                outer, ty, args, ..
+                outer,
+                ty,
+                args,
+                anonymous,
             } => {
                 if let Some(outer) = outer {
                     self.expr(*outer);
                 }
                 self.exprs(args);
                 self.expr_type(id, ty);
+                if *anonymous {
+                    let visible = self.visible();
+                    self.out
+                        .class_scopes
+                        .insert(ClassAt::Anonymous(id), visible);
+                }
                 Flow::default()
             }
             Expr::NewArray {

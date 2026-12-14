@@ -115,6 +115,12 @@ public class Shapes<T extends Comparable<T> & Serializable> extends AbstractList
         return twice.apply(length.apply(text));
     }
 
+    abstract static class Base {
+        protected int size;
+
+        abstract int get();
+    }
+
     static class StringReader extends java.io.StringReader {
         StringReader(String text) {
             super(text);
@@ -138,5 +144,32 @@ public class Shapes<T extends Comparable<T> & Serializable> extends AbstractList
             System.out.println(inner);
         };
         task.run();
+        Runnable anonymous = new Runnable() {
+            int size = 3;
+
+            @Override
+            public void run() {
+                System.out.println(kind + size);
+            }
+        };
+        class Local {
+            int twice() {
+                return size * 2 + kind;
+            }
+
+            class Inner {
+                int thrice() {
+                    return size * 3;
+                }
+            }
+        }
+        Base base = new Base() {
+            @Override
+            int get() {
+                return size + kind;
+            }
+        };
+        anonymous.run();
+        new Local().twice();
     }
 }
