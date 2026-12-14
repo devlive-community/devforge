@@ -87,9 +87,13 @@ pub fn run(options: &Options) -> Result<Outcome, String> {
 pub fn java_files(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     for input in inputs {
-        let input =
-            std::fs::canonicalize(input).map_err(|e| format!("{}: {e}", input.display()))?;
-        collect(&input, &mut files);
+        // Absolute as javac names them: not `canonicalize`, whose `\\?\` paths on Windows
+        // javac writes otherwise, so the two sides would name the same file apart.
+        let absolute = std::path::absolute(input)
+            .ok()
+            .filter(|path| path.exists())
+            .ok_or_else(|| format!("{}: not found", input.display()))?;
+        collect(&absolute, &mut files);
     }
     files.sort();
     files.dedup();

@@ -11,7 +11,7 @@ fn java_files_are_found_in_folders_once() {
     let dir = fixtures();
     let file = dir.join("demo/Shapes.java");
     let found = java_files(&[dir.clone(), file.clone()]).expect("files");
-    assert_eq!(found, [std::fs::canonicalize(&file).expect("canonical")]);
+    assert_eq!(found, [std::path::absolute(&file).expect("absolute")]);
     assert!(java_files(&[dir.join("missing")]).is_err());
 }
 
