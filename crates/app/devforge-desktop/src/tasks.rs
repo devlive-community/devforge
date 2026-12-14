@@ -14,7 +14,7 @@
 //! can be started again (`tasks/retry {id}`): it leaves the panel and the plugin gets the
 //! event `platform.task.retry` (`{key}`), to do the work again under the same key.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -131,6 +131,8 @@ pub struct Tasks {
     on_retry: OnceLock<CancelHook>,
     /// The plugin and key of plugins' tasks, running or finished.
     keys: Mutex<HashMap<TaskId, (PluginId, String)>>,
+    /// Tasks forgotten while they ran: they leave the list once they finish.
+    forgotten: Arc<Mutex<HashSet<TaskId>>>,
 }
 
 impl std::fmt::Debug for Tasks {
@@ -154,11 +156,16 @@ impl Tasks {
         let listeners = Arc::new(Listeners::default());
         let manager = TaskManager::new(Arc::clone(&bus), MAX_PARALLEL);
         let (sink, pruning) = (Arc::clone(&listeners), manager.clone());
+        let forgotten: Arc<Mutex<HashSet<TaskId>>> = Arc::default();
+        let leaving = Arc::clone(&forgotten);
         let subscribed =
             bus.subscribe(&TASK_EVENTS, &scope, move |event: &TaskEvent| match event {
                 TaskEvent::Changed { task } => {
                     sink.notify(CHANGED, json!({ "task": task }));
                     if task.state.is_finished() {
+                        if lock(&leaving).remove(&task.id) && pruning.take(task.id).is_some() {
+                            sink.notify(CHANGED, json!({}));
+                        }
                         pruning.prune_finished(KEEP_FINISHED);
                     }
                 }
@@ -175,6 +182,7 @@ impl Tasks {
             on_cancel: Arc::default(),
             on_retry: OnceLock::new(),
             keys: Mutex::default(),
+            forgotten,
         }
     }
 
@@ -233,13 +241,19 @@ impl Tasks {
         self.manager.logs(id, from)
     }
 
-    /// Forgets the finished task `id`; one still running stays.
+    /// Forgets the task `id`: now if it finished, else once it does.
     pub fn forget(&self, id: TaskId) {
-        let finished = self
-            .manager
-            .info(id)
-            .is_some_and(|task| task.state.is_finished());
-        if finished && self.manager.take(id).is_some() {
+        if self.manager.take(id).is_some() {
+            self.listeners.notify(CHANGED, json!({}));
+            return;
+        }
+        if self.manager.info(id).is_none() {
+            return;
+        }
+        lock(&self.forgotten).insert(id);
+        // It may have finished meanwhile, before it was marked.
+        if self.manager.take(id).is_some() {
+            lock(&self.forgotten).remove(&id);
             self.listeners.notify(CHANGED, json!({}));
         }
     }

@@ -229,3 +229,34 @@ fn a_failed_retryable_task_is_started_again_by_its_plugin() {
         "task.not-retryable"
     );
 }
+
+#[test]
+fn a_task_forgotten_while_it_runs_leaves_the_list_once_it_finishes() {
+    let tasks = Tasks::new();
+    let (release, wait) = std::sync::mpsc::channel::<()>();
+    let spec = TaskSpec::new("index.task", plugin());
+    let id = tasks
+        .spawn(spec, move |_context| {
+            let _ = wait.recv();
+            Ok(Value::Null)
+        })
+        .expect("spawn");
+    wait_for(&tasks, |task| {
+        task.id == id && task.state == TaskState::Running
+    });
+
+    tasks.forget(id);
+    assert!(
+        tasks.list().iter().any(|task| task.id == id),
+        "still running"
+    );
+    release.send(()).expect("release");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while tasks.list().iter().any(|task| task.id == id) {
+        assert!(Instant::now() < deadline, "never left: {:?}", tasks.list());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    // A task never started is not remembered.
+    tasks.forget(TaskId(9_999));
+}
