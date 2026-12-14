@@ -25,6 +25,12 @@ on = ["workspaceContains:*"]
 name = "provider"
 dynamic = true
 
+# Other plugins read the registry: `list {kind?}`, the toolchains on this machine, and
+# `bound {project, kind}`, the one a project was given (see backend/src/lib.rs).
+[[services]]
+interface = "devforge:toolchains/registry@1.0.0"
+impl = "registry"
+
 # The settings page listing the toolchains on this machine, with detection and downloads; drawn
 # by the plugin's own UI module.
 [permissions]

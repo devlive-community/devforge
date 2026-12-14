@@ -25,6 +25,13 @@
 //! - `toolchains/project` → `{project, toolchains: [Outcome]}`: the toolchains the caller's
 //!   project asks for and gets (see [`project`]).
 //!
+//! Other plugins reach the registry through the service [`REGISTRY_INTERFACE`] (implementation
+//! [`REGISTRY_IMPLEMENTATION`]), which only reads it:
+//!
+//! - `list {kind?}` → `[Entry]`, as `toolchains/list`;
+//! - `bound {project, kind}` → the `Toolchain` of `kind` the project at `project` was given, or
+//!   `null`.
+//!
 //! Projects that open are checked in the background, and a window whose project needs a
 //! toolchain this machine lacks gets a notice offering a download (see [`watch`]).
 //!
@@ -57,7 +64,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
     Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
-    PluginMutex, PluginRwLock, TASK_CANCELLED, Task, UiCaller,
+    PluginMutex, PluginRwLock, Reply, ServiceCall, TASK_CANCELLED, Task, UiCaller,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -75,6 +82,10 @@ pub const PROVIDER_POINT: &str = "org.devlive.devforge.toolchains.provider";
 pub const WINDOW_CLOSED: &str = "platform.window.closed";
 /// The registry's file in the plugin's data folder.
 pub const DATABASE: &str = "toolchains.db";
+/// The service other plugins read the registry through.
+pub const REGISTRY_INTERFACE: &str = "devforge:toolchains/registry@1.0.0";
+/// The implementation of [`REGISTRY_INTERFACE`].
+pub const REGISTRY_IMPLEMENTATION: &str = "registry";
 
 /// The toolchains plugin as the IDE runs it; calls run at the same time.
 #[derive(Debug, Default)]
@@ -93,6 +104,12 @@ pub struct ToolchainsPlugin {
 struct KindParams {
     #[serde(default)]
     kind: Option<ToolchainKind>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BoundParams {
+    project: String,
+    kind: ToolchainKind,
 }
 
 #[derive(Debug, Deserialize)]
@@ -442,6 +459,25 @@ impl ToolchainsPlugin {
         Ok(detection)
     }
 
+    /// Answers a call of [`REGISTRY_INTERFACE`].
+    pub fn serve(&self, call: &ServiceCall) -> Result<Value> {
+        if call.implementation != REGISTRY_IMPLEMENTATION {
+            return Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation.clone()));
+        }
+        match call.method.as_str() {
+            "list" => {
+                let KindParams { kind } = parse(call.args.clone())?;
+                to_value(self.registry()?.list(kind.as_ref())?)
+            }
+            "bound" => {
+                let BoundParams { project, kind } = parse(call.args.clone())?;
+                to_value(self.registry()?.bound(&project, &kind)?)
+            }
+            other => Err(Error::new("toolchains.service-method").with("method", other)),
+        }
+    }
+
     /// Handles one request of the plugin's UI.
     fn handle(&self, host: &Host, method: &str, params: Value) -> Result<Value> {
         match method {
@@ -572,6 +608,10 @@ impl Plugin for ToolchainsPlugin {
         if let Some(flag) = self.installs.lock().get(key) {
             flag.store(true, Ordering::SeqCst);
         }
+    }
+
+    fn call_service(&self, _host: &Cx, call: ServiceCall, reply: Reply) {
+        reply.send(self.serve(&call));
     }
 
     fn deactivate(&self, _host: &Cx) -> Result<()> {

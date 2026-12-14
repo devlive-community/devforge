@@ -68,6 +68,7 @@
   "notice.download": "Download {name}",
   "notice.choose": "Choose…",
   "error.toolchains.no-project": "This window shows no project",
+  "error.toolchains.service-method": "The toolchains service has no {method}",
   "error.toolchains.project-file-invalid": "{file} cannot be read: {reason}",
   "error.toolchains.offer-gone": "The offered download is no longer available",
   "error.toolchains.notice-unknown": "Unknown notice {id}"

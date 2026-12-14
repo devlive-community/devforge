@@ -352,3 +352,45 @@ fn the_registry_answers_while_providers_are_asked() {
     drop(to_plugin);
     served.join().expect("join").expect("served");
 }
+
+#[test]
+fn other_plugins_read_the_toolchains_and_what_a_project_was_given() {
+    let data = tempfile::tempdir().expect("data");
+    let home = data.path().join("jdk-21");
+    std::fs::create_dir(&home).expect("home");
+    let plugin = ToolchainsPlugin::with_data(Some(data.path().to_path_buf()));
+    let toolchain = serde_json::from_value(json!({
+        "kind": "jdk", "vendor": "temurin", "version": "21.0.5+11", "arch": "any",
+        "home": home, "source": { "type": "manual" }
+    }))
+    .expect("toolchain");
+    let registry = plugin.registry().expect("registry");
+    let added = registry.add(toolchain).expect("add");
+    registry.bind("/work/app", &added.id).expect("bind");
+    let call = |method: &str, args: Value| {
+        plugin.serve(&devforge_process_sdk::ServiceCall {
+            implementation: super::REGISTRY_IMPLEMENTATION.into(),
+            method: method.into(),
+            args,
+            caller: devforge_process_sdk::ServiceCaller {
+                plugin: "org.example.other".into(),
+                dir: data.path().to_path_buf(),
+            },
+        })
+    };
+
+    let listed = call("list", json!({ "kind": "jdk" })).expect("list");
+    assert_eq!(listed[0]["home"], json!(home));
+    assert_eq!(listed[0]["missing"], false);
+    let bound = call("bound", json!({ "project": "/work/app", "kind": "jdk" })).expect("bound");
+    assert_eq!(bound["id"], json!(added.id));
+    let none = call("bound", json!({ "project": "/work/other", "kind": "jdk" })).expect("none");
+    assert_eq!(none, Value::Null);
+    let code = |method: &str| {
+        call(method, json!({}))
+            .expect_err("unsupported")
+            .code()
+            .to_string()
+    };
+    assert_eq!(code("add"), "toolchains.service-method");
+}

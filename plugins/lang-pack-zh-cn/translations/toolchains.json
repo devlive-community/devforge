@@ -68,6 +68,7 @@
   "notice.download": "下载 {name}",
   "notice.choose": "选择其他…",
   "error.toolchains.no-project": "此窗口没有打开项目",
+  "error.toolchains.service-method": "工具链服务没有 {method}",
   "error.toolchains.project-file-invalid": "无法读取 {file}：{reason}",
   "error.toolchains.offer-gone": "提供的下载已不可用",
   "error.toolchains.notice-unknown": "未知的提示 {id}"
