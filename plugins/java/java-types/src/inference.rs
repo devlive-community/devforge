@@ -26,6 +26,29 @@ use crate::ty::{Ty, TyArg};
 /// Constraints reduced, at most, for one invocation.
 const MAX_STEPS: usize = 2_000;
 
+/// An argument of an invocation, as inference sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Arg {
+    /// An expression of a known type (`Ty::Error` when not known).
+    Expr(Ty),
+    /// A lambda with `arity` parameters, their types when written (`(String s) -> ...`).
+    Lambda {
+        arity: usize,
+        explicit: Option<Vec<Ty>>,
+    },
+    /// A method reference, or a lambda's body, typed only once its parameter types are known.
+    MethodRef,
+}
+
+/// An invocation as inference takes it: the variables to infer with their declared bounds, the
+/// parameter types and the invocation's type, the variables in them.
+struct Invocation {
+    declared: Vec<(String, Vec<Ty>)>,
+    parameters: Vec<Ty>,
+    varargs: bool,
+    result: Ty,
+}
+
 /// What inference found for one invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inferred {
@@ -53,6 +76,19 @@ struct Inference<'s, 'a, C: ClassPath + ?Sized> {
     bounds: HashMap<String, Bounds>,
     steps: usize,
     sound: bool,
+}
+
+// Cloned to resolve tentatively; the class path is only borrowed, so it need not be `Clone`.
+impl<C: ClassPath + ?Sized> Clone for Inference<'_, '_, C> {
+    fn clone(&self) -> Self {
+        Self {
+            system: self.system,
+            vars: self.vars.clone(),
+            bounds: self.bounds.clone(),
+            steps: self.steps,
+            sound: self.sound,
+        }
+    }
 }
 
 /// A type that names no inference variable.
@@ -397,36 +433,43 @@ impl<C: ClassPath + ?Sized> TypeSystem<'_, C> {
         args: &[Ty],
         target: Option<&Ty>,
     ) -> Inferred {
+        let args: Vec<Arg> = args.iter().cloned().map(Arg::Expr).collect();
+        self.infer_poly(method, owner, receiver, &args, target, &mut |_, _| None)
+    }
+
+    /// [`Self::infer`] with lambdas and method references among the arguments (JLS 18.5.2):
+    /// inference first goes by the other arguments; each lambda or reference then has its
+    /// parameter types from the function type of its parameter, and `typed` (its index and
+    /// those types) answers the type its body or method returns, which bounds the function
+    /// type's return before inference goes on. `typed` answers none for a body returning
+    /// nothing or not known.
+    pub fn infer_poly(
+        &self,
+        method: &MethodStub,
+        owner: &str,
+        receiver: Option<&Ty>,
+        args: &[Arg],
+        target: Option<&Ty>,
+        typed: &mut dyn FnMut(usize, &[Ty]) -> Option<Ty>,
+    ) -> Inferred {
         let class_subst = receiver
             .and_then(|r| self.as_super(r, owner))
             .map(|seen| self.substitution_of(&seen))
             .unwrap_or_default();
-        let declared: Vec<(String, Vec<Ty>)> = method
-            .type_parameters
-            .iter()
-            .map(|p| {
-                let bounds = p
-                    .bounds
-                    .iter()
-                    .map(|b| self.substitute(&Ty::from_resolved(b), &class_subst))
-                    .collect();
-                (p.name.clone(), bounds)
-            })
-            .collect();
-        let parameters: Vec<Ty> = method
-            .parameters
-            .iter()
-            .map(|p| self.substitute(&Ty::from_resolved(&p.ty), &class_subst))
-            .collect();
-        let result = self.substitute(&Ty::from_resolved(&method.return_type), &class_subst);
-        self.solve(
-            &declared,
-            parameters,
-            method.modifiers.has(Modifiers::VARARGS),
-            args,
-            result,
-            target,
-        )
+        let view = |ty: &devforge_java_stubs::TypeRef| {
+            self.substitute(&Ty::from_resolved(ty), &class_subst)
+        };
+        let invocation = Invocation {
+            declared: method
+                .type_parameters
+                .iter()
+                .map(|p| (p.name.clone(), p.bounds.iter().map(view).collect()))
+                .collect(),
+            parameters: method.parameters.iter().map(|p| view(&p.ty)).collect(),
+            varargs: method.modifiers.has(Modifiers::VARARGS),
+            result: view(&method.return_type),
+        };
+        self.solve(invocation, args, target, typed)
     }
 
     /// The type of `new C<>(args)` with constructor `constructor` of class `class` (JLS
@@ -460,27 +503,32 @@ impl<C: ClassPath + ?Sized> TypeSystem<'_, C> {
             .iter()
             .map(|p| Ty::from_resolved(&p.ty))
             .collect();
-        self.solve(
-            &declared,
+        let args: Vec<Arg> = args.iter().cloned().map(Arg::Expr).collect();
+        let invocation = Invocation {
+            declared,
             parameters,
-            constructor.modifiers.has(Modifiers::VARARGS),
-            args,
-            made,
-            target,
-        )
+            varargs: constructor.modifiers.has(Modifiers::VARARGS),
+            result: made,
+        };
+        self.solve(invocation, &args, target, &mut |_, _| None)
     }
 
-    /// Infers the variables `declared` (with their declared bounds) of an invocation whose
-    /// parameters are `parameters` and whose type is `result`.
+    /// Infers the variables of `invocation` from `args` and `target`, lambdas and references
+    /// typed through `typed` (see [`Self::infer_poly`]).
     fn solve(
         &self,
-        declared: &[(String, Vec<Ty>)],
-        mut parameters: Vec<Ty>,
-        varargs: bool,
-        args: &[Ty],
-        result: Ty,
+        invocation: Invocation,
+        args: &[Arg],
         target: Option<&Ty>,
+        typed: &mut dyn FnMut(usize, &[Ty]) -> Option<Ty>,
     ) -> Inferred {
+        let Invocation {
+            declared,
+            mut parameters,
+            varargs,
+            result,
+        } = invocation;
+        let declared = declared.as_slice();
         let mut inference = Inference {
             system: self,
             vars: declared.iter().map(|(name, _)| name.clone()).collect(),
@@ -501,20 +549,65 @@ impl<C: ClassPath + ?Sized> TypeSystem<'_, C> {
         }
         let varargs = varargs && !parameters.is_empty();
         let spread = varargs
-            && !(args.len() == parameters.len() && matches!(args.last(), Some(Ty::Array(_))));
-        for (i, arg) in args.iter().enumerate() {
+            && !(args.len() == parameters.len()
+                && matches!(args.last(), Some(Arg::Expr(Ty::Array(_)))));
+        let parameter_of = |i: usize| -> Option<Ty> {
             let last = parameters.len().saturating_sub(1);
-            let parameter = if spread && i >= last {
-                match &parameters[last] {
+            if spread && i >= last {
+                Some(match &parameters[last] {
                     Ty::Array(element) => element.as_ref().clone(),
                     other => other.clone(),
-                }
-            } else if let Some(p) = parameters.get(i) {
-                p.clone()
+                })
             } else {
-                continue;
-            };
-            inference.compatible(arg, &parameter);
+                parameters.get(i).cloned()
+            }
+        };
+        // The expressions first.
+        for (i, arg) in args.iter().enumerate() {
+            if let (Arg::Expr(ty), Some(parameter)) = (arg, parameter_of(i)) {
+                inference.compatible(ty, &parameter);
+            }
+        }
+        // Then lambdas and references, their parameter types from what is known so far.
+        let declared_map: HashMap<String, Vec<Ty>> = declared.iter().cloned().collect();
+        let poly: Vec<usize> = (0..args.len())
+            .filter(|&i| !matches!(args[i], Arg::Expr(_)))
+            .collect();
+        if !poly.is_empty() {
+            let tentative = inference.clone().resolve(&declared_map);
+            let known: Substitution = tentative
+                .iter()
+                .map(|(k, t)| (k.clone(), TyArg::Type(t.clone())))
+                .collect();
+            for i in poly {
+                let Some(parameter) = parameter_of(i) else {
+                    continue;
+                };
+                // The function type with the variables in it, and with what is known of them.
+                let (Some(open), Some(known_fn)) = (
+                    self.function_type(&parameter),
+                    self.function_type(&self.substitute(&parameter, &known)),
+                ) else {
+                    inference.sound = false;
+                    continue;
+                };
+                if let Arg::Lambda { arity, explicit } = &args[i] {
+                    if *arity != open.parameters.len() {
+                        inference.sound = false;
+                        continue;
+                    }
+                    if let Some(explicit) = explicit {
+                        for (written, wanted) in explicit.iter().zip(&open.parameters) {
+                            inference.equal(written, wanted);
+                        }
+                    }
+                }
+                if let Some(returned) = typed(i, &known_fn.parameters)
+                    && !open.return_type.is_void()
+                {
+                    inference.compatible(&returned, &open.return_type);
+                }
+            }
         }
         if let Some(target) = target
             && !result.is_void()
@@ -522,7 +615,6 @@ impl<C: ClassPath + ?Sized> TypeSystem<'_, C> {
         {
             inference.compatible(&result, target);
         }
-        let declared_map: HashMap<String, Vec<Ty>> = declared.iter().cloned().collect();
         let type_args = inference.resolve(&declared_map);
         let subst: Substitution = type_args
             .iter()

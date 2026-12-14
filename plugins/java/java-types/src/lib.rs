@@ -10,17 +10,21 @@
 //!   type arguments and the types of members seen from a parameterized type.
 //! - Inference ([`TypeSystem::infer`], [`TypeSystem::infer_diamond`]): the type arguments a
 //!   generic method's call or a diamond leaves out, from the arguments and the target type.
+//! - Functional interfaces ([`TypeSystem::function_type`]), lambdas in inference
+//!   ([`TypeSystem::infer_poly`]) and method references ([`TypeSystem::method_ref`]).
 //! - [`resolve_overload`]: the method a call invokes among those of its name, by the phases
 //!   of strict, loose and variable arity invocation and the most specific method.
 
+mod functional;
 mod generics;
 mod inference;
 mod overload;
 mod system;
 mod ty;
 
+pub use functional::{FunctionType, MethodRefTarget};
 pub use generics::Substitution;
-pub use inference::Inferred;
+pub use inference::{Arg, Inferred};
 pub use overload::{Candidate, Overload, Phase, resolve as resolve_overload};
 pub use system::{TypeSystem, TypeVars};
 pub use ty::{Ty, TyArg};
