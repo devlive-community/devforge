@@ -1,0 +1,284 @@
+//! Go to declaration: the plugin's language service `java` answers `definition`
+//! (`{path, version, text, offset}`, `offset` in bytes) with the declarations in the project's
+//! sources of what the name there stands for, `[{path, start, end}]` (see
+//! [`devforge_java_ide::Project::declaration`]).
+//!
+//! Each open project has a model: its Java sources (the main and test source roots the
+//! project model gives, or the whole project folder without build output when it gives none)
+//! and the classes they compile against (the JDK's and the libraries' jars). The model is
+//! made when the project opens, its sources read again when they change on disk, and it is
+//! made anew when the project model changes. The file asked about is read from the text the
+//! editor sends.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::SystemTime;
+
+use devforge_base::{Error, Result};
+use devforge_java_ide::{Place, Project, SourceFile};
+use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
+use serde::Deserialize;
+use serde_json::Value;
+
+/// Folders of a project folder that hold no sources of it.
+const SKIPPED: &[&str] = &["target", "build", "out", "bin", "node_modules"];
+
+/// What a model is made from, as the IDE knows it.
+pub trait Sources: Sync {
+    /// `workspace/get`'s answer for the project at `root`.
+    fn workspace(&self, root: &Path) -> Result<Value>;
+    /// The JDK the project compiles against.
+    fn jdk(&self, root: &Path) -> Option<PathBuf>;
+}
+
+/// The models of the open projects.
+#[derive(Debug, Default)]
+pub struct Navigation {
+    /// The open projects' folders.
+    opened: Mutex<Vec<PathBuf>>,
+    models: Mutex<HashMap<PathBuf, Arc<Mutex<Option<Model>>>>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+#[derive(Debug, Deserialize)]
+struct DefinitionArgs {
+    path: PathBuf,
+    text: String,
+    offset: usize,
+}
+
+impl Navigation {
+    /// A project was opened: its model is made now, before it is asked for.
+    pub fn opened(self: &Arc<Self>, root: PathBuf, sources: Arc<dyn Sources + Send>) {
+        {
+            let mut opened = lock(&self.opened);
+            if !opened.contains(&root) {
+                opened.push(root.clone());
+            }
+        }
+        let this = Arc::clone(self);
+        std::thread::spawn(move || {
+            let _ = this.project(&root, sources.as_ref());
+        });
+    }
+
+    /// The model of the project at `root` changed: its model is made anew when next asked.
+    pub fn changed(&self, root: &Path) {
+        lock(&self.models).remove(root);
+    }
+
+    /// `definition` of the language service.
+    pub fn definition(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let DefinitionArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let places = self.declaration(&path, text, offset, sources)?;
+        serde_json::to_value(places)
+            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+    }
+
+    fn declaration(
+        &self,
+        path: &Path,
+        text: String,
+        offset: usize,
+        sources: &dyn Sources,
+    ) -> Result<Vec<Place>> {
+        let Some(root) = self.root_of(path) else {
+            return Ok(Vec::new());
+        };
+        let project = self.project(&root, sources)?;
+        let file = SourceFile::parse(path.to_path_buf(), text);
+        Ok(project.declaration(&file, offset))
+    }
+
+    /// The open project `path` is in: the innermost.
+    fn root_of(&self, path: &Path) -> Option<PathBuf> {
+        lock(&self.opened)
+            .iter()
+            .filter(|root| path.starts_with(root))
+            .max_by_key(|root| root.components().count())
+            .cloned()
+    }
+
+    /// The project at `root`, made or brought up to date with its sources.
+    fn project(&self, root: &Path, sources: &dyn Sources) -> Result<Arc<Project>> {
+        let slot = Arc::clone(lock(&self.models).entry(root.to_path_buf()).or_default());
+        let mut model = lock(&slot);
+        let model = match &mut *model {
+            Some(model) => model,
+            empty => empty.insert(Model::new(root, sources)?),
+        };
+        Ok(model.refresh())
+    }
+}
+
+/// A project's sources, and the classes they compile against.
+struct Model {
+    /// The folders its sources are in, and whether build output is to be skipped in them.
+    roots: Vec<(PathBuf, bool)>,
+    /// The JDK's and the libraries' classes.
+    base: ClassSet,
+    /// Each source file, as last read, by when it changed.
+    files: HashMap<PathBuf, (Option<SystemTime>, Arc<SourceFile>)>,
+    project: Option<Arc<Project>>,
+}
+
+impl std::fmt::Debug for Model {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Model")
+            .field("roots", &self.roots)
+            .field("files", &self.files.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// The local path of a model path (`file:///…`); `None` for other schemes.
+fn local(path: &str) -> Option<PathBuf> {
+    let rest = path.strip_prefix("file://")?;
+    let bytes = rest.as_bytes();
+    if cfg!(windows) && bytes.len() > 2 && bytes[0] == b'/' && bytes[2] == b':' {
+        return Some(PathBuf::from(&rest[1..]));
+    }
+    Some(PathBuf::from(rest))
+}
+
+/// The Java source roots and the jars of the Java modules of `workspace`'s project.
+fn read_model(project: &Value) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (mut roots, mut jars) = (Vec::new(), Vec::new());
+    let empty = serde_json::Map::new();
+    let modules = project["modules"].as_object().unwrap_or(&empty);
+    let libraries = project["libraries"].as_object().unwrap_or(&empty);
+    for module in modules
+        .values()
+        .filter(|m| m["kind"].as_str() == Some("java"))
+    {
+        for content in module["contentRoots"].as_array().into_iter().flatten() {
+            for source in content["sourceRoots"].as_array().into_iter().flatten() {
+                let java = matches!(source["kind"].as_str(), Some("main" | "test"));
+                if let (true, Some(path)) = (java, source["path"].as_str().and_then(local))
+                    && !roots.contains(&path)
+                {
+                    roots.push(path);
+                }
+            }
+        }
+        for dependency in module["dependencies"].as_array().into_iter().flatten() {
+            if dependency["target"]["kind"].as_str() != Some("library") {
+                continue;
+            }
+            let library = dependency["target"]["name"]
+                .as_str()
+                .and_then(|name| libraries.get(name));
+            for jar in library
+                .and_then(|l| l["classes"].as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|jar| jar.as_str().and_then(local))
+            {
+                if !jars.contains(&jar) {
+                    jars.push(jar);
+                }
+            }
+        }
+    }
+    (roots, jars)
+}
+
+impl Model {
+    fn new(root: &Path, sources: &dyn Sources) -> Result<Self> {
+        let workspace = sources.workspace(root)?;
+        let (source_roots, jars) = read_model(&workspace["project"]);
+        let roots = if source_roots.is_empty() {
+            vec![(root.to_path_buf(), true)]
+        } else {
+            source_roots.into_iter().map(|r| (r, false)).collect()
+        };
+        let mut base = ClassSet::new();
+        if let Some(home) = sources.jdk(root)
+            && let Err(error) = add_jdk(&mut base, &home)
+        {
+            eprintln!("devforge-java: the JDK's classes were not read: {error}");
+        }
+        for jar in &jars {
+            if let Err(error) = add_jar(&mut base, jar) {
+                eprintln!("devforge-java: a library's classes were not read: {error}");
+            }
+        }
+        Ok(Self {
+            roots,
+            base,
+            files: HashMap::new(),
+            project: None,
+        })
+    }
+
+    /// The project with its sources as they are on disk now: files changed since they were
+    /// read are read again, and the project made anew when any changed.
+    fn refresh(&mut self) -> Arc<Project> {
+        let mut found: HashMap<PathBuf, Option<SystemTime>> = HashMap::new();
+        for (root, skip) in &self.roots {
+            java_files(root, *skip, &mut found);
+        }
+        let mut changed = self.files.len() != found.len()
+            || self.files.keys().any(|path| !found.contains_key(path));
+        self.files.retain(|path, _| found.contains_key(path));
+        for (path, modified) in found {
+            if self
+                .files
+                .get(&path)
+                .is_some_and(|(known, _)| known.is_some() && *known == modified)
+            {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            changed = true;
+            let file = Arc::new(SourceFile::parse(path.clone(), text));
+            self.files.insert(path, (modified, file));
+        }
+        match &self.project {
+            Some(project) if !changed => Arc::clone(project),
+            _ => {
+                let mut files: Vec<Arc<SourceFile>> =
+                    self.files.values().map(|(_, f)| Arc::clone(f)).collect();
+                files.sort_by(|a, b| a.path.cmp(&b.path));
+                let project = Arc::new(Project::new(self.base.clone(), files));
+                self.project = Some(Arc::clone(&project));
+                project
+            }
+        }
+    }
+}
+
+/// The Java files under `dir`, with when they changed; hidden folders are left out, and
+/// build output too when `skip`.
+fn java_files(dir: &Path, skip: bool, found: &mut HashMap<PathBuf, Option<SystemTime>>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            if name.starts_with('.') || (skip && SKIPPED.contains(&name.as_ref())) {
+                continue;
+            }
+            java_files(&entry.path(), skip, found);
+        } else if kind.is_file() && name.ends_with(".java") {
+            let modified = entry.metadata().ok().and_then(|m| m.modified().ok());
+            found.insert(entry.path(), modified);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "navigation_test.rs"]
+mod tests;

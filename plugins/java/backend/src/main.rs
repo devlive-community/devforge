@@ -3,7 +3,7 @@
 use devforge_java_backend::JavaPlugin;
 
 fn main() {
-    if let Err(error) = devforge_process_sdk::serve(JavaPlugin) {
+    if let Err(error) = devforge_process_sdk::serve(JavaPlugin::default()) {
         eprintln!("devforge-java: {error}");
         std::process::exit(1);
     }

@@ -11,16 +11,23 @@
 //! (`{path, text}`) with the keys of the Java stub indexes in the file (see
 //! [`devforge_java_stubs::stub_keys`]).
 //!
+//! Its language service `java` (`org.devlive.devforge.platform.languageService`) answers
+//! `definition` from a model of each open project (see [`navigation`]).
+//!
 //! When a project opens, it mounts the shared index of the JDK in it, building it first when
 //! the IDE has none (see [`jdk_index`]). Its contribution `jdk` to
 //! `org.devlive.devforge.platform.sharedIndex` builds that bundle for `devforge-cli index
 //! build` with `buildShared` (`{kind, input, dir, versions}`).
 
 pub mod jdk_index;
+pub mod navigation;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use devforge_base::{Error, Result};
 use devforge_java_format::JavaStyle;
-use devforge_process_sdk::{Cx, Plugin};
+use devforge_process_sdk::{Cx, Host, Plugin};
 use serde_json::{Map, Value, json};
 
 /// The settings of the code style, as the IDE keeps them.
@@ -32,9 +39,28 @@ const STYLE_KEYS: [&str; 5] = [
     "java.keepBlankLines",
 ];
 
+/// What the IDE says when a project's model changes: `{project}`.
+pub const WORKSPACE_CHANGED: &str = "platform.workspace.changed";
+
 /// The Java plugin as the IDE runs it.
 #[derive(Debug, Default)]
-pub struct JavaPlugin;
+pub struct JavaPlugin {
+    navigation: Arc<navigation::Navigation>,
+}
+
+/// A project's model and JDK, from the IDE.
+#[derive(Clone)]
+struct HostSources(Host);
+
+impl navigation::Sources for HostSources {
+    fn workspace(&self, root: &Path) -> Result<Value> {
+        self.0.request("workspace/get", json!({ "project": root }))
+    }
+
+    fn jdk(&self, _root: &Path) -> Option<PathBuf> {
+        jdk_index::jdk_home()
+    }
+}
 
 #[derive(Debug, serde::Deserialize)]
 struct AnalyzeArgs {
@@ -50,7 +76,17 @@ struct IndexArgs {
 impl Plugin for JavaPlugin {
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
         if topic == devforge_process_sdk::PROJECT_OPENED {
+            if let Some(project) = event["project"].as_str() {
+                self.navigation.opened(
+                    PathBuf::from(project),
+                    Arc::new(HostSources(cx.host().clone())),
+                );
+            }
             jdk_index::project_opened(cx.host(), event);
+        } else if topic == WORKSPACE_CHANGED
+            && let Some(project) = event["project"].as_str()
+        {
+            self.navigation.changed(Path::new(project));
         }
     }
 
@@ -63,6 +99,9 @@ impl Plugin for JavaPlugin {
     ) -> Result<Value> {
         match (implementation, method) {
             ("java", "analyze") => analyze(args),
+            ("java", "definition") => self
+                .navigation
+                .definition(args, &HostSources(host.host().clone())),
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
             ("stubs", "index") => index(args),
             ("stubs", "buildShared") => jdk_index::build_shared(args),

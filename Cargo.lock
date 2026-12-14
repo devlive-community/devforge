@@ -1473,6 +1473,7 @@ dependencies = [
  "devforge-index",
  "devforge-java-format",
  "devforge-java-ide",
+ "devforge-java-resolve",
  "devforge-java-stubs",
  "devforge-process-sdk",
  "serde",

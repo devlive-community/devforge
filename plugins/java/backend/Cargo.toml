@@ -18,6 +18,7 @@ path = "src/main.rs"
 devforge-base.workspace = true
 devforge-java-format.workspace = true
 devforge-java-ide.workspace = true
+devforge-java-resolve.workspace = true
 devforge-java-stubs.workspace = true
 devforge-process-sdk.workspace = true
 serde.workspace = true

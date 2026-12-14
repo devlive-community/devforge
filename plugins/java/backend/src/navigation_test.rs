@@ -1,0 +1,220 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+use devforge_base::Result;
+use serde_json::{Value, json};
+
+use super::{Navigation, Sources};
+
+/// The IDE as a test sets it: one project model, no JDK.
+struct Fake(Mutex<Value>);
+
+impl Sources for Fake {
+    fn workspace(&self, _root: &Path) -> Result<Value> {
+        Ok(self.0.lock().expect("model").clone())
+    }
+
+    fn jdk(&self, _root: &Path) -> Option<PathBuf> {
+        None
+    }
+}
+
+fn url(path: &Path) -> String {
+    format!("file://{}", path.display())
+}
+
+/// A model of one Java module whose main sources are at `root`.
+fn model(root: &Path) -> Value {
+    json!({ "project": { "modules": { "app": {
+        "kind": "java",
+        "contentRoots": [{ "sourceRoots": [{ "path": url(root), "kind": "main" }] }],
+    } } } })
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+    std::fs::write(path, text).expect("write");
+}
+
+const USER: &str = "package p;\nclass User { void go() { new Thing().spin(); } }\n";
+
+/// Where `definition` of `word` in `text` (the file at `path`) goes, as `(file name, text)`.
+fn go(
+    navigation: &Navigation,
+    sources: &Fake,
+    path: &Path,
+    text: &str,
+    word: &str,
+) -> Vec<(String, String)> {
+    let offset = text.find(word).expect("word");
+    let answer = navigation
+        .definition(
+            json!({ "path": path, "version": 1, "text": text, "offset": offset }),
+            sources,
+        )
+        .expect("definition");
+    answer
+        .as_array()
+        .expect("list")
+        .iter()
+        .map(|place| {
+            let target = PathBuf::from(place["path"].as_str().expect("path"));
+            // The file asked about is as the editor has it.
+            let text = if target == path {
+                text.to_string()
+            } else {
+                std::fs::read_to_string(&target).expect("target")
+            };
+            let (start, end) = (
+                place["start"].as_u64().expect("start") as usize,
+                place["end"].as_u64().expect("end") as usize,
+            );
+            (
+                target
+                    .file_name()
+                    .expect("name")
+                    .to_string_lossy()
+                    .into_owned(),
+                text[start..end].to_string(),
+            )
+        })
+        .collect()
+}
+
+fn found(file: &str, name: &str) -> Vec<(String, String)> {
+    vec![(file.to_string(), name.to_string())]
+}
+
+#[test]
+fn declarations_are_found_in_the_sources_the_project_model_names() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    let thing = main.join("p/Thing.java");
+    write(&user, USER);
+    write(&thing, "package p;\nclass Thing { void spin() {} }\n");
+    // Outside the source roots: not part of the project.
+    write(
+        &root.join("scripts/p/Thing.java"),
+        "package p;\nclass Thing {}\n",
+    );
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+
+    assert!(
+        go(&navigation, &sources, &user, USER, "Thing").is_empty(),
+        "no open project holds the file"
+    );
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    assert_eq!(
+        go(&navigation, &sources, &user, USER, "Thing"),
+        found("Thing.java", "Thing")
+    );
+    assert_eq!(
+        go(&navigation, &sources, &user, USER, "spin"),
+        found("Thing.java", "spin")
+    );
+
+    // A file changed on disk is read again.
+    write(
+        &thing,
+        "package p;\nclass Thing {\n  void stop() {}\n  void spin() {}\n}\n",
+    );
+    let later = SystemTime::now() + Duration::from_secs(5);
+    std::fs::File::options()
+        .write(true)
+        .open(&thing)
+        .and_then(|file| file.set_modified(later))
+        .expect("touch");
+    let edited = USER.replace("spin()", "stop()");
+    assert_eq!(
+        go(&navigation, &sources, &user, &edited, "stop"),
+        found("Thing.java", "stop")
+    );
+
+    // The text the editor sends is the file asked about, saved or not.
+    let unsaved = "package p;\nclass User { Thing kept; void go() { kept.spin(); } }\n";
+    assert_eq!(
+        go(&navigation, &sources, &user, unsaved, "kept."),
+        found("User.java", "kept"),
+        "{unsaved}"
+    );
+}
+
+#[test]
+fn without_a_project_model_the_project_folder_is_read_without_build_output() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().to_path_buf();
+    let user = root.join("p/User.java");
+    write(&user, USER);
+    write(
+        &root.join("q/Thing.java"),
+        "package p;\nclass Thing { void spin() {} }\n",
+    );
+    write(
+        &root.join("target/p/Thing.java"),
+        "package p;\nclass Thing {}\n",
+    );
+    write(
+        &root.join(".hidden/p/Thing.java"),
+        "package p;\nclass Thing {}\n",
+    );
+    let sources = Arc::new(Fake(Mutex::new(json!({ "project": { "modules": {} } }))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    assert_eq!(
+        go(&navigation, &sources, &user, USER, "Thing"),
+        found("Thing.java", "Thing")
+    );
+    let answer = navigation
+        .definition(
+            json!({ "path": user, "version": 1, "text": USER, "offset": USER.find("Thing").expect("at") }),
+            sources.as_ref(),
+        )
+        .expect("definition");
+    assert!(
+        answer[0]["path"].as_str().expect("path").contains("/q/"),
+        "{answer}"
+    );
+
+    // A new project model makes the model anew.
+    let other = root.join("other");
+    write(
+        &other.join("p/Thing.java"),
+        "package p;\nclass Thing { void spin() {} }\n",
+    );
+    *sources.0.lock().expect("model") = model(&other);
+    write(&other.join("p/User.java"), USER);
+    navigation.changed(&root);
+    let answer = navigation
+        .definition(
+            json!({ "path": user, "version": 1, "text": USER, "offset": USER.find("Thing").expect("at") }),
+            sources.as_ref(),
+        )
+        .expect("definition");
+    assert!(
+        answer[0]["path"]
+            .as_str()
+            .expect("path")
+            .contains("/other/"),
+        "{answer}"
+    );
+}
+
+#[test]
+fn arguments_that_are_no_definition_question_are_refused() {
+    let navigation = Navigation::default();
+    let sources = Fake(Mutex::new(json!({})));
+    let error = navigation
+        .definition(json!({ "path": "/x/A.java" }), &sources)
+        .expect_err("no text");
+    assert_eq!(error.code(), "plugin.params.invalid");
+}
