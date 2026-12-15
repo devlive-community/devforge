@@ -47,8 +47,8 @@
 //!
 //! Its problems become the document's decoration layer `lsp:<plugin>/<id>`. The page asks
 //! `language/info` (`{id}`), `language/completion` (`{id, version, offset, trigger?}`),
-//! `language/hover`, `language/definition`, `language/implementation` and
-//! `language/typeDefinition` (`{id, version, offset}`), offsets in UTF-16
+//! `language/hover`, `language/definition`, `language/implementation`,
+//! `language/typeDefinition` and `language/references` (`{id, version, offset}`), offsets in UTF-16
 //! of the document at `version`; sessions hear `language/changed` (`{id}`) when what a
 //! document's servers can do changes.
 
@@ -94,6 +94,8 @@ const START_TIMEOUT: Duration = Duration::from_secs(180);
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 const HOVER_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFINITION_TIMEOUT: Duration = Duration::from_secs(10);
+/// Finding usages reads the whole project.
+const REFERENCES_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The questions answered with places in files.
 #[derive(Debug, Clone, Copy)]
@@ -101,6 +103,8 @@ enum Places {
     Definition,
     Implementation,
     TypeDefinition,
+    /// The usages of a declaration, the declaration among them.
+    References,
 }
 
 impl Places {
@@ -110,6 +114,7 @@ impl Places {
             Self::Definition => "definition",
             Self::Implementation => "implementation",
             Self::TypeDefinition => "typeDefinition",
+            Self::References => "references",
         }
     }
 
@@ -119,6 +124,7 @@ impl Places {
             Self::Definition => "definitionProvider",
             Self::Implementation => "implementationProvider",
             Self::TypeDefinition => "typeDefinitionProvider",
+            Self::References => "referencesProvider",
         }
     }
 
@@ -127,6 +133,14 @@ impl Places {
             Self::Definition => "textDocument/definition",
             Self::Implementation => "textDocument/implementation",
             Self::TypeDefinition => "textDocument/typeDefinition",
+            Self::References => "textDocument/references",
+        }
+    }
+
+    const fn timeout(self) -> Duration {
+        match self {
+            Self::References => REFERENCES_TIMEOUT,
+            _ => DEFINITION_TIMEOUT,
         }
     }
 }
@@ -1232,6 +1246,7 @@ impl LanguageServers {
             "definition": !routed("definitionProvider", "definition").is_empty(),
             "implementation": !routed("implementationProvider", "implementation").is_empty(),
             "typeDefinition": !routed("typeDefinitionProvider", "typeDefinition").is_empty(),
+            "references": !routed("referencesProvider", "references").is_empty(),
             "triggerCharacters": triggers,
         })
     }
@@ -1359,6 +1374,10 @@ impl LanguageServers {
         self.places(Places::TypeDefinition, id, version, offset)
     }
 
+    pub fn references(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        self.places(Places::References, id, version, offset)
+    }
+
     /// The places `kind` asks for about what is at `offset`, from the first provider that knows.
     fn places(&self, kind: Places, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
         let capability = kind.capability();
@@ -1369,11 +1388,14 @@ impl LanguageServers {
             capability,
             Arc::new(move |answerer: &Answerer| match answerer {
                 Answerer::Server(running, document) => {
-                    let params = features::position_params(document, offset);
+                    let mut params = features::position_params(document, offset);
+                    if matches!(kind, Places::References) {
+                        params["context"] = json!({ "includeDeclaration": true });
+                    }
                     let answer =
                         running
                             .server
-                            .request(kind.server_method(), params, DEFINITION_TIMEOUT)?;
+                            .request(kind.server_method(), params, kind.timeout())?;
                     Ok(features::targets(&answer))
                 }
                 Answerer::Code(def, document) => {
@@ -1409,7 +1431,8 @@ impl LanguageServers {
             },
         )?;
         let found = found.unwrap_or_default();
-        if found.len() < 2 {
+        // A jump to one place goes there; usages are listed however many.
+        if found.is_empty() || (found.len() < 2 && !matches!(kind, Places::References)) {
             return to_value(&found);
         }
         // Several to choose from: each with the text of its line.
@@ -1763,6 +1786,11 @@ impl LanguageServers {
         router.request("language/typeDefinition", move |params, _context| {
             let params: AtParams = from_value(params)?;
             this.type_definition(params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/references", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.references(params.id, params.version, params.offset)
         })?;
         Ok(())
     }

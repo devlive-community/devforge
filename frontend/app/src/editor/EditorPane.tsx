@@ -183,6 +183,8 @@ export function EditorPane({
           call<Target[]>("language/implementation", { version, offset }),
         typeDefinition: (version, offset) =>
           call<Target[]>("language/typeDefinition", { version, offset }),
+        references: (version, offset) =>
+          call<Target[]>("language/references", { version, offset }),
         open: showTarget,
         choose: (targets, kind) => choosePlace(targets, kind, showTarget),
         none: (kind) => toast({ title: i18next.t(`places.none.${kind}`) }),

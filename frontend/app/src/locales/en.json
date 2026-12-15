@@ -342,6 +342,7 @@
     "gotoDeclaration": "Declaration",
     "gotoImplementation": "Implementations",
     "gotoTypeDeclaration": "Type Declaration",
+    "findUsages": "Find Usages",
     "quickDocumentation": "Quick Documentation",
     "reformatCode": "Reformat Code",
     "run": "Run",
@@ -476,6 +477,7 @@
         "definition": "Go to definition",
         "implementation": "Go to implementation",
         "typeDefinition": "Go to type declaration",
+        "references": "Find usages",
         "diagnostics": "Problems"
       }
     }
@@ -550,10 +552,12 @@
     "definition": "Choose a declaration ({count})",
     "implementation": "Choose an implementation ({count})",
     "typeDefinition": "Choose a type ({count})",
+    "references": "Usages ({count})",
     "none": {
       "definition": "No declaration found",
       "implementation": "No implementations found",
       "typeDefinition": "No type declaration found",
+      "references": "No usages found",
       "documentation": "No documentation found"
     }
   },

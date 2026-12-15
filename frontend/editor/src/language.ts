@@ -34,6 +34,7 @@ export interface LanguageInfo {
   definition: boolean;
   implementation: boolean;
   typeDefinition: boolean;
+  references: boolean;
   triggerCharacters: string[];
 }
 
@@ -43,11 +44,15 @@ export const NO_LANGUAGE: LanguageInfo = {
   definition: false,
   implementation: false,
   typeDefinition: false,
+  references: false,
   triggerCharacters: [],
 };
 
-/** What a jump looks for: the declaration of a name, what implements it, or its type's declaration. */
-export type PlaceKind = "definition" | "implementation" | "typeDefinition";
+/**
+ * What a jump looks for: the declaration of a name, what implements it, its type's declaration,
+ * or where it is used.
+ */
+export type PlaceKind = "definition" | "implementation" | "typeDefinition" | "references";
 
 export interface TextEdit {
   from: number;
@@ -96,6 +101,7 @@ export interface LanguageProvider {
   definition(version: number, offset: number): Promise<Target[]>;
   implementation(version: number, offset: number): Promise<Target[]>;
   typeDefinition(version: number, offset: number): Promise<Target[]>;
+  references(version: number, offset: number): Promise<Target[]>;
   /** Shows a place: the editor's own file or another one. */
   open(target: Target): void;
   /** Lets the user pick one of several places found; without it the first is shown. */
@@ -404,7 +410,8 @@ export async function goToPlace(
     provider.none?.(kind);
     return false;
   }
-  if (targets.length > 1 && provider.choose) provider.choose(targets, kind);
+  // Usages are listed however many: one is often the declaration itself.
+  if ((targets.length > 1 || kind === "references") && provider.choose) provider.choose(targets, kind);
   else provider.open(first);
   return true;
 }
@@ -531,7 +538,8 @@ function definitionLinks(provider: LanguageProvider, sync: DocumentSync): Extens
 
 /**
  * Completion, hovers and jumps for `provider`: to the declaration (F12, Mod-b, Mod-click), to
- * implementations (Mod-Alt-b, Mod-Alt-click) and to the type's declaration (Mod-Shift-b).
+ * implementations (Mod-Alt-b, Mod-Alt-click), to the type's declaration (Mod-Shift-b) and to
+ * usages (Alt-F7).
  */
 export function language(provider: LanguageProvider, sync: DocumentSync, onError: (reason: unknown) => void): Extension {
   const jump = (kind: PlaceKind) => (view: EditorView, pos: number) => {
@@ -556,6 +564,7 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
       { key: "Mod-b", run: atCursor("definition") },
       { key: "Mod-Alt-b", run: atCursor("implementation") },
       { key: "Mod-Shift-b", run: atCursor("typeDefinition") },
+      { key: "Alt-F7", run: atCursor("references") },
     ]),
     EditorView.domEventHandlers({
       mousedown(event, view) {

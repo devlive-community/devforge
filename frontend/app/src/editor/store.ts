@@ -318,6 +318,7 @@ export async function connectEditor(): Promise<void> {
       command === "gotoDeclaration" ||
       command === "gotoImplementation" ||
       command === "gotoTypeDeclaration" ||
+      command === "findUsages" ||
       command === "quickDocumentation"
     ) {
       activeCommands()?.run(command);

@@ -57,6 +57,7 @@ const JUMPS: Partial<Record<string, PlaceKind>> = {
   gotoDeclaration: "definition",
   gotoImplementation: "implementation",
   gotoTypeDeclaration: "typeDefinition",
+  findUsages: "references",
 };
 
 /** The editor settings the user can change. */
@@ -149,7 +150,8 @@ export interface Editor {
   goTo(pos: number): void;
   /**
    * Runs an editor command: `expandSelection`, `shrinkSelection`, `toggleBreakpoint`, or a jump
-   * from the cursor: `gotoDeclaration`, `gotoImplementation` or `gotoTypeDeclaration`.
+   * from the cursor: `gotoDeclaration`, `gotoImplementation`, `gotoTypeDeclaration` or
+   * `findUsages`.
    */
   run(command: string): boolean;
   /** Shows the file's breakpoints. */

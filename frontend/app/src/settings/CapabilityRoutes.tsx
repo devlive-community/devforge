@@ -34,6 +34,7 @@ const CAPABILITY_TITLES = {
   definition: "settings.languages.capability.definition",
   implementation: "settings.languages.capability.implementation",
   typeDefinition: "settings.languages.capability.typeDefinition",
+  references: "settings.languages.capability.references",
   diagnostics: "settings.languages.capability.diagnostics",
 } as const;
 

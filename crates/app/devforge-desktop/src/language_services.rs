@@ -7,7 +7,8 @@
 //! language = "java"
 //! extensions = [".java"]
 //! impl = "java"
-//! capabilities = ["definition", "implementation", "typeDefinition", "hover", "completion"]
+//! capabilities = ["definition", "implementation", "typeDefinition", "references", "hover",
+//!                 "completion"]
 //! triggers = ["."]
 //! ```
 //!
@@ -20,6 +21,8 @@
 //!   at `path`); `[]` when it knows none, which hands over to the next provider.
 //! - `implementation`, asked the same way: what implements or overrides what is at `offset`.
 //! - `typeDefinition`, asked the same way: the declaration of the type of what is at `offset`.
+//! - `references`, asked the same way: where what is at `offset` is used, its declaration
+//!   among them, in every file of the project.
 //! - `hover`, asked the same way: what to show about what is at `offset`, `{markdown, start?,
 //!   end?}` (`start` and `end` of what it is about), or `null`.
 //! - `completion` with `{path, version, text, offset, trigger}` (`trigger` the character
@@ -47,6 +50,7 @@ pub const SERVED: &[&str] = &[
     "definition",
     "implementation",
     "typeDefinition",
+    "references",
     "hover",
     "completion",
 ];

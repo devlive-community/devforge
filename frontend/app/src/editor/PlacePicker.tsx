@@ -23,6 +23,7 @@ const TITLES = {
   definition: "places.definition",
   implementation: "places.implementation",
   typeDefinition: "places.typeDefinition",
+  references: "places.references",
 } as const satisfies Record<PlaceKind, string>;
 
 /** The places a jump found, one per row: the file, the line and its text. */

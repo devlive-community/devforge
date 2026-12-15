@@ -7,6 +7,7 @@ import type { EditorView } from "@codemirror/view";
 import {
   completionResult,
   completionType,
+  goToPlace,
   language,
   type LanguageInfo,
   type LanguageProvider,
@@ -14,6 +15,7 @@ import {
   showDocumentation,
   shownDocumentation,
   type CompletionItem,
+  type Target,
 } from "./language.ts";
 import { DocumentSync, type ChangedParams, type DocumentInfo } from "./sync.ts";
 
@@ -110,6 +112,7 @@ test("quick documentation shows the hover at the cursor until the cursor moves",
     definition: () => Promise.resolve([]),
     implementation: () => Promise.resolve([]),
     typeDefinition: () => Promise.resolve([]),
+    references: () => Promise.resolve([]),
     open: () => {},
     none: (kind) => none.push(kind),
   };
@@ -165,4 +168,26 @@ test("the list's range is the one most items replace", () => {
     7,
   );
   assert.equal(result?.from, 5);
+});
+
+test("usages are listed even when there is one; a jump to one place goes there", async () => {
+  const place = { path: "/a/A.java", range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } } as unknown as Target;
+  const chosen: string[] = [];
+  const opened: string[] = [];
+  const provider: LanguageProvider = {
+    info: () => ({ definition: true, references: true }) as LanguageInfo,
+    completion: () => Promise.reject(new Error("unused")),
+    hover: () => Promise.resolve(null),
+    definition: () => Promise.resolve([place]),
+    implementation: () => Promise.resolve([]),
+    typeDefinition: () => Promise.resolve([]),
+    references: () => Promise.resolve([place]),
+    open: () => opened.push("open"),
+    choose: (_targets, kind) => chosen.push(kind),
+  };
+  const document = sync(() => Promise.resolve({ version: 1 }));
+  const view = headless(EditorState.create({ doc: "a" }));
+  assert.equal(await goToPlace("references", view, provider, document, 0), true);
+  assert.equal(await goToPlace("definition", view, provider, document, 0), true);
+  assert.deepEqual([chosen, opened], [["references"], ["open"]]);
 });
