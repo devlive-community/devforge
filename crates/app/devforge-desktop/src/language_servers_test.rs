@@ -1120,3 +1120,68 @@ fn a_file_its_plugin_serves_reaches_the_servers_of_that_plugin_by_its_own_uri() 
     std::thread::sleep(Duration::from_millis(200));
     assert!(!lock(&running.documents).contains_key(&foreign.id));
 }
+
+#[test]
+fn problems_come_from_a_plugin_service_only_when_it_is_routed_first() {
+    use crate::capability_routes::ROUTES;
+    use devforge_settings::Layer;
+
+    let f = fixture();
+    let manifest = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    let service = |capabilities: Value| {
+        crate::language_services::service_def(
+            &manifest,
+            &json!({
+                "id": "svc",
+                "language": "plaintext",
+                "impl": "native",
+                "extensions": [".txt"],
+                "capabilities": capabilities,
+            }),
+        )
+        .expect("service")
+    };
+    let native = PluginId::parse("com.example.native").expect("id");
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "hello TODO\n").expect("write");
+
+    // A service that gives no problems never does.
+    f.servers.add_service(service(json!(["definition"])));
+    assert!(!f.servers.problems_from(&native, &file));
+
+    f.servers.remove_plugin(&native);
+    f.servers.add_service(service(json!(["diagnostics"])));
+    // After the language server declared for the file, by default.
+    assert!(!f.servers.problems_from(&native, &file));
+    assert!(
+        !f.servers.problems_from(&native, &f.dir.path().join("a.rs")),
+        "not its file"
+    );
+
+    // Put first, it gives them, and the server's are not shown.
+    f.settings
+        .settings()
+        .set(
+            Layer::User,
+            ROUTES,
+            Some(json!({ "plaintext": { "diagnostics": "com.example.native/svc" } })),
+        )
+        .expect("set");
+    assert!(f.servers.problems_from(&native, &file));
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    let running = ready(&f.servers, info.id);
+    assert!(
+        !f.servers
+            .first_for_problems(&[Arc::clone(&running)], &running)
+    );
+}

@@ -1188,12 +1188,72 @@ impl LanguageServers {
             .collect())
     }
 
-    /// Whether `running` is the first of `servers` that problems are routed to.
+    /// Whether `running` is the first of `servers` that problems are routed to: before them,
+    /// a plugin service may give them (see [`Self::problems_from`]).
     fn first_for_problems(&self, servers: &[Arc<Running>], running: &Arc<Running>) -> bool {
-        let mut candidates: Vec<(String, &Arc<Running>)> =
-            servers.iter().map(|r| (r.def.provider(), r)).collect();
-        candidates.sort_by_key(|(_, r)| self.declared_at(&r.def));
+        let mut candidates: Vec<(String, Option<&Arc<Running>>)> = servers
+            .iter()
+            .map(|r| (r.def.provider(), Some(r)))
+            .collect();
+        candidates.sort_by_key(|(_, r)| r.map_or(usize::MAX, |r| self.declared_at(&r.def)));
         let language = &running.def.language_id;
+        candidates.extend(
+            self.problem_services(language, None)
+                .into_iter()
+                .map(|def| (def.provider(), None)),
+        );
+        self.problems_order(language, candidates)
+            .first()
+            .is_some_and(|(_, first)| first.is_some_and(|first| Arc::ptr_eq(first, running)))
+    }
+
+    /// Whether the problems shown for the file at `path` are those `plugin`'s language service
+    /// gives: it answers `diagnostics` for the file and comes before the language servers
+    /// declared for it.
+    pub fn problems_from(&self, plugin: &PluginId, path: &Path) -> bool {
+        let Some(own) = self
+            .problem_services("", Some(path))
+            .into_iter()
+            .find(|def| &def.plugin == plugin)
+        else {
+            return false;
+        };
+        let language = own.language.clone();
+        let mut candidates: Vec<(String, bool)> = self
+            .defs_for(path)
+            .into_iter()
+            .filter(|def| def.language_id == language)
+            .map(|def| (def.provider(), false))
+            .collect();
+        candidates.extend(
+            self.problem_services(&language, Some(path))
+                .into_iter()
+                .map(|def| {
+                    let mine = def.plugin == *plugin;
+                    (def.provider(), mine)
+                }),
+        );
+        self.problems_order(&language, candidates)
+            .first()
+            .is_some_and(|(_, mine)| *mine)
+    }
+
+    /// The plugin services that give problems: for `language` (any, when empty), and the file
+    /// at `path` when given.
+    fn problem_services(&self, language: &str, path: Option<&Path>) -> Vec<Arc<ServiceDef>> {
+        self.services
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|def| def.answers("diagnostics"))
+            .filter(|def| language.is_empty() || def.language == language)
+            .filter(|def| path.is_none_or(|path| def.takes(path)))
+            .cloned()
+            .collect()
+    }
+
+    /// `candidates` in the order problems of `language` are routed.
+    fn problems_order<T>(&self, language: &str, candidates: Vec<(String, T)>) -> Vec<(String, T)> {
         let routes = self
             .settings
             .get()
@@ -1201,8 +1261,6 @@ impl LanguageServers {
         let chosen = capability_routes::choice(routes.as_ref(), language, "diagnostics");
         let defaults = self.routes.defaults(language, "diagnostics");
         capability_routes::order(candidates, &defaults, chosen.as_deref())
-            .first()
-            .is_some_and(|(_, first)| Arc::ptr_eq(first, running))
     }
 
     /// Where `def` stands among the declared servers.

@@ -63,6 +63,9 @@ pub const SERVED: &[&str] = &[
     "callHierarchy",
     "hover",
     "completion",
+    // Its problems are the ones shown when it comes first; it gives them with the structure
+    // of the file (see `crate::structure`), told to by `problems`.
+    "diagnostics",
 ];
 /// Larger files are not sent.
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;

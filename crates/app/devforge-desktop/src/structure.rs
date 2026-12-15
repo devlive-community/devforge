@@ -35,6 +35,11 @@
 //! A provider may also mark pieces of other languages in its file (`injections`), which the
 //! providers of those languages then read; see [`crate::injection`].
 //!
+//! When problems of the file's language are routed to the provider's plugin (its language
+//! service comes first for `diagnostics`, see [`crate::capability_routes`]), the core adds
+//! `"problems": true` to the arguments: the provider then gives the problems a full language
+//! service finds as well, which a language server gives otherwise.
+//!
 //! The answer is for the version it names; the page drops it if it has moved past that. Items
 //! with offsets outside the text are left out. Files larger than [`MAX_BYTES`] get no
 //! structure.
@@ -234,7 +239,11 @@ pub struct Structures {
     providers: RwLock<Vec<ProviderDef>>,
     injectors: RwLock<Vec<InjectorDef>>,
     caller: OnceLock<Box<Caller>>,
+    problems_from: OnceLock<Box<ProblemsFrom>>,
 }
+
+/// Whether a plugin gives the problems of a file (see [`Structures::set_problems_from`]).
+type ProblemsFrom = dyn Fn(&PluginId, &Path) -> bool + Send + Sync;
 
 impl std::fmt::Debug for Structures {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -256,6 +265,29 @@ impl Structures {
         caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
     ) {
         let _ = self.caller.set(Box::new(caller));
+    }
+
+    /// The plugins that give structure.
+    pub fn plugins(&self) -> Vec<PluginId> {
+        let mut plugins: Vec<PluginId> = self
+            .providers
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .map(|def| def.plugin.clone())
+            .collect();
+        plugins.sort();
+        plugins.dedup();
+        plugins
+    }
+
+    /// Tells whether problems of a file are routed to a plugin, which then gives them with its
+    /// structure; set once.
+    pub fn set_problems_from(
+        &self,
+        routed: impl Fn(&PluginId, &Path) -> bool + Send + Sync + 'static,
+    ) {
+        let _ = self.problems_from.set(Box::new(routed));
     }
 
     pub fn add(&self, def: ProviderDef) {
@@ -341,6 +373,13 @@ impl Structures {
         let injectors = self.injectors_for(&provider.language);
         if !injectors.is_empty() {
             args["injectors"] = Value::Array(injectors);
+        }
+        if self
+            .problems_from
+            .get()
+            .is_some_and(|routed| routed(&provider.plugin, Path::new(&path)))
+        {
+            args["problems"] = Value::Bool(true);
         }
         let answer = caller(&provider.plugin, &provider.implementation, ANALYZE, &args)?;
         let mut raw = parse_answer(&provider.plugin, answer)?;

@@ -309,6 +309,31 @@ impl Core {
         language_servers.follow(&documents);
         let served = Arc::downgrade(&file_systems);
         language_servers.set_scheme_owner(move |scheme| served.upgrade()?.owner(scheme));
+        // A plugin routed the problems of its language gives them with its structure.
+        let routing = Arc::downgrade(&language_servers);
+        structures.set_problems_from(move |plugin, path| {
+            routing
+                .upgrade()
+                .is_some_and(|servers| servers.problems_from(plugin, path))
+        });
+        // Another route for problems: the pages ask the structure of their files again.
+        let (shown, providers) = (Arc::downgrade(&windows), Arc::downgrade(&structures));
+        settings.observe_keys(move |keys| {
+            if !keys
+                .iter()
+                .any(|key| key == crate::capability_routes::ROUTES)
+            {
+                return;
+            }
+            if let (Some(windows), Some(providers)) = (shown.upgrade(), providers.upgrade()) {
+                for plugin in providers.plugins() {
+                    windows.notify_all(
+                        crate::structure::STALE,
+                        serde_json::json!({ "plugin": plugin }),
+                    );
+                }
+            }
+        });
         language_servers.set_settings(Arc::clone(&settings));
         let reach = Arc::downgrade(&plugins);
         language_servers.set_windows(Arc::clone(&windows));
