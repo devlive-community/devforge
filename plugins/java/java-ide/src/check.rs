@@ -1,5 +1,6 @@
 //! The semantic errors of a file that need no inference, and the warnings that go with them:
-//! types that do not exist, imports of what does not exist, and imports nothing uses.
+//! types that do not exist, imports of what does not exist, and imports nothing uses, with
+//! the flow errors of its bodies (see `flow.rs`).
 //!
 //! An error stands for one javac reports too, and none is given where javac would accept the
 //! file, so what the project does not know (no JDK, say) gives nothing rather than guesses.
@@ -21,11 +22,16 @@ impl Project {
     /// The semantic errors and warnings of `file`, which may be newer than the project's copy
     /// of it or not in the project yet; in the order of the text.
     pub fn semantic_diagnostics(&self, file: &SourceFile) -> Vec<Diagnostic> {
-        // Without the JDK every name of it would look unknown.
-        if !self.classes.has_class("java.lang.Object") || is_module_info(file) {
+        if is_module_info(file) {
             return Vec::new();
         }
-        self.as_of(file, |project| Check::new(project, file).all())
+        let mut found = file.flow_diagnostics();
+        // Without the JDK every name of it would look unknown.
+        if self.classes.has_class("java.lang.Object") {
+            found.extend(self.as_of(file, |project| Check::new(project, file).all()));
+        }
+        found.sort_by(|a, b| (a.start, a.end, a.key).cmp(&(b.start, b.end, b.key)));
+        found
     }
 }
 

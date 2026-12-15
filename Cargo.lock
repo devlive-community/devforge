@@ -1519,6 +1519,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-flow"
+version = "0.1.0"
+dependencies = [
+ "devforge-java-hir",
+ "devforge-java-parser",
+ "devforge-java-syntax",
+ "devforge-syntax",
+]
+
+[[package]]
 name = "devforge-java-format"
 version = "0.1.0"
 dependencies = [
@@ -1543,6 +1553,7 @@ dependencies = [
 name = "devforge-java-ide"
 version = "0.1.0"
 dependencies = [
+ "devforge-java-flow",
  "devforge-java-hir",
  "devforge-java-parser",
  "devforge-java-resolve",

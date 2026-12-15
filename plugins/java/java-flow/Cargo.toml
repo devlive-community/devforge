@@ -1,0 +1,19 @@
+[package]
+name = "devforge-java-flow"
+description = "Java's control flow: reachability and definite assignment of a body"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-java-hir.workspace = true
+
+[dev-dependencies]
+devforge-java-parser.workspace = true
+devforge-java-syntax.workspace = true
+devforge-syntax.workspace = true
+
+[lints]
+workspace = true

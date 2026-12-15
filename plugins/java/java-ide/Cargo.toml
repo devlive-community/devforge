@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+devforge-java-flow.workspace = true
 devforge-java-hir.workspace = true
 devforge-java-parser.workspace = true
 devforge-java-resolve.workspace = true

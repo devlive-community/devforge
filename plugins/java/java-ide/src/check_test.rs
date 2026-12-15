@@ -154,3 +154,31 @@ public class Made {
 ";
     assert_eq!(check(&project, "/src/shop/Made.java", text), []);
 }
+
+#[test]
+fn flow_errors_are_reported_even_without_the_jdk() {
+    let text = "package shop;
+public class Flow {
+  static final boolean DEBUG = false;
+  int value(boolean on) {
+    int x;
+    if (on) x = 1;
+    use(x);
+    if (on) return 1;
+  }
+  void stop() { return; use(1); }
+  void quiet() { int y; if (DEBUG) y = 1; use(y); }
+  void broken() { int z; use(z }
+}
+";
+    let expected = [
+        ("java.flow.unassigned", "x", "x"),
+        ("java.flow.missing-return", "}", ""),
+        ("java.flow.unreachable", "use(1);", ""),
+    ]
+    .map(|(key, text, name)| (key.to_string(), text.to_string(), name.to_string()));
+    for jdk in [true, false] {
+        let project = project(jdk);
+        assert_eq!(check(&project, "/src/shop/Flow.java", text), expected);
+    }
+}

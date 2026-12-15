@@ -56,11 +56,15 @@ pub struct SourceFile {
     root: SyntaxNode,
     tree: ItemTree,
     map: AstIdMap,
+    /// Where the parser found the text wrong.
+    errors: Vec<devforge_syntax::TextSize>,
 }
 
 impl SourceFile {
     pub fn parse(path: PathBuf, text: String) -> Self {
-        let root = devforge_java_parser::parse(&text).syntax();
+        let parse = devforge_java_parser::parse(&text);
+        let root = parse.syntax();
+        let errors = parse.errors.iter().map(|error| error.offset).collect();
         let stem = path
             .file_stem()
             .and_then(|s| s.to_str())
@@ -73,6 +77,7 @@ impl SourceFile {
             root,
             tree,
             map,
+            errors,
         }
     }
 }
@@ -982,6 +987,8 @@ mod semantic;
 
 #[path = "check.rs"]
 mod check;
+#[path = "flow.rs"]
+mod flow;
 
 #[path = "hover.rs"]
 mod hover;

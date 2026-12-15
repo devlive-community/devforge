@@ -62,9 +62,12 @@ By default, JDT LS reports the problems in Java files. In **Settings > Languages
 
 - class names it cannot find, in declarations, `new` expressions and `throws` clauses (errors);
 - imports of packages or classes that do not exist (errors);
-- imports that nothing in the file uses (warnings).
+- imports that nothing in the file uses (warnings);
+- statements that can never run, such as one after `return` (errors);
+- methods that must return a value but can reach their end without one (errors);
+- local variables read before a value is assigned to them on every path (errors).
 
-It only reports what needs no type inference, so it says nothing about wrong method calls or types that do not match. Names of `var` variables, local classes and type parameters are known, and so are member types that an annotation processor such as Lombok may add to an annotated class. Before the project's JDK is found it reports nothing.
+It only reports what needs no type inference, so it says nothing about wrong method calls or types that do not match. Where whether code can run depends on a field that may be a constant, such as `if (DEBUG)`, the method gets no flow errors, and a method that does not parse gets none until it does. Names of `var` variables, local classes and type parameters are known, and so are member types that an annotation processor such as Lombok may add to an annotated class. Before the project's JDK is found it reports nothing.
 
 ## Format Java code
 

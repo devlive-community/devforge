@@ -49,5 +49,8 @@
   "java.shared.no-indexes": "The Java plugin computes no stub index to build",
   "java.check.unknown-type": "Cannot find class “{name}”",
   "java.check.unknown-package": "Package “{name}” does not exist",
-  "java.check.unused-import": "Unused import “{name}”"
+  "java.check.unused-import": "Unused import “{name}”",
+  "java.flow.unreachable": "Unreachable statement",
+  "java.flow.missing-return": "Missing return statement",
+  "java.flow.unassigned": "Variable “{name}” might not have been initialized"
 }
