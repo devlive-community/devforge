@@ -63,6 +63,10 @@ pub fn check_runtime(version: &str) -> Result<()> {
 }
 
 /// FNV-1a of `text`, naming a project's workspace.
+/// Changed when what the server imports changes, so that each project's workspace is made
+/// anew rather than kept with projects it should no longer hold.
+const WORKSPACE_LAYOUT: &str = "\0imports-2";
+
 fn fnv(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
@@ -106,14 +110,22 @@ pub fn launch(prepared: &Prepared, data: &Path, root: &Path, settings: &Value) -
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let workspace = data.join("workspaces").join(format!(
-        "{}-{:016x}",
-        name.chars()
-            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-            .take(32)
-            .collect::<String>(),
-        fnv(&root.display().to_string())
+    let name: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        .take(32)
+        .collect();
+    let workspaces = data.join("workspaces");
+    let workspace = workspaces.join(format!(
+        "{name}-{:016x}",
+        fnv(&format!("{}{WORKSPACE_LAYOUT}", root.display()))
     ));
+    // A workspace from before hidden folders were left out may hold a copy of the project
+    // imported in place of it: it is made anew.
+    let older = workspaces.join(format!("{name}-{:016x}", fnv(&root.display().to_string())));
+    if older.is_dir() && !workspace.exists() {
+        let _ = std::fs::remove_dir_all(&older);
+    }
     let path = |p: &Path| p.display().to_string();
     let args = vec![
         "-Declipse.application=org.eclipse.jdt.ls.core.id1".to_string(),

@@ -9,6 +9,12 @@
 //! So when the model came from Maven or Gradle, the matching importer of JDT LS is turned on
 //! and reads the project itself; otherwise the project's own classes would resolve nowhere.
 //!
+//! JDT LS's importers look for build files in every folder of the project, hidden ones too: a
+//! copy of the project in `.claude/worktrees/…` or in a tool's `.runtime/…`, with the same
+//! groupId and artifactId, would be imported first and the real one refused as a duplicate,
+//! its files left as "non-project files". The folders the IDE's own importers skip (hidden ones)
+//! are excluded from JDT LS's imports too (`java.import.exclusions`, see [`exclusions`]).
+//!
 //! The JDKs registered on this machine are the server's runtimes (`java.configuration.runtimes`),
 //! one per Java version, the project's own JDK the default: without them the server compiles
 //! against the Java it runs on, a runtime with no sources, and shows the JDK's classes
@@ -55,6 +61,36 @@ pub struct Model {
     pub importers: BTreeSet<String>,
     /// The JDKs the server compiles against (see [`runtimes`]).
     pub runtimes: Vec<Runtime>,
+    /// The project folder.
+    pub root: Option<PathBuf>,
+}
+
+/// The folders JDT LS's own defaults leave out of imports, kept when the setting is given.
+const DEFAULT_EXCLUSIONS: [&str; 4] = [
+    "**/node_modules/**",
+    "**/.metadata/**",
+    "**/archetype-resources/**",
+    "**/META-INF/maven/**",
+];
+
+/// The glob patterns of the folders the server's importers leave out: its defaults, and the
+/// hidden folders of the project at `root`, at any depth below it (only below it: a project
+/// that is itself in a hidden folder is still imported).
+pub fn exclusions(root: Option<&Path>) -> Vec<String> {
+    let mut patterns: Vec<String> = DEFAULT_EXCLUSIONS.iter().map(|p| p.to_string()).collect();
+    if let Some(root) = root {
+        let mut base = String::new();
+        for c in root.to_string_lossy().replace('\\', "/").chars() {
+            if matches!(c, '*' | '?' | '[' | ']' | '{' | '}' | '\\') {
+                base.push('\\');
+            }
+            base.push(c);
+        }
+        let base = base.trim_end_matches('/');
+        patterns.push(format!("{base}/.*/**"));
+        patterns.push(format!("{base}/**/.*/**"));
+    }
+    patterns
 }
 
 /// A JDK on this machine.
@@ -139,7 +175,10 @@ pub fn runtimes(jdks: &[Jdk], chosen: Option<&Path>) -> Vec<Runtime> {
 
 impl Model {
     pub fn read(root: &Path, project: &Value) -> Self {
-        let mut model = Self::default();
+        let mut model = Self {
+            root: Some(root.to_path_buf()),
+            ..Self::default()
+        };
         let empty = serde_json::Map::new();
         let modules = project["modules"].as_object().unwrap_or(&empty);
         let libraries = project["libraries"].as_object().unwrap_or(&empty);
@@ -251,6 +290,7 @@ impl Model {
                 "import": {
                     "maven": { "enabled": self.imported_by("maven") },
                     "gradle": { "enabled": self.imported_by("gradle") },
+                    "exclusions": exclusions(self.root.as_deref()),
                 },
                 "project": project,
                 "autobuild": { "enabled": true },

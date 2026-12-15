@@ -209,3 +209,23 @@ fn runtimes_are_configured_only_when_there_are_some() {
         ])
     );
 }
+
+#[test]
+fn hidden_folders_of_the_project_are_left_out_of_the_server_imports() {
+    let settings = Model::read(Path::new("/work/shop"), &project()).settings();
+    let exclusions = &settings["java"]["import"]["exclusions"];
+    assert_eq!(exclusions[0], json!("**/node_modules/**"), "{exclusions}");
+    assert!(
+        exclusions
+            .as_array()
+            .is_some_and(|e| e.contains(&json!("/work/shop/.*/**"))
+                && e.contains(&json!("/work/shop/**/.*/**"))),
+        "{exclusions}"
+    );
+    // Characters a glob reads are matched as they are.
+    assert_eq!(
+        super::exclusions(Some(Path::new("/w/a[1]{x}")))[4],
+        "/w/a\\[1\\]\\{x\\}/.*/**"
+    );
+    assert_eq!(super::exclusions(None).len(), 4);
+}
