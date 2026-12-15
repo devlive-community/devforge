@@ -18,3 +18,4 @@ Thumbs.db
 
 # Local DevForge state
 .devforge/local.toml
+.idea
