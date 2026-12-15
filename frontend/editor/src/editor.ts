@@ -44,6 +44,7 @@ import {
   structure,
 } from "./structure.ts";
 import { declarationOf } from "./declarations.ts";
+import { textDifference } from "./difference.ts";
 import {
   type HierarchyKind,
   type LanguageProvider,
@@ -350,10 +351,11 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       },
       reset(text: string) {
         if (!view) return;
-        view.dispatch({
-          changes: { from: 0, to: view.state.doc.length, insert: text },
-          annotations: [fromCore.of(true)],
-        });
+        // Only what differs is replaced, so the cursor and the scroll stay where they are:
+        // a whole replacement would move both to the top, after a jump had shown a place.
+        const changes = textDifference(view.state.doc.toString(), text);
+        if (!changes) return;
+        view.dispatch({ changes, annotations: [fromCore.of(true)] });
       },
       length() {
         return view?.state.doc.length ?? 0;
