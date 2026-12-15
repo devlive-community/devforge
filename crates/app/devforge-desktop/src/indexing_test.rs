@@ -49,6 +49,10 @@ fn setup() -> Setup {
     std::fs::write(project.path().join("src").join("b.txt"), "pear").expect("write");
     std::fs::create_dir(project.path().join(".git")).expect("dir");
     std::fs::write(project.path().join(".git").join("c.txt"), "pear").expect("write");
+    let copy = project.path().join(".claude").join("worktrees").join("w");
+    std::fs::create_dir_all(&copy).expect("dir");
+    std::fs::write(copy.join("d.txt"), "pear").expect("write");
+    std::fs::write(project.path().join(".notes.txt"), "pear").expect("write");
     let shell = Arc::new(FakeShell::default());
     lock(&shell.projects).insert("main".into(), project.path().to_path_buf());
     let tasks = Arc::new(Tasks::new());
@@ -106,17 +110,23 @@ fn a_project_is_indexed_when_its_window_asks_and_again_when_it_changes() {
     let root = setup.project.path();
     assert!(setup.indexing.is_dumb(root), "not started");
     let status = ready(&setup.indexing);
-    assert_eq!(status.total, 2, "the files of .git are left out");
+    assert_eq!(
+        status.total, 3,
+        "the files of hidden folders (.git, .claude) are left out, hidden files are not"
+    );
     assert!(!setup.indexing.is_dumb(root));
     assert_eq!(
         holders(&setup.indexing, root, "pear"),
-        ["a.txt", "src/b.txt"]
+        [".notes.txt", "a.txt", "src/b.txt"]
     );
 
     std::fs::write(root.join("a.txt"), "plum").expect("write");
     setup.indexing.changed();
     ready(&setup.indexing);
-    assert_eq!(holders(&setup.indexing, root, "pear"), ["src/b.txt"]);
+    assert_eq!(
+        holders(&setup.indexing, root, "pear"),
+        [".notes.txt", "src/b.txt"]
+    );
     assert_eq!(holders(&setup.indexing, root, "plum"), ["a.txt"]);
     let indexing_tasks = setup
         .tasks
@@ -186,7 +196,7 @@ fn an_index_replaced_with_another_version_is_built_again_in_open_projects() {
     ready(&setup.indexing);
     assert_eq!(
         holders(&setup.indexing, root, "pear").len(),
-        2,
+        3,
         "same version: kept"
     );
 
@@ -195,6 +205,6 @@ fn an_index_replaced_with_another_version_is_built_again_in_open_projects() {
     assert!(holders(&setup.indexing, root, "pear").is_empty());
     assert_eq!(
         holders(&setup.indexing, root, "PEAR"),
-        ["a.txt", "src/b.txt"]
+        [".notes.txt", "a.txt", "src/b.txt"]
     );
 }

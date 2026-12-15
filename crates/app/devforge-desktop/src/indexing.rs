@@ -472,6 +472,12 @@ fn scan(root: &Path, open: &[PathBuf]) -> Vec<(PathBuf, Stamp, Priority)> {
             };
             let path = entry.path();
             if kind.is_dir() {
+                // Hidden folders hold tools' copies and caches (`.claude/worktrees`, `.idea`),
+                // which the project model and the language servers leave out too: indexed, their
+                // copies of the project's classes would answer beside the real ones.
+                if name.to_string_lossy().starts_with('.') {
+                    continue;
+                }
                 pending.push(path);
             } else if kind.is_file()
                 && let Ok(metadata) = entry.metadata()
