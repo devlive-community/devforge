@@ -57,6 +57,8 @@ pub enum Asked {
     Declaration,
     Implementations,
     TypeDeclaration,
+    /// Where what is at the offset is used, its declarations first.
+    Usages,
 }
 
 #[derive(Debug, Deserialize)]
@@ -118,6 +120,7 @@ impl Navigation {
             Asked::Declaration => project.declaration(&file, offset),
             Asked::Implementations => project.implementations(&file, offset),
             Asked::TypeDeclaration => project.type_declaration(&file, offset),
+            Asked::Usages => project.usages(&file, offset),
         };
         serde_json::to_value(places)
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))

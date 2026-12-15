@@ -984,6 +984,9 @@ mod semantic;
 mod hover;
 pub use hover::Hover;
 
+#[path = "usages.rs"]
+mod usages;
+
 #[path = "complete.rs"]
 mod complete;
 pub use complete::{Completion, Completions, Edit};

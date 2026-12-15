@@ -115,10 +115,11 @@ impl Plugin for JavaPlugin {
     ) -> Result<Value> {
         match (implementation, method) {
             ("java", "analyze") => analyze_in(args, &self.navigation),
-            ("java", "definition" | "implementation" | "typeDefinition") => {
+            ("java", "definition" | "implementation" | "typeDefinition" | "references") => {
                 let asked = match method {
                     "definition" => Asked::Declaration,
                     "implementation" => Asked::Implementations,
+                    "references" => Asked::Usages,
                     _ => Asked::TypeDeclaration,
                 };
                 self.navigation
