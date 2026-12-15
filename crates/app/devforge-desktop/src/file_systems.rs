@@ -193,6 +193,14 @@ impl FileSystems {
         Ok(())
     }
 
+    /// The plugin serving `scheme`, if one does.
+    pub fn owner(&self, scheme: &str) -> Option<PluginId> {
+        lock(&self.defs)
+            .iter()
+            .find(|d| d.scheme == scheme)
+            .map(|d| d.plugin.clone())
+    }
+
     /// Stops serving the schemes of `plugin`.
     pub fn remove_plugin(&self, plugin: &PluginId) {
         let mut defs = lock(&self.defs);

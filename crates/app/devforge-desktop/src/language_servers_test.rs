@@ -1067,3 +1067,56 @@ platform = ">=0.1.0"
         ]
     );
 }
+
+#[test]
+fn a_file_its_plugin_serves_reaches_the_servers_of_that_plugin_by_its_own_uri() {
+    let f = fixture();
+    let systems = Arc::new(crate::file_systems::FileSystems::new(Arc::clone(
+        f.documents.vfs(),
+    )));
+    systems.set_caller(|_plugin, _implementation, _method, _args, _timeout| {
+        Ok(json!({ "text": "hello TODO\n" }))
+    });
+    let own = PluginId::parse("com.example.sample").expect("id");
+    let other = PluginId::parse("com.example.other").expect("id");
+    for (plugin, scheme) in [(&own, "jdt"), (&other, "zip")] {
+        systems
+            .add(
+                crate::file_systems::file_system(plugin, &json!({ "scheme": scheme, "impl": "d" }))
+                    .expect("def"),
+            )
+            .expect("add");
+    }
+    let served = Arc::clone(&systems);
+    f.servers
+        .set_scheme_owner(move |scheme| served.owner(scheme));
+
+    // What a server named it with: `jdt://contents/lib.jar/org/Notes.txt`.
+    let uri = "jdt://contents/lib.jar/org/Notes.txt";
+    let path = devforge_lsp_bridge::uri::location_path(uri).expect("path");
+    let info = f
+        .documents
+        .open_path(WINDOW, devforge_vfs::VfsPath::parse(&path).expect("vfs"))
+        .expect("open");
+    let running = ready(&f.servers, info.id);
+    assert_eq!(
+        lock(&running.documents)[&info.id].uri(),
+        uri,
+        "the server knows it by the URI it named"
+    );
+    let text = running
+        .server
+        .request("fake/text", json!({ "uri": uri }), Duration::from_secs(5))
+        .expect("text");
+    assert_eq!(text, json!("hello TODO\n"));
+
+    // Served by another plugin: not for this server.
+    let foreign =
+        devforge_lsp_bridge::uri::location_path("zip://x/lib.zip/Other.txt").expect("path");
+    let foreign = f
+        .documents
+        .open_path(WINDOW, devforge_vfs::VfsPath::parse(&foreign).expect("vfs"))
+        .expect("open");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!lock(&running.documents).contains_key(&foreign.id));
+}

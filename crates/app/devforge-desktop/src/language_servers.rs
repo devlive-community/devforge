@@ -66,13 +66,14 @@ use devforge_base::{Error, PluginId, Result};
 use devforge_core::{DocumentId, DocumentSnapshot};
 use devforge_lsp_bridge::features::{self, Completions};
 use devforge_lsp_bridge::sync::wants_saves;
-use devforge_lsp_bridge::uri::location_path;
+use devforge_lsp_bridge::uri::{location_path, opaque_uri};
 use devforge_lsp_bridge::{
     Change, LanguageServer, ServerCommand, ServerEvents, ServerOptions, SyncKind, SyncedDocument,
     file_uri, sync_kind,
 };
 use devforge_plugin_manifest::Manifest;
 use devforge_protocol::{Endpoint, Router};
+use devforge_vfs::VfsPath;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -336,7 +337,7 @@ struct Running {
 
 impl Running {
     fn open(&self, snapshot: &DocumentSnapshot) {
-        let Some(path) = snapshot.path.to_local() else {
+        let Some(uri) = server_uri(&snapshot.path) else {
             return;
         };
         let mut documents = lock(&self.documents);
@@ -344,7 +345,7 @@ impl Running {
             return;
         }
         let document = SyncedDocument::new(
-            file_uri(&path),
+            uri,
             self.def.language_id.clone(),
             version(snapshot.version),
             snapshot.text.to_string(),
@@ -423,6 +424,18 @@ type Routed = (String, Answerer);
 /// What is asked of each routed provider.
 type Question<T> = dyn Fn(&Answerer) -> Result<T> + Send + Sync;
 
+/// The plugin serving a scheme.
+type SchemeOwner = dyn Fn(&str) -> Option<PluginId> + Send + Sync;
+
+/// How servers name the document at `path`: its `file:` URI, or for a file a plugin serves the
+/// URI the server named it with (see [`location_path`]); none for other documents.
+fn server_uri(path: &VfsPath) -> Option<String> {
+    match path.to_local() {
+        Some(local) => Some(file_uri(&local)),
+        None => opaque_uri(&path.to_string()),
+    }
+}
+
 pub struct LanguageServers {
     defs: RwLock<Vec<ServerDef>>,
     /// The plugins' language services (see [`crate::language_services`]).
@@ -441,6 +454,8 @@ pub struct LanguageServers {
     windows: OnceLock<Arc<crate::sessions::Windows>>,
     /// Where shadow mode keeps what both providers answered; set once.
     shadow_log: OnceLock<Arc<devforge_shadow::Log>>,
+    /// The plugin serving a scheme, whose servers take its files; set once.
+    scheme_owner: OnceLock<Box<SchemeOwner>>,
     /// Itself, for the threads and server events that outlive a call.
     this: Weak<Self>,
 }
@@ -512,8 +527,17 @@ impl LanguageServers {
             settings: OnceLock::new(),
             windows: OnceLock::new(),
             shadow_log: OnceLock::new(),
+            scheme_owner: OnceLock::new(),
             this: this.clone(),
         })
+    }
+
+    /// Which plugin serves a scheme, so that its servers take the files it serves; set once.
+    pub fn set_scheme_owner(
+        &self,
+        owner: impl Fn(&str) -> Option<PluginId> + Send + Sync + 'static,
+    ) {
+        let _ = self.scheme_owner.set(Box::new(owner));
     }
 
     /// Where the windows are told of servers that do not start; set once.
@@ -629,10 +653,26 @@ impl LanguageServers {
         let Some(root) = self.shell.project_of(window) else {
             return;
         };
-        let Some(path) = snapshot.path.to_local() else {
-            return;
+        let defs = match snapshot.path.to_local() {
+            Some(path) => self.defs_for(&path),
+            // A file a plugin serves (a library's class): the servers of that plugin, which
+            // know it by the URI they named it with.
+            None => {
+                let owner = self
+                    .scheme_owner
+                    .get()
+                    .and_then(|owner| owner(snapshot.path.scheme().as_str()));
+                let (Some(owner), Some(name), Some(_)) =
+                    (owner, snapshot.path.file_name(), server_uri(&snapshot.path))
+                else {
+                    return;
+                };
+                self.defs_for(Path::new(name))
+                    .into_iter()
+                    .filter(|def| def.plugin == owner)
+                    .collect()
+            }
         };
-        let defs = self.defs_for(&path);
         let mut start = Vec::new();
         let mut open = Vec::new();
         {

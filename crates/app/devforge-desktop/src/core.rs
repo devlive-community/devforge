@@ -307,6 +307,8 @@ impl Core {
             Arc::clone(projects.shell()),
         );
         language_servers.follow(&documents);
+        let served = Arc::downgrade(&file_systems);
+        language_servers.set_scheme_owner(move |scheme| served.upgrade()?.owner(scheme));
         language_servers.set_settings(Arc::clone(&settings));
         let reach = Arc::downgrade(&plugins);
         language_servers.set_windows(Arc::clone(&windows));
