@@ -63,6 +63,7 @@ capabilities = [
   "callHierarchy",
   "hover",
   "completion",
+  "diagnostics",
 ]
 triggers = ["."]
 

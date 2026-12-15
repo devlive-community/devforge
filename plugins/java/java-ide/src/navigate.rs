@@ -35,8 +35,8 @@ use devforge_java_resolve::{
 };
 use devforge_java_stubs::{MethodStub, Modifiers, TypeRef};
 use devforge_java_syntax::kinds::{
-    CLASS_TYPE, FIELD_ACCESS, IDENT, IMPORT_DECL, METHOD_CALL, METHOD_DECL, NAME, NAME_EXPR,
-    QUALIFIED_NAME, TYPE_PARAM, TYPE_PARAMS,
+    CLASS_TYPE, CONSTRUCTOR_DECL, FIELD_ACCESS, IDENT, IMPORT_DECL, METHOD_CALL, METHOD_DECL, NAME,
+    NAME_EXPR, QUALIFIED_NAME, TYPE_PARAM, TYPE_PARAMS,
 };
 use devforge_syntax::{NodeOrToken, SyntaxKind, SyntaxNode, SyntaxToken, TextRange, TextSize};
 
@@ -556,10 +556,10 @@ impl<'a> Reader<'a> {
             .find_map(|n| self.types.get(&(n.kind(), n.text_range())).copied())
     }
 
-    /// The type parameters of the methods around `node`, innermost first.
+    /// The type parameters of the methods and constructors around `node`, innermost first.
     fn method_type_params(node: &SyntaxNode) -> Vec<String> {
         node.ancestors()
-            .filter(|n| n.kind() == METHOD_DECL)
+            .filter(|n| matches!(n.kind(), METHOD_DECL | CONSTRUCTOR_DECL))
             .filter_map(|method| method.children().find(|c| c.kind() == TYPE_PARAMS))
             .flat_map(|params| {
                 params
@@ -979,6 +979,9 @@ fn first_token(node: &SyntaxNode) -> Option<SyntaxToken> {
 
 #[path = "semantic.rs"]
 mod semantic;
+
+#[path = "check.rs"]
+mod check;
 
 #[path = "hover.rs"]
 mod hover;

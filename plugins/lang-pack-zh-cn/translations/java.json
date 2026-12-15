@@ -46,5 +46,8 @@
   "java.jdk.invalid": "在 {path} 中没有找到 JDK 的类",
   "java.io": "无法读取 {path}：{reason}",
   "java.shared.kind-unsupported": "Java 插件不构建这种共享索引（{kind}）",
-  "java.shared.no-indexes": "Java 插件没有可构建的 stub 索引"
+  "java.shared.no-indexes": "Java 插件没有可构建的 stub 索引",
+  "java.check.unknown-type": "找不到类“{name}”",
+  "java.check.unknown-package": "程序包“{name}”不存在",
+  "java.check.unused-import": "未使用的导入“{name}”"
 }

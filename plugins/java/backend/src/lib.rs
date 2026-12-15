@@ -157,8 +157,15 @@ pub fn analyze_in(args: Value, navigation: &navigation::Navigation) -> Result<Va
     struct Args {
         path: Option<PathBuf>,
         text: String,
+        /// Whether the problems of Java files are routed to this plugin.
+        #[serde(default)]
+        problems: bool,
     }
-    let Args { path, text } = serde_json::from_value(args)
+    let Args {
+        path,
+        text,
+        problems,
+    } = serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
     let mut structure = devforge_java_ide::analyze(&text);
     if let Some(path) = path
@@ -168,6 +175,14 @@ pub fn analyze_in(args: Value, navigation: &navigation::Navigation) -> Result<Va
         structure
             .highlights
             .extend(project.semantic_highlights(&file));
+        if problems {
+            structure
+                .diagnostics
+                .extend(project.semantic_diagnostics(&file));
+            structure
+                .diagnostics
+                .sort_by(|a, b| (a.start, a.end, a.key).cmp(&(b.start, b.end, b.key)));
+        }
     }
     serde_json::to_value(structure)
         .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))

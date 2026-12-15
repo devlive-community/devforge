@@ -46,5 +46,8 @@
   "java.jdk.invalid": "No JDK classes were found in {path}",
   "java.io": "Cannot read {path}: {reason}",
   "java.shared.kind-unsupported": "This shared index kind ({kind}) is not built by the Java plugin",
-  "java.shared.no-indexes": "The Java plugin computes no stub index to build"
+  "java.shared.no-indexes": "The Java plugin computes no stub index to build",
+  "java.check.unknown-type": "Cannot find class “{name}”",
+  "java.check.unknown-package": "Package “{name}” does not exist",
+  "java.check.unused-import": "Unused import “{name}”"
 }

@@ -166,6 +166,11 @@ impl ClassSet {
         found
     }
 
+    /// Whether some class is in package `package` or in one under it.
+    pub fn has_package(&self, package: &str) -> bool {
+        self.packages.contains(package)
+    }
+
     /// The packages right under `package` (the top-level ones for an empty name), by dotted
     /// name, sorted.
     pub fn packages_in(&self, package: &str) -> Vec<String> {

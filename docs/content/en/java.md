@@ -56,6 +56,16 @@ To have it answer, choose it for **Completion** under **Who answers what**; unti
 
 Once the Java plugin has read the project, which takes a few seconds after it opens, it also colors names by what they stand for: types, type parameters, fields, methods and parameters each get their own color, static members are shown in italics, and deprecated classes and members are struck through. This needs no language server. A name whose meaning needs type inference keeps the colors of the syntax.
 
+## Problems from the Java plugin
+
+By default, JDT LS reports the problems in Java files. In **Settings > Languages**, choose the Java plugin for **Problems** to have it report them from its own model of the project instead. It then marks, as you type:
+
+- class names it cannot find, in declarations, `new` expressions and `throws` clauses (errors);
+- imports of packages or classes that do not exist (errors);
+- imports that nothing in the file uses (warnings).
+
+It only reports what needs no type inference, so it says nothing about wrong method calls or types that do not match. Names of `var` variables, local classes and type parameters are known, and so are member types that an annotation processor such as Lombok may add to an annotated class. Before the project's JDK is found it reports nothing.
+
 ## Format Java code
 
 Choose **Edit > Reformat Code** (`Cmd/Ctrl+Alt+L` by default) to format the current Java file. The Java plugin indents blocks, puts each member and statement on its own line, spaces operators and commas, and wraps argument lists, operator chains, long values and declaration headers that do not fit the line. Comments stay where they were, and empty lines are kept up to a limit. The code style is in the Java plugin’s settings: indent, continuation indent, tabs, line width and the empty lines to keep. Formatting changes only whitespace; a file with syntax errors is left as it is. Undo reverts the whole formatting in one step.
