@@ -133,8 +133,11 @@ export interface LanguageProvider {
   hierarchyChildren(kind: HierarchyKind, direction: HierarchyDirection, item: HierarchyItem): Promise<HierarchyItem[]>;
   /** Shows a hierarchy whose top is `items`. */
   showHierarchy?(kind: HierarchyKind, items: HierarchyItem[]): void;
-  /** Shows a place: the editor's own file or another one. */
-  open(target: Target): void;
+  /**
+   * Shows a place: the editor's own file or another one. `name`, when given, is the name
+   * declared there: where the place does not hold it, its declaration in the file is shown.
+   */
+  open(target: Target, name?: string): void;
   /** Lets the user pick one of several places found; without it the first is shown. */
   choose?(targets: Target[], kind: PlaceKind): void;
   /** Says a jump or the documentation the user asked for found nothing. */
@@ -443,8 +446,14 @@ export async function goToPlace(
   }
   // Usages are listed however many: one is often the declaration itself.
   if ((targets.length > 1 || kind === "references") && provider.choose) provider.choose(targets, kind);
-  else provider.open(first);
+  else provider.open(first, kind === "definition" ? wordAt(view, pos) : undefined);
   return true;
+}
+
+/** The word at `pos`, if any. */
+function wordAt(view: EditorView, pos: number): string | undefined {
+  const word = view.state.wordAt(pos);
+  return word ? view.state.sliceDoc(word.from, word.to) : undefined;
 }
 
 /** Shows hierarchy `kind` of what is at `pos`; false when nothing answers. */

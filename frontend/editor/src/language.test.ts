@@ -188,14 +188,15 @@ test("usages are listed even when there is one; a jump to one place goes there",
     references: () => Promise.resolve([place]),
     hierarchy: () => Promise.resolve([]),
     hierarchyChildren: () => Promise.resolve([]),
-    open: () => opened.push("open"),
+    open: (_target, name) => opened.push(`open ${name}`),
     choose: (_targets, kind) => chosen.push(kind),
   };
   const document = sync(() => Promise.resolve({ version: 1 }));
-  const view = headless(EditorState.create({ doc: "a" }));
+  const view = headless(EditorState.create({ doc: "Files.createDirectories(p)" }));
   assert.equal(await goToPlace("references", view, provider, document, 0), true);
-  assert.equal(await goToPlace("definition", view, provider, document, 0), true);
-  assert.deepEqual([chosen, opened], [["references"], ["open"]]);
+  // The name jumped from goes along, for a place that does not point at it.
+  assert.equal(await goToPlace("definition", view, provider, document, 8), true);
+  assert.deepEqual([chosen, opened], [["references"], ["open createDirectories"]]);
 });
 
 test("a hierarchy is shown when the provider has its top, and said when not", async () => {

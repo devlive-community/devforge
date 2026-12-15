@@ -13,6 +13,8 @@ export interface Position {
   line: number;
   from: number;
   to: number;
+  /** The name declared there: where the place does not hold it, its declaration is shown. */
+  name?: string;
 }
 
 /** Shows `position` if its editor is on screen; whether it did. */

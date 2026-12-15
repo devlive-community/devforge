@@ -44,10 +44,11 @@ import { attachRevealer, flushReveal } from "./reveals.ts";
 const STRUCTURE_PAUSE_MS = 300;
 
 /** Shows `target` in an editor, its name selected. */
-function showTarget(target: Target): void {
+function showTarget(target: Target, name?: string): void {
   const { start, end } = target.range;
   const to = end.line === start.line ? end.character : start.character;
-  void openFile(target.path, { reveal: { line: start.line, from: start.character, to } });
+  const reveal = { line: start.line, from: start.character, to, ...(name ? { name } : {}) };
+  void openFile(target.path, { reveal });
 }
 
 /** What a breakpoint's mark says when pointed at. */
@@ -238,10 +239,9 @@ export function EditorPane({
       languageChanged: loadInfo,
     });
     loadInfo();
-    const detachRevealer = attachRevealer(tab.key, ({ line, from, to }) => {
+    const detachRevealer = attachRevealer(tab.key, ({ line, from, to, name }) => {
       if (!shown.current) return false;
-      created.reveal(line, from, to);
-      return true;
+      return created.reveal(line, from, to, name);
     });
     void loadDecorations(id, created.layers);
     // The file's formatter rewrites it in the core; the editor gets the change like any other.

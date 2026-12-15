@@ -43,6 +43,7 @@ import {
   shrinkSelection,
   structure,
 } from "./structure.ts";
+import { declarationOf } from "./declarations.ts";
 import {
   type HierarchyKind,
   type LanguageProvider,
@@ -151,8 +152,11 @@ export interface Editor {
   setHighlighting(extension: Extension): void;
   /** Applies the user's editor settings. */
   setOptions(options: EditorOptionsValues): void;
-  /** Selects `[from, to)` of zero-based `line` (UTF-16 columns), centred on screen. */
-  reveal(line: number, from: number, to: number): void;
+  /**
+   * Selects `[from, to)` of zero-based `line` (UTF-16 columns), centred on screen; false once
+   * destroyed. With `name`, where that range does not hold it, the name's declaration instead.
+   */
+  reveal(line: number, from: number, to: number, name?: string): boolean;
   /**
    * Takes a structure answer from the core, when it is for the version the editor has
    * confirmed (or once it gets there); `message` words its diagnostics.
@@ -455,14 +459,19 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       grammar = extension;
       if (!structureColors) view?.dispatch({ effects: highlighting.reconfigure(extension) });
     },
-    reveal(line, from, to) {
-      if (!view) return;
+    reveal(line, from, to, name) {
+      if (!view) return false;
       const { doc } = view.state;
       const target = doc.line(Math.min(Math.max(line + 1, 1), doc.lines));
-      const anchor = Math.min(target.from + from, target.to);
-      const head = Math.min(target.from + to, target.to);
+      let anchor = Math.min(target.from + from, target.to);
+      let head = Math.min(target.from + to, target.to);
+      if (name && !doc.sliceString(anchor, Math.max(head, anchor + name.length)).includes(name)) {
+        const declared = declarationOf(doc.toString(), name);
+        if (declared) [anchor, head] = declared;
+      }
       view.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
       view.focus();
+      return true;
     },
     applyStructure(params, message) {
       const decision = admission(params.version, sync.version);
@@ -514,6 +523,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       layers.dispose();
       sync.dispose();
       view?.destroy();
+      view = undefined;
     },
   };
 }
