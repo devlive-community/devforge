@@ -96,8 +96,15 @@ pub struct Prepared {
 }
 
 /// The answer to `launch` for the project at `root`: the command, its arguments and the
-/// settings (`settings`), with the plugin's data folder `data`.
-pub fn launch(prepared: &Prepared, data: &Path, root: &Path, settings: &Value) -> Result<Value> {
+/// settings (`settings`), with the plugin's data folder `data` and its cache folder `cache`,
+/// where the projects' workspaces go (in `data` without one).
+pub fn launch(
+    prepared: &Prepared,
+    data: &Path,
+    cache: Option<&Path>,
+    root: &Path,
+    settings: &Value,
+) -> Result<Value> {
     let config = config_name().ok_or_else(|| {
         Error::new("jdt.platform-unsupported")
             .with("os", std::env::consts::OS)
@@ -115,7 +122,13 @@ pub fn launch(prepared: &Prepared, data: &Path, root: &Path, settings: &Value) -
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
         .take(32)
         .collect();
-    let workspaces = data.join("workspaces");
+    let workspaces = cache.unwrap_or(data).join("workspaces");
+    // Workspaces are made again from the project: those kept in the data folder before they
+    // moved to the cache folder go.
+    let moved = data.join("workspaces");
+    if cache.is_some() && moved.is_dir() {
+        let _ = std::fs::remove_dir_all(&moved);
+    }
     let workspace = workspaces.join(format!(
         "{name}-{:016x}",
         fnv(&format!("{}{WORKSPACE_LAYOUT}", root.display()))

@@ -89,6 +89,7 @@ struct State {
 pub struct JdtPlugin {
     state: Arc<PluginMutex<State>>,
     data: Option<PathBuf>,
+    cache: Option<PathBuf>,
 }
 
 impl Default for JdtPlugin {
@@ -99,14 +100,21 @@ impl Default for JdtPlugin {
 
 impl JdtPlugin {
     pub fn new() -> Self {
-        Self::with_data(std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from))
+        let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        Self::with_dirs(var("DEVFORGE_PLUGIN_DATA"), var("DEVFORGE_PLUGIN_CACHE"))
     }
 
     /// The plugin keeping its workspaces in `data`.
     pub fn with_data(data: Option<PathBuf>) -> Self {
+        Self::with_dirs(data, None)
+    }
+
+    /// The plugin keeping its data in `data` and its workspaces in `cache`.
+    pub fn with_dirs(data: Option<PathBuf>, cache: Option<PathBuf>) -> Self {
         Self {
             state: Arc::default(),
             data,
+            cache,
         }
     }
 
@@ -207,7 +215,13 @@ impl JdtPlugin {
             }
         };
         let model = Self::model(host, root);
-        let answer = launch(&prepared, &data, root, &model.settings())?;
+        let answer = launch(
+            &prepared,
+            &data,
+            self.cache.as_deref(),
+            root,
+            &model.settings(),
+        )?;
         let mut state = self.lock();
         state.launched.insert(root.to_path_buf());
         state.imports.insert(root.to_path_buf(), model.imports());

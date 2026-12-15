@@ -48,8 +48,30 @@ fn each_project_gets_a_workspace_of_its_own_in_the_data_folder() {
     };
     let data = temp.path().join("data");
     let settings = json!({ "java": {} });
-    let one = launch(&prepared, &data, Path::new("/work/My App"), &settings).expect("launch");
-    let other = launch(&prepared, &data, Path::new("/other/My App"), &settings).expect("launch");
+    let cache = temp.path().join("cache");
+    // Workspaces kept in the data folder before they moved go.
+    let moved = data.join("workspaces").join("MyApp-0");
+    std::fs::create_dir_all(&moved).expect("dir");
+    let one = launch(
+        &prepared,
+        &data,
+        Some(&cache),
+        Path::new("/work/My App"),
+        &settings,
+    )
+    .expect("launch");
+    let other = launch(
+        &prepared,
+        &data,
+        Some(&cache),
+        Path::new("/other/My App"),
+        &settings,
+    )
+    .expect("launch");
+    assert!(
+        !data.join("workspaces").exists(),
+        "the old workspaces are gone"
+    );
     assert_eq!(one["command"], json!(temp.path().join("java")));
     assert_eq!(one["cwd"], json!("/work/My App"));
     assert_eq!(one["settings"], settings);
@@ -69,7 +91,7 @@ fn each_project_gets_a_workspace_of_its_own_in_the_data_folder() {
         data.join("config").join("1.64.0").as_path()
     );
     let workspace = after("-data");
-    assert!(workspace.starts_with(&data.join("workspaces").display().to_string()));
+    assert!(workspace.starts_with(&cache.join("workspaces").display().to_string()));
     assert!(workspace.contains("MyApp-"), "{workspace}");
     assert_ne!(
         workspace,
