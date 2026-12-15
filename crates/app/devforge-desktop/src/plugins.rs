@@ -246,6 +246,7 @@ pub struct Plugins {
     backend_host: OnceLock<Arc<dyn HostHandler>>,
     /// Under which each process plugin gets its own data folder (`<root>/<plugin id>`).
     data_root: OnceLock<PathBuf>,
+    cache_root: OnceLock<PathBuf>,
     targets: Targets,
     /// Plugins whose contributions are applied, with the version and folder they came from.
     contributed: Mutex<BTreeMap<PluginId, (Version, PathBuf)>>,
@@ -376,6 +377,7 @@ impl Plugins {
             resources: OnceLock::new(),
             backend_host: OnceLock::new(),
             data_root: OnceLock::new(),
+            cache_root: OnceLock::new(),
             targets,
             contributed: Mutex::new(BTreeMap::new()),
             failures: Mutex::new(BTreeMap::new()),
@@ -397,6 +399,12 @@ impl Plugins {
     /// as `DEVFORGE_PLUGIN_DATA`); set before [`Self::load`].
     pub fn set_data_root(&self, root: PathBuf) {
         let _ = self.data_root.set(root);
+    }
+
+    /// Where process plugins keep what they can make again, each in `<root>/<plugin id>`
+    /// (handed to them as `DEVFORGE_PLUGIN_CACHE`); set before [`Self::load`].
+    pub fn set_cache_root(&self, root: PathBuf) {
+        let _ = self.cache_root.set(root);
     }
 
     /// Plugin `id`'s own data folder, when plugins have one.
@@ -442,6 +450,9 @@ impl Plugins {
         let mut process = ProcessLoader::new(host);
         if let Some(root) = self.data_root.get() {
             process = process.with_data_root(root.clone());
+        }
+        if let Some(root) = self.cache_root.get() {
+            process = process.with_cache_root(root.clone());
         }
         RuntimeLoaders::new().with(Runtime::Process, Arc::new(process))
     }

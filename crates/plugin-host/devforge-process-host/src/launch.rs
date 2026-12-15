@@ -63,6 +63,8 @@ pub struct LaunchSpec {
     pub env: Vec<(String, String)>,
     /// Exposed as `DEVFORGE_PLUGIN_DATA` when set.
     pub data_dir: Option<PathBuf>,
+    /// Exposed as `DEVFORGE_PLUGIN_CACHE` when set: what the plugin can make again.
+    pub cache_dir: Option<PathBuf>,
     /// Time limit of `initialize` and of calls that do not name their own.
     pub timeout: Duration,
     /// Time the process gets to exit after `shutdown` before it is killed.
@@ -81,6 +83,7 @@ impl LaunchSpec {
             cwd,
             env: Vec::new(),
             data_dir: None,
+            cache_dir: None,
             timeout: Self::DEFAULT_TIMEOUT,
             grace: Self::DEFAULT_GRACE,
         }
@@ -119,6 +122,9 @@ impl LaunchSpec {
         env.push(("DEVFORGE_PLUGIN_DIR".into(), self.cwd.clone().into()));
         if let Some(data) = &self.data_dir {
             env.push(("DEVFORGE_PLUGIN_DATA".into(), data.clone().into()));
+        }
+        if let Some(cache) = &self.cache_dir {
+            env.push(("DEVFORGE_PLUGIN_CACHE".into(), cache.clone().into()));
         }
         env.extend(
             self.env

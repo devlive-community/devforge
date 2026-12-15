@@ -60,7 +60,7 @@ mod workbench;
 mod workspace;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -253,6 +253,26 @@ impl Shell for TauriShell {
 
 /// Logs to stderr and to a daily file in the application's log folder, at `info` unless
 /// `DEVFORGE_LOG` says otherwise; the writer lives as long as the application.
+/// Deletes, in the background, the indexes kept in the data folder `data` before they moved
+/// to the cache folder.
+fn remove_moved_caches(data: &Path) {
+    let moved: Vec<PathBuf> = ["index", shared_indexes::SHARED_DIR]
+        .iter()
+        .map(|name| data.join(name))
+        .filter(|dir| dir.is_dir())
+        .collect();
+    if moved.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for dir in moved {
+            if let Err(error) = std::fs::remove_dir_all(&dir) {
+                tracing::warn!(%error, path = %dir.display(), "an old index folder was not removed");
+            }
+        }
+    });
+}
+
 fn start_logging(app: &AppHandle) {
     let config = devforge_log::LogConfig {
         directory: app.path().app_log_dir().ok(),
@@ -322,18 +342,24 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         catalog.push(resources.join("plugin-catalog"));
     }
     core.plugins().set_catalog(catalog);
+    // What can be made again (indexes, plugins' caches) goes to the system's cache folder,
+    // which backups and cleaners treat as such.
+    if let Ok(cache) = app.path().cache_dir() {
+        let cache = cache.join("devforge");
+        core.plugins().set_cache_root(cache.join("plugin-cache"));
+        core.indexing().set_root(cache.join("index"));
+        core.declared_indexes()
+            .shared()
+            .set_dir(cache.join(shared_indexes::SHARED_DIR));
+    }
     if let Ok(data) = app.path().data_dir() {
+        remove_moved_caches(&data.join("devforge"));
         core.plugins()
             .set_data_root(data.join("devforge").join("plugin-data"));
-        core.indexing()
-            .set_root(data.join("devforge").join("index"));
         core.language_servers()
             .set_shadow_log(Arc::new(devforge_shadow::Log::new(
                 data.join("devforge").join("shadow"),
             )));
-        core.declared_indexes()
-            .shared()
-            .set_dir(data.join("devforge").join(shared_indexes::SHARED_DIR));
         if let Err(error) = core.use_resources(data.join("devforge").join("resources")) {
             tracing::warn!(%error, "plugin resources are unavailable");
         }

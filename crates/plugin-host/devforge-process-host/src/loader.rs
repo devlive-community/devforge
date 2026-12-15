@@ -24,6 +24,7 @@ pub struct ProcessLoader {
     host: Arc<dyn HostHandler>,
     policy: RestartPolicy,
     data_root: Option<PathBuf>,
+    cache_root: Option<PathBuf>,
     failures: Option<Arc<FailureRelay>>,
 }
 
@@ -42,6 +43,7 @@ impl ProcessLoader {
             host,
             policy: RestartPolicy::default(),
             data_root: None,
+            cache_root: None,
             failures: None,
         }
     }
@@ -56,6 +58,14 @@ impl ProcessLoader {
     #[must_use]
     pub fn with_data_root(mut self, root: PathBuf) -> Self {
         self.data_root = Some(root);
+        self
+    }
+
+    /// Each plugin gets `<root>/<plugin id>` as its cache directory, for what it can make
+    /// again.
+    #[must_use]
+    pub fn with_cache_root(mut self, root: PathBuf) -> Self {
+        self.cache_root = Some(root);
         self
     }
 
@@ -98,6 +108,9 @@ impl PluginLoader for ProcessLoader {
         let mut spec = LaunchSpec::from_manifest(&record.manifest, &record.location)?;
         if let Some(root) = &self.data_root {
             spec.data_dir = Some(root.join(record.id().as_str()));
+        }
+        if let Some(root) = &self.cache_root {
+            spec.cache_dir = Some(root.join(record.id().as_str()));
         }
         let relay = self.failures.clone();
         let supervisor = Supervisor::start(

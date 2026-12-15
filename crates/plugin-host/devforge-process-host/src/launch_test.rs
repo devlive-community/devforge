@@ -79,6 +79,7 @@ fn the_environment_is_cleaned() {
         "/plugins/echo".into(),
     );
     spec.data_dir = Some("/data/echo".into());
+    spec.cache_dir = Some("/cache/echo".into());
     spec.env.push(("ECHO_MODE".into(), "loud".into()));
     let env = spec.environment();
     let get = |name: &str| {
@@ -92,6 +93,7 @@ fn the_environment_is_cleaned() {
     );
     assert_eq!(get("DEVFORGE_PLUGIN_DIR").as_deref(), Some("/plugins/echo"));
     assert_eq!(get("DEVFORGE_PLUGIN_DATA").as_deref(), Some("/data/echo"));
+    assert_eq!(get("DEVFORGE_PLUGIN_CACHE").as_deref(), Some("/cache/echo"));
     assert_eq!(get("ECHO_MODE").as_deref(), Some("loud"));
     assert!(env.iter().all(
         |(key, _)| super::PASSED_THROUGH.contains(&&*key.to_string_lossy())
