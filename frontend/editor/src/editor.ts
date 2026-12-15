@@ -51,9 +51,12 @@ import {
   type PlaceKind,
   goToPlace,
   language,
+  settled,
   showDocumentation,
   showHierarchyAt,
 } from "./language.ts";
+import { inlayHintsShown, refreshInlayHints } from "./inlay.ts";
+import { showSignatures, signatureSource } from "./signature.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
@@ -83,6 +86,7 @@ export interface EditorOptionsValues {
   insertSpaces: boolean;
   wordWrap: boolean;
   lineNumbers: boolean;
+  inlayHints: boolean;
 }
 
 export const DEFAULT_OPTIONS: EditorOptionsValues = {
@@ -91,6 +95,7 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   insertSpaces: true,
   wordWrap: false,
   lineNumbers: true,
+  inlayHints: true,
 };
 
 /** The extensions for a set of editor settings. */
@@ -101,6 +106,7 @@ export function optionExtensions(options: EditorOptionsValues): Extension {
     indentUnit.of(options.insertSpaces ? " ".repeat(options.tabSize) : "\t"),
     options.wordWrap ? EditorView.lineWrapping : [],
     options.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
+    inlayHintsShown.of(options.inlayHints),
   ];
 }
 
@@ -256,6 +262,22 @@ const theme = EditorView.theme({
   ".cm-df-markdown dt": { fontWeight: "600", marginTop: "6px" },
   ".cm-df-markdown dd": { margin: "2px 0 2px 16px" },
   ".cm-df-markdown dd > p, .cm-df-markdown dt > p, .cm-df-markdown li > p": { margin: "0" },
+  ".cm-df-signatures": { padding: "4px 0", fontFamily: "var(--font-mono)", fontSize: "12px", maxWidth: "720px", maxHeight: "240px", overflow: "auto" },
+  ".cm-df-signature": { padding: "1px 10px", whiteSpace: "pre-wrap", color: "var(--df-fg)" },
+  ".cm-df-signature-active": { backgroundColor: "var(--df-hover)" },
+  ".cm-df-signature-unfit": { color: "var(--df-fg-subtle)" },
+  ".cm-df-signature-parameter": { fontWeight: "700", color: "var(--df-primary)" },
+  ".cm-df-inlay": {
+    fontFamily: "var(--font-sans)",
+    fontSize: "0.85em",
+    color: "var(--df-fg-subtle)",
+    backgroundColor: "var(--df-hover)",
+    borderRadius: "3px",
+    padding: "0 3px",
+    verticalAlign: "baseline",
+  },
+  ".cm-df-inlay-pad-left": { marginLeft: "4px" },
+  ".cm-df-inlay-pad-right": { marginRight: "4px" },
   ".cm-df-definition-link": { textDecoration: "underline", color: "var(--df-primary)", cursor: "pointer" },
   ".cm-df-markdown a.cm-df-markdown-link": { color: "var(--df-primary)", textDecoration: "none", cursor: "pointer" },
   ".cm-df-markdown a.cm-df-markdown-link:hover": { textDecoration: "underline" },
@@ -495,6 +517,16 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (command === "expandSelection") return expandSelection(view);
       if (command === "shrinkSelection") return shrinkSelection(view);
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
+      if (command === "parameterInfo" && options.language) {
+        void showSignatures(view, signatureSource(options.language, () => settled(sync))).catch(
+          options.onError ?? (() => {}),
+        );
+        return true;
+      }
+      if (command === "refreshInlayHints") {
+        view.dispatch({ effects: refreshInlayHints.of(null) });
+        return true;
+      }
       if (command === "quickDocumentation" && options.language) {
         void showDocumentation(view, options.language, sync, view.state.selection.main.head).catch(
           options.onError ?? (() => {}),

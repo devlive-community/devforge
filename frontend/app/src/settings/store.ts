@@ -14,6 +14,7 @@ const WATCHED = [
   "editor.insertSpaces",
   "editor.wordWrap",
   "editor.lineNumbers",
+  "editor.inlayHints",
 ] as const;
 
 interface SettingsStore {
@@ -43,6 +44,7 @@ export function editorOptions(values: Record<string, unknown>): EditorOptionsVal
     insertSpaces: pick("insertSpaces", DEFAULT_OPTIONS.insertSpaces, isBoolean),
     wordWrap: pick("wordWrap", DEFAULT_OPTIONS.wordWrap, isBoolean),
     lineNumbers: pick("lineNumbers", DEFAULT_OPTIONS.lineNumbers, isBoolean),
+    inlayHints: pick("inlayHints", DEFAULT_OPTIONS.inlayHints, isBoolean),
   };
 }
 

@@ -7,6 +7,8 @@ import {
   type DocumentView,
   type HierarchyItem,
   type HoverAnswer,
+  type InlayHint,
+  type SignatureHelpAnswer,
   type LanguageInfo,
   type OutlineNode,
   type StructureParams,
@@ -142,6 +144,8 @@ export function EditorPane({
       void call<LanguageInfo>("language/info", {}).then(
         (answer) => {
           info = answer;
+          // Hints the language could not give before.
+          created.run("refreshInlayHints");
         },
         (reason: unknown) => console.warn("language/info", reason),
       );
@@ -180,6 +184,18 @@ export function EditorPane({
           }),
         hover: (version, offset) =>
           call<HoverAnswer | null>("language/hover", { version, offset }),
+        signatureHelp: (version, offset, trigger) =>
+          call<{ help: SignatureHelpAnswer | null }>("language/signatureHelp", {
+            version,
+            offset,
+            trigger,
+          }).then((answer) => answer.help),
+        inlayHints: (version, from, to) =>
+          call<{ hints: InlayHint[] }>("language/inlayHints", {
+            version,
+            from,
+            to,
+          }).then((answer) => answer.hints),
         definition: (version, offset) =>
           call<Target[]>("language/definition", { version, offset }),
         implementation: (version, offset) =>
@@ -325,8 +341,11 @@ export function EditorPane({
       if (!live) return;
       stopStale = client.subscribe("structure/stale", (params) => {
         const plugin = (params as { plugin?: unknown } | null)?.plugin;
-        if (typeof plugin === "string" && shownBy.includes(plugin))
+        if (typeof plugin === "string" && shownBy.includes(plugin)) {
           askStructure();
+          // What the plugin learned may change its hints too.
+          created.run("refreshInlayHints");
+        }
       });
     });
     askStructure();

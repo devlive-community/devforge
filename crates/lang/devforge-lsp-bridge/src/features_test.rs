@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use serde_json::json;
 
 use super::{
-    call_items, completion_params, completions, diagnostics, hierarchy_items, hover, markdown,
-    plain_snippet, symbol_kind, targets, trigger_characters,
+    call_items, completion_params, completions, diagnostics, hierarchy_items, hover,
+    inlay_hint_params, inlay_hints, markdown, plain_snippet, signature_help, signature_help_params,
+    signature_triggers, symbol_kind, targets, trigger_characters,
 };
 use crate::sync::SyncedDocument;
 
@@ -175,4 +176,60 @@ fn hierarchy_items_keep_the_server_item_and_place_the_calls() {
     );
     assert_eq!(symbol_kind(&json!(11)), "interface");
     assert_eq!(symbol_kind(&json!(99)), "object");
+}
+
+#[test]
+fn signature_help_finds_each_parameter_in_its_label() {
+    let doc = document("f(1, ");
+    let params = signature_help_params(&doc, 5, Some(","));
+    assert_eq!(params["context"]["triggerCharacter"], json!(","));
+    let help = signature_help(&json!({
+        "activeSignature": 7,
+        "activeParameter": 1,
+        "signatures": [
+            { "label": "f(int a, int b)", "parameters": [{ "label": "int a" }, { "label": [9, 14] }],
+              "documentation": { "kind": "markdown", "value": "Adds." } },
+            { "label": "f(é a, é a)", "parameters": [{ "label": "é a" }, { "label": "é a" }],
+              "activeParameter": 0 },
+        ],
+    }))
+    .expect("help");
+    assert_eq!(help.active, 1, "kept among the signatures");
+    assert_eq!(help.signatures[0].parameters, [[2, 7], [9, 14]]);
+    assert_eq!(help.signatures[0].documentation.as_deref(), Some("Adds."));
+    assert_eq!(help.signatures[0].active_parameter, Some(1));
+    // The second of two equal labels is the one after the first.
+    assert_eq!(help.signatures[1].parameters, [[2, 5], [7, 10]]);
+    assert_eq!(help.signatures[1].active_parameter, Some(0));
+    assert_eq!(signature_help(&json!({ "signatures": [] })), None);
+    assert_eq!(
+        signature_triggers(&json!({ "signatureHelpProvider": {
+            "triggerCharacters": ["("], "retriggerCharacters": [","] } })),
+        ["(", ","]
+    );
+}
+
+#[test]
+fn inlay_hints_join_their_label_parts() {
+    let doc = document("ab\ncdé f");
+    let params = inlay_hint_params(&doc, 0, 9);
+    assert_eq!(
+        params["range"],
+        range(0, 0, 1, 5),
+        "past the end is the end"
+    );
+    let hints = inlay_hints(
+        &doc,
+        &json!([
+            { "position": { "line": 1, "character": 3 }, "label": "x:", "kind": 2, "paddingRight": true },
+            { "position": { "line": 0, "character": 2 }, "label": [{ "value": ": " }, { "value": "int" }], "kind": 1 },
+            { "position": { "line": 0, "character": 0 }, "label": " " },
+        ]),
+    );
+    assert_eq!(hints.len(), 2);
+    assert_eq!(
+        (hints[0].offset, hints[0].kind, hints[0].pad_right),
+        (6, "parameter", true)
+    );
+    assert_eq!((hints[1].label.as_str(), hints[1].kind), (": int", "type"));
 }

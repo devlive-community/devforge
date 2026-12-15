@@ -213,6 +213,10 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                     "lineNumbers": {
                         "type": "boolean", "default": true,
                         "title": "settings.editor.lineNumbers", "x-order": 5
+                    },
+                    "inlayHints": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.editor.inlayHints", "x-order": 6
                     }
                 }
             }),

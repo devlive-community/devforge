@@ -41,6 +41,8 @@ export type {
   Target,
   TextEdit,
 } from "./language.ts";
+export type { InlayHint } from "./inlay.ts";
+export type { Signature, SignatureHelpAnswer } from "./signature.ts";
 export { DecorationLayers, highlightClass, mapLayer } from "./decorations.ts";
 export {
   breakpointKind,

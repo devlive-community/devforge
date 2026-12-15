@@ -10,6 +10,7 @@
 //! capabilities = ["definition", "implementation", "typeDefinition", "references", "hover",
 //!                 "completion"]
 //! triggers = ["."]
+//! signatureTriggers = ["(", ","]
 //! ```
 //!
 //! Its name among providers is `<plugin>/<id>`; unless a route says otherwise it comes after
@@ -39,12 +40,21 @@
 //!   with `insert` (by default its label); items keep the service's order unless they say
 //!   `sort`. `kind` is a completion kind by name (`method`, `field`, `class`…). With `snippet`,
 //!   `insert` is a template of fields to fill in (see [`CompletionItem::snippet`]).
+//! - `signatureHelp` with `{path, version, text, offset, trigger}` (`trigger` one of
+//!   `signatureTriggers`, or `null`): the parameters of the
+//!   call whose arguments `offset` is in, `{signatures, active?}`, each signature `{label,
+//!   documentation?, parameters, active?}` (`parameters` the `[start, end]` of each in
+//!   `label`, in bytes; `active` the parameter the argument at `offset` goes to), or `null`.
+//! - `inlayHints` with `{path, version, text, start, end}`: the hints of `start..end`,
+//!   `[{offset, label, kind?, padLeft?, padRight?}]` (`kind` `parameter`, `type` or
+//!   `other`).
 
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_lsp_bridge::features::{
-    self, CompletionItem, Completions, HierarchyItem, Hover, Target, TextEdit,
+    self, CompletionItem, Completions, HierarchyItem, Hover, InlayHint, Signature, SignatureHelp,
+    Target, TextEdit,
 };
 use devforge_lsp_bridge::lines::LineIndex;
 use devforge_plugin_manifest::Manifest;
@@ -63,6 +73,8 @@ pub const SERVED: &[&str] = &[
     "callHierarchy",
     "hover",
     "completion",
+    "signatureHelp",
+    "inlayHints",
     // Its problems are the ones shown when it comes first; it gives them with the structure
     // of the file (see `crate::structure`), told to by `problems`.
     "diagnostics",
@@ -85,6 +97,8 @@ pub struct ServiceDef {
     pub capabilities: Vec<String>,
     /// The characters that ask it for completions as they are typed.
     pub triggers: Vec<String>,
+    /// The characters that ask it for signature help as they are typed.
+    pub signature_triggers: Vec<String>,
     /// Its plugin's name, a key of the plugin's messages.
     pub plugin_name: String,
 }
@@ -126,6 +140,8 @@ struct ServicePayload {
     capabilities: Vec<String>,
     #[serde(default)]
     triggers: Vec<String>,
+    #[serde(default, rename = "signatureTriggers")]
+    signature_triggers: Vec<String>,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -165,6 +181,7 @@ pub fn service_def(manifest: &Manifest, payload: &Value) -> Result<ServiceDef> {
         filenames: parsed.filenames,
         capabilities: parsed.capabilities,
         triggers: parsed.triggers,
+        signature_triggers: parsed.signature_triggers,
         plugin_name: manifest.plugin.name.clone(),
     })
 }
@@ -248,6 +265,117 @@ pub fn hover(
         from,
         to,
     }))
+}
+
+fn bad_answer(plugin: &PluginId, reason: impl ToString) -> Error {
+    Error::new("language.service.answer")
+        .with("plugin", plugin.as_str())
+        .with("reason", reason.to_string())
+}
+
+#[derive(Debug, Deserialize)]
+struct RawSignatureHelp {
+    signatures: Vec<RawSignature>,
+    #[serde(default)]
+    active: usize,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawSignature {
+    label: String,
+    documentation: Option<String>,
+    #[serde(default)]
+    parameters: Vec<[usize; 2]>,
+    active: Option<usize>,
+}
+
+/// A service's `signatureHelp` answer, ranges in UTF-16; `None` for `null` or no signature.
+/// A parameter range that is not in its label is left out.
+pub fn signature_help(plugin: &PluginId, answer: &Value) -> Result<Option<SignatureHelp>> {
+    if answer.is_null() {
+        return Ok(None);
+    }
+    let raw: RawSignatureHelp =
+        serde_json::from_value(answer.clone()).map_err(|e| bad_answer(plugin, e))?;
+    let signatures: Vec<Signature> = raw
+        .signatures
+        .into_iter()
+        .map(|signature| {
+            let label = signature.label;
+            let parameters = signature
+                .parameters
+                .iter()
+                .filter(|[start, end]| start <= end)
+                .filter_map(|&[start, end]| {
+                    Some([utf16_offset(&label, start)?, utf16_offset(&label, end)?])
+                })
+                .collect();
+            Signature {
+                documentation: signature.documentation.filter(|d| !d.trim().is_empty()),
+                parameters,
+                active_parameter: signature.active,
+                label,
+            }
+        })
+        .collect();
+    if signatures.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(SignatureHelp {
+        active: raw.active.min(signatures.len() - 1),
+        signatures,
+    }))
+}
+
+/// What `inlayHints` is sent for the UTF-16 range `from..to` of `document`.
+pub fn inlay_hint_params(document: &ServedDocument, from: usize, to: usize) -> Value {
+    json!({
+        "path": document.path,
+        "version": document.version,
+        "text": document.text,
+        "start": byte_offset(&document.text, from),
+        "end": byte_offset(&document.text, to),
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawHint {
+    offset: usize,
+    label: String,
+    kind: Option<String>,
+    #[serde(default)]
+    pad_left: bool,
+    #[serde(default)]
+    pad_right: bool,
+}
+
+/// A service's `inlayHints` answer, offsets in UTF-16; hints outside the text or without a
+/// label are left out.
+pub fn inlay_hints(
+    plugin: &PluginId,
+    document: &ServedDocument,
+    answer: &Value,
+) -> Result<Vec<InlayHint>> {
+    let raw: Vec<RawHint> =
+        serde_json::from_value(answer.clone()).map_err(|e| bad_answer(plugin, e))?;
+    Ok(raw
+        .into_iter()
+        .filter(|hint| !hint.label.trim().is_empty())
+        .filter_map(|hint| {
+            Some(InlayHint {
+                offset: utf16_offset(&document.text, hint.offset)?,
+                kind: match hint.kind.as_deref() {
+                    Some("parameter") => "parameter",
+                    Some("type") => "type",
+                    _ => "other",
+                },
+                label: hint.label,
+                pad_left: hint.pad_left,
+                pad_right: hint.pad_right,
+            })
+        })
+        .collect())
 }
 
 /// What `completion` is sent for the UTF-16 `offset` of `document`, asked by typing

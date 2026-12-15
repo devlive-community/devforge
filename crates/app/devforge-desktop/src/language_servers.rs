@@ -52,7 +52,10 @@
 //! of the document at `version`. `language/hierarchy` (`{id, version, offset, kind}`, `kind`
 //! `type` or `call`) answers the hierarchy's items at `offset`, and `language/hierarchyChildren`
 //! (`{id, kind, direction, provider, data}`, from an item it answered) what is under an item:
-//! `supertypes` or `subtypes` of a type, `incoming` (callers) or `outgoing` (callees) calls;
+//! `supertypes` or `subtypes` of a type, `incoming` (callers) or `outgoing` (callees) calls.
+//! `language/signatureHelp` (`{id, version, offset, trigger?}`) answers `{version, help}`, the
+//! parameters of the call at `offset`; `language/inlayHints` (`{id, version, from, to}`)
+//! answers `{version, hints}`, the hints of that range. Offsets are in UTF-16
 //! of the document at `version`; sessions hear `language/changed` (`{id}`) when what a
 //! document's servers can do changes.
 
@@ -1385,6 +1388,21 @@ impl LanguageServers {
                 }
             }
         }
+        let signatures = routed("signatureHelpProvider", "signatureHelp");
+        let mut signature_triggers: Vec<String> = Vec::new();
+        for (_, answerer) in &signatures {
+            let characters = match answerer {
+                Answerer::Server(running, _) => {
+                    features::signature_triggers(running.server.capabilities())
+                }
+                Answerer::Code(def, _) => def.signature_triggers.clone(),
+            };
+            for character in characters {
+                if !signature_triggers.contains(&character) {
+                    signature_triggers.push(character);
+                }
+            }
+        }
         json!({
             "servers": servers,
             "completion": !completion.is_empty(),
@@ -1395,6 +1413,9 @@ impl LanguageServers {
             "references": !routed("referencesProvider", "references").is_empty(),
             "typeHierarchy": !routed("typeHierarchyProvider", "typeHierarchy").is_empty(),
             "callHierarchy": !routed("callHierarchyProvider", "callHierarchy").is_empty(),
+            "signatureHelp": !signatures.is_empty(),
+            "signatureTriggers": signature_triggers,
+            "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
             "triggerCharacters": triggers,
         })
     }
@@ -1508,6 +1529,133 @@ impl LanguageServers {
             },
         )?;
         to_value(&found.flatten())
+    }
+
+    /// The parameters of the call whose arguments `offset` is in, asked by typing `trigger`
+    /// or not: `{signatures, active}` or `null`.
+    pub fn signature_help(
+        &self,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+        trigger: Option<&str>,
+    ) -> Result<Value> {
+        let routed = self.routed(
+            id,
+            Some(version),
+            Some("signatureHelpProvider"),
+            "signatureHelp",
+        )?;
+        let trigger = trigger.map(str::to_string);
+        let this = self.this.clone();
+        let found = self.ask(
+            routed,
+            "signatureHelp",
+            Arc::new(move |answerer: &Answerer| match answerer {
+                Answerer::Server(running, document) => {
+                    // A character only some servers take does not ask the others.
+                    if let Some(character) = &trigger
+                        && !features::signature_triggers(running.server.capabilities())
+                            .contains(character)
+                    {
+                        return Ok(None);
+                    }
+                    let params =
+                        features::signature_help_params(document, offset, trigger.as_deref());
+                    let answer = running.server.request(
+                        "textDocument/signatureHelp",
+                        params,
+                        HOVER_TIMEOUT,
+                    )?;
+                    Ok(features::signature_help(&answer))
+                }
+                Answerer::Code(def, document) => {
+                    if let Some(character) = &trigger
+                        && !def.signature_triggers.contains(character)
+                    {
+                        return Ok(None);
+                    }
+                    let servers = this
+                        .upgrade()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let caller = servers
+                        .caller
+                        .get()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let answer = caller(
+                        &def.plugin,
+                        &def.implementation,
+                        "signatureHelp",
+                        &language_services::completion_params(document, offset, trigger.as_deref()),
+                    )?;
+                    language_services::signature_help(&def.plugin, &answer)
+                }
+            }),
+            |found: &Option<features::SignatureHelp>| found.is_none(),
+            |found: &Option<features::SignatureHelp>| {
+                json!(found.as_ref().map(|help| {
+                    help.signatures
+                        .iter()
+                        .map(|s| s.label.clone())
+                        .collect::<Vec<_>>()
+                }))
+            },
+        )?;
+        to_value(&found.flatten())
+    }
+
+    /// The inlay hints of the UTF-16 range `from..to`: `[{offset, label, kind, padLeft,
+    /// padRight}]`.
+    pub fn inlay_hints(
+        &self,
+        id: DocumentId,
+        version: u64,
+        from: usize,
+        to: usize,
+    ) -> Result<Value> {
+        let routed = self.routed(id, Some(version), Some("inlayHintProvider"), "inlayHints")?;
+        let this = self.this.clone();
+        let found = self.ask(
+            routed,
+            "inlayHints",
+            Arc::new(move |answerer: &Answerer| match answerer {
+                Answerer::Server(running, document) => {
+                    let params = features::inlay_hint_params(document, from, to);
+                    let answer =
+                        running
+                            .server
+                            .request("textDocument/inlayHint", params, HOVER_TIMEOUT)?;
+                    Ok(features::inlay_hints(document, &answer))
+                }
+                Answerer::Code(def, document) => {
+                    let servers = this
+                        .upgrade()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let caller = servers
+                        .caller
+                        .get()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let answer = caller(
+                        &def.plugin,
+                        &def.implementation,
+                        "inlayHints",
+                        &language_services::inlay_hint_params(document, from, to),
+                    )?;
+                    language_services::inlay_hints(&def.plugin, document, &answer)
+                }
+            }),
+            |found: &Vec<features::InlayHint>| found.is_empty(),
+            |found: &Vec<features::InlayHint>| {
+                json!(
+                    found
+                        .iter()
+                        .map(|h| h.label.clone())
+                        .take(50)
+                        .collect::<Vec<_>>()
+                )
+            },
+        )?;
+        to_value(&found.unwrap_or_default())
     }
 
     pub fn definition(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
@@ -2034,6 +2182,23 @@ impl LanguageServers {
             this.hover(params.id, params.version, params.offset)
         })?;
         let this = Arc::clone(self);
+        router.request("language/signatureHelp", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            let found = this.signature_help(
+                params.id,
+                params.version,
+                params.offset,
+                params.trigger.as_deref(),
+            )?;
+            Ok(json!({ "version": params.version, "help": found }))
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/inlayHints", move |params, _context| {
+            let params: RangeParams = from_value(params)?;
+            let hints = this.inlay_hints(params.id, params.version, params.from, params.to)?;
+            Ok(json!({ "version": params.version, "hints": hints }))
+        })?;
+        let this = Arc::clone(self);
         router.request("language/definition", move |params, _context| {
             let params: AtParams = from_value(params)?;
             this.definition(params.id, params.version, params.offset)
@@ -2202,6 +2367,15 @@ struct AtParams {
     offset: usize,
     #[serde(default)]
     trigger: Option<String>,
+}
+
+/// A range of a document, in UTF-16.
+#[derive(Debug, Deserialize)]
+struct RangeParams {
+    id: DocumentId,
+    version: u64,
+    from: usize,
+    to: usize,
 }
 
 #[cfg(test)]

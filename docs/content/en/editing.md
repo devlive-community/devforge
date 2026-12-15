@@ -10,6 +10,8 @@ Where a language provider supports it, the **Navigate** menu jumps from the name
 
 Hold the pointer over a name to see what it is and its documentation. **Navigate > Quick Documentation** (`F1` on macOS, `Ctrl+Q` on Windows and Linux) shows the same for the name at the cursor; it closes with `Escape` or when the cursor moves.
 
+Typing `(` or `,` in a call shows the parameters of the methods it may call, the parameter you are typing in bold. **Navigate > Parameter Info** (`Cmd/Ctrl+P`) shows them for the call at the cursor. They follow the cursor through the arguments, and close with `Escape` or when the cursor leaves the call. Inlay hints are short labels the language shows in the code without adding them to it, such as the name of the parameter a literal argument goes to. Turn them off with **Show inlay hints** in **Settings > Editor**.
+
 ## Search the project
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.

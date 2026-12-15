@@ -346,6 +346,7 @@
     "typeHierarchy": "Type Hierarchy",
     "callHierarchy": "Call Hierarchy",
     "quickDocumentation": "Quick Documentation",
+    "parameterInfo": "Parameter Info",
     "reformatCode": "Reformat Code",
     "run": "Run",
     "stop": "Stop",
@@ -409,7 +410,8 @@
       "tabSize": "Tab size",
       "insertSpaces": "Indent with spaces",
       "wordWrap": "Wrap long lines",
-      "lineNumbers": "Show line numbers"
+      "lineNumbers": "Show line numbers",
+      "inlayHints": "Show inlay hints"
     },
     "title": "Settings",
     "pageList": "Settings pages",
@@ -482,6 +484,8 @@
         "references": "Find usages",
         "typeHierarchy": "Type hierarchy",
         "callHierarchy": "Call hierarchy",
+        "signatureHelp": "Parameter info",
+        "inlayHints": "Inlay hints",
         "diagnostics": "Problems"
       }
     }
@@ -577,7 +581,8 @@
       "references": "No usages found",
       "typeHierarchy": "No type here to show the hierarchy of",
       "callHierarchy": "No method here to show the calls of",
-      "documentation": "No documentation found"
+      "documentation": "No documentation found",
+      "parameterInfo": "No parameters to show"
     }
   },
   "fileStructure": {

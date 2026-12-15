@@ -1185,3 +1185,87 @@ platform = ">=0.1.0"
             .first_for_problems(&[Arc::clone(&running)], &running)
     );
 }
+
+#[test]
+fn a_plugin_service_gives_signature_help_and_inlay_hints() {
+    let f = fixture();
+    let manifest = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &manifest,
+            &json!({
+                "id": "svc",
+                "language": "plaintext",
+                "impl": "native",
+                "extensions": [".txt"],
+                "capabilities": ["signatureHelp", "inlayHints"],
+                "signatureTriggers": ["("],
+            }),
+        )
+        .expect("service"),
+    );
+    let asked: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+    let heard = Arc::clone(&asked);
+    f.servers
+        .set_caller(move |_plugin, _implementation, method, args| {
+            heard
+                .lock()
+                .expect("asked")
+                .push((method.into(), args.clone()));
+            Ok(match method {
+                // "é" takes two bytes: the parameter is bytes 3 to 6 of the label.
+                "signatureHelp" => json!({
+                    "signatures": [{ "label": "fé(int a)", "parameters": [[4, 9]], "active": 0 }],
+                }),
+                // Before "x" of "f(é, x)": byte 6.
+                _ => json!([{ "offset": 6, "label": "b:", "kind": "parameter", "padRight": true }]),
+            })
+        });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "f(é, x)\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+
+    let can = f.servers.info(info.id);
+    assert_eq!(can["signatureHelp"], json!(true));
+    assert_eq!(can["signatureTriggers"], json!(["("]));
+    assert_eq!(can["inlayHints"], json!(true));
+
+    let help = f
+        .servers
+        .signature_help(info.id, info.version, 2, Some("("))
+        .expect("help");
+    assert_eq!(help["signatures"][0]["parameters"], json!([[3, 8]]));
+    assert_eq!(help["signatures"][0]["activeParameter"], json!(0));
+    assert_eq!(asked.lock().expect("asked")[0].1["offset"], json!(2));
+    // A character the service does not take asks nothing.
+    let none = f
+        .servers
+        .signature_help(info.id, info.version, 4, Some(","))
+        .expect("none");
+    assert_eq!(none, Value::Null);
+    assert_eq!(asked.lock().expect("asked").len(), 1);
+
+    let hints = f
+        .servers
+        .inlay_hints(info.id, info.version, 0, 7)
+        .expect("hints");
+    assert_eq!(hints[0]["offset"], json!(5));
+    assert_eq!(hints[0]["padRight"], json!(true));
+    let (method, args) = asked.lock().expect("asked")[1].clone();
+    assert_eq!(method, "inlayHints");
+    assert_eq!(
+        (args["start"].clone(), args["end"].clone()),
+        (json!(0), json!(8))
+    );
+}

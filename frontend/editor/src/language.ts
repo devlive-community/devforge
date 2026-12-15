@@ -24,7 +24,9 @@ import {
   showTooltip,
 } from "@codemirror/view";
 
+import { type InlayHint, inlayHints } from "./inlay.ts";
 import { linkPath, renderMarkdown } from "./markdown.ts";
+import { type SignatureHelpAnswer, signatureHelp, signatureSource } from "./signature.ts";
 import type { DocumentSync } from "./sync.ts";
 
 /** What the document's servers can do. */
@@ -37,6 +39,10 @@ export interface LanguageInfo {
   references: boolean;
   typeHierarchy: boolean;
   callHierarchy: boolean;
+  signatureHelp: boolean;
+  /** The characters that ask for signature help as they are typed. */
+  signatureTriggers: string[];
+  inlayHints: boolean;
   triggerCharacters: string[];
 }
 
@@ -49,6 +55,9 @@ export const NO_LANGUAGE: LanguageInfo = {
   references: false,
   typeHierarchy: false,
   callHierarchy: false,
+  signatureHelp: false,
+  signatureTriggers: [],
+  inlayHints: false,
   triggerCharacters: [],
 };
 
@@ -140,8 +149,12 @@ export interface LanguageProvider {
   open(target: Target, name?: string): void;
   /** Lets the user pick one of several places found; without it the first is shown. */
   choose?(targets: Target[], kind: PlaceKind): void;
-  /** Says a jump or the documentation the user asked for found nothing. */
-  none?(kind: PlaceKind | "documentation" | "typeHierarchy" | "callHierarchy"): void;
+  /** The parameters of the call at `offset`, asked by typing `trigger` or not. */
+  signatureHelp?(version: number, offset: number, trigger: string | null): Promise<SignatureHelpAnswer | null>;
+  /** The inlay hints of `from..to`. */
+  inlayHints?(version: number, from: number, to: number): Promise<InlayHint[]>;
+  /** Says a jump, the documentation or the parameters the user asked for found nothing. */
+  none?(kind: PlaceKind | "documentation" | "typeHierarchy" | "callHierarchy" | "parameterInfo"): void;
 }
 
 /** How long a question waits for the editor's typing to reach the core. */
@@ -627,6 +640,16 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
     }),
     hoverTooltip(hoverSource(provider, sync), { hideOnChange: true, hoverTime: 400 }),
     documentation,
+    signatureHelp(signatureSource(provider, () => settled(sync)), onError),
+    inlayHints(
+      {
+        enabled: () => Boolean(provider.info().inlayHints && provider.inlayHints),
+        ask: (version, from, to) => provider.inlayHints?.(version, from, to) ?? Promise.resolve([]),
+        settled: () => settled(sync),
+        version: () => sync.version,
+      },
+      onError,
+    ),
     definitionLinks(provider, sync),
     keymap.of([
       { key: "Escape", run: hideDocumentation },

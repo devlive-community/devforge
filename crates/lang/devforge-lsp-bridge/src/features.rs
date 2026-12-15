@@ -342,6 +342,172 @@ pub fn hover(document: &SyncedDocument, answer: &Value) -> Option<Hover> {
     })
 }
 
+/// `textDocument/signatureHelp`'s params at `offset`, asked by typing `trigger` or not.
+pub fn signature_help_params(
+    document: &SyncedDocument,
+    offset: usize,
+    trigger: Option<&str>,
+) -> Value {
+    let mut params = position_params(document, offset);
+    params["context"] = match trigger {
+        Some(character) => {
+            json!({ "triggerKind": 2, "triggerCharacter": character, "isRetrigger": false })
+        }
+        None => json!({ "triggerKind": 1, "isRetrigger": false }),
+    };
+    params
+}
+
+/// The characters typed that ask a server with `capabilities` for signature help.
+pub fn signature_triggers(capabilities: &Value) -> Vec<String> {
+    let provider = &capabilities["signatureHelpProvider"];
+    ["triggerCharacters", "retriggerCharacters"]
+        .iter()
+        .filter_map(|key| provider[key].as_array())
+        .flatten()
+        .filter_map(|c| c.as_str().map(str::to_string))
+        .collect()
+}
+
+/// The parameters of a call: what each signature it may mean takes, and which is being
+/// typed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureHelp {
+    pub signatures: Vec<Signature>,
+    /// The signature that fits best.
+    pub active: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Signature {
+    /// Such as `substring(int beginIndex, int endIndex)`.
+    pub label: String,
+    /// Markdown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub documentation: Option<String>,
+    /// Where each parameter is in the label: UTF-16 `[start, end]`.
+    pub parameters: Vec<[usize; 2]>,
+    /// The parameter the argument at the cursor goes to, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_parameter: Option<usize>,
+}
+
+/// The signature help of `answer`; none for an empty one.
+pub fn signature_help(answer: &Value) -> Option<SignatureHelp> {
+    let shared = answer["activeParameter"].as_u64().map(|n| n as usize);
+    let signatures: Vec<Signature> = answer["signatures"]
+        .as_array()?
+        .iter()
+        .filter_map(|signature| {
+            let label = signature["label"].as_str()?.to_string();
+            let units: Vec<u16> = label.encode_utf16().collect();
+            let mut searched = 0;
+            let parameters = signature["parameters"]
+                .as_array()
+                .map(|parameters| {
+                    parameters
+                        .iter()
+                        .filter_map(|parameter| match &parameter["label"] {
+                            Value::Array(pair) => {
+                                let start = pair.first()?.as_u64()? as usize;
+                                let end = pair.get(1)?.as_u64()? as usize;
+                                (start <= end && end <= units.len()).then_some([start, end])
+                            }
+                            Value::String(text) => {
+                                // The first place after the previous parameter.
+                                let wanted: Vec<u16> = text.encode_utf16().collect();
+                                let at = (searched..=units.len().checked_sub(wanted.len())?)
+                                    .find(|&i| units[i..i + wanted.len()] == wanted[..])?;
+                                searched = at + wanted.len();
+                                Some([at, at + wanted.len()])
+                            }
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let active_parameter = signature["activeParameter"]
+                .as_u64()
+                .map(|n| n as usize)
+                .or(shared);
+            Some(Signature {
+                label,
+                documentation: markdown(&signature["documentation"]),
+                parameters,
+                active_parameter,
+            })
+        })
+        .collect();
+    if signatures.is_empty() {
+        return None;
+    }
+    let active = answer["activeSignature"]
+        .as_u64()
+        .map_or(0, |n| n as usize)
+        .min(signatures.len() - 1);
+    Some(SignatureHelp { signatures, active })
+}
+
+/// `textDocument/inlayHint`'s params for the UTF-16 range `from..to`.
+pub fn inlay_hint_params(document: &SyncedDocument, from: usize, to: usize) -> Value {
+    json!({
+        "textDocument": { "uri": document.uri() },
+        "range": document.lines().range(from, to),
+    })
+}
+
+/// A short label shown in the text, which is not part of it: a parameter's name before an
+/// argument, a type after a variable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InlayHint {
+    /// UTF-16, where the label goes.
+    pub offset: usize,
+    pub label: String,
+    /// `parameter`, `type` or `other`.
+    pub kind: &'static str,
+    /// Whether a space goes before or after it.
+    pub pad_left: bool,
+    pub pad_right: bool,
+}
+
+/// The inlay hints of `answer`.
+pub fn inlay_hints(document: &SyncedDocument, answer: &Value) -> Vec<InlayHint> {
+    let Some(hints) = answer.as_array() else {
+        return Vec::new();
+    };
+    hints
+        .iter()
+        .filter_map(|hint| {
+            let position: Position = serde_json::from_value(hint["position"].clone()).ok()?;
+            let label = match &hint["label"] {
+                Value::String(text) => text.clone(),
+                Value::Array(parts) => parts
+                    .iter()
+                    .filter_map(|part| part["value"].as_str())
+                    .collect(),
+                _ => return None,
+            };
+            if label.trim().is_empty() {
+                return None;
+            }
+            Some(InlayHint {
+                offset: document.lines().offset(position),
+                label,
+                kind: match hint["kind"].as_u64() {
+                    Some(1) => "type",
+                    Some(2) => "parameter",
+                    _ => "other",
+                },
+                pad_left: hint["paddingLeft"].as_bool().unwrap_or(false),
+                pad_right: hint["paddingRight"].as_bool().unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
 /// A place in a file, in the server's lines and characters: the editor maps them on the text
 /// it opens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -321,7 +321,8 @@ export async function connectEditor(): Promise<void> {
       command === "findUsages" ||
       command === "typeHierarchy" ||
       command === "callHierarchy" ||
-      command === "quickDocumentation"
+      command === "quickDocumentation" ||
+      command === "parameterInfo"
     ) {
       activeCommands()?.run(command);
     } else if (command === "fileStructure") {

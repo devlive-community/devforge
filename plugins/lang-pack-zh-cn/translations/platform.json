@@ -346,6 +346,7 @@
     "typeHierarchy": "类型层次结构",
     "callHierarchy": "调用层次结构",
     "quickDocumentation": "快速文档",
+    "parameterInfo": "参数信息",
     "reformatCode": "重新格式化代码",
     "run": "运行",
     "stop": "停止",
@@ -409,7 +410,8 @@
       "tabSize": "制表符宽度",
       "insertSpaces": "用空格缩进",
       "wordWrap": "自动换行",
-      "lineNumbers": "显示行号"
+      "lineNumbers": "显示行号",
+      "inlayHints": "显示嵌入提示"
     },
     "title": "设置",
     "pageList": "设置页面",
@@ -482,6 +484,8 @@
         "references": "查找用法",
         "typeHierarchy": "类型层次结构",
         "callHierarchy": "调用层次结构",
+        "signatureHelp": "参数信息",
+        "inlayHints": "嵌入提示",
         "diagnostics": "问题"
       }
     }
@@ -577,7 +581,8 @@
       "references": "找不到用法",
       "typeHierarchy": "此处没有可显示层次结构的类型",
       "callHierarchy": "此处没有可显示调用的方法",
-      "documentation": "找不到文档"
+      "documentation": "找不到文档",
+      "parameterInfo": "没有可显示的参数"
     }
   },
   "fileStructure": {

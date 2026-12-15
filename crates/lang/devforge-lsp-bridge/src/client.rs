@@ -156,6 +156,15 @@ pub fn client_capabilities() -> Value {
                 },
             },
             "hover": { "contentFormat": ["markdown", "plaintext"] },
+            "signatureHelp": {
+                "signatureInformation": {
+                    "documentationFormat": ["markdown", "plaintext"],
+                    "parameterInformation": { "labelOffsetSupport": true },
+                    "activeParameterSupport": true,
+                },
+                "contextSupport": true,
+            },
+            "inlayHint": {},
             "definition": { "linkSupport": true },
             "implementation": { "linkSupport": true },
             "typeDefinition": { "linkSupport": true },
