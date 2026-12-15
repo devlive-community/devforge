@@ -9,6 +9,8 @@ import {
   completionType,
   goToPlace,
   language,
+  showHierarchyAt,
+  type HierarchyItem,
   type LanguageInfo,
   type LanguageProvider,
   settled,
@@ -113,6 +115,8 @@ test("quick documentation shows the hover at the cursor until the cursor moves",
     implementation: () => Promise.resolve([]),
     typeDefinition: () => Promise.resolve([]),
     references: () => Promise.resolve([]),
+    hierarchy: () => Promise.resolve([]),
+    hierarchyChildren: () => Promise.resolve([]),
     open: () => {},
     none: (kind) => none.push(kind),
   };
@@ -182,6 +186,8 @@ test("usages are listed even when there is one; a jump to one place goes there",
     implementation: () => Promise.resolve([]),
     typeDefinition: () => Promise.resolve([]),
     references: () => Promise.resolve([place]),
+    hierarchy: () => Promise.resolve([]),
+    hierarchyChildren: () => Promise.resolve([]),
     open: () => opened.push("open"),
     choose: (_targets, kind) => chosen.push(kind),
   };
@@ -190,4 +196,36 @@ test("usages are listed even when there is one; a jump to one place goes there",
   assert.equal(await goToPlace("references", view, provider, document, 0), true);
   assert.equal(await goToPlace("definition", view, provider, document, 0), true);
   assert.deepEqual([chosen, opened], [["references"], ["open"]]);
+});
+
+test("a hierarchy is shown when the provider has its top, and said when not", async () => {
+  const top: HierarchyItem = { name: "List", kind: "interface", provider: "p", data: 1 };
+  let items: HierarchyItem[] = [top];
+  const shown: unknown[] = [];
+  const none: string[] = [];
+  const provider: LanguageProvider = {
+    info: () => ({ typeHierarchy: true, callHierarchy: false }) as LanguageInfo,
+    completion: () => Promise.reject(new Error("unused")),
+    hover: () => Promise.resolve(null),
+    definition: () => Promise.resolve([]),
+    implementation: () => Promise.resolve([]),
+    typeDefinition: () => Promise.resolve([]),
+    references: () => Promise.resolve([]),
+    hierarchy: (_version, offset, kind) => {
+      assert.deepEqual([offset, kind], [0, "type"]);
+      return Promise.resolve(items);
+    },
+    hierarchyChildren: () => Promise.resolve([]),
+    open: () => {},
+    showHierarchy: (kind, found) => shown.push([kind, found.length]),
+    none: (kind) => none.push(kind),
+  };
+  const document = sync(() => Promise.resolve({ version: 1 }));
+  const view = headless(EditorState.create({ doc: "List" }));
+  assert.equal(await showHierarchyAt("type", view, provider, document, 0), true);
+  items = [];
+  assert.equal(await showHierarchyAt("type", view, provider, document, 0), false);
+  assert.equal(await showHierarchyAt("call", view, provider, document, 0), false);
+  assert.deepEqual(shown, [["type", 1]]);
+  assert.deepEqual(none, ["typeHierarchy", "callHierarchy"]);
 });

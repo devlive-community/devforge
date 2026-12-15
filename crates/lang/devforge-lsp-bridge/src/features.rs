@@ -377,6 +377,136 @@ pub fn targets(answer: &Value) -> Vec<Target> {
         .collect()
 }
 
+/// One node of a type or call hierarchy.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HierarchyItem {
+    pub name: String,
+    /// A symbol kind by name: `class`, `interface`, `method`…
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Its name where it is declared, when the file is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<Target>,
+    /// For a caller or a callee: the calls that make it one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<Target>,
+    /// What answered, to be asked again for what is under it.
+    pub provider: String,
+    /// The provider's own item.
+    pub data: Value,
+}
+
+/// The name of an LSP `SymbolKind`.
+pub fn symbol_kind(kind: &Value) -> &'static str {
+    const NAMES: [&str; 26] = [
+        "file",
+        "module",
+        "namespace",
+        "package",
+        "class",
+        "method",
+        "property",
+        "field",
+        "constructor",
+        "enum",
+        "interface",
+        "function",
+        "variable",
+        "constant",
+        "string",
+        "number",
+        "boolean",
+        "array",
+        "object",
+        "key",
+        "null",
+        "enumMember",
+        "struct",
+        "event",
+        "operator",
+        "typeParameter",
+    ];
+    kind.as_u64()
+        .and_then(|n| usize::try_from(n).ok()?.checked_sub(1))
+        .and_then(|i| NAMES.get(i))
+        .copied()
+        .unwrap_or("object")
+}
+
+/// A `TypeHierarchyItem` or `CallHierarchyItem` of a server, `provider` its name.
+fn hierarchy_item(item: &Value, provider: &str) -> Option<HierarchyItem> {
+    let target = item["uri"]
+        .as_str()
+        .and_then(location_path)
+        .and_then(|path| {
+            let range = item.get("selectionRange").or_else(|| item.get("range"))?;
+            Some(Target {
+                path: PathBuf::from(path),
+                range: serde_json::from_value(range.clone()).ok()?,
+            })
+        });
+    Some(HierarchyItem {
+        name: item["name"].as_str()?.to_string(),
+        kind: symbol_kind(&item["kind"]).to_string(),
+        detail: item["detail"].as_str().map(str::to_string),
+        target,
+        calls: Vec::new(),
+        provider: provider.to_string(),
+        data: item.clone(),
+    })
+}
+
+/// The items of a server's `prepare…Hierarchy`, `supertypes` or `subtypes` answer.
+pub fn hierarchy_items(answer: &Value, provider: &str) -> Vec<HierarchyItem> {
+    answer
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| hierarchy_item(item, provider))
+        .collect()
+}
+
+/// The callers (`incomingCalls`, `[{from, fromRanges}]`) or callees (`outgoingCalls`,
+/// `[{to, fromRanges}]`) a server answers about the item in the file `caller_file`: the ranges
+/// of a callee's calls are in that file, a caller's in its own.
+pub fn call_items(
+    answer: &Value,
+    provider: &str,
+    incoming: bool,
+    caller_file: Option<&std::path::Path>,
+) -> Vec<HierarchyItem> {
+    let field = if incoming { "from" } else { "to" };
+    answer
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|call| {
+            let mut item = hierarchy_item(&call[field], provider)?;
+            let file = if incoming {
+                item.target.as_ref().map(|t| t.path.clone())
+            } else {
+                caller_file.map(std::path::Path::to_path_buf)
+            };
+            if let Some(file) = file {
+                item.calls = call["fromRanges"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|range| {
+                        Some(Target {
+                            path: file.clone(),
+                            range: serde_json::from_value(range.clone()).ok()?,
+                        })
+                    })
+                    .collect();
+            }
+            Some(item)
+        })
+        .collect()
+}
+
 /// A problem the server reported, in UTF-16 offsets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Diagnostic {

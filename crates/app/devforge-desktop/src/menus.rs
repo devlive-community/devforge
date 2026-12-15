@@ -90,7 +90,7 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 12] = [
+const EDITOR_COMMANDS: [(&str, &str); 14] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
@@ -102,6 +102,8 @@ const EDITOR_COMMANDS: [(&str, &str); 12] = [
     ("platform.editor.gotoImplementation", "gotoImplementation"),
     ("platform.editor.gotoTypeDeclaration", "gotoTypeDeclaration"),
     ("platform.editor.findUsages", "findUsages"),
+    ("platform.editor.typeHierarchy", "typeHierarchy"),
+    ("platform.editor.callHierarchy", "callHierarchy"),
     ("platform.editor.quickDocumentation", "quickDocumentation"),
 ];
 
@@ -946,6 +948,22 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.editor.findUsages",
         )
         .keys("Alt+F7")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Code"),
+        command(
+            "platform.typeHierarchy",
+            "action.typeHierarchy",
+            "platform.editor.typeHierarchy",
+        )
+        .keys("Ctrl+H")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Code"),
+        command(
+            "platform.callHierarchy",
+            "action.callHierarchy",
+            "platform.editor.callHierarchy",
+        )
+        .keys("Ctrl+Alt+H")
         .when("window.kind == 'project'")
         .in_group("Navigate.Code"),
         command(

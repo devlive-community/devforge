@@ -343,6 +343,8 @@
     "gotoImplementation": "实现",
     "gotoTypeDeclaration": "类型声明",
     "findUsages": "查找用法",
+    "typeHierarchy": "类型层次结构",
+    "callHierarchy": "调用层次结构",
     "quickDocumentation": "快速文档",
     "reformatCode": "重新格式化代码",
     "run": "运行",
@@ -478,6 +480,8 @@
         "implementation": "跳转到实现",
         "typeDefinition": "跳转到类型声明",
         "references": "查找用法",
+        "typeHierarchy": "类型层次结构",
+        "callHierarchy": "调用层次结构",
         "diagnostics": "问题"
       }
     }
@@ -548,6 +552,19 @@
     "typeToSearch": "输入以搜索",
     "hint": "Tab 切换 · 连按两次 Shift 打开"
   },
+  "hierarchy": {
+    "type": "{name} 的类型层次结构",
+    "call": "{name} 的调用层次结构",
+    "direction": {
+      "subtypes": "子类型",
+      "supertypes": "父类型",
+      "incoming": "调用者",
+      "outgoing": "被调用者"
+    },
+    "calls": "{count} 处调用",
+    "loading": "加载中…",
+    "failed": "加载失败"
+  },
   "places": {
     "definition": "选择声明（{count} 个）",
     "implementation": "选择实现（{count} 个）",
@@ -558,6 +575,8 @@
       "implementation": "找不到实现",
       "typeDefinition": "找不到类型声明",
       "references": "找不到用法",
+      "typeHierarchy": "此处没有可显示层次结构的类型",
+      "callHierarchy": "此处没有可显示调用的方法",
       "documentation": "找不到文档"
     }
   },

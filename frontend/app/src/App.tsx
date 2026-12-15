@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ProjectInfo } from "./boot.ts";
 import { EditorArea } from "./editor/EditorArea.tsx";
 import { FileStructure } from "./editor/FileStructure.tsx";
+import { HierarchyView } from "./editor/HierarchyView.tsx";
 import { PlacePicker } from "./editor/PlacePicker.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
 import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
@@ -26,6 +27,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <FindInFiles />
       <FileStructure />
       <PlacePicker />
+      <HierarchyView />
       <RunConfigurationsDialog />
       <QuitDialog />
       <Toaster closeLabel={t("common.close")} />

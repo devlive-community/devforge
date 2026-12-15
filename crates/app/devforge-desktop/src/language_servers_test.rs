@@ -961,3 +961,109 @@ fn a_plugin_sends_its_server_a_request_of_its_own() {
         "language.server-unknown"
     );
 }
+
+#[test]
+fn a_service_answers_a_hierarchy_and_what_is_under_its_items() {
+    let f = fixture();
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({
+                "id": "svc",
+                "language": "plaintext",
+                "impl": "native",
+                "extensions": [".txt"],
+                "capabilities": ["typeHierarchy", "callHierarchy"],
+            }),
+        )
+        .expect("service"),
+    );
+    let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let heard = Arc::clone(&asked);
+    f.servers.set_caller(move |_plugin, _implementation, method, args| {
+        heard.lock().expect("asked").push(json!([method, args.get("direction")]));
+        let path = args["path"].clone();
+        if args.get("item").is_some() {
+            let path = args["item"]["path"].clone();
+            return Ok(json!([{
+                "name": "Under", "kind": "class", "path": path, "start": 8, "end": 11,
+                "calls": [{ "path": path, "start": 4, "end": 7 }],
+            }]));
+        }
+        Ok(json!([{ "name": "Top", "kind": "interface", "detail": "a", "path": path, "start": 0, "end": 3 }]))
+    });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "one two one one\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    let can = f.servers.info(info.id);
+    assert_eq!(
+        (&can["typeHierarchy"], &can["callHierarchy"]),
+        (&json!(true), &json!(true))
+    );
+
+    let items = f
+        .servers
+        .hierarchy(Hierarchy::Type, info.id, info.version, 1)
+        .expect("hierarchy");
+    let top = &items[0];
+    assert_eq!(
+        (
+            &top["name"],
+            &top["kind"],
+            &top["provider"],
+            &top["target"]["range"]["end"]["character"]
+        ),
+        (
+            &json!("Top"),
+            &json!("interface"),
+            &json!("com.example.native/svc"),
+            &json!(3)
+        )
+    );
+    let under = f
+        .servers
+        .hierarchy_children(
+            Hierarchy::Type,
+            info.id,
+            "subtypes",
+            "com.example.native/svc",
+            &top["data"],
+        )
+        .expect("children");
+    assert_eq!(under[0]["name"], json!("Under"));
+    assert_eq!(
+        under[0]["calls"][0]["range"]["start"]["character"],
+        json!(4)
+    );
+    assert!(
+        f.servers
+            .hierarchy_children(
+                Hierarchy::Type,
+                info.id,
+                "incoming",
+                "com.example.native/svc",
+                &top["data"]
+            )
+            .is_err(),
+        "a type hierarchy has no callers"
+    );
+    assert_eq!(
+        *asked.lock().expect("asked"),
+        [
+            json!(["typeHierarchy", null]),
+            json!(["typeHierarchy", "subtypes"])
+        ]
+    );
+}

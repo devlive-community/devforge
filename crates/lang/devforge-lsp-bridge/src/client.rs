@@ -160,6 +160,8 @@ pub fn client_capabilities() -> Value {
             "implementation": { "linkSupport": true },
             "typeDefinition": { "linkSupport": true },
             "references": {},
+            "typeHierarchy": {},
+            "callHierarchy": {},
             "publishDiagnostics": { "relatedInformation": false, "versionSupport": true },
         },
         "window": { "workDoneProgress": true },

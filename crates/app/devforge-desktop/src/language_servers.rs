@@ -49,6 +49,10 @@
 //! `language/info` (`{id}`), `language/completion` (`{id, version, offset, trigger?}`),
 //! `language/hover`, `language/definition`, `language/implementation`,
 //! `language/typeDefinition` and `language/references` (`{id, version, offset}`), offsets in UTF-16
+//! of the document at `version`. `language/hierarchy` (`{id, version, offset, kind}`, `kind`
+//! `type` or `call`) answers the hierarchy's items at `offset`, and `language/hierarchyChildren`
+//! (`{id, kind, direction, provider, data}`, from an item it answered) what is under an item:
+//! `supertypes` or `subtypes` of a type, `incoming` (callers) or `outgoing` (callees) calls;
 //! of the document at `version`; sessions hear `language/changed` (`{id}`) when what a
 //! document's servers can do changes.
 
@@ -62,6 +66,7 @@ use devforge_base::{Error, PluginId, Result};
 use devforge_core::{DocumentId, DocumentSnapshot};
 use devforge_lsp_bridge::features::{self, Completions};
 use devforge_lsp_bridge::sync::wants_saves;
+use devforge_lsp_bridge::uri::location_path;
 use devforge_lsp_bridge::{
     Change, LanguageServer, ServerCommand, ServerEvents, ServerOptions, SyncKind, SyncedDocument,
     file_uri, sync_kind,
@@ -94,6 +99,49 @@ const START_TIMEOUT: Duration = Duration::from_secs(180);
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 const HOVER_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFINITION_TIMEOUT: Duration = Duration::from_secs(10);
+/// The hierarchies of types and of calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Hierarchy {
+    Type,
+    Call,
+}
+
+impl Hierarchy {
+    const fn capability(self) -> &'static str {
+        match self {
+            Self::Type => "typeHierarchy",
+            Self::Call => "callHierarchy",
+        }
+    }
+
+    const fn server_provider(self) -> &'static str {
+        match self {
+            Self::Type => "typeHierarchyProvider",
+            Self::Call => "callHierarchyProvider",
+        }
+    }
+
+    const fn prepare_method(self) -> &'static str {
+        match self {
+            Self::Type => "textDocument/prepareTypeHierarchy",
+            Self::Call => "textDocument/prepareCallHierarchy",
+        }
+    }
+
+    /// The server's method for what is in `direction` of an item; `None` for a direction the
+    /// hierarchy has not.
+    fn children_method(self, direction: &str) -> Option<&'static str> {
+        match (self, direction) {
+            (Self::Type, "supertypes") => Some("typeHierarchy/supertypes"),
+            (Self::Type, "subtypes") => Some("typeHierarchy/subtypes"),
+            (Self::Call, "incoming") => Some("callHierarchy/incomingCalls"),
+            (Self::Call, "outgoing") => Some("callHierarchy/outgoingCalls"),
+            _ => None,
+        }
+    }
+}
+
 /// Finding usages reads the whole project.
 const REFERENCES_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -1247,6 +1295,8 @@ impl LanguageServers {
             "implementation": !routed("implementationProvider", "implementation").is_empty(),
             "typeDefinition": !routed("typeDefinitionProvider", "typeDefinition").is_empty(),
             "references": !routed("referencesProvider", "references").is_empty(),
+            "typeHierarchy": !routed("typeHierarchyProvider", "typeHierarchy").is_empty(),
+            "callHierarchy": !routed("callHierarchyProvider", "callHierarchy").is_empty(),
             "triggerCharacters": triggers,
         })
     }
@@ -1376,6 +1426,119 @@ impl LanguageServers {
 
     pub fn references(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
         self.places(Places::References, id, version, offset)
+    }
+
+    /// The items of the hierarchy `kind` at `offset`, from the first provider that knows.
+    pub fn hierarchy(
+        &self,
+        kind: Hierarchy,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+    ) -> Result<Value> {
+        let capability = kind.capability();
+        let routed = self.routed(id, Some(version), Some(kind.server_provider()), capability)?;
+        let this = self.this.clone();
+        let found = self.ask(
+            routed,
+            capability,
+            Arc::new(move |answerer: &Answerer| match answerer {
+                Answerer::Server(running, document) => {
+                    let params = features::position_params(document, offset);
+                    let answer = running.server.request(
+                        kind.prepare_method(),
+                        params,
+                        REFERENCES_TIMEOUT,
+                    )?;
+                    Ok(features::hierarchy_items(&answer, &running.def.provider()))
+                }
+                Answerer::Code(def, document) => {
+                    let servers = this
+                        .upgrade()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let answer = servers.call_code(
+                        def,
+                        kind.capability(),
+                        &language_services::place_params(document, offset),
+                    )?;
+                    servers.code_items(def, &answer)
+                }
+            }),
+            |found: &Vec<features::HierarchyItem>| found.is_empty(),
+            |found: &Vec<features::HierarchyItem>| {
+                json!(found.iter().map(|i| i.name.clone()).collect::<Vec<_>>())
+            },
+        )?;
+        to_value(&found.unwrap_or_default())
+    }
+
+    /// What is in `direction` of an item of the hierarchy `kind` that `provider` answered for
+    /// the document `id`; `data` is the provider's own item.
+    pub fn hierarchy_children(
+        &self,
+        kind: Hierarchy,
+        id: DocumentId,
+        direction: &str,
+        provider: &str,
+        data: &Value,
+    ) -> Result<Value> {
+        let Some(method) = kind.children_method(direction) else {
+            return Err(Error::new("language.hierarchy.direction").with("direction", direction));
+        };
+        let routed = self.routed(id, None, Some(kind.server_provider()), kind.capability())?;
+        let Some((_, answerer)) = routed.into_iter().find(|(name, _)| name == provider) else {
+            return Err(Error::new("language.service.unavailable").with("provider", provider));
+        };
+        let found = match &answerer {
+            Answerer::Server(running, _) => {
+                let answer =
+                    running
+                        .server
+                        .request(method, json!({ "item": data }), REFERENCES_TIMEOUT)?;
+                match kind {
+                    Hierarchy::Type => features::hierarchy_items(&answer, provider),
+                    Hierarchy::Call => {
+                        let file = data["uri"]
+                            .as_str()
+                            .and_then(location_path)
+                            .map(PathBuf::from);
+                        features::call_items(
+                            &answer,
+                            provider,
+                            direction == "incoming",
+                            file.as_deref(),
+                        )
+                    }
+                }
+            }
+            Answerer::Code(def, _) => {
+                let answer = self.call_code(
+                    def,
+                    kind.capability(),
+                    &json!({ "item": data, "direction": direction }),
+                )?;
+                self.code_items(def, &answer)?
+            }
+        };
+        to_value(&found)
+    }
+
+    /// Calls `method` of the code of the service `def` with `args`.
+    fn call_code(&self, def: &ServiceDef, method: &str, args: &Value) -> Result<Value> {
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("language.service.unavailable"))?;
+        caller(&def.plugin, &def.implementation, method, args)
+    }
+
+    /// The hierarchy items of an answer of the service `def`.
+    fn code_items(&self, def: &ServiceDef, answer: &Value) -> Result<Vec<features::HierarchyItem>> {
+        language_services::hierarchy_items(&def.plugin, &def.provider(), answer, |path| {
+            self.documents
+                .text_of(path)
+                .or_else(|| std::fs::read_to_string(path).ok())
+        })
     }
 
     /// The places `kind` asks for about what is at `offset`, from the first provider that knows.
@@ -1792,6 +1955,22 @@ impl LanguageServers {
             let params: AtParams = from_value(params)?;
             this.references(params.id, params.version, params.offset)
         })?;
+        let this = Arc::clone(self);
+        router.request("language/hierarchy", move |params, _context| {
+            let params: HierarchyParams = from_value(params)?;
+            this.hierarchy(params.kind, params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/hierarchyChildren", move |params, _context| {
+            let params: ChildrenParams = from_value(params)?;
+            this.hierarchy_children(
+                params.kind,
+                params.id,
+                &params.direction,
+                &params.provider,
+                &params.data,
+            )
+        })?;
         Ok(())
     }
 }
@@ -1899,6 +2078,23 @@ struct RequestParams {
 #[derive(Debug, Deserialize)]
 struct IdParams {
     id: DocumentId,
+}
+
+#[derive(Debug, Deserialize)]
+struct HierarchyParams {
+    id: DocumentId,
+    version: u64,
+    offset: usize,
+    kind: Hierarchy,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChildrenParams {
+    id: DocumentId,
+    kind: Hierarchy,
+    direction: String,
+    provider: String,
+    data: Value,
 }
 
 #[derive(Debug, Deserialize)]

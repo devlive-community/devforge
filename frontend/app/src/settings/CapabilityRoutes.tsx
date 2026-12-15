@@ -35,6 +35,8 @@ const CAPABILITY_TITLES = {
   implementation: "settings.languages.capability.implementation",
   typeDefinition: "settings.languages.capability.typeDefinition",
   references: "settings.languages.capability.references",
+  typeHierarchy: "settings.languages.capability.typeHierarchy",
+  callHierarchy: "settings.languages.capability.callHierarchy",
   diagnostics: "settings.languages.capability.diagnostics",
 } as const;
 

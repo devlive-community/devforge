@@ -43,7 +43,15 @@ import {
   shrinkSelection,
   structure,
 } from "./structure.ts";
-import { type LanguageProvider, type PlaceKind, goToPlace, language, showDocumentation } from "./language.ts";
+import {
+  type HierarchyKind,
+  type LanguageProvider,
+  type PlaceKind,
+  goToPlace,
+  language,
+  showDocumentation,
+  showHierarchyAt,
+} from "./language.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
@@ -58,6 +66,12 @@ const JUMPS: Partial<Record<string, PlaceKind>> = {
   gotoImplementation: "implementation",
   gotoTypeDeclaration: "typeDefinition",
   findUsages: "references",
+};
+
+/** The hierarchies `run` shows, by command. */
+const HIERARCHIES: Partial<Record<string, HierarchyKind>> = {
+  typeHierarchy: "type",
+  callHierarchy: "call",
 };
 
 /** The editor settings the user can change. */
@@ -151,7 +165,7 @@ export interface Editor {
   /**
    * Runs an editor command: `expandSelection`, `shrinkSelection`, `toggleBreakpoint`, or a jump
    * from the cursor: `gotoDeclaration`, `gotoImplementation`, `gotoTypeDeclaration` or
-   * `findUsages`.
+   * `findUsages`; or a hierarchy of what is at the cursor: `typeHierarchy`, `callHierarchy`.
    */
   run(command: string): boolean;
   /** Shows the file's breakpoints. */
@@ -471,6 +485,13 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
       if (command === "quickDocumentation" && options.language) {
         void showDocumentation(view, options.language, sync, view.state.selection.main.head).catch(
+          options.onError ?? (() => {}),
+        );
+        return true;
+      }
+      const hierarchy = HIERARCHIES[command];
+      if (hierarchy && options.language) {
+        void showHierarchyAt(hierarchy, view, options.language, sync, view.state.selection.main.head).catch(
           options.onError ?? (() => {}),
         );
         return true;

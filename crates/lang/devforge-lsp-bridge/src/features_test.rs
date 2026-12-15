@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use serde_json::json;
 
 use super::{
-    completion_params, completions, diagnostics, hover, markdown, plain_snippet, targets,
-    trigger_characters,
+    call_items, completion_params, completions, diagnostics, hierarchy_items, hover, markdown,
+    plain_snippet, symbol_kind, targets, trigger_characters,
 };
 use crate::sync::SyncedDocument;
 
@@ -129,4 +129,50 @@ fn diagnostics_are_ranges_of_the_document() {
         trigger_characters(&json!({ "completionProvider": { "triggerCharacters": [".", ":"] } })),
         [".", ":"]
     );
+}
+
+#[test]
+fn hierarchy_items_keep_the_server_item_and_place_the_calls() {
+    let item = |name: &str, uri: &str| {
+        json!({
+            "name": name, "kind": 6, "detail": "d", "uri": uri,
+            "range": { "start": { "line": 1, "character": 0 }, "end": { "line": 3, "character": 1 } },
+            "selectionRange": { "start": { "line": 1, "character": 4 }, "end": { "line": 1, "character": 7 } },
+        })
+    };
+    let items = hierarchy_items(&json!([item("run", "file:///a/A.java")]), "jdt");
+    assert_eq!(items[0].kind, "method");
+    assert_eq!(
+        items[0].target.as_ref().map(|t| t.range.start.character),
+        Some(4)
+    );
+    assert_eq!(items[0].data["name"], json!("run"));
+    assert_eq!(items[0].provider, "jdt");
+
+    let range =
+        json!({ "start": { "line": 9, "character": 2 }, "end": { "line": 9, "character": 5 } });
+    let incoming = call_items(
+        &json!([{ "from": item("caller", "file:///a/B.java"), "fromRanges": [range] }]),
+        "jdt",
+        true,
+        Some(std::path::Path::new("/a/A.java")),
+    );
+    assert_eq!(
+        incoming[0].calls[0].path,
+        std::path::PathBuf::from("/a/B.java"),
+        "in the caller"
+    );
+    let outgoing = call_items(
+        &json!([{ "to": item("callee", "file:///a/C.java"), "fromRanges": [range] }]),
+        "jdt",
+        false,
+        Some(std::path::Path::new("/a/A.java")),
+    );
+    assert_eq!(
+        outgoing[0].calls[0].path,
+        std::path::PathBuf::from("/a/A.java"),
+        "in the item asked about"
+    );
+    assert_eq!(symbol_kind(&json!(11)), "interface");
+    assert_eq!(symbol_kind(&json!(99)), "object");
 }

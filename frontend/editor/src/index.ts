@@ -26,10 +26,14 @@ export {
   language,
   markdownElement,
   settled,
+  showHierarchyAt,
 } from "./language.ts";
 export type {
   CompletionItem,
   Completions,
+  HierarchyDirection,
+  HierarchyItem,
+  HierarchyKind,
   HoverAnswer,
   LanguageInfo,
   LanguageProvider,

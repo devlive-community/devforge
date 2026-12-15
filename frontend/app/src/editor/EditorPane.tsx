@@ -5,6 +5,7 @@ import {
   type Completions,
   type DocumentInfo,
   type DocumentView,
+  type HierarchyItem,
   type HoverAnswer,
   type LanguageInfo,
   type OutlineNode,
@@ -36,6 +37,7 @@ import {
   openFile,
 } from "./store.ts";
 import { choosePlace } from "./PlacePicker.tsx";
+import { showHierarchy } from "./HierarchyView.tsx";
 import { attachRevealer, flushReveal } from "./reveals.ts";
 
 /** How long the text rests before its structure is asked for again. */
@@ -185,6 +187,28 @@ export function EditorPane({
           call<Target[]>("language/typeDefinition", { version, offset }),
         references: (version, offset) =>
           call<Target[]>("language/references", { version, offset }),
+        hierarchy: (version, offset, kind) =>
+          call<HierarchyItem[]>("language/hierarchy", { version, offset, kind }),
+        hierarchyChildren: (kind, direction, item) =>
+          call<HierarchyItem[]>("language/hierarchyChildren", {
+            kind,
+            direction,
+            provider: item.provider,
+            data: item.data,
+          }),
+        showHierarchy: (kind, items) =>
+          showHierarchy(
+            kind,
+            items,
+            (direction, item) =>
+              call<HierarchyItem[]>("language/hierarchyChildren", {
+                kind,
+                direction,
+                provider: item.provider,
+                data: item.data,
+              }),
+            showTarget,
+          ),
         open: showTarget,
         choose: (targets, kind) => choosePlace(targets, kind, showTarget),
         none: (kind) => toast({ title: i18next.t(`places.none.${kind}`) }),

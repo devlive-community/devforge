@@ -343,6 +343,8 @@
     "gotoImplementation": "Implementations",
     "gotoTypeDeclaration": "Type Declaration",
     "findUsages": "Find Usages",
+    "typeHierarchy": "Type Hierarchy",
+    "callHierarchy": "Call Hierarchy",
     "quickDocumentation": "Quick Documentation",
     "reformatCode": "Reformat Code",
     "run": "Run",
@@ -478,6 +480,8 @@
         "implementation": "Go to implementation",
         "typeDefinition": "Go to type declaration",
         "references": "Find usages",
+        "typeHierarchy": "Type hierarchy",
+        "callHierarchy": "Call hierarchy",
         "diagnostics": "Problems"
       }
     }
@@ -548,6 +552,19 @@
     "typeToSearch": "Type to search",
     "hint": "Tab switches · Shift Shift opens"
   },
+  "hierarchy": {
+    "type": "Type hierarchy of {name}",
+    "call": "Call hierarchy of {name}",
+    "direction": {
+      "subtypes": "Subtypes",
+      "supertypes": "Supertypes",
+      "incoming": "Callers",
+      "outgoing": "Callees"
+    },
+    "calls": "{count} calls",
+    "loading": "Loading…",
+    "failed": "Could not load"
+  },
   "places": {
     "definition": "Choose a declaration ({count})",
     "implementation": "Choose an implementation ({count})",
@@ -558,6 +575,8 @@
       "implementation": "No implementations found",
       "typeDefinition": "No type declaration found",
       "references": "No usages found",
+      "typeHierarchy": "No type here to show the hierarchy of",
+      "callHierarchy": "No method here to show the calls of",
       "documentation": "No documentation found"
     }
   },

@@ -11,7 +11,7 @@ import {
   type CompletionResult,
   type CompletionSource,
 } from "@codemirror/autocomplete";
-import { type ChangeSpec, type EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
+import { type ChangeSpec, type EditorState, type Extension, Prec, StateEffect, StateField } from "@codemirror/state";
 import DOMPurify from "dompurify";
 import {
   Decoration,
@@ -35,6 +35,8 @@ export interface LanguageInfo {
   implementation: boolean;
   typeDefinition: boolean;
   references: boolean;
+  typeHierarchy: boolean;
+  callHierarchy: boolean;
   triggerCharacters: string[];
 }
 
@@ -45,6 +47,8 @@ export const NO_LANGUAGE: LanguageInfo = {
   implementation: false,
   typeDefinition: false,
   references: false,
+  typeHierarchy: false,
+  callHierarchy: false,
   triggerCharacters: [],
 };
 
@@ -53,6 +57,27 @@ export const NO_LANGUAGE: LanguageInfo = {
  * or where it is used.
  */
 export type PlaceKind = "definition" | "implementation" | "typeDefinition" | "references";
+
+/** The hierarchies: of a type's supertypes and subtypes, of a method's callers and callees. */
+export type HierarchyKind = "type" | "call";
+
+/** What is under an item of a hierarchy: `supertypes` or `subtypes`, `incoming` or `outgoing` calls. */
+export type HierarchyDirection = "supertypes" | "subtypes" | "incoming" | "outgoing";
+
+/** One node of a hierarchy, as the provider that answered it gave it. */
+export interface HierarchyItem {
+  name: string;
+  /** A symbol kind by name: `class`, `interface`, `method`… */
+  kind: string;
+  detail?: string;
+  /** Its name where it is declared, when the file is known. */
+  target?: Target;
+  /** For a caller or a callee: the calls that make it one. */
+  calls?: Target[];
+  /** What answered, asked again for what is under it. */
+  provider: string;
+  data: unknown;
+}
 
 export interface TextEdit {
   from: number;
@@ -102,12 +127,18 @@ export interface LanguageProvider {
   implementation(version: number, offset: number): Promise<Target[]>;
   typeDefinition(version: number, offset: number): Promise<Target[]>;
   references(version: number, offset: number): Promise<Target[]>;
+  /** The items of hierarchy `kind` at `offset`. */
+  hierarchy(version: number, offset: number, kind: HierarchyKind): Promise<HierarchyItem[]>;
+  /** What is in `direction` of `item`, asked of the provider that answered it. */
+  hierarchyChildren(kind: HierarchyKind, direction: HierarchyDirection, item: HierarchyItem): Promise<HierarchyItem[]>;
+  /** Shows a hierarchy whose top is `items`. */
+  showHierarchy?(kind: HierarchyKind, items: HierarchyItem[]): void;
   /** Shows a place: the editor's own file or another one. */
   open(target: Target): void;
   /** Lets the user pick one of several places found; without it the first is shown. */
   choose?(targets: Target[], kind: PlaceKind): void;
   /** Says a jump or the documentation the user asked for found nothing. */
-  none?(kind: PlaceKind | "documentation"): void;
+  none?(kind: PlaceKind | "documentation" | "typeHierarchy" | "callHierarchy"): void;
 }
 
 /** How long a question waits for the editor's typing to reach the core. */
@@ -416,6 +447,31 @@ export async function goToPlace(
   return true;
 }
 
+/** Shows hierarchy `kind` of what is at `pos`; false when nothing answers. */
+export async function showHierarchyAt(
+  kind: HierarchyKind,
+  view: EditorView,
+  provider: LanguageProvider,
+  sync: DocumentSync,
+  pos: number,
+): Promise<boolean> {
+  const capability = kind === "type" ? "typeHierarchy" : "callHierarchy";
+  if (!provider.info()[capability]) {
+    provider.none?.(capability);
+    return false;
+  }
+  const version = await settled(sync);
+  if (version === null) return false;
+  const items = await provider.hierarchy(version, pos, kind);
+  if (view.state.doc.length < pos) return false;
+  if (items.length === 0) {
+    provider.none?.(capability);
+    return false;
+  }
+  provider.showHierarchy?.(kind, items);
+  return true;
+}
+
 /** Goes to the definition of what is at `pos`; false when the servers cannot tell. */
 export function goToDefinition(view: EditorView, provider: LanguageProvider, sync: DocumentSync, pos: number): Promise<boolean> {
   return goToPlace("definition", view, provider, sync, pos);
@@ -539,7 +595,7 @@ function definitionLinks(provider: LanguageProvider, sync: DocumentSync): Extens
 /**
  * Completion, hovers and jumps for `provider`: to the declaration (F12, Mod-b, Mod-click), to
  * implementations (Mod-Alt-b, Mod-Alt-click), to the type's declaration (Mod-Shift-b) and to
- * usages (Alt-F7).
+ * usages (Alt-F7), and the type and call hierarchies (Ctrl-h, Ctrl-Alt-h).
  */
 export function language(provider: LanguageProvider, sync: DocumentSync, onError: (reason: unknown) => void): Extension {
   const jump = (kind: PlaceKind) => (view: EditorView, pos: number) => {
@@ -548,6 +604,11 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
   };
   const definition = jump("definition");
   const atCursor = (kind: PlaceKind) => (view: EditorView) => jump(kind)(view, view.state.selection.main.head);
+  const hierarchyAtCursor = (kind: HierarchyKind) => (view: EditorView) => {
+    if (!provider.info()[kind === "type" ? "typeHierarchy" : "callHierarchy"]) return false;
+    void showHierarchyAt(kind, view, provider, sync, view.state.selection.main.head).catch(onError);
+    return true;
+  };
   return [
     autocompletion({
       override: [completionSource(provider, sync)],
@@ -566,6 +627,13 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
       { key: "Mod-Shift-b", run: atCursor("typeDefinition") },
       { key: "Alt-F7", run: atCursor("references") },
     ]),
+    // Above the platform's own Ctrl-h (delete backward on macOS).
+    Prec.high(
+      keymap.of([
+        { key: "Ctrl-h", run: hierarchyAtCursor("type") },
+        { key: "Ctrl-Alt-h", run: hierarchyAtCursor("call") },
+      ]),
+    ),
     EditorView.domEventHandlers({
       mousedown(event, view) {
         if (!definitionKey(event) || event.button !== 0 || event.shiftKey) return false;

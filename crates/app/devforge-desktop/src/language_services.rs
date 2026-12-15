@@ -23,6 +23,12 @@
 //! - `typeDefinition`, asked the same way: the declaration of the type of what is at `offset`.
 //! - `references`, asked the same way: where what is at `offset` is used, its declaration
 //!   among them, in every file of the project.
+//! - `typeHierarchy` and `callHierarchy`, asked the same way: the type or the method at
+//!   `offset`, `[{name, kind, detail?, path?, start?, end?}]` (`kind` a symbol kind by name,
+//!   `class`, `method`…; `path`, `start` and `end` its name where it is declared). What is under
+//!   an item is asked with `{item, direction}`, `item` one it answered: for a type hierarchy
+//!   `direction` is `supertypes` or `subtypes`, for a call hierarchy `incoming` (the callers)
+//!   or `outgoing` (the callees), each item then with `calls`, `[{path, start, end}]`.
 //! - `hover`, asked the same way: what to show about what is at `offset`, `{markdown, start?,
 //!   end?}` (`start` and `end` of what it is about), or `null`.
 //! - `completion` with `{path, version, text, offset, trigger}` (`trigger` the character
@@ -37,7 +43,9 @@
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_lsp_bridge::features::{self, CompletionItem, Completions, Hover, Target, TextEdit};
+use devforge_lsp_bridge::features::{
+    self, CompletionItem, Completions, HierarchyItem, Hover, Target, TextEdit,
+};
 use devforge_lsp_bridge::lines::LineIndex;
 use devforge_plugin_manifest::Manifest;
 use serde::Deserialize;
@@ -51,6 +59,8 @@ pub const SERVED: &[&str] = &[
     "implementation",
     "typeDefinition",
     "references",
+    "typeHierarchy",
+    "callHierarchy",
     "hover",
     "completion",
 ];
@@ -387,6 +397,63 @@ pub fn targets(
         });
     }
     Ok(targets)
+}
+
+#[derive(Debug, Deserialize)]
+struct RawHierarchyItem {
+    name: String,
+    kind: String,
+    detail: Option<String>,
+    path: Option<PathBuf>,
+    start: Option<usize>,
+    end: Option<usize>,
+    #[serde(default)]
+    calls: Vec<RawTarget>,
+}
+
+/// The items of a `typeHierarchy` or `callHierarchy` answer of the service `provider`, places
+/// in the text `text_of` gives for their files. An item keeps its place only when it is in the
+/// text; a call outside it is left out.
+pub fn hierarchy_items(
+    plugin: &PluginId,
+    provider: &str,
+    answer: &Value,
+    text_of: impl Fn(&Path) -> Option<String>,
+) -> Result<Vec<HierarchyItem>> {
+    let invalid = |e: serde_json::Error| {
+        Error::new("language.service.answer")
+            .with("plugin", plugin.as_str())
+            .with("reason", e.to_string())
+    };
+    let items = answer.as_array().cloned().unwrap_or_default();
+    let mut found = Vec::new();
+    for item in items {
+        let raw: RawHierarchyItem = serde_json::from_value(item.clone()).map_err(invalid)?;
+        let target = match (raw.path, raw.start, raw.end) {
+            (Some(path), Some(start), Some(end)) => {
+                let places = json!([{ "path": path, "start": start, "end": end }]);
+                targets(plugin, &places, &text_of)?.pop()
+            }
+            _ => None,
+        };
+        let calls = serde_json::to_value(
+            raw.calls
+                .iter()
+                .map(|c| json!({ "path": c.path, "start": c.start, "end": c.end }))
+                .collect::<Vec<_>>(),
+        )
+        .map_err(invalid)?;
+        found.push(HierarchyItem {
+            name: raw.name,
+            kind: raw.kind,
+            detail: raw.detail,
+            target,
+            calls: targets(plugin, &calls, &text_of)?,
+            provider: provider.to_string(),
+            data: item,
+        });
+    }
+    Ok(found)
 }
 
 #[cfg(test)]
