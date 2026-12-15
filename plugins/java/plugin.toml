@@ -54,7 +54,16 @@ id = "java"
 language = "java"
 impl = "java"
 extensions = [".java"]
-capabilities = ["definition", "implementation", "typeDefinition", "references", "hover", "completion"]
+capabilities = [
+  "definition",
+  "implementation",
+  "typeDefinition",
+  "references",
+  "typeHierarchy",
+  "callHierarchy",
+  "hover",
+  "completion",
+]
 triggers = ["."]
 
 # Formats Java files by the code style below (Edit > Reformat Code).

@@ -987,6 +987,10 @@ pub use hover::Hover;
 #[path = "usages.rs"]
 mod usages;
 
+#[path = "hierarchy.rs"]
+mod hierarchy;
+pub use hierarchy::HierarchyNode;
+
 #[path = "complete.rs"]
 mod complete;
 pub use complete::{Completion, Completions, Edit};

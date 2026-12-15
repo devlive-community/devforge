@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
-use devforge_java_ide::{Project, SourceFile};
+use devforge_java_ide::{HierarchyNode, Project, SourceFile};
 use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
 use serde::Deserialize;
 use serde_json::Value;
@@ -124,6 +124,50 @@ impl Navigation {
         };
         serde_json::to_value(places)
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+    }
+
+    /// `typeHierarchy` or `callHierarchy` (`{path, text, offset}`): the top of the hierarchy at
+    /// `offset`; or, with `{item, direction}`, what is in `direction` of an item it answered.
+    /// Each item keeps the file first asked about as `origin`, which names its project.
+    pub fn hierarchy(&self, calls: bool, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct Children {
+            item: Value,
+            direction: String,
+        }
+        let invalid = |e: serde_json::Error| {
+            Error::new("plugin.params.invalid").with("reason", e.to_string())
+        };
+        let (origin, nodes) = if args.get("item").is_some() {
+            let Children { item, direction } = serde_json::from_value(args).map_err(invalid)?;
+            let origin: PathBuf =
+                serde_json::from_value(item["origin"].clone()).map_err(invalid)?;
+            let node: HierarchyNode = serde_json::from_value(item).map_err(invalid)?;
+            let Some(root) = self.root_of(&origin) else {
+                return Ok(Value::Array(Vec::new()));
+            };
+            let project = self.project(&root, sources)?;
+            (origin, project.hierarchy_children(&node, &direction))
+        } else {
+            let PlaceArgs { path, text, offset } = serde_json::from_value(args).map_err(invalid)?;
+            let Some(root) = self.root_of(&path) else {
+                return Ok(Value::Array(Vec::new()));
+            };
+            let project = self.project(&root, sources)?;
+            let file = SourceFile::parse(path.clone(), text);
+            let nodes = if calls {
+                project.call_hierarchy(&file, offset)
+            } else {
+                project.type_hierarchy(&file, offset)
+            };
+            (path, nodes)
+        };
+        let mut answer = serde_json::to_value(nodes)
+            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))?;
+        for node in answer.as_array_mut().into_iter().flatten() {
+            node["origin"] = Value::from(origin.to_string_lossy().into_owned());
+        }
+        Ok(answer)
     }
 
     /// `hover` (`{path, text, offset}`): what to show about the name at `offset`, from the

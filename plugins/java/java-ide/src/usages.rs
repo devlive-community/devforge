@@ -19,7 +19,7 @@ impl Project {
         self.as_of(file, |project| project.usages_in(file, offset))
     }
 
-    fn usages_in(&self, file: &SourceFile, offset: usize) -> Vec<Place> {
+    pub(super) fn usages_in(&self, file: &SourceFile, offset: usize) -> Vec<Place> {
         let Some(token) = ident_at(&file.root, offset) else {
             return Vec::new();
         };

@@ -411,3 +411,77 @@ fn completions_come_from_the_model_once_it_is_made() {
     assert_eq!(labels, ["count", "reset()"]);
     assert_eq!(found["items"][1]["kind"], json!("method"));
 }
+
+#[test]
+fn a_hierarchy_is_answered_and_its_items_come_back_for_what_is_under_them() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    write(
+        &main.join("p/Thing.java"),
+        "package p;\ninterface Thing { void spin(); }\n",
+    );
+    let top =
+        "package p;\nclass Top implements Thing { public void spin() {} void go() { spin(); } }\n";
+    write(&main.join("p/Top.java"), top);
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(root, Arc::clone(&sources) as Arc<dyn Sources + Send>);
+    let path = main.join("p/Top.java");
+    let names = |answer: &Value| -> Vec<String> {
+        answer
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|i| i["name"].as_str().unwrap_or("").to_string())
+            .collect()
+    };
+
+    let at = top.find("Top").expect("Top");
+    let types = navigation
+        .hierarchy(
+            false,
+            json!({ "path": path, "text": top, "offset": at }),
+            sources.as_ref(),
+        )
+        .expect("types");
+    assert_eq!(names(&types), ["Top"]);
+    assert_eq!(types[0]["origin"], json!(path), "{types}");
+    let up = navigation
+        .hierarchy(
+            false,
+            json!({ "item": types[0], "direction": "supertypes" }),
+            sources.as_ref(),
+        )
+        .expect("supertypes");
+    assert_eq!(names(&up), ["Object", "Thing"]);
+    // An item outside the sources still knows its project.
+    assert_eq!(up[0].get("path"), None);
+    let object_up = navigation
+        .hierarchy(
+            false,
+            json!({ "item": up[0], "direction": "supertypes" }),
+            sources.as_ref(),
+        )
+        .expect("object");
+    assert_eq!(names(&object_up), Vec::<String>::new());
+
+    let at = top.find("spin()").expect("spin");
+    let calls = navigation
+        .hierarchy(
+            true,
+            json!({ "path": path, "text": top, "offset": at }),
+            sources.as_ref(),
+        )
+        .expect("calls");
+    assert_eq!(names(&calls), ["spin()"]);
+    let callers = navigation
+        .hierarchy(
+            true,
+            json!({ "item": calls[0], "direction": "incoming" }),
+            sources.as_ref(),
+        )
+        .expect("callers");
+    assert_eq!(names(&callers), ["go()"]);
+    assert_eq!(callers[0]["calls"].as_array().map(Vec::len), Some(1));
+}

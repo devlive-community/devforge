@@ -125,6 +125,11 @@ impl Plugin for JavaPlugin {
                 self.navigation
                     .places(asked, args, &HostSources(host.host().clone()))
             }
+            ("java", "typeHierarchy" | "callHierarchy") => self.navigation.hierarchy(
+                method == "callHierarchy",
+                args,
+                &HostSources(host.host().clone()),
+            ),
             ("java", "hover") => self.navigation.hover(args),
             ("java", "completion") => self.navigation.complete(args),
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),

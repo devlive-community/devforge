@@ -21,7 +21,9 @@ pub use braces::pairs;
 pub use diagnostics::{Diagnostic, diagnostics};
 pub use folding::folds;
 pub use highlight::{Highlight, highlights};
-pub use navigate::{Completion, Completions, Edit, Hover, Place, Project, SourceFile};
+pub use navigate::{
+    Completion, Completions, Edit, HierarchyNode, Hover, Place, Project, SourceFile,
+};
 pub use outline::{OutlineNode, outline};
 pub use ranges::ranges;
 
