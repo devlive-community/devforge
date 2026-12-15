@@ -458,6 +458,10 @@ fn the_pool_reuses_sidecars_and_stops_idle_or_dead_ones() {
     };
     pool.get(&other, || Ok(launch(fixture))).expect("other");
     assert_eq!(pool.len(), 2);
+    // Starting the second JVM may take longer than the idle time.
+    first
+        .request("bridge/ping", json!({}), SECOND)
+        .expect("used");
     assert_eq!(pool.reap(), 0, "not idle yet");
 
     std::thread::sleep(Duration::from_millis(350));
