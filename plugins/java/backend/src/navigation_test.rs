@@ -485,3 +485,55 @@ fn a_hierarchy_is_answered_and_its_items_come_back_for_what_is_under_them() {
     assert_eq!(names(&callers), ["go()"]);
     assert_eq!(callers[0]["calls"].as_array().map(Vec::len), Some(1));
 }
+
+#[test]
+fn parameter_info_and_hints_come_once_the_model_is_made() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    write(
+        &main.join("p/Thing.java"),
+        "package p;\nclass Thing {\n  static void copy(String path, boolean force) {}\n}\n",
+    );
+    let text = "package p;\nclass User { void go() { Thing.copy(\"a\", true); } }\n";
+    write(&user, text);
+    let navigation = Arc::new(Navigation::default());
+    let offset = text.find("true").expect("true");
+    let at = json!({ "path": user, "text": text, "offset": offset, "trigger": "," });
+    let range = json!({ "path": user, "text": text, "start": 0, "end": text.len() });
+    assert_eq!(
+        navigation.signature_help(at.clone()).expect("help"),
+        Value::Null
+    );
+    assert_eq!(
+        navigation.inlay_hints(range.clone()).expect("hints"),
+        json!([])
+    );
+
+    let (tell, told) = std::sync::mpsc::channel();
+    navigation.opened(
+        root.clone(),
+        Arc::new(Telling(Fake(Mutex::new(model(&main))), tell)),
+    );
+    told.recv_timeout(Duration::from_secs(10)).expect("made");
+    assert_eq!(
+        navigation.signature_help(at).expect("help"),
+        json!({
+            "signatures": [{
+                "label": "copy(String path, boolean force)",
+                "parameters": [[5, 16], [18, 31]],
+                "active": 1,
+            }],
+            "active": 0,
+        })
+    );
+    let quote = text.find("\"a\"").expect("a");
+    assert_eq!(
+        navigation.inlay_hints(range).expect("hints"),
+        json!([
+            { "offset": quote, "label": "path:", "kind": "parameter", "padRight": true },
+            { "offset": offset, "label": "force:", "kind": "parameter", "padRight": true },
+        ])
+    );
+}

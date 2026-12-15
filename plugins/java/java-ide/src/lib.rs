@@ -22,7 +22,8 @@ pub use diagnostics::{Diagnostic, diagnostics};
 pub use folding::folds;
 pub use highlight::{Highlight, highlights};
 pub use navigate::{
-    Completion, Completions, Edit, HierarchyNode, Hover, Place, Project, SourceFile,
+    Completion, Completions, Edit, HierarchyNode, Hover, InlayHint, Place, Project, SignatureHelp,
+    SignatureInfo, SourceFile,
 };
 pub use outline::{OutlineNode, outline};
 pub use ranges::ranges;

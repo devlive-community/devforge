@@ -68,6 +68,14 @@ struct PlaceArgs {
     offset: usize,
 }
 
+#[derive(Debug, Deserialize)]
+struct RangeArgs {
+    path: PathBuf,
+    text: String,
+    start: usize,
+    end: usize,
+}
+
 impl Navigation {
     /// A project was opened: its model is made now, before it is asked for.
     pub fn opened(self: &Arc<Self>, root: PathBuf, sources: Arc<dyn Sources + Send>) {
@@ -194,6 +202,38 @@ impl Navigation {
             None => Default::default(),
         };
         Ok(serde_json::to_value(found).unwrap_or_default())
+    }
+
+    /// `signatureHelp` (`{path, text, offset, trigger}`): what the call whose argument list
+    /// holds `offset` may mean, `{signatures, active}`; `null` outside one, while the model is
+    /// being made, or where what it calls is not known.
+    pub fn signature_help(&self, args: Value) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(project) = self.ready(&path) else {
+            return Ok(Value::Null);
+        };
+        let file = SourceFile::parse(path, text);
+        serde_json::to_value(project.signature_help(&file, offset))
+            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+    }
+
+    /// `inlayHints` (`{path, text, start, end}`): the parameter names shown before the
+    /// literal arguments in `start..end`; none while the model is being made.
+    pub fn inlay_hints(&self, args: Value) -> Result<Value> {
+        let RangeArgs {
+            path,
+            text,
+            start,
+            end,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let hints = match self.ready(&path) {
+            Some(project) => project.inlay_hints(&SourceFile::parse(path, text), start, end),
+            None => Vec::new(),
+        };
+        serde_json::to_value(hints)
+            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
 
     /// The open project `path` is in: the innermost.

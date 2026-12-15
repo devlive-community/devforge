@@ -63,9 +63,12 @@ capabilities = [
   "callHierarchy",
   "hover",
   "completion",
+  "signatureHelp",
+  "inlayHints",
   "diagnostics",
 ]
 triggers = ["."]
+signatureTriggers = ["(", ","]
 
 # Formats Java files by the code style below (Edit > Reformat Code).
 [[extensions."org.devlive.devforge.platform.formatter"]]

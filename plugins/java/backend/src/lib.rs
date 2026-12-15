@@ -132,6 +132,8 @@ impl Plugin for JavaPlugin {
             ),
             ("java", "hover") => self.navigation.hover(args),
             ("java", "completion") => self.navigation.complete(args),
+            ("java", "signatureHelp") => self.navigation.signature_help(args),
+            ("java", "inlayHints") => self.navigation.inlay_hints(args),
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
             ("stubs", "index") => index(args),
             ("stubs", "buildShared") => jdk_index::build_shared(args),

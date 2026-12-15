@@ -1003,7 +1003,7 @@ pub use hierarchy::HierarchyNode;
 
 #[path = "complete.rs"]
 mod complete;
-pub use complete::{Completion, Completions, Edit};
+pub use complete::{Completion, Completions, Edit, InlayHint, SignatureHelp, SignatureInfo};
 
 #[cfg(test)]
 #[path = "navigate_test.rs"]

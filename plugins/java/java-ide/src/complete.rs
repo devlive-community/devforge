@@ -924,8 +924,12 @@ pub fn type_text(ty: &TypeRef) -> String {
 
 #[path = "expected.rs"]
 mod expected;
+#[path = "params.rs"]
+mod params;
 #[path = "postfix.rs"]
 mod postfix;
+
+pub use params::{InlayHint, SignatureHelp, SignatureInfo};
 
 #[cfg(test)]
 #[path = "complete_test.rs"]

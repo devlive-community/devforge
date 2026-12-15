@@ -74,7 +74,7 @@ impl Collector<'_> {
 }
 
 /// What `ask` answers of the expression at `node`, in the body it is in.
-fn in_body<T>(
+pub(super) fn in_body<T>(
     reader: &Reader<'_>,
     node: &SyntaxNode,
     ask: impl FnOnce(&Walk<'_, '_>, ExprId) -> Option<T>,
@@ -93,18 +93,13 @@ fn in_body<T>(
     ask(&walk, expr)
 }
 
-/// The type of argument `index` of the call or `new` `expr`, when every method or
-/// constructor it may call takes the same type there.
-fn parameter_type(walk: &Walk<'_, '_>, expr: ExprId, index: usize) -> Option<TypeRef> {
+/// The methods or constructors the call or `new` `expr` may mean, whatever their number
+/// of parameters; `None` where that is not known.
+pub(super) fn candidates(walk: &Walk<'_, '_>, expr: ExprId) -> Option<Vec<MethodStub>> {
     let reader = walk.reader;
     let node = walk.node(expr)?;
-    let candidates: Vec<MethodStub> = match &walk.body[expr] {
-        Expr::Call {
-            receiver,
-            name,
-            args,
-            ..
-        } => {
+    match &walk.body[expr] {
+        Expr::Call { receiver, name, .. } => {
             let classes = match receiver {
                 Some(receiver) => match walk.receiver(*receiver)? {
                     Receiver::Class(class) => vec![class],
@@ -112,28 +107,33 @@ fn parameter_type(walk: &Walk<'_, '_>, expr: ExprId, index: usize) -> Option<Typ
                 },
                 None => reader.callee_classes(&node, name),
             };
-            classes
+            let found = classes
                 .iter()
                 .map(|class| reader.members.methods(class, name))
-                .find(|found| !found.is_empty())?
-                .into_iter()
-                .map(|(_, method)| method)
-                .filter(|method| takes(method, args.len()))
-                .collect()
+                .find(|found| !found.is_empty())?;
+            Some(found.into_iter().map(|(_, method)| method).collect())
         }
-        Expr::New { ty, args, .. } => {
+        Expr::New { ty, .. } => {
             let TypeRef::Class(class) = reader.resolve_type(ty, &node) else {
                 return None;
             };
-            reader
-                .members
-                .constructors(&class.name)
-                .into_iter()
-                .filter(|method| takes(method, args.len()))
-                .collect()
+            Some(reader.members.constructors(&class.name))
         }
+        _ => None,
+    }
+}
+
+/// The type of argument `index` of the call or `new` `expr`, when every method or
+/// constructor it may call takes the same type there.
+fn parameter_type(walk: &Walk<'_, '_>, expr: ExprId, index: usize) -> Option<TypeRef> {
+    let count = match &walk.body[expr] {
+        Expr::Call { args, .. } | Expr::New { args, .. } => args.len(),
         _ => return None,
     };
+    let candidates: Vec<MethodStub> = candidates(walk, expr)?
+        .into_iter()
+        .filter(|method| takes(method, count))
+        .collect();
     let mut types = candidates.iter().map(|method| {
         let count = method.parameters.len();
         let varargs = method.modifiers.has(Modifiers::VARARGS);

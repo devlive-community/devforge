@@ -52,6 +52,10 @@ Those that write a statement are offered only where the expression is a statemen
 
 To have it answer, choose it for **Completion** under **Who answers what**; until then JDT LS answers. Classes of other packages that the file does not import yet are offered too, once you type a letter: those whose names match what you typed, up to 100 at a time, more as you type. Picking one adds its `import`, in order among the file's imports, or after the `package` line when there are none. Packages a JDK module keeps to itself, such as `jdk.internal`, are left out. It does not yet offer keywords, or members of a receiver whose type needs inference, for example one a lambda gives; JDT LS is asked for those.
 
+## Parameter info and inlay hints
+
+The Java plugin can also show parameter info and parameter names. Parameter info lists the methods or constructors of that name that the call may mean, with the parameters' names where the sources or the class files keep them. Before a literal argument, such as `"a.txt"`, `-1`, `true` or `null`, it shows the name of the parameter the value goes to, when every method the call may mean by its number of arguments names that parameter the same. It shows no name for the arguments of a varargs parameter, for the one argument of a setter, or where the name is not known: classes of the JDK usually do not keep their parameters' names. To have it answer, choose it for **Parameter info** and **Inlay hints** under **Who answers what**; until then JDT LS answers. A call on a value whose type needs inference, such as the result of another call in a chain, gets no parameter info from the plugin.
+
 ## Colors by meaning
 
 Once the Java plugin has read the project, which takes a few seconds after it opens, it also colors names by what they stand for: types, type parameters, fields, methods and parameters each get their own color, static members are shown in italics, and deprecated classes and members are struck through. This needs no language server. A name whose meaning needs type inference keeps the colors of the syntax.
