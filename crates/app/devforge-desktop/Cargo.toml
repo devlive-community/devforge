@@ -19,6 +19,7 @@ path = "src/main.rs"
 tauri-build.workspace = true
 
 [dependencies]
+devforge-log.workspace = true
 devforge-base.workspace = true
 devforge-core.workspace = true
 devforge-dap-bridge.workspace = true

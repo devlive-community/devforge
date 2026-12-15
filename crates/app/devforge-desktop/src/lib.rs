@@ -251,6 +251,21 @@ impl Shell for TauriShell {
     }
 }
 
+/// Logs to stderr and to a daily file in the application's log folder, at `info` unless
+/// `DEVFORGE_LOG` says otherwise; the writer lives as long as the application.
+fn start_logging(app: &AppHandle) {
+    let config = devforge_log::LogConfig {
+        directory: app.path().app_log_dir().ok(),
+        ..devforge_log::LogConfig::default()
+    };
+    match devforge_log::init(&config) {
+        Ok(guard) => {
+            app.manage(guard);
+        }
+        Err(error) => eprintln!("logging is off: {error}"),
+    }
+}
+
 /// The core with the language packs shipped with the application and those the user
 /// installed, and the application database.
 fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_base::Error> {
@@ -348,6 +363,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![dfp_connect, dfp_send])
         .setup(|app| {
+            start_logging(app.handle());
             let shell = Arc::new(TauriShell::new(app.handle().clone()));
             let core = Arc::new(start_core(app.handle(), Arc::clone(&shell))?);
             let sessions = Arc::clone(&core);

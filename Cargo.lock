@@ -1372,6 +1372,7 @@ dependencies = [
  "devforge-ext",
  "devforge-i18n",
  "devforge-index",
+ "devforge-log",
  "devforge-lsp-bridge",
  "devforge-plugin-manager",
  "devforge-plugin-manifest",
