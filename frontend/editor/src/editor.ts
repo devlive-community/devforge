@@ -365,7 +365,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   const settings = new Compartment();
 
   const extensions: Extension[] = [
-    lineNumbers(),
+    // The user's settings: font size, tabs, wrapping, line numbers (the first gutter).
+    settings.of(optionExtensions(options.options ?? DEFAULT_OPTIONS)),
     options.breakpoints ? breakpoints(options.breakpoints) : [],
     options.readOnly ? EditorState.readOnly.of(true) : [],
     decorations(),
