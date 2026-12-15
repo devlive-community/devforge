@@ -25,7 +25,10 @@ export interface TooltipProps {
   delay?: number | undefined;
 }
 
-/** A short hint on hover or keyboard focus. Use it instead of the `title` attribute. */
+/**
+ * A short hint on hover or keyboard focus, closed by a press on its element. Use it instead of
+ * the `title` attribute.
+ */
 export function Tooltip({ content, children, placement = "bottom", delay = 400 }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const { refs, floatingStyles, context } = useFloating({
@@ -38,7 +41,9 @@ export function Tooltip({ content, children, placement = "bottom", delay = 400 }
   const { getReferenceProps, getFloatingProps } = useInteractions([
     useHover(context, { delay: { open: delay, close: 0 }, move: false }),
     useFocus(context, { visibleOnly: true }),
-    useDismiss(context),
+    // Pressing the element closes it: the hint is read, the action taken; it comes back
+    // once the pointer leaves and returns.
+    useDismiss(context, { referencePress: true }),
     useRole(context, { role: "tooltip" }),
   ]);
   if (!isValidElement(children)) return children;
