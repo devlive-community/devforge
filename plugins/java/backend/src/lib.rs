@@ -136,6 +136,7 @@ impl Plugin for JavaPlugin {
             ("java", "inlayHints") => self.navigation.inlay_hints(args),
             ("java", "generateActions") => self.navigation.generate_actions(args),
             ("java", "generate") => self.navigation.generate(args),
+            ("java", "templateContexts") => template_contexts(args),
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
             ("stubs", "index") => index(args),
             ("stubs", "buildShared") => jdk_index::build_shared(args),
@@ -199,6 +200,20 @@ pub fn format(args: Value, style: &JavaStyle) -> Result<Value> {
         Ok(text) => json!({ "text": text }),
         Err(declined) => json!({ "reason": declined.key() }),
     })
+}
+
+/// `templateContexts` of the live template point: `{text, offset}` (the rest of `{path,
+/// version, text, offset}` is not needed; `offset` in bytes, where the abbreviation starts) to
+/// the contexts there. It reads the text alone, so it answers before the project's model.
+pub fn template_contexts(args: Value) -> Result<Value> {
+    #[derive(serde::Deserialize)]
+    struct Args {
+        text: String,
+        offset: usize,
+    }
+    let Args { text, offset } = serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
+    Ok(json!(devforge_java_ide::template_contexts(&text, offset)))
 }
 
 /// `index` of the stub index point: `{path, text}` to the keys of each Java stub index, with

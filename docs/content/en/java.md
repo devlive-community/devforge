@@ -85,6 +85,25 @@ In a class, enum or record, **Edit > Generate…** offers:
 
 The code goes on the empty line where the cursor is, else after the member the cursor is in or after, indented as the class's members are. Types are written by their simple names, and the imports they need are added. Parameter names come from the sources, or from the class files when they keep them; otherwise a name is made from the type, such as `o` for `Object`. Interfaces and anonymous classes get nothing to generate yet.
 
+## Live templates
+
+Type an abbreviation and press `Tab` (see [Editing](../editing/)):
+
+| Abbreviation | Writes | Where |
+| --- | --- | --- |
+| `sout`, `serr` | `System.out.println(…);`, `System.err.println(…);` | statements |
+| `soutv` | `System.out.println("value = " + value);`, with the value's name filled in once | statements |
+| `souf` | `System.out.printf("…%n");` | statements |
+| `fori` | `for (int i = 0; i < …; i++) { … }` | statements |
+| `iter` | `for (var item : …) { … }` | statements |
+| `ifn`, `inn` | `if (… == null) { … }`, `if (… != null) { … }` | statements |
+| `thr` | `throw new …` | statements |
+| `psvm`, `main` | `public static void main(String[] args) { … }` | class members |
+| `psf`, `prsf` | `public static final `, `private static final ` | class members |
+| `psfs`, `psfi` | a `public static final` `String` or `int` constant | class members |
+
+Statement templates are offered where a statement can start, such as a line inside a method, after `if (…)` or `else`, or after a `case` label. Member templates are offered where a field or method can start in a class, enum or record. Neither is offered in a comment or a string.
+
 ## Format Java code
 
 Choose **Edit > Reformat Code** (`Cmd/Ctrl+Alt+L` by default) to format the current Java file. The Java plugin indents blocks, puts each member and statement on its own line, spaces operators and commas, and wraps argument lists, operator chains, long values and declaration headers that do not fit the line. Comments stay where they were, and empty lines are kept up to a limit. The code style is in the Java plugin’s settings: indent, continuation indent, tabs, line width and the empty lines to keep. Formatting changes only whitespace; a file with syntax errors is left as it is. Undo reverts the whole formatting in one step.

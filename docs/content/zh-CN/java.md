@@ -85,6 +85,25 @@ Java 插件读完项目后（项目打开后几秒），还会按名字所指的
 
 代码放在光标所在的空行；否则放在光标所在或之前的成员之后，缩进与类中成员一致。类型使用简单名称，并自动添加所需的导入。参数名取自源码，或保留了参数名的类文件；否则根据类型生成，例如 `Object` 用 `o`。接口和匿名类暂时没有可生成的内容。
 
+## 实时模板
+
+输入缩写后按 `Tab`（参见[编辑](../editing/)）：
+
+| 缩写 | 写出 | 位置 |
+| --- | --- | --- |
+| `sout`、`serr` | `System.out.println(…);`、`System.err.println(…);` | 语句 |
+| `soutv` | `System.out.println("value = " + value);`，值的名称只需填写一次 | 语句 |
+| `souf` | `System.out.printf("…%n");` | 语句 |
+| `fori` | `for (int i = 0; i < …; i++) { … }` | 语句 |
+| `iter` | `for (var item : …) { … }` | 语句 |
+| `ifn`、`inn` | `if (… == null) { … }`、`if (… != null) { … }` | 语句 |
+| `thr` | `throw new …` | 语句 |
+| `psvm`、`main` | `public static void main(String[] args) { … }` | 类成员 |
+| `psf`、`prsf` | `public static final `、`private static final ` | 类成员 |
+| `psfs`、`psfi` | `public static final` 的 `String` 或 `int` 常量 | 类成员 |
+
+语句模板在可以开始一条语句的位置提供，例如方法中的一行、`if (…)` 或 `else` 之后、`case` 标签之后。类成员模板在类、枚举或 record 中可以开始字段或方法的位置提供。注释和字符串中均不提供。
+
 ## 格式化 Java 代码
 
 选择 **编辑 > 重新格式化代码**（默认快捷键 `Cmd/Ctrl+Alt+L`）格式化当前 Java 文件。Java 插件会缩进代码块，让每个成员和语句各占一行，在运算符和逗号两侧加空格，并在一行放不下时为参数列表、运算符链、较长的赋值和声明头折行。注释留在原处，空行最多保留设定的行数。代码风格在 Java 插件的设置中调整：缩进、续行缩进、制表符、行宽和保留空行数。格式化只改动空白；有语法错误的文件保持不变。撤销一次即可还原整次格式化。

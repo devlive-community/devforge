@@ -77,6 +77,106 @@ id = "java"
 impl = "java"
 extensions = [".java"]
 
+# Live templates: an abbreviation typed in a Java file, then Tab (or picked in the completion
+# list), writes the code; `java` says where a statement or a member may start.
+[[extensions."org.devlive.devforge.platform.liveTemplate"]]
+id = "java"
+impl = "java"
+extensions = [".java"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "sout"
+description = "java.template.sout"
+body = "System.out.println($END$);"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "soutv"
+description = "java.template.soutv"
+body = "System.out.println(\"$VALUE$ = \" + $VALUE$);"
+contexts = ["statement"]
+defaults = { VALUE = "value" }
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "souf"
+description = "java.template.souf"
+body = "System.out.printf(\"$FORMAT$%n\"$END$);"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "serr"
+description = "java.template.serr"
+body = "System.err.println($END$);"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "fori"
+description = "java.template.fori"
+body = "for (int $INDEX$ = 0; $INDEX$ < $LIMIT$; $INDEX$++) {\n\t$END$\n}"
+contexts = ["statement"]
+defaults = { INDEX = "i" }
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "iter"
+description = "java.template.iter"
+body = "for ($TYPE$ $ITEM$ : $ITERABLE$) {\n\t$END$\n}"
+contexts = ["statement"]
+defaults = { TYPE = "var", ITEM = "item" }
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "ifn"
+description = "java.template.ifn"
+body = "if ($VALUE$ == null) {\n\t$END$\n}"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "inn"
+description = "java.template.inn"
+body = "if ($VALUE$ != null) {\n\t$END$\n}"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "thr"
+description = "java.template.thr"
+body = "throw new $END$"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "psvm"
+description = "java.template.psvm"
+body = "public static void main(String[] args) {\n\t$END$\n}"
+contexts = ["declaration"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "main"
+description = "java.template.main"
+body = "public static void main(String[] args) {\n\t$END$\n}"
+contexts = ["declaration"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "psf"
+description = "java.template.psf"
+body = "public static final "
+contexts = ["declaration"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "psfs"
+description = "java.template.psfs"
+body = "public static final String $NAME$ = $END$;"
+contexts = ["declaration"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "psfi"
+description = "java.template.psfi"
+body = "public static final int $NAME$ = $END$;"
+contexts = ["declaration"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "prsf"
+description = "java.template.prsf"
+body = "private static final "
+contexts = ["declaration"]
+
 # Formats Java files by the code style below (Edit > Reformat Code).
 [[extensions."org.devlive.devforge.platform.formatter"]]
 id = "java"

@@ -2,7 +2,7 @@ use serde_json::json;
 
 use devforge_java_format::JavaStyle;
 
-use super::{analyze, format, index, style};
+use super::{analyze, format, index, style, template_contexts};
 
 #[test]
 fn format_answers_the_formatted_text_or_why_not() {
@@ -115,4 +115,16 @@ fn every_problem_the_front_end_reports_has_an_english_message() {
             "no English message for {code}"
         );
     }
+}
+
+#[test]
+fn template_contexts_answer_where_an_abbreviation_stands() {
+    let text = "class A { void m() { sout } }";
+    let args = json!({"path": "A.java", "version": 1, "text": text, "offset": 21});
+    assert_eq!(
+        template_contexts(args).expect("contexts"),
+        json!(["statement"])
+    );
+    let error = template_contexts(json!({"text": text})).expect_err("no offset");
+    assert_eq!(error.code(), "plugin.params.invalid");
 }
