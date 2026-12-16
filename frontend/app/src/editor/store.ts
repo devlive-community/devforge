@@ -315,6 +315,7 @@ export async function connectEditor(): Promise<void> {
       command === "expandSelection" ||
       command === "shrinkSelection" ||
       command === "reformatCode" ||
+      command === "generate" ||
       command === "gotoDeclaration" ||
       command === "gotoImplementation" ||
       command === "gotoTypeDeclaration" ||

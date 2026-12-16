@@ -348,6 +348,7 @@
     "quickDocumentation": "Quick Documentation",
     "parameterInfo": "Parameter Info",
     "reformatCode": "Reformat Code",
+    "generate": "Generate…",
     "run": "Run",
     "stop": "Stop",
     "editRunConfigurations": "Edit Configurations…",
@@ -378,7 +379,15 @@
     "save": "Save",
     "languageFailed": "{name} did not start",
     "breadcrumbs": "Where the cursor is",
-    "noFormatter": "No formatter is installed for this file"
+    "noFormatter": "No formatter is installed for this file",
+    "noGenerator": "No installed plugin generates code in this file",
+    "generate": {
+      "title": "Generate",
+      "nothing": "Nothing to generate here",
+      "selectAll": "Select all",
+      "ok": "OK",
+      "cancel": "Cancel"
+    }
   },
   "view": {
     "loading": "Loading…",

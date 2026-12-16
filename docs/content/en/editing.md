@@ -22,6 +22,8 @@ TextMate grammars handle syntax highlighting until a structure provider colors t
 
 Choose **Edit > Reformat Code** (`Cmd/Ctrl+Alt+L`) to format the current file with the formatter its plugin provides; the IDE says so when no installed plugin formats that kind of file.
 
+Choose **Edit > Generate…** (`Ctrl+Enter` on macOS, `Alt+Insert` on Windows and Linux) to add code that the file's language can write for you at the cursor, such as a constructor or getters. Pick what to generate, then the fields or methods it is for: arrow keys move, `Space` ticks or clears one, and `Enter` generates. The code is added as one change, which a single undo takes back.
+
 Use Language settings to choose providers for individual capabilities where applicable. Editing can continue while a language service is being prepared. Check background tasks and diagnostics for its state.
 
 See [Java and build tools](../java/) and [Toolchains and network](../toolchains/).

@@ -90,7 +90,7 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 15] = [
+const EDITOR_COMMANDS: [(&str, &str); 16] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
@@ -98,6 +98,7 @@ const EDITOR_COMMANDS: [(&str, &str); 15] = [
     ("platform.editor.shrinkSelection", "shrinkSelection"),
     ("platform.editor.fileStructure", "fileStructure"),
     ("platform.editor.reformatCode", "reformatCode"),
+    ("platform.editor.generate", "generate"),
     ("platform.editor.gotoDeclaration", "gotoDeclaration"),
     ("platform.editor.gotoImplementation", "gotoImplementation"),
     ("platform.editor.gotoTypeDeclaration", "gotoTypeDeclaration"),
@@ -903,6 +904,19 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("Alt+Down")
         .when("window.kind == 'project'")
         .in_group("Edit.Select@after:platform.expandSelection"),
+        command(
+            "platform.generate",
+            "action.generate",
+            "platform.editor.generate",
+        )
+        // Ctrl+Enter on macOS, which has no Insert key and where Cmd+N is Go to Class.
+        .keys(if cfg!(target_os = "macos") {
+            "Ctrl+Enter"
+        } else {
+            "Alt+Insert"
+        })
+        .when("window.kind == 'project'")
+        .in_group("Edit.Format"),
         command(
             "platform.reformatCode",
             "action.reformatCode",

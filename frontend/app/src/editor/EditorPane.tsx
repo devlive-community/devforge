@@ -1,6 +1,7 @@
 import {
   NO_LANGUAGE,
   createEditor,
+  settled,
   textmateHighlighting,
   type Completions,
   type DocumentInfo,
@@ -12,6 +13,7 @@ import {
   type LanguageInfo,
   type OutlineNode,
   type StructureParams,
+  type TextEdit,
   type Target,
 } from "@devforge/editor";
 import { cn, toast } from "@devforge/ui";
@@ -39,6 +41,8 @@ import {
   openFile,
 } from "./store.ts";
 import { choosePlace } from "./PlacePicker.tsx";
+import { chooseGeneration } from "./GenerateChooser.tsx";
+import type { GenerateAction } from "./generateRows.ts";
 import { showHierarchy } from "./HierarchyView.tsx";
 import { attachRevealer, flushReveal } from "./reveals.ts";
 
@@ -283,10 +287,61 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // Code > Generate: what the file's generator can generate at the cursor, chosen by the
+    // user and made in the editor as one change.
+    const generate = async () => {
+      try {
+        const client = await core();
+        if (!client) return;
+        if ((await settled(created.sync)) === null) return;
+        const offset = created.view.state.selection.main.head;
+        const found = await client.request<{
+          version: number;
+          plugin: string | null;
+          actions: GenerateAction[];
+        }>("generate/actions", { id, offset });
+        if (!found.plugin) {
+          toast({ title: i18next.t("editor.noGenerator") });
+          return;
+        }
+        if (found.actions.length === 0) {
+          toast({ title: i18next.t("editor.generate.nothing") });
+          return;
+        }
+        await loadNamespaces(client, [found.plugin]);
+        const choice = await chooseGeneration(found.plugin, found.actions);
+        if (!choice) {
+          created.view.focus();
+          return;
+        }
+        const answer = await client.request<{
+          version: number;
+          plugin: string | null;
+          edits: TextEdit[];
+          cursor: number | null;
+          reason: string | null;
+        }>("generate/apply", {
+          id,
+          version: found.version,
+          offset,
+          action: choice.action.id,
+          members: choice.members,
+        });
+        if (answer.reason && answer.plugin) {
+          toast({ title: pluginText(answer.plugin, answer.reason), tone: "warning" });
+          created.view.focus();
+        } else if (!created.applyEdits(answer.version, answer.edits, answer.cursor)) {
+          created.view.focus();
+        }
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
     const detachCommands = attachCommands(tab.key, {
       run: (command) => {
-        if (command !== "reformatCode") return created.run(command);
-        void reformat();
+        if (command === "reformatCode") void reformat();
+        else if (command === "generate") void generate();
+        else return created.run(command);
         return true;
       },
       outline: () => created.outline(),

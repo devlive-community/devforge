@@ -82,6 +82,7 @@ fn fixture() -> Fixture {
         files: Arc::new(PluginFiles::new()),
         structures: Arc::default(),
         formatters: Arc::default(),
+        generators: Arc::default(),
         workspaces: Arc::default(),
         run_types: Arc::default(),
         languages: Arc::default(),

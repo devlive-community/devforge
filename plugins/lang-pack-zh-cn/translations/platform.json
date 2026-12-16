@@ -348,6 +348,7 @@
     "quickDocumentation": "快速文档",
     "parameterInfo": "参数信息",
     "reformatCode": "重新格式化代码",
+    "generate": "生成…",
     "run": "运行",
     "stop": "停止",
     "editRunConfigurations": "编辑配置…",
@@ -378,7 +379,15 @@
     "save": "保存",
     "languageFailed": "{name} 没有启动",
     "breadcrumbs": "光标所在位置",
-    "noFormatter": "没有安装可格式化此文件的格式化器"
+    "noFormatter": "没有安装可格式化此文件的格式化器",
+    "noGenerator": "没有安装可在此文件中生成代码的插件",
+    "generate": {
+      "title": "生成",
+      "nothing": "此处没有可生成的内容",
+      "selectAll": "全选",
+      "ok": "确定",
+      "cancel": "取消"
+    }
   },
   "view": {
     "loading": "正在加载…",

@@ -17,6 +17,7 @@ mod file_systems;
 mod find_in_files;
 mod formatters;
 mod fuzzy;
+mod generators;
 mod grammars;
 mod hot_exit;
 mod i18n;

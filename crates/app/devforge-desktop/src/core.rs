@@ -22,6 +22,7 @@ use crate::executions::Executions;
 use crate::file_systems::FileSystems;
 use crate::find_in_files::FindInFiles;
 use crate::formatters::Formatters;
+use crate::generators::Generators;
 use crate::grammars::Grammars;
 use crate::hot_exit::{self, HotExit};
 use crate::i18n::Translations;
@@ -94,6 +95,7 @@ pub struct Core {
     grammars: Arc<Grammars>,
     structures: Arc<Structures>,
     formatters: Arc<Formatters>,
+    generators: Arc<Generators>,
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
     debugger: Arc<Debugger>,
@@ -219,6 +221,7 @@ impl Core {
         // The names in those indexes goto class and goto symbol search.
         let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
+        let generators = Arc::new(Generators::default());
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
         // What projects run, and their processes.
@@ -239,6 +242,7 @@ impl Core {
             settings: Arc::clone(&settings),
             structures: Arc::clone(&structures),
             formatters: Arc::clone(&formatters),
+            generators: Arc::clone(&generators),
             workspaces: Arc::clone(&workspaces),
             run_types: Arc::clone(&run_types),
             languages: Arc::clone(&languages),
@@ -265,6 +269,13 @@ impl Core {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("format.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
+        generators.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("generate.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
         let reach = Arc::downgrade(&plugins);
@@ -575,6 +586,7 @@ impl Core {
             grammars,
             structures,
             formatters,
+            generators,
             language_servers,
             executions,
             debugger,
@@ -775,6 +787,7 @@ impl Core {
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
         self.formatters.serve(&self.documents, &mut router)?;
+        self.generators.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;

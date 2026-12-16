@@ -49,6 +49,7 @@ import {
   type HierarchyKind,
   type LanguageProvider,
   type PlaceKind,
+  type TextEdit,
   goToPlace,
   language,
   settled,
@@ -173,6 +174,11 @@ export interface Editor {
   outline(): OutlineNode[];
   /** Puts the cursor at `pos`, centred on screen. */
   goTo(pos: number): void;
+  /**
+   * Makes `edits` (UTF-16 of `version`) as one change and puts the cursor at `cursor` of the
+   * text they make; false when the text is no longer at `version`.
+   */
+  applyEdits(version: number, edits: TextEdit[], cursor: number | null): boolean;
   /**
    * Runs an editor command: `expandSelection`, `shrinkSelection`, `toggleBreakpoint`, or a jump
    * from the cursor: `gotoDeclaration`, `gotoImplementation`, `gotoTypeDeclaration` or
@@ -511,6 +517,20 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       const anchor = Math.min(Math.max(pos, 0), view.state.doc.length);
       view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
       view.focus();
+    },
+    applyEdits(version, edits, cursor) {
+      if (!view || sync.version !== version) return false;
+      const changes = view.state.changes(edits.map(({ from, to, insert }) => ({ from, to, insert })));
+      const anchor =
+        cursor === null ? changes.mapPos(view.state.selection.main.head) : Math.min(Math.max(cursor, 0), changes.newLength);
+      view.dispatch({
+        changes,
+        selection: { anchor },
+        effects: EditorView.scrollIntoView(anchor, { y: "nearest" }),
+        userEvent: "input.generate",
+      });
+      view.focus();
+      return true;
     },
     run(command) {
       if (!view) return false;

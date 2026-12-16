@@ -47,6 +47,7 @@ use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
 use crate::formatters::{FORMATTER_POINT, Formatters};
+use crate::generators::{GENERATOR_POINT, Generators};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::injection::{INJECTOR_POINT, injector_def};
@@ -97,6 +98,7 @@ pub struct Targets {
     pub settings: Arc<SettingsService>,
     pub structures: Arc<Structures>,
     pub formatters: Arc<Formatters>,
+    pub generators: Arc<Generators>,
     pub workspaces: Arc<Workspaces>,
     pub run_types: Arc<RunTypes>,
     pub languages: Arc<Languages>,
@@ -1122,6 +1124,11 @@ impl Plugins {
                 .formatters
                 .add(file_provider(FORMATTER_POINT, &id, payload)?);
         }
+        for payload in extensions(manifest, GENERATOR_POINT) {
+            self.targets
+                .generators
+                .add(file_provider(GENERATOR_POINT, &id, payload)?);
+        }
         for payload in extensions(manifest, THEME_POINT) {
             self.targets
                 .themes
@@ -1156,6 +1163,7 @@ impl Plugins {
         self.targets.symbols.remove_plugin(plugin);
         self.targets.file_systems.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
+        self.targets.generators.remove_plugin(plugin);
         if let Some(servers) = self.language_servers.get() {
             servers.remove_plugin(plugin);
         }
