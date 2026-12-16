@@ -48,11 +48,7 @@ devforge-plugin-manifest = { path = "crates/plugin-host/devforge-plugin-manifest
 devforge-plugin-resolver = { path = "crates/plugin-host/devforge-plugin-resolver" }
 devforge-plugin-manager = { path = "crates/plugin-host/devforge-plugin-manager" }
 devforge-plugin-sign = { path = "crates/plugin-host/devforge-plugin-sign" }
-devforge-plugin-repository = { path = "crates/plugin-host/devforge-plugin-repository" }
-devforge-desktop = { path = "crates/app/devforge-desktop" }
 devforge-bootstrap = { path = "crates/app/devforge-bootstrap" }
-devforge-plugin-api = { path = "crates/plugin-host/devforge-plugin-api" }
-devforge-wit = { path = "crates/plugin-host/devforge-wit" }
 devforge-wasm-host = { path = "crates/plugin-host/devforge-wasm-host" }
 devforge-process-host = { path = "crates/plugin-host/devforge-process-host" }
 devforge-process-sdk = { path = "crates/plugin-host/devforge-process-sdk" }
@@ -63,14 +59,12 @@ devforge-parser-kit = { path = "crates/lang/devforge-parser-kit" }
 devforge-format = { path = "crates/lang/devforge-format" }
 devforge-shadow = { path = "crates/lang/devforge-shadow" }
 devforge-index = { path = "crates/lang/devforge-index" }
-devforge-query = { path = "crates/lang/devforge-query" }
 devforge-java-syntax = { path = "plugins/java/java-syntax" }
 devforge-java-lexer = { path = "plugins/java/java-lexer" }
 devforge-java-stubs = { path = "plugins/java/java-stubs" }
 devforge-java-hir = { path = "plugins/java/java-hir" }
 devforge-java-flow = { path = "plugins/java/java-flow" }
 devforge-java-resolve = { path = "plugins/java/java-resolve" }
-devforge-java-types = { path = "plugins/java/java-types" }
 devforge-jvm-classfile = { path = "plugins/jvm/jvm-classfile" }
 devforge-jvm-archive = { path = "plugins/jvm/jvm-archive" }
 devforge-jvm-api = { path = "plugins/jvm/jvm-api" }
