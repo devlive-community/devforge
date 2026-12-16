@@ -537,3 +537,47 @@ fn parameter_info_and_hints_come_once_the_model_is_made() {
         ])
     );
 }
+
+#[test]
+fn generating_code_needs_the_model() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    let text = "package p;\nclass User {\n    private int age;\n}\n";
+    write(&user, text);
+    let navigation = Arc::new(Navigation::default());
+    let offset = text.find("age;").expect("age") + 4;
+    let at = json!({ "path": user, "text": text, "offset": offset });
+    let mut generate = at.clone();
+    generate["action"] = json!("getter");
+    generate["members"] = json!(["age"]);
+    assert_eq!(
+        navigation.generate_actions(at.clone()).expect("actions"),
+        json!([])
+    );
+    assert_eq!(
+        navigation.generate(generate.clone()).expect("generate"),
+        json!({ "reason": "java.generate.not-ready" })
+    );
+
+    let (tell, told) = std::sync::mpsc::channel();
+    navigation.opened(
+        root.clone(),
+        Arc::new(Telling(Fake(Mutex::new(model(&main))), tell)),
+    );
+    told.recv_timeout(Duration::from_secs(10)).expect("made");
+    let actions = navigation.generate_actions(at).expect("actions");
+    assert_eq!(actions[1]["id"], "getter");
+    assert_eq!(actions[1]["title"], "java.generate.getter");
+    assert_eq!(actions[1]["members"][0]["label"], "age");
+    let generated = navigation.generate(generate).expect("generate");
+    let insert = "\n\n    public int getAge() {\n        return age;\n    }";
+    assert_eq!(
+        generated,
+        json!({
+            "edits": [{ "start": offset, "end": offset, "text": insert }],
+            "cursor": offset + 6,
+        })
+    );
+}

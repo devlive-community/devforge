@@ -993,6 +993,9 @@ mod flow;
 #[path = "hover.rs"]
 mod hover;
 pub use hover::Hover;
+#[path = "generate.rs"]
+mod generate;
+pub use generate::{GenerateAction, GenerateMember, Generated, GeneratedEdit};
 
 #[path = "usages.rs"]
 mod usages;

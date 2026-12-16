@@ -73,6 +73,18 @@ By default, JDT LS reports the problems in Java files. In **Settings > Languages
 
 It only reports what needs no type inference, so it says nothing about wrong method calls or types that do not match. Where whether code can run depends on a field that may be a constant, such as `if (DEBUG)`, the method gets no flow errors, and a method that does not parse gets none until it does. Names of `var` variables, local classes and type parameters are known, and so are member types that an annotation processor such as Lombok may add to an annotated class. Before the project's JDK is found it reports nothing.
 
+## Generate code
+
+In a class, enum or record, **Edit > Generate…** offers:
+
+- **Constructor**, taking the fields you choose; final fields that need a value are chosen to begin with. When the superclass has no constructor without parameters, the new one calls the superclass constructor with the fewest parameters, passing its parameters along.
+- **Getter**, **Setter**, and **Getter and Setter** for fields that have none yet. A `boolean` field gets an `is` getter, and final fields get no setter.
+- **equals() and hashCode()** on the fields you choose, using `java.util.Objects`, and `Arrays` for array fields. Neither is offered when the class declares one of them already.
+- **toString()** listing the fields you choose.
+- **Override Methods…** and **Implement Methods…**, which list inherited methods by the class that declares them. Abstract methods still to implement are chosen to begin with. Types follow the class's type arguments: implementing `Comparable<Money>` writes `compareTo(Money o)`. An overriding method calls the one it overrides, and an implemented one returns a default value.
+
+The code goes on the empty line where the cursor is, else after the member the cursor is in or after, indented as the class's members are. Types are written by their simple names, and the imports they need are added. Parameter names come from the sources, or from the class files when they keep them; otherwise a name is made from the type, such as `o` for `Object`. Interfaces and anonymous classes get nothing to generate yet.
+
 ## Format Java code
 
 Choose **Edit > Reformat Code** (`Cmd/Ctrl+Alt+L` by default) to format the current Java file. The Java plugin indents blocks, puts each member and statement on its own line, spaces operators and commas, and wraps argument lists, operator chains, long values and declaration headers that do not fit the line. Comments stay where they were, and empty lines are kept up to a limit. The code style is in the Java plugin’s settings: indent, continuation indent, tabs, line width and the empty lines to keep. Formatting changes only whitespace; a file with syntax errors is left as it is. Undo reverts the whole formatting in one step.

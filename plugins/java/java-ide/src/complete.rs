@@ -603,62 +603,15 @@ impl Collector<'_> {
         }
     }
 
-    /// The edit that imports class `binary`: among the file's imports in their order, else
-    /// after its package.
+    /// The edit that imports class `binary`.
     fn import_edit(&self, binary: &str) -> Edit {
-        let root = &self.reader.file.root;
-        let imports: Vec<SyntaxNode> = root
-            .children()
-            .filter(|c| c.kind() == IMPORT_DECL)
-            .collect();
-        let line = format!("import {};", binary.replace('$', "."));
-        let name = |import: &SyntaxNode| {
-            import
-                .children()
-                .find(|c| c.kind() == QUALIFIED_NAME)
-                .map(|n| n.text().to_string().split_whitespace().collect::<String>())
-                .unwrap_or_default()
-        };
-        let is_static =
-            |import: &SyntaxNode| import.children_with_tokens().any(|e| e.kind() == STATIC_KW);
-        if let Some(next) = imports
-            .iter()
-            .find(|import| !is_static(import) && name(import).as_str() > binary)
-        {
-            let start = usize::from(next.text_range().start());
-            return Edit {
-                start,
-                end: start,
-                insert: format!("{line}\n"),
-            };
-        }
-        if let Some(last) = imports
-            .iter()
-            .rfind(|import| !is_static(import))
-            .or(imports.last())
-        {
-            let end = usize::from(last.text_range().end());
-            return Edit {
-                start: end,
-                end,
-                insert: format!("\n{line}"),
-            };
-        }
-        match root.children().find(|c| c.kind() == PACKAGE_DECL) {
-            Some(package) => {
-                let end = usize::from(package.text_range().end());
-                Edit {
-                    start: end,
-                    end,
-                    insert: format!("\n\n{line}"),
-                }
-            }
-            None => Edit {
+        import_edits(&self.reader.file.root, &[binary.to_string()])
+            .pop()
+            .unwrap_or(Edit {
                 start: 0,
                 end: 0,
-                insert: format!("{line}\n\n"),
-            },
-        }
+                insert: String::new(),
+            })
     }
 
     /// The member types of `class`, its own and those it inherits.
@@ -890,6 +843,74 @@ fn is_static(modifiers: Modifiers) -> bool {
 /// The top-level class of the class `binary`.
 fn top_level(binary: &str) -> &str {
     binary.split('$').next().unwrap_or(binary)
+}
+
+/// The edits that import the classes `binaries` (binary names, in order) in the file of
+/// `root`: each among the file's imports in their order, else after its package; imports
+/// that go to the same place make one edit.
+pub(super) fn import_edits(root: &SyntaxNode, binaries: &[String]) -> Vec<Edit> {
+    let imports: Vec<SyntaxNode> = root
+        .children()
+        .filter(|c| c.kind() == IMPORT_DECL)
+        .collect();
+    let name = |import: &SyntaxNode| {
+        import
+            .children()
+            .find(|c| c.kind() == QUALIFIED_NAME)
+            .map(|n| n.text().to_string().split_whitespace().collect::<String>())
+            .unwrap_or_default()
+    };
+    let is_static =
+        |import: &SyntaxNode| import.children_with_tokens().any(|e| e.kind() == STATIC_KW);
+    // Where each goes: before an import, after the last, or after the package.
+    let mut places: Vec<(usize, u8, Vec<String>)> = Vec::new();
+    for binary in binaries {
+        let line = format!("import {};", binary.replace('$', "."));
+        let place = if let Some(next) = imports
+            .iter()
+            .find(|import| !is_static(import) && name(import).as_str() > binary.as_str())
+        {
+            (usize::from(next.text_range().start()), 0)
+        } else if let Some(last) = imports
+            .iter()
+            .rfind(|import| !is_static(import))
+            .or(imports.last())
+        {
+            (usize::from(last.text_range().end()), 1)
+        } else {
+            match root.children().find(|c| c.kind() == PACKAGE_DECL) {
+                Some(package) => (usize::from(package.text_range().end()), 2),
+                None => (0, 3),
+            }
+        };
+        match places.iter_mut().find(|(at, how, _)| (*at, *how) == place) {
+            Some((_, _, lines)) => lines.push(line),
+            None => places.push((place.0, place.1, vec![line])),
+        }
+    }
+    places.sort_by_key(|(at, how, _)| (*at, *how));
+    let text = root.text().to_string();
+    places
+        .into_iter()
+        .map(|(at, how, lines)| {
+            let lines = lines.join("\n");
+            let insert = match how {
+                0 => format!("{lines}\n"),
+                1 => format!("\n{lines}"),
+                // A blank line after, unless one follows the package already.
+                2 if text[at..].starts_with("\n\n") || text[at..].starts_with("\r\n\r\n") => {
+                    format!("\n\n{lines}")
+                }
+                2 => format!("\n\n{lines}\n"),
+                _ => format!("{lines}\n\n"),
+            };
+            Edit {
+                start: at,
+                end: at,
+                insert,
+            }
+        })
+        .collect()
 }
 
 /// A type as Java writes it, classes by simple name: `List<String>`, `int[]`, `Map.Entry`.

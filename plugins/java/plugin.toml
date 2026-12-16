@@ -70,6 +70,13 @@ capabilities = [
 triggers = ["."]
 signatureTriggers = ["(", ","]
 
+# Generates constructors, accessors, equals() and hashCode(), toString() and inherited methods in
+# Java classes (Edit > Generate).
+[[extensions."org.devlive.devforge.platform.codeGenerator"]]
+id = "java"
+impl = "java"
+extensions = [".java"]
+
 # Formats Java files by the code style below (Edit > Reformat Code).
 [[extensions."org.devlive.devforge.platform.formatter"]]
 id = "java"

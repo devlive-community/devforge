@@ -52,5 +52,16 @@
   "java.check.unused-import": "未使用的导入“{name}”",
   "java.flow.unreachable": "无法访问的语句",
   "java.flow.missing-return": "缺少返回语句",
-  "java.flow.unassigned": "可能尚未初始化变量“{name}”"
+  "java.flow.unassigned": "可能尚未初始化变量“{name}”",
+  "java.generate.constructor": "构造函数",
+  "java.generate.getter": "Getter",
+  "java.generate.setter": "Setter",
+  "java.generate.getterAndSetter": "Getter 和 Setter",
+  "java.generate.equalsHashCode": "equals() 和 hashCode()",
+  "java.generate.toString": "toString()",
+  "java.generate.override": "重写方法…",
+  "java.generate.implement": "实现方法…",
+  "java.generate.no-class": "光标处已不在类中",
+  "java.generate.not-ready": "Java 插件仍在读取项目",
+  "java.generate.unknown-action": "此版本的 Java 插件无法生成该内容"
 }

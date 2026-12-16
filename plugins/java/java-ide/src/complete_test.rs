@@ -499,7 +499,7 @@ fn imports_go_in_order_after_the_package_or_first() {
         .edits[0];
     assert_eq!(
         (edit.start, edit.insert.as_str()),
-        ("package a;".len(), "\n\nimport java.io.File;")
+        ("package a;".len(), "\n\nimport java.io.File;\n")
     );
     let text = "class A { /*HERE*/ }";
     let found = ask(text, "Fi");

@@ -69,6 +69,16 @@ struct PlaceArgs {
 }
 
 #[derive(Debug, Deserialize)]
+struct GenerateArgs {
+    path: PathBuf,
+    text: String,
+    offset: usize,
+    action: String,
+    #[serde(default)]
+    members: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct RangeArgs {
     path: PathBuf,
     text: String,
@@ -233,6 +243,38 @@ impl Navigation {
             None => Vec::new(),
         };
         serde_json::to_value(hints)
+            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+    }
+
+    /// `generateActions` (`{path, text, offset}`): what Edit > Generate can generate at
+    /// `offset`; none while the model is being made.
+    pub fn generate_actions(&self, args: Value) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let actions = match self.ready(&path) {
+            Some(project) => project.generate_actions(&SourceFile::parse(path, text), offset),
+            None => Vec::new(),
+        };
+        serde_json::to_value(actions)
+            .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+    }
+
+    /// `generate` (`{path, text, offset, action, members}`): the edits that generate `action`
+    /// for `members`, `{edits, cursor}`, or `{reason}`.
+    pub fn generate(&self, args: Value) -> Result<Value> {
+        let GenerateArgs {
+            path,
+            text,
+            offset,
+            action,
+            members,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(project) = self.ready(&path) else {
+            return Ok(serde_json::json!({ "reason": "java.generate.not-ready" }));
+        };
+        let file = SourceFile::parse(path, text);
+        serde_json::to_value(project.generate(&file, offset, &action, &members))
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
 

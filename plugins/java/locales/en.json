@@ -52,5 +52,16 @@
   "java.check.unused-import": "Unused import “{name}”",
   "java.flow.unreachable": "Unreachable statement",
   "java.flow.missing-return": "Missing return statement",
-  "java.flow.unassigned": "Variable “{name}” might not have been initialized"
+  "java.flow.unassigned": "Variable “{name}” might not have been initialized",
+  "java.generate.constructor": "Constructor",
+  "java.generate.getter": "Getter",
+  "java.generate.setter": "Setter",
+  "java.generate.getterAndSetter": "Getter and Setter",
+  "java.generate.equalsHashCode": "equals() and hashCode()",
+  "java.generate.toString": "toString()",
+  "java.generate.override": "Override Methods…",
+  "java.generate.implement": "Implement Methods…",
+  "java.generate.no-class": "The class is no longer at the cursor",
+  "java.generate.not-ready": "The Java plugin is still reading the project",
+  "java.generate.unknown-action": "This Java plugin cannot generate that"
 }
