@@ -46,6 +46,7 @@ use crate::shared_indexes::SHARED_URL_KEY;
 use crate::structure::Structures;
 use crate::symbols::SymbolSources;
 use crate::tasks::{self, Tasks};
+use crate::templates::Templates;
 use crate::themes::Themes;
 use crate::views::Views;
 use crate::workbench::{Anchor, ToolWindow, Workbench};
@@ -96,6 +97,7 @@ pub struct Core {
     structures: Arc<Structures>,
     formatters: Arc<Formatters>,
     generators: Arc<Generators>,
+    templates: Arc<Templates>,
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
     debugger: Arc<Debugger>,
@@ -222,6 +224,7 @@ impl Core {
         let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
         let generators = Arc::new(Generators::default());
+        let templates = Arc::new(Templates::default());
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
         // What projects run, and their processes.
@@ -243,6 +246,7 @@ impl Core {
             structures: Arc::clone(&structures),
             formatters: Arc::clone(&formatters),
             generators: Arc::clone(&generators),
+            templates: Arc::clone(&templates),
             workspaces: Arc::clone(&workspaces),
             run_types: Arc::clone(&run_types),
             languages: Arc::clone(&languages),
@@ -276,6 +280,13 @@ impl Core {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("generate.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
+        templates.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("templates.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
         let reach = Arc::downgrade(&plugins);
@@ -587,6 +598,7 @@ impl Core {
             structures,
             formatters,
             generators,
+            templates,
             language_servers,
             executions,
             debugger,
@@ -788,6 +800,7 @@ impl Core {
         self.structures.serve(&self.documents, &mut router)?;
         self.formatters.serve(&self.documents, &mut router)?;
         self.generators.serve(&self.documents, &mut router)?;
+        self.templates.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;

@@ -49,6 +49,7 @@ mod structure;
 mod stub_indexes;
 mod symbols;
 mod tasks;
+mod templates;
 mod test_events;
 #[cfg(test)]
 mod testing;

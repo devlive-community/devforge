@@ -24,6 +24,8 @@ Choose **Edit > Reformat Code** (`Cmd/Ctrl+Alt+L`) to format the current file wi
 
 Choose **Edit > Generate…** (`Ctrl+Enter` on macOS, `Alt+Insert` on Windows and Linux) to add code that the file's language can write for you at the cursor, such as a constructor or getters. Pick what to generate, then the fields or methods it is for: arrow keys move, `Space` ticks or clears one, and `Enter` generates. The code is added as one change, which a single undo takes back.
 
+Live templates write common code from a short abbreviation. Type the abbreviation, such as `sout` in Java, and press `Tab`, or pick it from the completion list, where templates show their description. The code's fields are selected one after another: type to fill one in (a field used in several places changes everywhere at once), then press `Tab` for the next one or `Shift+Tab` for the one before. The last `Tab` puts the cursor where the code continues; `Escape` stops early. A template is offered only where its code fits, such as a statement inside a method, and never in comments or strings. `Tab` after anything else indents as usual.
+
 Use Language settings to choose providers for individual capabilities where applicable. Editing can continue while a language service is being prepared. Check background tasks and diagnostics for its state.
 
 See [Java and build tools](../java/) and [Toolchains and network](../toolchains/).

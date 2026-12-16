@@ -15,6 +15,7 @@ import {
   type StructureParams,
   type TextEdit,
   type Target,
+  type TemplatesAt,
 } from "@devforge/editor";
 import { cn, toast } from "@devforge/ui";
 import i18next from "../i18n.ts";
@@ -144,6 +145,35 @@ export function EditorPane({
     };
     // What the document's language servers can do, asked again when the core says it changed.
     let info: LanguageInfo = NO_LANGUAGE;
+    // The abbreviations of the file's live templates, which Tab expands.
+    let templateWords: ReadonlySet<string> = new Set();
+    const loadTemplates = () =>
+      void call<string[]>("templates/abbreviations", {}).then(
+        (words) => {
+          templateWords = new Set(words);
+        },
+        (reason: unknown) => console.warn("templates/abbreviations", reason),
+      );
+    const templatesAt = async (version: number, offset: number, exact: boolean): Promise<TemplatesAt> => {
+      const answer = await call<{
+        version: number;
+        from: number;
+        to: number;
+        items: { abbreviation: string; description: string; plugin: string; snippet: string }[];
+      }>("templates/at", { offset, exact });
+      if (answer.version !== version) return { ...answer, items: [] };
+      const client = await core();
+      const plugins = [...new Set(answer.items.map((item) => item.plugin))];
+      if (client && plugins.length > 0) await loadNamespaces(client, plugins);
+      return {
+        ...answer,
+        items: answer.items.map((item) => ({
+          abbreviation: item.abbreviation,
+          description: pluginText(item.plugin, item.description),
+          snippet: item.snippet,
+        })),
+      };
+    };
     const loadInfo = () =>
       void call<LanguageInfo>("language/info", {}).then(
         (answer) => {
@@ -180,6 +210,7 @@ export function EditorPane({
       },
       language: {
         info: () => info,
+        templates: { words: () => templateWords, at: templatesAt },
         completion: (version, offset, trigger) =>
           call<Completions>("language/completion", {
             version,
@@ -256,9 +287,13 @@ export function EditorPane({
     const detach = attachEditor(id, {
       sync: created.sync,
       layers: created.layers,
-      languageChanged: loadInfo,
+      languageChanged: () => {
+        loadInfo();
+        loadTemplates();
+      },
     });
     loadInfo();
+    loadTemplates();
     const detachRevealer = attachRevealer(tab.key, ({ line, from, to, name }) => {
       if (!shown.current) return false;
       return created.reveal(line, from, to, name);

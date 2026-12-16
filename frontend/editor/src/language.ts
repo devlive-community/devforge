@@ -28,6 +28,7 @@ import { type InlayHint, inlayHints } from "./inlay.ts";
 import { linkPath, renderMarkdown } from "./markdown.ts";
 import { type SignatureHelpAnswer, signatureHelp, signatureSource } from "./signature.ts";
 import type { DocumentSync } from "./sync.ts";
+import { type TemplateProvider, expandTemplate, templateSource } from "./templates.ts";
 
 /** What the document's servers can do. */
 export interface LanguageInfo {
@@ -153,6 +154,8 @@ export interface LanguageProvider {
   signatureHelp?(version: number, offset: number, trigger: string | null): Promise<SignatureHelpAnswer | null>;
   /** The inlay hints of `from..to`. */
   inlayHints?(version: number, from: number, to: number): Promise<InlayHint[]>;
+  /** The document's live templates, which need no language server. */
+  templates?: TemplateProvider;
   /** Says a jump, the documentation or the parameters the user asked for found nothing. */
   none?(kind: PlaceKind | "documentation" | "typeHierarchy" | "callHierarchy" | "parameterInfo"): void;
 }
@@ -633,7 +636,7 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
   };
   return [
     autocompletion({
-      override: [completionSource(provider, sync)],
+      override: [completionSource(provider, sync), templateSource(() => provider.templates, () => settled(sync))],
       activateOnTyping: true,
       icons: true,
       maxRenderedOptions: 200,
@@ -659,9 +662,10 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
       { key: "Mod-Shift-b", run: atCursor("typeDefinition") },
       { key: "Alt-F7", run: atCursor("references") },
     ]),
-    // Above the platform's own Ctrl-h (delete backward on macOS).
+    // Above the platform's own Ctrl-h (delete backward on macOS), and Tab's indenting.
     Prec.high(
       keymap.of([
+        { key: "Tab", run: expandTemplate(() => provider.templates, sync, () => settled(sync), onError) },
         { key: "Ctrl-h", run: hierarchyAtCursor("type") },
         { key: "Ctrl-Alt-h", run: hierarchyAtCursor("call") },
       ]),
