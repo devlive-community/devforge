@@ -5,6 +5,10 @@
 const RULES: [prefix: string, style: string | null][] = [
   ["comment", "comment"],
   ["punctuation.definition.comment", "comment"],
+  // Code inside a string (`"${a}"`, `"$a"`): marked out, and plain itself.
+  ["punctuation.section.embedded", "keyword"],
+  ["punctuation.definition.template-expression", "keyword"],
+  ["meta.embedded", null],
   ["constant.character.escape", "string"],
   ["string.regexp", "regexp"],
   ["string", "string"],

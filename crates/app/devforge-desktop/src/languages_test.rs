@@ -113,7 +113,18 @@ fn the_official_plugins_declare_valid_languages() {
         }
     }
     ids.sort();
-    assert_eq!(ids, ["java", "json", "properties", "xml", "yaml"]);
+    assert_eq!(
+        ids,
+        [
+            "groovy",
+            "java",
+            "json",
+            "kotlin",
+            "properties",
+            "xml",
+            "yaml"
+        ]
+    );
     let indexer = IdIndexer::new(languages.languages());
     let found = indexer.index(&IndexInput {
         file: FileId::new(0),

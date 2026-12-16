@@ -38,3 +38,35 @@ language = "yaml"
 scopeName = "source.yaml"
 grammar = "grammars/yaml.tmLanguage.json"
 extensions = [".yaml", ".yml"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "groovy"
+scopeName = "source.groovy"
+grammar = "grammars/groovy.tmLanguage.json"
+extensions = [".gradle", ".groovy"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "kotlin"
+scopeName = "source.kotlin"
+grammar = "grammars/kotlin.tmLanguage.json"
+extensions = [".kts", ".kt"]
+
+# How Groovy and Kotlin (Gradle's build scripts among them) write comments and strings, so that
+# searches for a name's usages tell names in code from those in comments and strings.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "groovy"
+extensions = [".gradle", ".groovy"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ["'''", '"""', '"', "'"]
+escape = "\\"
+wordChars = "_$"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "kotlin"
+extensions = [".kts", ".kt"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"""', '"', "'"]
+escape = "\\"
+wordChars = "_"

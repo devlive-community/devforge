@@ -7,13 +7,18 @@
   "error.gradle.not-found": "{dir} 中没有找到 Gradle 发行版",
   "error.gradle.ambiguous": "{dir} 中有多个 Gradle 发行版",
   "task.import": "正在导入 Gradle 构建 {project}",
-  "error.gradle.not-installed": "构建没有 Gradle Wrapper，本机也没有找到 Gradle",
-  "error.gradle.no-compatible-jdk": "本机没有能运行 Gradle {gradle} 的 JDK：需要 Java {min} 到 {max}",
   "error.gradle.import-failed": "Gradle 无法读取构建：{reason}",
   "error.gradle.project-missing": "{dir} 不是文件夹",
   "error.gradle.io": "无法写入 {path}：{reason}",
   "settings.nestedProjects": "查找子文件夹中的 Gradle 构建",
   "settings.nestedProjects.hint": "项目文件夹不是 Gradle 构建时，导入其下各文件夹中的 Gradle 构建",
   "settings.nestedProjectsDepth": "子文件夹扫描层级",
-  "settings.nestedProjectsDepth.hint": "在项目下最多查找几层文件夹；0 表示不限"
+  "settings.nestedProjectsDepth.hint": "在项目下最多查找几层文件夹；0 表示不限",
+  "notice.no-gradle": "Gradle 构建 {build} 没有 Gradle Wrapper，本机也没有 Gradle，项目模型可能不是最新的。",
+  "notice.no-jdk": "构建 {build} 的 Gradle {gradle} 需要 JDK {min} 到 {max}，本机没有符合的 JDK，项目模型可能不是最新的。",
+  "notice.named-missing": "构建 {build} 指定在 {path} 上运行 Gradle（gradle.properties 中的 org.gradle.java.home），但该位置不是 JDK，项目模型可能不是最新的。",
+  "notice.named-incompatible": "构建 {build} 指定在 JDK {java} 上运行 Gradle {gradle}（gradle.properties 中的 org.gradle.java.home），但 Gradle {gradle} 需要 JDK {min} 到 {max}，项目模型可能不是最新的。",
+  "notice.choose-jdk": "选择 JDK…",
+  "notice.choose-gradle": "选择 Gradle…",
+  "notice.retry": "重新导入"
 }

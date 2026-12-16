@@ -14,7 +14,9 @@ The Maven tool window shows modules, lifecycle phases, plugins, dependencies, an
 
 Gradle detects `settings.gradle`, `settings.gradle.kts`, `build.gradle`, and `build.gradle.kts`. The Java sidecar uses the Gradle Tooling API to import the build in the background and prefers the project’s Gradle Wrapper. Changes to build files schedule another import.
 
-Install a JDK compatible with the project’s Gradle version. If DevForge cannot find one, its task reports the required range.
+Gradle runs on the project’s JDK when its version can, otherwise on the newest compatible JDK installed on this machine or added in Settings → Toolchains. A build that sets `org.gradle.java.home` in its `gradle.properties` runs on that JDK. When a build has no Gradle to run it, no compatible JDK, or an `org.gradle.java.home` that is missing or too old or new for its Gradle, the project keeps its last model and a notice above the editor explains the problem and the JDK versions that work. **Choose a JDK…** or **Choose Gradle…** opens Toolchains, where you can download one, and **Import Again** retries.
+
+Build scripts (`.gradle` and `.gradle.kts`) are highlighted as Groovy and Kotlin, and searches for a name’s usages skip their comments and strings.
 
 ## Language service and dependency sources
 

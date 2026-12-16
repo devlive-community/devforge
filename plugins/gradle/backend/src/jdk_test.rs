@@ -2,7 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::{
-    choose, java_version, max_java, min_java, named_by_build, parse_java_home_list, wrapper_version,
+    Problem, java_for, java_version, max_java, min_java, named_by_build, parse_java_home_list,
+    with_versions, wrapper_version,
 };
 
 #[test]
@@ -18,26 +19,91 @@ fn gradle_versions_run_on_the_java_versions_of_its_matrix() {
     assert_eq!(min_java("8.14"), 8);
 }
 
+/// A JDK folder of `java` in `dir`.
+fn jdk(dir: &std::path::Path, java: u32) -> PathBuf {
+    let home = dir.join(format!("jdk-{java}"));
+    fs::create_dir_all(home.join("bin")).expect("bin");
+    let exe = if cfg!(windows) { "java.exe" } else { "java" };
+    fs::write(home.join("bin").join(exe), "").expect("java");
+    fs::write(
+        home.join("release"),
+        format!("JAVA_VERSION=\"{java}.0.1\"\n"),
+    )
+    .expect("release");
+    fs::canonicalize(home).expect("real")
+}
+
 #[test]
-fn the_newest_jdk_gradle_runs_on_is_chosen() {
-    let jdks = vec![
-        (PathBuf::from("/jdk/25"), 25),
-        (PathBuf::from("/jdk/21"), 21),
-        (PathBuf::from("/jdk/23"), 23),
-        (PathBuf::from("/jdk/11"), 11),
-    ];
-    assert_eq!(
-        choose("9.3.1", &jdks).expect("9.3"),
-        PathBuf::from("/jdk/25")
+fn the_project_jdk_or_else_the_newest_gradle_runs_on_is_chosen() {
+    let temp = tempfile::tempdir().expect("dir");
+    let (j25, j21, j23, j11) = (
+        jdk(temp.path(), 25),
+        jdk(temp.path(), 21),
+        jdk(temp.path(), 23),
+        jdk(temp.path(), 11),
     );
-    assert_eq!(
-        choose("8.10", &jdks).expect("8.10"),
-        PathBuf::from("/jdk/23")
+    let jdks = with_versions(
+        vec![j25.clone(), j21.clone()],
+        vec![
+            j23.clone(),
+            j11.clone(),
+            j21.clone(),
+            temp.path().join("nothing"),
+        ],
     );
-    assert_eq!(choose("8.7", &jdks).expect("8.7"), PathBuf::from("/jdk/21"));
-    let old = vec![(PathBuf::from("/jdk/11"), 11)];
-    let none = choose("9.3.1", &old).expect_err("too old");
-    assert_eq!(none.code(), "gradle.no-compatible-jdk");
+    assert_eq!(jdks.len(), 4);
+    let build = temp.path().join("build");
+    fs::create_dir_all(&build).expect("build");
+    let chosen = |gradle: &str, preferred: Option<&std::path::Path>| {
+        java_for(&build, gradle, &jdks, preferred)
+    };
+    assert_eq!(chosen("9.3.1", None), Ok(Some(j25.clone())));
+    assert_eq!(chosen("8.10", None), Ok(Some(j23.clone())));
+    assert_eq!(chosen("8.7", None), Ok(Some(j21.clone())));
+    // The project's JDK when Gradle runs on it.
+    assert_eq!(chosen("9.3.1", Some(&j21)), Ok(Some(j21.clone())));
+    assert_eq!(chosen("8.7", Some(&j25)), Ok(Some(j21.clone())));
+    let old = with_versions(vec![j11.clone()], Vec::new());
+    assert_eq!(
+        java_for(&build, "9.3.1", &old, None),
+        Err(Problem::NoJdk {
+            gradle: "9.3.1".into(),
+            min: 17,
+            max: 25
+        })
+    );
+
+    // A JDK the build names is taken as it is, when Gradle runs on it.
+    let name = |home: &std::path::Path| {
+        let written = home
+            .display()
+            .to_string()
+            .replace('\\', "\\\\")
+            .replace(':', "\\:");
+        fs::write(
+            build.join("gradle.properties"),
+            format!("org.gradle.java.home = {written}\n"),
+        )
+        .expect("props");
+    };
+    name(&j21);
+    assert_eq!(java_for(&build, "8.7", &old, None), Ok(None));
+    assert_eq!(java_for(&build, "8.5", &old, None), Ok(None));
+    name(&j25);
+    assert!(matches!(
+        java_for(&build, "8.7", &old, None),
+        Err(Problem::NamedIncompatible {
+            java: 25,
+            min: 8,
+            max: 21,
+            ..
+        })
+    ));
+    name(&temp.path().join("gone"));
+    assert!(matches!(
+        java_for(&build, "8.7", &old, None),
+        Err(Problem::NamedMissing { .. })
+    ));
 }
 
 #[test]
@@ -72,19 +138,19 @@ fn macos_lists_its_jdks_with_their_folders() {
 fn a_build_may_name_its_jdk_and_its_gradle() {
     let temp = tempfile::tempdir().expect("dir");
     let root = temp.path();
-    assert!(!named_by_build(root));
+    assert_eq!(named_by_build(root), None);
     fs::write(
         root.join("gradle.properties"),
         "org.gradle.jvmargs=-Xmx2g\n",
     )
     .expect("props");
-    assert!(!named_by_build(root));
+    assert_eq!(named_by_build(root), None);
     fs::write(
         root.join("gradle.properties"),
-        "org.gradle.java.home=/jdk\n",
+        "org.gradle.java.home=C\\:\\\\jdk\n",
     )
     .expect("props");
-    assert!(named_by_build(root));
+    assert_eq!(named_by_build(root).as_deref(), Some("C:\\jdk"));
 
     assert_eq!(wrapper_version(root), None);
     fs::create_dir_all(root.join("gradle/wrapper")).expect("dir");

@@ -11,8 +11,6 @@
 
 use std::path::{Path, PathBuf};
 
-use devforge_base::{Error, Result};
-
 /// The newest Java the Gradle `version` runs on, as Gradle's compatibility matrix says.
 pub fn max_java(version: &str) -> u32 {
     let (major, minor) = major_minor(version);
@@ -121,28 +119,127 @@ pub fn candidates() -> Vec<PathBuf> {
     found
 }
 
-/// Whether the build at `root` names its JDK itself (`org.gradle.java.home`).
-pub fn named_by_build(root: &Path) -> bool {
-    std::fs::read_to_string(root.join("gradle.properties")).is_ok_and(|text| {
-        text.lines()
-            .any(|line| line.trim_start().starts_with("org.gradle.java.home"))
+/// The JDK the build at `root` names itself (`org.gradle.java.home` in its
+/// `gradle.properties`), as written there.
+pub fn named_by_build(root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(root.join("gradle.properties")).ok()?;
+    text.lines().find_map(|line| {
+        let line = line.trim_start();
+        let rest = line.strip_prefix("org.gradle.java.home")?;
+        let rest = rest.trim_start();
+        let value = rest
+            .strip_prefix('=')
+            .or_else(|| rest.strip_prefix(':'))
+            .unwrap_or(rest);
+        Some(unescape(value.trim()))
     })
 }
 
-/// The newest of `candidates` (with their versions) that Gradle `version` runs on.
-pub fn choose(version: &str, candidates: &[(PathBuf, u32)]) -> Result<PathBuf> {
+/// A properties file's value with its escapes taken out (`C\:\\jdk` is `C:\jdk`).
+fn unescape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('t') => out.push('\t'),
+                Some('n') => out.push('\n'),
+                Some(other) => out.push(other),
+                None => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Why a build cannot be imported with what this machine has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Problem {
+    /// No wrapper, and no Gradle installed.
+    NoGradle,
+    /// No JDK here that Gradle `gradle` runs on (`min` to `max`).
+    NoJdk { gradle: String, min: u32, max: u32 },
+    /// The build's `org.gradle.java.home` is no JDK.
+    NamedMissing { path: String },
+    /// The build's `org.gradle.java.home` is a JDK `java` that Gradle `gradle` does not run on.
+    NamedIncompatible {
+        path: String,
+        java: u32,
+        gradle: String,
+        min: u32,
+        max: u32,
+    },
+}
+
+/// The JDK to run Gradle `version` on for the build at `root`: `None` when the build names
+/// its own (and Gradle runs on it), else `preferred` (the project's JDK) when Gradle runs on
+/// it, else the newest of `candidates` (with their versions) that it runs on.
+pub fn java_for(
+    root: &Path,
+    version: &str,
+    candidates: &[(PathBuf, u32)],
+    preferred: Option<&Path>,
+) -> std::result::Result<Option<PathBuf>, Problem> {
     let (low, high) = (min_java(version), max_java(version));
+    if let Some(path) = named_by_build(root) {
+        let home = PathBuf::from(&path);
+        let Some(java) = is_java(&home).then(|| java_version(&home)).flatten() else {
+            return Err(Problem::NamedMissing { path });
+        };
+        if !(low..=high).contains(&java) {
+            return Err(Problem::NamedIncompatible {
+                path,
+                java,
+                gradle: version.to_string(),
+                min: low,
+                max: high,
+            });
+        }
+        return Ok(None);
+    }
+    let fits = |java: &u32| (low..=high).contains(java);
+    if let Some(preferred) = preferred
+        && let Some((home, _)) = candidates
+            .iter()
+            .find(|(home, java)| same_folder(home, preferred) && fits(java))
+    {
+        return Ok(Some(home.clone()));
+    }
     candidates
         .iter()
-        .filter(|(_, java)| (low..=high).contains(java))
+        .filter(|(_, java)| fits(java))
         .max_by_key(|(_, java)| *java)
-        .map(|(home, _)| home.clone())
-        .ok_or_else(|| {
-            Error::new("gradle.no-compatible-jdk")
-                .with("gradle", version)
-                .with("min", low.to_string())
-                .with("max", high.to_string())
+        .map(|(home, _)| Some(home.clone()))
+        .ok_or(Problem::NoJdk {
+            gradle: version.to_string(),
+            min: low,
+            max: high,
         })
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    real(a) == real(b)
+}
+
+/// The JDKs of `found` and of `more` (such as those the toolchains plugin knows) with their
+/// versions, each folder once.
+pub fn with_versions(found: Vec<PathBuf>, more: Vec<PathBuf>) -> Vec<(PathBuf, u32)> {
+    let mut seen: Vec<PathBuf> = Vec::new();
+    let mut out = Vec::new();
+    for home in found.into_iter().chain(more) {
+        let real = std::fs::canonicalize(&home).unwrap_or(home);
+        if seen.contains(&real) || !is_java(&real) {
+            continue;
+        }
+        seen.push(real.clone());
+        if let Some(java) = java_version(&real) {
+            out.push((real, java));
+        }
+    }
+    out
 }
 
 /// The Gradle version the wrapper of the build at `root` asks for.

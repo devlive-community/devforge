@@ -7,13 +7,18 @@
   "error.gradle.not-found": "No Gradle distribution was found in {dir}",
   "error.gradle.ambiguous": "{dir} holds more than one Gradle distribution",
   "task.import": "Importing the Gradle build {project}",
-  "error.gradle.not-installed": "The build has no Gradle Wrapper and no Gradle was found on this machine",
-  "error.gradle.no-compatible-jdk": "No JDK on this machine runs Gradle {gradle}: it needs Java {min} to {max}",
   "error.gradle.import-failed": "Gradle could not read the build: {reason}",
   "error.gradle.project-missing": "{dir} is not a folder",
   "error.gradle.io": "{path} could not be written: {reason}",
   "settings.nestedProjects": "Find Gradle builds in subfolders",
   "settings.nestedProjects.hint": "When the project folder is not a Gradle build, import the Gradle builds in the folders below it",
   "settings.nestedProjectsDepth": "Subfolder search depth",
-  "settings.nestedProjectsDepth.hint": "How many folder levels below the project to look; 0 for no limit"
+  "settings.nestedProjectsDepth.hint": "How many folder levels below the project to look; 0 for no limit",
+  "notice.no-gradle": "The Gradle build {build} has no Gradle Wrapper, and no Gradle is on this machine. Its project model may be out of date.",
+  "notice.no-jdk": "Gradle {gradle} of the build {build} runs on JDK {min} to {max}, and none of them is on this machine. Its project model may be out of date.",
+  "notice.named-missing": "The build {build} runs Gradle on {path} (org.gradle.java.home in gradle.properties), which is not a JDK. Its project model may be out of date.",
+  "notice.named-incompatible": "The build {build} runs Gradle {gradle} on JDK {java} (org.gradle.java.home in gradle.properties), but Gradle {gradle} runs on JDK {min} to {max}. Its project model may be out of date.",
+  "notice.choose-jdk": "Choose a JDK…",
+  "notice.choose-gradle": "Choose Gradle…",
+  "notice.retry": "Import Again"
 }

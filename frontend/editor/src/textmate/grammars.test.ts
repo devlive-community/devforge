@@ -10,7 +10,7 @@ const dir = new URL("../../../../plugins/textmate/grammars/", import.meta.url);
 const load = (name: string) => JSON.parse(readFileSync(new URL(`${name}.tmLanguage.json`, dir), "utf8")) as RawGrammar;
 
 const registry = new Registry((pattern, reason) => assert.fail(`${pattern}: ${String(reason)}`));
-for (const name of ["java", "json", "xml", "properties", "yaml"]) registry.add(load(name));
+for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin"]) registry.add(load(name));
 
 /** `text` tokenized, as `piece:style` for every styled token. */
 function styled(scope: string, text: string): string[] {
@@ -126,6 +126,70 @@ test("properties and yaml", () => {
     "name:property",
     "'x':string",
   ]);
+});
+
+test("groovy build scripts", () => {
+  const out = styled(
+    "source.groovy",
+    [
+      "plugins { id 'java' }",
+      "def version = \"1.${minor}\" // v",
+      "dependencies {",
+      "    implementation 'com.google.guava:guava:33.4.0-jre'",
+      '    testImplementation "org.junit:junit-bom:$junit"',
+      "}",
+      "tasks.register('hello') { doLast { println 42 } }",
+    ].join("\n"),
+  );
+  for (const expected of [
+    "plugins:function",
+    "id:function",
+    "'java':string",
+    "def:modifier",
+    "${:keyword",
+    "}:keyword",
+    "// v:comment",
+    "dependencies:function",
+    "implementation:function",
+    "'com.google.guava:guava:33.4.0-jre':string",
+    "$:keyword",
+    "register:function",
+    "42:number",
+  ]) {
+    assert.ok(out.includes(expected), `${expected} in ${out.join(" | ")}`);
+  }
+  // Code in a string is plain.
+  assert.ok(!out.some((piece) => piece.startsWith("minor") || piece.startsWith("junit")), out.join(" | "));
+});
+
+test("kotlin build scripts", () => {
+  const out = styled(
+    "source.kotlin",
+    [
+      "plugins { `java-library` }",
+      'val junit: String = "5.11"',
+      "dependencies {",
+      '    implementation("com.google.guava:guava:${libs.versions.guava}") // g',
+      '    testImplementation(platform("org.junit:junit-bom:$junit"))',
+      "}",
+      "fun greet(name: String) = println(name)",
+    ].join("\n"),
+  );
+  for (const expected of [
+    "plugins:function",
+    "val:keyword",
+    "String:type",
+    '"5.11":string',
+    "implementation:function",
+    "// g:comment",
+    "platform:function",
+    "${:keyword",
+    "$:keyword",
+    "fun:keyword",
+    "greet:function",
+  ]) {
+    assert.ok(out.includes(expected), `${expected} in ${out.join(" | ")}`);
+  }
 });
 
 test("a hundred thousand lines of java tokenize quickly", () => {

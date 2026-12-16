@@ -1,0 +1,236 @@
+{
+  "scopeName": "source.kotlin",
+  "name": "Kotlin",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#annotations"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#declarations"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#names"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "begin": "/\\*\\*(?!/)",
+          "end": "\\*/",
+          "name": "comment.block.documentation.kotlin",
+          "patterns": [
+            {
+              "match": "@\\w+",
+              "name": "keyword.other.documentation.kotlin"
+            }
+          ]
+        },
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.kotlin"
+        },
+        {
+          "match": "//.*$",
+          "name": "comment.line.double-slash.kotlin"
+        },
+        {
+          "match": "\\A#!.*$",
+          "name": "comment.line.shebang.kotlin"
+        }
+      ]
+    },
+    "annotations": {
+      "match": "(@)([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.annotation.kotlin"
+        },
+        "2": {
+          "name": "storage.type.annotation.kotlin"
+        }
+      }
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"\"\"",
+          "end": "\"\"\"(?!\")",
+          "name": "string.quoted.triple.kotlin",
+          "patterns": [
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "\"",
+          "end": "\"|$",
+          "name": "string.quoted.double.kotlin",
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "match": "'(?:\\\\(?:u[0-9A-Fa-f]{4}|.)|[^'\\\\])'",
+          "name": "string.quoted.single.kotlin"
+        }
+      ]
+    },
+    "escapes": {
+      "match": "\\\\(?:u[0-9A-Fa-f]{4}|[btnfr$\"'\\\\]|$)",
+      "name": "constant.character.escape.kotlin"
+    },
+    "interpolation": {
+      "patterns": [
+        {
+          "begin": "\\$\\{",
+          "end": "\\}",
+          "name": "meta.embedded.interpolation.kotlin",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.kotlin"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.kotlin"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "match": "(\\$)([A-Za-z_][\\w]*)",
+          "name": "meta.embedded.interpolation.kotlin",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.template-expression.kotlin"
+            }
+          }
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b0[xX][0-9A-Fa-f](?:[0-9A-Fa-f_]*[0-9A-Fa-f])?[lLuU]*\\b",
+          "name": "constant.numeric.hex.kotlin"
+        },
+        {
+          "match": "\\b0[bB][01](?:[01_]*[01])?[lLuU]*\\b",
+          "name": "constant.numeric.binary.kotlin"
+        },
+        {
+          "match": "(?:\\b\\d(?:[\\d_]*\\d)?(?:\\.\\d(?:[\\d_]*\\d)?)?)(?:[eE][+-]?\\d+)?[fFdDlLuUgG]*\\b",
+          "name": "constant.numeric.decimal.kotlin"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(class|interface|object|typealias)\\s+([A-Za-z_][\\w]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.class.kotlin"
+            },
+            "2": {
+              "name": "entity.name.type.class.kotlin"
+            }
+          }
+        },
+        {
+          "match": "\\b(fun)\\s+(?:<[^>]*>\\s*)?(?:[A-Za-z_][\\w.]*\\.)?([A-Za-z_][\\w]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.kotlin"
+            },
+            "2": {
+              "name": "entity.name.function.kotlin"
+            }
+          }
+        },
+        {
+          "match": "\\b(val|var)\\b",
+          "name": "storage.type.variable.kotlin"
+        },
+        {
+          "match": "\\b(package|import)\\b",
+          "name": "keyword.other.import.kotlin"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(if|else|for|while|do|when|break|continue|return|throw|try|catch|finally|in|is|as|by|where)\\b",
+          "name": "keyword.control.kotlin"
+        },
+        {
+          "match": "\\b(public|private|protected|internal|open|override|abstract|final|sealed|data|enum|annotation|companion|inner|inline|suspend|const|lateinit|vararg|reified|operator|infix|tailrec|external|expect|actual)\\b",
+          "name": "storage.modifier.kotlin"
+        },
+        {
+          "match": "\\b(Unit|Nothing|Any)\\b",
+          "name": "storage.type.primitive.kotlin"
+        },
+        {
+          "match": "\\b(true|false|null)\\b",
+          "name": "constant.language.kotlin"
+        },
+        {
+          "match": "\\b(this|super|it)\\b",
+          "name": "variable.language.kotlin"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b([a-z_$][\\w$]*)(?=\\s*(?:\\(|\\{|'|\"))",
+      "name": "entity.name.function.kotlin"
+    },
+    "names": {
+      "patterns": [
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b(?![a-z])",
+          "name": "constant.other.kotlin"
+        },
+        {
+          "match": "\\b[A-Z][\\w$]*\\b",
+          "name": "entity.name.type.kotlin"
+        }
+      ]
+    }
+  }
+}

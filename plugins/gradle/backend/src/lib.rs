@@ -19,12 +19,18 @@
 //! JDK changed, it asks Gradle again in the background, as a task that can be cancelled, on the
 //! JVM Bridge plugin's sidecar (see [`full`], [`jdk`]), and has the IDE import the build again
 //! once it answered.
+//!
+//! Gradle runs on the project's JDK when it can, else on the newest JDK here it runs on, of
+//! those this machine has and those the toolchains plugin knows. A build with no Gradle to run
+//! it, no JDK Gradle runs on, or an `org.gradle.java.home` Gradle cannot use keeps the model it
+//! had, and the windows showing its project say why (see [`notices`]).
 
 pub mod catalog;
 pub mod detect;
 pub mod full;
 pub mod import;
 pub mod jdk;
+pub mod notices;
 pub mod requirements;
 
 use std::collections::HashMap;
@@ -34,12 +40,19 @@ use std::sync::Arc;
 use devforge_base::{Error, Result};
 use devforge_process_sdk::roots::Nested;
 use devforge_process_sdk::{
-    Cx, Host, Plugin, PluginMutex, SERVICE_NOTE, SETTINGS_CHANGED, Serial, TASK_CANCELLED, Turn,
+    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, PluginMutex, SERVICE_NOTE,
+    SETTINGS_CHANGED, Serial, TASK_CANCELLED, Turn,
 };
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Query};
 use crate::detect::{Places, detect};
+use crate::jdk::Problem;
+use crate::notices::{Change, Notices};
+
+/// The toolchains plugin's registry, for the JDKs it knows and the one a project has.
+pub const TOOLCHAINS: &str = "devforge:toolchains/registry@1.0.0";
+const TOOLCHAINS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The imports: running, and the last answers by build with their fingerprints.
 #[derive(Debug, Default)]
@@ -65,6 +78,8 @@ pub struct GradlePlugin {
     nested: PluginMutex<Nested>,
     /// The projects imported so far, imported again when where the builds are may change.
     projects: PluginMutex<std::collections::BTreeSet<PathBuf>>,
+    /// What the windows are told about builds that cannot be imported.
+    notices: PluginMutex<Notices>,
 }
 
 /// The plugin's settings section.
@@ -127,7 +142,7 @@ impl GradlePlugin {
     }
 
     /// The Gradle that runs the build at `root` (`None`: its wrapper) and its version.
-    fn gradle_for(&self, root: &Path) -> Result<(Option<PathBuf>, String)> {
+    fn gradle_for(&self, root: &Path) -> std::result::Result<(Option<PathBuf>, String), Problem> {
         if let Some(version) = jdk::wrapper_version(root) {
             return Ok((None, version));
         }
@@ -136,7 +151,31 @@ impl GradlePlugin {
             .into_iter()
             .next()
             .map(|found| (Some(found.home), found.version))
-            .ok_or_else(|| Error::new("gradle.not-installed"))
+            .ok_or(Problem::NoGradle)
+    }
+
+    /// The Gradle and the JDK for the build at `build` of `project`.
+    fn runner_for(
+        &self,
+        host: &Host,
+        project: &Path,
+        build: &Path,
+    ) -> std::result::Result<(Option<PathBuf>, String, Option<PathBuf>), Problem> {
+        let (gradle_home, version) = self.gradle_for(build)?;
+        let (known, preferred) = toolchain_jdks(host, project);
+        let candidates = jdk::with_versions(jdk::candidates(), known);
+        let java_home = jdk::java_for(build, &version, &candidates, preferred.as_deref())?;
+        Ok((gradle_home, version, java_home))
+    }
+
+    /// Shows or takes away notices in the windows.
+    fn apply(host: &Host, changes: Vec<Change>) {
+        for change in changes {
+            let _ = match change {
+                Change::Show { window, notice } => host.notice(&window, notice),
+                Change::Clear { window, id } => host.clear_notice(&window, &id),
+            };
+        }
     }
 
     /// How builds below an opened project are looked for, read from the settings (the last
@@ -174,15 +213,18 @@ impl GradlePlugin {
     fn import_build(&self, host: &Host, project: &Path, build: &Path) -> Result<Value> {
         let data = env_dir("DEVFORGE_PLUGIN_DATA");
         let known = self.answer(build, data.as_deref());
-        let (gradle_home, version) = self.gradle_for(build)?;
-        let java_home = if jdk::named_by_build(build) {
-            None
-        } else {
-            let found: Vec<(PathBuf, u32)> = jdk::candidates()
-                .into_iter()
-                .filter_map(|home| Some((home.clone(), jdk::java_version(&home)?)))
-                .collect();
-            Some(jdk::choose(&version, &found)?)
+        let runner = self.runner_for(host, project, build);
+        let changes = self
+            .notices
+            .lock()
+            .report(project, build, runner.as_ref().err());
+        Self::apply(host, changes);
+        let Ok((gradle_home, version, java_home)) = runner else {
+            // Gradle cannot be asked: the last answer, which the notice says is not current.
+            return Ok(match known {
+                Some((_, answer)) => import::model(&answer),
+                None => import::fallback(build),
+            });
         };
         let with = format!("{gradle_home:?}|{version}|{java_home:?}");
         let fingerprint = full::fingerprint(&import::build_files(build), &with);
@@ -288,6 +330,35 @@ impl Plugin for GradlePlugin {
     }
 
     fn event(&self, host: &Cx, topic: &str, event: Value) {
+        let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or_default();
+        match topic {
+            PROJECT_OPENED => {
+                let changes = self
+                    .notices
+                    .lock()
+                    .opened(text("window"), Path::new(text("project")));
+                Self::apply(host.host(), changes);
+                return;
+            }
+            NOTICE_DISMISSED => {
+                self.notices.lock().dismissed(text("window"), text("id"));
+                return;
+            }
+            NOTICE_ACTION => {
+                let project = (text("action") == notices::RETRY)
+                    .then(|| self.notices.lock().acted(text("id")))
+                    .flatten();
+                if let Some(project) = project
+                    && let Err(error) = host
+                        .host()
+                        .request("workspace/reimport", json!({ "project": project }))
+                {
+                    eprintln!("gradle: the project could not be imported again: {error}");
+                }
+                return;
+            }
+            _ => {}
+        }
         if topic == SETTINGS_CHANGED {
             // Where the builds are may have changed: the projects are imported again.
             let projects: Vec<PathBuf> = self.projects.lock().iter().cloned().collect();
@@ -323,6 +394,25 @@ impl Plugin for GradlePlugin {
             eprintln!("gradle: the import could not be cancelled: {error}");
         }
     }
+}
+
+/// The JDKs the toolchains plugin knows, and the one `project` has; none when it cannot say.
+fn toolchain_jdks(host: &Host, project: &Path) -> (Vec<PathBuf>, Option<PathBuf>) {
+    let call =
+        |method: &str, args: Value| host.call_service(TOOLCHAINS, method, args, TOOLCHAINS_TIMEOUT);
+    let home = |value: &Value| value["home"].as_str().map(PathBuf::from);
+    let known = call("list", json!({ "kind": "jdk" }))
+        .ok()
+        .and_then(|listed| listed.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter(|entry| entry["missing"] != json!(true))
+        .filter_map(home)
+        .collect();
+    let bound = call("bound", json!({ "project": project, "kind": "jdk" }))
+        .ok()
+        .and_then(|bound| home(&bound));
+    (known, bound)
 }
 
 /// Runs `job` on a thread of its own as a cancellable task, unless one runs for its build: asks

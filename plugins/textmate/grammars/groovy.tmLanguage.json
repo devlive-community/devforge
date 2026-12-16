@@ -1,0 +1,240 @@
+{
+  "scopeName": "source.groovy",
+  "name": "Groovy",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#annotations"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#declarations"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#names"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "begin": "/\\*\\*(?!/)",
+          "end": "\\*/",
+          "name": "comment.block.documentation.groovy",
+          "patterns": [
+            {
+              "match": "@\\w+",
+              "name": "keyword.other.documentation.groovy"
+            }
+          ]
+        },
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.groovy"
+        },
+        {
+          "match": "//.*$",
+          "name": "comment.line.double-slash.groovy"
+        },
+        {
+          "match": "\\A#!.*$",
+          "name": "comment.line.shebang.groovy"
+        }
+      ]
+    },
+    "annotations": {
+      "match": "(@)([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.annotation.groovy"
+        },
+        "2": {
+          "name": "storage.type.annotation.groovy"
+        }
+      }
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "'''",
+          "end": "'''",
+          "name": "string.quoted.single.triple.groovy",
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        },
+        {
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "name": "string.quoted.double.triple.groovy",
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "\"",
+          "end": "\"|$",
+          "name": "string.quoted.double.groovy",
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "'",
+          "end": "'|$",
+          "name": "string.quoted.single.groovy",
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        }
+      ]
+    },
+    "escapes": {
+      "match": "\\\\(?:u[0-9A-Fa-f]{4}|[btnfr$\"'\\\\]|$)",
+      "name": "constant.character.escape.groovy"
+    },
+    "interpolation": {
+      "patterns": [
+        {
+          "begin": "\\$\\{",
+          "end": "\\}",
+          "name": "meta.embedded.interpolation.groovy",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.groovy"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.groovy"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "match": "(\\$)([A-Za-z_][\\w]*(?:\\.[A-Za-z_][\\w]*)*)",
+          "name": "meta.embedded.interpolation.groovy",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.template-expression.groovy"
+            }
+          }
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b0[xX][0-9A-Fa-f](?:[0-9A-Fa-f_]*[0-9A-Fa-f])?[lLuU]*\\b",
+          "name": "constant.numeric.hex.groovy"
+        },
+        {
+          "match": "\\b0[bB][01](?:[01_]*[01])?[lLuU]*\\b",
+          "name": "constant.numeric.binary.groovy"
+        },
+        {
+          "match": "(?:\\b\\d(?:[\\d_]*\\d)?(?:\\.\\d(?:[\\d_]*\\d)?)?)(?:[eE][+-]?\\d+)?[fFdDlLuUgG]*\\b",
+          "name": "constant.numeric.decimal.groovy"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(class|interface|enum|trait|record)\\s+([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.class.groovy"
+            },
+            "2": {
+              "name": "entity.name.type.class.groovy"
+            }
+          }
+        },
+        {
+          "match": "\\b(package|import)\\b",
+          "name": "keyword.other.import.groovy"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(if|else|for|while|do|switch|case|default|break|continue|return|throw|try|catch|finally|in|as|instanceof|new|assert)\\b",
+          "name": "keyword.control.groovy"
+        },
+        {
+          "match": "\\b(def|public|private|protected|static|final|abstract|synchronized|transient|volatile)\\b",
+          "name": "storage.modifier.groovy"
+        },
+        {
+          "match": "\\b(boolean|byte|char|short|int|long|float|double|void|var)\\b",
+          "name": "storage.type.primitive.groovy"
+        },
+        {
+          "match": "\\b(true|false|null)\\b",
+          "name": "constant.language.groovy"
+        },
+        {
+          "match": "\\b(this|super|it)\\b",
+          "name": "variable.language.groovy"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b([a-z_$][\\w$]*)(?=\\s*(?:\\(|\\{|'|\"))",
+      "name": "entity.name.function.groovy"
+    },
+    "names": {
+      "patterns": [
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b(?![a-z])",
+          "name": "constant.other.groovy"
+        },
+        {
+          "match": "\\b[A-Z][\\w$]*\\b",
+          "name": "entity.name.type.groovy"
+        }
+      ]
+    }
+  }
+}

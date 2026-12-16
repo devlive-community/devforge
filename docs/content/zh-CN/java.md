@@ -14,7 +14,9 @@
 
 Gradle 插件识别 `settings.gradle`、`settings.gradle.kts`、`build.gradle` 和 `build.gradle.kts`。导入通过 Java 辅助进程中的 Gradle Tooling API 在后台完成，优先使用项目的 Gradle Wrapper。构建文件变化时会安排重新导入。
 
-工具链应包含能运行项目 Gradle 版本的 JDK。匹配失败时，任务会提示所需范围。
+项目的 JDK 能运行其 Gradle 版本时，Gradle 就在它上面运行；否则使用本机已安装或在“设置 → 工具链”中添加的、兼容的最新 JDK。构建在 `gradle.properties` 中设置了 `org.gradle.java.home` 时，使用该 JDK。构建没有可运行它的 Gradle、没有兼容的 JDK，或 `org.gradle.java.home` 不存在或与其 Gradle 版本不兼容时，项目保留上次的模型，编辑器上方的提示条会说明问题以及可用的 JDK 版本。**选择 JDK…** 或 **选择 Gradle…** 会打开工具链设置，可在其中下载；**重新导入** 会再试一次。
+
+构建脚本（`.gradle` 和 `.gradle.kts`）按 Groovy 和 Kotlin 着色，查找名称的用法时会跳过其中的注释和字符串。
 
 ## 语言服务和依赖源码
 
