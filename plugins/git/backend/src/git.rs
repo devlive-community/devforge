@@ -53,6 +53,17 @@ impl Git {
     /// Runs git with `args` in `root`, `input` on its standard input; its output when it
     /// succeeds, else `git.failed` with what it said.
     pub fn run(&self, root: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>> {
+        self.run_with(root, args, input, &[])
+    }
+
+    /// Like [`Git::run`], with `env` set for git too.
+    pub fn run_with(
+        &self,
+        root: &Path,
+        args: &[&str],
+        input: Option<&[u8]>,
+        env: &[(&str, &str)],
+    ) -> Result<Vec<u8>> {
         let mut command = Command::new(&self.program);
         command
             .current_dir(root)
@@ -65,6 +76,7 @@ impl Git {
             .args(args)
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_OPTIONAL_LOCKS", "0")
+            .envs(env.iter().copied())
             .stdin(if input.is_some() {
                 Stdio::piped()
             } else {

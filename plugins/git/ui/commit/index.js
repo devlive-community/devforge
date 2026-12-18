@@ -78,14 +78,16 @@ export default function define(sdk) {
         depth = 1;
       }
       const groups = [
-        ["changes", sdk.t("commit.changes"), repository.changes.filter((c) => c.kind !== "untracked")],
+        ["conflicts", sdk.t("commit.conflicts"), repository.changes.filter((c) => c.kind === "conflict")],
+        ["changes", sdk.t("commit.changes"), repository.changes.filter((c) => c.kind === "tracked")],
         ["unversioned", sdk.t("commit.unversioned"), repository.changes.filter((c) => c.kind === "untracked")],
       ];
       for (const [name, title, files] of groups) {
         if (files.length === 0) continue;
         const id = `${base}\u0000group:${name}`;
         const open = !collapsed.has(id);
-        rows.push({ id, depth, kind: "group", text: title, detail: sdk.t("commit.count", { count: files.length }), expandable: true, open, files, repository });
+        // Conflicts are not chosen for a commit: they are resolved.
+        rows.push({ id, depth, kind: "group", text: title, detail: sdk.t("commit.count", { count: files.length }), expandable: true, open, files: name === "conflicts" ? [] : files, repository });
         if (!open) continue;
         for (const change of files) {
           rows.push({ id: keyOf(base, change.path), depth: depth + 1, kind: "file", change, repository });
@@ -109,7 +111,10 @@ export default function define(sdk) {
     if (change) {
       const { name, dir } = split(change.path);
       const state = change.state === "renamed" ? sdk.t("commit.state.renamed", { orig: change.orig }) : sdk.t(`commit.state.${change.state}`);
-      box = h(ui.Checkbox, { checked: checked.has(row.id), onCheckedChange: () => onCheck([change], row.repository.root, !checked.has(row.id)) });
+      box =
+        change.kind === "conflict"
+          ? h("span", { style: { width: 16, flexShrink: 0, textAlign: "center", color: "var(--df-danger)", fontWeight: 700 } }, "!")
+          : h(ui.Checkbox, { checked: checked.has(row.id), onCheckedChange: () => onCheck([change], row.repository.root, !checked.has(row.id)) });
       label = [
         h(
           "span",
@@ -178,6 +183,8 @@ export default function define(sdk) {
     const [amend, setAmend] = useState(false);
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState(false);
+    // The repository whose operation the user asked to abort.
+    const [aborting, setAborting] = useState(null);
     // Files seen before: new ones get their box set (tracked changes checked, others not).
     const seen = useRef(new Set());
     const treeRef = useRef(null);
@@ -230,7 +237,7 @@ export default function define(sdk) {
       return view.repositories
         .map((repository) => ({
           root: repository.root,
-          paths: repository.changes.filter((c) => checked.has(keyOf(repository.root, c.path))).map((c) => c.path),
+          paths: repository.changes.filter((c) => c.kind !== "conflict" && checked.has(keyOf(repository.root, c.path))).map((c) => c.path),
         }))
         .filter((entry) => entry.paths.length > 0);
     }, [view, checked]);
@@ -257,6 +264,62 @@ export default function define(sdk) {
       });
     }, []);
 
+    /** Opens the merge editor on a conflicted file; marks it resolved with what the user applies. */
+    const merge = useCallback(async (row) => {
+      const change = row.change;
+      const root = row.repository.root;
+      try {
+        const sides = await sdk.backend.call("mergeSides", { root, path: change.path });
+        if (sides.ours === null || sides.theirs === null) {
+          setError(sdk.t("conflict.deleted", { path: change.path }));
+          return;
+        }
+        const name = (key, value) => (value ? sdk.t(`conflict.${key}Named`, { name: value }) : sdk.t(`conflict.${key}`));
+        const text = await sdk.showMerge({
+          title: sdk.t("conflict.title", { path: change.path }),
+          ours: { title: name("ours", sides.oursName), text: sides.ours },
+          base: { title: sdk.t("conflict.base"), text: sides.base || "" },
+          theirs: { title: name("theirs", sides.theirsName), text: sides.theirs },
+        });
+        if (text === null) return;
+        await sdk.backend.call("resolve", { root, path: change.path, text });
+        setError(null);
+        ui.toast({ tone: "success", title: sdk.t("conflict.resolved", { path: change.path }) });
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        load();
+      }
+    }, [load]);
+
+    const acceptSide = async (row, side) => {
+      setBusy(true);
+      try {
+        await sdk.backend.call("acceptSide", { root: row.repository.root, paths: [row.change.path], side });
+        setError(null);
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setBusy(false);
+        load();
+      }
+    };
+
+    /** Aborts (`abort`) or goes on with (`proceed`) the operation in progress at `root`. */
+    const operate = async (method, root) => {
+      setBusy(true);
+      try {
+        await sdk.backend.call(method, { root });
+        setError(null);
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setBusy(false);
+        setAborting(null);
+        load();
+      }
+    };
+
     const compare = useCallback((row) => {
       const change = row.change;
       if (!change) return;
@@ -273,6 +336,9 @@ export default function define(sdk) {
       );
     }, []);
 
+    /** Opens a file: the merge editor for a conflict, else its comparison with HEAD. */
+    const open = useCallback((row) => (row.change && row.change.kind === "conflict" ? merge(row) : compare(row)), [merge, compare]);
+
     /** The repository amending applies to: the one with checked files, else the only one. */
     const amendRoot = () => (chosen.length === 1 ? chosen[0].root : view && view.repositories.length === 1 ? view.repositories[0].root : null);
 
@@ -284,8 +350,14 @@ export default function define(sdk) {
       }
     };
 
+    /** Repositories a commit ends a merge, cherry-pick or revert of: they commit with no file chosen. */
+    const concluding = view ? view.repositories.filter((r) => r.operation && r.operation !== "rebase").map((r) => r.root) : [];
+
     const commit = async () => {
-      const targets = chosen.length > 0 ? chosen : amend && amendRoot() ? [{ root: amendRoot(), paths: [] }] : [];
+      let targets = chosen.length > 0 ? chosen : amend && amendRoot() ? [{ root: amendRoot(), paths: [] }] : [];
+      if (!amend) {
+        for (const root of concluding) if (!targets.some((t) => t.root === root)) targets = [...targets, { root, paths: [] }];
+      }
       if (targets.length === 0) return;
       setBusy(true);
       try {
@@ -367,7 +439,7 @@ export default function define(sdk) {
           return;
         case "Enter":
           event.preventDefault();
-          if (row.change) compare(row);
+          if (row.change) open(row);
           else if (row.expandable) toggleOpen(row);
           return;
         default:
@@ -380,7 +452,13 @@ export default function define(sdk) {
       "div",
       { style: { display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderBottom: "1px solid var(--df-border)", flexShrink: 0 } },
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !view, onClick: load }, sdk.t("commit.refresh")),
-      h(ui.Button, { size: "sm", variant: "ghost", disabled: !active || !active.change, onClick: () => compare(active) }, sdk.t("commit.compare")),
+      active && active.change && active.change.kind === "conflict"
+        ? [
+            h(ui.Button, { key: "merge", size: "sm", variant: "ghost", disabled: busy, onClick: () => void merge(active) }, sdk.t("conflict.merge")),
+            h(ui.Button, { key: "ours", size: "sm", variant: "ghost", disabled: busy, onClick: () => void acceptSide(active, "ours") }, sdk.t("conflict.acceptOurs")),
+            h(ui.Button, { key: "theirs", size: "sm", variant: "ghost", disabled: busy, onClick: () => void acceptSide(active, "theirs") }, sdk.t("conflict.acceptTheirs")),
+          ]
+        : h(ui.Button, { size: "sm", variant: "ghost", disabled: !active || !active.change, onClick: () => compare(active) }, sdk.t("commit.compare")),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: chosenCount === 0 || busy, onClick: () => setConfirming(true) }, sdk.t("commit.rollback")),
       single
         ? h("span", { title: single.root, style: { marginLeft: "auto", fontSize: 12, color: "var(--df-fg-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, branchText(single.branch))
@@ -410,12 +488,39 @@ export default function define(sdk) {
           style: { flex: 1, minHeight: 0, overflow: "auto", outline: "none", padding: "4px 0" },
         },
         rows.map((row) =>
-          h(Row, { key: row.id, row, active: row.id === activeId, checked, onToggleOpen: toggleOpen, onCheck: check, onPick: (picked) => setActiveId(picked.id), onCompare: compare }),
+          h(Row, { key: row.id, row, active: row.id === activeId, checked, onToggleOpen: toggleOpen, onCheck: check, onPick: (picked) => setActiveId(picked.id), onCompare: open }),
         ),
       );
     }
 
-    const canCommit = !busy && message.trim() !== "" && (chosenCount > 0 || (amend && amendRoot() !== null));
+    const canCommit = !busy && message.trim() !== "" && (chosenCount > 0 || (amend && amendRoot() !== null) || (!amend && concluding.length > 0));
+
+    // What git is in the middle of, per repository: a line with how to go on or back.
+    const operations = view
+      ? view.repositories
+          .filter((r) => r.operation)
+          .map((r) => {
+            const left = r.changes.filter((c) => c.kind === "conflict").length;
+            return h(
+              "div",
+              {
+                key: r.root,
+                role: "status",
+                style: { display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", borderBottom: "1px solid var(--df-border)", background: "var(--df-warning-soft)", fontSize: 12, flexShrink: 0 },
+              },
+              h(
+                "span",
+                { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: r.root },
+                (view.repositories.length > 1 ? `${r.name}: ` : "") +
+                  sdk.t(`operation.${r.operation}`) +
+                  " · " +
+                  (left > 0 ? sdk.t("operation.conflicts", { count: left }) : sdk.t(r.operation === "rebase" ? "operation.readyContinue" : "operation.readyCommit")),
+              ),
+              h(ui.Button, { size: "sm", variant: "ghost", disabled: busy || left > 0, onClick: () => void operate("proceed", r.root) }, sdk.t("operation.continue")),
+              h(ui.Button, { size: "sm", variant: "ghost", disabled: busy, onClick: () => setAborting(r) }, sdk.t("operation.abort")),
+            );
+          })
+      : [];
     const footer =
       view && view.repositories.length > 0
         ? h(
@@ -449,6 +554,7 @@ export default function define(sdk) {
       "div",
       { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, height: "100%" } },
       toolbar,
+      ...operations,
       error && view ? h(ui.Banner, { tone: "danger", closeLabel: sdk.t("commit.close"), onClose: () => setError(null) }, error) : null,
       body,
       footer,
@@ -463,6 +569,18 @@ export default function define(sdk) {
         danger: true,
         busy,
         onConfirm: () => void rollback(),
+      }),
+      h(ui.ConfirmDialog, {
+        open: aborting !== null,
+        onOpenChange: (next) => !busy && !next && setAborting(null),
+        title: aborting ? sdk.t(`operation.abortTitle.${aborting.operation}`) : "",
+        message: sdk.t("operation.abortMessage"),
+        confirmLabel: sdk.t("operation.abort"),
+        cancelLabel: sdk.t("commit.cancel"),
+        closeLabel: sdk.t("commit.close"),
+        danger: true,
+        busy,
+        onConfirm: () => aborting && void operate("abort", aborting.root),
       }),
     );
   };

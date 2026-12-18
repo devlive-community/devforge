@@ -22,6 +22,11 @@
 //!   (`{root, name}`), `newBranch` (`{root, name, start?, switch}`), `deleteBranch`
 //!   (`{root, name, force}`).
 //!
+//! Conflicts (see [`conflicts`]): `mergeSides` (`{root, path}`) → the three versions for the
+//! merge editor; `resolve` (`{root, path, text}`); `acceptSide` (`{root, paths, side}`, `ours`
+//! or `theirs`); `abort` and `proceed` (`{root}`) for the operation in progress, which `view`
+//! gives as each repository's `operation`.
+//!
 //! A root must be one of the project's repositories. Writes to a repository run one at a time;
 //! after one, the windows hear [`CHANGED`] (`{root}`).
 //!
@@ -31,6 +36,7 @@
 
 pub mod blame;
 pub mod branches;
+pub mod conflicts;
 pub mod git;
 pub mod history;
 pub mod ops;
@@ -119,6 +125,21 @@ struct BranchArgs {
 }
 
 #[derive(Debug, serde::Deserialize)]
+struct ResolveArgs {
+    root: PathBuf,
+    path: String,
+    #[serde(default)]
+    text: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct SideArgs {
+    root: PathBuf,
+    paths: Vec<String>,
+    side: conflicts::Side,
+}
+
+#[derive(Debug, serde::Deserialize)]
 struct AnnotateArgs {
     path: PathBuf,
     #[serde(default)]
@@ -194,6 +215,7 @@ impl GitPlugin {
                 "name": name_of(&root),
                 "branch": status.branch,
                 "changes": changes,
+                "operation": conflicts::operation(&git, &root)?,
             }));
         }
         Ok(json!({ "repositories": repositories }))
@@ -328,6 +350,35 @@ impl GitPlugin {
                 } = parse(params)?;
                 self.write(host, project, &root, |git, root| {
                     branches::delete(git, root, &name, force).map(|()| Value::Null)
+                })
+            }
+            "mergeSides" => {
+                let ResolveArgs { root, path, .. } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                conflicts::sides(&self.git()?, &root, &path)
+            }
+            "resolve" => {
+                let ResolveArgs { root, path, text } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    conflicts::resolve(git, root, &path, &text).map(|()| Value::Null)
+                })
+            }
+            "acceptSide" => {
+                let SideArgs { root, paths, side } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    conflicts::accept(git, root, &paths, side).map(|()| Value::Null)
+                })
+            }
+            "abort" => {
+                let RootArgs { root } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    conflicts::abort(git, root).map(|()| Value::Null)
+                })
+            }
+            "proceed" => {
+                let RootArgs { root } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    conflicts::proceed(git, root).map(|()| Value::Null)
                 })
             }
             "rollback" => {

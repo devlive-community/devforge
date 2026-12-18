@@ -114,19 +114,39 @@ pub struct CommitArgs {
 
 /// Commits the chosen files of the repository at `root` as they are now, with the message;
 /// answers `{commit, summary}`. Files staged but not chosen stay staged and out of the commit.
+///
+/// During a merge, cherry-pick or revert the commit ends it: it takes all of the index (git
+/// makes no partial commit then), the chosen files staged first, and may take no file. During a
+/// rebase it fails with `git.operation-in-progress`: the rebase goes on instead.
 pub fn commit(git: &Git, root: &Path, args: &CommitArgs, scratch: &Path) -> Result<Value> {
     if args.message.trim().is_empty() {
         return Err(Error::new("git.no-message"));
     }
-    if args.paths.is_empty() && !args.amend {
+    let operation = crate::conflicts::operation(git, root)?;
+    if let Some(operation) = operation {
+        if !operation.ends_with_commit() || args.amend {
+            return Err(
+                Error::new("git.operation-in-progress").with("operation", operation.command())
+            );
+        }
+    } else if args.paths.is_empty() && !args.amend {
         return Err(Error::new("git.nothing-chosen"));
     }
     let status = status(git, root)?;
     let changes = chosen(&status, &args.paths)?;
-    if let Some(conflict) = changes.iter().find(|c| c.kind == Kind::Conflict) {
+    let conflicts = if operation.is_some() {
+        status.changes.iter().collect::<Vec<_>>()
+    } else {
+        changes.clone()
+    };
+    if let Some(conflict) = conflicts.iter().find(|c| c.kind == Kind::Conflict) {
         return Err(Error::new("git.conflict").with("path", conflict.path.clone()));
     }
-    let paths = commit_paths(&changes);
+    let paths = if operation.is_some() {
+        Vec::new()
+    } else {
+        commit_paths(&changes)
+    };
     // Staged as they are now; a renamed file's old name is already gone from the index.
     let added: Vec<&str> = changes.iter().map(|c| c.path.as_str()).collect();
     if !added.is_empty() {
@@ -149,13 +169,10 @@ pub fn commit(git: &Git, root: &Path, args: &CommitArgs, scratch: &Path) -> Resu
             .with("reason", e.to_string())
     })?;
     let message = file.display().to_string();
-    let mut command = vec![
-        "commit",
-        "--only",
-        "--cleanup=whitespace",
-        "-F",
-        message.as_str(),
-    ];
+    let mut command = vec!["commit", "--cleanup=whitespace", "-F", message.as_str()];
+    if operation.is_none() {
+        command.insert(1, "--only");
+    }
     if args.amend {
         command.push("--amend");
     }
