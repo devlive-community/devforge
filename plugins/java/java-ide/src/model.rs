@@ -153,12 +153,32 @@ impl Reader<'_> {
         found
     }
 
+    /// A name no class known goes by: the class a single-type import of the file names so
+    /// (`Service` of `import a.b.Service;`), else the name as written. The classes a project
+    /// compiles against may not be read yet.
+    fn imported(&self, written: &str) -> String {
+        let (first, rest) = written
+            .split_once('.')
+            .map_or((written, None), |(a, b)| (a, Some(b)));
+        let found = self.file.tree.imports.iter().find(|import| {
+            !import.is_static
+                && !import.on_demand
+                && !import.is_module
+                && import.name.rsplit('.').next() == Some(first)
+        });
+        match (found, rest) {
+            (Some(import), None) => import.name.clone(),
+            (Some(import), Some(rest)) => format!("{}${}", import.name, rest.replace('.', "$")),
+            (None, _) => written.to_string(),
+        }
+    }
+
     fn annotations(&mut self, list: &[Annotation], at: Option<TypeId>) -> Vec<AnnotationModel> {
         list.iter()
             .map(|annotation| {
                 let name = match self.scope.resolve(&annotation.name, at, &[]) {
                     Resolution::Class(binary) => binary,
-                    _ => annotation.name.clone(),
+                    _ => self.imported(&annotation.name),
                 };
                 AnnotationModel {
                     meta: self.meta_of(&name),
@@ -171,6 +191,42 @@ impl Reader<'_> {
                 }
             })
             .collect()
+    }
+
+    /// Whether type `id` carries an annotation `wanted` takes, before describing it.
+    fn carries(&mut self, id: TypeId, wanted: &dyn Fn(&str) -> bool) -> bool {
+        let tree = &self.file.tree;
+        let item = &tree[id];
+        let mut lists: Vec<(&[Annotation], Option<TypeId>)> = vec![(&item.annotations, item.outer)];
+        lists.extend(
+            item.fields
+                .iter()
+                .map(|&f| (&tree[f].annotations[..], Some(id))),
+        );
+        lists.extend(
+            item.components
+                .iter()
+                .map(|&c| (&tree[c].annotations[..], Some(id))),
+        );
+        for &m in &item.methods {
+            lists.push((&tree[m].annotations, Some(id)));
+            lists.extend(
+                tree[m]
+                    .parameters
+                    .iter()
+                    .map(|p| (&p.annotations[..], Some(id))),
+            );
+        }
+        let lists: Vec<(Vec<Annotation>, Option<TypeId>)> = lists
+            .into_iter()
+            .filter(|(l, _)| !l.is_empty())
+            .map(|(l, at)| (l.to_vec(), at))
+            .collect();
+        lists.into_iter().any(|(list, at)| {
+            self.annotations(&list, at)
+                .iter()
+                .any(|a| wanted(&a.name) || a.meta.iter().any(|m| wanted(m)))
+        })
     }
 
     fn ty(&self, ty: &TypeRef, at: TypeId, params: &[String]) -> String {
@@ -267,20 +323,6 @@ impl Reader<'_> {
     }
 }
 
-/// Whether `model` carries an annotation `wanted` takes, itself or by a meta-annotation.
-fn carries(model: &TypeModel, wanted: &dyn Fn(&str) -> bool) -> bool {
-    let hit = |list: &[AnnotationModel]| {
-        list.iter()
-            .any(|a| wanted(&a.name) || a.meta.iter().any(|m| wanted(m)))
-    };
-    hit(&model.annotations)
-        || model.fields.iter().any(|f| hit(&f.annotations))
-        || model
-            .methods
-            .iter()
-            .any(|m| hit(&m.annotations) || m.parameters.iter().any(|p| hit(&p.annotations)))
-}
-
 impl Project {
     /// [`Project::annotated`] with `file` as it is now, which may be newer than the project's
     /// copy of it or not in the project yet.
@@ -315,9 +357,8 @@ impl Project {
                 .map(|(id, _)| id)
                 .collect();
             for id in ids {
-                let model = reader.type_model(id);
-                if carries(&model, wanted) {
-                    found.push(model);
+                if reader.carries(id, wanted) {
+                    found.push(reader.type_model(id));
                 }
             }
         }

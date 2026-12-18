@@ -76,3 +76,12 @@ fn annotated_types_come_with_resolved_names_and_meta_annotations() {
     let names: Vec<&str> = injected.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names, ["app.Users"]);
 }
+
+#[test]
+fn annotations_of_unread_classes_are_named_by_their_imports() {
+    let text = "package app;\nimport org.lib.Marked;\n@Marked class A {}\n@org.lib.Other class B {}\n@Unknown class C {}\n";
+    let project = project(&[("/p/app/A.java", text)]);
+    let found = project.annotated(&|name| name == "org.lib.Marked" || name == "org.lib.Other");
+    let names: Vec<&str> = found.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["app.A", "app.B"]);
+}
