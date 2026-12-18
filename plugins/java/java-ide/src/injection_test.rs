@@ -63,3 +63,12 @@ fn text_blocks_and_qualified_names() {
     let other = "import x.Query;\nclass A { @Query(\"q\") void f(); }\n";
     assert!(texts(other, &[injector(QUERY)]).is_empty());
 }
+
+#[test]
+fn flags_leave_annotations_out() {
+    let text = "import a.Query;\nclass A {\n  @Query(value = \"select * from t\", nativeQuery = true) void f();\n  @Query(value = \"select a from A a\", nativeQuery = false) void g();\n}\n";
+    assert_eq!(
+        texts(text, &[injector("a.Query#value!nativeQuery")]),
+        ["select a from A a"]
+    );
+}

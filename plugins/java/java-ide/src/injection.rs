@@ -6,7 +6,9 @@
 //!   `org.springframework.data.jpa.repository.Query#value`. An annotation is the one named when
 //!   written by that name, or by its simple name imported, imported on demand, or of the file's
 //!   package. The pieces are the string literals of the element's value, inside their quotes,
-//!   and the bodies of its text blocks, one after another, escapes as written.
+//!   and the bodies of its text blocks, one after another, escapes as written. A pattern ending
+//!   in `!<flag>` (`...Query#value!nativeQuery`) leaves out the annotations whose element
+//!   `flag` is written `true`.
 
 use devforge_java_syntax::kinds::{IMPORT_DECL, PACKAGE_DECL, STRING_LITERAL, TEXT_BLOCK};
 use devforge_java_syntax::{AstNode, nodes};
@@ -131,13 +133,17 @@ fn piece(token: &SyntaxToken) -> Option<Span> {
 
 /// The injections `injectors` ask for in the tree `root`.
 pub fn injections(root: &SyntaxNode, injectors: &[Injector]) -> Vec<Injection> {
-    let wanted: Vec<(&Injector, &str, &str)> = injectors
+    let wanted: Vec<(&Injector, &str, &str, Option<&str>)> = injectors
         .iter()
         .filter(|i| i.place == "annotation")
         .filter_map(|i| {
             let pattern = i.pattern.as_deref()?;
+            let (pattern, unless) = match pattern.split_once('!') {
+                Some((pattern, flag)) => (pattern, Some(flag)),
+                None => (pattern, None),
+            };
             let (name, element) = pattern.split_once('#').unwrap_or((pattern, "value"));
-            Some((i, name, element))
+            Some((i, name, element, unless))
         })
         .collect();
     if wanted.is_empty() {
@@ -153,8 +159,16 @@ pub fn injections(root: &SyntaxNode, injectors: &[Injector]) -> Vec<Injection> {
             .annotation_args()
             .map(|a| a.annotation_args().collect())
             .unwrap_or_default();
-        for (injector, wanted_name, element) in &wanted {
-            if !imports.names(&name, wanted_name) {
+        let flagged = |flag: &str| {
+            args.iter().any(|arg| {
+                arg.name().is_some_and(|n| written(n.syntax()) == flag)
+                    && arg
+                        .element_value()
+                        .is_some_and(|v| written(v.syntax()) == "true")
+            })
+        };
+        for (injector, wanted_name, element, unless) in &wanted {
+            if !imports.names(&name, wanted_name) || unless.is_some_and(flagged) {
                 continue;
             }
             for arg in &args {
