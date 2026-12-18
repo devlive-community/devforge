@@ -1,5 +1,23 @@
 {
   "plugin.spring.name": "Spring",
   "marker.injected": "{count, plural, other {跳转到注入的 Bean（# 个候选）}}",
-  "marker.injectedInto": "{count, plural, other {注入到 # 处}}"
+  "marker.injectedInto": "{count, plural, other {注入到 # 处}}",
+  "toolwindow.endpoints": "端点",
+  "endpoints.filter": "按方法、路径或处理器过滤",
+  "endpoints.refresh": "刷新",
+  "endpoints.count": "{count, plural, other {# 个端点}}",
+  "endpoints.none.title": "没有端点",
+  "endpoints.none.description": "项目中没有控制器把请求映射到方法",
+  "endpoints.noMatch": "没有端点符合过滤条件",
+  "endpoints.any": "任意",
+  "endpoints.request": "请求",
+  "spel.unterminated-string": "字符串缺少结束引号",
+  "spel.unpaired": "括号不成对",
+  "spel.unterminated-template": "表达式缺少结束的大括号",
+  "error.unknown": "出错了（{code}）",
+  "error.spring.no-project": "窗口没有打开项目",
+  "error.spring.model-invalid": "无法读取 Java 模型：{reason}",
+  "error.spring.file-unreadable": "无法读取 {path}：{reason}",
+  "error.spring.requests-unwritable": "无法写入 {path}：{reason}",
+  "error.services.not-found": "需要 Java 插件来读取源码"
 }
