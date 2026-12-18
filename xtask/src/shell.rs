@@ -14,10 +14,15 @@ pub fn repo_root() -> PathBuf {
 
 /// Runs `program args...` in the repository root and fails when it exits non-zero.
 pub fn run(program: &str, args: &[&str]) -> Result<(), String> {
+    run_in(&repo_root(), program, args)
+}
+
+/// Runs `program args...` in `dir` and fails when it exits non-zero.
+pub fn run_in(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
     println!("$ {program} {}", args.join(" "));
     let status = Command::new(program)
         .args(args)
-        .current_dir(repo_root())
+        .current_dir(dir)
         .status()
         .map_err(|err| format!("failed to start {program}: {err}"))?;
     if status.success() {

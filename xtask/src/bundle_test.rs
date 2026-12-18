@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    DEVELOPMENT, JarSpec, Library, PackageManifest, is_development, jdk_tool, jvm_order,
-    parse_jar_spec, parse_manifest, resolve_entry,
+    DEVELOPMENT, JarSpec, Library, Options, PackageManifest, is_development, jdk_tool, jvm_order,
+    parse_jar_spec, parse_manifest, parse_options, resolve_entry,
 };
 
 #[test]
@@ -161,4 +161,26 @@ fn java_code_is_built_after_the_jars_it_needs() {
         ["c", "b", "a"]
     );
     assert!(jvm_order(&needs(&[("a", &["b"]), ("b", &["a"])])).is_err());
+}
+
+#[test]
+fn options_name_the_build_and_the_repository() {
+    let args = |list: &[&str]| list.iter().map(|a| (*a).to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        parse_options(&args(&[])),
+        Ok(Options {
+            release: false,
+            from: None
+        })
+    );
+    assert_eq!(
+        parse_options(&args(&["--from", "../other", "--release"])),
+        Ok(Options {
+            release: true,
+            from: Some(PathBuf::from("../other"))
+        })
+    );
+    assert!(parse_options(&args(&["--from"])).is_err());
+    assert!(parse_options(&args(&["--release", "--release"])).is_err());
+    assert!(parse_options(&args(&["--fast"])).is_err());
 }

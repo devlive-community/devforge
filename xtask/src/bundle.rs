@@ -1,6 +1,10 @@
-//! `cargo xtask bundle-plugins [--release]`: assembles the packages of the plugins the desktop
-//! application ships with (crates/app/devforge-desktop/bundled-plugins.toml) into
-//! `target/bundled-plugins/<plugin id>/`.
+//! `cargo xtask bundle-plugins [--release] [--from <repository>]`: assembles the packages of the
+//! plugins the desktop application ships with (crates/app/devforge-desktop/bundled-plugins.toml)
+//! into `target/bundled-plugins/<plugin id>/`.
+//!
+//! With `--from`, the plugins are those of another repository built on this one (its
+//! `plugins/` folders listed in its own `bundled-plugins.toml`, their code built in its own
+//! cargo workspace), assembled into its `target/bundled-plugins/`.
 //!
 //! A plugin's package is its folder without its development files (see [`DEVELOPMENT`]) and
 //! without the cargo packages it holds (the crates its code is built from). A
@@ -13,7 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::shell::{repo_root, run};
+use crate::shell::{repo_root, run, run_in};
 
 /// Where the packages are assembled, relative to the repository.
 pub const OUTPUT: &str = "target/bundled-plugins";
@@ -31,14 +35,46 @@ pub const DEVELOPMENT: &[&str] = &[
     ".gitignore",
 ];
 
-pub fn run_command(args: &[String]) -> Result<(), String> {
-    let release = match args {
-        [] => false,
-        [flag] if flag == "--release" => true,
-        _ => return Err("usage: cargo xtask bundle-plugins [--release]".into()),
+/// What `bundle-plugins` is asked: whether to build for release, and the repository whose
+/// plugins to bundle when not this one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Options {
+    pub release: bool,
+    pub from: Option<PathBuf>,
+}
+
+/// The options of `args`.
+pub fn parse_options(args: &[String]) -> Result<Options, String> {
+    const USAGE: &str = "usage: cargo xtask bundle-plugins [--release] [--from <repository>]";
+    let mut options = Options {
+        release: false,
+        from: None,
     };
-    let root = repo_root();
-    let list = read_list(&root.join(LIST))?;
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--release" if !options.release => options.release = true,
+            "--from" if options.from.is_none() => {
+                options.from = Some(PathBuf::from(rest.next().ok_or(USAGE)?));
+            }
+            _ => return Err(USAGE.into()),
+        }
+    }
+    Ok(options)
+}
+
+pub fn run_command(args: &[String]) -> Result<(), String> {
+    let Options { release, from } = parse_options(args)?;
+    let (root, list) = match from {
+        Some(from) => {
+            let from = fs::canonicalize(&from)
+                .map_err(|e| format!("cannot find {}: {e}", from.display()))?;
+            let list = from.join("bundled-plugins.toml");
+            (from, list)
+        }
+        None => (repo_root(), repo_root().join(LIST)),
+    };
+    let list = read_list(&list)?;
     let output = root.join(OUTPUT);
     if output.exists() {
         fs::remove_dir_all(&output)
@@ -236,7 +272,7 @@ fn build_backend(
     if release {
         args.push("--release");
     }
-    run("cargo", &args)?;
+    run_in(root, "cargo", &args)?;
     let resolved = resolve_entry(entry, &host_triple()?, std::env::consts::EXE_SUFFIX);
     let built_name = Path::new(&resolved)
         .file_name()

@@ -49,7 +49,9 @@ fn print_usage() {
     println!(
         "  bench [--quick] [--baseline <results.json>] [--fail-on-regression]  run the editor benchmarks against perf-budgets.toml"
     );
-    println!("  bundle-plugins [--release]  assemble the shipped plugins' packages");
+    println!(
+        "  bundle-plugins [--release] [--from <repository>]  assemble the shipped plugins' packages"
+    );
     println!("  check [--rust-only]   run every pre-commit check in order");
     println!("  api-parity            check that the WIT and Rust plugin APIs are paired");
     println!("  rules [--file <path>]   run the convention scanner (or scan the given files)");
