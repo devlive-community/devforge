@@ -128,3 +128,18 @@ fn template_contexts_answer_where_an_abbreviation_stands() {
     let error = template_contexts(json!({"text": text})).expect_err("no offset");
     assert_eq!(error.code(), "plugin.params.invalid");
 }
+
+#[test]
+fn analyze_marks_the_pieces_injectors_ask_for() {
+    let args = serde_json::json!({
+        "text": "import a.Query;\nclass A { @Query(\"select 1\") void f(); }\n",
+        "injectors": [{ "language": "jpql", "place": "annotation", "pattern": "a.Query" }],
+    });
+    let navigation = super::navigation::Navigation::default();
+    let answer = super::analyze_in(args, &navigation).expect("analyze");
+    assert_eq!(answer["injections"][0]["language"], "jpql");
+    assert_eq!(
+        answer["injections"][0]["pieces"],
+        serde_json::json!([[34, 42]])
+    );
+}

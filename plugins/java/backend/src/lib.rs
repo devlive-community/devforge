@@ -207,7 +207,8 @@ pub fn analyze(args: Value) -> Result<Value> {
 }
 
 /// `analyze` with the colors of names by what they stand for added, when the model of the
-/// file's project is ready (`{path, version, text}`).
+/// file's project is ready (`{path, version, text, injectors?}`), and the pieces of other
+/// languages the injectors ask for (place `annotation`, see [`devforge_java_ide::injections`]).
 pub fn analyze_in(args: Value, navigation: &navigation::Navigation) -> Result<Value> {
     #[derive(serde::Deserialize)]
     struct Args {
@@ -216,14 +217,18 @@ pub fn analyze_in(args: Value, navigation: &navigation::Navigation) -> Result<Va
         /// Whether the problems of Java files are routed to this plugin.
         #[serde(default)]
         problems: bool,
+        /// The pieces of other languages to mark (see the platform's `languageInjector`).
+        #[serde(default)]
+        injectors: Vec<devforge_java_ide::Injector>,
     }
     let Args {
         path,
         text,
         problems,
+        injectors,
     } = serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
-    let mut structure = devforge_java_ide::analyze(&text);
+    let mut structure = devforge_java_ide::analyze_with(&text, &injectors);
     if let Some(path) = path
         && let Some(project) = navigation.ready(&path)
     {

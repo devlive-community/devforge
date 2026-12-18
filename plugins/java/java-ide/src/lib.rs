@@ -10,6 +10,7 @@ mod braces;
 mod diagnostics;
 mod folding;
 mod highlight;
+mod injection;
 mod javadoc;
 mod navigate;
 mod outline;
@@ -26,6 +27,7 @@ pub use braces::pairs;
 pub use diagnostics::{Diagnostic, diagnostics};
 pub use folding::folds;
 pub use highlight::{Highlight, highlights};
+pub use injection::{Injection, Injector, injections};
 pub use navigate::{AnnotationModel, MethodModel, TypeModel, VariableModel};
 pub use navigate::{
     Completion, Completions, Edit, GenerateAction, GenerateMember, Generated, GeneratedEdit,
@@ -74,10 +76,18 @@ pub struct Structure {
     pub outline: Vec<OutlineNode>,
     pub ranges: Vec<Span>,
     pub diagnostics: Vec<Diagnostic>,
+    /// Pieces of other languages, where injectors ask for them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub injections: Vec<Injection>,
 }
 
 /// The structure of the Java source `text`.
 pub fn analyze(text: &str) -> Structure {
+    analyze_with(text, &[])
+}
+
+/// [`analyze`], with the pieces of other languages `injectors` ask for.
+pub fn analyze_with(text: &str, injectors: &[Injector]) -> Structure {
     let parse = devforge_java_parser::parse(text);
     let root = parse.syntax();
     let pairs = pairs(&root);
@@ -87,6 +97,7 @@ pub fn analyze(text: &str) -> Structure {
         outline: outline(&root),
         ranges: ranges(&root, &pairs),
         diagnostics: diagnostics(&root, &parse.errors),
+        injections: injections(&root, injectors),
         pairs,
     }
 }
