@@ -39,12 +39,26 @@ pub trait Sources: Sync {
     fn made(&self, _root: &Path) {}
 }
 
+/// What gives the classes of a source file members its text does not declare.
+pub trait Augmenter: Send + Sync + std::fmt::Debug {
+    fn augment(&self, file: SourceFile) -> SourceFile;
+}
+
+/// `file` augmented by `augmenter`, if any.
+fn augmented(augmenter: Option<&Arc<dyn Augmenter>>, file: SourceFile) -> SourceFile {
+    match augmenter {
+        Some(augmenter) => augmenter.augment(file),
+        None => file,
+    }
+}
+
 /// The models of the open projects.
 #[derive(Debug, Default)]
 pub struct Navigation {
     /// The open projects' folders.
     opened: Mutex<Vec<PathBuf>>,
     models: Mutex<HashMap<PathBuf, Arc<Mutex<Option<Model>>>>>,
+    augmenter: std::sync::OnceLock<Arc<dyn Augmenter>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -87,6 +101,16 @@ struct RangeArgs {
 }
 
 impl Navigation {
+    /// Source files are augmented by what `make` gives, from the first time it is called on.
+    pub fn augment_with(&self, make: impl FnOnce() -> Arc<dyn Augmenter>) {
+        self.augmenter.get_or_init(make);
+    }
+
+    /// The source file `path` with `text`, its classes augmented.
+    pub fn parse(&self, path: PathBuf, text: String) -> SourceFile {
+        augmented(self.augmenter.get(), SourceFile::parse(path, text))
+    }
+
     /// A project was opened: its model is made now, before it is asked for.
     pub fn opened(self: &Arc<Self>, root: PathBuf, sources: Arc<dyn Sources + Send>) {
         {
@@ -133,7 +157,7 @@ impl Navigation {
             return Ok(Value::Array(Vec::new()));
         };
         let project = self.project(&root, sources)?;
-        let file = SourceFile::parse(path, text);
+        let file = self.parse(path, text);
         let places = match asked {
             Asked::Declaration => project.declaration(&file, offset),
             Asked::Implementations => project.implementations(&file, offset),
@@ -172,7 +196,7 @@ impl Navigation {
                 return Ok(Value::Array(Vec::new()));
             };
             let project = self.project(&root, sources)?;
-            let file = SourceFile::parse(path.clone(), text);
+            let file = self.parse(path.clone(), text);
             let nodes = if calls {
                 project.call_hierarchy(&file, offset)
             } else {
@@ -197,7 +221,7 @@ impl Navigation {
         let Some(project) = self.ready(&path) else {
             return Ok(Value::Null);
         };
-        let file = SourceFile::parse(path, text);
+        let file = self.parse(path, text);
         serde_json::to_value(project.hover(&file, offset))
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
@@ -208,7 +232,7 @@ impl Navigation {
         let PlaceArgs { path, text, offset } = serde_json::from_value(args)
             .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
         let found = match self.ready(&path) {
-            Some(project) => project.completions(&SourceFile::parse(path, text), offset),
+            Some(project) => project.completions(&self.parse(path, text), offset),
             None => Default::default(),
         };
         Ok(serde_json::to_value(found).unwrap_or_default())
@@ -223,7 +247,7 @@ impl Navigation {
         let Some(project) = self.ready(&path) else {
             return Ok(Value::Null);
         };
-        let file = SourceFile::parse(path, text);
+        let file = self.parse(path, text);
         serde_json::to_value(project.signature_help(&file, offset))
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
@@ -239,7 +263,7 @@ impl Navigation {
         } = serde_json::from_value(args)
             .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
         let hints = match self.ready(&path) {
-            Some(project) => project.inlay_hints(&SourceFile::parse(path, text), start, end),
+            Some(project) => project.inlay_hints(&self.parse(path, text), start, end),
             None => Vec::new(),
         };
         serde_json::to_value(hints)
@@ -252,7 +276,7 @@ impl Navigation {
         let PlaceArgs { path, text, offset } = serde_json::from_value(args)
             .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
         let actions = match self.ready(&path) {
-            Some(project) => project.generate_actions(&SourceFile::parse(path, text), offset),
+            Some(project) => project.generate_actions(&self.parse(path, text), offset),
             None => Vec::new(),
         };
         serde_json::to_value(actions)
@@ -273,7 +297,7 @@ impl Navigation {
         let Some(project) = self.ready(&path) else {
             return Ok(serde_json::json!({ "reason": "java.generate.not-ready" }));
         };
-        let file = SourceFile::parse(path, text);
+        let file = self.parse(path, text);
         serde_json::to_value(project.generate(&file, offset, &action, &members))
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
@@ -293,7 +317,7 @@ impl Navigation {
         let mut model = lock(&slot);
         let model = match &mut *model {
             Some(model) => model,
-            empty => empty.insert(Model::new(root, sources)?),
+            empty => empty.insert(Model::new(root, sources, self.augmenter.get().cloned())?),
         };
         Ok(model.refresh())
     }
@@ -308,6 +332,7 @@ struct Model {
     /// Each source file, as last read, by when it changed.
     files: HashMap<PathBuf, (Option<SystemTime>, Arc<SourceFile>)>,
     project: Option<Arc<Project>>,
+    augmenter: Option<Arc<dyn Augmenter>>,
 }
 
 impl std::fmt::Debug for Model {
@@ -372,7 +397,11 @@ fn read_model(project: &Value) -> (Vec<PathBuf>, Vec<PathBuf>) {
 }
 
 impl Model {
-    fn new(root: &Path, sources: &dyn Sources) -> Result<Self> {
+    fn new(
+        root: &Path,
+        sources: &dyn Sources,
+        augmenter: Option<Arc<dyn Augmenter>>,
+    ) -> Result<Self> {
         let workspace = sources.workspace(root)?;
         let (source_roots, jars) = read_model(&workspace["project"]);
         let roots = if source_roots.is_empty() {
@@ -396,6 +425,7 @@ impl Model {
             base,
             files: HashMap::new(),
             project: None,
+            augmenter,
         })
     }
 
@@ -421,7 +451,10 @@ impl Model {
                 continue;
             };
             changed = true;
-            let file = Arc::new(SourceFile::parse(path.clone(), text));
+            let file = Arc::new(augmented(
+                self.augmenter.as_ref(),
+                SourceFile::parse(path.clone(), text),
+            ));
             self.files.insert(path, (modified, file));
         }
         match &self.project {

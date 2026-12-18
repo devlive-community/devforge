@@ -19,11 +19,15 @@
 //! `definition`, `implementation`, `typeDefinition`, `hover` and `completion` from a model of
 //! each open project (see [`navigation`]).
 //!
+//! It declares the extension point `org.devlive.devforge.java.augmentProvider` (see
+//! [`augment`]): plugins that give classes members their text does not declare.
+//!
 //! When a project opens, it mounts the shared index of the JDK in it, building it first when
 //! the IDE has none (see [`jdk_index`]). Its contribution `jdk` to
 //! `org.devlive.devforge.platform.sharedIndex` builds that bundle for `devforge-cli index
 //! build` with `buildShared` (`{kind, input, dir, versions}`).
 
+pub mod augment;
 pub mod jdk_index;
 pub mod navigation;
 
@@ -88,8 +92,18 @@ struct IndexArgs {
     text: String,
 }
 
+impl JavaPlugin {
+    /// Source files are augmented by the plugins extending the point, asked through `host`.
+    fn augment_through(&self, host: &Host) {
+        self.navigation.augment_with(|| {
+            Arc::new(augment::HostAugmenter::new(host.clone())) as Arc<dyn navigation::Augmenter>
+        });
+    }
+}
+
 impl Plugin for JavaPlugin {
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        self.augment_through(cx.host());
         if topic == devforge_process_sdk::PROJECT_OPENED {
             if let Some(project) = event["project"].as_str() {
                 self.navigation.opened(
@@ -113,6 +127,7 @@ impl Plugin for JavaPlugin {
         method: &str,
         args: Value,
     ) -> Result<Value> {
+        self.augment_through(host.host());
         match (implementation, method) {
             ("java", "analyze") => analyze_in(args, &self.navigation),
             ("java", "definition" | "implementation" | "typeDefinition" | "references") => {
@@ -176,7 +191,7 @@ pub fn analyze_in(args: Value, navigation: &navigation::Navigation) -> Result<Va
     if let Some(path) = path
         && let Some(project) = navigation.ready(&path)
     {
-        let file = devforge_java_ide::SourceFile::parse(path, text);
+        let file = navigation.parse(path, text);
         structure
             .highlights
             .extend(project.semantic_highlights(&file));

@@ -80,6 +80,36 @@ impl SourceFile {
             errors,
         }
     }
+
+    pub(crate) fn root(&self) -> &SyntaxNode {
+        &self.root
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tree(&self) -> &ItemTree {
+        &self.tree
+    }
+
+    pub(crate) fn map(&self) -> &AstIdMap {
+        &self.map
+    }
+
+    /// The name of its file without the extension: the class its top-level members make.
+    pub(crate) fn stem(&self) -> String {
+        self.path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// This file with `tree` for its items.
+    pub(crate) fn with_tree(&self, tree: ItemTree) -> SourceFile {
+        SourceFile {
+            tree,
+            ..self.clone()
+        }
+    }
 }
 
 /// The sources of a project and the classes they compile against.

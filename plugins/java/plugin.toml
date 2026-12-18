@@ -18,6 +18,13 @@ platform = ">=0.1.0, <2.0.0"
 [activation]
 on = ["workspaceContains:**/*.java", "workspaceContains:pom.xml", "workspaceContains:build.gradle", "workspaceContains:build.gradle.kts"]
 
+# Plugins that give classes of Java sources members their text does not declare, such as those
+# annotations generate when the code compiles: each extension names the annotations it reads
+# (`annotations`, simple names) and its code answers `augment` (see backend/src/augment.rs).
+[[extension-points]]
+name = "augmentProvider"
+dynamic = true
+
 # How Java writes comments and strings, so the id index tells a name in code from one in a
 # comment or a string.
 [[extensions."org.devlive.devforge.platform.language"]]

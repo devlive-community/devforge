@@ -5,6 +5,7 @@
 //! [`analyze`] answers in the shape of the platform's language structure (byte offsets, every
 //! range a `[start, end]`), so a plugin can send it as it is.
 
+mod augment;
 mod braces;
 mod diagnostics;
 mod folding;
@@ -18,6 +19,9 @@ mod templates;
 use devforge_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, TextRange};
 use serde::Serialize;
 
+pub use augment::{
+    AnnotationView, AugmentRequest, FieldView, MethodView, TypeMembers, TypeView, written,
+};
 pub use braces::pairs;
 pub use diagnostics::{Diagnostic, diagnostics};
 pub use folding::folds;
