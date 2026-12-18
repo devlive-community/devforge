@@ -3,6 +3,7 @@ import {
   createEditor,
   settled,
   textmateHighlighting,
+  type AnnotationLine,
   type Completions,
   type DocumentInfo,
   type DocumentView,
@@ -322,6 +323,36 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // Window > Annotate: a plugin's annotations beside the lines (the first annotator of the
+    // file's), or away again when they are shown.
+    const annotate = async () => {
+      if (created.hasAnnotations()) {
+        created.setAnnotations(null);
+        return;
+      }
+      try {
+        const client = await core();
+        if (!client) return;
+        const annotators = await client.request<{ id: string; plugin: string; title: string }[]>("annotations/list", { id });
+        const annotator = annotators[0];
+        if (!annotator) {
+          toast({ title: i18next.t("editor.noAnnotator") });
+          return;
+        }
+        const answer = await client.request<{ plugin: string; lines: AnnotationLine[]; reason: string | null }>("annotations/get", {
+          id,
+          annotator: annotator.id,
+        });
+        if (answer.reason) {
+          await loadNamespaces(client, [answer.plugin]);
+          toast({ title: pluginText(answer.plugin, answer.reason), tone: "warning" });
+          return;
+        }
+        created.setAnnotations(answer.lines);
+      } catch (reason) {
+        toast({ title: i18next.t("editor.annotationsFailed"), description: errorText(reason), tone: "danger" });
+      }
+    };
     // Code > Generate: what the file's generator can generate at the cursor, chosen by the
     // user and made in the editor as one change.
     const generate = async () => {
@@ -375,6 +406,7 @@ export function EditorPane({
     const detachCommands = attachCommands(tab.key, {
       run: (command) => {
         if (command === "reformatCode") void reformat();
+        else if (command === "annotate") void annotate();
         else if (command === "generate") void generate();
         else return created.run(command);
         return true;

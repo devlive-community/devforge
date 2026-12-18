@@ -305,6 +305,11 @@
     },
     "diff": {
       "invalid": "比较的内容缺少文本"
+    },
+    "annotations": {
+      "unknown": "没有这个注解器：{annotator}",
+      "unavailable": "注解不可用",
+      "answer-invalid": "{plugin} 返回的注解无法使用：{reason}"
     }
   },
   "menu": {
@@ -361,7 +366,8 @@
     "stepOver": "步过",
     "stepInto": "步入",
     "stepOut": "步出",
-    "toggleBreakpoint": "切换行断点"
+    "toggleBreakpoint": "切换行断点",
+    "annotate": "注解"
   },
   "appMenu": {
     "services": "服务",
@@ -390,7 +396,9 @@
       "selectAll": "全选",
       "ok": "确定",
       "cancel": "取消"
-    }
+    },
+    "noAnnotator": "没有插件能为此文件添加注解",
+    "annotationsFailed": "无法显示注解"
   },
   "view": {
     "loading": "正在加载…",

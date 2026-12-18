@@ -19,7 +19,7 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 
-
+import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from "./annotations.ts";
 import {
   type BreakpointOptions,
   type BreakpointSpec,
@@ -189,6 +189,10 @@ export interface Editor {
   setBreakpoints(list: BreakpointSpec[]): void;
   /** Marks the line (1-based) where the debugged program stopped, or none. */
   setExecutionLine(line: number | null): void;
+  /** Puts a plugin's annotations beside the lines; `null` takes them away. */
+  setAnnotations(lines: AnnotationLine[] | null): void;
+  /** Whether annotations are shown. */
+  hasAnnotations(): boolean;
   destroy(): void;
 }
 
@@ -395,6 +399,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   const settings = new Compartment();
 
   const extensions: Extension[] = [
+    // A plugin's annotations, left of everything else in the gutter.
+    annotations(),
     // The user's settings: font size, tabs, wrapping, line numbers (the first gutter).
     settings.of(optionExtensions(options.options ?? DEFAULT_OPTIONS)),
     options.breakpoints ? breakpoints(options.breakpoints) : [],
@@ -572,6 +578,12 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     setExecutionLine(line) {
       view?.dispatch({ effects: setExecutionLine.of(line) });
+    },
+    setAnnotations(lines) {
+      view?.dispatch({ effects: setAnnotations.of(lines) });
+    },
+    hasAnnotations() {
+      return view ? hasAnnotations(view) : false;
     },
     destroy() {
       stopWaiting();

@@ -305,6 +305,11 @@
     },
     "diff": {
       "invalid": "The comparison has no text to show"
+    },
+    "annotations": {
+      "unknown": "No such annotator: {annotator}",
+      "unavailable": "Annotations are not available",
+      "answer-invalid": "{plugin} gave annotations that could not be used: {reason}"
     }
   },
   "menu": {
@@ -361,7 +366,8 @@
     "stepOver": "Step Over",
     "stepInto": "Step Into",
     "stepOut": "Step Out",
-    "toggleBreakpoint": "Toggle Line Breakpoint"
+    "toggleBreakpoint": "Toggle Line Breakpoint",
+    "annotate": "Annotate"
   },
   "appMenu": {
     "services": "Services",
@@ -390,7 +396,9 @@
       "selectAll": "Select all",
       "ok": "OK",
       "cancel": "Cancel"
-    }
+    },
+    "noAnnotator": "Nothing annotates this file",
+    "annotationsFailed": "The annotations could not be shown"
   },
   "view": {
     "loading": "Loading…",

@@ -42,6 +42,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::annotations::{ANNOTATOR_POINT, Annotators, annotator_def};
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
@@ -99,6 +100,7 @@ pub struct Targets {
     pub settings: Arc<SettingsService>,
     pub structures: Arc<Structures>,
     pub formatters: Arc<Formatters>,
+    pub annotators: Arc<Annotators>,
     pub generators: Arc<Generators>,
     pub templates: Arc<Templates>,
     pub workspaces: Arc<Workspaces>,
@@ -1121,6 +1123,9 @@ impl Plugins {
                 .structures
                 .add_injector(injector_def(&id, payload)?);
         }
+        for payload in extensions(manifest, ANNOTATOR_POINT) {
+            self.targets.annotators.add(annotator_def(&id, payload)?);
+        }
         for payload in extensions(manifest, FORMATTER_POINT) {
             self.targets
                 .formatters
@@ -1168,6 +1173,7 @@ impl Plugins {
         self.targets.symbols.remove_plugin(plugin);
         self.targets.file_systems.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
+        self.targets.annotators.remove_plugin(plugin);
         self.targets.generators.remove_plugin(plugin);
         self.targets.templates.remove_plugin(plugin);
         if let Some(servers) = self.language_servers.get() {

@@ -55,7 +55,7 @@ fn every_window_has_file_edit_and_window_menus() {
     assert_eq!(
         shape(&menus.main_menu("project-1")),
         format!(
-            "File[Open… Open File… - Save All - Settings… Plugins… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files… - Generate… Reformat Code] Navigate[Search Everywhere… Class… File… Symbol… File Structure… - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info] Run[Run Debug Stop - Resume Program Pause Program Step Over Step Into Step Out - Toggle Line Breakpoint - Edit Configurations…] Window[Minimize Zoom - Split Right Split Down]"
+            "File[Open… Open File… - Save All - Settings… Plugins… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files… - Generate… Reformat Code] Navigate[Search Everywhere… Class… File… Symbol… File Structure… - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info] Run[Run Debug Stop - Resume Program Pause Program Step Over Step Into Step Out - Toggle Line Breakpoint - Edit Configurations…] Window[Minimize Zoom - Split Right Split Down Annotate]"
         )
     );
 }

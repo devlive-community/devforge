@@ -90,7 +90,7 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 16] = [
+const EDITOR_COMMANDS: [(&str, &str); 17] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
@@ -107,6 +107,7 @@ const EDITOR_COMMANDS: [(&str, &str); 16] = [
     ("platform.editor.callHierarchy", "callHierarchy"),
     ("platform.editor.quickDocumentation", "quickDocumentation"),
     ("platform.editor.parameterInfo", "parameterInfo"),
+    ("platform.editor.annotate", "annotate"),
 ];
 
 /// An action as search finds it.
@@ -1021,6 +1022,13 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.splitDown",
             "action.splitDown",
             "platform.editor.splitDown",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Editor"),
+        command(
+            "platform.annotate",
+            "action.annotate",
+            "platform.editor.annotate",
         )
         .when("window.kind == 'project'")
         .in_group("Window.Editor"),

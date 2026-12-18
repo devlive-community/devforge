@@ -12,6 +12,7 @@ use devforge_store::Store;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::annotations::Annotators;
 use crate::backends::{BackendEvents, BackendProviders, Backends};
 use crate::debugger::{DebugAdapters, Debugger};
 use crate::declared_indexes::DeclaredIndexes;
@@ -96,6 +97,7 @@ pub struct Core {
     grammars: Arc<Grammars>,
     structures: Arc<Structures>,
     formatters: Arc<Formatters>,
+    annotators: Arc<Annotators>,
     generators: Arc<Generators>,
     templates: Arc<Templates>,
     language_servers: Arc<LanguageServers>,
@@ -223,6 +225,7 @@ impl Core {
         // The names in those indexes goto class and goto symbol search.
         let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
+        let annotators = Arc::new(Annotators::default());
         let generators = Arc::new(Generators::default());
         let templates = Arc::new(Templates::default());
         // Projects' models, imported by plugins and kept across runs.
@@ -245,6 +248,7 @@ impl Core {
             settings: Arc::clone(&settings),
             structures: Arc::clone(&structures),
             formatters: Arc::clone(&formatters),
+            annotators: Arc::clone(&annotators),
             generators: Arc::clone(&generators),
             templates: Arc::clone(&templates),
             workspaces: Arc::clone(&workspaces),
@@ -273,6 +277,13 @@ impl Core {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("format.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
+        annotators.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("annotations.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
         let reach = Arc::downgrade(&plugins);
@@ -597,6 +608,7 @@ impl Core {
             grammars,
             structures,
             formatters,
+            annotators,
             generators,
             templates,
             language_servers,
@@ -799,6 +811,7 @@ impl Core {
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
         self.formatters.serve(&self.documents, &mut router)?;
+        self.annotators.serve(&self.documents, &mut router)?;
         self.generators.serve(&self.documents, &mut router)?;
         self.templates.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;
