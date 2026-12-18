@@ -17,6 +17,7 @@ targets = [
   { plugin = "org.devlive.devforge.platform", version = ">=0.1.0, <2.0.0", file = "translations/platform.json" },
   { plugin = "org.devlive.devforge.git", version = ">=0.1.0, <1.0.0", file = "translations/git.json" },
   { plugin = "org.devlive.devforge.local-history", version = ">=0.1.0, <1.0.0", file = "translations/local-history.json" },
+  { plugin = "org.devlive.devforge.lombok", version = ">=0.1.0, <1.0.0", file = "translations/lombok.json" },
   { plugin = "org.devlive.devforge.gradle", version = ">=0.1.0, <1.0.0", file = "translations/gradle.json" },
   { plugin = "org.devlive.devforge.java-debug", version = ">=0.1.0, <1.0.0", file = "translations/java-debug.json" },
   { plugin = "org.devlive.devforge.java", version = ">=0.1.0, <1.0.0", file = "translations/java.json" },

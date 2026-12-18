@@ -1,0 +1,29 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.lombok"
+name = "plugin.lombok.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-lombok{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[dependencies]
+"org.devlive.devforge.java" = ">=0.1.0, <1.0.0"
+
+# The members Lombok's annotations give classes (accessors, constructors, builders, loggers…),
+# for the Java plugin's model of the sources: completion, navigation and checks see them. The
+# Java plugin starts this plugin when a file has one of these annotations.
+[[extensions."org.devlive.devforge.java.augmentProvider"]]
+id = "lombok"
+impl = "lombok"
+annotations = [
+  "Getter", "Setter", "Data", "Value", "With", "Wither", "ToString", "EqualsAndHashCode",
+  "NoArgsConstructor", "RequiredArgsConstructor", "AllArgsConstructor", "Builder", "SuperBuilder",
+  "FieldNameConstants", "Slf4j", "XSlf4j", "Log", "Log4j", "Log4j2", "CommonsLog", "JBossLog",
+  "Flogger",
+]
