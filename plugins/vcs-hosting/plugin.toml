@@ -1,0 +1,41 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.vcs-hosting"
+name = "plugin.vcs-hosting.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It asks GitHub,
+# GitLab and Gitee through the IDE's network, and runs the git command of this machine.
+runtime = "process"
+entry = "bin/{target}/devforge-vcs-hosting{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The Pull Requests window: the pull requests (merge requests on GitLab) of the project's
+# repositories, each with its description, files and conversation; comment, check out, and
+# open pages of the project in the browser. A UI module of the plugin (ui/pulls).
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "pulls"
+anchor = "bottom"
+title = "toolwindow.pulls"
+icon = "git-pull-request"
+module = "ui/pulls/index.js"
+
+[settings]
+
+# A GitLab of the user's own: its remotes are read as GitLab's and asked there.
+[[settings.properties]]
+key = "gitlabUrl"
+type = "string"
+default = ""
+title = "settings.gitlabUrl"
+description = "settings.gitlabUrl.hint"
+
+# The services' APIs, and the user's own GitLab. Tokens are kept in the operating system's
+# credential store among the plugin's own secrets.
+[permissions]
+network = ["api.github.com", "gitlab.com", "gitee.com", "@settings:vcs-hosting.gitlabUrl"]
+secrets = ["own"]
+ui = ["toolwindow", "ui-module"]

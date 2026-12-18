@@ -1,0 +1,29 @@
+# The VCS Hosting plugin's own code: the pull and merge requests of the project's repositories
+# on GitHub, GitLab and Gitee, through the IDE's network and the git command of this machine.
+# Built into the plugin package as `bin/<target>/devforge-vcs-hosting`.
+[package]
+name = "devforge-vcs-hosting-backend"
+description = "The VCS Hosting plugin's process: pull requests on GitHub, GitLab and Gitee"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-vcs-hosting"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

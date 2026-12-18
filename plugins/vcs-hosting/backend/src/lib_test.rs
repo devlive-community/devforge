@@ -1,0 +1,329 @@
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use serde_json::json;
+
+use super::*;
+
+/// The IDE as the tests play it: canned answers by address, secrets in memory.
+#[derive(Default)]
+struct FakeHost {
+    answers: Vec<(&'static str, u16, String)>,
+    sent: Mutex<Vec<SendRequest>>,
+    secrets: Mutex<BTreeMap<String, String>>,
+    gitlab: Option<String>,
+}
+
+impl FakeHost {
+    fn answer(mut self, url_part: &'static str, status: u16, body: Value) -> Self {
+        self.answers.push((url_part, status, body.to_string()));
+        self
+    }
+}
+
+impl Host for FakeHost {
+    fn http(&self, request: &SendRequest) -> Result<Sent> {
+        self.sent.lock().expect("sent").push(request.clone());
+        let (_, status, body) = self
+            .answers
+            .iter()
+            .find(|(part, _, _)| request.url.contains(part))
+            .cloned()
+            .unwrap_or(("", 404, "{}".into()));
+        Ok(Sent {
+            status,
+            body,
+            ..Default::default()
+        })
+    }
+
+    fn secret(&self, name: &str) -> Result<Option<String>> {
+        Ok(self.secrets.lock().expect("secrets").get(name).cloned())
+    }
+
+    fn set_secret(&self, name: &str, value: &str) -> Result<()> {
+        self.secrets
+            .lock()
+            .expect("secrets")
+            .insert(name.into(), value.into());
+        Ok(())
+    }
+
+    fn delete_secret(&self, name: &str) -> Result<()> {
+        self.secrets.lock().expect("secrets").remove(name);
+        Ok(())
+    }
+
+    fn gitlab(&self) -> Option<String> {
+        self.gitlab.clone()
+    }
+}
+
+fn run(root: &Path, args: &[&str]) {
+    Git::located().expect("git").run(root, args).expect("git");
+}
+
+/// A project that is a repository with `remotes`.
+fn project(remotes: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::tempdir().expect("temp");
+    let root = temp.path().join("app");
+    std::fs::create_dir(&root).expect("dir");
+    run(&root, &["init", "-q", "-b", "main"]);
+    for (name, url) in remotes {
+        run(&root, &["remote", "add", name, url]);
+    }
+    (temp, root)
+}
+
+fn call(root: &Path, host: &FakeHost, method: &str, params: Value) -> Result<Value> {
+    handle(root, method, params, &Git::located().expect("git"), host)
+}
+
+#[test]
+fn hosted_remotes_are_listed_and_others_left_out() {
+    let (_temp, root) = project(&[
+        ("origin", "git@github.com:me/app.git"),
+        ("mirror", "/srv/app.git"),
+        ("corp", "https://git.corp.com/team/app"),
+    ]);
+    let host = FakeHost {
+        gitlab: Some("https://git.corp.com".into()),
+        ..Default::default()
+    };
+    host.set_secret("token:github.com", "t").expect("secret");
+    let listed = call(&root, &host, "repositories", Value::Null).expect("repositories");
+    let repositories = listed["repositories"].as_array().expect("list");
+    assert_eq!(repositories.len(), 2);
+    assert_eq!(
+        (
+            repositories[0]["service"].as_str(),
+            repositories[0]["project"].as_str(),
+            repositories[0]["signedIn"].as_bool()
+        ),
+        (Some("github"), Some("me/app"), Some(true))
+    );
+    assert_eq!(
+        (
+            repositories[1]["service"].as_str(),
+            repositories[1]["signedIn"].as_bool()
+        ),
+        (Some("gitlab"), Some(false))
+    );
+    assert_eq!(repositories[0]["branch"], "main");
+    assert_eq!(
+        repositories[1]["tokenPage"],
+        "https://git.corp.com/-/user_settings/personal_access_tokens"
+    );
+    assert_eq!(listed["unhosted"], 0);
+
+    let (_other, plain) = project(&[("origin", "/srv/app.git")]);
+    assert_eq!(
+        call(&plain, &host, "repositories", Value::Null).expect("plain")["unhosted"],
+        1
+    );
+}
+
+#[test]
+fn pull_requests_are_read_with_the_token_of_the_host() {
+    let (_temp, root) = project(&[("origin", "https://github.com/me/app.git")]);
+    let host = FakeHost::default()
+        .answer(
+            "/pulls?state=open",
+            200,
+            json!([{ "number": 4, "title": "Fix", "user": { "login": "ada" }, "state": "open" }]),
+        )
+        .answer(
+            "/pulls/4/files",
+            200,
+            json!([{ "filename": "a.rs", "status": "modified", "additions": 2, "deletions": 1 }]),
+        )
+        .answer(
+            "/issues/4/comments",
+            200,
+            json!([{ "user": { "login": "bob" }, "body": "ok" }]),
+        )
+        .answer(
+            "/pulls/4",
+            200,
+            json!({ "number": 4, "title": "Fix", "body": "Why", "state": "open" }),
+        );
+    host.set_secret("token:github.com", "secret-token")
+        .expect("secret");
+    let target = json!({ "root": root, "remote": "origin" });
+
+    let pulls = call(&root, &host, "pulls", target.clone()).expect("pulls");
+    assert_eq!(pulls["pulls"][0]["author"], "ada");
+    let sent = host.sent.lock().expect("sent")[0].clone();
+    assert!(
+        sent.headers
+            .contains(&("Authorization".into(), "Bearer secret-token".into()))
+    );
+
+    let mut args = target.clone();
+    args["number"] = json!(4);
+    let pull = call(&root, &host, "pull", args).expect("pull");
+    assert_eq!(
+        (
+            pull["pull"]["body"].as_str(),
+            pull["files"][0]["additions"].as_u64(),
+            pull["comments"][0]["author"].as_str()
+        ),
+        (Some("Why"), Some(2), Some("bob"))
+    );
+}
+
+#[test]
+fn tokens_are_kept_only_once_the_service_takes_them() {
+    let (_temp, root) = project(&[("origin", "https://gitee.com/me/app.git")]);
+    let refusing =
+        FakeHost::default().answer("/user", 401, json!({ "message": "401 Unauthorized" }));
+    let args = json!({ "root": root, "remote": "origin", "token": "bad" });
+    assert_eq!(
+        call(&root, &refusing, "signIn", args)
+            .expect_err("refused")
+            .code(),
+        "vcs-hosting.unauthorized"
+    );
+    assert_eq!(refusing.secret("token:gitee.com").expect("secret"), None);
+
+    let taking = FakeHost::default().answer("/user", 200, json!({ "login": "li" }));
+    let args = json!({ "root": root, "remote": "origin", "token": " good " });
+    assert_eq!(
+        call(&root, &taking, "signIn", args).expect("signed in"),
+        json!({ "login": "li" })
+    );
+    assert_eq!(
+        taking.secret("token:gitee.com").expect("secret").as_deref(),
+        Some("good")
+    );
+    call(
+        &root,
+        &taking,
+        "signOut",
+        json!({ "root": root, "remote": "origin" }),
+    )
+    .expect("out");
+    assert_eq!(taking.secret("token:gitee.com").expect("secret"), None);
+}
+
+#[test]
+fn links_lead_to_the_project_the_file_and_a_new_pull_request() {
+    let (_temp, root) = project(&[("origin", "https://gitlab.com/group/app.git")]);
+    std::fs::create_dir(root.join("src")).expect("dir");
+    std::fs::write(root.join("src/main.rs"), "fn main() {}\n").expect("write");
+    run(
+        &root,
+        &[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@example.com",
+            "add",
+            ".",
+        ],
+    );
+    run(
+        &root,
+        &[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-q",
+            "-m",
+            "one",
+        ],
+    );
+    let head = Git::located()
+        .expect("git")
+        .run(&root, &["rev-parse", "HEAD"])
+        .expect("head");
+    let host = FakeHost::default();
+    let links = call(
+        &root,
+        &host,
+        "links",
+        json!({ "root": root, "remote": "origin", "path": root.join("src/main.rs") }),
+    )
+    .expect("links");
+    assert_eq!(links["project"], "https://gitlab.com/group/app");
+    assert_eq!(
+        links["file"],
+        format!("https://gitlab.com/group/app/-/blob/{head}/src/main.rs")
+    );
+    assert_eq!(
+        links["newPull"],
+        "https://gitlab.com/group/app/-/merge_requests/new?merge_request%5Bsource_branch%5D=main"
+    );
+    let outside = call(
+        &root,
+        &host,
+        "links",
+        json!({ "root": root, "remote": "origin", "path": "/elsewhere/x.rs" }),
+    )
+    .expect("links");
+    assert!(outside.get("file").is_none());
+}
+
+#[test]
+fn only_the_project_s_repositories_and_remotes_are_asked_about() {
+    let (_temp, root) = project(&[("origin", "https://github.com/me/app.git")]);
+    let host = FakeHost::default();
+    let other = tempfile::tempdir().expect("temp");
+    let stranger = call(
+        &root,
+        &host,
+        "pulls",
+        json!({ "root": other.path(), "remote": "origin" }),
+    );
+    assert_eq!(
+        stranger.expect_err("stranger").code(),
+        "vcs-hosting.repository-unknown"
+    );
+    let missing = call(
+        &root,
+        &host,
+        "pulls",
+        json!({ "root": root, "remote": "fork" }),
+    );
+    assert_eq!(
+        missing.expect_err("missing").code(),
+        "vcs-hosting.remote-unknown"
+    );
+    let empty = call(
+        &root,
+        &host,
+        "comment",
+        json!({ "root": root, "remote": "origin", "number": 1, "body": "  " }),
+    );
+    assert_eq!(
+        empty.expect_err("empty").code(),
+        "vcs-hosting.comment-empty"
+    );
+    assert!(host.sent.lock().expect("sent").is_empty());
+}
+
+#[test]
+fn a_conversation_kept_from_strangers_leaves_the_rest_shown() {
+    let (_temp, root) = project(&[("origin", "https://gitlab.com/group/app.git")]);
+    let host = FakeHost::default()
+        .answer("/notes", 401, json!({ "message": "401 Unauthorized" }))
+        .answer("/diffs", 200, json!([]))
+        .answer(
+            "/merge_requests/2",
+            200,
+            json!({ "iid": 2, "title": "T", "state": "opened" }),
+        );
+    let pull = call(
+        &root,
+        &host,
+        "pull",
+        json!({ "root": root, "remote": "origin", "number": 2 }),
+    )
+    .expect("pull");
+    assert_eq!(pull["pull"]["number"], 2);
+    assert_eq!(pull["files"], json!([]));
+    assert_eq!(pull["comments"], Value::Null);
+    assert_eq!(pull["commentsError"]["code"], "vcs-hosting.unauthorized");
+}

@@ -1,0 +1,376 @@
+//! The VCS Hosting plugin's code: the pull requests (merge requests on GitLab) of the project's
+//! repositories on GitHub, GitLab and Gitee, for its window (`ui/pulls/index.js`).
+//!
+//! A repository is hosted when one of its remotes is on github.com, gitee.com, gitlab.com or
+//! the GitLab the setting `vcs-hosting.gitlabUrl` names (see [`remote`]). The services are
+//! asked through the IDE's network (see [`api`]) with the user's token for the host, kept
+//! among the plugin's secrets as `token:<host>`; without one, public projects are still read.
+//!
+//! The window calls (`pluginBackend/call`, with the window's project):
+//!
+//! - `repositories` → `{repositories: [{root, name, remote, service, host, project, branch,
+//!   signedIn, tokenPage}], unhosted}`: each hosted remote of each repository, `origin` first;
+//! - `pulls` (`{root, remote, all}`) → `{pulls: [..]}`, open ones unless `all`;
+//! - `pull` (`{root, remote, number}`) → `{pull, files, comments}`, the last two null with
+//!   `filesError` or `commentsError` (`{code, params}`) when the service refused them;
+//! - `comment` (`{root, remote, number, body}`) → the comment added;
+//! - `checkout` (`{root, remote, number}`) → `{branch}`: the pull request's commits as the
+//!   branch `pr/<n>` (`mr/<n>` on GitLab);
+//! - `links` (`{root, remote, path?}`) → `{project, file?, newPull?}`: pages to open;
+//! - `signIn` (`{root, remote, token}`) → `{login}`: checks the token, then keeps it;
+//!   `signOut` (`{root, remote}`) forgets it.
+
+pub mod api;
+pub mod git;
+pub mod remote;
+
+use std::path::{Path, PathBuf};
+
+use devforge_base::{Error, Result};
+use devforge_process_sdk::roots::{Nested, project_roots};
+use devforge_process_sdk::{Cx, Plugin, SendRequest, Sent, UiCaller};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::api::{Api, Call, State};
+use crate::git::Git;
+use crate::remote::{address, service_of};
+
+/// The setting naming the address of a GitLab of the user's own.
+pub const GITLAB_URL: &str = "vcs-hosting.gitlabUrl";
+
+/// The most bytes of an answer read.
+const MAX_ANSWER: u64 = 16 << 20;
+
+/// What the plugin needs of the IDE.
+pub trait Host {
+    fn http(&self, request: &SendRequest) -> Result<Sent>;
+    fn secret(&self, name: &str) -> Result<Option<String>>;
+    fn set_secret(&self, name: &str, value: &str) -> Result<()>;
+    fn delete_secret(&self, name: &str) -> Result<()>;
+    /// The address of the user's own GitLab, if they gave one.
+    fn gitlab(&self) -> Option<String>;
+}
+
+struct HostOf<'a>(&'a Cx);
+
+impl Host for HostOf<'_> {
+    fn http(&self, request: &SendRequest) -> Result<Sent> {
+        self.0.http(request)
+    }
+
+    fn secret(&self, name: &str) -> Result<Option<String>> {
+        self.0.secret(name)
+    }
+
+    fn set_secret(&self, name: &str, value: &str) -> Result<()> {
+        self.0.set_secret(name, value)
+    }
+
+    fn delete_secret(&self, name: &str) -> Result<()> {
+        self.0.delete_secret(name)
+    }
+
+    fn gitlab(&self) -> Option<String> {
+        let value = self.0.setting(GITLAB_URL).ok().flatten()?;
+        value
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    }
+}
+
+/// The secret holding the user's token for `host`.
+fn token_name(host: &str) -> String {
+    format!("token:{host}")
+}
+
+/// Whether `dir` is the top of a repository.
+fn is_repository(dir: &Path) -> bool {
+    dir.join(".git").exists()
+}
+
+/// The repositories of `project`: the one it is in, else those in the folders below it.
+pub fn repositories_of(project: &Path) -> Vec<PathBuf> {
+    let mut at = Some(project);
+    while let Some(dir) = at {
+        if is_repository(dir) {
+            return vec![dir.to_path_buf()];
+        }
+        at = dir.parent();
+    }
+    project_roots(project, Nested::default(), is_repository)
+}
+
+fn parse<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
+    serde_json::from_value(args)
+        .map_err(|e| Error::new("plugin.ui-request.invalid").with("reason", e.to_string()))
+}
+
+/// The hosted remotes of `project`'s repositories.
+pub fn repositories(project: &Path, git: &Git, host: &dyn Host) -> Value {
+    let gitlab = host.gitlab();
+    let mut found = Vec::new();
+    let mut unhosted = 0;
+    for root in repositories_of(project) {
+        let remotes = git.remotes(&root).unwrap_or_default();
+        let before = found.len();
+        for (name, url) in remotes {
+            let Some(at) = address(&url) else { continue };
+            let Some(service) = service_of(&at.host, gitlab.as_deref()) else {
+                continue;
+            };
+            let signed_in = matches!(host.secret(&token_name(&at.host)), Ok(Some(_)));
+            let api = Api::new(service, &at.host, gitlab.as_deref(), None);
+            found.push(json!({
+                "root": root,
+                "name": root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                "remote": name,
+                "service": service,
+                "host": at.host,
+                "project": at.path,
+                "branch": git.branch(&root),
+                "signedIn": signed_in,
+                "tokenPage": api.token_page(),
+            }));
+        }
+        if found.len() == before {
+            unhosted += 1;
+        }
+    }
+    json!({ "repositories": found, "unhosted": unhosted })
+}
+
+#[derive(Debug, Deserialize)]
+struct Target {
+    root: PathBuf,
+    remote: String,
+}
+
+/// A hosted remote of one of the project's repositories, ready to ask.
+struct Hosted {
+    root: PathBuf,
+    remote: String,
+    host: String,
+    project: String,
+    api: Api,
+}
+
+fn hosted(project: &Path, target: &Target, git: &Git, host: &dyn Host) -> Result<Hosted> {
+    let root = repositories_of(project)
+        .into_iter()
+        .find(|r| r == &target.root)
+        .ok_or_else(|| {
+            Error::new("vcs-hosting.repository-unknown")
+                .with("root", target.root.display().to_string())
+        })?;
+    let url = git
+        .remotes(&root)?
+        .into_iter()
+        .find(|(name, _)| name == &target.remote)
+        .map(|(_, url)| url)
+        .ok_or_else(|| {
+            Error::new("vcs-hosting.remote-unknown").with("remote", target.remote.clone())
+        })?;
+    let gitlab = host.gitlab();
+    let unhosted = || Error::new("vcs-hosting.not-hosted").with("url", url.clone());
+    let at = address(&url).ok_or_else(unhosted)?;
+    let service = service_of(&at.host, gitlab.as_deref()).ok_or_else(unhosted)?;
+    let token = host.secret(&token_name(&at.host)).ok().flatten();
+    Ok(Hosted {
+        root,
+        remote: target.remote.clone(),
+        api: Api::new(service, &at.host, gitlab.as_deref(), token),
+        host: at.host,
+        project: at.path,
+    })
+}
+
+/// Sends `call` to `host`'s service; its answer as JSON, a refusal as its error.
+fn ask(host: &dyn Host, at: &str, call: Call) -> Result<Value> {
+    let sent = host.http(&SendRequest {
+        method: call.method.to_string(),
+        url: call.url,
+        headers: call.headers,
+        body: call.body,
+        max_bytes: Some(MAX_ANSWER),
+    })?;
+    if sent.status >= 400 {
+        return Err(api::failure(at, sent.status, &sent.body));
+    }
+    serde_json::from_str(&sent.body).map_err(|_| {
+        Error::new("vcs-hosting.failed")
+            .with("host", at)
+            .with("status", sent.status.to_string())
+            .with("message", "")
+    })
+}
+
+#[derive(Debug, Deserialize)]
+struct PullsArgs {
+    #[serde(flatten)]
+    target: Target,
+    #[serde(default)]
+    all: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct PullArgs {
+    #[serde(flatten)]
+    target: Target,
+    number: u64,
+    #[serde(default)]
+    body: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct LinksArgs {
+    #[serde(flatten)]
+    target: Target,
+    #[serde(default)]
+    path: Option<PathBuf>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SignInArgs {
+    #[serde(flatten)]
+    target: Target,
+    token: String,
+}
+
+/// Answers the window's call `method` for `project`.
+pub fn handle(
+    project: &Path,
+    method: &str,
+    params: Value,
+    git: &Git,
+    host: &dyn Host,
+) -> Result<Value> {
+    match method {
+        "repositories" => Ok(repositories(project, git, host)),
+        "pulls" => {
+            let args: PullsArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let state = if args.all { State::All } else { State::Open };
+            let answer = ask(host, &at.host, at.api.pulls(&at.project, state))?;
+            Ok(json!({ "pulls": api::pulls(at.api.service, &answer) }))
+        }
+        "pull" => {
+            let args: PullArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let service = at.api.service;
+            let pull = ask(host, &at.host, at.api.pull(&at.project, args.number))?;
+            // The files and the conversation are shown when the service gives them: GitLab
+            // keeps its notes from users who have not signed in.
+            let refusal = |error: Error| json!({ "code": error.code(), "params": error.params() });
+            let (files, files_error) =
+                match ask(host, &at.host, at.api.files(&at.project, args.number)) {
+                    // GitLab answers its diffs as a list; older ones only under `changes`.
+                    Ok(files) if files.is_array() => {
+                        (json!(api::files(service, &files)), Value::Null)
+                    }
+                    Ok(files) => (json!(api::files(service, &files["changes"])), Value::Null),
+                    Err(error) => (Value::Null, refusal(error)),
+                };
+            let (comments, comments_error) =
+                match ask(host, &at.host, at.api.comments(&at.project, args.number)) {
+                    Ok(comments) => (json!(api::comments(service, &comments)), Value::Null),
+                    Err(error) => (Value::Null, refusal(error)),
+                };
+            Ok(json!({
+                "pull": api::pull(service, &pull),
+                "files": files,
+                "filesError": files_error,
+                "comments": comments,
+                "commentsError": comments_error,
+            }))
+        }
+        "comment" => {
+            let args: PullArgs = parse(params)?;
+            if args.body.trim().is_empty() {
+                return Err(Error::new("vcs-hosting.comment-empty"));
+            }
+            let at = hosted(project, &args.target, git, host)?;
+            let answer = ask(
+                host,
+                &at.host,
+                at.api.comment(&at.project, args.number, &args.body),
+            )?;
+            Ok(json!(api::comment(at.api.service, &answer)))
+        }
+        "checkout" => {
+            let args: PullArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let branch = at.api.branch(args.number);
+            git.checkout(&at.root, &at.remote, &at.api.head_ref(args.number), &branch)?;
+            Ok(json!({ "branch": branch }))
+        }
+        "links" => {
+            let args: LinksArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let mut links = json!({ "project": at.api.project_page(&at.project) });
+            if let Some(path) = args.path
+                && let Ok(inside) = path.strip_prefix(&at.root)
+                && !inside.as_os_str().is_empty()
+            {
+                let relative: Vec<String> = inside
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().to_string())
+                    .collect();
+                let revision = git.revision(&at.root)?;
+                links["file"] = json!(at.api.file_page(
+                    &at.project,
+                    &revision,
+                    &relative.join("/")
+                ));
+            }
+            if let Some(branch) = git.branch(&at.root) {
+                links["newPull"] = json!(at.api.new_pull_page(&at.project, &branch));
+            }
+            Ok(links)
+        }
+        "signIn" => {
+            let args: SignInArgs = parse(params)?;
+            let token = args.token.trim();
+            if token.is_empty() {
+                return Err(Error::new("vcs-hosting.token-empty"));
+            }
+            let at = hosted(project, &args.target, git, host)?;
+            let api = Api::new(
+                at.api.service,
+                &at.host,
+                host.gitlab().as_deref(),
+                Some(token.to_string()),
+            );
+            let user = ask(host, &at.host, api.user())?;
+            host.set_secret(&token_name(&at.host), token)?;
+            Ok(json!({ "login": api::login(at.api.service, &user) }))
+        }
+        "signOut" => {
+            let target: Target = parse(params)?;
+            let at = hosted(project, &target, git, host)?;
+            host.delete_secret(&token_name(&at.host))?;
+            Ok(Value::Null)
+        }
+        _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
+    }
+}
+
+/// The plugin as the IDE runs it.
+#[derive(Debug, Default)]
+pub struct HostingPlugin;
+
+impl Plugin for HostingPlugin {
+    fn ui_request(&self, cx: &Cx, caller: &UiCaller, method: &str, params: Value) -> Result<Value> {
+        let project = caller
+            .project
+            .as_deref()
+            .ok_or_else(|| Error::new("vcs-hosting.no-project"))?;
+        handle(project, method, params, &Git::located()?, &HostOf(cx))
+    }
+}
+
+#[cfg(test)]
+#[path = "lib_test.rs"]
+mod tests;
