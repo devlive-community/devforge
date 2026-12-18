@@ -83,6 +83,11 @@ pub const SETTINGS_PAGE_POINT: &str = "org.devlive.devforge.platform.settingsPag
 pub const CHANGED: &str = "plugins/changed";
 /// The event running plugins get (`{window, project}`) when a window shows a project.
 pub const PROJECT_OPENED: &str = "platform.project.opened";
+/// The event running plugins get (`{window, path}`) when a window opens a file of the disk in
+/// an editor.
+pub const DOCUMENT_OPENED: &str = "platform.document.opened";
+/// The event running plugins get (`{path}`) after a file of the disk was saved from its editor.
+pub const DOCUMENT_SAVED: &str = "platform.document.saved";
 
 /// Where a plugin's own messages live, one file per locale.
 const LOCALES_DIR: &str = "locales";

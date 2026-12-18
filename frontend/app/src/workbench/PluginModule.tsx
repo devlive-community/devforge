@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 
 import { boot } from "../boot.ts";
 import { showDiff } from "../diff/store.ts";
+import { activeTab, type EditorLayout } from "../editor/layout.ts";
+import { useEditor } from "../editor/store.ts";
 import { showMerge } from "../merge/store.ts";
 import { core } from "../dfp.ts";
 import i18n, { pluginText } from "../i18n.ts";
@@ -57,7 +59,18 @@ function sdkFor(plugin: string): PluginUiSdk {
     backend: backendFor(plugin),
     showDiff,
     showMerge,
+    activeFile: () => activeFile(useEditor.getState().layout),
+    onActiveFile: (listener) =>
+      useEditor.subscribe((state, previous) => {
+        const now = activeFile(state.layout);
+        if (now !== activeFile(previous.layout)) listener(now);
+      }),
   };
+}
+
+/** The file of the editor the user works in, if any. */
+function activeFile(layout: EditorLayout): string | null {
+  return activeTab(layout)?.document.path ?? null;
 }
 
 /** Words a module failure: the host's own codes, or what the plugin's code threw. */

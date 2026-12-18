@@ -307,6 +307,25 @@ impl Core {
                 .ok_or_else(|| devforge_base::Error::new("workspace.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
+        // Plugins hear of files opened in editors and saved, such as to keep their history.
+        let told = Arc::downgrade(&plugins);
+        documents.on_opened(move |window, snapshot| {
+            if let (Some(plugins), Some(path)) = (told.upgrade(), snapshot.path.to_local()) {
+                plugins.broadcast(
+                    crate::plugins::DOCUMENT_OPENED,
+                    &serde_json::json!({ "window": window, "path": path }),
+                );
+            }
+        });
+        let told = Arc::downgrade(&plugins);
+        documents.on_saved(move |path| {
+            if let Some(plugins) = told.upgrade() {
+                plugins.broadcast(
+                    crate::plugins::DOCUMENT_SAVED,
+                    &serde_json::json!({ "path": path }),
+                );
+            }
+        });
         let told = Arc::downgrade(&plugins);
         workspaces.on_changed(move |root, diff| {
             if let Some(plugins) = told.upgrade() {

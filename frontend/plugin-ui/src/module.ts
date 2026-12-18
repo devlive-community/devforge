@@ -58,6 +58,10 @@ export interface PluginUiSdk {
    * starting as what both changed from `base`. Resolves with the text the user applied, or
    * null when they cancelled. Rejects with `merge.invalid` when a version has no text.
    */
+  /** The file of the editor the user works in (the active tab of the active group), or null. */
+  activeFile(): string | null;
+  /** Calls `listener` with the active editor's file each time it changes; returns a stop. */
+  onActiveFile(listener: (path: string | null) => void): () => void;
   showMerge(request: {
     title?: string;
     ours: { title?: string; text: string };
