@@ -116,7 +116,8 @@ impl HistoryPlugin {
 
     /// How many days snapshots are kept: the setting, else the default.
     fn retention_days(host: Option<&Host>) -> i64 {
-        host.and_then(|h| h.setting("retentionDays").ok().flatten())
+        // Settings are named with their section: the plugin's short name.
+        host.and_then(|h| h.setting("local-history.retentionDays").ok().flatten())
             .and_then(|v| v.as_i64())
             .filter(|days| *days >= 1)
             .unwrap_or(DEFAULT_RETENTION_DAYS)
