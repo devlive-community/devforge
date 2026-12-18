@@ -120,10 +120,16 @@ pub enum HostGrant {
     Subdomains(String),
     /// The hosts named by a setting (`@settings:<key>`), resolved at call time.
     Setting(String),
+    /// Every host (`*`): for a plugin that sends the requests the user writes, such as an HTTP
+    /// client.
+    Any,
 }
 
 impl HostGrant {
     pub fn parse(entry: &str) -> Option<Self> {
+        if entry == "*" {
+            return Some(Self::Any);
+        }
         if let Some(key) = entry.strip_prefix("@settings:") {
             return (!key.is_empty()).then(|| Self::Setting(key.to_string()));
         }
@@ -155,6 +161,7 @@ impl HostGrant {
                 .strip_suffix(domain.as_str())
                 .is_some_and(|prefix| prefix.len() > 1 && prefix.ends_with('.')),
             Self::Setting(_) => false,
+            Self::Any => true,
         }
     }
 }

@@ -65,7 +65,17 @@ fn matches_hosts() {
     assert_eq!(setting, HostGrant::Setting("maven.mirrors".into()));
     assert!(!setting.matches("maven.mirrors"));
 
-    for bad in ["localhost", "*.", "a b.com", "@settings:", "http://x.com"] {
+    let any = HostGrant::parse("*").expect("any");
+    assert!(any.matches("localhost") && any.matches("example.com"));
+
+    for bad in [
+        "localhost",
+        "*.",
+        "**",
+        "a b.com",
+        "@settings:",
+        "http://x.com",
+    ] {
         assert_eq!(HostGrant::parse(bad), None, "{bad}");
     }
 }

@@ -195,3 +195,25 @@ fn a_granted_file_is_downloaded_and_checked() {
         .expect_err("checksum");
     assert!(wrong.code().starts_with("download."), "{}", wrong.code());
 }
+
+#[test]
+fn requests_are_sent_to_granted_hosts_and_answered_whatever_the_status() {
+    let net = network(&[]);
+    let url = server("{\"ok\":true}");
+    let params = json!({ "method": "POST", "url": format!("{url}/x"), "body": "{}",
+                         "headers": [["Content-Type", "application/json"]] });
+    let denied = net.request(&plugin(), &grants(&["example.com"]), params.clone());
+    assert_eq!(denied.expect_err("denied").code(), "net.denied");
+    let answer = net
+        .request(&plugin(), &grants(&["*"]), params)
+        .expect("answer");
+    assert_eq!(answer["status"], 200);
+    assert_eq!(answer["body"], "{\"ok\":true}");
+    assert_eq!(answer["binary"], false);
+    assert!(
+        answer["headers"]
+            .as_array()
+            .expect("headers")
+            .contains(&json!(["content-type", "application/json"]))
+    );
+}

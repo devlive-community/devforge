@@ -19,7 +19,8 @@ mod network;
 
 pub use checksum::{Algorithm, Checksum, Hasher};
 pub use downloader::{
-    DownloadConfig, DownloadRequest, Downloaded, Downloader, Fetched, Probe, Progress,
+    DownloadConfig, DownloadRequest, Downloaded, Downloader, Fetched, HttpRequest, HttpResponse,
+    Probe, Progress,
 };
 pub use mirrors::{MirrorPreset, MirrorRule, Mirrors, Source, presets};
 pub use network::{NetworkConfig, ProxyConfig, bypasses};

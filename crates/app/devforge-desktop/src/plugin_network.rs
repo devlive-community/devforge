@@ -14,7 +14,13 @@
 //! shows the progress, and cancelling it stops the download, keeping what arrived for later.
 //! The host must be granted as for `net/fetch`.
 //!
-//! Both take `onBehalfOf` (a plugin id): the hosts granted to that plugin then count instead of
+//! A plugin sends a request of its own with `net/request` (`{method, url, headers?: [[name,
+//! value]], body?, maxBytes?}`) and gets the server's answer whatever its status: `{status,
+//! reason, headers: [[name, value]], body, binary, truncated, millis}`, `body` the text of up to
+//! `maxBytes` bytes (`binary` when they are not UTF-8, `truncated` when there were more). The
+//! host must be granted as for `net/fetch`; an HTTP client asks for every host (`*`).
+//!
+//! All three take `onBehalfOf` (a plugin id): the hosts granted to that plugin then count instead of
 //! the caller's, when that plugin contributes an extension to a point the caller declares. So a
 //! plugin that installs what its contributors offer reaches the hosts each contributor asked for,
 //! and no others.
@@ -52,6 +58,19 @@ pub const MAX_LIMIT: u64 = 32 << 20;
 #[serde(rename_all = "camelCase")]
 struct FetchParams {
     url: String,
+    #[serde(default)]
+    max_bytes: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RequestParams {
+    method: String,
+    url: String,
+    #[serde(default)]
+    headers: Vec<(String, String)>,
+    #[serde(default)]
+    body: Option<String>,
     #[serde(default)]
     max_bytes: Option<u64>,
 }
@@ -213,6 +232,36 @@ impl PluginNetwork {
             "status": read.status,
             "contentType": read.content_type,
             "text": String::from_utf8_lossy(&read.body),
+        }))
+    }
+
+    /// Answers a plugin's `net/request`; `grants` are its `network` permissions.
+    pub fn request(&self, plugin: &PluginId, grants: &[String], params: Value) -> Result<Value> {
+        let params: RequestParams = crate::sessions::from_value(params)?;
+        let limit = params.max_bytes.unwrap_or(DEFAULT_LIMIT);
+        if limit == 0 || limit > MAX_LIMIT {
+            return Err(Error::new("net.limit-invalid").with("limit", limit));
+        }
+        self.check(plugin, grants, &params.url)?;
+        let request = devforge_download::HttpRequest {
+            method: params.method,
+            url: params.url,
+            headers: params.headers,
+            body: params.body.map(String::into_bytes),
+        };
+        let answer = self.downloads.downloader()?.send(&request, limit)?;
+        let (body, binary) = match String::from_utf8(answer.body) {
+            Ok(text) => (text, false),
+            Err(error) => (String::from_utf8_lossy(error.as_bytes()).to_string(), true),
+        };
+        Ok(json!({
+            "status": answer.status,
+            "reason": answer.reason,
+            "headers": answer.headers,
+            "body": body,
+            "binary": binary,
+            "truncated": answer.truncated,
+            "millis": u64::try_from(answer.elapsed.as_millis()).unwrap_or(u64::MAX),
         }))
     }
 }

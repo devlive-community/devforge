@@ -201,7 +201,7 @@ impl HostHandler for BackendEvents {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;
             return workspaces.plugin_request(plugin, method, params);
         }
-        if method == "net/fetch" || method == "net/download" {
+        if matches!(method, "net/fetch" | "net/download" | "net/request") {
             let network = self.network.as_ref().ok_or_else(not_found)?;
             let granted = crate::plugin_network::granted_to(plugin, &params)?;
             if &granted != plugin && !plugins.contributes_to(plugin, &granted) {
@@ -217,6 +217,9 @@ impl HostHandler for BackendEvents {
             if method == "net/download" {
                 let data = plugins.data_dir(plugin);
                 return network.download(plugin, &grants, data.as_deref(), params);
+            }
+            if method == "net/request" {
+                return network.request(plugin, &grants, params);
             }
             return network.fetch(plugin, &grants, params);
         }

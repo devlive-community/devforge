@@ -213,6 +213,45 @@ pub struct Fetched {
 /// How long [`Host::download`] waits for the IDE: big files on slow links take a while.
 pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
 
+/// How long [`Host::http`] waits for the server's answer.
+pub const SEND_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
+/// A request [`Host::http`] sends as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// The most bytes of the body to read; the IDE's default when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
+}
+
+/// What the server answered [`Host::http`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sent {
+    pub status: u16,
+    #[serde(default)]
+    pub reason: String,
+    /// In the order received, names lowercase.
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub body: String,
+    /// Whether the body was not UTF-8 (then read with replacement characters).
+    #[serde(default)]
+    pub binary: bool,
+    /// Whether the body went on past the limit.
+    #[serde(default)]
+    pub truncated: bool,
+    #[serde(default)]
+    pub millis: u64,
+}
+
 /// What [`Host::download`] asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -422,6 +461,18 @@ impl Host {
         }
         let read = self.request("net/fetch", params)?;
         serde_json::from_value(read)
+            .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
+    }
+
+    /// Sends `request` as the user set the network up and answers whatever the server says,
+    /// error statuses included, waiting at most [`SEND_TIMEOUT`]. The host must be granted as
+    /// for [`Host::fetch`] (an HTTP client asks for every host, `*`). Errors: `net.denied`,
+    /// `net.url-invalid`, `net.limit-invalid`, `download.request-invalid`, `download.network`.
+    pub fn http(&self, request: &SendRequest) -> Result<Sent> {
+        let params = serde_json::to_value(request)
+            .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))?;
+        let sent = self.request_within(SEND_TIMEOUT, "net/request", params)?;
+        serde_json::from_value(sent)
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 

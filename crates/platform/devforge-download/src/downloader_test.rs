@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -813,4 +813,91 @@ fn small_documents_are_read_whole_up_to_a_limit() {
     });
     let error = quick(1).read_small(&gone.url, 1024).expect_err("404");
     assert_eq!(error.code(), "download.http-status");
+}
+
+/// Answers every request with its own method, target, headers and body, as `201 Made`.
+fn echo() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("addr"));
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                let mut head = String::new();
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length")
+                    {
+                        length = value.trim().parse().unwrap_or(0);
+                    }
+                    head.push_str(&line);
+                }
+                let mut body = vec![0; length];
+                let _ = reader.read_exact(&mut body);
+                let answer = format!("{head}\n{}", String::from_utf8_lossy(&body));
+                let mut out = stream;
+                let _ = write!(
+                    out,
+                    "HTTP/1.1 201 Made\r\nX-Echo: yes\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
+            });
+        }
+    });
+    url
+}
+
+#[test]
+fn requests_are_sent_as_written_and_any_status_answered() {
+    let url = echo();
+    let request = crate::HttpRequest {
+        method: "PATCH".into(),
+        url: format!("{url}/users/1?x=y"),
+        headers: vec![
+            ("Content-Type".into(), "application/json".into()),
+            ("X-Token".into(), "t".into()),
+        ],
+        body: Some(b"{\"name\":\"a\"}".to_vec()),
+    };
+    let response = quick(1).send(&request, 1 << 20).expect("send");
+    assert_eq!(
+        (response.status, response.reason.as_str()),
+        (201, "Created")
+    );
+    assert!(
+        response
+            .headers
+            .contains(&("x-echo".to_string(), "yes".to_string()))
+    );
+    let text = String::from_utf8_lossy(&response.body);
+    assert!(text.starts_with("PATCH /users/1?x=y HTTP/1.1"), "{text}");
+    assert!(text.to_ascii_lowercase().contains("x-token: t"));
+    assert!(text.ends_with("{\"name\":\"a\"}"));
+    assert!(!response.truncated);
+    let short = quick(1)
+        .send(
+            &crate::HttpRequest {
+                method: "GET".into(),
+                url,
+                ..Default::default()
+            },
+            8,
+        )
+        .expect("short");
+    assert!(short.truncated);
+    assert_eq!(short.body.len(), 8);
+    let bad = crate::HttpRequest {
+        method: "GE T".into(),
+        url: "http://127.0.0.1:1/".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        quick(1).send(&bad, 8).expect_err("bad").code(),
+        "download.request-invalid"
+    );
 }

@@ -473,6 +473,54 @@ fn fetching_asks_the_ide() {
     ide.finish();
 }
 
+/// Sends a request through the IDE when its UI asks.
+struct Sender;
+
+impl SerialPlugin for Sender {
+    fn ui_request(
+        &mut self,
+        host: &Cx,
+        _caller: &UiCaller,
+        _method: &str,
+        _params: Value,
+    ) -> Result<Value> {
+        let request = crate::SendRequest {
+            method: "DELETE".into(),
+            url: "https://example.com/a/1".into(),
+            headers: vec![("Accept".into(), "*/*".into())],
+            ..Default::default()
+        };
+        let sent = host.http(&request)?;
+        Ok(json!({ "status": sent.status, "reason": sent.reason }))
+    }
+}
+
+#[test]
+fn requests_are_sent_through_the_ide() {
+    let mut ide = Ide::start(Sender);
+    ide.ui(1, "go", json!({}));
+    let RpcMessage::Request { id, method, params } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    assert_eq!(method, "net/request");
+    assert_eq!(
+        params,
+        json!({ "method": "DELETE", "url": "https://example.com/a/1", "headers": [["Accept", "*/*"]] })
+    );
+    ide.send(&RpcMessage::response(
+        id,
+        Ok(json!({ "status": 404, "reason": "Not Found", "headers": [], "body": "" })),
+    ));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(
+        outcome.expect("ok"),
+        json!({ "status": 404, "reason": "Not Found" })
+    );
+    ide.finish();
+}
+
 /// Reads its setting `sample.mode` and stores what its UI asks.
 struct Configured;
 

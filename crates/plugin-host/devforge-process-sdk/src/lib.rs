@@ -24,7 +24,9 @@
 //!   `services/note` (`{plugin, data}`, see [`Host::note_caller`]) tells a plugin that depends
 //!   on it about the call, which gets the event [`SERVICE_NOTE`] (`{from, data}`);
 //!   `net/fetch` (`{url, maxBytes?}` → `{status, contentType, text}`) reads from the network
-//!   through the IDE's network settings, to hosts the plugin's manifest grants.
+//!   through the IDE's network settings, to hosts the plugin's manifest grants; `net/request`
+//!   (see [`Host::http`]) sends a request of the plugin's own, any method, headers and body, and
+//!   answers whatever the server says.
 //! - **Background tasks**: `task/start` (`{key, title, params?, cancellable?}`),
 //!   `task/progress` (`{key, fraction?, step?}`), `task/log` (`{key, level?, text}`) and
 //!   `task/end` (`{key, error?}`) show a task in the IDE's tasks panel ([`Task`]); the event
@@ -69,9 +71,9 @@ pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serial::SerialPlugin;
 pub use serve::{
     Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, NOTICE_ACTION,
-    NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SERVICE_NOTE,
-    SERVICE_TIMEOUT, SETTINGS_CHANGED, ServiceCall, ServiceCaller, TASK_CANCELLED, TASK_RETRY,
-    Task, UiCaller, serve, serve_on, serve_serial, serve_serial_on,
+    NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SEND_TIMEOUT,
+    SERVICE_NOTE, SERVICE_TIMEOUT, SETTINGS_CHANGED, SendRequest, Sent, ServiceCall, ServiceCaller,
+    TASK_CANCELLED, TASK_RETRY, Task, UiCaller, serve, serve_on, serve_serial, serve_serial_on,
 };
 pub use sync::{
     PluginMutex, PluginMutexGuard, PluginReadGuard, PluginRwLock, PluginWriteGuard, Serial, Turn,

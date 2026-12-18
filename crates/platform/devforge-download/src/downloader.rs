@@ -123,6 +123,30 @@ pub struct Fetched {
     pub body: Vec<u8>,
 }
 
+/// A request to send as it is (see [`Downloader::send`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<Vec<u8>>,
+}
+
+/// What the server answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status: u16,
+    /// The status's usual phrase, such as `Not Found`; empty for one unknown.
+    pub reason: String,
+    /// In the order received, names lowercase.
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    /// Whether the body went on past the limit.
+    pub truncated: bool,
+    /// From sending to the last byte read.
+    pub elapsed: Duration,
+}
+
 /// What `<dest>.part.json` keeps about the partial file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct PartState {
@@ -343,6 +367,69 @@ impl Downloader {
             status,
             content_type,
             body,
+        })
+    }
+
+    /// Sends `request` as the user set the network up (proxy, certificate authorities; no
+    /// mirrors, no retries) and answers whatever the server says, an error status included,
+    /// with at most `limit` bytes of the body. Errors: `download.request-invalid` (`reason`),
+    /// `download.network`.
+    pub fn send(&self, request: &HttpRequest, limit: u64) -> Result<HttpResponse> {
+        let invalid =
+            |reason: String| Error::new("download.request-invalid").with("reason", reason);
+        let mut builder = ureq::http::Request::builder()
+            .method(request.method.as_str())
+            .uri(request.url.as_str());
+        for (name, value) in &request.headers {
+            builder = builder.header(name.as_str(), value.as_str());
+        }
+        let agent = self.agents.for_url(&request.url);
+        let started = Instant::now();
+        let sent = match &request.body {
+            Some(body) => builder
+                .body(body.clone())
+                .map_err(|e| invalid(e.to_string()))
+                .and_then(|r| agent.run(r).map_err(|e| network_error(&request.url, &e))),
+            None => builder
+                .body(())
+                .map_err(|e| invalid(e.to_string()))
+                .and_then(|r| agent.run(r).map_err(|e| network_error(&request.url, &e))),
+        };
+        let mut response = sent?;
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.to_string(),
+                    String::from_utf8_lossy(value.as_bytes()).to_string(),
+                )
+            })
+            .collect();
+        let mut body = Vec::new();
+        response
+            .body_mut()
+            .as_reader()
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut body)
+            .map_err(|e| {
+                Error::new("download.network")
+                    .with("url", request.url.as_str())
+                    .with("reason", e.kind().to_string())
+            })?;
+        let truncated = body.len() as u64 > limit;
+        body.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+        Ok(HttpResponse {
+            status: response.status().as_u16(),
+            reason: response
+                .status()
+                .canonical_reason()
+                .unwrap_or_default()
+                .to_string(),
+            headers,
+            body,
+            truncated,
+            elapsed: started.elapsed(),
         })
     }
 
