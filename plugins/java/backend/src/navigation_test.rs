@@ -581,3 +581,45 @@ fn generating_code_needs_the_model() {
         })
     );
 }
+
+#[test]
+fn annotated_types_are_read_for_other_plugins() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().to_path_buf();
+    write(
+        &root.join("fw/Mark.java"),
+        "package fw;\npublic @interface Mark {}\n",
+    );
+    write(
+        &root.join("p/User.java"),
+        "package p;\n@fw.Mark class User {}\n",
+    );
+    write(&root.join("p/Plain.java"), "package p;\nclass Plain {}\n");
+    let sources = Arc::new(Fake(Mutex::new(model(&root))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    let answer = navigation
+        .annotated(
+            json!({ "path": root.join("p"), "annotations": ["fw.Mark"] }),
+            sources.as_ref(),
+        )
+        .expect("annotated");
+    let names: Vec<&str> = answer["types"]
+        .as_array()
+        .expect("types")
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(names, ["p.User"]);
+    // Outside every open project there is nothing.
+    let outside = navigation
+        .annotated(
+            json!({ "path": "/elsewhere", "annotations": ["fw.Mark"] }),
+            sources.as_ref(),
+        )
+        .expect("outside");
+    assert_eq!(outside["types"], json!([]));
+}

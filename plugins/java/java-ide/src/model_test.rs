@@ -1,0 +1,78 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use devforge_java_resolve::ClassSet;
+
+use super::super::{Project, SourceFile};
+
+fn project(files: &[(&str, &str)]) -> Project {
+    let files = files
+        .iter()
+        .map(|(path, text)| Arc::new(SourceFile::parse(PathBuf::from(path), text.to_string())))
+        .collect();
+    Project::new(ClassSet::new(), files)
+}
+
+const ANNOTATIONS: &str = "package fw;
+public @interface Component { String value() default \"\"; }
+";
+const SERVICE: &str = "package fw;
+@Component
+public @interface Service {}
+";
+const INJECT: &str = "package fw;
+public @interface Inject {}
+";
+const USERS: &str = "package app;
+import fw.*;
+import java.util.List;
+@Service(\"users\")
+public class Users implements Api {
+  @Inject Repo repo;
+  public Users(Repo repo, @Inject Api api) {}
+  static class Plain {}
+}
+";
+const API: &str = "package app;
+public interface Api {}
+";
+const PLAIN: &str = "package app;
+public class Repo {}
+";
+
+#[test]
+fn annotated_types_come_with_resolved_names_and_meta_annotations() {
+    let project = project(&[
+        ("/p/fw/Component.java", ANNOTATIONS),
+        ("/p/fw/Service.java", SERVICE),
+        ("/p/fw/Inject.java", INJECT),
+        ("/p/app/Users.java", USERS),
+        ("/p/app/Api.java", API),
+        ("/p/app/Repo.java", PLAIN),
+    ]);
+    let found = project.annotated(&|name| name == "fw.Component");
+    let names: Vec<&str> = found.iter().map(|t| t.name.as_str()).collect();
+    // Service carries Component itself; Users carries it through Service.
+    assert_eq!(names, ["fw.Service", "app.Users"]);
+    let users = &found[1];
+    assert_eq!(users.annotations[0].name, "fw.Service");
+    assert_eq!(users.annotations[0].meta, ["fw.Component"]);
+    assert_eq!(users.annotations[0].arguments["value"], "\"users\"");
+    assert!(users.supertypes.contains(&"app.Api".to_string()));
+    assert_eq!(
+        &USERS[users.start.expect("start")..users.end.expect("end")],
+        "Users"
+    );
+    assert_eq!(users.fields[0].ty, "app.Repo");
+    assert_eq!(users.fields[0].annotations[0].name, "fw.Inject");
+    let constructor = &users.methods[0];
+    assert!(constructor.constructor);
+    assert_eq!(constructor.parameters[1].ty, "app.Api");
+    assert_eq!(constructor.parameters[1].name, "api");
+    assert_eq!(constructor.parameters[1].annotations[0].name, "fw.Inject");
+
+    // Annotations on members count as well; a member type stands alone.
+    let injected = project.annotated(&|name| name == "fw.Inject");
+    let names: Vec<&str> = injected.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["app.Users"]);
+}

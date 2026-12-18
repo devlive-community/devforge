@@ -8,7 +8,7 @@ use devforge_java_stubs::{
     ClassRef, FieldStub, FileStub, MethodStub, Modifiers, TypeArgument, TypeKind, TypeRef, TypeStub,
 };
 
-use crate::scope::FileScope;
+use crate::scope::{FileScope, Resolution};
 
 /// What a class declares, its types resolved: classes by binary name, type parameters as
 /// variables.
@@ -26,6 +26,9 @@ pub struct ClassInfo {
     pub member_types: Vec<String>,
     pub fields: Vec<FieldStub>,
     pub methods: Vec<MethodStub>,
+    /// The names of the annotations on the class: binary names, or as written where a name
+    /// of the sources did not resolve.
+    pub annotations: Vec<String>,
 }
 
 impl ClassInfo {
@@ -81,6 +84,7 @@ impl ClassInfo {
             member_types: ty.types.iter().map(|t| t.name.clone()).collect(),
             fields: ty.fields.clone(),
             methods: ty.methods.clone(),
+            annotations: ty.annotations.iter().map(|a| a.name.clone()).collect(),
         }
     }
 }
@@ -232,6 +236,19 @@ impl ClassSet {
                 };
                 let mut stub = TypeStub::new(item.kind, item.name.clone());
                 stub.modifiers = item.modifiers;
+                stub.annotations = item
+                    .annotations
+                    .iter()
+                    .map(|annotation| {
+                        let mut annotation = annotation.clone();
+                        if let Resolution::Class(binary) =
+                            scope.resolve(&annotation.name, item.outer, &[])
+                        {
+                            annotation.name = binary;
+                        }
+                        annotation
+                    })
+                    .collect();
                 stub.type_parameters.clone_from(&item.type_parameters);
                 for parameter in &mut stub.type_parameters {
                     for bound in &mut parameter.bounds {

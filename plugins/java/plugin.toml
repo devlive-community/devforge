@@ -18,6 +18,12 @@ platform = ">=0.1.0, <2.0.0"
 [activation]
 on = ["workspaceContains:**/*.java", "workspaceContains:pom.xml", "workspaceContains:build.gradle", "workspaceContains:build.gradle.kts"]
 
+# Other plugins read the project's sources through this service: the types carrying given
+# annotations, with their members and names resolved (see backend/src/lib.rs).
+[[services]]
+interface = "devforge:java/model@1.0.0"
+impl = "model"
+
 # Plugins that give classes of Java sources members their text does not declare, such as those
 # annotations generate when the code compiles: each extension names the annotations it reads
 # (`annotations`, simple names) and its code answers `augment` (see backend/src/augment.rs).

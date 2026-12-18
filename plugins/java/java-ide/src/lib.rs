@@ -26,6 +26,7 @@ pub use braces::pairs;
 pub use diagnostics::{Diagnostic, diagnostics};
 pub use folding::folds;
 pub use highlight::{Highlight, highlights};
+pub use navigate::{AnnotationModel, MethodModel, TypeModel, VariableModel};
 pub use navigate::{
     Completion, Completions, Edit, GenerateAction, GenerateMember, Generated, GeneratedEdit,
     HierarchyNode, Hover, InlayHint, Place, Project, SignatureHelp, SignatureInfo, SourceFile,

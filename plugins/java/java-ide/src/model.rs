@@ -1,0 +1,320 @@
+//! The project's annotated types, for plugins that read what frameworks make of annotations
+//! (beans, entities, mappers): each type of the sources with a wanted annotation on it, on a
+//! field, method, constructor, parameter or record component, described with its names
+//! resolved. An annotation counts as wanted when it is, or when one of its meta-annotations
+//! is, followed through every annotation type the project knows (its sources and the classes
+//! they compile against): `@Service` is wanted when `@Component` is, as `@Service` carries it.
+//!
+//! Classes are named by binary name (`a.b.Outer$Inner`); types are written with their classes
+//! so named (`java.util.List<a.b.User>`). Places are UTF-8 bytes of the name in its file;
+//! members other plugins added (see [`SourceFile::with_members`]) have none.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+
+use devforge_java_hir::{ItemTree, TypeId};
+use devforge_java_resolve::{ClassPath, FileScope, Members, Resolution, binding_name};
+use devforge_java_stubs::{Annotation, AnnotationValue, Modifiers, TypeRef};
+use serde::Serialize;
+
+use super::{Project, SourceFile};
+use crate::augment::written;
+
+/// An annotation: its class, its meta-annotations (every annotation its class carries,
+/// theirs too, without those of `java.lang.annotation`) and each element's value as Java
+/// source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AnnotationModel {
+    pub name: String,
+    pub meta: Vec<String>,
+    pub arguments: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypeModel {
+    pub name: String,
+    pub path: PathBuf,
+    pub start: Option<usize>,
+    pub end: Option<usize>,
+    /// `class`, `interface`, `enum`, `record` or `annotation`.
+    pub kind: &'static str,
+    pub modifiers: Vec<&'static str>,
+    pub annotations: Vec<AnnotationModel>,
+    /// Every supertype, nearest first.
+    pub supertypes: Vec<String>,
+    pub fields: Vec<VariableModel>,
+    pub methods: Vec<MethodModel>,
+    /// The class it is a member of.
+    pub outer: Option<String>,
+}
+
+/// A field, parameter or record component.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VariableModel {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub ty: String,
+    pub modifiers: Vec<&'static str>,
+    pub annotations: Vec<AnnotationModel>,
+    pub start: Option<usize>,
+    pub end: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MethodModel {
+    pub name: String,
+    pub constructor: bool,
+    pub modifiers: Vec<&'static str>,
+    pub annotations: Vec<AnnotationModel>,
+    pub return_type: String,
+    pub parameters: Vec<VariableModel>,
+    pub start: Option<usize>,
+    pub end: Option<usize>,
+}
+
+fn modifiers(modifiers: Modifiers) -> Vec<&'static str> {
+    [
+        (Modifiers::PUBLIC, "public"),
+        (Modifiers::PROTECTED, "protected"),
+        (Modifiers::PRIVATE, "private"),
+        (Modifiers::STATIC, "static"),
+        (Modifiers::FINAL, "final"),
+        (Modifiers::ABSTRACT, "abstract"),
+        (Modifiers::DEFAULT, "default"),
+    ]
+    .into_iter()
+    .filter(|(flag, _)| modifiers.has(*flag))
+    .map(|(_, word)| word)
+    .collect()
+}
+
+fn kind(kind: devforge_java_stubs::TypeKind) -> &'static str {
+    use devforge_java_stubs::TypeKind;
+    match kind {
+        TypeKind::Class => "class",
+        TypeKind::Interface => "interface",
+        TypeKind::Enum => "enum",
+        TypeKind::Record => "record",
+        TypeKind::Annotation => "annotation",
+    }
+}
+
+fn value_text(value: &AnnotationValue) -> String {
+    match value {
+        AnnotationValue::Literal(text) | AnnotationValue::Expression(text) => text.clone(),
+        AnnotationValue::Enum(class, name) => format!("{}.{name}", class.name),
+        AnnotationValue::Class(ty) => format!("{}.class", written(ty)),
+        AnnotationValue::Annotation(annotation) => format!("@{}", annotation.name),
+        AnnotationValue::Array(values) => {
+            let items: Vec<String> = values.iter().map(value_text).collect();
+            format!("{{{}}}", items.join(", "))
+        }
+    }
+}
+
+/// Reads one file's types for [`Project::annotated`].
+struct Reader<'a> {
+    project: &'a Project,
+    file: &'a SourceFile,
+    scope: FileScope<'a, devforge_java_resolve::ClassSet>,
+    meta: &'a mut HashMap<String, Vec<String>>,
+}
+
+impl Reader<'_> {
+    fn tree(&self) -> &ItemTree {
+        &self.file.tree
+    }
+
+    /// Every meta-annotation of the annotation class `binary`.
+    fn meta_of(&mut self, binary: &str) -> Vec<String> {
+        if let Some(found) = self.meta.get(binary) {
+            return found.clone();
+        }
+        // Cycles (`@Documented` carries itself) end at the first visit.
+        self.meta.insert(binary.to_string(), Vec::new());
+        let mut found = Vec::new();
+        let mut pending = vec![binary.to_string()];
+        let mut seen = HashSet::from([binary.to_string()]);
+        while let Some(next) = pending.pop() {
+            let Some(info) = self.project.classes.class(&next) else {
+                continue;
+            };
+            for name in &info.annotations {
+                if name.starts_with("java.lang.annotation.") || !seen.insert(name.clone()) {
+                    continue;
+                }
+                found.push(name.clone());
+                pending.push(name.clone());
+            }
+        }
+        self.meta.insert(binary.to_string(), found.clone());
+        found
+    }
+
+    fn annotations(&mut self, list: &[Annotation], at: Option<TypeId>) -> Vec<AnnotationModel> {
+        list.iter()
+            .map(|annotation| {
+                let name = match self.scope.resolve(&annotation.name, at, &[]) {
+                    Resolution::Class(binary) => binary,
+                    _ => annotation.name.clone(),
+                };
+                AnnotationModel {
+                    meta: self.meta_of(&name),
+                    name,
+                    arguments: annotation
+                        .arguments
+                        .iter()
+                        .map(|(key, value)| (key.clone(), value_text(value)))
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    fn ty(&self, ty: &TypeRef, at: TypeId, params: &[String]) -> String {
+        written(&self.scope.resolve_type(ty, Some(at), params).ty)
+    }
+
+    /// Where the name of the item `ast` is.
+    fn place(&self, ast: Option<devforge_java_hir::AstId>) -> (Option<usize>, Option<usize>) {
+        let range = ast
+            .and_then(|ast| self.file.map.get(ast))
+            .and_then(|(kind, range)| binding_name(&self.file.root, kind, range));
+        (
+            range.map(|r| r.start().into()),
+            range.map(|r| r.end().into()),
+        )
+    }
+
+    fn type_model(&mut self, id: TypeId) -> TypeModel {
+        let tree = self.file.tree.clone();
+        let item = &tree[id];
+        let binary = self.scope.binary_name(id);
+        let (start, end) = self.place(item.ast);
+        let own: Vec<String> = item
+            .type_parameters
+            .iter()
+            .map(|p| p.name.clone())
+            .collect();
+        let mut fields = Vec::new();
+        for &f in &item.fields {
+            let field = &tree[f];
+            let (start, end) = self.place(field.ast);
+            fields.push(VariableModel {
+                name: field.name.clone(),
+                ty: self.ty(&field.ty, id, &own),
+                modifiers: modifiers(field.modifiers),
+                annotations: self.annotations(&field.annotations, Some(id)),
+                start,
+                end,
+            });
+        }
+        for &c in &item.components {
+            let component = &tree[c];
+            let (start, end) = self.place(component.ast);
+            fields.push(VariableModel {
+                name: component.name.clone(),
+                ty: self.ty(&component.ty, id, &own),
+                modifiers: vec!["private", "final"],
+                annotations: self.annotations(&component.annotations, Some(id)),
+                start,
+                end,
+            });
+        }
+        let mut methods = Vec::new();
+        for &m in &item.methods {
+            let method = &tree[m];
+            let mut params = own.clone();
+            params.extend(method.type_parameters.iter().map(|p| p.name.clone()));
+            let (start, end) = self.place(method.ast);
+            let mut parameters = Vec::new();
+            for parameter in &method.parameters {
+                parameters.push(VariableModel {
+                    name: parameter.name.clone().unwrap_or_default(),
+                    ty: self.ty(&parameter.ty, id, &params),
+                    modifiers: Vec::new(),
+                    annotations: self.annotations(&parameter.annotations, Some(id)),
+                    start: None,
+                    end: None,
+                });
+            }
+            methods.push(MethodModel {
+                name: method.name.clone(),
+                constructor: method.modifiers.has(Modifiers::CONSTRUCTOR),
+                modifiers: modifiers(method.modifiers),
+                annotations: self.annotations(&method.annotations, Some(id)),
+                return_type: self.ty(&method.return_type, id, &params),
+                parameters,
+                start,
+                end,
+            });
+        }
+        TypeModel {
+            supertypes: Members::new(&self.project.classes).ancestors(&binary),
+            outer: item.outer.map(|outer| self.scope.binary_name(outer)),
+            name: binary,
+            path: self.file.path.clone(),
+            start,
+            end,
+            kind: kind(item.kind),
+            modifiers: modifiers(item.modifiers),
+            annotations: self.annotations(&item.annotations, item.outer),
+            fields,
+            methods,
+        }
+    }
+}
+
+/// Whether `model` carries an annotation `wanted` takes, itself or by a meta-annotation.
+fn carries(model: &TypeModel, wanted: &dyn Fn(&str) -> bool) -> bool {
+    let hit = |list: &[AnnotationModel]| {
+        list.iter()
+            .any(|a| wanted(&a.name) || a.meta.iter().any(|m| wanted(m)))
+    };
+    hit(&model.annotations)
+        || model.fields.iter().any(|f| hit(&f.annotations))
+        || model
+            .methods
+            .iter()
+            .any(|m| hit(&m.annotations) || m.parameters.iter().any(|p| hit(&p.annotations)))
+}
+
+impl Project {
+    /// The types of the sources that carry an annotation `wanted` takes (by binary name),
+    /// themselves or on a member or parameter, directly or by a meta-annotation.
+    pub fn annotated(&self, wanted: &dyn Fn(&str) -> bool) -> Vec<TypeModel> {
+        let mut meta = HashMap::new();
+        let mut found = Vec::new();
+        for file in &self.files {
+            // Files with no annotation at all are passed over unread.
+            if !file.text.contains('@') {
+                continue;
+            }
+            let mut reader = Reader {
+                project: self,
+                file,
+                scope: FileScope::new(&file.tree, &self.classes),
+                meta: &mut meta,
+            };
+            let ids: Vec<TypeId> = reader
+                .tree()
+                .types()
+                .filter(|(_, item)| item.ast.is_some())
+                .map(|(id, _)| id)
+                .collect();
+            for id in ids {
+                let model = reader.type_model(id);
+                if carries(&model, wanted) {
+                    found.push(model);
+                }
+            }
+        }
+        found
+    }
+}
+
+#[cfg(test)]
+#[path = "model_test.rs"]
+mod tests;

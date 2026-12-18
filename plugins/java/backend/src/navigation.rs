@@ -302,6 +302,27 @@ impl Navigation {
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
 
+    /// The model service's `annotated` (`{path, annotations}`): the annotated types of the
+    /// sources of the project `path` is in (see [`Project::annotated`]), `{types}`; none when
+    /// `path` is in no open project.
+    ///
+    /// [`Project::annotated`]: devforge_java_ide::Project::annotated
+    pub fn annotated(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct Args {
+            path: PathBuf,
+            annotations: Vec<String>,
+        }
+        let Args { path, annotations } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(serde_json::json!({ "types": [] }));
+        };
+        let project = self.project(&root, sources)?;
+        let types = project.annotated(&|name| annotations.iter().any(|a| a == name));
+        Ok(serde_json::json!({ "types": types }))
+    }
+
     /// The open project `path` is in: the innermost.
     fn root_of(&self, path: &Path) -> Option<PathBuf> {
         lock(&self.opened)

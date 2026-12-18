@@ -1034,6 +1034,10 @@ mod usages;
 mod hierarchy;
 pub use hierarchy::HierarchyNode;
 
+#[path = "model.rs"]
+mod model;
+pub use model::{AnnotationModel, MethodModel, TypeModel, VariableModel};
+
 #[path = "complete.rs"]
 mod complete;
 pub use complete::{Completion, Completions, Edit, InlayHint, SignatureHelp, SignatureInfo};

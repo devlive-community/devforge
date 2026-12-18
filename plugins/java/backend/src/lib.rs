@@ -22,6 +22,12 @@
 //! It declares the extension point `org.devlive.devforge.java.augmentProvider` (see
 //! [`augment`]): plugins that give classes members their text does not declare.
 //!
+//! Its service [`MODEL_SERVICE`] (implementation `model`) lets plugins that depend on it read
+//! the project's sources: `annotated` (`{path, annotations}`, `path` any in the project,
+//! `annotations` binary names) answers `{types}`, each type of the sources carrying one of the
+//! annotations, directly or by a meta-annotation (see
+//! [`devforge_java_ide::Project::annotated`]).
+//!
 //! When a project opens, it mounts the shared index of the JDK in it, building it first when
 //! the IDE has none (see [`jdk_index`]). Its contribution `jdk` to
 //! `org.devlive.devforge.platform.sharedIndex` builds that bundle for `devforge-cli index
@@ -36,7 +42,7 @@ use std::sync::Arc;
 
 use devforge_base::{Error, Result};
 use devforge_java_format::JavaStyle;
-use devforge_process_sdk::{Cx, Host, Plugin};
+use devforge_process_sdk::{Cx, Host, Plugin, Reply, ServiceCall};
 use serde_json::{Map, Value, json};
 
 use navigation::Asked;
@@ -55,6 +61,9 @@ const STRUCTURE_REFRESH: &str = "structure/refresh";
 
 /// What the IDE says when a project's model changes: `{project}`.
 pub const WORKSPACE_CHANGED: &str = "platform.workspace.changed";
+
+/// The service through which other plugins read the project's sources.
+pub const MODEL_SERVICE: &str = "devforge:java/model@1.0.0";
 
 /// The Java plugin as the IDE runs it.
 #[derive(Debug, Default)]
@@ -158,6 +167,24 @@ impl Plugin for JavaPlugin {
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
+        }
+    }
+
+    fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
+        self.augment_through(cx.host());
+        if (call.implementation.as_str(), call.method.as_str()) != ("model", "annotated") {
+            reply.send(Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation)
+                .with("method", call.method)));
+            return;
+        }
+        // Making the model takes long the first time; other calls go on meanwhile.
+        let (navigation, sources) = (Arc::clone(&self.navigation), HostSources(cx.host().clone()));
+        let spawned = std::thread::Builder::new()
+            .name("java-model".into())
+            .spawn(move || reply.send(navigation.annotated(call.args, &sources)));
+        if let Err(error) = spawned {
+            eprintln!("devforge-java: the model could not be read: {error}");
         }
     }
 }
