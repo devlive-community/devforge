@@ -24,6 +24,20 @@
 //! those this machine has and those the toolchains plugin knows. A build with no Gradle to run
 //! it, no JDK Gradle runs on, or an `org.gradle.java.home` Gradle cannot use keeps the model it
 //! had, and the windows showing its project say why (see [`notices`]).
+//!
+//! Its tool window (`ui/gradle/index.js`) calls the plugin's code (see [`window`]):
+//!
+//! - `view` → the window's project as [`window::view`] shows it;
+//! - `reimport` → asks Gradle about the project's builds again, even if nothing changed;
+//! - `setOffline` (`{offline}`) → keeps the user's choice for the project and imports it again
+//!   with it;
+//! - `runTask` (`{build, task}`) → runs the task (its Gradle path) of that build (see
+//!   [`task`]) with the window's offline switch, as a run of the window that is not saved.
+//!
+//! The window hears [`window::CHANGED`] (`{project}`) when an import starts or ends.
+//!
+//! Its run configuration type `task` (implementation `task`) runs Gradle tasks: the platform
+//! asks `launch` (`{project, configuration}`) for the command (see [`task`]).
 
 pub mod catalog;
 pub mod detect;
@@ -32,6 +46,8 @@ pub mod import;
 pub mod jdk;
 pub mod notices;
 pub mod requirements;
+pub mod task;
+pub mod window;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -41,7 +57,7 @@ use devforge_base::{Error, Result};
 use devforge_process_sdk::roots::Nested;
 use devforge_process_sdk::{
     Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, PluginMutex, SERVICE_NOTE,
-    SETTINGS_CHANGED, Serial, TASK_CANCELLED, Turn,
+    SETTINGS_CHANGED, Serial, TASK_CANCELLED, Turn, UiCaller,
 };
 use serde_json::{Value, json};
 
@@ -80,6 +96,8 @@ pub struct GradlePlugin {
     projects: PluginMutex<std::collections::BTreeSet<PathBuf>>,
     /// What the windows are told about builds that cannot be imported.
     notices: PluginMutex<Notices>,
+    /// The tool window's choices being changed, one project at a time.
+    choosing: Serial<PathBuf>,
 }
 
 /// The plugin's settings section.
@@ -105,6 +123,17 @@ struct DirArgs {
 #[derive(Debug, serde::Deserialize)]
 struct ProjectArgs {
     project: std::path::PathBuf,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct OfflineArgs {
+    offline: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct TaskArgs {
+    build: PathBuf,
+    task: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -200,7 +229,7 @@ impl GradlePlugin {
         let roots = import::build_roots(project, self.read_nested(host));
         let mut models = Vec::with_capacity(roots.len());
         for root in &roots {
-            models.push(self.import_build(host, project, root)?);
+            models.push(self.import_build(host, project, root, false)?);
         }
         Ok(match models.len() {
             1 => models.swap_remove(0),
@@ -209,9 +238,19 @@ impl GradlePlugin {
     }
 
     /// The model of the build at `build` in `project`: the last answer, else one module; asks
-    /// Gradle again in the background when that answer is missing or out of date.
-    fn import_build(&self, host: &Host, project: &Path, build: &Path) -> Result<Value> {
+    /// Gradle again in the background when that answer is missing or out of date, or `again`.
+    fn import_build(
+        &self,
+        host: &Host,
+        project: &Path,
+        build: &Path,
+        again: bool,
+    ) -> Result<Value> {
         let data = env_dir("DEVFORGE_PLUGIN_DATA");
+        let options = data
+            .as_deref()
+            .map(|data| window::load_options(data, project))
+            .unwrap_or_default();
         let known = self.answer(build, data.as_deref());
         let runner = self.runner_for(host, project, build);
         let changes = self
@@ -226,15 +265,25 @@ impl GradlePlugin {
                 None => import::fallback(build),
             });
         };
-        let with = format!("{gradle_home:?}|{version}|{java_home:?}");
+        let with = format!(
+            "{}|{gradle_home:?}|{version}|{java_home:?}|{}",
+            full::FORMAT,
+            options.fingerprint()
+        );
         let fingerprint = full::fingerprint(&import::build_files(build), &with);
         let current = known.as_ref().is_some_and(|(made, _)| *made == fingerprint);
-        if !current && let Some(dir) = env_dir("DEVFORGE_PLUGIN_DIR") {
+        if (again || !current)
+            && let Some(dir) = env_dir("DEVFORGE_PLUGIN_DIR")
+        {
+            let mut params = full::request(build, gradle_home.as_deref(), java_home.as_deref());
+            if options.offline {
+                params["offline"] = json!(true);
+            }
             let job = Job {
                 project: project.to_path_buf(),
                 build: build.to_path_buf(),
                 fingerprint,
-                params: full::request(build, gradle_home.as_deref(), java_home.as_deref()),
+                params,
                 classpath: full::classpath(&dir),
                 data,
             };
@@ -259,6 +308,95 @@ impl GradlePlugin {
                 .insert(project.to_path_buf(), kept.clone());
             Some(kept)
         })
+    }
+
+    /// Asks Gradle about every build of `project` whose answer is out of date, or all of them
+    /// when `again`.
+    fn refresh(&self, host: &Host, project: &Path, again: bool) -> Result<()> {
+        self.projects.lock().insert(project.to_path_buf());
+        for build in import::build_roots(project, self.read_nested(host)) {
+            self.import_build(host, project, &build, again)?;
+        }
+        Ok(())
+    }
+
+    /// What the tool window shows of `project`.
+    fn view(&self, host: &Host, project: &Path) -> Value {
+        let data = env_dir("DEVFORGE_PLUGIN_DATA");
+        let options = data
+            .as_deref()
+            .map(|data| window::load_options(data, project))
+            .unwrap_or_default();
+        let roots = import::build_roots(project, self.read_nested(host));
+        let importing = roots
+            .iter()
+            .any(|build| self.imports.running.is_busy(build));
+        let builds: Vec<(PathBuf, Option<Value>)> = roots
+            .into_iter()
+            .map(|build| {
+                let answer = self.answer(&build, data.as_deref()).map(|(_, a)| a);
+                (build, answer)
+            })
+            .collect();
+        window::view(project, &builds, &options, importing)
+    }
+
+    /// Keeps the tool window's offline switch for `project`, then imports it with it.
+    fn set_offline(&self, host: &Host, project: &Path, offline: bool) -> Result<Value> {
+        let data = env_dir("DEVFORGE_PLUGIN_DATA").ok_or_else(|| Error::new("gradle.no-data"))?;
+        self.choosing.run(project.to_path_buf(), || {
+            let mut options = window::load_options(&data, project);
+            options.offline = offline;
+            window::save_options(&data, project, &options)
+        })?;
+        self.refresh(host, project, false)?;
+        changed(host, project);
+        Ok(Value::Null)
+    }
+
+    /// Runs the task `args.task` of the build at `args.build` in `window`.
+    fn run_task(&self, host: &Host, window: &str, project: &Path, args: TaskArgs) -> Result<Value> {
+        if !args.build.starts_with(project) {
+            return Err(
+                Error::new("gradle.build-unknown").with("build", args.build.display().to_string())
+            );
+        }
+        let offline = env_dir("DEVFORGE_PLUGIN_DATA")
+            .map(|data| window::load_options(&data, project).offline)
+            .unwrap_or_default();
+        let configuration = task::from_window(project, &args.build, args.task.trim(), offline);
+        host.request(
+            "run/start",
+            json!({ "window": window, "configuration": configuration }),
+        )
+    }
+
+    /// How to run a task configuration.
+    fn launch_task(&self, host: &Host, args: Value) -> Result<Value> {
+        let task::LaunchArgs {
+            project,
+            configuration,
+        } = parse(args)?;
+        let options = configuration.options;
+        let folder = task::working_folder(&project, &options, self.read_nested(host));
+        let places = self.places.clone().unwrap_or_else(Places::current);
+        let gradle = task::gradle(&project, &folder, &options, || {
+            detect(&places)
+                .into_iter()
+                .find_map(|found| found.executables.get("gradle").cloned())
+        })?;
+        // The JDK the build is imported with, from the build whose wrapper runs.
+        let build = task::wrapper(&project, &folder)
+            .and_then(|script| script.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| folder.clone());
+        let java_home = if options.jdk.trim().is_empty() {
+            self.runner_for(host, &project, &build)
+                .ok()
+                .and_then(|(_, _, java)| java)
+        } else {
+            None
+        };
+        task::answer(&options, &gradle, &folder, java_home.as_deref())
     }
 
     fn releases(&self, host: &Host) -> Result<Vec<catalog::Release>> {
@@ -323,9 +461,37 @@ impl Plugin for GradlePlugin {
                 let ProjectArgs { project } = parse(args)?;
                 self.import(host, &project)
             }
+            (task::IMPLEMENTATION, "launch") => self.launch_task(host, args),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
+        }
+    }
+
+    fn ui_request(
+        &self,
+        host: &Cx,
+        caller: &UiCaller,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        let project = caller
+            .project
+            .clone()
+            .ok_or_else(|| Error::new("gradle.no-project"))?;
+        match method {
+            "view" => Ok(self.view(host, &project)),
+            "reimport" => {
+                self.refresh(host, &project, true)?;
+                changed(host, &project);
+                Ok(Value::Null)
+            }
+            "setOffline" => {
+                let OfflineArgs { offline } = parse(params)?;
+                self.set_offline(host, &project, offline)
+            }
+            "runTask" => self.run_task(host, &caller.window, &project, parse(params)?),
+            _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }
     }
 
@@ -422,13 +588,32 @@ fn start(host: &Host, imports: &Arc<Imports>, job: Job) {
         return;
     };
     let (worker, shared) = (host.clone(), Arc::clone(imports));
-    // A thread that did not start dropped the turn with it.
-    let _ = std::thread::Builder::new()
+    let project = job.project.clone();
+    let spawned = std::thread::Builder::new()
         .name("gradle-import".into())
         .spawn(move || run(&worker, &shared, &job, turn));
+    // A thread that did not start dropped the turn with it.
+    if spawned.is_ok() {
+        changed(host, &project);
+    }
 }
 
-fn run(host: &Host, imports: &Imports, job: &Job, _turn: Turn<PathBuf>) {
+/// Tells the tool window that what it shows of `project` may have changed.
+fn changed(host: &Host, project: &Path) {
+    let data = json!({ "project": project.display().to_string() });
+    if let Err(error) = host.emit(None, window::CHANGED, data) {
+        eprintln!("gradle: the tool window was not told of a change: {error}");
+    }
+}
+
+fn run(host: &Host, imports: &Imports, job: &Job, turn: Turn<PathBuf>) {
+    run_job(host, imports, job);
+    // Its turn over first, so the window sees the import as over.
+    drop(turn);
+    changed(host, &job.project);
+}
+
+fn run_job(host: &Host, imports: &Imports, job: &Job) {
     let key = format!("{}{}", full::TASK_PREFIX, job.build.display());
     let name = job
         .build

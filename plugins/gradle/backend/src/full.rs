@@ -21,6 +21,9 @@ pub const PURPOSE: &str = "import";
 pub const METHOD: &str = "gradle/import";
 /// The longest an import may take: a first one downloads Gradle and the dependencies.
 pub const TIMEOUT: Duration = Duration::from_secs(60 * 60);
+/// The shape of the answers the Java code gives, part of every fingerprint: answers kept in an
+/// older shape (before the tasks were listed) are asked for again.
+pub const FORMAT: &str = "2";
 /// The prefix of the import tasks' keys; the project follows.
 pub const TASK_PREFIX: &str = "gradle-import:";
 

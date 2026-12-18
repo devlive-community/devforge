@@ -41,6 +41,39 @@ impl = "gradle-import"
 patterns = ["settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts", "**/settings.gradle", "**/settings.gradle.kts", "**/build.gradle", "**/build.gradle.kts"]
 watch = ["**/*.gradle", "**/*.gradle.kts", "**/gradle.properties", "gradle/*.versions.toml", "gradle/wrapper/gradle-wrapper.properties"]
 
+# The Gradle tool window: the project's builds, each with its Gradle projects, their tasks by
+# group and their dependencies, an offline switch and a reload. A UI module of the plugin
+# (ui/gradle), which asks the plugin's code what to show; a task runs on a double click.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "gradle"
+anchor = "right"
+title = "toolwindow.gradle"
+icon = "package"
+module = "ui/gradle/index.js"
+
+# Gradle tasks as run configurations: the platform asks the implementation `task` for `launch`.
+# The tool window runs a build's tasks the same way, without saving a configuration.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "task"
+title = "run.task.title"
+description = "run.task.description"
+icon = "package"
+impl = "task"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["tasks"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+tasks = { type = "string", minLength = 1, title = "run.task.tasks", description = "run.task.tasksHint", "x-order" = 1 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.task.workingDirectory", description = "run.task.workingDirectoryHint", "x-order" = 2 }
+properties = { type = "array", items = { type = "string" }, default = [], title = "run.task.properties", description = "run.task.propertiesHint", "x-order" = 3 }
+systemProperties = { type = "array", items = { type = "string" }, default = [], title = "run.task.systemProperties", description = "run.task.systemPropertiesHint", "x-order" = 4 }
+offline = { type = "boolean", default = false, title = "run.task.offline", "x-order" = 5 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.task.environment", description = "run.task.environmentHint", "x-order" = 6 }
+jdk = { type = "string", default = "", title = "run.task.jdk", description = "run.task.jdkHint", "x-order" = 7 }
+gradleHome = { type = "string", default = "", title = "run.task.gradleHome", description = "run.task.gradleHomeHint", "x-order" = 8 }
+
 # The releases and their SHA-256 checksums are listed by services.gradle.org, which also serves
 # the downloads; it redirects them to the distributions GitHub publishes.
 # Whether Gradle builds in folders below the opened project are found, and how deep.
@@ -63,3 +96,4 @@ description = "settings.nestedProjectsDepth.hint"
 
 [permissions]
 network = ["services.gradle.org", "github.com"]
+ui = ["toolwindow", "ui-module"]

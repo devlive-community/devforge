@@ -18,6 +18,7 @@ import org.gradle.tooling.ProjectConnection;
 import org.gradle.tooling.BuildCancelledException;
 import org.gradle.tooling.model.GradleModuleVersion;
 import org.gradle.tooling.model.GradleProject;
+import org.gradle.tooling.model.GradleTask;
 import org.gradle.tooling.model.build.BuildEnvironment;
 import org.gradle.tooling.model.idea.IdeaContentRoot;
 import org.gradle.tooling.model.idea.IdeaDependency;
@@ -30,8 +31,8 @@ import org.gradle.tooling.model.idea.IdeaSourceDirectory;
 /**
  * Reads a Gradle build through the Tooling API's {@code IdeaProject} model: its modules (one
  * per Gradle project), their content roots with source, test, resource and excluded folders,
- * build folder, language level and dependencies (other modules, and libraries with their
- * coordinates, jar, sources and javadoc, by scope).
+ * build folder, language level, tasks (name, path, group, description) and dependencies (other
+ * modules, and libraries with their coordinates, jar, sources and javadoc, by scope).
  *
  * <p>Asked with {@code project} (the build's folder) and optionally {@code gradleHome} (a Gradle
  * installation; the build's wrapper otherwise), {@code javaHome} (the JDK Gradle runs on),
@@ -202,6 +203,7 @@ final class Importer {
             roots.add(content);
         }
         out.put("contentRoots", roots);
+        out.put("tasks", tasks(gradle));
         List<Object> dependencies = new ArrayList<>();
         for (IdeaDependency dependency : module.getDependencies()) {
             Map<String, Object> entry = new LinkedHashMap<>();
@@ -227,6 +229,28 @@ final class Importer {
             dependencies.add(entry);
         }
         out.put("dependencies", dependencies);
+        return out;
+    }
+
+    /** The project's own tasks; the group and description where Gradle has them. */
+    private static List<Object> tasks(GradleProject gradle) {
+        List<Object> out = new ArrayList<>();
+        for (GradleTask task : gradle.getTasks()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", task.getName());
+            entry.put("path", task.getPath());
+            try {
+                if (task.getGroup() != null && !task.getGroup().isEmpty()) {
+                    entry.put("group", task.getGroup());
+                }
+            } catch (RuntimeException e) {
+                // Older Gradle without task groups.
+            }
+            if (task.getDescription() != null && !task.getDescription().isEmpty()) {
+                entry.put("description", task.getDescription());
+            }
+            out.add(entry);
+        }
         return out;
     }
 
