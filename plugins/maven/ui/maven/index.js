@@ -48,7 +48,14 @@ export default function define(sdk) {
         depth,
         kind: "dependency",
         text: node.name,
-        detail: [node.version, node.scope && node.scope !== "compile" ? node.scope : null, node.optional ? sdk.t("maven.optional") : null]
+        muted: Boolean(node.omitted),
+        detail: [
+          node.version,
+          node.scope && node.scope !== "compile" ? node.scope : null,
+          node.optional ? sdk.t("maven.optional") : null,
+          node.omitted ? (node.omitted === node.version ? sdk.t("analyzer.omittedDuplicate") : sdk.t("analyzer.omittedConflict", { version: node.omitted })) : null,
+          node.managedFrom ? sdk.t("analyzer.managed", { version: node.managedFrom }) : null,
+        ]
           .filter(Boolean)
           .join(" · "),
         expandable: children.length > 0,
@@ -117,7 +124,7 @@ export default function define(sdk) {
 
   function Row({ row, active, onToggle, onProfile, onPick, onRun }) {
     const profile = row.profile;
-    const muted = row.kind === "note";
+    const muted = row.kind === "note" || row.muted;
     return h(
       "div",
       {

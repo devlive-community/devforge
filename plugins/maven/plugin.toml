@@ -41,12 +41,31 @@ watch = ["**/pom.xml"]
 # The Maven tool window: the project's profiles and modules, each with its lifecycle, plugins
 # and dependencies, an offline switch and a reload. A UI module of the plugin (ui/maven), which
 # asks the plugin's code what to show.
+# Completion in pom.xml: coordinates from the artifacts the JVM Repository plugin knows, and
+# property references.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "pom"
+language = "xml"
+impl = "pom"
+filenames = ["pom.xml"]
+capabilities = ["completion"]
+triggers = [">", "{", ".", "-"]
+
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "maven"
 anchor = "right"
 title = "toolwindow.maven"
 icon = "package"
 module = "ui/maven/index.js"
+
+# Every artifact a module's dependencies reach, version conflicts first, with where each comes
+# from and what Maven made of it.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "analyzer"
+anchor = "bottom"
+title = "toolwindow.analyzer"
+icon = "list-tree"
+module = "ui/analyzer/index.js"
 
 # Maven goals as run configurations: the platform asks the implementation `goal` for `launch`,
 # and for `debug` when the `java` debugger debugs Maven's JVM. The tool window runs a module's

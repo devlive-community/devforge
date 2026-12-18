@@ -91,7 +91,7 @@ fn the_window_shows_what_maven_resolved() {
           "tree": [{ "groupId": "a", "artifactId": "b", "version": "2", "classifier": "",
                      "scope": "compile", "optional": false, "children": [
                         { "groupId": "c", "artifactId": "d", "version": "3",
-                          "classifier": "tests", "scope": "test", "optional": true,
+                          "classifier": "tests", "scope": "test", "optional": true, "omitted": "4",
                           "children": [] }] }],
           "problems": [{ "pom": "/p/core/pom.xml", "message": "x" }] },
     ] });
@@ -118,6 +118,6 @@ fn the_window_shows_what_maven_resolved() {
     assert_eq!(
         core["dependencies"][0]["children"][0],
         json!({ "name": "c:d:tests", "version": "3", "scope": "test", "optional": true,
-                "children": [] })
+                "omitted": "4", "managedFrom": null, "children": [] })
     );
 }

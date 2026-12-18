@@ -35,7 +35,9 @@
 //! Its run configuration type `goal` (implementation `goal`) runs Maven goals: the platform
 //! asks `launch` and `debug` (`{project, configuration}`) for the command (see [`goal`]).
 
+pub mod analyze;
 pub mod catalog;
+pub mod completion;
 pub mod detect;
 pub mod full;
 pub mod goal;
@@ -118,6 +120,61 @@ struct GoalArgs {
     pom: PathBuf,
     module: String,
     goals: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct CompletionArgs {
+    text: String,
+    offset: usize,
+}
+
+/// The implementation of the language service for `pom.xml`.
+const POM_SERVICE: &str = "pom";
+
+/// The JVM Repository plugin's artifacts through its service; nothing when it fails.
+struct HostRepository<'a>(&'a Host);
+
+impl HostRepository<'_> {
+    fn ask(&self, method: &str, args: Value) -> Value {
+        let timeout = std::time::Duration::from_secs(30);
+        self.0
+            .call_service(sources::INTERFACE, method, args, timeout)
+            .unwrap_or_else(|error| {
+                eprintln!("maven: the artifacts could not be searched: {error}");
+                Value::Null
+            })
+    }
+}
+
+impl completion::Repository for HostRepository<'_> {
+    fn search(&self, text: &str) -> Vec<(String, String, String)> {
+        let answer = self.ask("search", json!({ "text": text, "limit": 200 }));
+        answer["artifacts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|a| {
+                let field = |key: &str| a[key].as_str().unwrap_or_default().to_string();
+                let newest = a["versions"][0]["version"].as_str().unwrap_or_default();
+                (field("group"), field("artifact"), newest.to_string())
+            })
+            .collect()
+    }
+
+    fn versions(&self, group: &str, artifact: &str) -> Vec<String> {
+        let answer = self.ask("versions", json!({ "group": group, "artifact": artifact }));
+        answer["versions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v["version"].as_str().map(str::to_string))
+            .collect()
+    }
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct PomArgs {
+    pom: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -327,6 +384,23 @@ impl MavenPlugin {
         ))
     }
 
+    /// The dependency analysis of the module whose POM is `pom`, from the last full import;
+    /// `null` while there is none.
+    fn analyze(&self, project: &Path, pom: &str) -> Result<Value> {
+        let data = env_dir("DEVFORGE_PLUGIN_DATA");
+        let Some((_, answer)) = self.answer(project, data.as_deref()) else {
+            return Ok(Value::Null);
+        };
+        let module = answer["modules"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|m| m["pom"].as_str() == Some(pom))
+            .ok_or_else(|| Error::new("maven.no-module").with("pom", pom))?;
+        let tree = module["tree"].as_array().map_or(&[][..], Vec::as_slice);
+        Ok(analyze::analyze(tree))
+    }
+
     /// Keeps the user's choices for `project` changed by `change`, then reads it with them.
     fn choose(
         &self,
@@ -446,6 +520,10 @@ impl Plugin for MavenPlugin {
                 let launch = self.launch_goal(args)?;
                 Ok(goal::debug_answer(launch, goal::free_port()?))
             }
+            (POM_SERVICE, "completion") => {
+                let CompletionArgs { text, offset } = parse(args)?;
+                Ok(completion::complete(&text, offset, &HostRepository(host)))
+            }
             ("maven-import", "import") => {
                 let ProjectArgs { project } = parse(args)?;
                 self.import(host, &project)
@@ -483,6 +561,10 @@ impl Plugin for MavenPlugin {
                 self.choose(host, &project, |options| options.set_profile(&id, chosen))
             }
             "downloadSources" => self.download_sources(host, &project),
+            "analyze" => {
+                let PomArgs { pom } = parse(params)?;
+                self.analyze(&project, &pom)
+            }
             "runGoal" => self.run_goal(host, &caller.window, &project, parse(params)?),
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }

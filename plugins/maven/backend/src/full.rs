@@ -112,7 +112,7 @@ fn fnv(hash: &mut u64, bytes: &[u8]) {
 const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
 
 /// The shape of the answer the plugin keeps: a new one makes every kept answer out of date.
-const FORMAT: &str = "2";
+const FORMAT: &str = "3";
 
 /// What the full import's answer depends on: the POMs (their paths and contents), the settings'
 /// text and the user's choices for the project.

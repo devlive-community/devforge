@@ -162,6 +162,8 @@ fn dependency(node: &Value) -> Value {
         "version": text(node, "version"),
         "scope": text(node, "scope"),
         "optional": node["optional"].as_bool().unwrap_or(false),
+        "omitted": node["omitted"].as_str(),
+        "managedFrom": node["managedFrom"].as_str(),
         "children": children,
     })
 }

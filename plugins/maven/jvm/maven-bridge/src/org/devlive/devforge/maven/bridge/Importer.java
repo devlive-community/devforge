@@ -51,6 +51,8 @@ import org.eclipse.aether.supplier.RepositorySystemSupplier;
 import org.eclipse.aether.transfer.AbstractTransferListener;
 import org.eclipse.aether.transfer.TransferCancelledException;
 import org.eclipse.aether.transfer.TransferEvent;
+import org.eclipse.aether.util.graph.manager.DependencyManagerUtils;
+import org.eclipse.aether.util.graph.transformer.ConflictResolver;
 import org.eclipse.aether.util.graph.visitor.PreorderNodeListGenerator;
 import org.eclipse.aether.util.repository.DefaultMirrorSelector;
 
@@ -63,12 +65,16 @@ import org.eclipse.aether.util.repository.DefaultMirrorSelector;
  * {sourceDirectory, testSourceDirectory, outputDirectory, testOutputDirectory, directory,
  * resources, testResources}, compiler: {release?, source?, target?}, dependencies: [{groupId,
  * artifactId, version, classifier, extension, scope, optional, file?}], tree: [{groupId,
- * artifactId, version, classifier, extension, scope, optional, children}], profiles: [{id,
+ * artifactId, version, classifier, extension, scope, optional, omitted?, managedFrom?,
+ * children}], profiles: [{id,
  * active}], plugins: [{groupId, artifactId, version, goals}], problems: [..]}]}}; a module whose
  * POM could not be read is left out, with its problems in {@code problems}.
  *
  * <p>{@code dependencies} is the resolved list in Maven's order; {@code tree} is the same
- * dependencies as Maven reached them, at most {@value #TREE_LIMIT} nodes a module.
+ * dependencies as Maven reached them, at most {@value #TREE_LIMIT} nodes a module. A node Maven
+ * left out has {@code omitted}, the version it kept instead (the same one for a duplicate), and
+ * no children; {@code managedFrom} is the version a node asked for before dependency management
+ * changed it.
  */
 final class Importer {
     private static final String CENTRAL = "https://repo.maven.apache.org/maven2";
@@ -96,6 +102,10 @@ final class Importer {
         session.setLocalRepositoryManager(
                 system.newLocalRepositoryManager(session, new LocalRepository(request.localRepository())));
         session.setOffline(request.offline());
+        // Keep the versions conflicts left out, and the versions management replaced, for the
+        // dependency analyzer.
+        session.setConfigProperty(ConflictResolver.CONFIG_PROP_VERBOSE, Boolean.TRUE);
+        session.setConfigProperty(DependencyManagerUtils.CONFIG_PROP_VERBOSE, Boolean.TRUE);
         DefaultMirrorSelector mirrors = new DefaultMirrorSelector();
         for (Request.Mirror mirror : request.mirrors()) {
             mirrors.add(mirror.id(), mirror.url(), "default", false, false, mirror.mirrorOf(), "*");
@@ -355,7 +365,8 @@ final class Importer {
         collect.setRepositories(resolver.repositories());
         DependencyResult result;
         try {
-            result = system.resolveDependencies(session, new DependencyRequest(collect, null));
+            result = system.resolveDependencies(
+                    session, new DependencyRequest(collect, (node, parents) -> winner(node) == null));
         } catch (DependencyResolutionException e) {
             result = e.getResult();
             problems.add(problem(model.getPomFile(), e.getMessage()));
@@ -368,7 +379,7 @@ final class Importer {
         result.getRoot().accept(nodes);
         for (DependencyNode node : nodes.getNodes()) {
             Dependency dependency = node.getDependency();
-            if (dependency == null) {
+            if (dependency == null || winner(node) != null) {
                 continue;
             }
             Map<String, Object> entry = entry(dependency);
@@ -381,6 +392,11 @@ final class Importer {
         int[] budget = {TREE_LIMIT};
         tree.addAll(children(result.getRoot(), budget));
         return out;
+    }
+
+    /** The node Maven kept instead of {@code node}, or null when it kept {@code node}. */
+    private static DependencyNode winner(DependencyNode node) {
+        return (DependencyNode) node.getData().get(ConflictResolver.NODE_DATA_WINNER);
     }
 
     private static Map<String, Object> entry(Dependency dependency) {
@@ -409,6 +425,14 @@ final class Importer {
             }
             budget[0]--;
             Map<String, Object> entry = entry(dependency);
+            DependencyNode winner = winner(child);
+            if (winner != null && winner.getDependency() != null) {
+                entry.put("omitted", winner.getDependency().getArtifact().getBaseVersion());
+            }
+            String managed = DependencyManagerUtils.getPremanagedVersion(child);
+            if (managed != null && !managed.equals(dependency.getArtifact().getBaseVersion())) {
+                entry.put("managedFrom", managed);
+            }
             entry.put("children", children(child, budget));
             out.add(entry);
         }
