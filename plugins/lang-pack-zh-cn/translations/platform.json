@@ -302,6 +302,9 @@
       },
       "not-a-directory": "{path} 不是文件夹",
       "unavailable": "暂时无法读取 {scheme} 文件"
+    },
+    "diff": {
+      "invalid": "比较的内容缺少文本"
     }
   },
   "menu": {
@@ -780,5 +783,9 @@
     "paused": "索引已暂停",
     "pause": "暂停索引；依赖索引的功能会一直不完整",
     "resume": "继续索引"
+  },
+  "diff": {
+    "title": "比较",
+    "identical": "两侧内容相同"
   }
 }

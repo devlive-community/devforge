@@ -48,6 +48,11 @@ export interface PluginUiSdk {
   run(command: string, args?: unknown): Promise<unknown>;
   /** The plugin's own code. */
   backend: BackendApi;
+  /**
+   * Shows two texts side by side in a dialog with what changed between them marked: `left` as
+   * it was, `right` as it is. Throws `diff.invalid` when a side has no text.
+   */
+  showDiff(request: { title?: string; left: { title?: string; text: string }; right: { title?: string; text: string } }): void;
 }
 
 export type ModuleDefine = (sdk: PluginUiSdk) => ComponentType;

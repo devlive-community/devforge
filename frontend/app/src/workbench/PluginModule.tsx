@@ -6,6 +6,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 
 import { boot } from "../boot.ts";
+import { showDiff } from "../diff/store.ts";
 import { core } from "../dfp.ts";
 import i18n, { pluginText } from "../i18n.ts";
 
@@ -53,6 +54,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     t: (key, values) => pluginText(plugin, key, values ?? {}),
     run: (command, args) => call("commands/run", { command, args: args ?? null }),
     backend: backendFor(plugin),
+    showDiff,
   };
 }
 

@@ -2,6 +2,7 @@ import { Toaster } from "@devforge/ui";
 import { useTranslation } from "react-i18next";
 
 import type { ProjectInfo } from "./boot.ts";
+import { DiffDialog } from "./diff/DiffDialog.tsx";
 import { EditorArea } from "./editor/EditorArea.tsx";
 import { FileStructure } from "./editor/FileStructure.tsx";
 import { HierarchyView } from "./editor/HierarchyView.tsx";
@@ -24,6 +25,7 @@ export function App({ project }: { project: ProjectInfo }) {
         <EditorArea />
       </Workbench>
       <SettingsDialog />
+      <DiffDialog />
       <SearchPopup />
       <FindInFiles />
       <FileStructure />

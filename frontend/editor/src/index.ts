@@ -91,3 +91,4 @@ export type {
   StyleSpans,
 } from "./structure.ts";
 export { displayPath } from "./markdown.ts";
+export { createDiffView, type DiffView } from "./diffView.ts";

@@ -302,6 +302,9 @@
       },
       "not-a-directory": "{path} is not a folder",
       "unavailable": "The {scheme} files cannot be read yet"
+    },
+    "diff": {
+      "invalid": "The comparison has no text to show"
     }
   },
   "menu": {
@@ -780,5 +783,9 @@
     "paused": "Indexing paused",
     "pause": "Pause indexing; features that rely on the index stay incomplete",
     "resume": "Resume indexing"
+  },
+  "diff": {
+    "title": "Compare",
+    "identical": "The two sides are the same"
   }
 }

@@ -193,7 +193,7 @@ export interface Editor {
 }
 
 /** Colors and metrics from the design tokens, so the editor follows the theme. */
-const theme = EditorView.theme({
+export const theme = EditorView.theme({
   "&": {
     height: "100%",
     color: "var(--df-fg)",

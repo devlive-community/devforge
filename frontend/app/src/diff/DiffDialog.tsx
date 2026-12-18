@@ -1,0 +1,48 @@
+import { createDiffView } from "@devforge/editor";
+import { Modal } from "@devforge/ui";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { closeDiff, useDiff, type DiffRequest } from "./store.ts";
+
+function Comparison({ request }: { request: DiffRequest }) {
+  const { t } = useTranslation();
+  const host = useRef<HTMLDivElement>(null);
+  const [chunks, setChunks] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!host.current) return;
+    const view = createDiffView(host.current, request.left.text, request.right.text);
+    setChunks(view.chunks);
+    return () => view.destroy();
+  }, [request]);
+
+  return (
+    <div className="flex h-[min(640px,calc(100vh-120px))] flex-col">
+      <div className="grid shrink-0 grid-cols-2 border-b border-border text-xs text-fg-muted">
+        <div className="truncate px-3 py-1.5">{request.left.title}</div>
+        <div className="truncate border-l border-border px-3 py-1.5">{request.right.title}</div>
+      </div>
+      {chunks === 0 ? <div className="shrink-0 px-3 py-1.5 text-xs text-fg-muted">{t("diff.identical")}</div> : null}
+      <div ref={host} className="relative min-h-0 flex-1 overflow-auto [&_.cm-mergeView]:h-full" />
+    </div>
+  );
+}
+
+/** The comparison a plugin asked for, side by side. */
+export function DiffDialog() {
+  const { t } = useTranslation();
+  const shown = useDiff((state) => state.shown);
+  return (
+    <Modal
+      open={shown !== null}
+      onOpenChange={(next) => !next && closeDiff()}
+      title={shown?.title || t("diff.title")}
+      closeLabel={t("common.close")}
+      size="xl"
+      dismissible={false}
+    >
+      {shown ? <Comparison request={shown} /> : null}
+    </Modal>
+  );
+}
