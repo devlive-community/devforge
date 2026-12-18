@@ -204,6 +204,32 @@ impl Shell for TauriShell {
         self.app.exit(0);
     }
 
+    fn open_url(&self, url: &str) -> Result<(), devforge_base::Error> {
+        // The system's own handler of web addresses; the address was checked to be one.
+        let mut command = if cfg!(target_os = "macos") {
+            let mut command = std::process::Command::new("open");
+            command.arg(url);
+            command
+        } else if cfg!(windows) {
+            let mut command = std::process::Command::new("rundll32");
+            command.args(["url.dll,FileProtocolHandler", url]);
+            command
+        } else {
+            let mut command = std::process::Command::new("xdg-open");
+            command.arg(url);
+            command
+        };
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| {
+                devforge_base::Error::new("shell.open-failed").with("reason", e.to_string())
+            })
+    }
+
     fn project_of(&self, window: &str) -> Option<PathBuf> {
         self.lock()
             .iter()

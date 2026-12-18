@@ -322,6 +322,10 @@
       "generator-unknown": "The generator {generator} is not available; is its plugin installed and enabled?",
       "unavailable": "Projects cannot be made right now",
       "write-failed": "Could not make {path}: {reason}"
+    },
+    "shell": {
+      "url-invalid": "{url} is not a web address",
+      "open-failed": "The browser could not be opened: {reason}"
     }
   },
   "menu": {

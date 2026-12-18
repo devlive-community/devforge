@@ -50,3 +50,29 @@ fn picking_opens_the_chosen_directory_or_nothing() {
     assert!(opened.is_some());
     assert_eq!(shell.shown.lock().expect("shown").len(), 1);
 }
+
+#[test]
+fn only_web_addresses_open_in_the_browser() {
+    let shell = Arc::new(FakeShell::default());
+    let projects = projects(&shell);
+    projects
+        .open_url("https://github.com/a/b/pull/1")
+        .expect("https");
+    for bad in [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "https://",
+        "http://a b",
+        "ssh://x.com",
+    ] {
+        assert_eq!(
+            projects.open_url(bad).expect_err(bad).code(),
+            "shell.url-invalid",
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        *shell.opened.lock().expect("opened"),
+        ["https://github.com/a/b/pull/1"]
+    );
+}

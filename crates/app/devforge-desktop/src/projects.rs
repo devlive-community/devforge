@@ -39,6 +39,8 @@ pub trait Shell: Send + Sync + Debug {
     fn close_window(&self, window: &str) -> Result<()>;
     /// Ends the application.
     fn quit(&self);
+    /// Opens `url` (an `http` or `https` address, checked before) in the user's browser.
+    fn open_url(&self, url: &str) -> Result<()>;
 }
 
 #[derive(Debug, Deserialize)]
@@ -153,7 +155,32 @@ impl Projects {
         router.request("project/pickAndOpen", move |_params, _context| {
             Ok(json!({ "project": this.pick_and_open()? }))
         })?;
+        let this = Arc::clone(self);
+        router.request("shell/openUrl", move |params, _context| {
+            #[derive(Deserialize)]
+            struct Args {
+                url: String,
+            }
+            let Args { url } = from_value(params)?;
+            this.open_url(&url)?;
+            Ok(Value::Null)
+        })?;
         Ok(())
+    }
+}
+
+impl Projects {
+    /// Opens `url` in the user's browser: `http` and `https` addresses only, so a page cannot
+    /// start programs through other schemes. Errors: `shell.url-invalid` (`url`).
+    pub fn open_url(&self, url: &str) -> Result<()> {
+        let lower = url.to_ascii_lowercase();
+        let web = (lower.starts_with("https://") || lower.starts_with("http://"))
+            && devforge_plugin_manifest::url_host(url).is_some()
+            && !url.chars().any(|c| c.is_control() || c == ' ' || c == '"');
+        if !web {
+            return Err(Error::new("shell.url-invalid").with("url", url));
+        }
+        self.shell.open_url(url)
     }
 }
 

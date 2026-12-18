@@ -59,6 +59,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     backend: backendFor(plugin),
     showDiff,
     showMerge,
+    openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
     activeFile: () => activeFile(useEditor.getState().layout),
     onActiveFile: (listener) =>
       useEditor.subscribe((state, previous) => {

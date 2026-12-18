@@ -322,6 +322,10 @@
       "generator-unknown": "生成器 {generator} 不可用；它的插件是否已安装并启用？",
       "unavailable": "暂时无法新建项目",
       "write-failed": "无法创建 {path}：{reason}"
+    },
+    "shell": {
+      "url-invalid": "{url} 不是网页地址",
+      "open-failed": "无法打开浏览器：{reason}"
     }
   },
   "menu": {

@@ -53,15 +53,17 @@ export interface PluginUiSdk {
    * it was, `right` as it is. Throws `diff.invalid` when a side has no text.
    */
   showDiff(request: { title?: string; left: { title?: string; text: string }; right: { title?: string; text: string } }): void;
+  /** Opens an `http` or `https` address in the user's browser. */
+  openUrl(url: string): Promise<void>;
+  /** The file of the editor the user works in (the active tab of the active group), or null. */
+  activeFile(): string | null;
+  /** Calls `listener` with the active editor's file each time it changes; returns a stop. */
+  onActiveFile(listener: (path: string | null) => void): () => void;
   /**
    * Shows a three-way merge: `ours` and `theirs` side by side with the result between them,
    * starting as what both changed from `base`. Resolves with the text the user applied, or
    * null when they cancelled. Rejects with `merge.invalid` when a version has no text.
    */
-  /** The file of the editor the user works in (the active tab of the active group), or null. */
-  activeFile(): string | null;
-  /** Calls `listener` with the active editor's file each time it changes; returns a stop. */
-  onActiveFile(listener: (path: string | null) => void): () => void;
   showMerge(request: {
     title?: string;
     ours: { title?: string; text: string };

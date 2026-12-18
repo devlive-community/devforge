@@ -19,6 +19,8 @@ pub struct FakeShell {
     pub quit: std::sync::atomic::AtomicBool,
     /// The project each window shows.
     pub projects: Mutex<std::collections::HashMap<String, PathBuf>>,
+    /// The addresses opened in the browser.
+    pub opened: Mutex<Vec<String>>,
 }
 
 impl Shell for FakeShell {
@@ -46,6 +48,11 @@ impl Shell for FakeShell {
 
     fn quit(&self) {
         self.quit.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn open_url(&self, url: &str) -> Result<()> {
+        self.opened.lock().expect("opened").push(url.to_string());
+        Ok(())
     }
 }
 
