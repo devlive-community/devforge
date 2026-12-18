@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! # DevForge plugins that stay off
-//! org.devlive.devforge.lombok
+//! com.example.other
 //! quarantined com.example.sample
 //! ```
 //!
