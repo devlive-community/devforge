@@ -16,6 +16,11 @@
 //! It also contributes the run configuration types `application` and `jar` (implementation
 //! `run`, see [`run`]): the platform asks `launch` how to run one, and `choices` (`{project,
 //! key}`) what the form offers for a field: main classes, modules and JDKs (see [`choices`]).
+//!
+//! Its service `devforge:jvm/launcher@1.0.0` (implementation `launcher`) starts main classes
+//! for plugins that depend on it, with their own run configuration types: `launch` and `debug`
+//! (`{project, options}`, the options of an `application` configuration) answer as the
+//! platform's `launch` and `debug` do, `choices` (`{project, key}`) as the form's.
 
 pub mod catalog;
 pub mod choices;
@@ -25,7 +30,7 @@ pub mod requirements;
 pub mod run;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex};
+use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, Reply, ServiceCall};
 use serde_json::{Value, json};
 
 use crate::catalog::{Cache, Machine, Query};
@@ -68,6 +73,29 @@ struct LaunchConfiguration {
     #[serde(default)]
     options: run::Options,
 }
+
+/// What the launcher service is asked to start: an `application` configuration's options.
+#[derive(Debug, serde::Deserialize)]
+struct LauncherArgs {
+    project: std::path::PathBuf,
+    #[serde(default)]
+    options: run::Options,
+}
+
+impl From<LauncherArgs> for LaunchArgs {
+    fn from(args: LauncherArgs) -> Self {
+        LaunchArgs {
+            project: args.project,
+            configuration: LaunchConfiguration {
+                kind: "application".to_string(),
+                options: args.options,
+            },
+        }
+    }
+}
+
+/// The implementation of the launcher service.
+pub const LAUNCHER: &str = "launcher";
 
 #[derive(Debug, serde::Deserialize)]
 struct IdArgs {
@@ -230,6 +258,25 @@ impl Plugin for JvmPlugin {
                 .with("implementation", implementation)
                 .with("method", method)),
         }
+    }
+
+    fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
+        let answer = match (call.implementation.as_str(), call.method.as_str()) {
+            (LAUNCHER, "launch") => {
+                parse::<LauncherArgs>(call.args).and_then(|args| self.launch(cx, args.into()))
+            }
+            (LAUNCHER, "debug") => parse::<LauncherArgs>(call.args).and_then(|args| {
+                let launch = self.launch(cx, args.into())?;
+                Ok(run::debug_answer(launch, run::free_port()?))
+            }),
+            (LAUNCHER, "choices") => {
+                parse::<ChoicesArgs>(call.args).and_then(|args| self.choices(cx, args))
+            }
+            _ => Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation)
+                .with("method", call.method)),
+        };
+        reply.send(answer);
     }
 }
 

@@ -40,6 +40,13 @@ network = [
     "cache-redirector.jetbrains.com", # df-allow: forbidden-words the vendor's download host
 ]
 
+# Main classes started for plugins that depend on this one, from run configuration types of
+# their own: the command (or debug command) of an `application` configuration's options, and
+# the form's choices for its fields.
+[[services]]
+interface = "devforge:jvm/launcher@1.0.0"
+impl = "launcher"
+
 # Run configurations: a main class of the project and a JAR file. The platform asks the
 # implementation `run` for `launch`, and for `debug` when a `java` debugger (a debug adapter any
 # plugin declares) debugs one; the form is drawn from each schema.

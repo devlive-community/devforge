@@ -73,3 +73,56 @@ fn other_calls_are_refused() {
         "plugin.extension.unsupported"
     );
 }
+
+/// The answer to one `plugin/callService` of the launcher.
+fn call_service(plugin: JvmPlugin, method: &str, args: Value) -> Value {
+    let mut input = Vec::new();
+    let request = RpcMessage::request(
+        1,
+        "plugin/callService",
+        json!({ "implementation": super::LAUNCHER, "method": method, "args": args,
+                "caller": { "plugin": "com.example.sample", "dir": "/plugins/sample" } }),
+    );
+    write_frame(&mut input, &request.encode()).expect("frame");
+    let sink = Sink::default();
+    serve_on(Cursor::new(input), sink.clone(), plugin).expect("served");
+    let bytes = sink.0.lock().expect("sink").clone();
+    let frame = read_frame(&mut Cursor::new(bytes))
+        .expect("frame")
+        .expect("an answer");
+    RpcMessage::decode(&frame).expect("message").to_json()
+}
+
+#[test]
+fn the_launcher_service_offers_the_forms_choices() {
+    let temp = tempfile::tempdir().expect("temp");
+    let home = temp.path().join(".jdks/temurin-21");
+    std::fs::create_dir_all(home.join("bin")).expect("bin");
+    std::fs::write(
+        home.join("release"),
+        "JAVA_RUNTIME_VERSION=\"21.0.5+11-LTS\"\n",
+    )
+    .expect("release");
+    let exe = std::env::consts::EXE_SUFFIX;
+    std::fs::write(home.join("bin").join(format!("javac{exe}")), "").expect("javac");
+    let places = Places {
+        home: Some(temp.path().to_path_buf()),
+        ..Places::default()
+    };
+    let answer = call_service(
+        JvmPlugin::with_places(places),
+        "choices",
+        json!({ "project": temp.path(), "key": "jdk" }),
+    );
+    assert_eq!(
+        answer["result"]["choices"].as_array().map(Vec::len),
+        Some(1)
+    );
+    let answer = call_service(JvmPlugin::default(), "install", json!({}));
+    assert_eq!(
+        answer["error"]["data"]["code"],
+        "plugin.service.unsupported"
+    );
+    let answer = call_service(JvmPlugin::default(), "launch", json!({ "options": {} }));
+    assert_eq!(answer["error"]["data"]["code"], "plugin.params.invalid");
+}
