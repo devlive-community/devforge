@@ -1,0 +1,251 @@
+//! What the commit tool window does to a repository through git: read its status, compare a
+//! changed file with the last commit, commit the files the user chose, and take changes back.
+
+use std::path::Path;
+
+use devforge_base::{Error, Result};
+use serde_json::{Value, json};
+
+use crate::git::{Git, pathspecs};
+use crate::repos::file_in;
+use crate::status::{self, Change, Kind, State, Status};
+
+/// The largest file shown in a comparison.
+pub const MAX_COMPARED: usize = 5 * 1024 * 1024;
+
+/// The status of the repository at `root`.
+pub fn status(git: &Git, root: &Path) -> Result<Status> {
+    git.text(root, status::ARGS, None)
+        .map(|out| status::parse(&out))
+}
+
+/// A change as the window shows it.
+pub fn change_view(root: &Path, change: &Change) -> Value {
+    let file = file_in(root, &change.path);
+    json!({
+        "path": change.path,
+        "orig": change.orig,
+        "file": file,
+        "state": change.state(),
+        "kind": change.kind,
+        "staged": change.index != '.' && change.kind == Kind::Tracked,
+    })
+}
+
+/// The changes of `status` named by `paths`; `git.change-unknown` for a path that has none.
+fn chosen<'a>(status: &'a Status, paths: &[String]) -> Result<Vec<&'a Change>> {
+    paths
+        .iter()
+        .map(|path| {
+            status
+                .changes
+                .iter()
+                .find(|change| &change.path == path)
+                .ok_or_else(|| Error::new("git.change-unknown").with("path", path.clone()))
+        })
+        .collect()
+}
+
+/// Text to compare: `git.binary` for what is not text, `git.too-large` past [`MAX_COMPARED`].
+fn text_of(path: &str, bytes: Vec<u8>) -> Result<String> {
+    if bytes.len() > MAX_COMPARED {
+        return Err(Error::new("git.too-large").with("path", path));
+    }
+    if bytes.iter().take(8000).any(|byte| *byte == 0) {
+        return Err(Error::new("git.binary").with("path", path));
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The changed file `path` in the last commit and now: `{path, state, before, after}`.
+pub fn compare(git: &Git, root: &Path, path: &str) -> Result<Value> {
+    let status = status(git, root)?;
+    let change = chosen(&status, &[path.to_string()])?[0];
+    let before = if change.in_head() {
+        let old = change.orig.as_deref().unwrap_or(&change.path);
+        let spec = format!("HEAD:{old}");
+        text_of(old, git.run(root, &["cat-file", "blob", &spec], None)?)?
+    } else {
+        String::new()
+    };
+    let after = match file_in(root, &change.path) {
+        Some(file) if file.is_file() => {
+            let bytes = std::fs::read(&file).map_err(|e| {
+                Error::new("git.io")
+                    .with("path", change.path.clone())
+                    .with("reason", e.to_string())
+            })?;
+            text_of(&change.path, bytes)?
+        }
+        _ => String::new(),
+    };
+    Ok(json!({
+        "path": change.path,
+        "orig": change.orig,
+        "state": change.state(),
+        "before": before,
+        "after": after,
+    }))
+}
+
+/// The paths git is to commit for `changes`: each one's path, and its old one when renamed
+/// (so the old name goes away in the same commit).
+fn commit_paths(changes: &[&Change]) -> Vec<String> {
+    let mut paths = Vec::new();
+    for change in changes {
+        paths.push(change.path.clone());
+        if let Some(orig) = &change.orig {
+            paths.push(orig.clone());
+        }
+    }
+    paths
+}
+
+/// What a commit asks for.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CommitArgs {
+    pub message: String,
+    /// The changed files to commit, as they are now; the others stay as they are.
+    pub paths: Vec<String>,
+    /// Replace the last commit instead.
+    pub amend: bool,
+}
+
+/// Commits the chosen files of the repository at `root` as they are now, with the message;
+/// answers `{commit, summary}`. Files staged but not chosen stay staged and out of the commit.
+pub fn commit(git: &Git, root: &Path, args: &CommitArgs, scratch: &Path) -> Result<Value> {
+    if args.message.trim().is_empty() {
+        return Err(Error::new("git.no-message"));
+    }
+    if args.paths.is_empty() && !args.amend {
+        return Err(Error::new("git.nothing-chosen"));
+    }
+    let status = status(git, root)?;
+    let changes = chosen(&status, &args.paths)?;
+    if let Some(conflict) = changes.iter().find(|c| c.kind == Kind::Conflict) {
+        return Err(Error::new("git.conflict").with("path", conflict.path.clone()));
+    }
+    let paths = commit_paths(&changes);
+    // Staged as they are now; a renamed file's old name is already gone from the index.
+    let added: Vec<&str> = changes.iter().map(|c| c.path.as_str()).collect();
+    if !added.is_empty() {
+        let input = pathspecs(&added);
+        git.run(
+            root,
+            &["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"],
+            Some(&input),
+        )?;
+    }
+    std::fs::create_dir_all(scratch).map_err(|e| {
+        Error::new("git.io")
+            .with("path", scratch.display().to_string())
+            .with("reason", e.to_string())
+    })?;
+    let file = scratch.join(format!("message-{}.txt", std::process::id()));
+    std::fs::write(&file, args.message.as_bytes()).map_err(|e| {
+        Error::new("git.io")
+            .with("path", file.display().to_string())
+            .with("reason", e.to_string())
+    })?;
+    let message = file.display().to_string();
+    let mut command = vec![
+        "commit",
+        "--only",
+        "--cleanup=whitespace",
+        "-F",
+        message.as_str(),
+    ];
+    if args.amend {
+        command.push("--amend");
+    }
+    let input = pathspecs(&paths);
+    if !paths.is_empty() {
+        command.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
+    }
+    let done = git.run(root, &command, (!paths.is_empty()).then_some(&input[..]));
+    let _ = std::fs::remove_file(&file);
+    done?;
+    let head = git.text(root, &["log", "-1", "--format=%H%x00%s"], None)?;
+    let (commit, summary) = head
+        .trim_end()
+        .split_once('\0')
+        .unwrap_or((head.trim(), ""));
+    Ok(json!({ "commit": commit, "summary": summary }))
+}
+
+/// The message of the last commit, for amending it; empty before the first.
+pub fn last_message(git: &Git, root: &Path) -> Result<String> {
+    if status(git, root)?.branch.commit.is_none() {
+        return Ok(String::new());
+    }
+    git.text(root, &["log", "-1", "--format=%B"], None)
+        .map(|text| text.trim_end().to_string())
+}
+
+/// Takes the chosen changes back to the last commit: a changed or deleted file as it was, an
+/// added or renamed one no longer tracked (left on disk), an unversioned one deleted.
+/// Conflicts are left alone (`git.conflict`).
+pub fn rollback(git: &Git, root: &Path, paths: &[String]) -> Result<()> {
+    let status = status(git, root)?;
+    let changes = chosen(&status, paths)?;
+    if let Some(conflict) = changes.iter().find(|c| c.kind == Kind::Conflict) {
+        return Err(Error::new("git.conflict").with("path", conflict.path.clone()));
+    }
+    let mut untrack = Vec::new();
+    let mut restore = Vec::new();
+    for change in &changes {
+        match change.state() {
+            State::Unversioned => {
+                if let Some(file) = file_in(root, &change.path) {
+                    std::fs::remove_file(&file).map_err(|e| {
+                        Error::new("git.io")
+                            .with("path", change.path.clone())
+                            .with("reason", e.to_string())
+                    })?;
+                }
+            }
+            State::Added => untrack.push(change.path.clone()),
+            State::Renamed => {
+                untrack.push(change.path.clone());
+                restore.extend(change.orig.clone());
+            }
+            _ => restore.push(change.path.clone()),
+        }
+    }
+    if !untrack.is_empty() {
+        let input = pathspecs(&untrack);
+        git.run(
+            root,
+            &[
+                "rm",
+                "--cached",
+                "-q",
+                "-f",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ],
+            Some(&input),
+        )?;
+    }
+    if !restore.is_empty() {
+        let input = pathspecs(&restore);
+        git.run(
+            root,
+            &[
+                "restore",
+                "--source=HEAD",
+                "--staged",
+                "--worktree",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ],
+            Some(&input),
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "ops_test.rs"]
+mod tests;

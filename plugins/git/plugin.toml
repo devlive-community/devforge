@@ -1,0 +1,27 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.git"
+name = "plugin.git.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It runs the
+# git command of this machine.
+runtime = "process"
+entry = "bin/{target}/devforge-git{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The commit tool window: the changed files of the project's Git repositories, a comparison of
+# each with the last commit, and a commit of the files chosen. A UI module of the plugin
+# (ui/commit), which asks the plugin's code.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "commit"
+anchor = "left"
+title = "toolwindow.commit"
+icon = "git-branch"
+module = "ui/commit/index.js"
+
+[permissions]
+ui = ["toolwindow", "ui-module"]
