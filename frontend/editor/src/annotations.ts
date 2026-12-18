@@ -16,13 +16,17 @@ export interface AnnotationLine {
 }
 
 class AnnotationMarker extends GutterMarker {
-  constructor(
-    readonly text: string,
-    readonly tooltip: string | null,
-    readonly shade: boolean,
-    readonly first: boolean,
-  ) {
+  readonly text: string;
+  readonly tooltip: string | null;
+  readonly shade: boolean;
+  readonly first: boolean;
+
+  constructor(text: string, tooltip: string | null, shade: boolean, first: boolean) {
     super();
+    this.text = text;
+    this.tooltip = tooltip;
+    this.shade = shade;
+    this.first = first;
   }
 
   override eq(other: GutterMarker): boolean {
