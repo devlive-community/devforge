@@ -614,6 +614,15 @@ fn annotated_types_are_read_for_other_plugins() {
         .filter_map(|t| t["name"].as_str())
         .collect();
     assert_eq!(names, ["p.User"]);
+    // The editor's copy of a file counts over the one on disk.
+    let edited = navigation
+        .annotated(
+            json!({ "path": root.join("p/Plain.java"), "annotations": ["fw.Mark"],
+                    "text": "package p;\n@fw.Mark class Plain {}\n" }),
+            sources.as_ref(),
+        )
+        .expect("edited");
+    assert_eq!(edited["types"].as_array().map(Vec::len), Some(2));
     // Outside every open project there is nothing.
     let outside = navigation
         .annotated(

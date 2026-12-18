@@ -23,8 +23,8 @@
 //! [`augment`]): plugins that give classes members their text does not declare.
 //!
 //! Its service [`MODEL_SERVICE`] (implementation `model`) lets plugins that depend on it read
-//! the project's sources: `annotated` (`{path, annotations}`, `path` any in the project,
-//! `annotations` binary names) answers `{types}`, each type of the sources carrying one of the
+//! the project's sources: `annotated` (`{path, annotations, text?}`, `path` any in the project,
+//! `annotations` binary names, `text` the editor's copy of the file at `path`) answers `{types}`, each type of the sources carrying one of the
 //! annotations, directly or by a meta-annotation (see
 //! [`devforge_java_ide::Project::annotated`]).
 //!

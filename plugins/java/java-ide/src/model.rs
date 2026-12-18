@@ -282,6 +282,16 @@ fn carries(model: &TypeModel, wanted: &dyn Fn(&str) -> bool) -> bool {
 }
 
 impl Project {
+    /// [`Project::annotated`] with `file` as it is now, which may be newer than the project's
+    /// copy of it or not in the project yet.
+    pub fn annotated_as_of(
+        &self,
+        file: &SourceFile,
+        wanted: &dyn Fn(&str) -> bool,
+    ) -> Vec<TypeModel> {
+        self.as_of(file, |project| project.annotated(wanted))
+    }
+
     /// The types of the sources that carry an annotation `wanted` takes (by binary name),
     /// themselves or on a member or parameter, directly or by a meta-annotation.
     pub fn annotated(&self, wanted: &dyn Fn(&str) -> bool) -> Vec<TypeModel> {

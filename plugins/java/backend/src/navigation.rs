@@ -302,9 +302,10 @@ impl Navigation {
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
     }
 
-    /// The model service's `annotated` (`{path, annotations}`): the annotated types of the
-    /// sources of the project `path` is in (see [`Project::annotated`]), `{types}`; none when
-    /// `path` is in no open project.
+    /// The model service's `annotated` (`{path, annotations, text?}`): the annotated types of
+    /// the sources of the project `path` is in (see [`Project::annotated`]), `{types}`, with the
+    /// file at `path` read from `text` when given (the editor's copy); none when `path` is in
+    /// no open project.
     ///
     /// [`Project::annotated`]: devforge_java_ide::Project::annotated
     pub fn annotated(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
@@ -312,14 +313,23 @@ impl Navigation {
         struct Args {
             path: PathBuf,
             annotations: Vec<String>,
+            text: Option<String>,
         }
-        let Args { path, annotations } = serde_json::from_value(args)
+        let Args {
+            path,
+            annotations,
+            text,
+        } = serde_json::from_value(args)
             .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
         let Some(root) = self.root_of(&path) else {
             return Ok(serde_json::json!({ "types": [] }));
         };
         let project = self.project(&root, sources)?;
-        let types = project.annotated(&|name| annotations.iter().any(|a| a == name));
+        let wanted = |name: &str| annotations.iter().any(|a| a == name);
+        let types = match text {
+            Some(text) => project.annotated_as_of(&self.parse(path, text), &wanted),
+            None => project.annotated(&wanted),
+        };
         Ok(serde_json::json!({ "types": types }))
     }
 
