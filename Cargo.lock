@@ -1774,6 +1774,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-local-history-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "flate2",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-log"
 version = "0.1.0"
 dependencies = [

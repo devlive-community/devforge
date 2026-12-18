@@ -1,0 +1,41 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.local-history"
+name = "plugin.local-history.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It keeps the
+# snapshots in the plugin's data folder.
+runtime = "process"
+entry = "bin/{target}/devforge-local-history{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# Started when a window shows a project, so it hears of every file opened and saved there.
+[activation]
+on = ["workspaceContains:*"]
+
+# The Local History window: the snapshots of the file of the active editor, each compared with
+# the file as it is now, and restored. A UI module of the plugin (ui/history).
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "history"
+anchor = "bottom"
+title = "toolwindow.history"
+icon = "history"
+module = "ui/history/index.js"
+
+[settings]
+
+[[settings.properties]]
+key = "retentionDays"
+type = "integer"
+minimum = 1
+maximum = 365
+default = 7
+title = "settings.retentionDays"
+description = "settings.retentionDays.hint"
+
+[permissions]
+ui = ["toolwindow", "ui-module"]

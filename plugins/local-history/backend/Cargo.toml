@@ -1,0 +1,32 @@
+# The Local History plugin's own code: snapshots of files as they were opened, saved and
+# restored, kept in the plugin's data folder. Built into the plugin package as
+# `bin/<target>/devforge-local-history`; the IDE starts it as a process plugin.
+[package]
+name = "devforge-local-history-backend"
+description = "The Local History plugin's process: snapshots of files kept on this machine"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-local-history"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+flate2.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
