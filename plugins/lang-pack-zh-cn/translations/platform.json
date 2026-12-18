@@ -310,6 +310,9 @@
       "unknown": "没有这个注解器：{annotator}",
       "unavailable": "注解不可用",
       "answer-invalid": "{plugin} 返回的注解无法使用：{reason}"
+    },
+    "merge": {
+      "invalid": "合并缺少某个版本的文本"
     }
   },
   "menu": {
@@ -795,5 +798,23 @@
   "diff": {
     "title": "比较",
     "identical": "两侧内容相同"
+  },
+  "merge": {
+    "title": "合并",
+    "left": "左侧",
+    "right": "右侧",
+    "result": "结果",
+    "apply": "应用",
+    "previous": "上一个冲突",
+    "next": "下一个冲突",
+    "acceptLeft": "接受左侧",
+    "acceptRight": "接受右侧",
+    "acceptBoth": "接受两侧",
+    "allLeft": "全部取左侧",
+    "allRight": "全部取右侧",
+    "noConflicts": "没有冲突：所有变更已合并",
+    "remaining": "还剩 {count}/{total} 个冲突",
+    "unresolvedTitle": "仍有冲突",
+    "unresolvedMessage": "还有 {count} 个冲突未解决，结果在这些位置保留原始内容。仍要应用吗？"
   }
 }

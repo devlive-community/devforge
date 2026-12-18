@@ -53,6 +53,17 @@ export interface PluginUiSdk {
    * it was, `right` as it is. Throws `diff.invalid` when a side has no text.
    */
   showDiff(request: { title?: string; left: { title?: string; text: string }; right: { title?: string; text: string } }): void;
+  /**
+   * Shows a three-way merge: `ours` and `theirs` side by side with the result between them,
+   * starting as what both changed from `base`. Resolves with the text the user applied, or
+   * null when they cancelled. Rejects with `merge.invalid` when a version has no text.
+   */
+  showMerge(request: {
+    title?: string;
+    ours: { title?: string; text: string };
+    base: { title?: string; text: string };
+    theirs: { title?: string; text: string };
+  }): Promise<string | null>;
 }
 
 export type ModuleDefine = (sdk: PluginUiSdk) => ComponentType;

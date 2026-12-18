@@ -310,6 +310,9 @@
       "unknown": "No such annotator: {annotator}",
       "unavailable": "Annotations are not available",
       "answer-invalid": "{plugin} gave annotations that could not be used: {reason}"
+    },
+    "merge": {
+      "invalid": "The merge is missing the text of a version"
     }
   },
   "menu": {
@@ -795,5 +798,23 @@
   "diff": {
     "title": "Compare",
     "identical": "The two sides are the same"
+  },
+  "merge": {
+    "title": "Merge",
+    "left": "Left",
+    "right": "Right",
+    "result": "Result",
+    "apply": "Apply",
+    "previous": "Previous Conflict",
+    "next": "Next Conflict",
+    "acceptLeft": "Accept Left",
+    "acceptRight": "Accept Right",
+    "acceptBoth": "Accept Both",
+    "allLeft": "All from Left",
+    "allRight": "All from Right",
+    "noConflicts": "No conflicts: all changes merged",
+    "remaining": "{count} of {total} conflicts left",
+    "unresolvedTitle": "Conflicts left",
+    "unresolvedMessage": "{count, plural, one {# conflict is} other {# conflicts are}} not resolved; the result keeps the original lines there. Apply anyway?"
   }
 }
