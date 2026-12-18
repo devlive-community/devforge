@@ -32,6 +32,7 @@ use crate::language_servers::LanguageServers;
 use crate::languages::Languages;
 use crate::markers::Markers;
 use crate::menus::Menus;
+use crate::new_projects::NewProjects;
 use crate::onboarding::Onboarding;
 use crate::plugin_files::PluginFiles;
 use crate::plugin_network::PluginNetwork;
@@ -100,6 +101,7 @@ pub struct Core {
     formatters: Arc<Formatters>,
     annotators: Arc<Annotators>,
     markers: Arc<Markers>,
+    new_projects: Arc<NewProjects>,
     generators: Arc<Generators>,
     templates: Arc<Templates>,
     language_servers: Arc<LanguageServers>,
@@ -229,6 +231,10 @@ impl Core {
         let formatters = Arc::new(Formatters::default());
         let annotators = Arc::new(Annotators::default());
         let markers = Arc::new(Markers::default());
+        // Plugins that make new projects; they go in the user's home folder by default.
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .map(std::path::PathBuf::from);
+        let new_projects = Arc::new(NewProjects::new(Arc::clone(projects.shell()), home));
         let generators = Arc::new(Generators::default());
         let templates = Arc::new(Templates::default());
         // Projects' models, imported by plugins and kept across runs.
@@ -253,6 +259,7 @@ impl Core {
             formatters: Arc::clone(&formatters),
             annotators: Arc::clone(&annotators),
             markers: Arc::clone(&markers),
+            new_projects: Arc::clone(&new_projects),
             generators: Arc::clone(&generators),
             templates: Arc::clone(&templates),
             workspaces: Arc::clone(&workspaces),
@@ -412,6 +419,13 @@ impl Core {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("vfs.unavailable"))?
+                .call_code_within(plugin, implementation, method, args, timeout)
+        });
+        let reach = Arc::downgrade(&plugins);
+        new_projects.set_caller(move |plugin, implementation, method, args, timeout| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("new-project.unavailable"))?
                 .call_code_within(plugin, implementation, method, args, timeout)
         });
         let reach = Arc::downgrade(&plugins);
@@ -640,6 +654,7 @@ impl Core {
             formatters,
             annotators,
             markers,
+            new_projects,
             generators,
             templates,
             language_servers,
@@ -844,6 +859,7 @@ impl Core {
         self.formatters.serve(&self.documents, &mut router)?;
         self.annotators.serve(&self.documents, &mut router)?;
         self.markers.serve(&self.documents, &mut router)?;
+        self.new_projects.serve(&mut router)?;
         self.generators.serve(&self.documents, &mut router)?;
         self.templates.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;

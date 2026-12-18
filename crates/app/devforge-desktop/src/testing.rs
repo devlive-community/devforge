@@ -124,3 +124,11 @@ pub fn fake_debug_adapter() -> &'static std::path::Path {
         target_dir.join("debug").join(name)
     })
 }
+
+/// New projects over a shell that picks nothing.
+pub fn new_projects() -> Arc<crate::new_projects::NewProjects> {
+    Arc::new(crate::new_projects::NewProjects::new(
+        Arc::new(FakeShell::default()),
+        None,
+    ))
+}

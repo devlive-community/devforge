@@ -8,6 +8,7 @@ import { QuitDialog } from "../quit/QuitDialog.tsx";
 import { SearchPopup } from "../search/SearchPopup.tsx";
 import { SettingsDialog } from "../settings/SettingsDialog.tsx";
 import { VersionBadge } from "../chrome/VersionBadge.tsx";
+import { NewProjectDialog } from "./NewProjectDialog.tsx";
 import { StackPicker } from "./StackPicker.tsx";
 import {
   connectRecent,
@@ -78,6 +79,7 @@ export function Welcome() {
   const { t } = useTranslation();
   const { query, projects, loaded, setQuery } = useRecent();
   const [picking, setPicking] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     void connectRecent();
@@ -152,6 +154,7 @@ export function Welcome() {
               onValueChange={setQuery}
               className="flex-1"
             />
+            <Button onClick={() => setCreating(true)}>{t("welcome.new")}</Button>
             <Button variant="primary" loading={picking} onClick={() => void pick()} aria-describedby="welcome-open-hint">
               {t("welcome.open")}
             </Button>
@@ -166,6 +169,7 @@ export function Welcome() {
       <SearchPopup />
       <QuitDialog />
       <StackPicker />
+      <NewProjectDialog open={creating} onOpenChange={setCreating} />
       <Toaster closeLabel={t("common.close")} />
     </div>
   );

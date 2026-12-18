@@ -31,6 +31,7 @@ mod languages;
 mod markers;
 mod menus;
 mod native_menu;
+mod new_projects;
 mod onboarding;
 mod plugin_files;
 mod plugin_network;

@@ -34,7 +34,8 @@
     "pin": "Pin to top",
     "unpin": "Unpin",
     "remove": "Remove from list",
-    "recent": "Recent projects"
+    "recent": "Recent projects",
+    "new": "New Project…"
   },
   "errors": {
     "unknown": "Something went wrong ({code})",
@@ -313,6 +314,14 @@
     },
     "merge": {
       "invalid": "The merge is missing the text of a version"
+    },
+    "new-project": {
+      "name-invalid": "“{name}” cannot name a folder",
+      "location-invalid": "{path} is not a folder",
+      "exists": "{path} already exists and is not empty",
+      "generator-unknown": "The generator {generator} is not available; is its plugin installed and enabled?",
+      "unavailable": "Projects cannot be made right now",
+      "write-failed": "Could not make {path}: {reason}"
     }
   },
   "menu": {
@@ -740,9 +749,6 @@
       "pick": "Choose a configuration on the left",
       "unsaved": "Not applied yet",
       "problems": "Some files in .devforge/run could not be read",
-      "noChoices": "Nothing to choose from",
-      "chooseFolder": "Choose a folder",
-      "chooseFile": "Choose a file",
       "unnamed": "Unnamed"
     },
     "tests": {
@@ -816,5 +822,25 @@
     "remaining": "{count} of {total} conflicts left",
     "unresolvedTitle": "Conflicts left",
     "unresolvedMessage": "{count, plural, one {# conflict is} other {# conflicts are}} not resolved; the result keeps the original lines there. Apply anyway?"
+  },
+  "form": {
+    "noChoices": "Nothing to choose from",
+    "chooseFolder": "Choose a folder",
+    "chooseFile": "Choose a file",
+    "filter": "Filter",
+    "loading": "Loading…",
+    "picked": "{count, plural, one {# chosen: {names}} other {# chosen: {names}}}"
+  },
+  "newProject": {
+    "title": "New Project",
+    "generators": "Generators",
+    "none": "No plugin offers to make projects",
+    "noneHint": "Install a plugin that makes projects, such as one for a framework you use.",
+    "name": "Name",
+    "location": "Location",
+    "locationHint": "The project goes in a new folder here: {path}",
+    "chooseLocation": "Choose a folder",
+    "create": "Create",
+    "creating": "Creating…"
   }
 }

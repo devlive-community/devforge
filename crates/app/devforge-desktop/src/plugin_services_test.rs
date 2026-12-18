@@ -84,6 +84,7 @@ fn fixture() -> Fixture {
         formatters: Arc::default(),
         annotators: Arc::default(),
         markers: Arc::default(),
+        new_projects: crate::testing::new_projects(),
         generators: Arc::default(),
         templates: Arc::default(),
         workspaces: Arc::default(),

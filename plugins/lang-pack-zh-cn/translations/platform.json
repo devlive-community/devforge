@@ -34,7 +34,8 @@
     "pin": "置顶",
     "unpin": "取消置顶",
     "remove": "从列表中移除",
-    "recent": "最近的项目"
+    "recent": "最近的项目",
+    "new": "新建项目…"
   },
   "errors": {
     "unknown": "出了点问题（{code}）",
@@ -313,6 +314,14 @@
     },
     "merge": {
       "invalid": "合并缺少某个版本的文本"
+    },
+    "new-project": {
+      "name-invalid": "“{name}”不能用作文件夹名",
+      "location-invalid": "{path} 不是文件夹",
+      "exists": "{path} 已存在且不为空",
+      "generator-unknown": "生成器 {generator} 不可用；它的插件是否已安装并启用？",
+      "unavailable": "暂时无法新建项目",
+      "write-failed": "无法创建 {path}：{reason}"
     }
   },
   "menu": {
@@ -740,9 +749,6 @@
       "pick": "在左侧选择一个配置",
       "unsaved": "尚未应用",
       "problems": ".devforge/run 中有文件无法读取",
-      "noChoices": "没有可选项",
-      "chooseFolder": "选择文件夹",
-      "chooseFile": "选择文件",
       "unnamed": "未命名"
     },
     "tests": {
@@ -816,5 +822,25 @@
     "remaining": "还剩 {count}/{total} 个冲突",
     "unresolvedTitle": "仍有冲突",
     "unresolvedMessage": "还有 {count} 个冲突未解决，结果在这些位置保留原始内容。仍要应用吗？"
+  },
+  "form": {
+    "noChoices": "没有可选项",
+    "chooseFolder": "选择文件夹",
+    "chooseFile": "选择文件",
+    "filter": "筛选",
+    "loading": "正在加载…",
+    "picked": "{count, plural, other {已选 # 项：{names}}}"
+  },
+  "newProject": {
+    "title": "新建项目",
+    "generators": "生成器",
+    "none": "没有插件提供新建项目",
+    "noneHint": "安装一个能新建项目的插件，例如你所用框架的插件。",
+    "name": "名称",
+    "location": "位置",
+    "locationHint": "项目将放在这里的新文件夹中：{path}",
+    "chooseLocation": "选择文件夹",
+    "create": "创建",
+    "creating": "正在创建…"
   }
 }
