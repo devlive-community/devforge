@@ -20,6 +20,7 @@ targets = [
   { plugin = "org.devlive.devforge.lombok", version = ">=0.1.0, <1.0.0", file = "translations/lombok.json" },
   { plugin = "org.devlive.devforge.spring", version = ">=0.1.0, <1.0.0", file = "translations/spring.json" },
   { plugin = "org.devlive.devforge.spring-boot", version = ">=0.1.0, <1.0.0", file = "translations/spring-boot.json" },
+  { plugin = "org.devlive.devforge.mybatis", version = ">=0.1.0, <1.0.0", file = "translations/mybatis.json" },
   { plugin = "org.devlive.devforge.gradle", version = ">=0.1.0, <1.0.0", file = "translations/gradle.json" },
   { plugin = "org.devlive.devforge.java-debug", version = ">=0.1.0, <1.0.0", file = "translations/java-debug.json" },
   { plugin = "org.devlive.devforge.java", version = ">=0.1.0, <1.0.0", file = "translations/java.json" },

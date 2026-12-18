@@ -1,0 +1,8 @@
+{
+  "plugin.mybatis.name": "MyBatis",
+  "marker.toMapper": "{count, plural, other {跳转到 Mapper 文件（# 个）}}",
+  "marker.toStatement": "{count, plural, other {跳转到 SQL 语句（# 个）}}",
+  "marker.toInterface": "跳转到 Mapper 接口",
+  "marker.toMethod": "{count, plural, other {跳转到方法（# 个）}}",
+  "error.mybatis.model-invalid": "无法读取 Java 模型的应答：{reason}"
+}
