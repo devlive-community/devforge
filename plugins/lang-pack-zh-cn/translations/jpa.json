@@ -1,0 +1,8 @@
+{
+  "plugin.jpa.name": "JPA",
+  "jpql.unterminated-string": "字符串缺少结束引号",
+  "jpql.unpaired": "这个括号没有配对",
+  "jpql.unknown-entity": "没有名为 {name} 的实体",
+  "jpql.unknown-attribute": "{type} 没有属性 {name}",
+  "error.jpa.model-invalid": "无法读取 Java 模型的应答：{reason}"
+}
