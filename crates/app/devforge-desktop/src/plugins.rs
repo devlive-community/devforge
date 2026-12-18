@@ -55,6 +55,7 @@ use crate::injection::{INJECTOR_POINT, injector_def};
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
 use crate::language_services::{SERVICE_POINT, service_def};
 use crate::languages::{LANGUAGE_POINT, Languages, language_def};
+use crate::markers::{MARKER_POINT, Markers, marker_def};
 use crate::plugin_files::PluginFiles;
 use crate::plugin_resources::PluginResources;
 use crate::projects::Shell;
@@ -106,6 +107,7 @@ pub struct Targets {
     pub structures: Arc<Structures>,
     pub formatters: Arc<Formatters>,
     pub annotators: Arc<Annotators>,
+    pub markers: Arc<Markers>,
     pub generators: Arc<Generators>,
     pub templates: Arc<Templates>,
     pub workspaces: Arc<Workspaces>,
@@ -1131,6 +1133,9 @@ impl Plugins {
         for payload in extensions(manifest, ANNOTATOR_POINT) {
             self.targets.annotators.add(annotator_def(&id, payload)?);
         }
+        for payload in extensions(manifest, MARKER_POINT) {
+            self.targets.markers.add(marker_def(&id, payload)?);
+        }
         for payload in extensions(manifest, FORMATTER_POINT) {
             self.targets
                 .formatters
@@ -1179,6 +1184,7 @@ impl Plugins {
         self.targets.file_systems.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
+        self.targets.markers.remove_plugin(plugin);
         self.targets.generators.remove_plugin(plugin);
         self.targets.templates.remove_plugin(plugin);
         if let Some(servers) = self.language_servers.get() {

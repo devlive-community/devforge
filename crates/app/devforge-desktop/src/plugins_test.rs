@@ -115,6 +115,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         structures: Arc::default(),
         formatters: Arc::default(),
         annotators: Arc::default(),
+        markers: Arc::default(),
         generators: Arc::default(),
         templates: Arc::default(),
         workspaces: Arc::default(),

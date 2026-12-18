@@ -4,6 +4,8 @@ import {
   settled,
   textmateHighlighting,
   type AnnotationLine,
+  type LineMarkerHandlers,
+  type LineMarkerInfo,
   type Completions,
   type DocumentInfo,
   type DocumentView,
@@ -50,6 +52,8 @@ import { attachRevealer, flushReveal } from "./reveals.ts";
 
 /** How long the text rests before its structure is asked for again. */
 const STRUCTURE_PAUSE_MS = 300;
+/** How long the text rests before plugins' line markers are asked for again. */
+const MARKERS_PAUSE_MS = 800;
 
 /** Shows `target` in an editor, its name selected. */
 function showTarget(target: Target, name?: string): void {
@@ -457,6 +461,33 @@ export function EditorPane({
         else void fetchStructure();
       }, STRUCTURE_PAUSE_MS);
     };
+    // Plugins' line markers follow the text after a longer pause, and the plugins' word that
+    // what they know changed.
+    let markersTimer: ReturnType<typeof setTimeout> | undefined;
+    const markerHandlers: LineMarkerHandlers = {
+      tooltip: (marker) => pluginText(marker.plugin, marker.tooltip, marker.params),
+      open: (marker) => {
+        if (marker.targets.length === 1) showTarget(marker.targets[0]!);
+        else choosePlace(marker.targets, "definition", showTarget, pluginText(marker.plugin, marker.tooltip, marker.params));
+      },
+    };
+    const askMarkers = () => {
+      clearTimeout(markersTimer);
+      markersTimer = setTimeout(async () => {
+        try {
+          const client = await core();
+          if (!client || !live) return;
+          const markers = await client.request<LineMarkerInfo[]>("markers/get", { id });
+          const plugins = [...new Set(markers.map((m) => m.plugin))];
+          if (plugins.length > 0) await loadNamespaces(client, plugins);
+          if (live) created.setLineMarkers(markers, markerHandlers);
+        } catch (reason) {
+          console.warn("markers/get", reason);
+        }
+      }, MARKERS_PAUSE_MS);
+    };
+    const stopMarkers = created.sync.onVersion(askMarkers);
+    askMarkers();
     const stopStructure = created.sync.onVersion(askStructure);
     let stopStale: (() => void) | undefined;
     void core()?.then((client) => {
@@ -468,6 +499,7 @@ export function EditorPane({
           // What the plugin learned may change its hints too.
           created.run("refreshInlayHints");
         }
+        if (typeof plugin === "string") askMarkers();
       });
     });
     askStructure();
@@ -484,6 +516,8 @@ export function EditorPane({
       stopDebug();
       live = false;
       clearTimeout(timer);
+      clearTimeout(markersTimer);
+      stopMarkers();
       stopStructure();
       stopStale?.();
       detachCommands();

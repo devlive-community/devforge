@@ -30,6 +30,7 @@ use crate::i18n::Translations;
 use crate::indexing::Indexing;
 use crate::language_servers::LanguageServers;
 use crate::languages::Languages;
+use crate::markers::Markers;
 use crate::menus::Menus;
 use crate::onboarding::Onboarding;
 use crate::plugin_files::PluginFiles;
@@ -98,6 +99,7 @@ pub struct Core {
     structures: Arc<Structures>,
     formatters: Arc<Formatters>,
     annotators: Arc<Annotators>,
+    markers: Arc<Markers>,
     generators: Arc<Generators>,
     templates: Arc<Templates>,
     language_servers: Arc<LanguageServers>,
@@ -226,6 +228,7 @@ impl Core {
         let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
         let annotators = Arc::new(Annotators::default());
+        let markers = Arc::new(Markers::default());
         let generators = Arc::new(Generators::default());
         let templates = Arc::new(Templates::default());
         // Projects' models, imported by plugins and kept across runs.
@@ -249,6 +252,7 @@ impl Core {
             structures: Arc::clone(&structures),
             formatters: Arc::clone(&formatters),
             annotators: Arc::clone(&annotators),
+            markers: Arc::clone(&markers),
             generators: Arc::clone(&generators),
             templates: Arc::clone(&templates),
             workspaces: Arc::clone(&workspaces),
@@ -284,6 +288,13 @@ impl Core {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("annotations.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
+        markers.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("markers.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
         let reach = Arc::downgrade(&plugins);
@@ -628,6 +639,7 @@ impl Core {
             structures,
             formatters,
             annotators,
+            markers,
             generators,
             templates,
             language_servers,
@@ -831,6 +843,7 @@ impl Core {
         self.structures.serve(&self.documents, &mut router)?;
         self.formatters.serve(&self.documents, &mut router)?;
         self.annotators.serve(&self.documents, &mut router)?;
+        self.markers.serve(&self.documents, &mut router)?;
         self.generators.serve(&self.documents, &mut router)?;
         self.templates.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;

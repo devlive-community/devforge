@@ -20,6 +20,7 @@ import {
 } from "@codemirror/view";
 
 import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from "./annotations.ts";
+import { lineMarkers, setLineMarkers, type LineMarkerHandlers, type LineMarkerInfo } from "./lineMarkers.ts";
 import {
   type BreakpointOptions,
   type BreakpointSpec,
@@ -193,6 +194,9 @@ export interface Editor {
   setAnnotations(lines: AnnotationLine[] | null): void;
   /** Whether annotations are shown. */
   hasAnnotations(): boolean;
+  /** Puts plugins' line markers in the gutter, shown and opened with `handlers`; `null`
+   * takes them away. */
+  setLineMarkers(markers: LineMarkerInfo[] | null, handlers?: LineMarkerHandlers): void;
   destroy(): void;
 }
 
@@ -403,6 +407,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     annotations(),
     // The user's settings: font size, tabs, wrapping, line numbers (the first gutter).
     settings.of(optionExtensions(options.options ?? DEFAULT_OPTIONS)),
+    // Plugins' markers leading elsewhere, right of the line numbers.
+    lineMarkers(),
     options.breakpoints ? breakpoints(options.breakpoints) : [],
     options.readOnly ? EditorState.readOnly.of(true) : [],
     decorations(),
@@ -584,6 +590,9 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     hasAnnotations() {
       return view ? hasAnnotations(view) : false;
+    },
+    setLineMarkers(markers, handlers) {
+      view?.dispatch({ effects: setLineMarkers.of(markers && handlers ? { markers, handlers } : null) });
     },
     destroy() {
       stopWaiting();

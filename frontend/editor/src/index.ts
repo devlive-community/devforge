@@ -93,6 +93,7 @@ export type {
 export { displayPath } from "./markdown.ts";
 export { createDiffView, type DiffView } from "./diffView.ts";
 export type { AnnotationLine } from "./annotations.ts";
+export type { LineMarkerHandlers, LineMarkerInfo } from "./lineMarkers.ts";
 export {
   createMergeEditor,
   type MergeChoice,

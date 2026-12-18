@@ -10,13 +10,15 @@ interface PlacePickerState {
   kind: PlaceKind | null;
   rows: PlaceRow[];
   open: ((target: Target) => void) | null;
+  /** Shown instead of the kind's own title. */
+  title?: string | undefined;
 }
 
 const usePlacePicker = create<PlacePickerState>()(() => ({ kind: null, rows: [], open: null }));
 
 /** Lets the user pick one of the places a jump found, then shows it with `open`. */
-export function choosePlace(targets: Target[], kind: PlaceKind, open: (target: Target) => void): void {
-  usePlacePicker.setState({ kind, rows: placeRows(targets), open });
+export function choosePlace(targets: Target[], kind: PlaceKind, open: (target: Target) => void, title?: string): void {
+  usePlacePicker.setState({ kind, rows: placeRows(targets), open, title });
 }
 
 const TITLES = {
@@ -29,7 +31,7 @@ const TITLES = {
 /** The places a jump found, one per row: the file, the line and its text. */
 export function PlacePicker() {
   const { t } = useTranslation();
-  const { kind, rows, open } = usePlacePicker();
+  const { kind, rows, open, title: own } = usePlacePicker();
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);
 
@@ -50,7 +52,7 @@ export function PlacePicker() {
     close();
     open?.(row.target);
   };
-  const title = t(TITLES[kind], { count: rows.length });
+  const title = own ?? t(TITLES[kind], { count: rows.length });
 
   return (
     <div className="fixed inset-0 z-modal flex justify-center bg-overlay pt-[12vh]" onPointerDown={(event) => event.target === event.currentTarget && close()}>
