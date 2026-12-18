@@ -12,10 +12,27 @@
 //! - `lastMessage` (`{root}`) → the last commit's message, to amend it;
 //! - `rollback` (`{root, paths}`) → takes the chosen changes back (see [`ops::rollback`]).
 //!
+//! Its log window (`ui/log/index.js`) and branch widget (`ui/branch/index.js`) call:
+//!
+//! - `heads` → `{repositories: [{root, name, branch}]}`: the branch each one has checked out;
+//! - `log` (`{root, limit, all}`) → the newest commits with their graph rows (see
+//!   [`history::log`]); `details` (`{root, commit}`) → one commit and its files;
+//!   `compareAt` (`{root, commit, path, orig?}`) → a file before and after a commit;
+//! - `branches` (`{root}`) → the branches (see [`branches::list`]); `checkout`
+//!   (`{root, name}`), `newBranch` (`{root, name, start?, switch}`), `deleteBranch`
+//!   (`{root, name, force}`).
+//!
 //! A root must be one of the project's repositories. Writes to a repository run one at a time;
-//! after one, the window hears [`CHANGED`] (`{root}`).
+//! after one, the windows hear [`CHANGED`] (`{root}`).
+//!
+//! It annotates files with who last changed each line: the extension `blame` (implementation
+//! `blame`) of the platform's point `org.devlive.devforge.platform.lineAnnotator` answers
+//! `annotate` (`{path, text}`, see [`blame`]).
 
+pub mod blame;
+pub mod branches;
 pub mod git;
+pub mod history;
 pub mod ops;
 pub mod repos;
 pub mod status;
@@ -27,6 +44,9 @@ use devforge_process_sdk::{Cx, Host, Plugin, Serial, UiCaller};
 use serde_json::{Value, json};
 
 use crate::git::Git;
+
+/// The method the platform asks line annotators.
+pub const ANNOTATE: &str = "annotate";
 
 /// The topic the window hears on when a repository changed through it: `{root}`.
 pub const CHANGED: &str = "changed";
@@ -55,6 +75,54 @@ struct PathArgs {
 struct PathsArgs {
     root: PathBuf,
     paths: Vec<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LogArgs {
+    root: PathBuf,
+    #[serde(default = "default_limit")]
+    limit: usize,
+    #[serde(default)]
+    all: bool,
+}
+
+fn default_limit() -> usize {
+    500
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RevisionArgs {
+    root: PathBuf,
+    commit: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RevisionPathArgs {
+    root: PathBuf,
+    commit: String,
+    path: String,
+    #[serde(default)]
+    orig: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct BranchArgs {
+    root: PathBuf,
+    name: String,
+    #[serde(default)]
+    start: Option<String>,
+    #[serde(default)]
+    switch: bool,
+    #[serde(default)]
+    force: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct AnnotateArgs {
+    path: PathBuf,
+    #[serde(default)]
+    text: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -131,6 +199,36 @@ impl GitPlugin {
         Ok(json!({ "repositories": repositories }))
     }
 
+    /// The branch each repository of `project` has checked out.
+    pub fn heads(&self, project: &Path) -> Result<Value> {
+        let roots = repos::repositories(project);
+        if roots.is_empty() {
+            return Ok(json!({ "repositories": [] }));
+        }
+        let git = self.git()?;
+        let mut repositories = Vec::with_capacity(roots.len());
+        for root in roots {
+            let out = git.text(
+                &root,
+                &[
+                    "status",
+                    "--porcelain=v2",
+                    "--branch",
+                    "-z",
+                    "--untracked-files=no",
+                    "--ignore-submodules",
+                ],
+                None,
+            )?;
+            repositories.push(json!({
+                "root": root,
+                "name": name_of(&root),
+                "branch": status::parse(&out).branch,
+            }));
+        }
+        Ok(json!({ "repositories": repositories }))
+    }
+
     /// Runs `write` on the repository `root` of `project`, one at a time, then tells the window.
     fn write(
         &self,
@@ -179,6 +277,59 @@ impl GitPlugin {
                     ops::commit(git, root, &commit, &scratch)
                 })
             }
+            "heads" => self.heads(project),
+            "log" => {
+                let LogArgs { root, limit, all } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                history::log(&self.git()?, &root, limit, all)
+            }
+            "details" => {
+                let RevisionArgs { root, commit } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                history::details(&self.git()?, &root, &commit)
+            }
+            "compareAt" => {
+                let RevisionPathArgs {
+                    root,
+                    commit,
+                    path,
+                    orig,
+                } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                history::compare_at(&self.git()?, &root, &commit, &path, orig.as_deref())
+            }
+            "branches" => {
+                let RootArgs { root } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                branches::list(&self.git()?, &root)
+            }
+            "checkout" => {
+                let BranchArgs { root, name, .. } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    branches::checkout(git, root, &name).map(|()| Value::Null)
+                })
+            }
+            "newBranch" => {
+                let BranchArgs {
+                    root,
+                    name,
+                    start,
+                    switch,
+                    ..
+                } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    branches::create(git, root, &name, start.as_deref(), switch)
+                        .map(|()| Value::Null)
+                })
+            }
+            "deleteBranch" => {
+                let BranchArgs {
+                    root, name, force, ..
+                } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    branches::delete(git, root, &name, force).map(|()| Value::Null)
+                })
+            }
             "rollback" => {
                 let PathsArgs { root, paths } = parse(params)?;
                 self.write(host, project, &root, |git, root| {
@@ -191,6 +342,24 @@ impl GitPlugin {
 }
 
 impl Plugin for GitPlugin {
+    fn call_extension(
+        &self,
+        _host: &Cx,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        match (implementation, method) {
+            ("blame", blame_method) if blame_method == ANNOTATE => {
+                let AnnotateArgs { path, text } = parse(args)?;
+                blame::annotate(&self.git()?, &path, &text)
+            }
+            _ => Err(Error::new("plugin.extension.unsupported")
+                .with("implementation", implementation)
+                .with("method", method)),
+        }
+    }
+
     fn ui_request(
         &self,
         host: &Cx,

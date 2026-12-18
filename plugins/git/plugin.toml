@@ -23,5 +23,29 @@ title = "toolwindow.commit"
 icon = "git-branch"
 module = "ui/commit/index.js"
 
+# The log window: the history of the project's repositories with its graph, each commit's
+# message and files, and each file before and after it.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "log"
+anchor = "bottom"
+title = "toolwindow.log"
+icon = "git-branch"
+module = "ui/log/index.js"
+
+# The branch checked out, in the status bar; a click lists the branches to check out, make or
+# delete.
+[[extensions."org.devlive.devforge.platform.statusBarWidget"]]
+id = "branch"
+text = "widget.branch"
+alignment = "right"
+order = 10
+module = "ui/branch/index.js"
+
+# Who last changed each line of a file, beside it (Window > Annotate).
+[[extensions."org.devlive.devforge.platform.lineAnnotator"]]
+id = "blame"
+title = "annotator.blame"
+impl = "blame"
+
 [permissions]
 ui = ["toolwindow", "ui-module"]

@@ -47,7 +47,7 @@ fn chosen<'a>(status: &'a Status, paths: &[String]) -> Result<Vec<&'a Change>> {
 }
 
 /// Text to compare: `git.binary` for what is not text, `git.too-large` past [`MAX_COMPARED`].
-fn text_of(path: &str, bytes: Vec<u8>) -> Result<String> {
+pub fn text_of(path: &str, bytes: Vec<u8>) -> Result<String> {
     if bytes.len() > MAX_COMPARED {
         return Err(Error::new("git.too-large").with("path", path));
     }
