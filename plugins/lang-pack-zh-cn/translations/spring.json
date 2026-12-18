@@ -1,0 +1,5 @@
+{
+  "plugin.spring.name": "Spring",
+  "marker.injected": "{count, plural, other {跳转到注入的 Bean（# 个候选）}}",
+  "marker.injectedInto": "{count, plural, other {注入到 # 处}}"
+}
