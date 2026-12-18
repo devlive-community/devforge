@@ -464,6 +464,26 @@ impl Host {
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 
+    /// The plugin's secret `name` (such as a token) from the operating system's credential
+    /// store; `None` when it has none. Needs the permission `secrets = ["own"]`. Errors:
+    /// `secrets.not-permitted`, `secrets.key.invalid`, `secrets.store.unavailable`.
+    pub fn secret(&self, name: &str) -> Result<Option<String>> {
+        let answer = self.request("secrets/get", json!({ "name": name }))?;
+        Ok(answer["value"].as_str().map(str::to_string))
+    }
+
+    /// Keeps `value` as the plugin's secret `name`.
+    pub fn set_secret(&self, name: &str, value: &str) -> Result<()> {
+        self.request("secrets/set", json!({ "name": name, "value": value }))
+            .map(|_| ())
+    }
+
+    /// Forgets the plugin's secret `name`; forgetting one it does not have is not an error.
+    pub fn delete_secret(&self, name: &str) -> Result<()> {
+        self.request("secrets/delete", json!({ "name": name }))
+            .map(|_| ())
+    }
+
     /// The text of the file at `path` as the editor holds it, unsaved changes included; `None`
     /// when the file is not open in an editor.
     pub fn editor_text(&self, path: &std::path::Path) -> Result<Option<String>> {

@@ -42,7 +42,7 @@ fn fixture() -> Fixture {
     fs::write(
         dir.join("plugin.toml"),
         format!(
-            "schema = 1\n[plugin]\nid = \"{ECHO}\"\nname = \"plugin.echo.name\"\nversion = \"1.0.0\"\nruntime = \"process\"\nentry = \"bin/echo-plugin{{exe}}\"\n[compatibility]\nplatform = \">=0.1.0\"\n"
+            "schema = 1\n[plugin]\nid = \"{ECHO}\"\nname = \"plugin.echo.name\"\nversion = \"1.0.0\"\nruntime = \"process\"\nentry = \"bin/echo-plugin{{exe}}\"\n[compatibility]\nplatform = \">=0.1.0\"\n[permissions]\nsecrets = [\"own\"]\n"
         ),
     )
     .expect("manifest");
@@ -277,4 +277,51 @@ fn plugins_read_the_editor_s_text_of_open_files() {
         .edit("project-1", id, 0, &[change], None)
         .expect("edit");
     assert_eq!(ask(&file), json!({ "text": "GET /a/b" }));
+}
+
+#[test]
+fn plugins_keep_secrets_of_their_own_when_permitted() {
+    let f = fixture();
+    let events = BackendEvents::new(
+        Arc::clone(&f._windows),
+        Arc::clone(&f.views),
+        Arc::new(Tasks::new()),
+        Arc::downgrade(&f.plugins),
+    )
+    .with_secrets(Arc::new(devforge_settings::MemorySecretStore::new()));
+    let echo = PluginId::parse(ECHO).expect("id");
+    let ask =
+        |plugin: &PluginId, method: &str, params: Value| events.request(plugin, method, params);
+    assert_eq!(
+        ask(&echo, "secrets/get", json!({ "name": "token:github.com" })).expect("none"),
+        Value::Null
+    );
+    ask(
+        &echo,
+        "secrets/set",
+        json!({ "name": "token:github.com", "value": "t0ken" }),
+    )
+    .expect("set");
+    assert_eq!(
+        ask(&echo, "secrets/get", json!({ "name": "token:github.com" })).expect("get"),
+        json!({ "value": "t0ken" })
+    );
+    ask(
+        &echo,
+        "secrets/delete",
+        json!({ "name": "token:github.com" }),
+    )
+    .expect("delete");
+    assert_eq!(
+        ask(&echo, "secrets/get", json!({ "name": "token:github.com" })).expect("gone"),
+        Value::Null
+    );
+    let stranger = PluginId::parse("org.example.stranger").expect("id");
+    let refused = ask(
+        &stranger,
+        "secrets/get",
+        json!({ "name": "token:github.com" }),
+    )
+    .expect_err("refused");
+    assert_eq!(refused.code(), "secrets.not-permitted");
 }

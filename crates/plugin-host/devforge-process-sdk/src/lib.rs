@@ -27,7 +27,9 @@
 //!   through the IDE's network settings, to hosts the plugin's manifest grants; `net/request`
 //!   (see [`Host::http`]) sends a request of the plugin's own, any method, headers and body, and
 //!   answers whatever the server says; `editor/text` (`{path}` → `{text}` or null, see
-//!   [`Host::editor_text`]) reads a file as its editor holds it.
+//!   [`Host::editor_text`]) reads a file as its editor holds it; `secrets/get`, `secrets/set`
+//!   and `secrets/delete` (see [`Host::secret`]) keep the plugin's own secrets in the
+//!   operating system's credential store.
 //! - **Background tasks**: `task/start` (`{key, title, params?, cancellable?}`),
 //!   `task/progress` (`{key, fraction?, step?}`), `task/log` (`{key, level?, text}`) and
 //!   `task/end` (`{key, error?}`) show a task in the IDE's tasks panel ([`Task`]); the event

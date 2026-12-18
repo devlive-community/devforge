@@ -576,6 +576,7 @@ impl Core {
             )
             .with_network(network)
             .with_documents(Arc::clone(&documents))
+            .with_secrets(Arc::new(devforge_settings::KeyringSecretStore::new()))
             .with_notices(Arc::clone(&notices))
             .with_workspaces(Arc::clone(&workspaces))
             .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))
