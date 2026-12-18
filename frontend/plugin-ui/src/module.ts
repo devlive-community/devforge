@@ -53,6 +53,11 @@ export interface PluginUiSdk {
    * it was, `right` as it is. Throws `diff.invalid` when a side has no text.
    */
   showDiff(request: { title?: string; left: { title?: string; text: string }; right: { title?: string; text: string } }): void;
+  /**
+   * Opens the file at `path` in the editor, showing `at` (zero-based line, UTF-16 columns
+   * `[from, to)`) when given.
+   */
+  openFile(path: string, at?: { line: number; from: number; to: number }): void;
   /** Opens an `http` or `https` address in the user's browser. */
   openUrl(url: string): Promise<void>;
   /** The file of the editor the user works in (the active tab of the active group), or null. */

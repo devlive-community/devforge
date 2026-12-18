@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { boot } from "../boot.ts";
 import { showDiff } from "../diff/store.ts";
 import { activeTab, type EditorLayout } from "../editor/layout.ts";
-import { useEditor } from "../editor/store.ts";
+import { openFile, useEditor } from "../editor/store.ts";
 import { showMerge } from "../merge/store.ts";
 import { core } from "../dfp.ts";
 import i18n, { pluginText } from "../i18n.ts";
@@ -59,6 +59,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     backend: backendFor(plugin),
     showDiff,
     showMerge,
+    openFile: (path, at) => void openFile(path, at ? { reveal: { line: at.line, from: at.from, to: at.to } } : {}),
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
     activeFile: () => activeFile(useEditor.getState().layout),
     onActiveFile: (listener) =>
