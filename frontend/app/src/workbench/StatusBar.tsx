@@ -4,12 +4,21 @@ import { useTranslation } from "react-i18next";
 import { pluginText } from "../i18n.ts";
 import { IndexStatus } from "../indexing/IndexStatus.tsx";
 import { TasksIndicator } from "../tasks/TasksIndicator.tsx";
+import { PluginModule } from "./PluginModule.tsx";
 import type { StatusBarWidget } from "./types.ts";
 
 function Widget({ widget }: { widget: StatusBarWidget }) {
   const text = (
     <span className="truncate rounded-control px-1.5 py-0.5 text-fg-muted">{pluginText(widget.plugin, widget.text)}</span>
   );
+  if (widget.module) {
+    // The plugin draws it; its text shows until then.
+    return (
+      <div className="flex min-w-0 items-center text-fg-muted">
+        <PluginModule plugin={widget.plugin} module={widget.module} version={widget.version ?? ""} fallback={text} />
+      </div>
+    );
+  }
   return widget.tooltip ? <Tooltip content={pluginText(widget.plugin, widget.tooltip)} placement="top">{text}</Tooltip> : text;
 }
 

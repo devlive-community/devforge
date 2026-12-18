@@ -1142,7 +1142,7 @@ impl Plugins {
         for payload in extensions(manifest, STATUS_BAR_WIDGET_POINT) {
             self.targets
                 .workbench
-                .add_status_bar_widget(status_bar_widget(&id, payload)?);
+                .add_status_bar_widget(status_bar_widget(manifest, payload)?);
         }
         for payload in extensions(manifest, SETTINGS_PAGE_POINT) {
             self.targets
@@ -1481,12 +1481,25 @@ struct WidgetPayload {
     alignment: Option<Alignment>,
     #[serde(default)]
     order: i32,
+    /// A UI module under the plugin's `ui/` folder; needs the `ui-module` permission.
+    #[serde(default)]
+    module: Option<String>,
 }
 
-/// A `statusBarWidget` extension; the id is qualified with the plugin's.
-pub fn status_bar_widget(plugin: &PluginId, payload: &Value) -> Result<StatusBarWidget> {
+/// A `statusBarWidget` extension; the id is qualified with the plugin's. A widget drawn by a
+/// UI module of the plugin needs the `ui-module` permission.
+pub fn status_bar_widget(manifest: &Manifest, payload: &Value) -> Result<StatusBarWidget> {
+    let plugin = manifest.id();
     let widget: WidgetPayload = serde_json::from_value(payload.clone())
         .map_err(|e| invalid(plugin, STATUS_BAR_WIDGET_POINT, e.to_string()))?;
+    if let Some(file) = &widget.module {
+        check_ui_file(
+            manifest,
+            STATUS_BAR_WIDGET_POINT,
+            file,
+            UI_MODULE_PERMISSION,
+        )?;
+    }
     Ok(StatusBarWidget {
         id: format!("{plugin}.{}", widget.id),
         plugin: plugin.clone(),
@@ -1494,6 +1507,8 @@ pub fn status_bar_widget(plugin: &PluginId, payload: &Value) -> Result<StatusBar
         text: widget.text,
         tooltip: widget.tooltip,
         order: widget.order,
+        module: widget.module,
+        version: manifest.plugin.version.to_string(),
     })
 }
 

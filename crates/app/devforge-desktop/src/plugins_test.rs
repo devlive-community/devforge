@@ -373,8 +373,35 @@ fn broken_contributions_are_reported() {
         .code(),
         "plugin.contribution.invalid"
     );
-    let widget = status_bar_widget(&plugin, &json!({"id": "w", "text": "t"})).expect("widget");
+    let widget = status_bar_widget(&manifest, &json!({"id": "w", "text": "t"})).expect("widget");
     assert_eq!(widget.alignment, Alignment::Right);
+    assert_eq!(widget.module, None);
+    let drawn = json!({"id": "w", "text": "t", "module": "ui/widget.js"});
+    let permitted = Manifest::parse(&format!(
+        "{}\n[permissions]\nui = [\"ui-module\"]\n",
+        maven_manifest("1.0.0", ">=0.1.0")
+    ))
+    .expect("manifest");
+    if manifest.permissions.ui.is_empty() {
+        assert_eq!(
+            status_bar_widget(&manifest, &drawn)
+                .expect_err("no permission")
+                .code(),
+            "plugin.ui-module.not-permitted"
+        );
+    }
+    let widget = status_bar_widget(&permitted, &drawn).expect("widget");
+    assert_eq!(widget.module.as_deref(), Some("ui/widget.js"));
+    assert_eq!(widget.version, "1.0.0");
+    assert_eq!(
+        status_bar_widget(
+            &permitted,
+            &json!({"id": "w", "text": "t", "module": "w.js"})
+        )
+        .expect_err("outside ui")
+        .code(),
+        "plugin.contribution.invalid"
+    );
     let (window, view) = tool_window(
         &manifest,
         nowhere,

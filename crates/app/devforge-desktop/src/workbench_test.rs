@@ -35,6 +35,8 @@ fn widget(name: &str, order: i32) -> StatusBarWidget {
         text: format!("widget.{name}"),
         tooltip: None,
         order,
+        module: None,
+        version: "1.0.0".into(),
     }
 }
 

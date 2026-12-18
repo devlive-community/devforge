@@ -74,6 +74,13 @@ pub struct StatusBarWidget {
     pub tooltip: Option<String>,
     /// Lower comes first within an alignment.
     pub order: i32,
+    /// A UI module under the plugin's `ui/` folder that draws the widget (live text, a popup);
+    /// `text` names it then, and shows while it loads or when it fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// The plugin's version, so a new one's module is loaded afresh.
+    #[serde(default)]
+    pub version: String,
 }
 
 /// One anchor's panel.

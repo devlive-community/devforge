@@ -2,7 +2,7 @@ import { PluginErrorBoundary, loadModule, type ModuleError, type BackendApi, typ
 import * as ui from "@devforge/ui";
 import { Spinner } from "@devforge/ui";
 import * as React from "react";
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { boot } from "../boot.ts";
@@ -76,8 +76,13 @@ export interface ModuleRef {
   version: string;
 }
 
+/** What shows instead of a module while it loads or when it failed, for small places. */
+export interface ModuleFallback {
+  fallback?: ReactNode;
+}
+
 /** A plugin's own component (a tool window, a settings page), behind an error boundary. */
-export function PluginModule({ plugin, module, version }: ModuleRef) {
+export function PluginModule({ plugin, module, version, fallback }: ModuleRef & ModuleFallback) {
   const { t } = useTranslation();
   const [state, setState] = useState<{ component: ComponentType | null; error: unknown }>({ component: null, error: null });
   const [attempt, setAttempt] = useState(0);
@@ -107,7 +112,9 @@ export function PluginModule({ plugin, module, version }: ModuleRef) {
       onRetry={retry}
       onError={(error) => console.warn("a plugin UI module crashed", plugin, error)}
     >
-      {state.error ? (
+      {fallback !== undefined && !Loaded ? (
+        fallback
+      ) : state.error ? (
         <ui.Empty
           className="flex-1"
           title={describe(state.error)}

@@ -29,6 +29,10 @@ export interface StatusBarWidget {
   text: string;
   tooltip: string | null;
   order: number;
+  /** A UI module of the plugin that draws it, under its `ui/` folder. */
+  module?: string | null;
+  /** The plugin's version. */
+  version?: string;
 }
 
 export interface Panel {
