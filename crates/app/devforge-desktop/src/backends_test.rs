@@ -245,3 +245,36 @@ fn a_structure_provider_s_refresh_reaches_every_page() {
     assert_eq!(next(&f.pages.0), stale);
     assert_eq!(next(&f.pages.1), stale);
 }
+
+#[test]
+fn plugins_read_the_editor_s_text_of_open_files() {
+    let f = fixture();
+    let dir = tempfile::tempdir().expect("temp");
+    let file = dir.path().join("api.http");
+    fs::write(&file, "GET /a").expect("write");
+    let documents = Arc::new(crate::documents::Documents::new().expect("documents"));
+    let events = BackendEvents::new(
+        Arc::clone(&f._windows),
+        Arc::clone(&f.views),
+        Arc::new(Tasks::new()),
+        Arc::downgrade(&f.plugins),
+    )
+    .with_documents(Arc::clone(&documents));
+    let echo = PluginId::parse(ECHO).expect("id");
+    let ask = |path: &std::path::Path| {
+        events
+            .request(&echo, "editor/text", json!({ "path": path }))
+            .expect("text")
+    };
+    assert_eq!(ask(&file), Value::Null);
+    let id = documents.open("project-1", &file).expect("open").id;
+    let change = crate::documents::Change {
+        from: 6,
+        to: 6,
+        insert: "/b".into(),
+    };
+    documents
+        .edit("project-1", id, 0, &[change], None)
+        .expect("edit");
+    assert_eq!(ask(&file), json!({ "text": "GET /a/b" }));
+}

@@ -464,6 +464,13 @@ impl Host {
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 
+    /// The text of the file at `path` as the editor holds it, unsaved changes included; `None`
+    /// when the file is not open in an editor.
+    pub fn editor_text(&self, path: &std::path::Path) -> Result<Option<String>> {
+        let answer = self.request("editor/text", json!({ "path": path }))?;
+        Ok(answer["text"].as_str().map(str::to_string))
+    }
+
     /// Sends `request` as the user set the network up and answers whatever the server says,
     /// error statuses included, waiting at most [`SEND_TIMEOUT`]. The host must be granted as
     /// for [`Host::fetch`] (an HTTP client asks for every host, `*`). Errors: `net.denied`,

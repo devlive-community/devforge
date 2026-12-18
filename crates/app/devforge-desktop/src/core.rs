@@ -575,6 +575,7 @@ impl Core {
                 Arc::downgrade(&plugins),
             )
             .with_network(network)
+            .with_documents(Arc::clone(&documents))
             .with_notices(Arc::clone(&notices))
             .with_workspaces(Arc::clone(&workspaces))
             .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))

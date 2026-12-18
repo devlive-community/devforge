@@ -26,7 +26,8 @@
 //!   `net/fetch` (`{url, maxBytes?}` → `{status, contentType, text}`) reads from the network
 //!   through the IDE's network settings, to hosts the plugin's manifest grants; `net/request`
 //!   (see [`Host::http`]) sends a request of the plugin's own, any method, headers and body, and
-//!   answers whatever the server says.
+//!   answers whatever the server says; `editor/text` (`{path}` → `{text}` or null, see
+//!   [`Host::editor_text`]) reads a file as its editor holds it.
 //! - **Background tasks**: `task/start` (`{key, title, params?, cancellable?}`),
 //!   `task/progress` (`{key, fraction?, step?}`), `task/log` (`{key, level?, text}`) and
 //!   `task/end` (`{key, error?}`) show a task in the IDE's tasks panel ([`Task`]); the event

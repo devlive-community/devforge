@@ -15,7 +15,9 @@
 //! contribute to its extension points (see `plugin_extensions.rs`), its `services/*` requests
 //! the services of the plugins it depends on (see `plugin_services.rs`), its `settings/*`
 //! requests the settings it declared (see `settings.rs`), its `run/start` requests run a
-//! configuration of one of its own run configuration types (see `executions.rs`).
+//! configuration of one of its own run configuration types (see `executions.rs`), and its
+//! `editor/text` requests (`{path}`) answer the text of the file's open document as the editor
+//! holds it, unsaved changes included, or null when the file is not open.
 //!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
 //! module makes; a plugin's UI module reaches its own plugin's code only.
@@ -29,6 +31,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::declared_indexes::DeclaredIndexes;
+use crate::documents::Documents;
 use crate::executions::Executions;
 use crate::indexing::Indexing;
 use crate::plugin_network::PluginNetwork;
@@ -57,6 +60,8 @@ pub struct BackendEvents {
     plugins: Weak<Plugins>,
     /// For plugins reading from the network (see `plugin_network.rs`).
     network: Option<Arc<PluginNetwork>>,
+    /// For plugins reading the editor's text of a file.
+    documents: Option<Arc<Documents>>,
     /// For plugins showing notices (see `plugin_notices.rs`).
     notices: Option<Arc<Notices>>,
     /// For plugins reading project models (see `workspace.rs`).
@@ -82,6 +87,7 @@ impl BackendEvents {
             tasks,
             plugins,
             network: None,
+            documents: None,
             notices: None,
             workspaces: None,
             settings: None,
@@ -122,6 +128,13 @@ impl BackendEvents {
     #[must_use]
     pub fn with_workspaces(mut self, workspaces: Arc<Workspaces>) -> Self {
         self.workspaces = Some(workspaces);
+        self
+    }
+
+    /// Lets plugins read the editor's text of a file with `editor/text`.
+    #[must_use]
+    pub fn with_documents(mut self, documents: Arc<Documents>) -> Self {
+        self.documents = Some(documents);
         self
     }
 
@@ -181,6 +194,17 @@ impl HostHandler for BackendEvents {
                 .get(&owner)
                 .ok_or_else(|| Error::new("plugin.not-found").with("plugin", owner.as_str()))?;
             return resources.ensure(&owner, &record.manifest, plugin, params);
+        }
+        if method == "editor/text" {
+            #[derive(Deserialize)]
+            struct Args {
+                path: std::path::PathBuf,
+            }
+            let documents = self.documents.as_ref().ok_or_else(not_found)?;
+            let Args { path } = from_value(params)?;
+            return Ok(documents
+                .text_of(&path)
+                .map_or(Value::Null, |text| serde_json::json!({ "text": text })));
         }
         if matches!(method, "settings/get" | "settings/set") {
             let settings = self.settings.as_ref().ok_or_else(not_found)?;
