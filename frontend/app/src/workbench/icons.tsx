@@ -1,10 +1,12 @@
 import {
+  Activity,
   Bell,
   Bug,
   Database,
   Folder,
   GitBranch,
   History,
+  Leaf,
   ListTree,
   Package,
   Play,
@@ -15,12 +17,14 @@ import {
 
 /** Icons a contribution may name. Plugin-supplied images arrive with plugin UI resources. */
 const ICONS: Record<string, LucideIcon> = {
+  activity: Activity,
   bell: Bell,
   bug: Bug,
   database: Database,
   folder: Folder,
   "git-branch": GitBranch,
   history: History,
+  leaf: Leaf,
   "list-tree": ListTree,
   package: Package,
   play: Play,
