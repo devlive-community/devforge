@@ -631,4 +631,17 @@ fn annotated_types_are_read_for_other_plugins() {
         )
         .expect("outside");
     assert_eq!(outside["types"], json!([]));
+    let named = navigation
+        .types(
+            json!({ "path": root.join("p"), "names": ["p.Plain", "p.Missing"] }),
+            sources.as_ref(),
+        )
+        .expect("types");
+    let names: Vec<&str> = named["types"]
+        .as_array()
+        .expect("types")
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(names, ["p.Plain"]);
 }

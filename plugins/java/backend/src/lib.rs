@@ -26,7 +26,9 @@
 //! the project's sources: `annotated` (`{path, annotations, text?}`, `path` any in the project,
 //! `annotations` binary names, `text` the editor's copy of the file at `path`) answers `{types}`, each type of the sources carrying one of the
 //! annotations, directly or by a meta-annotation (see
-//! [`devforge_java_ide::Project::annotated`]).
+//! [`devforge_java_ide::Project::annotated`]); `types` (`{path, names, text?}`) answers
+//! `{types}`, the types of the sources with binary names among `names` (see
+//! [`devforge_java_ide::Project::named`]).
 //!
 //! When a project opens, it mounts the shared index of the JDK in it, building it first when
 //! the IDE has none (see [`jdk_index`]). Its contribution `jdk` to
@@ -172,7 +174,8 @@ impl Plugin for JavaPlugin {
 
     fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
         self.augment_through(cx.host());
-        if (call.implementation.as_str(), call.method.as_str()) != ("model", "annotated") {
+        let known = matches!(call.method.as_str(), "annotated" | "types");
+        if call.implementation != "model" || !known {
             reply.send(Err(Error::new("plugin.service.unsupported")
                 .with("implementation", call.implementation)
                 .with("method", call.method)));
@@ -182,7 +185,13 @@ impl Plugin for JavaPlugin {
         let (navigation, sources) = (Arc::clone(&self.navigation), HostSources(cx.host().clone()));
         let spawned = std::thread::Builder::new()
             .name("java-model".into())
-            .spawn(move || reply.send(navigation.annotated(call.args, &sources)));
+            .spawn(move || {
+                reply.send(if call.method == "types" {
+                    navigation.types(call.args, &sources)
+                } else {
+                    navigation.annotated(call.args, &sources)
+                })
+            });
         if let Err(error) = spawned {
             eprintln!("devforge-java: the model could not be read: {error}");
         }

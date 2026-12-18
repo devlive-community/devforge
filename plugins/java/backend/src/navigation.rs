@@ -333,6 +333,31 @@ impl Navigation {
         Ok(serde_json::json!({ "types": types }))
     }
 
+    /// The model service's `types` (`{path, names, text?}`): the types of the sources of the
+    /// project `path` is in with binary names among `names` (see [`Project::named`]), `{types}`,
+    /// the file at `path` read from `text` when given; none when `path` is in no open project.
+    ///
+    /// [`Project::named`]: devforge_java_ide::Project::named
+    pub fn types(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct Args {
+            path: PathBuf,
+            names: Vec<String>,
+            text: Option<String>,
+        }
+        let Args { path, names, text } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(serde_json::json!({ "types": [] }));
+        };
+        let project = self.project(&root, sources)?;
+        let types = match text {
+            Some(text) => project.named_as_of(&self.parse(path, text), &names),
+            None => project.named(&names),
+        };
+        Ok(serde_json::json!({ "types": types }))
+    }
+
     /// The open project `path` is in: the innermost.
     fn root_of(&self, path: &Path) -> Option<PathBuf> {
         lock(&self.opened)

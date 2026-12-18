@@ -19,7 +19,8 @@ platform = ">=0.1.0, <2.0.0"
 on = ["workspaceContains:**/*.java", "workspaceContains:pom.xml", "workspaceContains:build.gradle", "workspaceContains:build.gradle.kts"]
 
 # Other plugins read the project's sources through this service: the types carrying given
-# annotations, with their members and names resolved (see backend/src/lib.rs).
+# annotations or with given names, with their members and names resolved (see
+# backend/src/lib.rs).
 [[services]]
 interface = "devforge:java/model@1.0.0"
 impl = "model"

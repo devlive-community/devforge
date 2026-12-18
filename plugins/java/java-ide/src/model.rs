@@ -364,6 +364,45 @@ impl Project {
         }
         found
     }
+
+    /// [`Project::named`] with `file` as it is now.
+    pub fn named_as_of(&self, file: &SourceFile, names: &[String]) -> Vec<TypeModel> {
+        self.as_of(file, |project| project.named(names))
+    }
+
+    /// The types of the sources with binary names among `names`, in no set order.
+    pub fn named(&self, names: &[String]) -> Vec<TypeModel> {
+        let simple: Vec<&str> = names
+            .iter()
+            .map(|n| n.rsplit(['.', '$']).next().unwrap_or(n))
+            .collect();
+        let mut meta = HashMap::new();
+        let mut found = Vec::new();
+        for file in &self.files {
+            // Files that do not mention the names are passed over unread.
+            if !simple.iter().any(|s| file.text.contains(s)) {
+                continue;
+            }
+            let mut reader = Reader {
+                project: self,
+                file,
+                scope: FileScope::new(&file.tree, &self.classes),
+                meta: &mut meta,
+            };
+            let ids: Vec<TypeId> = reader
+                .tree()
+                .types()
+                .filter(|(_, item)| item.ast.is_some() && simple.contains(&item.name.as_str()))
+                .map(|(id, _)| id)
+                .collect();
+            for id in ids {
+                if names.iter().any(|n| *n == reader.scope.binary_name(id)) {
+                    found.push(reader.type_model(id));
+                }
+            }
+        }
+        found
+    }
 }
 
 #[cfg(test)]

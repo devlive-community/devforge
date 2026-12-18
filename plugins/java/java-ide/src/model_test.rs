@@ -85,3 +85,12 @@ fn annotations_of_unread_classes_are_named_by_their_imports() {
     let names: Vec<&str> = found.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names, ["app.A", "app.B"]);
 }
+
+#[test]
+fn types_are_found_by_binary_name() {
+    let text = "package app;\nclass Outer { interface Inner {} }\ninterface Other {}\n";
+    let project = project(&[("/p/app/Outer.java", text)]);
+    let names = ["app.Outer$Inner".to_string(), "app.Missing".to_string()];
+    let found: Vec<String> = project.named(&names).into_iter().map(|t| t.name).collect();
+    assert_eq!(found, ["app.Outer$Inner"]);
+}
