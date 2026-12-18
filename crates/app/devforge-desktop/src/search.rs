@@ -173,7 +173,7 @@ impl Search {
             translations,
             indexes,
             // A change anywhere forgets every index; the next search builds its own again.
-            watch: ProjectWatch::new(move || lock(&changed).clear()),
+            watch: ProjectWatch::new(move |_| lock(&changed).clear()),
             symbols: OnceLock::new(),
         }
     }

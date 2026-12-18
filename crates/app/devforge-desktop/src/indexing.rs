@@ -137,9 +137,12 @@ impl Indexing {
             watch: OnceLock::new(),
         });
         let weak = Arc::downgrade(&this);
-        let _ = this.watch.set(ProjectWatch::new(move || {
+        let _ = this.watch.set(ProjectWatch::new(move |changes| {
             if let Some(this) = weak.upgrade() {
                 this.changed();
+                // Open files changed on disk (a checkout, a restore, another program) show
+                // what is there now, unless they have unsaved changes.
+                this.documents.files_changed(changes);
             }
         }));
         this

@@ -226,3 +226,40 @@ fn a_file_a_plugin_serves_opens_read_only_and_class_files_open_as_it() {
         .expect("source");
     assert!(!source.readonly);
 }
+
+#[test]
+fn open_files_changed_on_disk_show_what_is_there_unless_unsaved() {
+    let f = fixture("one");
+    let opened = f.documents.open("project-1", &f.file).expect("open");
+    let path = devforge_vfs::VfsPath::from_local(&f.file).expect("path");
+    let changes = devforge_vfs::VfsChangeSet {
+        modified: vec![path],
+        ..devforge_vfs::VfsChangeSet::default()
+    };
+    // Unchanged on disk: nothing happens.
+    f.documents.files_changed(&changes);
+    assert_eq!(f.documents.get(opened.id).expect("get").version, 0);
+
+    std::fs::write(&f.file, "two").expect("write");
+    f.documents.files_changed(&changes);
+    let reloaded = f.documents.get(opened.id).expect("get");
+    assert_eq!(reloaded.text, "two");
+    assert!(!reloaded.dirty);
+    let pushed = next_change(&f.page);
+    assert_eq!(pushed.version, reloaded.version);
+
+    // Unsaved changes are kept.
+    f.documents
+        .edit(
+            "project-1",
+            opened.id,
+            reloaded.version,
+            &[change(0, 0, "x")],
+            Some("input"),
+        )
+        .expect("edit");
+    let _ = next_change(&f.page);
+    std::fs::write(&f.file, "three").expect("write");
+    f.documents.files_changed(&changes);
+    assert_eq!(f.documents.get(opened.id).expect("get").text, "xtwo");
+}

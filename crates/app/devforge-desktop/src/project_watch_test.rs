@@ -10,7 +10,7 @@ fn watches_a_project_while_a_window_shows_it() {
     let temp = tempfile::tempdir().expect("temp");
     let changes = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&changes);
-    let watches = ProjectWatch::new(move || {
+    let watches = ProjectWatch::new(move |_| {
         seen.fetch_add(1, Ordering::SeqCst);
     });
     watches.watch("one", temp.path());

@@ -18,7 +18,7 @@ use devforge_core::{
 use devforge_ext::{MessageBus, Scope};
 use devforge_protocol::{Endpoint, Router};
 use devforge_text::{TextBuffer, TextEdit, TextRange, TextSize};
-use devforge_vfs::{Scheme, Vfs, VfsPath};
+use devforge_vfs::{Scheme, Vfs, VfsChangeSet, VfsPath, decode_text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -471,6 +471,32 @@ impl Documents {
         }
         documents.sort_by_key(|document| document.id);
         documents
+    }
+
+    /// Reloads the open documents of `changes`' files whose text on disk is no longer theirs;
+    /// documents with unsaved changes are left alone.
+    pub fn files_changed(&self, changes: &VfsChangeSet) {
+        for path in changes.modified.iter().chain(&changes.created) {
+            let Some(id) = self.manager.find(path) else {
+                continue;
+            };
+            let Some(snapshot) = self.manager.snapshot(id) else {
+                continue;
+            };
+            if snapshot.dirty {
+                continue;
+            }
+            let Ok(bytes) = self.vfs().read(path) else {
+                continue;
+            };
+            let on_disk = decode_text(&bytes, FALLBACK_ENCODING);
+            if on_disk.text == snapshot.text.to_string() {
+                continue;
+            }
+            if let Err(error) = self.manager.reload(id, false, FALLBACK_ENCODING) {
+                tracing::debug!(code = error.code(), %path, "an open file was not reloaded");
+            }
+        }
     }
 
     /// The text of the open document of the file at `path`, if it is open.

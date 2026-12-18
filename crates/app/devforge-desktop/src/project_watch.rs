@@ -6,14 +6,14 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use devforge_vfs::{FileWatcher, VfsPath, WatchConfig};
+use devforge_vfs::{FileWatcher, VfsChangeSet, VfsPath, WatchConfig};
 
 use crate::sessions::lock;
 
 /// Names the core leaves out of a project's files.
 pub(crate) const HIDDEN: &[&str] = &[".git", ".hg", ".svn", ".DS_Store"];
 
-type ChangeHook = Arc<dyn Fn() + Send + Sync>;
+type ChangeHook = Arc<dyn Fn(&VfsChangeSet) + Send + Sync>;
 
 /// The projects watched for windows.
 pub struct ProjectWatch {
@@ -40,8 +40,9 @@ fn hidden(path: &VfsPath) -> bool {
 }
 
 impl ProjectWatch {
-    /// `on_change` is called (from a watcher thread) after files of a watched project changed.
-    pub fn new(on_change: impl Fn() + Send + Sync + 'static) -> Self {
+    /// `on_change` is called (from a watcher thread) with the files of a watched project that
+    /// changed.
+    pub fn new(on_change: impl Fn(&VfsChangeSet) + Send + Sync + 'static) -> Self {
         Self {
             on_change: Arc::new(on_change),
             windows: Mutex::new(HashMap::new()),
@@ -60,8 +61,10 @@ impl ProjectWatch {
             *users += 1;
         } else {
             let hook = Arc::clone(&self.on_change);
-            let started = FileWatcher::new(WatchConfig::default(), hidden, move |_changes| hook())
-                .and_then(|mut watcher| watcher.watch(root).map(|()| watcher));
+            let started = FileWatcher::new(WatchConfig::default(), hidden, move |changes| {
+                hook(&changes)
+            })
+            .and_then(|mut watcher| watcher.watch(root).map(|()| watcher));
             match started {
                 Ok(watcher) => {
                     watchers.insert(root.to_path_buf(), (watcher, 1));
