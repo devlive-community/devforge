@@ -20,6 +20,8 @@ fs = ["project:r"]
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "project"
 anchor = "left"
+# The project's files come first on the left.
+order = -100
 title = "toolwindow.project"
 icon = "folder"
 view = "ui/views/project.toml"

@@ -1382,6 +1382,9 @@ struct ToolWindowPayload {
     /// `webview` permission.
     #[serde(default)]
     webview: Option<String>,
+    /// Lower comes first on its side's stripe.
+    #[serde(default)]
+    order: i32,
 }
 
 /// The permission a plugin needs to put its own components in the page.
@@ -1491,6 +1494,7 @@ pub fn tool_window(
         webview: window.webview,
         version: manifest.plugin.version.to_string(),
         builtin: None,
+        order: window.order,
     };
     Ok((tool_window, view))
 }

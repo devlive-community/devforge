@@ -20,6 +20,8 @@ export interface ToolWindow {
   version: string;
   /** A view of the platform's own that fills it, such as `run`. */
   builtin?: string | null;
+  /** Lower comes first on its side's stripe. */
+  order?: number;
 }
 
 export interface StatusBarWidget {

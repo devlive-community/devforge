@@ -53,6 +53,9 @@ pub struct ToolWindow {
     /// A view of the platform's own that fills it, such as `run` (the run console).
     #[serde(default)]
     pub builtin: Option<String>,
+    /// Lower comes first on its side's stripe; ties go by id.
+    #[serde(default)]
+    pub order: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +171,9 @@ impl Workbench {
         self.update(|state| {
             state.tool_windows.retain(|w| w.id != window.id);
             state.tool_windows.push(window);
+            state
+                .tool_windows
+                .sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
         });
     }
 

@@ -205,6 +205,7 @@ impl Core {
             webview: None,
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("run".into()),
+            order: 0,
         });
         // What is being debugged: threads, frames and variables.
         workbench.add_tool_window(ToolWindow {
@@ -218,6 +219,8 @@ impl Core {
             webview: None,
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("debug".into()),
+            // After the run console.
+            order: 10,
         });
         let grammars = Arc::new(Grammars::new());
         let themes = Arc::new(Themes::new());

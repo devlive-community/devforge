@@ -24,6 +24,7 @@ fn window(name: &str, anchor: Anchor) -> ToolWindow {
         webview: None,
         version: "1.0.0".into(),
         builtin: None,
+        order: 0,
     }
 }
 
@@ -163,5 +164,29 @@ fn every_window_has_its_own_layout() {
     assert_eq!(
         workbench.state("project-1").layout.left.open.as_deref(),
         Some(project.id.as_str())
+    );
+}
+
+#[test]
+fn tool_windows_come_in_their_order_then_by_id() {
+    let workbench = Workbench::new();
+    let mut project = window("project", Anchor::Left);
+    project.order = -100;
+    workbench.add_tool_window(window("git", Anchor::Left));
+    workbench.add_tool_window(window("ant", Anchor::Left));
+    workbench.add_tool_window(project);
+    let ids: Vec<String> = workbench
+        .state("w")
+        .tool_windows
+        .into_iter()
+        .map(|w| w.id)
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "org.devlive.devforge.project.main",
+            "org.devlive.devforge.ant.main",
+            "org.devlive.devforge.git.main",
+        ]
     );
 }
