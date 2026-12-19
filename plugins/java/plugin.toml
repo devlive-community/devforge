@@ -257,3 +257,34 @@ kind = "class"
 [[extensions."org.devlive.devforge.platform.gotoSymbol"]]
 index = "java.members"
 kind = "symbol"
+
+# What New in the project view makes: the package comes from the folder.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "class"
+text = "java.template.class"
+extension = "java"
+body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic class $NAME$ {\n    $END$\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "interface"
+text = "java.template.interface"
+extension = "java"
+body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic interface $NAME$ {\n    $END$\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "enum"
+text = "java.template.enum"
+extension = "java"
+body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic enum $NAME$ {\n    $END$\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "record"
+text = "java.template.record"
+extension = "java"
+body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic record $NAME$($END$) {\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "annotation"
+text = "java.template.annotation"
+extension = "java"
+body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic @interface $NAME$ {\n    $END$\n}\n"

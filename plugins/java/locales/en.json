@@ -100,5 +100,10 @@
   "java.move.unnamed-package": "The file uses classes of the unnamed package, which no other package can import",
   "java.move.package-exists": "Package {name} has classes already; the moved ones join them",
   "java.move.outside-sources": "That folder is not in the file's source folder",
-  "java.move.unnamed-target": "Classes cannot move into the source folder itself: choose a package folder"
+  "java.move.unnamed-target": "Classes cannot move into the source folder itself: choose a package folder",
+  "java.template.class": "Java Class…",
+  "java.template.interface": "Java Interface…",
+  "java.template.enum": "Java Enum…",
+  "java.template.record": "Java Record…",
+  "java.template.annotation": "Java Annotation…"
 }
