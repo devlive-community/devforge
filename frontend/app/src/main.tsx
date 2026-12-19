@@ -18,6 +18,7 @@ import { connectSettings } from "./settings/store.ts";
 import { connectTasks } from "./tasks/store.ts";
 import { Welcome } from "./welcome/Welcome.tsx";
 import { connectWorkbench } from "./workbench/store.ts";
+import { connectPluginCommands } from "./workbench/pluginCommands.ts";
 import "./styles.css";
 
 /** How long the first frame waits for translations before it shows English. */
@@ -54,6 +55,7 @@ if (root) {
   void connectQuit();
   if (boot().view.kind === "project") {
     void connectWorkbench();
+    void connectPluginCommands();
     void connectEditor();
     void connectFileDialogs();
     void connectFindInFiles();

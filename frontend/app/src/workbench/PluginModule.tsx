@@ -12,6 +12,7 @@ import { openFile, useEditor } from "../editor/store.ts";
 import { showMerge } from "../merge/store.ts";
 import { core } from "../dfp.ts";
 import i18n, { pluginText } from "../i18n.ts";
+import { onPluginCommand } from "./pluginCommands.ts";
 
 /** Where the page loads a plugin's file from (crates/app/devforge-desktop/src/plugin_files.rs). */
 export function pluginFileUrl(plugin: string, path: string, version: string): string {
@@ -62,6 +63,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     openFile: (path, at) => void openFile(path, at ? { reveal: { line: at.line, from: at.from, to: at.to } } : {}),
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
     activeFile: () => activeFile(useEditor.getState().layout),
+    onCommand: (command, handler) => (command.startsWith(`${plugin}.`) ? onPluginCommand(command, handler) : () => {}),
     onActiveFile: (listener) =>
       useEditor.subscribe((state, previous) => {
         const now = activeFile(state.layout);

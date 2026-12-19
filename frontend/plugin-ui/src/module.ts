@@ -65,6 +65,13 @@ export interface PluginUiSdk {
   /** Calls `listener` with the active editor's file each time it changes; returns a stop. */
   onActiveFile(listener: (path: string | null) => void): () => void;
   /**
+   * Takes `command`, one of the plugin's own (`<plugin>.<name>`) that a menu action of the
+   * plugin names, with the action's arguments; returns a stop. A command
+   * `<plugin>.<window>.<name>` opens the plugin's tool window `<window>` first, and waits for
+   * its module to take it.
+   */
+  onCommand(command: string, handler: (args: unknown) => void): () => void;
+  /**
    * Shows a three-way merge: `ours` and `theirs` side by side with the result between them,
    * starting as what both changed from `base`. Resolves with the text the user applied, or
    * null when they cancelled. Rejects with `merge.invalid` when a version has no text.

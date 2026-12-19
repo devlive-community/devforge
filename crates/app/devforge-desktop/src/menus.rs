@@ -95,6 +95,12 @@ const RUN_COMMANDS: [(&str, &str); 12] = [
     ("platform.debug.toggleBreakpoint", "toggleBreakpoint"),
 ];
 
+/// Hands a window a command of a plugin's UI modules (`{plugin, command, args}`): a menu
+/// action of the plugin named it (`<plugin>.<name>`) and no code registered it. When the
+/// command is `<plugin>.<window>.<name>` and `<plugin>.<window>` is a tool window of the
+/// plugin, the page opens that window first, so that its module is there to take it.
+pub const PLUGIN_COMMAND: &str = "plugin/command";
+
 /// Tells a window to act on its editors (`{ "command": "closeTab" }`, …).
 pub const EDITOR_COMMAND: &str = "editor/command";
 
@@ -237,6 +243,7 @@ pub struct Menus {
     menus: Arc<MenuRegistry>,
     commands: Arc<CommandRegistry>,
     translations: Arc<Translations>,
+    windows: Arc<Windows>,
     /// Owns the platform's commands.
     _scope: Arc<Scope>,
     listeners: Listeners,
@@ -450,6 +457,7 @@ impl Menus {
             menus,
             commands,
             translations,
+            windows,
             _scope: scope,
             quit,
             listeners: Listeners::default(),
@@ -739,6 +747,19 @@ impl Menus {
         {
             return Err(Error::new("menu.action.unavailable").with("action", id));
         }
+        // A plugin's own command that no code registered goes to its UI modules in the window.
+        let own = format!("{}.", action.plugin);
+        if self.commands.info(&action.command).is_none()
+            && action.plugin.as_str() != PLATFORM
+            && action.command.starts_with(&own)
+        {
+            self.windows.notify(
+                window,
+                PLUGIN_COMMAND,
+                json!({ "plugin": action.plugin, "command": action.command, "args": args }),
+            );
+            return Ok(Value::Null);
+        }
         self.commands.execute(&action.command, &context, args)
     }
 
@@ -936,7 +957,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 40] = [
+    let groups: [(&str, Option<&str>, bool, &str); 41] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1010,6 +1031,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ),
         ("ProjectView.Popup.Path", None, false, PROJECT_VIEW_POPUP),
         ("ProjectView.Popup.Run", None, false, PROJECT_VIEW_POPUP),
+        ("ProjectView.Popup.Vcs", None, false, PROJECT_VIEW_POPUP),
     ];
     for (id, text, popup, placement) in groups {
         menus.add_group(GroupDef {

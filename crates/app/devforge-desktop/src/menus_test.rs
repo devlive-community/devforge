@@ -422,3 +422,47 @@ platform = ">=0.1.0"
         )
         .expect("runs with its template");
 }
+
+#[test]
+fn a_plugin_s_own_unregistered_commands_go_to_its_ui_modules() {
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    let git = PluginId::parse("org.devlive.devforge.git").expect("git");
+    let action = |id: &str, command: &str| devforge_core::ActionDef {
+        id: id.into(),
+        plugin: git.clone(),
+        command: command.into(),
+        text: "t".into(),
+        role: None,
+        when: None,
+        keybinding: None,
+        placements: vec![devforge_core::Placement::parse("Editor.Popup.Vcs").expect("group")],
+    };
+    menus.registry().add_action(action(
+        "git.history",
+        "org.devlive.devforge.git.log.showHistory",
+    ));
+    menus
+        .registry()
+        .add_action(action("git.other", "org.devlive.devforge.maven.run"));
+    let keys = serde_json::Map::new();
+    assert_eq!(
+        menus
+            .run_with(
+                "project-1",
+                "git.history",
+                serde_json::json!({ "path": "/w/A.java" }),
+                &keys
+            )
+            .expect("handed to the page"),
+        serde_json::Value::Null
+    );
+    // Someone else's command is not the plugin's to hand over.
+    assert_eq!(
+        menus
+            .run_with("project-1", "git.other", serde_json::Value::Null, &keys)
+            .expect_err("not its own")
+            .code(),
+        "command.not-found"
+    );
+}
