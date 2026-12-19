@@ -269,6 +269,9 @@
       },
       "pick": {
         "invalid": "此字段没有可选择的内容"
+      },
+      "here": {
+        "nothing": "这里没有可运行的内容"
       }
     },
     "debug": {
@@ -429,7 +432,9 @@
     "revealInFinder": "在访达中显示",
     "revealInExplorer": "在资源管理器中显示",
     "revealInFileManager": "打开所在文件夹",
-    "selectInProject": "在项目视图中定位"
+    "selectInProject": "在项目视图中定位",
+    "runFile": "运行当前文件",
+    "debugFile": "调试当前文件"
   },
   "appMenu": {
     "services": "服务",
@@ -838,7 +843,9 @@
         "skipped": "已跳过",
         "aborted": "未完成"
       }
-    }
+    },
+    "temporary": "临时",
+    "noEditor": "先打开要运行的文件"
   },
   "debug": {
     "panel": {
