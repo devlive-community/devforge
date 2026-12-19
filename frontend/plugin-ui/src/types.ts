@@ -30,7 +30,7 @@ export type ViewNode =
   | { type: "toolbar"; items: ToolbarItem[] }
   | { type: "search"; target: string; placeholder?: string | null }
   | { type: "list"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
-  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; onDrop?: Invoke | null; contextMenu?: string | null; empty?: string | null }
+  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; onDrop?: Invoke | null; contextMenu?: string | null; reveal?: string | null; empty?: string | null }
   | { type: "table"; id: string; source: Source; columns: ColumnSpec[]; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
   | { type: "empty"; title: string; description?: string | null; icon?: string | null; action?: string | null }
   | { type: "markdown"; text: string }

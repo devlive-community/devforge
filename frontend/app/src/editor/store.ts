@@ -12,6 +12,7 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { errorText, pluginErrorMessage } from "../errors.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
+import { selectInProject } from "../workbench/selectIn.ts";
 import { showFileStructure } from "./FileStructure.tsx";
 import { requestReveal, type Position } from "./reveals.ts";
 import {
@@ -350,6 +351,9 @@ export async function connectEditor(): Promise<void> {
       const group = layout.groups[groupId];
       const which = command === "closeOtherTabs" ? "others" : command === "closeTabsToRight" ? "right" : "all";
       if (group && tabKey) closeTabs(groupId, tabsToClose(group, tabKey, which));
+    } else if (command === "selectInProject") {
+      const path = args?.path ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
+      if (path) void selectInProject(path);
     } else if (command === "copyPath") {
       const itemPath = typeof args?.item?.path === "string" ? args.item.path : undefined;
       const path = args?.path ?? itemPath ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);

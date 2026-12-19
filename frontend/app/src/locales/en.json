@@ -427,7 +427,8 @@
     "deleteFile": "Delete…",
     "revealInFinder": "Reveal in Finder",
     "revealInExplorer": "Show in Explorer",
-    "revealInFileManager": "Open Containing Folder"
+    "revealInFileManager": "Open Containing Folder",
+    "selectInProject": "Select in Project View"
   },
   "appMenu": {
     "services": "Services",
@@ -478,7 +479,8 @@
       "apply": "Move",
       "nothing": "There is nothing here to move"
     },
-    "pathCopied": "Path copied"
+    "pathCopied": "Path copied",
+    "noFileTree": "No view shows the project’s files"
   },
   "view": {
     "loading": "Loading…",

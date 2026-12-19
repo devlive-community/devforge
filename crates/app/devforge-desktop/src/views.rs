@@ -113,6 +113,10 @@ pub enum ViewNode {
         /// `{items, target}`.
         #[serde(default)]
         on_drop: Option<Invoke>,
+        /// The field of its items holding a file path: the tree takes part in Select in
+        /// Project View, opening the folders down to a file and selecting it.
+        #[serde(default)]
+        reveal: Option<String>,
         /// The menu group its items' context menu shows, such as `ProjectView.Popup`.
         #[serde(default)]
         context_menu: Option<String>,

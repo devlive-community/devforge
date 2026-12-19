@@ -55,7 +55,7 @@ fn every_window_has_file_edit_and_window_menus() {
     assert_eq!(
         shape(&menus.main_menu("project-1")),
         format!(
-            "File[Open… Open File… - Save All - Settings… Plugins… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files… - Generate… Reformat Code] Navigate[Search Everywhere… Class… File… Symbol… File Structure… - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info] Refactor[Rename… Move… - Undo Refactoring] Run[Run Debug Stop - Resume Program Pause Program Step Over Step Into Step Out - Toggle Line Breakpoint - Edit Configurations…] Window[Minimize Zoom - Split Right Split Down Annotate]"
+            "File[Open… Open File… - Save All - Settings… Plugins… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files… - Generate… Reformat Code] Navigate[Search Everywhere… Class… File… Symbol… File Structure… Select in Project View - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info] Refactor[Rename… Move… - Undo Refactoring] Run[Run Debug Stop - Resume Program Pause Program Step Over Step Into Step Out - Toggle Line Breakpoint - Edit Configurations…] Window[Minimize Zoom - Split Right Split Down Annotate]"
         )
     );
 }
@@ -340,7 +340,7 @@ fn context_menus_show_what_fits_where_they_were_opened() {
     );
     assert_eq!(
         shape(&menus.context_menu("project-1", super::EDITOR_TAB_POPUP, &none)),
-        "Close Tab Close Other Tabs Close Tabs to the Right Close All Tabs - Copy Path - Split Right Split Down"
+        "Close Tab Close Other Tabs Close Tabs to the Right Close All Tabs - Select in Project View Copy Path - Split Right Split Down"
     );
     // Copy Path needs nothing; the file actions need a file.
     assert_eq!(

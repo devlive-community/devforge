@@ -3,6 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 
 import { ItemIcon } from "./icons.tsx";
+import { isWithin, onReveal } from "./reveal.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { field, type ColumnSpec, type Invoke, type Item, type ItemTemplate, type ViewHost } from "./types.ts";
@@ -308,8 +309,9 @@ export function TreeView({
   onActivate,
   onDrop,
   contextMenu,
+  reveal,
   empty,
-}: CollectionProps & { item: ItemTemplate; onDrop?: Invoke | null | undefined }) {
+}: CollectionProps & { item: ItemTemplate; onDrop?: Invoke | null | undefined; reveal?: string | null | undefined }) {
   const top = usePages(host, id, null, query, refresh);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [children, setChildren] = useState<ReadonlyMap<string, Item[]>>(new Map());
@@ -353,6 +355,47 @@ export function TreeView({
   const [dropOn, setDropOn] = useState<string | null>(null);
   const dragging = Boolean(onDrop && host.drop);
 
+  // Revealing a file: open the folders down to it, then select it once its row is there.
+  const loaded = useRef({ top: top.items, children, query });
+  loaded.current = { top: top.items, children, query };
+  const [selectKey, setSelectKey] = useState<string | null>(null);
+  // Registered again once the first page is in, so a request made before is answered.
+  const ready = top.items.length > 0;
+  useEffect(() => {
+    if (!reveal || !ready) return undefined;
+    return onReveal(async (target) => {
+      const { top: items, children: known, query: asked } = loaded.current;
+      const fetched = new Map(known);
+      const opened: string[] = [];
+      let level = items;
+      for (;;) {
+        const entry = level.find((e) => {
+          const path = field(e, reveal);
+          return path === target || isWithin(target, path);
+        });
+        if (!entry) return false;
+        const key = keyOf(entry);
+        if (field(entry, reveal) === target) {
+          setChildren(fetched);
+          setExpanded((s) => new Set([...s, ...opened]));
+          setSelectKey(key);
+          return true;
+        }
+        let kids = fetched.get(key);
+        if (!kids) {
+          try {
+            kids = (await host.page(id, key, asked, 0, 500)).items;
+          } catch {
+            return false;
+          }
+          fetched.set(key, kids);
+        }
+        opened.push(key);
+        level = kids;
+      }
+    });
+  }, [reveal, ready, host, id, item.text]);
+
   const toggle = async (entry: Item, open: boolean) => {
     const key = keyOf(entry);
     if (!open) {
@@ -392,6 +435,14 @@ export function TreeView({
     else if (onActivate) host.invoke(onActivate.command, row.item);
   };
   const nav = useRows(rows.length, activate);
+  useEffect(() => {
+    if (selectKey === null) return;
+    const index = rows.findIndex((row) => row.key === selectKey);
+    if (index >= 0) {
+      nav.setActive(index);
+      setSelectKey(null);
+    }
+  }, [selectKey, rows, nav]);
 
   if (top.error && top.items.length === 0) return <Failure host={host} error={top.error} retry={top.reload} />;
   if (top.loading && top.items.length === 0) return <Loading host={host} />;

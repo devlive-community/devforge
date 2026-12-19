@@ -113,12 +113,13 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 ];
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 24] = [
+const EDITOR_COMMANDS: [(&str, &str); 25] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
     ("platform.editor.closeAllTabs", "closeAllTabs"),
     ("platform.editor.copyPath", "copyPath"),
+    ("platform.editor.selectInProject", "selectInProject"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
     ("platform.editor.expandSelection", "expandSelection"),
@@ -1356,6 +1357,17 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .when("window.kind == 'project' && item.path")
         .in_group("ProjectView.Popup.Path"),
+        // The file of the active editor, or of the tab a context menu was opened on, in the
+        // tree that shows the project's files.
+        command(
+            "platform.selectInProject",
+            "action.selectInProject",
+            "platform.editor.selectInProject",
+        )
+        .keys("Alt+F1")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Search@after:platform.fileStructure")
+        .also_in(&["EditorTab.Popup.Path@first"]),
         // The path of the tab, or of the item, a context menu was opened on.
         command(
             "platform.copyPath",

@@ -18,4 +18,6 @@ onActivate = { command = "platform.editor.open" }
 contextMenu = "ProjectView.Popup"
 # Dragging files onto a folder moves them there (classes through their language).
 onDrop = { command = "platform.files.drop" }
+# Select in Project View finds files by their path.
+reveal = "path"
 empty = "project.empty"
