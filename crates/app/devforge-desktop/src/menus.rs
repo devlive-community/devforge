@@ -344,6 +344,26 @@ impl Menus {
                 Ok(Value::Null)
             })?;
         }
+        // An entry of New made by a file template: its action id names the template.
+        let template_windows = Arc::clone(&windows);
+        commands.register(
+            crate::file_templates::NEW_FROM_TEMPLATE,
+            &platform,
+            &scope,
+            None,
+            move |context, args| {
+                let window = window_of(context)?;
+                let template = context
+                    .get("action.id")
+                    .ok_or_else(|| Error::new("files.template-unknown"))?;
+                template_windows.notify(
+                    &window,
+                    FILE_COMMAND,
+                    json!({ "command": "newFromTemplate", "args": { "item": args["item"], "template": template } }),
+                );
+                Ok(Value::Null)
+            },
+        )?;
         for (id, command) in RUN_COMMANDS {
             let windows = Arc::clone(&windows);
             commands.register(id, &platform, &scope, None, move |context, _| {

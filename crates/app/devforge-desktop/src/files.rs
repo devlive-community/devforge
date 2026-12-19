@@ -5,10 +5,12 @@
 //! names (a new file's may have folders before it: `a/b/C.java`). Open documents follow their
 //! files when renamed or moved; files whose documents have unsaved changes are not trashed.
 //!
-//! Routes: `files/create {parent, name, kind}` → `{path}`; `files/rename {path, name}` →
+//! Routes: `files/create {parent, name, kind}` → `{path}`; `files/createFromTemplate {parent,
+//! name, template}` → `{path, line, column}` (see [`crate::file_templates`]); `files/rename {path, name}` →
 //! `{path}`; `files/move {paths, folder}` → `{paths}`; `files/trash {paths}`;
 //! `files/reveal {path}`.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -19,8 +21,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::documents::Documents;
+use crate::file_templates::{FileTemplates, fill, package_of, today};
 use crate::projects::Projects;
 use crate::sessions::{from_value, to_value};
+use crate::workspace::Workspaces;
 
 /// Characters no name may have, on any system the project may be opened on.
 const FORBIDDEN: &[char] = &['<', '>', ':', '"', '|', '?', '*', '\0', '\\'];
@@ -36,6 +40,17 @@ pub enum Kind {
 pub struct Files {
     projects: Arc<Projects>,
     documents: Arc<Documents>,
+    templates: Arc<FileTemplates>,
+    workspaces: Arc<Workspaces>,
+}
+
+/// A file made from a template, and where its cursor goes: a zero-based line and a UTF-16
+/// column.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Made {
+    pub path: PathBuf,
+    pub line: usize,
+    pub column: usize,
 }
 
 fn io(code: &'static str, path: &Path, error: &std::io::Error) -> Error {
@@ -63,10 +78,17 @@ fn segments(name: &str, nested: bool) -> Result<Vec<&str>> {
 }
 
 impl Files {
-    pub fn new(projects: Arc<Projects>, documents: Arc<Documents>) -> Self {
+    pub fn new(
+        projects: Arc<Projects>,
+        documents: Arc<Documents>,
+        templates: Arc<FileTemplates>,
+        workspaces: Arc<Workspaces>,
+    ) -> Self {
         Self {
             projects,
             documents,
+            templates,
+            workspaces,
         }
     }
 
@@ -120,6 +142,61 @@ impl Files {
             }
         }
         Ok(path)
+    }
+
+    /// Makes a file from the template `template` in folder `parent`: `name` names it, with
+    /// folders before it if wanted; the template's extension is added unless `name` has it.
+    pub fn create_from_template(
+        &self,
+        window: &str,
+        parent: &Path,
+        name: &str,
+        template: &str,
+    ) -> Result<Made> {
+        let template = self
+            .templates
+            .get(template)
+            .ok_or_else(|| Error::new("files.template-unknown").with("template", template))?;
+        let suffix = format!(".{}", template.extension);
+        let file = if name.ends_with(&suffix) {
+            name.to_string()
+        } else {
+            format!("{name}{suffix}")
+        };
+        let stem = file
+            .rsplit('/')
+            .next()
+            .and_then(|last| last.strip_suffix(&suffix))
+            .unwrap_or_default()
+            .to_string();
+        if stem.is_empty() {
+            return Err(Error::new("file.name-invalid").with("name", name));
+        }
+        let (root, parent) = self.inside(window, parent)?;
+        let path = segments(&file, true)?
+            .iter()
+            .fold(parent, |path, segment| path.join(segment));
+        let folder = path.parent().unwrap_or(&root).to_path_buf();
+        let project = self.workspaces.get(&root).map(|info| info.project);
+        let variables = BTreeMap::from([
+            ("NAME", stem),
+            ("PACKAGE", package_of(&folder, project.as_deref())),
+            ("DATE", today()),
+        ]);
+        let filled = fill(&template.body, &variables);
+        let made = self.create(window, &root, &relative(&root, &path), Kind::File)?;
+        fs::write(&made, &filled.text).map_err(|e| io("file.create-failed", &made, &e))?;
+        let before = &filled.text[..filled.cursor];
+        let line = before.matches('\n').count();
+        let column = before
+            .rsplit('\n')
+            .next()
+            .map_or(0, |last| last.encode_utf16().count());
+        Ok(Made {
+            path: made,
+            line,
+            column,
+        })
     }
 
     /// Gives the file or folder at `path` the name `name`, in the same folder.
@@ -261,6 +338,22 @@ impl Files {
             let path = this.create(&label, &params.parent, &params.name, params.kind)?;
             Ok(json!({ "path": path }))
         })?;
+        #[derive(Deserialize)]
+        struct TemplateParams {
+            parent: PathBuf,
+            name: String,
+            template: String,
+        }
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/createFromTemplate", move |params, _context| {
+            let params: TemplateParams = from_value(params)?;
+            to_value(&this.create_from_template(
+                &label,
+                &params.parent,
+                &params.name,
+                &params.template,
+            )?)
+        })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("files/rename", move |params, _context| {
             let params: RenameParams = from_value(params)?;
@@ -287,6 +380,16 @@ impl Files {
         })?;
         Ok(())
     }
+}
+
+/// `path` under `root` as `/`-separated segments.
+fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Whether `to` is `from` written with other letter case, on a system that ignores case.

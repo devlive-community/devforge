@@ -246,6 +246,7 @@ impl Core {
         let templates = Arc::new(Templates::default());
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
+        let file_templates: Arc<crate::file_templates::FileTemplates> = Arc::default();
         // What projects run, and their processes.
         let run_types = Arc::new(RunTypes::default());
         let executions = Executions::new(
@@ -275,6 +276,7 @@ impl Core {
             indexes: Arc::clone(&declared_indexes),
             symbols: Arc::clone(&symbols),
             file_systems: Arc::clone(&file_systems),
+            file_templates: Arc::clone(&file_templates),
         }));
         let reach = Arc::downgrade(&plugins);
         structures.set_caller(move |plugin, implementation, method, args| {
@@ -646,7 +648,12 @@ impl Core {
                 menus.changed();
             }
         });
-        let project_files = Arc::new(Files::new(Arc::clone(&projects), Arc::clone(&documents)));
+        let project_files = Arc::new(Files::new(
+            Arc::clone(&projects),
+            Arc::clone(&documents),
+            file_templates,
+            Arc::clone(&workspaces),
+        ));
         Ok(Self {
             translations,
             workbench,

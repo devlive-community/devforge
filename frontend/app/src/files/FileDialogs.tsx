@@ -24,6 +24,7 @@ type Asked =
   | { kind: "create"; folder: string; dir: boolean }
   | { kind: "rename"; item: FileItem }
   | { kind: "move"; item: FileItem }
+  | { kind: "template"; folder: string; template: string }
   | { kind: "delete"; item: FileItem };
 
 const useDialogs = create<{ asked: Asked | null; busy: boolean }>()(() => ({ asked: null, busy: false }));
@@ -69,7 +70,7 @@ export async function connectFileDialogs(): Promise<void> {
   client?.subscribe("files/command", (params) => {
     const { command, args } = (params ?? {}) as {
       command?: string;
-      args?: { item?: FileItem; items?: FileItem[]; target?: FileItem } | null;
+      args?: { item?: FileItem; items?: FileItem[]; target?: FileItem; template?: string } | null;
     };
     if (command === "drop") {
       if (args?.target && args.items) void dropInto(args.items, args.target);
@@ -82,6 +83,11 @@ export async function connectFileDialogs(): Promise<void> {
       case "newFile":
       case "newFolder":
         useDialogs.setState({ asked: { kind: "create", folder: dir ? item.path : folderOf(item.path), dir: command === "newFolder" } });
+        break;
+      case "newFromTemplate":
+        if (typeof args?.template === "string") {
+          useDialogs.setState({ asked: { kind: "template", folder: dir ? item.path : folderOf(item.path), template: args.template } });
+        }
         break;
       case "rename":
         useDialogs.setState({ asked: { kind: "rename", item } });
@@ -119,7 +125,7 @@ function projectPath(relative: string): string {
 }
 
 /** Asks for a name: a new file's or folder's, a new one for a file, or a folder to move to. */
-function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "rename" | "move" }> }) {
+function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "rename" | "move" | "template" }> }) {
   const { t } = useTranslation();
   const busy = useDialogs((state) => state.busy);
   const initial =
@@ -138,7 +144,17 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
   const submit = async () => {
     if (!ready || busy) return;
     useDialogs.setState({ busy: true });
-    if (asked.kind === "create") {
+    if (asked.kind === "template") {
+      const made = await call<{ path: string; line: number; column: number }>("files/createFromTemplate", {
+        parent: asked.folder,
+        name: name.trim(),
+        template: asked.template,
+      });
+      useDialogs.setState({ busy: false });
+      if (!made) return;
+      close();
+      void openFile(made.path, { reveal: { line: made.line, from: made.column, to: made.column } });
+    } else if (asked.kind === "create") {
       const made = await call<{ path: string }>("files/create", { parent: asked.folder, name: name.trim(), kind: asked.dir ? "dir" : "file" });
       useDialogs.setState({ busy: false });
       if (!made) return;
@@ -170,14 +186,22 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
       ? t("files.rename", { name: initial })
       : asked.kind === "move"
         ? t("files.move", { name: asked.item.name ?? nameOf(asked.item.path) })
-        : t(asked.dir ? "files.newFolder" : "files.newFile");
+        : asked.kind === "template"
+          ? t("files.newFromTemplate")
+          : t(asked.dir ? "files.newFolder" : "files.newFile");
   return (
     <Modal
       open
       onOpenChange={(open) => !open && close()}
       title={title}
       description={
-        asked.kind === "create" && !asked.dir ? t("files.newFileHint") : asked.kind === "move" ? t("files.moveHint") : undefined
+        asked.kind === "create" && !asked.dir
+          ? t("files.newFileHint")
+          : asked.kind === "move"
+            ? t("files.moveHint")
+            : asked.kind === "template"
+              ? t("files.templateHint")
+              : undefined
       }
       closeLabel={t("common.close")}
       size="sm"
@@ -235,5 +259,6 @@ export function FileDialogs() {
       />
     );
   }
-  return <NameDialog key={asked.kind === "create" ? asked.folder : `${asked.kind}:${asked.item.path}`} asked={asked} />;
+  const key = asked.kind === "create" ? asked.folder : asked.kind === "template" ? `${asked.template}:${asked.folder}` : `${asked.kind}:${asked.item.path}`;
+  return <NameDialog key={key} asked={asked} />;
 }

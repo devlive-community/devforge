@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use super::{Files, Kind};
 use crate::documents::{Change, Documents};
+use crate::file_templates::{FileTemplates, template_def};
 use crate::testing::{FakeShell, projects};
+use crate::workspace::Workspaces;
 
 const WINDOW: &str = "project-1";
 
@@ -29,7 +31,36 @@ fn fixture() -> Fixture {
         .expect("projects")
         .insert(WINDOW.into(), root.clone());
     let documents = Arc::new(Documents::new().expect("documents"));
-    let files = Files::new(Arc::new(projects(&shell)), Arc::clone(&documents));
+    let templates: Arc<FileTemplates> = Arc::default();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.java"
+name = "java.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    templates.add(
+        template_def(
+            &manifest,
+            &serde_json::json!({
+                "id": "class",
+                "text": "java.template.class",
+                "extension": "java",
+                "body": "#if ($PACKAGE$)package $PACKAGE$;\n\n#endclass $NAME$ {\n    $END$\n}\n"
+            }),
+        )
+        .expect("template"),
+    );
+    let files = Files::new(
+        Arc::new(projects(&shell)),
+        Arc::clone(&documents),
+        templates,
+        Arc::new(Workspaces::new(None).expect("workspaces")),
+    );
     Fixture {
         _temp: temp,
         root,
@@ -203,4 +234,32 @@ fn files_go_to_the_trash_unless_their_changes_are_unsaved() {
 
     f.files.reveal(WINDOW, &main).expect("reveal");
     assert_eq!(*f.shell.revealed.lock().expect("revealed"), [main]);
+}
+
+#[test]
+fn templates_make_files_with_their_package_and_name() {
+    let f = fixture();
+    fs::create_dir_all(f.root.join("src/main/java/com")).expect("folders");
+    let made = f
+        .files
+        .create_from_template(
+            WINDOW,
+            &f.root.join("src/main/java/com"),
+            "shop/Cart",
+            "com.example.java.fileTemplate.class",
+        )
+        .expect("made");
+    assert_eq!(made.path, f.root.join("src/main/java/com/shop/Cart.java"));
+    assert_eq!(
+        fs::read_to_string(&made.path).expect("read"),
+        "package com.shop;\n\nclass Cart {\n    \n}\n"
+    );
+    assert_eq!((made.line, made.column), (3, 4));
+    assert_eq!(
+        f.files
+            .create_from_template(WINDOW, &f.root, "X", "nope")
+            .expect_err("unknown")
+            .code(),
+        "files.template-unknown"
+    );
 }

@@ -353,7 +353,8 @@
       "outside-project": "{path} is outside the project",
       "project-root": "The project folder itself cannot be changed here",
       "into-itself": "{path} cannot move into itself",
-      "unsaved": "{path} has unsaved changes: save or discard them first"
+      "unsaved": "{path} has unsaved changes: save or discard them first",
+      "template-unknown": "That template is no longer there"
     }
   },
   "menu": {
@@ -962,6 +963,8 @@
     "deleteApply": "Move to Trash",
     "move": "Move {name}",
     "moveHint": "To the folder, relative to the project; empty for the project folder",
-    "moveApply": "Move"
+    "moveApply": "Move",
+    "newFromTemplate": "New",
+    "templateHint": "The name, without the extension; use / to put it in folders"
   }
 }

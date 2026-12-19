@@ -118,6 +118,7 @@ pub struct Targets {
     pub indexes: Arc<DeclaredIndexes>,
     pub symbols: Arc<SymbolSources>,
     pub file_systems: Arc<FileSystems>,
+    pub file_templates: Arc<crate::file_templates::FileTemplates>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -1068,6 +1069,13 @@ impl Plugins {
         for payload in extensions(manifest, ACTION_GROUP_POINT) {
             self.targets.menus.add_group(group_def(&id, payload)?);
         }
+        for payload in extensions(manifest, crate::file_templates::FILE_TEMPLATE_POINT) {
+            let template = crate::file_templates::template_def(manifest, payload)?;
+            self.targets
+                .menus
+                .add_action(crate::file_templates::action_of(&template)?);
+            self.targets.file_templates.add(template);
+        }
         for payload in extensions(manifest, TOOL_WINDOW_POINT) {
             let (window, view) = tool_window(manifest, &record.location, payload)?;
             if let Some(view) = view {
@@ -1189,6 +1197,7 @@ impl Plugins {
         self.targets.indexes.remove_plugin(plugin);
         self.targets.symbols.remove_plugin(plugin);
         self.targets.file_systems.remove_plugin(plugin);
+        self.targets.file_templates.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
         self.targets.markers.remove_plugin(plugin);

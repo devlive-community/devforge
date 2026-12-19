@@ -125,6 +125,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         indexes: Arc::default(),
         symbols: Arc::default(),
         file_systems: Arc::default(),
+        file_templates: Arc::default(),
         settings: Arc::new(
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)
                 .expect("settings"),
