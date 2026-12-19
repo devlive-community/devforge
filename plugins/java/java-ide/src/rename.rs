@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use devforge_java_hir::{Body, Pat};
 use devforge_java_stubs::{MethodStub, Modifiers, TypeRef};
 use devforge_java_syntax::kinds::{
-    self, BLOCK_COMMENT, DOC_COMMENT, LINE_COMMENT, STRING_LITERAL, TEXT_BLOCK,
+    self, BLOCK_COMMENT, DOC_COMMENT, LINE_COMMENT, PACKAGE_DECL, STRING_LITERAL, TEXT_BLOCK,
 };
 use devforge_syntax::NodeOrToken;
 
@@ -51,6 +51,8 @@ pub struct RenameEdit {
     pub end: usize,
     /// The text replaced: the old name.
     pub old: String,
+    /// What replaces it.
+    pub text: String,
     /// `code`, `comment` or `string`.
     pub category: &'static str,
 }
@@ -71,8 +73,9 @@ pub struct RenameConflict {
 pub struct Rename {
     /// Ordered by file, then by offset.
     pub edits: Vec<RenameEdit>,
-    /// The file named after a renamed class, and its new path.
-    pub moved: Option<(PathBuf, PathBuf)>,
+    /// Files moved, each with its new path: the file named after a renamed class, the files of
+    /// a package.
+    pub moved: Vec<(PathBuf, PathBuf)>,
     pub conflicts: Vec<RenameConflict>,
 }
 
@@ -84,15 +87,17 @@ enum Renamed {
     Field(String),
     /// A variable, a parameter or a type parameter.
     Local,
+    /// The package whose name ends with the segment renamed, by its whole name.
+    Package(String),
 }
 
 /// Words Java keeps for itself, which no name may be.
-const RESERVED: &[&str] = &["true", "false", "null", "_"];
+pub(super) const RESERVED: &[&str] = &["true", "false", "null", "_"];
 /// Words that may name a variable or a method but not a type.
 const NOT_TYPES: &[&str] = &["var", "yield", "record", "sealed", "permits"];
 
 /// Whether `name` can be what is renamed: a Java identifier that is no keyword.
-fn valid(name: &str, class: bool) -> bool {
+pub(super) fn valid(name: &str, class: bool) -> bool {
     let mut chars = name.chars();
     let Some(first) = chars.next() else {
         return false;
@@ -119,7 +124,7 @@ impl Project {
                     start: range.start().into(),
                     end: range.end().into(),
                     name: token.text().to_string(),
-                    text_occurrences: !matches!(renamed, Renamed::Local),
+                    text_occurrences: !matches!(renamed, Renamed::Local | Renamed::Package(_)),
                 }),
                 Ok(None) => Renaming::Nothing,
                 Err(problem) => Renaming::Problem(problem),
@@ -149,6 +154,13 @@ impl Project {
             if old == new_name {
                 return Ok(Rename::default());
             }
+            if let Renamed::Package(package) = &renamed {
+                let target = match package.rsplit_once('.') {
+                    Some((parent, _)) => format!("{parent}.{new_name}"),
+                    None => new_name.to_string(),
+                };
+                return project.move_package(package, &target);
+            }
             project.renaming(&renamed, &declaration, &old, new_name, text_occurrences)
         })
     }
@@ -164,6 +176,24 @@ impl Project {
             return Ok(None);
         };
         let own = place(file, token.text_range());
+        // A segment of the package a file declares: that package, up to the segment.
+        if token.ancestors().any(|n| n.kind() == PACKAGE_DECL) {
+            let package = super::moving::package_of(file);
+            let segments: Vec<&str> = package.split('.').collect();
+            let at = token.text_range().start();
+            let before = token
+                .ancestors()
+                .find(|n| n.kind() == PACKAGE_DECL)
+                .into_iter()
+                .flat_map(|d| d.descendants_with_tokens())
+                .filter_map(NodeOrToken::into_token)
+                .skip_while(|t| t.kind() != kinds::PACKAGE_KW)
+                .filter(|t| t.kind() == kinds::IDENT && t.text_range().start() < at)
+                .count();
+            let prefix = segments[..(before + 1).min(segments.len())].join(".");
+            let declaration = own.ok_or("java.rename.nothing")?;
+            return Ok(Some((Renamed::Package(prefix), declaration)));
+        }
         let declaration = match own.as_ref().filter(|own| self.declared(own).is_some()) {
             Some(own) => own.clone(),
             None => {
@@ -245,7 +275,7 @@ impl Project {
                         .is_some_and(|f| f.stem() == old)
                 {
                     let to = declaration.path.with_file_name(format!("{new_name}.java"));
-                    rename.moved = Some((declaration.path.clone(), to));
+                    rename.moved.push((declaration.path.clone(), to));
                 }
             }
             Renamed::Method(owner, at) => {
@@ -285,6 +315,7 @@ impl Project {
                     ));
                 }
             }
+            Renamed::Package(_) => {}
             Renamed::Local => {
                 if self.binds_in_scope(declaration, new_name) {
                     rename.conflicts.push(error(
@@ -315,12 +346,13 @@ impl Project {
                     start: place.start,
                     end: place.end,
                     old: old.to_string(),
+                    text: new_name.to_string(),
                     category: "code",
                 });
             }
         }
         if text_occurrences && !matches!(renamed, Renamed::Local) {
-            self.mentions(old, &mut seen, &mut rename.edits);
+            self.mentions(old, new_name, &mut seen, &mut rename.edits);
         }
         rename
             .edits
@@ -425,6 +457,7 @@ impl Project {
     fn mentions(
         &self,
         word: &str,
+        new_name: &str,
         seen: &mut HashSet<(PathBuf, usize)>,
         edits: &mut Vec<RenameEdit>,
     ) {
@@ -450,6 +483,7 @@ impl Project {
                             start,
                             end: start + word.len(),
                             old: word.to_string(),
+                            text: new_name.to_string(),
                             category,
                         });
                     }

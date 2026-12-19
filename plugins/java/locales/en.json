@@ -87,5 +87,16 @@
   "java.rename.class-exists": "A class named {name} is there already",
   "java.rename.method-exists": "{class} already has a method {name} with the same parameters",
   "java.rename.field-exists": "{class} already has a field named {name}",
-  "java.rename.variable-exists": "A variable named {name} is declared in the same code already"
+  "java.rename.variable-exists": "A variable named {name} is declared in the same code already",
+  "java.move.class.title": "Move {name} to {to}",
+  "java.move.package.title": "Move package {name} to {to}",
+  "java.move.nothing": "There is no class or package here to move",
+  "java.move.invalid-package": "This is not a package name Java allows",
+  "java.move.same-package": "It is in this package already",
+  "java.move.into-itself": "A package cannot move into itself",
+  "java.move.unknown-root": "The file's folder does not match its package, so where it would go is unknown",
+  "java.move.class-exists": "A class {name} is there already",
+  "java.move.loses-access": "{name} is not public: code of its old package that uses it can no longer reach it",
+  "java.move.unnamed-package": "The file uses classes of the unnamed package, which no other package can import",
+  "java.move.package-exists": "Package {name} has classes already; the moved ones join them"
 }

@@ -101,10 +101,10 @@ fn a_class_is_renamed_with_its_constructors_usages_and_file() {
     );
     assert_eq!(
         renamed.moved,
-        Some((
+        [(
             PathBuf::from("/src/geo/Square.java"),
             PathBuf::from("/src/geo/Box.java")
-        ))
+        )]
     );
     assert!(renamed.conflicts.is_empty());
 

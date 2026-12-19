@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
-use devforge_java_ide::{HierarchyNode, Project, Rename, Renaming, SourceFile};
+use devforge_java_ide::{HierarchyNode, Moving, Project, Rename, Renaming, SourceFile};
 use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -223,10 +223,77 @@ impl Navigation {
         let file = self.parse(path, text);
         Ok(
             match project.rename(&file, offset, &new_name, text_occurrences) {
-                Ok(rename) => change_set(&rename, &old, &new_name),
+                Ok(rename) => change_set(
+                    &rename,
+                    "java.rename.title",
+                    json!({ "from": old, "to": new_name }),
+                ),
                 Err(problem) => json!({ "problem": problem }),
             },
         )
+    }
+
+    /// `prepareMove` of the language service: what a move at `offset` moves, `{kind, name,
+    /// from, packages}` (`kind` `class` or `package`; `packages` those of the project, to
+    /// choose from); `{problem}`; `null` when nothing.
+    pub fn prepare_move(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        Ok(match project.prepare_move(&file, offset) {
+            Moving::Subject {
+                kind,
+                name,
+                from,
+                packages,
+            } => {
+                json!({ "kind": kind, "name": name, "from": from, "packages": packages })
+            }
+            Moving::Problem(problem) => json!({ "problem": problem }),
+            Moving::Nothing => Value::Null,
+        })
+    }
+
+    /// `move` of the language service (`{path, text, offset, target}`): the change set that
+    /// moves what `prepareMove` names to the package `target`, or `{problem}`.
+    pub fn move_to(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct MoveArgs {
+            path: PathBuf,
+            text: String,
+            offset: usize,
+            target: String,
+        }
+        let MoveArgs {
+            path,
+            text,
+            offset,
+            target,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        let (title, name) = match project.prepare_move(&file, offset) {
+            Moving::Subject {
+                kind: "package",
+                name,
+                ..
+            } => ("java.move.package.title", name),
+            Moving::Subject { name, .. } => ("java.move.class.title", name),
+            Moving::Problem(problem) => return Ok(json!({ "problem": problem })),
+            Moving::Nothing => return Ok(Value::Null),
+        };
+        Ok(match project.move_to(&file, offset, &target) {
+            Ok(moved) => change_set(&moved, title, json!({ "name": name, "to": target.trim() })),
+            Err(problem) => json!({ "problem": problem }),
+        })
     }
 
     /// `typeHierarchy` or `callHierarchy` (`{path, text, offset}`): the top of the hierarchy at
@@ -630,9 +697,9 @@ fn rename_name(text: &str, offset: usize) -> Option<&str> {
     (start < end).then(|| &text[start..end])
 }
 
-/// A rename as a change set (see `devforge_refactor::ChangeSet`): the edits of each file, then
+/// A rename or a move as a change set (see `devforge_refactor::ChangeSet`): the edits of each file, then
 /// the file named after a renamed class moved.
-fn change_set(rename: &Rename, old: &str, new_name: &str) -> Value {
+fn change_set(rename: &Rename, title: &str, title_params: Value) -> Value {
     let mut changes: Vec<Value> = Vec::new();
     let mut at = 0;
     while at < rename.edits.len() {
@@ -644,14 +711,14 @@ fn change_set(rename: &Rename, old: &str, new_name: &str) -> Value {
                 "start": edit.start,
                 "end": edit.end,
                 "old": edit.old,
-                "text": new_name,
+                "text": edit.text,
                 "category": edit.category,
             }));
             at += 1;
         }
         changes.push(json!({ "path": path, "kind": "edit", "edits": edits }));
     }
-    if let Some((from, to)) = &rename.moved {
+    for (from, to) in &rename.moved {
         changes.push(json!({ "path": from, "kind": "move", "to": to }));
     }
     let conflicts: Vec<Value> = rename
@@ -677,8 +744,8 @@ fn change_set(rename: &Rename, old: &str, new_name: &str) -> Value {
         })
         .collect();
     json!({
-        "title": "java.rename.title",
-        "titleParams": { "from": old, "to": new_name },
+        "title": title,
+        "titleParams": title_params,
         "changes": changes,
         "conflicts": conflicts,
     })

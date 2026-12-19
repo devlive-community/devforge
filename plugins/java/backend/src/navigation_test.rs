@@ -725,3 +725,45 @@ fn renames_are_change_sets_of_the_project() {
         Value::Null
     );
 }
+
+#[test]
+fn moves_are_change_sets_of_the_project() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    let thing = main.join("p/Thing.java");
+    write(&user, USER);
+    let thing_text = "package p;\nclass Thing { void spin() {} }\n";
+    write(&thing, thing_text);
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    let at = json!({ "path": thing, "version": 1, "text": thing_text, "offset": thing_text.find("Thing").expect("Thing") });
+
+    let subject = navigation
+        .prepare_move(at.clone(), &*sources)
+        .expect("prepare");
+    assert_eq!(
+        subject,
+        json!({ "kind": "class", "name": "Thing", "from": "p", "packages": ["p"] })
+    );
+    let mut asked = at;
+    asked["target"] = json!("q");
+    let set = navigation.move_to(asked, &*sources).expect("move");
+    assert_eq!(set["title"], "java.move.class.title");
+    assert_eq!(set["titleParams"], json!({ "name": "Thing", "to": "q" }));
+    let kinds: Vec<&str> = set["changes"]
+        .as_array()
+        .expect("changes")
+        .iter()
+        .map(|c| c["kind"].as_str().expect("kind"))
+        .collect();
+    assert_eq!(kinds, ["edit", "edit", "move"]);
+    assert_eq!(set["changes"][2]["to"], json!(main.join("q/Thing.java")));
+    // Thing is not public: User, left in p, can no longer reach it.
+    assert_eq!(set["conflicts"][0]["key"], "java.move.loses-access");
+}

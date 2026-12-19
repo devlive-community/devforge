@@ -1032,6 +1032,10 @@ mod usages;
 
 #[path = "rename.rs"]
 mod rename;
+
+#[path = "moving.rs"]
+mod moving;
+pub use moving::Moving;
 pub use rename::{Rename, RenameConflict, RenameEdit, RenameTarget, Renaming};
 
 #[path = "hierarchy.rs"]

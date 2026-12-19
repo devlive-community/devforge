@@ -80,6 +80,7 @@ capabilities = [
   "signatureHelp",
   "inlayHints",
   "rename",
+  "move",
   "diagnostics",
 ]
 triggers = ["."]
