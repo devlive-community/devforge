@@ -205,7 +205,10 @@
       "server-unknown": "The plugin has no language server named {server}",
       "server-failed": "The language server {server} of {plugin} did not start",
       "request-refused": "The language server cannot be asked {method}",
-      "server-not-running": "The language server {server} is not running"
+      "server-not-running": "The language server {server} is not running",
+      "move": {
+        "no-target": "Where to move it was not given"
+      }
     },
     "lsp": {
       "spawn-failed": "The language server {server} could not be started",
@@ -954,6 +957,9 @@
     "renameApply": "Rename",
     "deleteTitle": "{count, plural, one {Delete {name}?} other {Delete # items?}}",
     "deleteBody": "{folder, select, true {The folder and everything in it go} other {It goes}} to the trash, where you can get it back.",
-    "deleteApply": "Move to Trash"
+    "deleteApply": "Move to Trash",
+    "move": "Move {name}",
+    "moveHint": "To the folder, relative to the project; empty for the project folder",
+    "moveApply": "Move"
   }
 }

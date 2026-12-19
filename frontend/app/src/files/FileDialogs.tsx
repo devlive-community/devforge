@@ -7,9 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
+import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
+import { moveThroughLanguage, renameThroughLanguage, type Outcome } from "./languageOps.ts";
 
 /** A file or folder of the project view, as its items carry it. */
 interface FileItem {
@@ -21,6 +23,7 @@ interface FileItem {
 type Asked =
   | { kind: "create"; folder: string; dir: boolean }
   | { kind: "rename"; item: FileItem }
+  | { kind: "move"; item: FileItem }
   | { kind: "delete"; item: FileItem };
 
 const useDialogs = create<{ asked: Asked | null; busy: boolean }>()(() => ({ asked: null, busy: false }));
@@ -58,6 +61,12 @@ export async function connectFileDialogs(): Promise<void> {
       case "delete":
         useDialogs.setState({ asked: { kind: "delete", item } });
         break;
+      case "move":
+        // A file its language can move (a Java class) goes through the move refactoring.
+        void (dir ? Promise.resolve<Outcome>("plain") : moveThroughLanguage(item.path)).then((outcome) => {
+          if (outcome === "plain") useDialogs.setState({ asked: { kind: "move", item } });
+        });
+        break;
       case "reveal":
         void call("files/reveal", { path: item.path });
         break;
@@ -67,11 +76,26 @@ export async function connectFileDialogs(): Promise<void> {
 
 const close = () => useDialogs.setState({ asked: null, busy: false });
 
-/** Asks for a name: a new file's or folder's, or a new one for a file. */
-function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "rename" }> }) {
+/** The folder of `path` relative to the project, `""` for the project's own. */
+function relativeFolder(path: string): string {
+  const view = boot().view;
+  const root = view.kind === "project" ? view.project.path : "";
+  const folder = folderOf(path);
+  return folder.startsWith(root) ? folder.slice(root.length).replace(/^[\\/]/, "") : folder;
+}
+
+function projectPath(relative: string): string {
+  const view = boot().view;
+  const root = view.kind === "project" ? view.project.path : "";
+  return relative.trim() === "" ? root : `${root}/${relative.trim().replace(/^[\\/]+/, "")}`;
+}
+
+/** Asks for a name: a new file's or folder's, a new one for a file, or a folder to move to. */
+function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "rename" | "move" }> }) {
   const { t } = useTranslation();
   const busy = useDialogs((state) => state.busy);
-  const initial = asked.kind === "rename" ? (asked.item.name ?? nameOf(asked.item.path)) : "";
+  const initial =
+    asked.kind === "rename" ? (asked.item.name ?? nameOf(asked.item.path)) : asked.kind === "move" ? relativeFolder(asked.item.path) : "";
   const [name, setName] = useState(initial);
   const input = useRef<HTMLInputElement>(null);
   // Renaming selects the name without its extension, as the part usually changed.
@@ -82,7 +106,7 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
     const dot = initial.lastIndexOf(".");
     field.setSelectionRange(0, dot > 0 && asked.kind === "rename" && asked.item.kind !== "dir" ? dot : initial.length);
   }, [initial, asked]);
-  const ready = name.trim() !== "" && name !== initial;
+  const ready = (name.trim() !== "" || asked.kind === "move") && name !== initial;
   const submit = async () => {
     if (!ready || busy) return;
     useDialogs.setState({ busy: true });
@@ -92,7 +116,22 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
       if (!made) return;
       close();
       if (!asked.dir) void openFile(made.path);
+    } else if (asked.kind === "move") {
+      const moved = await call<{ paths: string[] }>("files/move", { paths: [asked.item.path], folder: projectPath(name) });
+      useDialogs.setState({ busy: false });
+      if (moved) close();
     } else {
+      // A file named after what it declares (a Java class) is renamed with it.
+      if (asked.item.kind !== "dir") {
+        const outcome = await renameThroughLanguage(asked.item.path, name.trim()).catch((reason: unknown) => {
+          toast({ title: errorText(reason), tone: "danger" });
+          return "cancelled" as const;
+        });
+        if (outcome !== "plain") {
+          close();
+          return;
+        }
+      }
       const renamed = await call<{ path: string }>("files/rename", { path: asked.item.path, name: name.trim() });
       useDialogs.setState({ busy: false });
       if (renamed) close();
@@ -101,13 +140,17 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
   const title =
     asked.kind === "rename"
       ? t("files.rename", { name: initial })
-      : t(asked.dir ? "files.newFolder" : "files.newFile");
+      : asked.kind === "move"
+        ? t("files.move", { name: asked.item.name ?? nameOf(asked.item.path) })
+        : t(asked.dir ? "files.newFolder" : "files.newFile");
   return (
     <Modal
       open
       onOpenChange={(open) => !open && close()}
       title={title}
-      description={asked.kind === "create" && !asked.dir ? t("files.newFileHint") : undefined}
+      description={
+        asked.kind === "create" && !asked.dir ? t("files.newFileHint") : asked.kind === "move" ? t("files.moveHint") : undefined
+      }
       closeLabel={t("common.close")}
       size="sm"
       busy={busy}
@@ -117,7 +160,7 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
             {t("common.cancel")}
           </Button>
           <Button variant="primary" disabled={!ready} loading={busy} onClick={() => void submit()}>
-            {t(asked.kind === "rename" ? "files.renameApply" : "files.create")}
+            {t(asked.kind === "rename" ? "files.renameApply" : asked.kind === "move" ? "files.moveApply" : "files.create")}
           </Button>
         </>
       }
@@ -164,5 +207,5 @@ export function FileDialogs() {
       />
     );
   }
-  return <NameDialog key={asked.kind === "rename" ? asked.item.path : asked.folder} asked={asked} />;
+  return <NameDialog key={asked.kind === "create" ? asked.folder : `${asked.kind}:${asked.item.path}`} asked={asked} />;
 }

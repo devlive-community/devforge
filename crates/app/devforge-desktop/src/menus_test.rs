@@ -358,7 +358,7 @@ fn context_menus_show_what_fits_where_they_were_opened() {
     };
     assert_eq!(
         shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &file)),
-        format!("New[File… Folder…] - Rename… Delete… - {reveal} Copy Path")
+        format!("New[File… Folder…] - Rename… Delete… - Refactor[Move…] - {reveal} Copy Path")
     );
     // Nothing of a project's in the welcome window.
     assert_eq!(

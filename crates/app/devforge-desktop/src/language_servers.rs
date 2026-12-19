@@ -1794,16 +1794,11 @@ impl LanguageServers {
         self.ask_move(id, version, "prepareMove", offset, None)
     }
 
-    /// The change set that moves what `prepare_move` names to `target`: `{changeSet, plugin}`,
+    /// The change set that moves what `prepare_move` names to `to` (`{target}`, where to as
+    /// the plugin names it, such as a package; or `{folder}`, a folder): `{changeSet, plugin}`,
     /// `{problem, plugin}`, or `null`.
-    pub fn move_to(
-        &self,
-        id: DocumentId,
-        version: u64,
-        offset: usize,
-        target: &str,
-    ) -> Result<Value> {
-        self.ask_move(id, version, "move", offset, Some(target.to_string()))
+    pub fn move_to(&self, id: DocumentId, version: u64, offset: usize, to: Value) -> Result<Value> {
+        self.ask_move(id, version, "move", offset, Some(to))
     }
 
     fn ask_move(
@@ -1812,7 +1807,7 @@ impl LanguageServers {
         version: u64,
         method: &'static str,
         offset: usize,
-        target: Option<String>,
+        target: Option<Value>,
     ) -> Result<Value> {
         let routed = self.routed(id, Some(version), Some(NO_SERVER), "move")?;
         let this = self.this.clone();
@@ -1827,8 +1822,10 @@ impl LanguageServers {
                     .upgrade()
                     .ok_or_else(|| Error::new("language.service.unavailable"))?;
                 let mut params = language_services::place_params(document, offset);
-                if let Some(target) = &target {
-                    params["target"] = json!(target);
+                for key in ["target", "folder"] {
+                    if let Some(value) = target.as_ref().and_then(|t| t.get(key)) {
+                        params[key] = value.clone();
+                    }
                 }
                 let answer = servers.call_code(def, method, &params)?;
                 let plugin = def.plugin.as_str();
@@ -2453,7 +2450,12 @@ impl LanguageServers {
         let this = Arc::clone(self);
         router.request("language/move", move |params, _context| {
             let params: MoveParams = from_value(params)?;
-            this.move_to(params.id, params.version, params.offset, &params.target)
+            let to = match (params.target, params.folder) {
+                (Some(target), _) => json!({ "target": target }),
+                (None, Some(folder)) => json!({ "folder": folder }),
+                (None, None) => return Err(Error::new("language.move.no-target")),
+            };
+            this.move_to(params.id, params.version, params.offset, to)
         })?;
         let this = Arc::clone(self);
         router.request("language/hierarchy", move |params, _context| {
@@ -2602,7 +2604,12 @@ struct MoveParams {
     id: DocumentId,
     version: u64,
     offset: usize,
-    target: String,
+    /// Where to, as the plugin names it (a package).
+    #[serde(default)]
+    target: Option<String>,
+    /// Or a folder to move into.
+    #[serde(default)]
+    folder: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

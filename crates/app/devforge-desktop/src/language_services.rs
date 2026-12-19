@@ -60,8 +60,9 @@
 //!   or a package elsewhere. `prepareMove` with `{path, version, text, offset}`: what a move
 //!   there moves, `{kind, name, from, packages?}` (`kind` a word of the plugin such as `class`
 //!   or `package`; `from` where it is; `packages` targets to offer), `{problem}` or `null`.
-//!   `move` with `{path, version, text, offset, target}`: the change set that moves it to
-//!   `target`, `{problem}` or `null`.
+//!   `move` with `{path, version, text, offset}` and `target` (where to, as the plugin names it)
+//!   or `folder` (a folder to move into): the change set that moves it there, `{problem}` or
+//!   `null`.
 
 use std::path::{Path, PathBuf};
 

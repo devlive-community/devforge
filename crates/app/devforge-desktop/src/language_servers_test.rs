@@ -1414,7 +1414,7 @@ platform = ">=0.1.0"
     );
     let moved = f
         .servers
-        .move_to(info.id, info.version, 1, "b")
+        .move_to(info.id, info.version, 1, json!({ "target": "b" }))
         .expect("move");
     assert_eq!(moved["changeSet"]["to"], "b");
     assert_eq!(moved["plugin"], "com.example.native");

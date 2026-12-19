@@ -101,11 +101,12 @@ pub const EDITOR_COMMAND: &str = "editor/command";
 pub const FILE_COMMAND: &str = "files/command";
 
 /// Commands the window's file dialogs carry out: (command id, what the page is told).
-const FILE_COMMANDS: [(&str, &str); 5] = [
+const FILE_COMMANDS: [(&str, &str); 6] = [
     ("platform.files.newFile", "newFile"),
     ("platform.files.newFolder", "newFolder"),
     ("platform.files.rename", "rename"),
     ("platform.files.delete", "delete"),
+    ("platform.files.move", "move"),
     ("platform.files.reveal", "reveal"),
 ];
 
@@ -1336,6 +1337,10 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .when("window.kind == 'project' && item.path")
         .in_group("ProjectView.Popup.Edit"),
+        // Through the file's language when it can (a Java class to another package).
+        command("platform.moveFile", "action.move", "platform.files.move")
+            .when("window.kind == 'project' && item.path")
+            .in_group("ProjectView.Popup.Refactor"),
         command(
             "platform.revealFile",
             if cfg!(target_os = "macos") {
