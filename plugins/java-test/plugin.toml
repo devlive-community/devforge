@@ -30,6 +30,8 @@ icon = "test"
 impl = "tests"
 debugger = "java"
 tests = true
+# Run Current File in a test class makes one: of the method on that line, else of the class.
+produces = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

@@ -4,8 +4,10 @@
 //! project model (see [`model`]), makes sure a JUnit Platform launcher of the project's version
 //! is at hand (see [`launcher`]) and answers the `java` command running its runner
 //! (`lib/junit-runner.jar`), which reports each test as it runs. `locate` finds where a test
-//! the runner reported is written.
+//! the runner reported is written; `produce` makes the configuration of the test being
+//! edited (see [`here`]).
 
+pub mod here;
 pub mod launch;
 pub mod launcher;
 pub mod model;
@@ -161,6 +163,15 @@ impl Plugin for TestPlugin {
                 Ok(launch::debug_answer(launch, launch::free_port()?))
             }
             (IMPLEMENTATION, "locate") => Self::locate(host, &args),
+            (IMPLEMENTATION, "produce") => {
+                let path = args["path"].as_str().unwrap_or_default();
+                let text = args["text"].as_str().unwrap_or_default();
+                let line = args["line"]
+                    .as_u64()
+                    .and_then(|l| usize::try_from(l).ok())
+                    .unwrap_or(0);
+                Ok(here::produce(Path::new(path), text, line).unwrap_or(Value::Null))
+            }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
