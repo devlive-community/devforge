@@ -166,7 +166,7 @@ function Node({ host, node }: { host: ViewHost; node: ViewNode }): ReactNode {
     case "list":
       return <ListView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} contextMenu={node.contextMenu} empty={node.empty} />;
     case "tree":
-      return <TreeView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} contextMenu={node.contextMenu} empty={node.empty} />;
+      return <TreeView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} onDrop={node.onDrop} contextMenu={node.contextMenu} empty={node.empty} />;
     case "table":
       return <TableView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} columns={node.columns} onSelect={node.onSelect} onActivate={node.onActivate} contextMenu={node.contextMenu} empty={node.empty} />;
     case "empty":

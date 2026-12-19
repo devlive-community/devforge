@@ -298,7 +298,18 @@ interface TreeRow {
   key: string;
 }
 
-export function TreeView({ host, id, query, refresh, item, onSelect, onActivate, contextMenu, empty }: CollectionProps & { item: ItemTemplate }) {
+export function TreeView({
+  host,
+  id,
+  query,
+  refresh,
+  item,
+  onSelect,
+  onActivate,
+  onDrop,
+  contextMenu,
+  empty,
+}: CollectionProps & { item: ItemTemplate; onDrop?: Invoke | null | undefined }) {
   const top = usePages(host, id, null, query, refresh);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [children, setChildren] = useState<ReadonlyMap<string, Item[]>>(new Map());
@@ -336,6 +347,11 @@ export function TreeView({ host, id, query, refresh, item, onSelect, onActivate,
   }, [refresh, host, id, query]);
 
   const keyOf = (entry: Item) => String(entry.id ?? field(entry, item.text));
+
+  // Dragging items onto a `droppable` one runs `onDrop`.
+  const dragged = useRef<Item | null>(null);
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  const dragging = Boolean(onDrop && host.drop);
 
   const toggle = async (entry: Item, open: boolean) => {
     const key = keyOf(entry);
@@ -408,7 +424,7 @@ export function TreeView({ host, id, query, refresh, item, onSelect, onActivate,
             aria-level={row.depth + 1}
             aria-expanded={parent ? open : undefined}
             aria-selected={index === nav.active}
-            className={rowClass(index === nav.active)}
+            className={cn(rowClass(index === nav.active), dropOn === row.key && "ring-1 ring-inset ring-ring")}
             style={{ paddingLeft: 8 + row.depth * 16 }}
             onClick={() => {
               nav.setActive(index);
@@ -416,6 +432,35 @@ export function TreeView({ host, id, query, refresh, item, onSelect, onActivate,
             }}
             onDoubleClick={() => activate(index)}
             onContextMenu={contextHandler(host, contextMenu, row.item, () => nav.setActive(index))}
+            draggable={dragging || undefined}
+            onDragStart={(event) => {
+              if (!dragging) return;
+              dragged.current = row.item;
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", field(row.item, item.text));
+            }}
+            onDragEnd={() => {
+              dragged.current = null;
+              setDropOn(null);
+            }}
+            onDragOver={(event) => {
+              const source = dragged.current;
+              if (!dragging || !source || !row.item.droppable || keyOf(source) === row.key) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+              if (dropOn !== row.key) setDropOn(row.key);
+            }}
+            onDragLeave={() => {
+              if (dropOn === row.key) setDropOn(null);
+            }}
+            onDrop={(event) => {
+              const source = dragged.current;
+              setDropOn(null);
+              dragged.current = null;
+              if (!source || !onDrop || !row.item.droppable || keyOf(source) === row.key) return;
+              event.preventDefault();
+              host.drop?.(onDrop.command, [source], row.item);
+            }}
           >
             <span
               aria-label={parent ? (open ? host.hostText.collapse : host.hostText.expand) : undefined}

@@ -30,7 +30,7 @@ export type ViewNode =
   | { type: "toolbar"; items: ToolbarItem[] }
   | { type: "search"; target: string; placeholder?: string | null }
   | { type: "list"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
-  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
+  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; onDrop?: Invoke | null; contextMenu?: string | null; empty?: string | null }
   | { type: "table"; id: string; source: Source; columns: ColumnSpec[]; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
   | { type: "empty"; title: string; description?: string | null; icon?: string | null; action?: string | null }
   | { type: "markdown"; text: string }
@@ -49,6 +49,8 @@ export interface ViewHost {
   invoke(command: string, item: Item): void;
   /** Opens the context menu `menu` (a menu group) for `item` at a point; optional. */
   contextMenu?(menu: string, item: Item, at: { x: number; y: number }): void;
+  /** Runs `command` for `items` dragged onto `target`; optional. */
+  drop?(command: string, items: Item[], target: Item): void;
   /** Runs a plugin action from a toolbar. */
   runAction(action: string): void;
   /** The translated text of a plugin action. */

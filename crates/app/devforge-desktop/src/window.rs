@@ -229,6 +229,9 @@ fn create(
         .visible(false)
         .background_color(boot.background(Theme::Light))
         .initialization_script(boot_script(boot))
+        // The page's own drag and drop (moving files in the project view) instead of the
+        // system's file drops, which would swallow it on Windows.
+        .disable_drag_drop_handler()
         .on_page_load(|window, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 let _ = window.show();

@@ -16,4 +16,6 @@ onSelect = { command = "platform.editor.preview" }
 onActivate = { command = "platform.editor.open" }
 # A right click: what plugins (and the platform) offer for files and folders.
 contextMenu = "ProjectView.Popup"
+# Dragging files onto a folder moves them there (classes through their language).
+onDrop = { command = "platform.files.drop" }
 empty = "project.empty"

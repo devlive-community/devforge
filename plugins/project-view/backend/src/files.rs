@@ -100,6 +100,8 @@ fn item(entry: &Entry) -> Value {
         "kind": if entry.dir { "dir" } else { "file" },
         "icon": if entry.dir { "folder" } else { file_icon(&entry.name) },
         "hasChildren": has_children,
+        // Files dragged onto a folder move into it.
+        "droppable": entry.dir,
     })
 }
 

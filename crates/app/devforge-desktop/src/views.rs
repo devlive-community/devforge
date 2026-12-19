@@ -109,6 +109,10 @@ pub enum ViewNode {
         on_select: Option<Invoke>,
         #[serde(default)]
         on_activate: Option<Invoke>,
+        /// Run when items are dragged onto an item whose `droppable` field is true, with
+        /// `{items, target}`.
+        #[serde(default)]
+        on_drop: Option<Invoke>,
         /// The menu group its items' context menu shows, such as `ProjectView.Popup`.
         #[serde(default)]
         context_menu: Option<String>,

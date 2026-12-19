@@ -101,12 +101,14 @@ pub const EDITOR_COMMAND: &str = "editor/command";
 pub const FILE_COMMAND: &str = "files/command";
 
 /// Commands the window's file dialogs carry out: (command id, what the page is told).
-const FILE_COMMANDS: [(&str, &str); 6] = [
+const FILE_COMMANDS: [(&str, &str); 7] = [
     ("platform.files.newFile", "newFile"),
     ("platform.files.newFolder", "newFolder"),
     ("platform.files.rename", "rename"),
     ("platform.files.delete", "delete"),
     ("platform.files.move", "move"),
+    // Files dragged onto a folder: `{items, target}`.
+    ("platform.files.drop", "drop"),
     ("platform.files.reveal", "reveal"),
 ];
 

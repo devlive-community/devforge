@@ -62,6 +62,7 @@ export function PluginView({ window }: { window: string }) {
         call<Page>("views/data", { view: window, node, parent, query, offset, limit }),
       invoke: (command, item) => void call("commands/run", { command, args: { item } }).catch(report),
       runAction: (action) => void call("actions/run", { id: action }).catch(report),
+      drop: (command, items, target) => void call("commands/run", { command, args: { items, target } }).catch(report),
       // Its plain fields are context keys (`item.kind`, `item.path`…) the menu's `when` sees.
       contextMenu: (menu, item, at) => {
         const context: Record<string, unknown> = {};

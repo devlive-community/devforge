@@ -42,11 +42,39 @@ async function call<T>(method: string, params: unknown): Promise<T | undefined> 
   }
 }
 
+/**
+ * Moves files dragged onto the folder `target`: each file its language can move (a Java
+ * class) through the move refactoring, the others as files.
+ */
+async function dropInto(items: FileItem[], target: FileItem): Promise<void> {
+  if (target.kind !== "dir") return;
+  const plain: string[] = [];
+  for (const item of items) {
+    if (folderOf(item.path) === target.path) continue;
+    const outcome =
+      item.kind === "dir"
+        ? "plain"
+        : await moveThroughLanguage(item.path, target.path).catch((reason: unknown) => {
+            toast({ title: errorText(reason), tone: "danger" });
+            return "cancelled" as const;
+          });
+    if (outcome === "plain") plain.push(item.path);
+  }
+  if (plain.length > 0) await call("files/move", { paths: plain, folder: target.path });
+}
+
 /** Follows `files/command` from the core. */
 export async function connectFileDialogs(): Promise<void> {
   const client = await core();
   client?.subscribe("files/command", (params) => {
-    const { command, args } = (params ?? {}) as { command?: string; args?: { item?: FileItem } | null };
+    const { command, args } = (params ?? {}) as {
+      command?: string;
+      args?: { item?: FileItem; items?: FileItem[]; target?: FileItem } | null;
+    };
+    if (command === "drop") {
+      if (args?.target && args.items) void dropInto(args.items, args.target);
+      return;
+    }
     const item = args?.item;
     if (!item || typeof item.path !== "string") return;
     const dir = item.kind === "dir";
