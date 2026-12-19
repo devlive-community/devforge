@@ -36,6 +36,7 @@
 
 pub mod blame;
 pub mod branches;
+pub mod changes;
 pub mod conflicts;
 pub mod git;
 pub mod history;
@@ -439,7 +440,7 @@ impl Plugin for GitPlugin {
 
     fn call_extension(
         &self,
-        _host: &Cx,
+        cx: &Cx,
         implementation: &str,
         method: &str,
         args: Value,
@@ -448,6 +449,21 @@ impl Plugin for GitPlugin {
             ("blame", blame_method) if blame_method == ANNOTATE => {
                 let AnnotateArgs { path, text } = parse(args)?;
                 blame::annotate(&self.git()?, &path, &text)
+            }
+            ("changes", "base") => {
+                let AnnotateArgs { path, .. } = parse(args)?;
+                changes::base(&self.git()?, &path)
+            }
+            ("changes", "stage") => {
+                let AnnotateArgs { path, text } = parse(args)?;
+                let staged = changes::stage(&self.git()?, &path, &text);
+                if let Some(root) = blame::repository_of(&path)
+                    && let Err(error) = cx.host().emit(None, CHANGED, json!({ "root": root }))
+                {
+                    eprintln!("git: the commit window was not told of a change: {error}");
+                }
+                self.marks.wake();
+                staged
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

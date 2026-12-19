@@ -49,6 +49,7 @@
   "toolwindow.log": "Git Log",
   "widget.branch": "Git",
   "annotator.blame": "Git Blame",
+  "tracker.index": "Staged version",
   "blame.no-repository": "The file is not in a Git repository",
   "blame.untracked": "Git does not track this file yet",
   "blame.no-commits": "The repository has no commits yet",

@@ -55,6 +55,14 @@ impl = "blame"
 
 # The history of a file or folder, from the editor's and the project view's menus: the log
 # window opens on the commits that changed it (its module takes the command).
+# Lines changed since the file was staged, beside the editor's line numbers; a change can be
+# rolled back or staged from there.
+[[extensions."org.devlive.devforge.platform.changeTracker"]]
+id = "index"
+title = "tracker.index"
+impl = "changes"
+staging = true
+
 [[actions]]
 id = "org.devlive.devforge.git.showHistory"
 command = "org.devlive.devforge.git.log.showHistory"
