@@ -96,6 +96,19 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 /// Tells a window to act on its editors (`{ "command": "closeTab" }`, …).
 pub const EDITOR_COMMAND: &str = "editor/command";
 
+/// Tells a window to act on a file of its project view (`{ "command": "rename", "args": … }`):
+/// it asks the user (a name, a confirmation), then calls `files/*`.
+pub const FILE_COMMAND: &str = "files/command";
+
+/// Commands the window's file dialogs carry out: (command id, what the page is told).
+const FILE_COMMANDS: [(&str, &str); 5] = [
+    ("platform.files.newFile", "newFile"),
+    ("platform.files.newFolder", "newFolder"),
+    ("platform.files.rename", "rename"),
+    ("platform.files.delete", "delete"),
+    ("platform.files.reveal", "reveal"),
+];
+
 /// Commands the window's editors carry out: (command id, what the page is told).
 const EDITOR_COMMANDS: [(&str, &str); 24] = [
     ("platform.editor.closeTab", "closeTab"),
@@ -312,6 +325,18 @@ impl Menus {
                     json!({ "command": command, "args": args })
                 };
                 windows.notify(&window, EDITOR_COMMAND, message);
+                Ok(Value::Null)
+            })?;
+        }
+        for (id, command) in FILE_COMMANDS {
+            let windows = Arc::clone(&windows);
+            commands.register(id, &platform, &scope, None, move |context, args| {
+                let window = window_of(context)?;
+                windows.notify(
+                    &window,
+                    FILE_COMMAND,
+                    json!({ "command": command, "args": args }),
+                );
                 Ok(Value::Null)
             })?;
         }
@@ -1283,6 +1308,47 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .when("window.kind == 'project'")
         .in_group("EditorTab.Popup.Close"),
+        command(
+            "platform.newFile",
+            "action.newFile",
+            "platform.files.newFile",
+        )
+        .when("window.kind == 'project' && item.path")
+        .in_group("ProjectView.Popup.New@first"),
+        command(
+            "platform.newFolder",
+            "action.newFolder",
+            "platform.files.newFolder",
+        )
+        .when("window.kind == 'project' && item.path")
+        .in_group("ProjectView.Popup.New@after:platform.newFile"),
+        command(
+            "platform.renameFile",
+            "action.renameFile",
+            "platform.files.rename",
+        )
+        .when("window.kind == 'project' && item.path")
+        .in_group("ProjectView.Popup.Edit"),
+        command(
+            "platform.deleteFile",
+            "action.deleteFile",
+            "platform.files.delete",
+        )
+        .when("window.kind == 'project' && item.path")
+        .in_group("ProjectView.Popup.Edit"),
+        command(
+            "platform.revealFile",
+            if cfg!(target_os = "macos") {
+                "action.revealInFinder"
+            } else if cfg!(windows) {
+                "action.revealInExplorer"
+            } else {
+                "action.revealInFileManager"
+            },
+            "platform.files.reveal",
+        )
+        .when("window.kind == 'project' && item.path")
+        .in_group("ProjectView.Popup.Path"),
         // The path of the tab, or of the item, a context menu was opened on.
         command(
             "platform.copyPath",

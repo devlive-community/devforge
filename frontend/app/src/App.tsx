@@ -10,6 +10,7 @@ import { HierarchyView } from "./editor/HierarchyView.tsx";
 import { GenerateChooser } from "./editor/GenerateChooser.tsx";
 import { PlacePicker } from "./editor/PlacePicker.tsx";
 import { ContextMenuHost } from "./chrome/contextMenu.tsx";
+import { FileDialogs } from "./files/FileDialogs.tsx";
 import { MoveDialog } from "./editor/MoveDialog.tsx";
 import { RenameBox } from "./editor/RenameBox.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
@@ -36,6 +37,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <RenameBox />
       <MoveDialog />
       <ContextMenuHost />
+      <FileDialogs />
       <SearchPopup />
       <FindInFiles />
       <FileStructure />

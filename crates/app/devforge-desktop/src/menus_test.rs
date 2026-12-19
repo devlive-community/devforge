@@ -342,9 +342,23 @@ fn context_menus_show_what_fits_where_they_were_opened() {
         shape(&menus.context_menu("project-1", super::EDITOR_TAB_POPUP, &none)),
         "Close Tab Close Other Tabs Close Tabs to the Right Close All Tabs - Copy Path - Split Right Split Down"
     );
+    // Copy Path needs nothing; the file actions need a file.
     assert_eq!(
         shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &none)),
         "Copy Path"
+    );
+    let mut file = serde_json::Map::new();
+    file.insert("item.path".into(), serde_json::json!("/w/App.java"));
+    let reveal = if cfg!(target_os = "macos") {
+        "Reveal in Finder"
+    } else if cfg!(windows) {
+        "Show in Explorer"
+    } else {
+        "Open Containing Folder"
+    };
+    assert_eq!(
+        shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &file)),
+        format!("New[File… Folder…] - Rename… Delete… - {reveal} Copy Path")
     );
     // Nothing of a project's in the welcome window.
     assert_eq!(

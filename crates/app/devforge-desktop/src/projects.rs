@@ -41,6 +41,10 @@ pub trait Shell: Send + Sync + Debug {
     fn quit(&self);
     /// Opens `url` (an `http` or `https` address, checked before) in the user's browser.
     fn open_url(&self, url: &str) -> Result<()>;
+    /// Shows `path` in the system's file manager (Finder, Explorer…), selected.
+    fn reveal(&self, path: &Path) -> Result<()>;
+    /// Moves `paths` to the system's trash, where the user can get them back.
+    fn trash(&self, paths: &[PathBuf]) -> Result<()>;
 }
 
 #[derive(Debug, Deserialize)]

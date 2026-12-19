@@ -384,6 +384,18 @@ export async function connectEditor(): Promise<void> {
       void undoRefactoring();
     }
   });
+  // A file moved to the trash: its tabs close (the core refuses it while changes are unsaved).
+  client.subscribe("document/deleted", (params) => {
+    const { id } = (params ?? {}) as { id?: number };
+    if (typeof id !== "number") return;
+    for (const group of Object.values(useEditor.getState().layout.groups)) {
+      for (const tab of group.tabs.filter((t) => t.document.id === id)) {
+        const outcome = close(useEditor.getState().layout, group.id, tab.key);
+        useEditor.setState({ layout: outcome.layout });
+        release(outcome.closed);
+      }
+    }
+  });
   client.subscribe("document/changed", (params) => {
     const change = params as ChangedParams;
     for (const receiver of receivers.get(change.id) ?? []) receiver.sync.remote(change);

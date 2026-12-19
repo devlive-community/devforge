@@ -32,6 +32,8 @@ pub const CHANGED: &str = "document/changed";
 pub const SAVED: &str = "document/saved";
 /// An open document whose file moved: `{id, path, name}`.
 pub const MOVED: &str = "document/moved";
+/// Tells windows the file of a document was deleted.
+pub const DELETED: &str = "document/deleted";
 
 /// Used when a file's bytes are not valid in its detected encoding.
 const FALLBACK_ENCODING: &str = "windows-1252";
@@ -670,6 +672,17 @@ impl Documents {
             json!({ "id": id, "path": shown.path, "name": shown.name }),
         );
         Ok(())
+    }
+
+    /// The file of an open document was deleted (moved to the trash): the windows hear
+    /// `document/deleted {id}` and close it.
+    pub fn deleted(&self, path: &Path) {
+        let Ok(path) = VfsPath::from_local(path) else {
+            return;
+        };
+        if let Some(id) = self.manager.find(&path) {
+            self.listeners.notify(DELETED, json!({ "id": id }));
+        }
     }
 
     /// Calls `hook` with the file of every document saved.

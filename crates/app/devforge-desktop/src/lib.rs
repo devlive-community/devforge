@@ -15,6 +15,7 @@ mod documents;
 mod downloads;
 mod executions;
 mod file_systems;
+mod files;
 mod find_in_files;
 mod formatters;
 mod fuzzy;
@@ -229,6 +230,40 @@ impl Shell for TauriShell {
             .map_err(|e| {
                 devforge_base::Error::new("shell.open-failed").with("reason", e.to_string())
             })
+    }
+
+    fn reveal(&self, path: &std::path::Path) -> Result<(), devforge_base::Error> {
+        let mut command = if cfg!(target_os = "macos") {
+            let mut command = std::process::Command::new("open");
+            command.arg("-R").arg(path);
+            command
+        } else if cfg!(windows) {
+            let mut command = std::process::Command::new("explorer");
+            let mut select = std::ffi::OsString::from("/select,");
+            select.push(path);
+            command.arg(select);
+            command
+        } else {
+            // No common way to select a file: its folder is opened.
+            let mut command = std::process::Command::new("xdg-open");
+            command.arg(path.parent().unwrap_or(path));
+            command
+        };
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| {
+                devforge_base::Error::new("shell.reveal-failed").with("reason", e.to_string())
+            })
+    }
+
+    fn trash(&self, paths: &[PathBuf]) -> Result<(), devforge_base::Error> {
+        trash::delete_all(paths).map_err(|e| {
+            devforge_base::Error::new("file.trash-failed").with("reason", e.to_string())
+        })
     }
 
     fn project_of(&self, window: &str) -> Option<PathBuf> {

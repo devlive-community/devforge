@@ -325,7 +325,8 @@
     },
     "shell": {
       "url-invalid": "{url} is not a web address",
-      "open-failed": "The browser could not be opened: {reason}"
+      "open-failed": "The browser could not be opened: {reason}",
+      "reveal-failed": "The file manager could not be opened: {reason}"
     },
     "refactor": {
       "conflicts": "{count, plural, one {# problem stops the refactoring} other {# problems stop the refactoring}}",
@@ -334,6 +335,22 @@
       "write-failed": "Could not write {path}: {reason}",
       "move-failed": "Could not move {path}: {reason}",
       "delete-failed": "Could not delete {path}: {reason}"
+    },
+    "file": {
+      "exists": "{path} exists already",
+      "name-invalid": "“{name}” cannot be a file name",
+      "not-found": "{path} was not found",
+      "not-a-folder": "{path} is not a folder",
+      "create-failed": "{path} could not be created: {reason}",
+      "move-failed": "{path} could not be moved: {reason}",
+      "trash-failed": "Moving to the trash failed: {reason}"
+    },
+    "files": {
+      "no-project": "This window has no project",
+      "outside-project": "{path} is outside the project",
+      "project-root": "The project folder itself cannot be changed here",
+      "into-itself": "{path} cannot move into itself",
+      "unsaved": "{path} has unsaved changes: save or discard them first"
     }
   },
   "menu": {
@@ -400,7 +417,14 @@
     "closeOtherTabs": "Close Other Tabs",
     "closeTabsToRight": "Close Tabs to the Right",
     "closeAllTabs": "Close All Tabs",
-    "copyPath": "Copy Path"
+    "copyPath": "Copy Path",
+    "newFile": "File…",
+    "newFolder": "Folder…",
+    "renameFile": "Rename…",
+    "deleteFile": "Delete…",
+    "revealInFinder": "Reveal in Finder",
+    "revealInExplorer": "Show in Explorer",
+    "revealInFileManager": "Open Containing Folder"
   },
   "appMenu": {
     "services": "Services",
@@ -919,5 +943,17 @@
     "rename": {
       "title": "Rename to {name}"
     }
+  },
+  "files": {
+    "newFile": "New File",
+    "newFolder": "New Folder",
+    "newFileHint": "Use / to make folders too, as in util/Strings.java",
+    "rename": "Rename {name}",
+    "name": "Name",
+    "create": "Create",
+    "renameApply": "Rename",
+    "deleteTitle": "{count, plural, one {Delete {name}?} other {Delete # items?}}",
+    "deleteBody": "{folder, select, true {The folder and everything in it go} other {It goes}} to the trash, where you can get it back.",
+    "deleteApply": "Move to Trash"
   }
 }

@@ -1,0 +1,301 @@
+//! What the project view does to files: make, rename, move and trash them, and show them in
+//! the system's file manager.
+//!
+//! Every path must lie inside the project of the window asking, and names are single file
+//! names (a new file's may have folders before it: `a/b/C.java`). Open documents follow their
+//! files when renamed or moved; files whose documents have unsaved changes are not trashed.
+//!
+//! Routes: `files/create {parent, name, kind}` → `{path}`; `files/rename {path, name}` →
+//! `{path}`; `files/move {paths, folder}` → `{paths}`; `files/trash {paths}`;
+//! `files/reveal {path}`.
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+use devforge_base::{Error, Result};
+use devforge_protocol::Router;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::documents::Documents;
+use crate::projects::Projects;
+use crate::sessions::{from_value, to_value};
+
+/// Characters no name may have, on any system the project may be opened on.
+const FORBIDDEN: &[char] = &['<', '>', ':', '"', '|', '?', '*', '\0', '\\'];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    File,
+    Dir,
+}
+
+#[derive(Debug)]
+pub struct Files {
+    projects: Arc<Projects>,
+    documents: Arc<Documents>,
+}
+
+fn io(code: &'static str, path: &Path, error: &std::io::Error) -> Error {
+    Error::new(code)
+        .with("path", path.display().to_string())
+        .with("reason", error.to_string())
+}
+
+/// `name` as the path segments it names: one, or with `nested` several separated by `/`.
+fn segments(name: &str, nested: bool) -> Result<Vec<&str>> {
+    let invalid = || Error::new("file.name-invalid").with("name", name);
+    let parts: Vec<&str> = name.split('/').collect();
+    let bad = |part: &&str| {
+        part.is_empty()
+            || *part == "."
+            || *part == ".."
+            || part.trim() != *part
+            || part.contains(FORBIDDEN)
+            || part.chars().any(char::is_control)
+    };
+    if parts.iter().any(bad) || (!nested && parts.len() > 1) {
+        return Err(invalid());
+    }
+    Ok(parts)
+}
+
+impl Files {
+    pub fn new(projects: Arc<Projects>, documents: Arc<Documents>) -> Self {
+        Self {
+            projects,
+            documents,
+        }
+    }
+
+    /// The project folder of `window`.
+    fn root(&self, window: &str) -> Result<PathBuf> {
+        let root = self
+            .projects
+            .shell()
+            .project_of(window)
+            .ok_or_else(|| Error::new("files.no-project"))?;
+        fs::canonicalize(&root).map_err(|e| io("file.not-found", &root, &e))
+    }
+
+    /// `path`, which must exist inside `window`'s project.
+    fn inside(&self, window: &str, path: &Path) -> Result<(PathBuf, PathBuf)> {
+        let root = self.root(window)?;
+        let path = fs::canonicalize(path).map_err(|e| io("file.not-found", path, &e))?;
+        if !path.starts_with(&root) || path.components().any(|c| c == Component::ParentDir) {
+            return Err(
+                Error::new("files.outside-project").with("path", path.display().to_string())
+            );
+        }
+        Ok((root, path))
+    }
+
+    /// Makes a file or folder `name` in folder `parent`, with any folders `name` has before it.
+    pub fn create(&self, window: &str, parent: &Path, name: &str, kind: Kind) -> Result<PathBuf> {
+        let (_, parent) = self.inside(window, parent)?;
+        if !parent.is_dir() {
+            return Err(Error::new("file.not-a-folder").with("path", parent.display().to_string()));
+        }
+        let path = segments(name, true)?
+            .iter()
+            .fold(parent, |path, segment| path.join(segment));
+        if path.exists() {
+            return Err(Error::new("file.exists").with("path", path.display().to_string()));
+        }
+        match kind {
+            Kind::Dir => {
+                fs::create_dir_all(&path).map_err(|e| io("file.create-failed", &path, &e))?
+            }
+            Kind::File => {
+                if let Some(folder) = path.parent() {
+                    fs::create_dir_all(folder).map_err(|e| io("file.create-failed", folder, &e))?;
+                }
+                fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&path)
+                    .map_err(|e| io("file.create-failed", &path, &e))?;
+            }
+        }
+        Ok(path)
+    }
+
+    /// Gives the file or folder at `path` the name `name`, in the same folder.
+    pub fn rename(&self, window: &str, path: &Path, name: &str) -> Result<PathBuf> {
+        segments(name, false)?;
+        let (root, path) = self.inside(window, path)?;
+        if path == root {
+            return Err(Error::new("files.project-root"));
+        }
+        let folder = path
+            .parent()
+            .ok_or_else(|| Error::new("files.project-root"))?;
+        let to = folder.join(name);
+        self.relocate(&path, &to)?;
+        Ok(to)
+    }
+
+    /// Moves each of `paths` into the folder `folder`, keeping its name.
+    pub fn move_to(&self, window: &str, paths: &[PathBuf], folder: &Path) -> Result<Vec<PathBuf>> {
+        let (root, folder) = self.inside(window, folder)?;
+        if !folder.is_dir() {
+            return Err(Error::new("file.not-a-folder").with("path", folder.display().to_string()));
+        }
+        let mut moved = Vec::new();
+        for path in paths {
+            let (_, path) = self.inside(window, path)?;
+            if path == root {
+                return Err(Error::new("files.project-root"));
+            }
+            if folder.starts_with(&path) {
+                return Err(
+                    Error::new("files.into-itself").with("path", path.display().to_string())
+                );
+            }
+            let name = path
+                .file_name()
+                .ok_or_else(|| Error::new("files.project-root"))?;
+            let to = folder.join(name);
+            if to == path {
+                continue;
+            }
+            self.relocate(&path, &to)?;
+            moved.push(to);
+        }
+        Ok(moved)
+    }
+
+    /// Moves `from` to `to` on disk, the open documents of its files following.
+    fn relocate(&self, from: &Path, to: &Path) -> Result<()> {
+        if to.exists() && !same_file_differently_cased(from, to) {
+            return Err(Error::new("file.exists").with("path", to.display().to_string()));
+        }
+        let following = self.open_under(from);
+        fs::rename(from, to).map_err(|e| io("file.move-failed", from, &e))?;
+        for (old, _) in following {
+            let new = match old.strip_prefix(from) {
+                Ok(rest) if !rest.as_os_str().is_empty() => to.join(rest),
+                _ => to.to_path_buf(),
+            };
+            self.documents.moved(&old, &new)?;
+        }
+        Ok(())
+    }
+
+    /// The open documents of `path` and of the files under it: their paths and whether they
+    /// have unsaved changes.
+    fn open_under(&self, path: &Path) -> Vec<(PathBuf, bool)> {
+        self.documents
+            .open_documents()
+            .into_iter()
+            .filter_map(|document| {
+                let file = fs::canonicalize(&document.path).ok()?;
+                file.starts_with(path).then_some((file, document.dirty))
+            })
+            .collect()
+    }
+
+    /// Moves `paths` to the system's trash. Refused when a document of one of their files has
+    /// unsaved changes; the windows hear `document/deleted` for the others.
+    pub fn trash(&self, window: &str, paths: &[PathBuf]) -> Result<()> {
+        let mut checked = Vec::new();
+        for path in paths {
+            let (root, path) = self.inside(window, path)?;
+            if path == root {
+                return Err(Error::new("files.project-root"));
+            }
+            if let Some((file, _)) = self.open_under(&path).into_iter().find(|(_, dirty)| *dirty) {
+                return Err(Error::new("files.unsaved").with("path", file.display().to_string()));
+            }
+            checked.push(path);
+        }
+        let open: Vec<PathBuf> = checked
+            .iter()
+            .flat_map(|path| self.open_under(path))
+            .map(|(file, _)| file)
+            .collect();
+        self.projects.shell().trash(&checked)?;
+        for file in open {
+            self.documents.deleted(&file);
+        }
+        Ok(())
+    }
+
+    /// Shows `path` in the system's file manager.
+    pub fn reveal(&self, window: &str, path: &Path) -> Result<()> {
+        let (_, path) = self.inside(window, path)?;
+        self.projects.shell().reveal(&path)
+    }
+
+    /// Adds the `files/*` methods of the session of `window` to `router`.
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
+        #[derive(Deserialize)]
+        struct CreateParams {
+            parent: PathBuf,
+            name: String,
+            kind: Kind,
+        }
+        #[derive(Deserialize)]
+        struct RenameParams {
+            path: PathBuf,
+            name: String,
+        }
+        #[derive(Deserialize)]
+        struct MoveParams {
+            paths: Vec<PathBuf>,
+            folder: PathBuf,
+        }
+        #[derive(Deserialize)]
+        struct PathsParams {
+            paths: Vec<PathBuf>,
+        }
+        #[derive(Deserialize)]
+        struct PathParams {
+            path: PathBuf,
+        }
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/create", move |params, _context| {
+            let params: CreateParams = from_value(params)?;
+            let path = this.create(&label, &params.parent, &params.name, params.kind)?;
+            Ok(json!({ "path": path }))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/rename", move |params, _context| {
+            let params: RenameParams = from_value(params)?;
+            let path = this.rename(&label, &params.path, &params.name)?;
+            Ok(json!({ "path": path }))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/move", move |params, _context| {
+            let params: MoveParams = from_value(params)?;
+            let paths = this.move_to(&label, &params.paths, &params.folder)?;
+            to_value(&json!({ "paths": paths }))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/trash", move |params, _context| {
+            let params: PathsParams = from_value(params)?;
+            this.trash(&label, &params.paths)?;
+            Ok(Value::Null)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/reveal", move |params, _context| {
+            let params: PathParams = from_value(params)?;
+            this.reveal(&label, &params.path)?;
+            Ok(Value::Null)
+        })?;
+        Ok(())
+    }
+}
+
+/// Whether `to` is `from` written with other letter case, on a system that ignores case.
+fn same_file_differently_cased(from: &Path, to: &Path) -> bool {
+    from != to
+        && from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase()
+        && fs::canonicalize(to).is_ok_and(|to| to == from)
+}
+
+#[cfg(test)]
+#[path = "files_test.rs"]
+mod tests;

@@ -21,6 +21,7 @@ use crate::documents::Documents;
 use crate::downloads::Downloads;
 use crate::executions::Executions;
 use crate::file_systems::FileSystems;
+use crate::files::Files;
 use crate::find_in_files::FindInFiles;
 use crate::formatters::Formatters;
 use crate::generators::Generators;
@@ -106,6 +107,7 @@ pub struct Core {
     generators: Arc<Generators>,
     templates: Arc<Templates>,
     refactorings: Arc<Refactorings>,
+    project_files: Arc<Files>,
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
     debugger: Arc<Debugger>,
@@ -644,6 +646,7 @@ impl Core {
                 menus.changed();
             }
         });
+        let project_files = Arc::new(Files::new(Arc::clone(&projects), Arc::clone(&documents)));
         Ok(Self {
             translations,
             workbench,
@@ -665,6 +668,7 @@ impl Core {
             generators,
             templates,
             refactorings: Arc::new(Refactorings::default()),
+            project_files,
             language_servers,
             executions,
             debugger,
@@ -871,6 +875,7 @@ impl Core {
         self.generators.serve(&self.documents, &mut router)?;
         self.templates.serve(&self.documents, &mut router)?;
         self.refactorings.serve(&self.documents, &mut router)?;
+        self.project_files.serve(window, &mut router)?;
         self.language_servers.serve(&mut router)?;
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;

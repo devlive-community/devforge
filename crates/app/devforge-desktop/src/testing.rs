@@ -21,6 +21,10 @@ pub struct FakeShell {
     pub projects: Mutex<std::collections::HashMap<String, PathBuf>>,
     /// The addresses opened in the browser.
     pub opened: Mutex<Vec<String>>,
+    /// The paths shown in the file manager.
+    pub revealed: Mutex<Vec<PathBuf>>,
+    /// The paths moved to the trash.
+    pub trashed: Mutex<Vec<PathBuf>>,
 }
 
 impl Shell for FakeShell {
@@ -52,6 +56,30 @@ impl Shell for FakeShell {
 
     fn open_url(&self, url: &str) -> Result<()> {
         self.opened.lock().expect("opened").push(url.to_string());
+        Ok(())
+    }
+
+    fn reveal(&self, path: &std::path::Path) -> Result<()> {
+        self.revealed
+            .lock()
+            .expect("revealed")
+            .push(path.to_path_buf());
+        Ok(())
+    }
+
+    fn trash(&self, paths: &[std::path::PathBuf]) -> Result<()> {
+        // Gone from where it was, as the system's trash would take it.
+        for path in paths {
+            if path.is_dir() {
+                std::fs::remove_dir_all(path)
+            } else {
+                std::fs::remove_file(path)
+            }
+            .map_err(|e| {
+                devforge_base::Error::new("file.trash-failed").with("reason", e.to_string())
+            })?;
+            self.trashed.lock().expect("trashed").push(path.clone());
+        }
         Ok(())
     }
 }
