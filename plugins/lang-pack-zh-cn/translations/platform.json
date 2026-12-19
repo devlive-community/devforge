@@ -431,6 +431,7 @@
     "rename": "重命名…",
     "undoRefactoring": "撤销重构",
     "move": "移动…",
+    "inline": "内联…",
     "extractVariable": "变量…",
     "extractConstant": "常量…",
     "extractField": "字段…",
@@ -520,6 +521,18 @@
       "preview": "预览",
       "apply": "提取",
       "nothing": "这里没有可提取的表达式"
+    },
+    "inline": {
+      "variable": "内联变量 {name}",
+      "constant": "内联常量 {name}",
+      "field": "内联字段 {name}",
+      "method": "内联方法 {name}",
+      "other": "内联 {name}",
+      "uses": "{count, plural, =0 {没有任何使用：将删除声明} other {写到 # 处使用中，并删除声明}}",
+      "here": "只内联此处，保留声明",
+      "preview": "预览",
+      "apply": "内联",
+      "nothing": "这里没有可内联的内容"
     },
     "pathCopied": "已复制路径",
     "noFileTree": "没有显示项目文件的视图"
@@ -633,6 +646,7 @@
         "rename": "重命名",
         "move": "移动",
         "extract": "提取",
+        "inline": "内联",
         "diagnostics": "问题"
       }
     }
