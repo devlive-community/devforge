@@ -39,6 +39,7 @@ pub mod branches;
 pub mod conflicts;
 pub mod git;
 pub mod history;
+pub mod marks;
 pub mod ops;
 pub mod repos;
 pub mod status;
@@ -64,6 +65,8 @@ pub struct GitPlugin {
     program: Option<PathBuf>,
     /// Writes to a repository, one at a time.
     writing: Serial<PathBuf>,
+    /// The marks on the files of the projects shown (see [`marks`]).
+    marks: std::sync::Arc<marks::Watcher>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -269,6 +272,7 @@ impl GitPlugin {
         if let Err(error) = host.emit(None, CHANGED, data) {
             eprintln!("git: the commit window was not told of a change: {error}");
         }
+        self.marks.wake();
         done
     }
 
@@ -407,6 +411,32 @@ impl GitPlugin {
 }
 
 impl Plugin for GitPlugin {
+    /// Keeps the marks of the projects the IDE shows current.
+    fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        match topic {
+            "platform.project.opened" => {
+                let (Some(window), Some(project)) =
+                    (event["window"].as_str(), event["project"].as_str())
+                else {
+                    return;
+                };
+                match self.git() {
+                    Ok(git) => self
+                        .marks
+                        .opened(cx.host(), git, window, PathBuf::from(project)),
+                    Err(error) => eprintln!("git: no marks without git: {error}"),
+                }
+            }
+            "platform.window.closed" => {
+                if let Some(window) = event["window"].as_str() {
+                    self.marks.closed(cx.host(), window);
+                }
+            }
+            "platform.document.saved" => self.marks.wake(),
+            _ => {}
+        }
+    }
+
     fn call_extension(
         &self,
         _host: &Cx,

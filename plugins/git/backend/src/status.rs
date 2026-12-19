@@ -88,6 +88,8 @@ impl Change {
 pub struct Status {
     pub branch: Branch,
     pub changes: Vec<Change>,
+    /// Ignored files and folders (a folder ends with `/`), printed only with `--ignored`.
+    pub ignored: Vec<String>,
 }
 
 /// Reads what `git status` with [`ARGS`] printed.
@@ -117,6 +119,12 @@ pub fn parse(output: &str) -> Status {
                     worktree: letter(fields[0], 1),
                     kind: Kind::Conflict,
                 })
+            }
+            "!" => {
+                if !rest.is_empty() {
+                    status.ignored.push(rest.to_string());
+                }
+                None
             }
             "?" => Some(Change {
                 path: rest.to_string(),

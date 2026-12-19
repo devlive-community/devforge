@@ -13,6 +13,12 @@ entry = "bin/{target}/devforge-git{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# Started when a window shows a project, so the project's files are marked with their state
+# (changed, untracked, ignored, conflicting) from the start; without a repository it does
+# nothing.
+[activation]
+on = ["workspaceContains:*"]
+
 # The commit tool window: the changed files of the project's Git repositories, a comparison of
 # each with the last commit, and a commit of the files chosen. A UI module of the plugin
 # (ui/commit), which asks the plugin's code.
