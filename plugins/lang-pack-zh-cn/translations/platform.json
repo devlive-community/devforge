@@ -325,7 +325,8 @@
     },
     "shell": {
       "url-invalid": "{url} 不是网页地址",
-      "open-failed": "无法打开浏览器：{reason}"
+      "open-failed": "无法打开浏览器：{reason}",
+      "reveal-failed": "无法打开文件管理器：{reason}"
     },
     "refactor": {
       "conflicts": "{count, plural, other {有 # 个问题导致无法重构}}",
@@ -334,6 +335,22 @@
       "write-failed": "无法写入 {path}：{reason}",
       "move-failed": "无法移动 {path}：{reason}",
       "delete-failed": "无法删除 {path}：{reason}"
+    },
+    "file": {
+      "exists": "{path} 已存在",
+      "name-invalid": "“{name}”不能作为文件名",
+      "not-found": "找不到 {path}",
+      "not-a-folder": "{path} 不是文件夹",
+      "create-failed": "无法创建 {path}：{reason}",
+      "move-failed": "无法移动 {path}：{reason}",
+      "trash-failed": "移到废纸篓失败：{reason}"
+    },
+    "files": {
+      "no-project": "此窗口没有打开项目",
+      "outside-project": "{path} 不在项目中",
+      "project-root": "不能在这里修改项目文件夹本身",
+      "into-itself": "{path} 不能移动到它自己里面",
+      "unsaved": "{path} 有未保存的修改：请先保存或放弃"
     }
   },
   "menu": {
@@ -400,7 +417,14 @@
     "closeOtherTabs": "关闭其他标签页",
     "closeTabsToRight": "关闭右侧标签页",
     "closeAllTabs": "关闭所有标签页",
-    "copyPath": "复制路径"
+    "copyPath": "复制路径",
+    "newFile": "文件…",
+    "newFolder": "文件夹…",
+    "renameFile": "重命名…",
+    "deleteFile": "删除…",
+    "revealInFinder": "在访达中显示",
+    "revealInExplorer": "在资源管理器中显示",
+    "revealInFileManager": "打开所在文件夹"
   },
   "appMenu": {
     "services": "服务",
@@ -919,5 +943,17 @@
     "rename": {
       "title": "重命名为 {name}"
     }
+  },
+  "files": {
+    "newFile": "新建文件",
+    "newFolder": "新建文件夹",
+    "newFileHint": "可以用 / 同时创建文件夹，例如 util/Strings.java",
+    "rename": "重命名 {name}",
+    "name": "名称",
+    "create": "创建",
+    "renameApply": "重命名",
+    "deleteTitle": "{count, plural, one {删除 {name}？} other {删除 # 项？}}",
+    "deleteBody": "{folder, select, true {该文件夹及其中所有内容} other {它}}将移到废纸篓，之后仍可恢复。",
+    "deleteApply": "移到废纸篓"
   }
 }
