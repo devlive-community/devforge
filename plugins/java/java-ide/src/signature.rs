@@ -358,7 +358,7 @@ fn type_like(text: &str) -> bool {
 }
 
 /// The signature `method` declares.
-fn signature_of(method: &SyntaxNode, methods: usize) -> Signature {
+pub(super) fn signature_of(method: &SyntaxNode, methods: usize) -> Signature {
     let name = method
         .children()
         .find(|c| c.kind() == NAME)

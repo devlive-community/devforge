@@ -988,6 +988,7 @@ impl Extraction<'_> {
         Rename {
             edits: merged,
             moved: Vec::new(),
+            deleted: Vec::new(),
             conflicts: self.conflicts,
         }
     }
@@ -1379,7 +1380,7 @@ fn warning(
 }
 
 #[path = "extract_method.rs"]
-mod method;
+pub(super) mod method;
 
 #[cfg(test)]
 #[path = "extract_test.rs"]

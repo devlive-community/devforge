@@ -76,6 +76,8 @@ pub struct Rename {
     /// Files moved, each with its new path: the file named after a renamed class, the files of
     /// a package.
     pub moved: Vec<(PathBuf, PathBuf)>,
+    /// Files deleted: the file of a class deleted with nothing else in it.
+    pub deleted: Vec<PathBuf>,
     pub conflicts: Vec<RenameConflict>,
 }
 

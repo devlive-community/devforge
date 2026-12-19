@@ -910,3 +910,53 @@ fn signature_changes_are_change_sets_of_the_project() {
         .collect();
     assert_eq!(texts, ["int b, int a", "2, 1"]);
 }
+
+#[test]
+fn safe_deletes_and_member_moves_are_change_sets_of_the_project() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let base = main.join("p/Base.java");
+    let path = main.join("p/Leaf.java");
+    let base_text = "package p;\nclass Base {\n}\n";
+    let text = "package p;\nclass Leaf extends Base {\n    int unused;\n\n    int one() {\n        return 1;\n    }\n}\n";
+    write(&base, base_text);
+    write(&path, text);
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    let offset = text.find("unused").expect("field");
+    let at = json!({ "path": path, "version": 1, "text": text, "offset": offset });
+    assert_eq!(
+        navigation
+            .prepare_safe_delete(at.clone(), &*sources)
+            .expect("prepare"),
+        json!({ "kind": "field", "name": "unused", "usages": 0 })
+    );
+    let set = navigation.safe_delete(at, &*sources).expect("delete");
+    assert_eq!(set["title"], "java.safeDelete.title");
+    assert_eq!(set["titleParams"]["name"], "unused");
+
+    let offset = text.find("one()").expect("method");
+    let mut at =
+        json!({ "path": path, "version": 1, "text": text, "offset": offset, "direction": "up" });
+    let prepared = navigation
+        .prepare_move_members(at.clone(), &*sources)
+        .expect("prepare");
+    assert_eq!(prepared["class"], "p.Leaf");
+    assert_eq!(
+        prepared["targets"],
+        json!([{ "class": "p.Base", "interface": false }])
+    );
+    let id = prepared["members"][1]["id"].clone();
+    assert_eq!(prepared["members"][1]["selected"], true);
+    at["members"] = json!([id]);
+    at["target"] = json!("p.Base");
+    let set = navigation.move_members(at, &*sources).expect("move");
+    assert_eq!(set["title"], "java.members.up.title");
+    assert_eq!(set["titleParams"], json!({ "count": 1, "class": "Base" }));
+    assert_eq!(set["changes"].as_array().expect("changes").len(), 2);
+}

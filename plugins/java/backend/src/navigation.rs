@@ -22,8 +22,8 @@ use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
 use devforge_java_ide::{
-    ExtractKind, Extracting, HierarchyNode, Inlining, Moving, NewParameter, NewSignature, Project,
-    Rename, Renaming, Signing, SourceFile,
+    Deleting, ExtractKind, Extracting, HierarchyNode, Inlining, MemberMove, Moving, MovingMembers,
+    NewParameter, NewSignature, Project, Rename, Renaming, Signing, SourceFile,
 };
 use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
 use serde::Deserialize;
@@ -306,6 +306,148 @@ impl Navigation {
                 Err(problem) => json!({ "problem": problem }),
             },
         )
+    }
+
+    /// `prepareSafeDelete` of the language service (`{path, text, offset}`): what a safe
+    /// delete at `offset` deletes, `{kind, name, usages}` (`kind` `class`, `method`, `field`,
+    /// `variable` or `parameter`; `usages` how many there are outside it); `{problem}`; `null`.
+    pub fn prepare_safe_delete(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        Ok(match project.prepare_safe_delete(&file, offset) {
+            Deleting::Target { kind, name, usages } => {
+                json!({ "kind": kind, "name": name, "usages": usages })
+            }
+            Deleting::Problem(problem) => json!({ "problem": problem }),
+            Deleting::Nothing => Value::Null,
+        })
+    }
+
+    /// `safeDelete` of the language service (`{path, text, offset}`): the change set that
+    /// deletes what the name at `offset` declares, each usage a warning; or `{problem}`.
+    pub fn safe_delete(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        let name = file
+            .text
+            .get(offset..)
+            .map(|rest| {
+                rest.chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '$')
+                    .collect::<String>()
+            })
+            .unwrap_or_default();
+        Ok(match project.safe_delete(&file, offset) {
+            Ok(deleted) => change_set(&deleted, "java.safeDelete.title", json!({ "name": name })),
+            Err(problem) => json!({ "problem": problem }),
+        })
+    }
+
+    /// `prepareMoveMembers` of the language service (`{path, text, offset, direction}`,
+    /// `direction` `up` or `down`): the class at `offset`, its members and where they can go,
+    /// `{class, members: [{id, kind, name, canBeAbstract, selected}], targets: [{class,
+    /// interface}]}`; `{problem}`; `null`.
+    pub fn prepare_move_members(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct PrepareArgs {
+            path: PathBuf,
+            text: String,
+            offset: usize,
+            direction: String,
+        }
+        let PrepareArgs {
+            path,
+            text,
+            offset,
+            direction,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        Ok(
+            match project.prepare_members(&file, offset, direction == "up") {
+                MovingMembers::Target {
+                    class,
+                    members,
+                    targets,
+                } => json!({
+                    "class": class,
+                    "members": members
+                        .iter()
+                        .map(|m| json!({
+                            "id": m.id,
+                            "kind": m.kind,
+                            "name": m.name,
+                            "canBeAbstract": m.can_be_abstract,
+                            "selected": m.selected,
+                        }))
+                        .collect::<Vec<_>>(),
+                    "targets": targets
+                        .iter()
+                        .map(|t| json!({ "class": t.binary, "interface": t.interface }))
+                        .collect::<Vec<_>>(),
+                }),
+                MovingMembers::Problem(problem) => json!({ "problem": problem }),
+                MovingMembers::Nothing => Value::Null,
+            },
+        )
+    }
+
+    /// `moveMembers` of the language service (`{path, text, offset, direction, members,
+    /// target, abstract}`: the ids of the members to move, the class pulled into, the ids of
+    /// the methods that get an abstract declaration): the change set, or `{problem}`.
+    pub fn move_members(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct MoveArgs {
+            path: PathBuf,
+            text: String,
+            offset: usize,
+            direction: String,
+            members: Vec<usize>,
+            #[serde(default)]
+            target: Option<String>,
+            #[serde(default, rename = "abstract")]
+            abstract_members: Vec<usize>,
+        }
+        let asked: MoveArgs = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&asked.path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(asked.path, asked.text);
+        let up = asked.direction == "up";
+        let how = MemberMove {
+            up,
+            members: asked.members,
+            target: asked.target.clone(),
+            abstract_members: asked.abstract_members,
+        };
+        let count = how.members.len();
+        let (title, params) = match &asked.target {
+            Some(target) if up => (
+                "java.members.up.title",
+                json!({ "count": count, "class": target.rsplit('.').next().unwrap_or(target) }),
+            ),
+            _ => ("java.members.down.title", json!({ "count": count })),
+        };
+        Ok(match project.move_members(&file, asked.offset, &how) {
+            Ok(moved) => change_set(&moved, title, params),
+            Err(problem) => json!({ "problem": problem }),
+        })
     }
 
     /// `prepareInline` of the language service (`{path, text, offset}`): what an inline at
@@ -994,6 +1136,9 @@ fn change_set(rename: &Rename, title: &str, title_params: Value) -> Value {
     }
     for (from, to) in &rename.moved {
         changes.push(json!({ "path": from, "kind": "move", "to": to }));
+    }
+    for path in &rename.deleted {
+        changes.push(json!({ "path": path, "kind": "delete" }));
     }
     let conflicts: Vec<Value> = rename
         .conflicts

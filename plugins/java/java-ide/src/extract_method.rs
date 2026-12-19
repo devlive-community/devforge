@@ -663,7 +663,7 @@ fn type_params_used(piece: &Piece<'_>, plan: &Plan) -> String {
 
 /// One level of indent in `text`: what `indent` (a member's) adds to its class, else four
 /// spaces, a tab where the file indents with tabs.
-fn indent_unit(text: &str, indent: &str) -> String {
+pub(in crate::navigate) fn indent_unit(text: &str, indent: &str) -> String {
     if indent.starts_with('\t') || (indent.is_empty() && text.contains("\n\t")) {
         return "\t".to_string();
     }
@@ -680,7 +680,7 @@ fn indent_unit(text: &str, indent: &str) -> String {
 
 /// `written`, whose first line starts at indent `from`, at indent `to`: every line loses
 /// `from` and gains `to` (the first line too when `first`).
-fn reindent(written: &str, from: &str, to: &str, first: bool) -> String {
+pub(in crate::navigate) fn reindent(written: &str, from: &str, to: &str, first: bool) -> String {
     written
         .split('\n')
         .enumerate()

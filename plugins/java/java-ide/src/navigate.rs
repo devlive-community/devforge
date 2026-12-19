@@ -1037,9 +1037,15 @@ mod rename;
 mod extract;
 #[path = "inline.rs"]
 mod inline;
+#[path = "safe_delete.rs"]
+mod safe_delete;
 #[path = "signature.rs"]
 mod signature;
+pub use safe_delete::Deleting;
+#[path = "members.rs"]
+mod members;
 pub use inline::Inlining;
+pub use members::{ClassMember, MemberMove, MemberTarget, MovingMembers};
 pub use signature::{NewParameter, NewSignature, Signature, SignatureParameter, Signing};
 #[path = "moving.rs"]
 mod moving;

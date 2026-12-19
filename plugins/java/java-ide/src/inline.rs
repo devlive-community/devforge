@@ -510,7 +510,7 @@ fn has_annotation(declaration: &SyntaxNode, name: &str) -> bool {
         })
 }
 
-fn conflict(
+pub(super) fn conflict(
     severity: &'static str,
     key: &'static str,
     params: Vec<(&'static str, String)>,
@@ -526,13 +526,13 @@ fn conflict(
 
 /// The edits made so far.
 #[derive(Default)]
-struct Edits {
-    edits: Vec<RenameEdit>,
-    conflicts: Vec<RenameConflict>,
+pub(super) struct Edits {
+    pub(super) edits: Vec<RenameEdit>,
+    pub(super) conflicts: Vec<RenameConflict>,
 }
 
 impl Edits {
-    fn replace(&mut self, file: &SourceFile, range: TextRange, text: String) {
+    pub(super) fn replace(&mut self, file: &SourceFile, range: TextRange, text: String) {
         let (start, end) = (usize::from(range.start()), usize::from(range.end()));
         self.edits.push(RenameEdit {
             path: file.path.clone(),
@@ -546,7 +546,7 @@ impl Edits {
 
     /// Removes a declarator (with its comma, when its declaration has others) or a method,
     /// with the lines it stood on alone.
-    fn remove_declaration(&mut self, file: &SourceFile, declaration: &SyntaxNode) {
+    pub(super) fn remove_declaration(&mut self, file: &SourceFile, declaration: &SyntaxNode) {
         let whole = match declaration.kind() {
             VARIABLE_DECLARATOR => {
                 let Some(parent) = declaration.parent() else {
@@ -611,7 +611,7 @@ impl Edits {
         self.replace(file, range, String::new());
     }
 
-    fn finish(mut self) -> Rename {
+    pub(super) fn finish(mut self) -> Rename {
         self.edits
             .sort_by(|a, b| (&a.path, a.start, a.end).cmp(&(&b.path, b.start, b.end)));
         self.edits
@@ -619,6 +619,7 @@ impl Edits {
         Rename {
             edits: self.edits,
             moved: Vec::new(),
+            deleted: Vec::new(),
             conflicts: self.conflicts,
         }
     }

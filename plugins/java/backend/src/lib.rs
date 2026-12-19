@@ -186,6 +186,18 @@ impl Plugin for JavaPlugin {
             ("java", "changeSignature") => self
                 .navigation
                 .change_signature(args, &HostSources(host.host().clone())),
+            ("java", "prepareSafeDelete") => self
+                .navigation
+                .prepare_safe_delete(args, &HostSources(host.host().clone())),
+            ("java", "safeDelete") => self
+                .navigation
+                .safe_delete(args, &HostSources(host.host().clone())),
+            ("java", "prepareMoveMembers") => self
+                .navigation
+                .prepare_move_members(args, &HostSources(host.host().clone())),
+            ("java", "moveMembers") => self
+                .navigation
+                .move_members(args, &HostSources(host.host().clone())),
             ("java", "hover") => self.navigation.hover(args),
             ("java", "completion") => self.navigation.complete(args),
             ("java", "signatureHelp") => self.navigation.signature_help(args),
