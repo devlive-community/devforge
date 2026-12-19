@@ -7,15 +7,16 @@ use super::*;
 
 /// The IDE as the tests play it: canned answers by address, secrets in memory.
 #[derive(Default)]
-struct FakeHost {
-    answers: Vec<(&'static str, u16, String)>,
-    sent: Mutex<Vec<SendRequest>>,
-    secrets: Mutex<BTreeMap<String, String>>,
-    gitlab: Option<String>,
+pub(crate) struct FakeHost {
+    pub(crate) answers: Vec<(&'static str, u16, String)>,
+    pub(crate) sent: Mutex<Vec<SendRequest>>,
+    pub(crate) secrets: Mutex<BTreeMap<String, String>>,
+    pub(crate) gitlab: Option<String>,
+    pub(crate) client_ids: Vec<(crate::remote::Service, String)>,
 }
 
 impl FakeHost {
-    fn answer(mut self, url_part: &'static str, status: u16, body: Value) -> Self {
+    pub(crate) fn answer(mut self, url_part: &'static str, status: u16, body: Value) -> Self {
         self.answers.push((url_part, status, body.to_string()));
         self
     }
@@ -56,6 +57,13 @@ impl Host for FakeHost {
 
     fn gitlab(&self) -> Option<String> {
         self.gitlab.clone()
+    }
+
+    fn client_id(&self, service: crate::remote::Service) -> Option<String> {
+        self.client_ids
+            .iter()
+            .find(|(of, _)| *of == service)
+            .map(|(_, id)| id.clone())
     }
 }
 

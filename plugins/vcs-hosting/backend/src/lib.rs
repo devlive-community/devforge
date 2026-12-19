@@ -20,6 +20,7 @@
 //! - `signIn` (`{root, remote, token}`) → `{login}`: checks the token, then keeps it;
 //!   `signOut` (`{root, remote}`) forgets it.
 
+pub mod accounts;
 pub mod api;
 pub mod git;
 pub mod remote;
@@ -38,9 +39,12 @@ use crate::remote::{address, service_of};
 
 /// The setting naming the address of a GitLab of the user's own.
 pub const GITLAB_URL: &str = "vcs-hosting.gitlabUrl";
+/// The settings naming the IDE's application with GitHub and GitLab, for device sign-ins.
+pub const GITHUB_CLIENT_ID: &str = "vcs-hosting.githubClientId";
+pub const GITLAB_CLIENT_ID: &str = "vcs-hosting.gitlabClientId";
 
 /// The most bytes of an answer read.
-const MAX_ANSWER: u64 = 16 << 20;
+pub(crate) const MAX_ANSWER: u64 = 16 << 20;
 
 /// What the plugin needs of the IDE.
 pub trait Host {
@@ -50,6 +54,8 @@ pub trait Host {
     fn delete_secret(&self, name: &str) -> Result<()>;
     /// The address of the user's own GitLab, if they gave one.
     fn gitlab(&self) -> Option<String>;
+    /// The client id of the IDE's application with `service` the user set, if any.
+    fn client_id(&self, service: crate::remote::Service) -> Option<String>;
 }
 
 struct HostOf<'a>(&'a Cx);
@@ -72,17 +78,29 @@ impl Host for HostOf<'_> {
     }
 
     fn gitlab(&self) -> Option<String> {
-        let value = self.0.setting(GITLAB_URL).ok().flatten()?;
-        value
-            .as_str()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
+        text_setting(self.0, GITLAB_URL)
+    }
+
+    fn client_id(&self, service: crate::remote::Service) -> Option<String> {
+        match service {
+            crate::remote::Service::GitHub => text_setting(self.0, GITHUB_CLIENT_ID),
+            crate::remote::Service::GitLab => text_setting(self.0, GITLAB_CLIENT_ID),
+            crate::remote::Service::Gitee => None,
+        }
     }
 }
 
+fn text_setting(cx: &Cx, key: &str) -> Option<String> {
+    let value = cx.setting(key).ok().flatten()?;
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 /// The secret holding the user's token for `host`.
-fn token_name(host: &str) -> String {
+pub(crate) fn token_name(host: &str) -> String {
     format!("token:{host}")
 }
 
@@ -303,7 +321,14 @@ pub fn handle(
             let args: PullArgs = parse(params)?;
             let at = hosted(project, &args.target, git, host)?;
             let branch = at.api.branch(args.number);
-            git.checkout(&at.root, &at.remote, &at.api.head_ref(args.number), &branch)?;
+            let credential = accounts::credential(host, at.api.service, &at.host);
+            git.checkout(
+                &at.root,
+                &at.remote,
+                &at.api.head_ref(args.number),
+                &branch,
+                credential.as_ref(),
+            )?;
             Ok(json!({ "branch": branch }))
         }
         "links" => {
@@ -344,13 +369,14 @@ pub fn handle(
                 Some(token.to_string()),
             );
             let user = ask(host, &at.host, api.user())?;
-            host.set_secret(&token_name(&at.host), token)?;
-            Ok(json!({ "login": api::login(at.api.service, &user) }))
+            let login = api::login(at.api.service, &user);
+            accounts::remember(host, at.api.service, &at.host, &login, token)?;
+            Ok(json!({ "login": login }))
         }
         "signOut" => {
             let target: Target = parse(params)?;
             let at = hosted(project, &target, git, host)?;
-            host.delete_secret(&token_name(&at.host))?;
+            accounts::forget(host, &at.host)?;
             Ok(Value::Null)
         }
         _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
@@ -359,7 +385,9 @@ pub fn handle(
 
 /// The plugin as the IDE runs it.
 #[derive(Debug, Default)]
-pub struct HostingPlugin;
+pub struct HostingPlugin {
+    sessions: accounts::Sessions,
+}
 
 impl Plugin for HostingPlugin {
     fn ui_request(&self, cx: &Cx, caller: &UiCaller, method: &str, params: Value) -> Result<Value> {
@@ -368,6 +396,21 @@ impl Plugin for HostingPlugin {
             .as_deref()
             .ok_or_else(|| Error::new("vcs-hosting.no-project"))?;
         handle(project, method, params, &Git::located()?, &HostOf(cx))
+    }
+
+    fn call_extension(
+        &self,
+        cx: &Cx,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        if implementation != "accounts" {
+            return Err(Error::new("plugin.extension.unsupported")
+                .with("implementation", implementation)
+                .with("method", method));
+        }
+        accounts::call(&HostOf(cx), &self.sessions, method, args)
     }
 }
 

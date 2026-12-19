@@ -1,10 +1,10 @@
 //! Where a repository lives: its remotes' addresses read as a hosting service, a host and the
 //! project's path there (`owner/name`, or GitLab's `group/subgroup/name`).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The hosting services the plugin knows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Service {
     GitHub,

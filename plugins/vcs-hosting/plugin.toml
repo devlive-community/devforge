@@ -23,6 +23,26 @@ title = "toolwindow.pulls"
 icon = "git-pull-request"
 module = "ui/pulls/index.js"
 
+# The user's accounts with the services, on the Accounts settings page: signed in with a code
+# approved in the browser (where the IDE has an application with the service) or a token, and
+# lent to git for fetching and pushing.
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "github"
+title = "account.github"
+impl = "accounts"
+host = "github.com"
+
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "gitlab"
+title = "account.gitlab"
+impl = "accounts"
+
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "gitee"
+title = "account.gitee"
+impl = "accounts"
+host = "gitee.com"
+
 [settings]
 
 # A GitLab of the user's own: its remotes are read as GitLab's and asked there.
@@ -33,9 +53,25 @@ default = ""
 title = "settings.gitlabUrl"
 description = "settings.gitlabUrl.hint"
 
-# The services' APIs, and the user's own GitLab. Tokens are kept in the operating system's
+# An application of the user's own with GitHub or GitLab (their client id), for signing in
+# with a code where the IDE has none, or on a GitLab of their own.
+[[settings.properties]]
+key = "githubClientId"
+type = "string"
+default = ""
+title = "settings.githubClientId"
+description = "settings.clientId.hint"
+
+[[settings.properties]]
+key = "gitlabClientId"
+type = "string"
+default = ""
+title = "settings.gitlabClientId"
+description = "settings.clientId.hint"
+
+# The services' APIs and sign-in pages, and the user's own GitLab. Tokens are kept in the operating system's
 # credential store among the plugin's own secrets.
 [permissions]
-network = ["api.github.com", "gitlab.com", "gitee.com", "@settings:vcs-hosting.gitlabUrl"]
+network = ["api.github.com", "github.com", "gitlab.com", "gitee.com", "@settings:vcs-hosting.gitlabUrl"]
 secrets = ["own"]
 ui = ["toolwindow", "ui-module"]

@@ -67,5 +67,15 @@
   "error.download.network": "No answer from {url}: {reason}",
   "error.secrets.store.unavailable": "The credential store of this computer cannot be reached: {reason}",
   "error.secrets.store.failed": "The credential store failed: {reason}",
-  "error.shell.url-invalid": "{url} is not a web address"
+  "error.shell.url-invalid": "{url} is not a web address",
+  "account.github": "GitHub",
+  "account.gitlab": "GitLab",
+  "account.gitee": "Gitee",
+  "settings.githubClientId": "GitHub application",
+  "settings.gitlabClientId": "GitLab application",
+  "settings.clientId.hint": "The client id of an OAuth application of your own (with device sign-in allowed), to sign in with a code in the browser; left empty, the IDE's own is used where it has one",
+  "error.vcs-hosting.service-unknown": "{service} is not a service this plugin knows",
+  "error.vcs-hosting.host-invalid": "{host} is not a server address",
+  "error.vcs-hosting.device-unavailable": "Signing in with a code is not set up for this server; sign in with a token",
+  "error.vcs-hosting.session-unknown": "This sign-in is over; start again"
 }

@@ -34,7 +34,7 @@ fn each_service_is_asked_in_its_own_way() {
         call.url,
         "https://git.corp.com/gitlab/api/v4/projects/group%2Fsub%2Fapp/merge_requests/3/diffs?per_page=100"
     );
-    assert_eq!(header(&call, "PRIVATE-TOKEN"), Some("gl"));
+    assert_eq!(header(&call, "Authorization"), Some("Bearer gl"));
     assert_eq!(gitlab.head_ref(3), "refs/merge-requests/3/head");
     assert_eq!(gitlab.branch(3), "mr/3");
 

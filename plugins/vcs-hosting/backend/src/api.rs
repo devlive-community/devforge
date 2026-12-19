@@ -2,9 +2,8 @@
 //! requests on GitLab), comment on them and name their user, and the answers read into one
 //! shape for every service.
 //!
-//! GitHub (`api.github.com`, a bearer token), GitLab (`<address>/api/v4`, a `PRIVATE-TOKEN`
-//! header; gitlab.com or the user's own) and Gitee (`gitee.com/api/v5`, an `access_token`
-//! parameter). Without a token, public projects are still read, within the services' limits.
+//! GitHub (`api.github.com`) and GitLab (`<address>/api/v4`, gitlab.com or the user's own)
+//! with a bearer token, and Gitee (`gitee.com/api/v5`) with an `access_token` parameter. Without a token, public projects are still read, within the services' limits.
 
 use devforge_base::Error;
 use serde::Serialize;
@@ -80,7 +79,10 @@ impl Api {
                 headers[0].1 = "application/vnd.github+json".to_string();
                 headers.push(("Authorization".into(), format!("Bearer {token}")));
             }
-            (Some(token), Service::GitLab) => headers.push(("PRIVATE-TOKEN".into(), token.clone())),
+            // Personal tokens and those of a sign-in alike.
+            (Some(token), Service::GitLab) => {
+                headers.push(("Authorization".into(), format!("Bearer {token}")))
+            }
             (Some(token), Service::Gitee) => {
                 let join = if url.contains('?') { '&' } else { '?' };
                 url = format!("{url}{join}access_token={}", encode(token));

@@ -85,7 +85,7 @@ fn pull_requests_are_checked_out_and_moved_forward() {
     let (_temp, server, clone) = server_and_clone();
     let git_ = Git::located().expect("git");
     let first = pull_request(&server, 1, "two\n");
-    git_.checkout(&clone, "origin", "refs/pull/1/head", "pr/1")
+    git_.checkout(&clone, "origin", "refs/pull/1/head", "pr/1", None)
         .expect("checkout");
     assert_eq!(git_.branch(&clone).as_deref(), Some("pr/1"));
     assert_eq!(git(&clone, &["rev-parse", "HEAD"]), first);
@@ -96,7 +96,7 @@ fn pull_requests_are_checked_out_and_moved_forward() {
     git(&server, &["commit", "-q", "-am", "three"]);
     let second = git(&server, &["rev-parse", "HEAD"]);
     git(&server, &["update-ref", "refs/pull/1/head", &second]);
-    git_.checkout(&clone, "origin", "refs/pull/1/head", "pr/1")
+    git_.checkout(&clone, "origin", "refs/pull/1/head", "pr/1", None)
         .expect("again");
     assert_eq!(git(&clone, &["rev-parse", "HEAD"]), second);
 
@@ -106,7 +106,7 @@ fn pull_requests_are_checked_out_and_moved_forward() {
     git(&clone, &["commit", "-q", "-m", "mine"]);
     git(&clone, &["checkout", "-q", "main"]);
     let refused = git_
-        .checkout(&clone, "origin", "refs/pull/1/head", "pr/1")
+        .checkout(&clone, "origin", "refs/pull/1/head", "pr/1", None)
         .expect_err("diverged");
     assert_eq!(refused.code(), "vcs-hosting.branch-diverged");
     assert_eq!(git_.branch(&clone).as_deref(), Some("main"));
@@ -117,7 +117,7 @@ fn a_missing_pull_request_says_what_git_said() {
     let (_temp, _server, clone) = server_and_clone();
     let error = Git::located()
         .expect("git")
-        .checkout(&clone, "origin", "refs/pull/9/head", "pr/9")
+        .checkout(&clone, "origin", "refs/pull/9/head", "pr/9", None)
         .expect_err("missing");
     assert_eq!(error.code(), "vcs-hosting.git-failed");
 }

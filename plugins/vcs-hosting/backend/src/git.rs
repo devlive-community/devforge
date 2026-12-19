@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use devforge_base::{Error, Result};
+use devforge_process_sdk::askpass;
 
 /// Where installers put git when it is not on the `PATH` an app started from the desktop has.
 const PLACES: &[&str] = if cfg!(windows) {
@@ -55,8 +56,30 @@ impl Git {
     /// Runs git with `args` in `root`; what it printed, trimmed, else `vcs-hosting.git-failed`
     /// with what it said.
     pub fn run(&self, root: &Path, args: &[&str]) -> Result<String> {
-        let output = self
-            .command(root, args)
+        self.run_as(root, args, None)
+    }
+
+    /// Like [`Git::run`], answering git's questions for a user name and password with
+    /// `credential` (`(username, password)`), when there is one.
+    pub fn run_as(
+        &self,
+        root: &Path,
+        args: &[&str],
+        credential: Option<&(String, String)>,
+    ) -> Result<String> {
+        let answering =
+            credential.and_then(|(username, password)| askpass::env(username, password));
+        let mut command = match &answering {
+            Some(env) => {
+                let mut all: Vec<&str> = askpass::ARGS.to_vec();
+                all.extend_from_slice(args);
+                let mut command = self.command(root, &all);
+                command.envs(env.iter().map(|(name, value)| (name, value)));
+                command
+            }
+            None => self.command(root, args),
+        };
+        let output = command
             .output()
             .map_err(|e| Error::new("vcs-hosting.git-failed").with("reason", e.to_string()))?;
         if output.status.success() {
@@ -119,8 +142,16 @@ impl Git {
     /// Fetches `reference` from `remote` and checks it out as `branch`: made when missing,
     /// moved forward when it is behind. A `branch` with commits of its own is left alone
     /// (`vcs-hosting.branch-diverged`).
-    pub fn checkout(&self, root: &Path, remote: &str, reference: &str, branch: &str) -> Result<()> {
-        self.run(root, &["fetch", "--no-tags", remote, reference])?;
+    /// Fetches with `credential` when the remote needs one (see [`Git::run_as`]).
+    pub fn checkout(
+        &self,
+        root: &Path,
+        remote: &str,
+        reference: &str,
+        branch: &str,
+        credential: Option<&(String, String)>,
+    ) -> Result<()> {
+        self.run_as(root, &["fetch", "--no-tags", remote, reference], credential)?;
         let fetched = self.run(root, &["rev-parse", "FETCH_HEAD"])?;
         let local = format!("refs/heads/{branch}");
         let exists = self.succeeds(root, &["rev-parse", "--verify", "--quiet", &local]);
