@@ -358,7 +358,12 @@
       "into-itself": "{path} cannot move into itself",
       "unsaved": "{path} has unsaved changes: save or discard them first",
       "template-unknown": "That template is no longer there"
-    }
+    },
+    "accounts.not-permitted": "{plugin} may not use your accounts",
+    "accounts.unknown": "No installed plugin offers these accounts any more",
+    "accounts.unavailable": "Accounts cannot be reached now",
+    "accounts.answer-invalid": "{plugin} answered wrong: {reason}",
+    "accounts.method-unknown": "Accounts do not offer {method}"
   },
   "menu": {
     "file": "File",
@@ -982,5 +987,27 @@
     "moveApply": "Move",
     "newFromTemplate": "New",
     "templateHint": "The name, without the extension; use / to put it in folders"
+  },
+  "accounts": {
+    "title": "Accounts",
+    "noProviders": "No installed plugin offers accounts.",
+    "none": "No accounts yet.",
+    "add": "Add {service} Account",
+    "addTitle": "Add a {service} account",
+    "server": "Server",
+    "serverHint": "https://gitlab.example.com",
+    "next": "Next",
+    "signInBrowser": "Sign In in the Browser",
+    "enterCode": "Enter this code on the page opened in the browser:",
+    "copy": "Copy",
+    "openPage": "Open Page Again",
+    "waiting": "Waiting for the sign-in to be approved…",
+    "orToken": "Or sign in with a token:",
+    "token": "Token",
+    "signIn": "Sign In",
+    "makeToken": "Make a token",
+    "signOut": "Sign Out",
+    "denied": "The sign-in was declined",
+    "expired": "The code expired before it was approved; sign in again"
   }
 }

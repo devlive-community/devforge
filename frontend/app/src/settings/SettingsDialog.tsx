@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
+import { ACCOUNTS_PAGE, AccountsPage } from "../accounts/AccountsPage.tsx";
 import { KEYMAP_PAGE, KeymapPage } from "../keymap/KeymapPage.tsx";
 import { PLUGINS_PAGE, PluginsPage } from "../plugins/PluginsPage.tsx";
 import { PluginModule } from "../workbench/PluginModule.tsx";
@@ -200,7 +201,7 @@ export function SettingsDialog() {
         if (!live) return;
         setPages(found);
         // A page gone with its plugin leaves the first page showing.
-        const fixed = (id: string) => id === KEYMAP_PAGE || id === PLUGINS_PAGE || found.some((p) => p.id === id);
+        const fixed = (id: string) => id === ACCOUNTS_PAGE || id === KEYMAP_PAGE || id === PLUGINS_PAGE || found.some((p) => p.id === id);
         setCurrent((id) => (id && fixed(id) ? id : (ordered(found)[0]?.page.id ?? null)));
       },
       (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
@@ -210,7 +211,7 @@ export function SettingsDialog() {
     };
   }, [open, pluginsChanged]);
 
-  const own = current === KEYMAP_PAGE || current === PLUGINS_PAGE;
+  const own = current === ACCOUNTS_PAGE || current === KEYMAP_PAGE || current === PLUGINS_PAGE;
 
   const loadPage = useCallback(async (id: string) => {
     try {
@@ -265,6 +266,7 @@ export function SettingsDialog() {
             </button>
           ))}
           {[
+            { id: ACCOUNTS_PAGE, title: t("accounts.title") },
             { id: KEYMAP_PAGE, title: t("keymap.title") },
             { id: PLUGINS_PAGE, title: t("plugins.title") },
           ].map((entry) => (
@@ -292,7 +294,9 @@ export function SettingsDialog() {
           </div>
         ) : (
         <ScrollArea className="flex-1 px-5">
-          {current === KEYMAP_PAGE ? (
+          {current === ACCOUNTS_PAGE ? (
+            <AccountsPage />
+          ) : current === KEYMAP_PAGE ? (
             <KeymapPage />
           ) : !content ? (
             <div className="flex h-full items-center justify-center">
