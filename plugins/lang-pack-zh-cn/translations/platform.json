@@ -343,7 +343,8 @@
     "main": "主菜单",
     "navigate": "导航",
     "run": "运行",
-    "refactor": "重构"
+    "refactor": "重构",
+    "new": "新建"
   },
   "action": {
     "openProject": "打开…",
@@ -395,7 +396,11 @@
     "annotate": "注解",
     "rename": "重命名…",
     "undoRefactoring": "撤销重构",
-    "move": "移动…"
+    "move": "移动…",
+    "closeOtherTabs": "关闭其他标签页",
+    "closeTabsToRight": "关闭右侧标签页",
+    "closeAllTabs": "关闭所有标签页",
+    "copyPath": "复制路径"
   },
   "appMenu": {
     "services": "服务",
@@ -445,7 +450,8 @@
       "preview": "预览",
       "apply": "移动",
       "nothing": "这里没有可以移动的内容"
-    }
+    },
+    "pathCopied": "已复制路径"
   },
   "view": {
     "loading": "正在加载…",
