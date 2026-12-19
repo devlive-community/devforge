@@ -89,6 +89,7 @@ fn builds_capabilities_and_drops_invalid_entries() {
         workspace: vec!["model:write".into(), "everything".into()],
         ui: vec!["notifications".into()],
         secrets: vec!["own".into()],
+        accounts: Vec::new(),
     };
     let caps = Capabilities::from_permissions(&permissions);
     assert_eq!(caps.fs.len(), 1);

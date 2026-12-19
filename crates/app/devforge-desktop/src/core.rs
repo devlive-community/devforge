@@ -12,6 +12,7 @@ use devforge_store::Store;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::accounts::Accounts;
 use crate::annotations::Annotators;
 use crate::backends::{BackendEvents, BackendProviders, Backends};
 use crate::change_trackers::ChangeTrackers;
@@ -104,6 +105,7 @@ pub struct Core {
     formatters: Arc<Formatters>,
     annotators: Arc<Annotators>,
     change_trackers: Arc<ChangeTrackers>,
+    accounts: Arc<Accounts>,
     markers: Arc<Markers>,
     new_projects: Arc<NewProjects>,
     generators: Arc<Generators>,
@@ -241,6 +243,7 @@ impl Core {
         let formatters = Arc::new(Formatters::default());
         let annotators = Arc::new(Annotators::default());
         let change_trackers = Arc::new(ChangeTrackers::default());
+        let accounts = Arc::new(Accounts::default());
         let markers = Arc::new(Markers::default());
         // Plugins that make new projects; they go in the user's home folder by default.
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
@@ -274,6 +277,7 @@ impl Core {
             formatters: Arc::clone(&formatters),
             annotators: Arc::clone(&annotators),
             change_trackers: Arc::clone(&change_trackers),
+            accounts: Arc::clone(&accounts),
             markers: Arc::clone(&markers),
             new_projects: Arc::clone(&new_projects),
             generators: Arc::clone(&generators),
@@ -313,6 +317,13 @@ impl Core {
             reach
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("annotations.unavailable"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
+        accounts.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("accounts.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
         let reach = Arc::downgrade(&plugins);
@@ -688,6 +699,7 @@ impl Core {
             formatters,
             annotators,
             change_trackers,
+            accounts,
             markers,
             new_projects,
             generators,
@@ -897,6 +909,7 @@ impl Core {
         self.formatters.serve(&self.documents, &mut router)?;
         self.annotators.serve(&self.documents, &mut router)?;
         self.change_trackers.serve(&self.documents, &mut router)?;
+        self.accounts.serve(&mut router)?;
         self.markers.serve(&self.documents, &mut router)?;
         self.new_projects.serve(&mut router)?;
         self.generators.serve(&self.documents, &mut router)?;

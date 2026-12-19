@@ -87,6 +87,7 @@ fn guard() -> Guard {
         workspace: strings(&["model:read"]),
         ui: Vec::new(),
         secrets: Vec::new(),
+        accounts: Vec::new(),
     }))
 }
 

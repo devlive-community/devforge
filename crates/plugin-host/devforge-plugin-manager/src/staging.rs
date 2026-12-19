@@ -294,6 +294,7 @@ pub fn added_permissions(old: &Permissions, new: &Permissions) -> Permissions {
         workspace: added(&old.workspace, &new.workspace),
         ui: added(&old.ui, &new.ui),
         secrets: added(&old.secrets, &new.secrets),
+        accounts: added(&old.accounts, &new.accounts),
     }
 }
 

@@ -3,6 +3,7 @@
 //! only; everything the IDE does reaches the core through the DevForge
 //! Protocol.
 
+mod accounts;
 mod annotations;
 mod backends;
 mod bridge;

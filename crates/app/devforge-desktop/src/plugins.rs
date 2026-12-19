@@ -42,6 +42,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::accounts::{ACCOUNT_POINT, Accounts, provider_def as account_def};
 use crate::annotations::{ANNOTATOR_POINT, Annotators, annotator_def};
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
 use crate::change_trackers::{ChangeTrackers, TRACKER_POINT, tracker_def};
@@ -110,6 +111,7 @@ pub struct Targets {
     pub formatters: Arc<Formatters>,
     pub annotators: Arc<Annotators>,
     pub change_trackers: Arc<ChangeTrackers>,
+    pub accounts: Arc<Accounts>,
     pub markers: Arc<Markers>,
     pub new_projects: Arc<NewProjects>,
     pub generators: Arc<Generators>,
@@ -312,6 +314,7 @@ fn permission_lines(permissions: &Permissions) -> Vec<String> {
         ("workspace", &permissions.workspace),
         ("ui", &permissions.ui),
         ("secrets", &permissions.secrets),
+        ("accounts", &permissions.accounts),
     ] {
         lines.extend(entries.iter().map(|entry| format!("{kind}: {entry}")));
     }
@@ -439,6 +442,11 @@ impl Plugins {
     /// The resources plugins download when they need them; set once.
     pub fn set_resources(&self, resources: Arc<PluginResources>) {
         let _ = self.resources.set(resources);
+    }
+
+    /// The user's accounts, as the plugins providing them keep them.
+    pub fn accounts(&self) -> &Arc<Accounts> {
+        &self.targets.accounts
     }
 
     pub fn resources(&self) -> Option<&Arc<PluginResources>> {
@@ -1154,6 +1162,9 @@ impl Plugins {
         for payload in extensions(manifest, TRACKER_POINT) {
             self.targets.change_trackers.add(tracker_def(&id, payload)?);
         }
+        for payload in extensions(manifest, ACCOUNT_POINT) {
+            self.targets.accounts.add(account_def(&id, payload)?);
+        }
         for payload in extensions(manifest, MARKER_POINT) {
             self.targets.markers.add(marker_def(&id, payload)?);
         }
@@ -1208,6 +1219,7 @@ impl Plugins {
         self.targets.formatters.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
         self.targets.change_trackers.remove_plugin(plugin);
+        self.targets.accounts.remove_plugin(plugin);
         self.targets.markers.remove_plugin(plugin);
         self.targets.new_projects.remove_plugin(plugin);
         self.targets.generators.remove_plugin(plugin);

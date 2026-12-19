@@ -21,6 +21,8 @@
 //! `secrets = ["own"]`, its `secrets/get` (`{name}` → `{value}` or null), `secrets/set`
 //! (`{name, value}`) and `secrets/delete` (`{name}`) keep secrets of its own, such as tokens, in
 //! the operating system's credential store (`secrets.not-permitted` without the permission).
+//! With the permission `accounts = ["credentials"]`, its `accounts/credential` (`{host}`)
+//! answers what reaches a host from the user's accounts (see `accounts.rs`).
 //! Its `decorations/files` notifications mark files of a project (see `file_decorations.rs`).
 //!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
@@ -253,6 +255,20 @@ impl HostHandler for BackendEvents {
                 }
                 _ => secrets.delete(&key).map(|()| Value::Null),
             };
+        }
+        if method == "accounts/credential" {
+            let permitted = plugins.registry().get(plugin).is_some_and(|record| {
+                record
+                    .manifest
+                    .permissions
+                    .accounts
+                    .iter()
+                    .any(|entry| entry == "credentials")
+            });
+            if !permitted {
+                return Err(Error::new("accounts.not-permitted").with("plugin", plugin.as_str()));
+            }
+            return plugins.accounts().plugin_request(params);
         }
         if method == "editor/text" {
             #[derive(Deserialize)]

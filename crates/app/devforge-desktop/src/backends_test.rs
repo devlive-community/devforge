@@ -67,6 +67,7 @@ fn fixture() -> Fixture {
         formatters: Arc::default(),
         annotators: Arc::default(),
         change_trackers: Arc::default(),
+        accounts: Arc::default(),
         markers: Arc::default(),
         new_projects: crate::testing::new_projects(),
         generators: Arc::default(),
@@ -327,4 +328,24 @@ fn plugins_keep_secrets_of_their_own_when_permitted() {
     )
     .expect_err("refused");
     assert_eq!(refused.code(), "secrets.not-permitted");
+}
+
+#[test]
+fn credentials_of_accounts_go_only_to_plugins_permitted_them() {
+    let f = fixture();
+    let events = BackendEvents::new(
+        Arc::clone(&f._windows),
+        Arc::clone(&f.views),
+        Arc::new(Tasks::new()),
+        Arc::downgrade(&f.plugins),
+    );
+    let echo = PluginId::parse(ECHO).expect("id");
+    let refused = events
+        .request(
+            &echo,
+            "accounts/credential",
+            json!({ "host": "github.com" }),
+        )
+        .expect_err("refused");
+    assert_eq!(refused.code(), "accounts.not-permitted");
 }

@@ -492,6 +492,11 @@ fn check_permissions(manifest: &Manifest, report: &mut Report) {
             bad("secrets", entry);
         }
     }
+    for entry in &permissions.accounts {
+        if entry != "credentials" {
+            bad("accounts", entry);
+        }
+    }
 }
 
 fn check_activation(manifest: &Manifest, report: &mut Report) {

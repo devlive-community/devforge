@@ -185,6 +185,10 @@ pub struct Permissions {
     pub ui: Vec<String>,
     #[serde(default)]
     pub secrets: Vec<String>,
+    /// `credentials`: the credentials of the user's accounts (see the platform's `account`
+    /// extension point), to reach the services they are for.
+    #[serde(default)]
+    pub accounts: Vec<String>,
 }
 
 impl Permissions {
@@ -195,6 +199,7 @@ impl Permissions {
             && self.workspace.is_empty()
             && self.ui.is_empty()
             && self.secrets.is_empty()
+            && self.accounts.is_empty()
     }
 }
 

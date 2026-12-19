@@ -116,6 +116,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         formatters: Arc::default(),
         annotators: Arc::default(),
         change_trackers: Arc::default(),
+        accounts: Arc::default(),
         markers: Arc::default(),
         new_projects: crate::testing::new_projects(),
         generators: Arc::default(),
