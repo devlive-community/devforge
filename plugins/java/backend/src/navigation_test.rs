@@ -645,3 +645,83 @@ fn annotated_types_are_read_for_other_plugins() {
         .collect();
     assert_eq!(names, ["p.Plain"]);
 }
+
+#[test]
+fn renames_are_change_sets_of_the_project() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let user = main.join("p/User.java");
+    let thing = main.join("p/Thing.java");
+    write(&user, USER);
+    write(
+        &thing,
+        "package p;\n// A Thing spins.\nclass Thing { void spin() {} }\n",
+    );
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    let offset = USER.find("Thing").expect("Thing");
+    let at = json!({ "path": user, "version": 1, "text": USER, "offset": offset });
+
+    let prepared = navigation
+        .prepare_rename(at.clone(), &*sources)
+        .expect("prepare");
+    assert_eq!(
+        prepared,
+        json!({ "start": offset, "end": offset + 5, "name": "Thing", "textOccurrences": true })
+    );
+
+    let mut asked = at.clone();
+    asked["newName"] = json!("Gadget");
+    asked["textOccurrences"] = json!(true);
+    let set = navigation.rename(asked.clone(), &*sources).expect("rename");
+    assert_eq!(set["title"], "java.rename.title");
+    assert_eq!(
+        set["titleParams"],
+        json!({ "from": "Thing", "to": "Gadget" })
+    );
+    let changes = set["changes"].as_array().expect("changes");
+    let summary: Vec<(String, String, usize)> = changes
+        .iter()
+        .map(|c| {
+            let name = PathBuf::from(c["path"].as_str().expect("path"));
+            let name = name
+                .file_name()
+                .expect("name")
+                .to_string_lossy()
+                .into_owned();
+            (
+                name,
+                c["kind"].as_str().expect("kind").to_string(),
+                c["edits"].as_array().map_or(0, Vec::len),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("Thing.java".to_string(), "edit".to_string(), 2),
+            ("User.java".to_string(), "edit".to_string(), 1),
+            ("Thing.java".to_string(), "move".to_string(), 0),
+        ]
+    );
+    assert_eq!(changes[0]["edits"][0]["category"], "comment");
+    assert_eq!(changes[2]["to"], json!(main.join("p/Gadget.java")));
+
+    asked["newName"] = json!("class");
+    assert_eq!(
+        navigation.rename(asked, &*sources).expect("refused"),
+        json!({ "problem": "java.rename.invalid-name" })
+    );
+    let keyword = json!({ "path": user, "version": 1, "text": USER, "offset": USER.find("void").expect("void") });
+    assert_eq!(
+        navigation
+            .prepare_rename(keyword, &*sources)
+            .expect("nothing"),
+        Value::Null
+    );
+}

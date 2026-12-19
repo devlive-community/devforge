@@ -1030,6 +1030,10 @@ pub use generate::{GenerateAction, GenerateMember, Generated, GeneratedEdit};
 #[path = "usages.rs"]
 mod usages;
 
+#[path = "rename.rs"]
+mod rename;
+pub use rename::{Rename, RenameConflict, RenameEdit, RenameTarget, Renaming};
+
 #[path = "hierarchy.rs"]
 mod hierarchy;
 pub use hierarchy::HierarchyNode;

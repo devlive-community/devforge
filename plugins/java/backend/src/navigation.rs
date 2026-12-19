@@ -21,10 +21,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
-use devforge_java_ide::{HierarchyNode, Project, SourceFile};
+use devforge_java_ide::{HierarchyNode, Project, Rename, Renaming, SourceFile};
 use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// Folders of a project folder that hold no sources of it.
 const SKIPPED: &[&str] = &["target", "build", "out", "bin", "node_modules"];
@@ -166,6 +166,67 @@ impl Navigation {
         };
         serde_json::to_value(places)
             .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+    }
+
+    /// `prepareRename` of the language service: the name at `offset` that can be renamed,
+    /// `{start, end, name, textOccurrences}`; `{problem}` when it cannot be; `null` when
+    /// there is no name.
+    pub fn prepare_rename(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        Ok(match project.prepare_rename(&file, offset) {
+            Renaming::Target(target) => json!({
+                "start": target.start,
+                "end": target.end,
+                "name": target.name,
+                "textOccurrences": target.text_occurrences,
+            }),
+            Renaming::Problem(problem) => json!({ "problem": problem }),
+            Renaming::Nothing => Value::Null,
+        })
+    }
+
+    /// `rename` of the language service (`{path, text, offset, newName, textOccurrences}`):
+    /// the change set that renames the name at `offset`, or `{problem}`.
+    pub fn rename(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct RenameArgs {
+            path: PathBuf,
+            text: String,
+            offset: usize,
+            new_name: String,
+            #[serde(default)]
+            text_occurrences: bool,
+        }
+        let RenameArgs {
+            path,
+            text,
+            offset,
+            new_name,
+            text_occurrences,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let old = match rename_name(&text, offset) {
+            Some(old) => old.to_string(),
+            None => return Ok(Value::Null),
+        };
+        let file = self.parse(path, text);
+        Ok(
+            match project.rename(&file, offset, &new_name, text_occurrences) {
+                Ok(rename) => change_set(&rename, &old, &new_name),
+                Err(problem) => json!({ "problem": problem }),
+            },
+        )
     }
 
     /// `typeHierarchy` or `callHierarchy` (`{path, text, offset}`): the top of the hierarchy at
@@ -554,3 +615,71 @@ fn java_files(dir: &Path, skip: bool, found: &mut HashMap<PathBuf, Option<System
 #[cfg(test)]
 #[path = "navigation_test.rs"]
 mod tests;
+
+/// The identifier at byte `offset` of `text`, or just before it.
+fn rename_name(text: &str, offset: usize) -> Option<&str> {
+    let part = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let offset = offset.min(text.len());
+    if !text.is_char_boundary(offset) {
+        return None;
+    }
+    let start = text[..offset].rfind(|c| !part(c)).map_or(0, |at| at + 1);
+    let end = text[offset..]
+        .find(|c| !part(c))
+        .map_or(text.len(), |at| offset + at);
+    (start < end).then(|| &text[start..end])
+}
+
+/// A rename as a change set (see `devforge_refactor::ChangeSet`): the edits of each file, then
+/// the file named after a renamed class moved.
+fn change_set(rename: &Rename, old: &str, new_name: &str) -> Value {
+    let mut changes: Vec<Value> = Vec::new();
+    let mut at = 0;
+    while at < rename.edits.len() {
+        let path = &rename.edits[at].path;
+        let mut edits = Vec::new();
+        while at < rename.edits.len() && &rename.edits[at].path == path {
+            let edit = &rename.edits[at];
+            edits.push(json!({
+                "start": edit.start,
+                "end": edit.end,
+                "old": edit.old,
+                "text": new_name,
+                "category": edit.category,
+            }));
+            at += 1;
+        }
+        changes.push(json!({ "path": path, "kind": "edit", "edits": edits }));
+    }
+    if let Some((from, to)) = &rename.moved {
+        changes.push(json!({ "path": from, "kind": "move", "to": to }));
+    }
+    let conflicts: Vec<Value> = rename
+        .conflicts
+        .iter()
+        .map(|conflict| {
+            let params: serde_json::Map<String, Value> = conflict
+                .params
+                .iter()
+                .map(|(key, value)| ((*key).to_string(), json!(value)))
+                .collect();
+            let mut found = json!({
+                "severity": conflict.severity,
+                "key": conflict.key,
+                "params": params,
+            });
+            if let Some(place) = &conflict.at {
+                found["path"] = json!(place.path);
+                found["start"] = json!(place.start);
+                found["end"] = json!(place.end);
+            }
+            found
+        })
+        .collect();
+    json!({
+        "title": "java.rename.title",
+        "titleParams": { "from": old, "to": new_name },
+        "changes": changes,
+        "conflicts": conflicts,
+    })
+}

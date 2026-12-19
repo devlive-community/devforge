@@ -31,7 +31,8 @@ pub use injection::{Injection, Injector, injections};
 pub use navigate::{AnnotationModel, MethodModel, TypeModel, VariableModel};
 pub use navigate::{
     Completion, Completions, Edit, GenerateAction, GenerateMember, Generated, GeneratedEdit,
-    HierarchyNode, Hover, InlayHint, Place, Project, SignatureHelp, SignatureInfo, SourceFile,
+    HierarchyNode, Hover, InlayHint, Place, Project, Rename, RenameConflict, RenameEdit,
+    RenameTarget, Renaming, SignatureHelp, SignatureInfo, SourceFile,
 };
 pub use outline::{OutlineNode, outline};
 pub use ranges::ranges;

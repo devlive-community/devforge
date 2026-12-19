@@ -78,5 +78,14 @@
   "java.generate.implement": "Implement Methods…",
   "java.generate.no-class": "The class is no longer at the cursor",
   "java.generate.not-ready": "The Java plugin is still reading the project",
-  "java.generate.unknown-action": "This Java plugin cannot generate that"
+  "java.generate.unknown-action": "This Java plugin cannot generate that",
+  "java.rename.title": "Rename {from} to {to}",
+  "java.rename.nothing": "There is nothing here to rename",
+  "java.rename.not-in-sources": "Only what the project's sources declare can be renamed",
+  "java.rename.invalid-name": "This is not a name Java allows here",
+  "java.rename.overrides-library": "This method overrides one of a library or the JDK, whose name cannot change",
+  "java.rename.class-exists": "A class named {name} is there already",
+  "java.rename.method-exists": "{class} already has a method {name} with the same parameters",
+  "java.rename.field-exists": "{class} already has a field named {name}",
+  "java.rename.variable-exists": "A variable named {name} is declared in the same code already"
 }

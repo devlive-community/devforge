@@ -156,6 +156,12 @@ impl Plugin for JavaPlugin {
                 args,
                 &HostSources(host.host().clone()),
             ),
+            ("java", "prepareRename") => self
+                .navigation
+                .prepare_rename(args, &HostSources(host.host().clone())),
+            ("java", "rename") => self
+                .navigation
+                .rename(args, &HostSources(host.host().clone())),
             ("java", "hover") => self.navigation.hover(args),
             ("java", "completion") => self.navigation.complete(args),
             ("java", "signatureHelp") => self.navigation.signature_help(args),
