@@ -82,6 +82,7 @@ capabilities = [
   "rename",
   "move",
   "extract",
+  "inline",
   "diagnostics",
 ]
 triggers = ["."]

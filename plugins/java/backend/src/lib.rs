@@ -174,6 +174,12 @@ impl Plugin for JavaPlugin {
             ("java", "extract") => self
                 .navigation
                 .extract(args, &HostSources(host.host().clone())),
+            ("java", "prepareInline") => self
+                .navigation
+                .prepare_inline(args, &HostSources(host.host().clone())),
+            ("java", "inline") => self
+                .navigation
+                .inline(args, &HostSources(host.host().clone())),
             ("java", "hover") => self.navigation.hover(args),
             ("java", "completion") => self.navigation.complete(args),
             ("java", "signatureHelp") => self.navigation.signature_help(args),

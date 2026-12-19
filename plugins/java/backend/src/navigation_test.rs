@@ -837,3 +837,33 @@ fn extractions_are_change_sets_of_the_project() {
     unknown["kind"] = json!("lambda");
     assert!(navigation.prepare_extract(unknown, &*sources).is_err());
 }
+
+#[test]
+fn inlines_are_change_sets_of_the_project() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let path = main.join("p/Sum.java");
+    let text = "package p;\nclass Sum {\n    int twice(int a) {\n        int b = a + 1;\n        return b * 2;\n    }\n}\n";
+    write(&path, text);
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    let offset = text.find("b * 2").expect("b");
+    let at = json!({ "path": path, "version": 1, "text": text, "offset": offset });
+    assert_eq!(
+        navigation
+            .prepare_inline(at.clone(), &*sources)
+            .expect("prepare"),
+        json!({ "kind": "variable", "name": "b", "occurrences": 1, "here": true })
+    );
+    let mut asked = at;
+    asked["all"] = json!(true);
+    let set = navigation.inline(asked, &*sources).expect("inline");
+    assert_eq!(set["title"], "java.inline.title");
+    assert_eq!(set["titleParams"], json!({ "name": "b" }));
+    assert_eq!(set["changes"][0]["edits"].as_array().map(Vec::len), Some(2));
+}

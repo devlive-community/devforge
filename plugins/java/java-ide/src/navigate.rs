@@ -1035,6 +1035,9 @@ mod rename;
 
 #[path = "extract.rs"]
 mod extract;
+#[path = "inline.rs"]
+mod inline;
+pub use inline::Inlining;
 #[path = "moving.rs"]
 mod moving;
 pub use extract::{ExtractChoice, ExtractKind, ExtractTarget, Extracting};

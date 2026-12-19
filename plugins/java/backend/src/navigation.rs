@@ -22,7 +22,7 @@ use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
 use devforge_java_ide::{
-    ExtractKind, Extracting, HierarchyNode, Moving, Project, Rename, Renaming, SourceFile,
+    ExtractKind, Extracting, HierarchyNode, Inlining, Moving, Project, Rename, Renaming, SourceFile,
 };
 use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
 use serde::Deserialize;
@@ -305,6 +305,64 @@ impl Navigation {
                 Err(problem) => json!({ "problem": problem }),
             },
         )
+    }
+
+    /// `prepareInline` of the language service (`{path, text, offset}`): what an inline at
+    /// `offset` writes out, `{kind, name, occurrences, here}` (`kind` `variable`, `constant`,
+    /// `field` or `method`; `here` whether the offset is at one use); `{problem}`; `null`.
+    pub fn prepare_inline(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        Ok(match project.prepare_inline(&file, offset) {
+            Inlining::Target {
+                kind,
+                name,
+                occurrences,
+                here,
+            } => json!({ "kind": kind, "name": name, "occurrences": occurrences, "here": here }),
+            Inlining::Problem(problem) => json!({ "problem": problem }),
+            Inlining::Nothing => Value::Null,
+        })
+    }
+
+    /// `inline` of the language service (`{path, text, offset, all}`): the change set that
+    /// writes out what the name at `offset` stands for, at every use removing its declaration
+    /// when `all`, else at that use alone; or `{problem}`.
+    pub fn inline(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct InlineArgs {
+            path: PathBuf,
+            text: String,
+            offset: usize,
+            #[serde(default)]
+            all: bool,
+        }
+        let InlineArgs {
+            path,
+            text,
+            offset,
+            all,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        let name = match project.prepare_inline(&file, offset) {
+            Inlining::Target { name, .. } => name,
+            Inlining::Problem(problem) => return Ok(json!({ "problem": problem })),
+            Inlining::Nothing => return Ok(Value::Null),
+        };
+        Ok(match project.inline(&file, offset, all) {
+            Ok(inlined) => change_set(&inlined, "java.inline.title", json!({ "name": name })),
+            Err(problem) => json!({ "problem": problem }),
+        })
     }
 
     /// `prepareMove` of the language service: what a move at `offset` moves, `{kind, name,
