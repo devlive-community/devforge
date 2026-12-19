@@ -14,7 +14,9 @@ import { ContextMenuHost } from "./chrome/contextMenu.tsx";
 import { FileDialogs } from "./files/FileDialogs.tsx";
 import { ExtractDialog } from "./editor/ExtractDialog.tsx";
 import { InlineDialog } from "./editor/InlineDialog.tsx";
+import { MembersDialog } from "./editor/MembersDialog.tsx";
 import { MoveDialog } from "./editor/MoveDialog.tsx";
+import { SafeDeleteDialog } from "./editor/SafeDeleteDialog.tsx";
 import { SignatureDialog } from "./editor/SignatureDialog.tsx";
 import { RenameBox } from "./editor/RenameBox.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
@@ -43,6 +45,8 @@ export function App({ project }: { project: ProjectInfo }) {
       <ExtractDialog />
       <InlineDialog />
       <SignatureDialog />
+      <SafeDeleteDialog />
+      <MembersDialog />
       <ContextMenuHost />
       <FileDialogs />
       <SearchPopup />

@@ -84,6 +84,16 @@
 //!   `null`. `changeSignature` with that and `signature`, `{name, returnType, parameters:
 //!   [{name, type, from, default}]}` (`from` the index of the parameter it was, `null` for a
 //!   new one; `default` what calls pass for a new one): the change set, `{problem}` or `null`.
+//! - `safeDelete`, two methods. `prepareSafeDelete` with `{path, version, text, offset}`: what
+//!   deleting the name there deletes, `{kind, name, usages}` (`usages` how many there are
+//!   outside it), `{problem}` or `null`. `safeDelete` with the same: the change set, each usage
+//!   a conflict of severity `warning`; `{problem}` or `null`.
+//! - `moveMembers`, two methods. `prepareMoveMembers` with `{path, version, text, offset,
+//!   direction}` (`up` or `down`): the class there, `{class, members: [{id, kind, name,
+//!   canBeAbstract, selected}], targets: [{class, interface}]}` (up, the classes to choose
+//!   from; down, every class they go to), `{problem}` or `null`. `moveMembers` with that and
+//!   `members` (ids), `target` (up) and `abstract` (ids of methods that get an abstract
+//!   declaration on the other side): the change set, `{problem}` or `null`.
 
 use std::path::{Path, PathBuf};
 
@@ -116,6 +126,8 @@ pub const SERVED: &[&str] = &[
     "extract",
     "inline",
     "changeSignature",
+    "safeDelete",
+    "moveMembers",
     // Its problems are the ones shown when it comes first; it gives them with the structure
     // of the file (see `crate::structure`), told to by `problems`.
     "diagnostics",

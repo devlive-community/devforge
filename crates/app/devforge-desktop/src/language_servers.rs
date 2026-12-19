@@ -1421,6 +1421,8 @@ impl LanguageServers {
             "extract": !routed(NO_SERVER, "extract").is_empty(),
             "inline": !routed(NO_SERVER, "inline").is_empty(),
             "changeSignature": !routed(NO_SERVER, "changeSignature").is_empty(),
+            "safeDelete": !routed(NO_SERVER, "safeDelete").is_empty(),
+            "moveMembers": !routed(NO_SERVER, "moveMembers").is_empty(),
             "signatureHelp": !signatures.is_empty(),
             "signatureTriggers": signature_triggers,
             "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
@@ -1908,11 +1910,29 @@ impl LanguageServers {
         offset: usize,
         all: Option<bool>,
     ) -> Result<Value> {
-        let routed = self.routed(id, Some(version), Some(NO_SERVER), "inline")?;
+        let extra = all.map_or_else(|| json!({}), |all| json!({ "all": all }));
+        self.ask_refactoring(id, version, "inline", method, offset, extra, all.is_some())
+    }
+
+    /// Asks the plugins' services of `capability` with `method` about the UTF-16 `offset` of
+    /// the document, `extra` added to the place: `{changeSet, plugin}` when `changes`, else
+    /// what the service answered with `plugin`; `{problem, plugin}`; or `null`.
+    #[allow(clippy::too_many_arguments)]
+    fn ask_refactoring(
+        &self,
+        id: DocumentId,
+        version: u64,
+        capability: &'static str,
+        method: &'static str,
+        offset: usize,
+        extra: Value,
+        changes: bool,
+    ) -> Result<Value> {
+        let routed = self.routed(id, Some(version), Some(NO_SERVER), capability)?;
         let this = self.this.clone();
         let found = self.ask(
             routed,
-            "inline",
+            capability,
             Arc::new(move |answerer: &Answerer| {
                 let Answerer::Code(def, document) = answerer else {
                     return Ok(Value::Null);
@@ -1921,15 +1941,17 @@ impl LanguageServers {
                     .upgrade()
                     .ok_or_else(|| Error::new("language.service.unavailable"))?;
                 let mut params = language_services::place_params(document, offset);
-                if let Some(all) = all {
-                    params["all"] = json!(all);
+                if let Value::Object(extra) = &extra {
+                    for (key, value) in extra {
+                        params[key] = value.clone();
+                    }
                 }
                 let answer = servers.call_code(def, method, &params)?;
                 let plugin = def.plugin.as_str();
                 Ok(match answer.get("problem") {
                     _ if answer.is_null() => Value::Null,
                     Some(problem) => json!({ "problem": problem, "plugin": plugin }),
-                    None if all.is_some() => json!({ "changeSet": answer, "plugin": plugin }),
+                    None if changes => json!({ "changeSet": answer, "plugin": plugin }),
                     None => {
                         let mut subject = answer;
                         subject["plugin"] = json!(plugin);
@@ -1969,41 +1991,91 @@ impl LanguageServers {
         offset: usize,
         signature: Option<Value>,
     ) -> Result<Value> {
-        let routed = self.routed(id, Some(version), Some(NO_SERVER), "changeSignature")?;
-        let this = self.this.clone();
-        let found = self.ask(
-            routed,
+        let changes = signature.is_some();
+        let extra = signature.map_or_else(|| json!({}), |s| json!({ "signature": s }));
+        self.ask_refactoring(
+            id,
+            version,
             "changeSignature",
-            Arc::new(move |answerer: &Answerer| {
-                let Answerer::Code(def, document) = answerer else {
-                    return Ok(Value::Null);
-                };
-                let servers = this
-                    .upgrade()
-                    .ok_or_else(|| Error::new("language.service.unavailable"))?;
-                let mut params = language_services::place_params(document, offset);
-                if let Some(signature) = &signature {
-                    params["signature"] = signature.clone();
-                }
-                let answer = servers.call_code(def, method, &params)?;
-                let plugin = def.plugin.as_str();
-                Ok(match answer.get("problem") {
-                    _ if answer.is_null() => Value::Null,
-                    Some(problem) => json!({ "problem": problem, "plugin": plugin }),
-                    None if signature.is_some() => {
-                        json!({ "changeSet": answer, "plugin": plugin })
-                    }
-                    None => {
-                        let mut subject = answer;
-                        subject["plugin"] = json!(plugin);
-                        subject
-                    }
-                })
-            }),
-            Value::is_null,
-            Value::clone,
-        )?;
-        Ok(found.unwrap_or(Value::Null))
+            method,
+            offset,
+            extra,
+            changes,
+        )
+    }
+
+    /// What deleting the name at the UTF-16 `offset` deletes: `{kind, name, usages, plugin}`,
+    /// `{problem, plugin}`, or `null`. Only plugins' services answer.
+    pub fn prepare_safe_delete(
+        &self,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+    ) -> Result<Value> {
+        self.ask_refactoring(
+            id,
+            version,
+            "safeDelete",
+            "prepareSafeDelete",
+            offset,
+            json!({}),
+            false,
+        )
+    }
+
+    /// The change set that deletes the name at `offset`, its usages warnings: `{changeSet,
+    /// plugin}`, `{problem, plugin}`, or `null`.
+    pub fn safe_delete(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        self.ask_refactoring(
+            id,
+            version,
+            "safeDelete",
+            "safeDelete",
+            offset,
+            json!({}),
+            true,
+        )
+    }
+
+    /// The members of the class at `offset` and where they can go `up` or down: `{class,
+    /// members, targets, plugin}`, `{problem, plugin}`, or `null`.
+    pub fn prepare_move_members(
+        &self,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+        up: bool,
+    ) -> Result<Value> {
+        let extra = json!({ "direction": if up { "up" } else { "down" } });
+        self.ask_refactoring(
+            id,
+            version,
+            "moveMembers",
+            "prepareMoveMembers",
+            offset,
+            extra,
+            false,
+        )
+    }
+
+    /// The change set that moves members of the class at `offset`, as `asked` (`{direction,
+    /// members, target, abstract}`): `{changeSet, plugin}`, `{problem, plugin}`, or `null`.
+    pub fn move_members(
+        &self,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+        asked: Value,
+    ) -> Result<Value> {
+        self.ask_refactoring(
+            id,
+            version,
+            "moveMembers",
+            "moveMembers",
+            offset,
+            asked,
+            true,
+        )
     }
 
     fn ask_extract(
@@ -2669,6 +2741,37 @@ impl LanguageServers {
             this.change_signature(params.id, params.version, params.offset, params.signature)
         })?;
         let this = Arc::clone(self);
+        router.request("language/prepareSafeDelete", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.prepare_safe_delete(params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/safeDelete", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.safe_delete(params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/prepareMoveMembers", move |params, _context| {
+            let params: MembersParams = from_value(params)?;
+            this.prepare_move_members(
+                params.id,
+                params.version,
+                params.offset,
+                params.direction == "up",
+            )
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/moveMembers", move |params, _context| {
+            let params: MoveMembersParams = from_value(params)?;
+            let asked = json!({
+                "direction": params.direction,
+                "members": params.members,
+                "target": params.target,
+                "abstract": params.abstract_members,
+            });
+            this.move_members(params.id, params.version, params.offset, asked)
+        })?;
+        let this = Arc::clone(self);
         router.request("language/prepareInline", move |params, _context| {
             let params: AtParams = from_value(params)?;
             this.prepare_inline(params.id, params.version, params.offset)
@@ -2850,6 +2953,29 @@ struct ChildrenParams {
     direction: String,
     provider: String,
     data: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct MembersParams {
+    id: DocumentId,
+    version: u64,
+    offset: usize,
+    /// `up` or `down`.
+    direction: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct MoveMembersParams {
+    id: DocumentId,
+    version: u64,
+    offset: usize,
+    direction: String,
+    /// The ids the plugin gave the members to move.
+    members: Vec<usize>,
+    #[serde(default)]
+    target: Option<String>,
+    #[serde(default, rename = "abstract")]
+    abstract_members: Vec<usize>,
 }
 
 #[derive(Debug, Deserialize)]

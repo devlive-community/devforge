@@ -376,6 +376,9 @@ export async function connectEditor(): Promise<void> {
       command === "move" ||
       command === "inline" ||
       command === "changeSignature" ||
+      command === "safeDelete" ||
+      command === "pullUp" ||
+      command === "pushDown" ||
       command === "extractVariable" ||
       command === "extractConstant" ||
       command === "extractField" ||

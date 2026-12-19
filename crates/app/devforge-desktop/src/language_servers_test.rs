@@ -1613,3 +1613,68 @@ platform = ">=0.1.0"
         .expect("change");
     assert_eq!(changed["changeSet"]["asked"]["name"], "two");
 }
+
+#[test]
+fn safe_deletes_and_member_moves_come_only_from_services() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "one two one\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    assert_eq!(f.servers.info(info.id)["safeDelete"], json!(false));
+    assert_eq!(f.servers.info(info.id)["moveMembers"], json!(false));
+
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({ "id": "svc", "language": "plaintext", "impl": "native", "extensions": [".txt"], "capabilities": ["safeDelete", "moveMembers"] }),
+        )
+        .expect("service"),
+    );
+    f.servers
+        .set_caller(|_plugin, _implementation, method, args| {
+            Ok(match method {
+                "prepareSafeDelete" => json!({ "kind": "field", "name": "one", "usages": 2 }),
+                "prepareMoveMembers" => json!({ "class": "A", "direction": args["direction"] }),
+                _ => json!({ "title": "native.title", "changes": [], "asked": args }),
+            })
+        });
+    let subject = f
+        .servers
+        .prepare_safe_delete(info.id, info.version, 1)
+        .expect("prepare");
+    assert_eq!(subject["usages"], 2);
+    assert_eq!(subject["plugin"], "com.example.native");
+    let deleted = f
+        .servers
+        .safe_delete(info.id, info.version, 1)
+        .expect("delete");
+    assert_eq!(deleted["changeSet"]["title"], "native.title");
+    let members = f
+        .servers
+        .prepare_move_members(info.id, info.version, 1, false)
+        .expect("members");
+    assert_eq!(members["direction"], "down");
+    let moved = f
+        .servers
+        .move_members(
+            info.id,
+            info.version,
+            1,
+            json!({ "direction": "up", "members": [3], "target": "B" }),
+        )
+        .expect("move");
+    assert_eq!(moved["changeSet"]["asked"]["members"], json!([3]));
+    assert_eq!(moved["changeSet"]["asked"]["target"], "B");
+}

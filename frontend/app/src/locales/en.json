@@ -433,6 +433,9 @@
     "move": "Move…",
     "inline": "Inline…",
     "changeSignature": "Change Signature…",
+    "safeDelete": "Safe Delete…",
+    "pullUp": "Pull Members Up…",
+    "pushDown": "Push Members Down…",
     "extractVariable": "Variable…",
     "extractConstant": "Constant…",
     "extractField": "Field…",
@@ -553,6 +556,32 @@
       "apply": "Refactor",
       "nothing": "There is no method here"
     },
+    "safeDelete": {
+      "title": "Delete {name}",
+      "class": "Delete class {name}",
+      "method": "Delete method {name}",
+      "field": "Delete field {name}",
+      "variable": "Delete variable {name}",
+      "parameter": "Delete parameter {name}",
+      "other": "Delete {name}",
+      "usages": "{count, plural, =0 {It is not used anywhere.} one {It is still used in # place: look it over before deleting.} other {It is still used in # places: look them over before deleting.}}",
+      "preview": "Preview",
+      "apply": "Delete",
+      "nothing": "There is nothing here to delete"
+    },
+    "members": {
+      "up": "Pull members of {class} up",
+      "down": "Push members of {class} down",
+      "into": "Into",
+      "to": "Into {count, plural, one {its subclass} other {its # subclasses}}: {classes}",
+      "members": "Members",
+      "abstractUp": "Keep the body here, declare it abstract above",
+      "abstractDown": "Leave an abstract declaration here",
+      "abstract": "Make abstract",
+      "preview": "Preview",
+      "apply": "Refactor",
+      "nothing": "There is no class here"
+    },
     "pathCopied": "Path copied",
     "noFileTree": "No view shows the project’s files"
   },
@@ -667,6 +696,8 @@
         "extract": "Extract",
         "inline": "Inline",
         "changeSignature": "Change signature",
+        "safeDelete": "Safe delete",
+        "moveMembers": "Pull up and push down",
         "diagnostics": "Problems"
       }
     }

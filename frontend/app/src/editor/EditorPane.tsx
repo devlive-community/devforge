@@ -54,7 +54,9 @@ import { refactor, type ChangeSet } from "../refactor/store.ts";
 import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, type ExtractTarget } from "./ExtractDialog.tsx";
 import { askInline, type InlineSubject } from "./InlineDialog.tsx";
+import { askMembers, type MembersSubject } from "./MembersDialog.tsx";
 import { askMove, type MoveSubject } from "./MoveDialog.tsx";
+import { askSafeDelete, type DeleteSubject } from "./SafeDeleteDialog.tsx";
 import { askSignature, type MethodSignature } from "./SignatureDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
@@ -675,6 +677,90 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // Refactor > Safe Delete: the declaration at the cursor, its usages looked over first.
+    const safeDelete = async () => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const offset = created.view.state.selection.main.head;
+        type Problem = { problem: string; plugin: string | null };
+        const word = (answer: Problem) =>
+          answer.plugin ? pluginText(answer.plugin, answer.problem) : i18next.t(answer.problem as never);
+        const subject = await client.request<((DeleteSubject & { plugin: string | null }) | Problem) | null>("language/prepareSafeDelete", {
+          id,
+          version,
+          offset,
+        });
+        if (subject?.plugin) await loadNamespaces(client, [subject.plugin]);
+        if (!subject) {
+          toast({ title: i18next.t("editor.safeDelete.nothing") });
+          return;
+        }
+        if ("problem" in subject) {
+          toast({ title: word(subject), tone: "warning" });
+          return;
+        }
+        const preview = await askSafeDelete(subject);
+        created.view.focus();
+        if (preview === null) return;
+        const answer = await client.request<({ changeSet: ChangeSet; plugin: string | null } | Problem) | null>("language/safeDelete", {
+          id,
+          version,
+          offset,
+        });
+        if (!answer) toast({ title: i18next.t("editor.safeDelete.nothing") });
+        else if ("problem" in answer) toast({ title: word(answer), tone: "warning" });
+        else await refactor(answer.changeSet, answer.plugin, preview);
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
+    // Refactor > Pull Members Up / Push Members Down: members of the class at the cursor.
+    const moveMembers = async (up: boolean) => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const offset = created.view.state.selection.main.head;
+        const direction = up ? "up" : "down";
+        type Problem = { problem: string; plugin: string | null };
+        const word = (answer: Problem) =>
+          answer.plugin ? pluginText(answer.plugin, answer.problem) : i18next.t(answer.problem as never);
+        const subject = await client.request<((Omit<MembersSubject, "up"> & { plugin: string | null }) | Problem) | null>(
+          "language/prepareMoveMembers",
+          { id, version, offset, direction },
+        );
+        if (subject?.plugin) await loadNamespaces(client, [subject.plugin]);
+        if (!subject) {
+          toast({ title: i18next.t("editor.members.nothing") });
+          return;
+        }
+        if ("problem" in subject) {
+          toast({ title: word(subject), tone: "warning" });
+          return;
+        }
+        const choice = await askMembers({ ...subject, up });
+        created.view.focus();
+        if (!choice) return;
+        const answer = await client.request<({ changeSet: ChangeSet; plugin: string | null } | Problem) | null>("language/moveMembers", {
+          id,
+          version,
+          offset,
+          direction,
+          members: choice.members,
+          target: choice.target,
+          abstract: choice.abstract,
+        });
+        if (!answer) toast({ title: i18next.t("editor.members.nothing") });
+        else if ("problem" in answer) toast({ title: word(answer), tone: "warning" });
+        else await refactor(answer.changeSet, answer.plugin, choice.preview);
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
     const extractions: Partial<Record<string, ExtractKind>> = {
       extractVariable: "variable",
       extractConstant: "constant",
@@ -691,6 +777,9 @@ export function EditorPane({
         else if (command === "move") void move();
         else if (command === "inline") void inline();
         else if (command === "changeSignature") void changeSignature();
+        else if (command === "safeDelete") void safeDelete();
+        else if (command === "pullUp") void moveMembers(true);
+        else if (command === "pushDown") void moveMembers(false);
         else if (extractions[command]) void extract(extractions[command]);
         else return created.run(command);
         return true;
