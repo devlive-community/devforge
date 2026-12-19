@@ -58,6 +58,7 @@
 //! and calls [`serve`], which takes several calls at a time; or implements [`SerialPlugin`] and
 //! calls [`serve_serial`], which takes one at a time, in order.
 
+pub mod askpass;
 mod context;
 mod framing;
 mod jsonrpc;
