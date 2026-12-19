@@ -43,7 +43,7 @@ export async function connectMenu(): Promise<void> {
 }
 
 /** Carries out a role: editing in the focused field, or window management. */
-function performRole(role: string): void {
+export function performRole(role: string): void {
   switch (role) {
     case "undo":
     case "redo":
@@ -75,13 +75,14 @@ async function run(id: string): Promise<void> {
   }
 }
 
-function entries(nodes: MenuNode[], mac: boolean): MenuEntry[] {
+/** The menu bar's entries for `nodes`; `runAction` runs an action that is not a role. */
+export function entries(nodes: MenuNode[], mac: boolean, runAction: (id: string) => void = (id) => void run(id)): MenuEntry[] {
   return nodes.map((node): MenuEntry => {
     switch (node.kind) {
       case "separator":
         return { kind: "separator" };
       case "submenu":
-        return { kind: "submenu", id: node.id, label: node.text, children: entries(node.children, mac) };
+        return { kind: "submenu", id: node.id, label: node.text, children: entries(node.children, mac, runAction) };
       case "action": {
         const role = node.role;
         return {
@@ -90,7 +91,7 @@ function entries(nodes: MenuNode[], mac: boolean): MenuEntry[] {
           label: node.text,
           shortcut: node.keybinding ? formatKeybinding(node.keybinding, mac) : undefined,
           disabled: !node.enabled,
-          onSelect: role ? () => performRole(role) : () => void run(node.id),
+          onSelect: role ? () => performRole(role) : () => runAction(node.id),
         };
       }
     }

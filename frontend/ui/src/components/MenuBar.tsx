@@ -1,6 +1,15 @@
-import { FloatingPortal, autoUpdate, flip, offset, shift, useFloating, type Placement } from "@floating-ui/react";
+import {
+  FloatingPortal,
+  autoUpdate,
+  flip,
+  offset,
+  shift,
+  useFloating,
+  type Placement,
+  type VirtualElement,
+} from "@floating-ui/react";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "../cn.ts";
 import { popupItem, popupMuted, popupPanel, popupSeparator } from "../popup.ts";
@@ -52,7 +61,8 @@ function moveFocus(menu: HTMLElement | null, step: 1 | -1) {
 
 interface ListProps {
   entries: MenuEntry[];
-  anchor: HTMLElement | null;
+  /** What it opens from: a menu button, a submenu item, or a point (a context menu). */
+  anchor: HTMLElement | VirtualElement | null;
   placement: Placement;
   /** Close everything. */
   onClose(): void;
@@ -69,10 +79,15 @@ interface ListProps {
 function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRight, autoFocus }: ListProps) {
   const { refs, floatingStyles } = useFloating({
     placement,
-    elements: { reference: anchor },
+    strategy: "fixed",
     whileElementsMounted: autoUpdate,
     middleware: [offset(placement.startsWith("right") ? 4 : 2), flip(), shift({ padding: 6 })],
   });
+  // A point (a context menu) only positions it; an element also scrolls and resizes with it.
+  useLayoutEffect(() => {
+    if (anchor instanceof HTMLElement) refs.setReference(anchor);
+    else refs.setPositionReference(anchor);
+  }, [anchor, refs]);
   const list = useRef<HTMLDivElement | null>(null);
   const [openSub, setOpenSub] = useState<{ id: string; element: HTMLElement; keyboard: boolean } | null>(null);
 
@@ -197,6 +212,65 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
           );
         })()}
     </FloatingPortal>
+  );
+}
+
+export interface ContextMenuProps {
+  entries: MenuEntry[];
+  /** Where it opens, in viewport coordinates: usually where the pointer was. */
+  at: { x: number; y: number };
+  /** Opened from the keyboard: focus its first item. */
+  keyboard?: boolean | undefined;
+  onClose(): void;
+}
+
+/**
+ * A menu opened at a point, as by a right click: the entries of the menu bar's menus, with
+ * the same keys. A click outside, Escape or the window losing focus closes it; choosing an
+ * item closes it first, so the item acts on what had focus.
+ */
+export function ContextMenu({ entries, at, keyboard, onClose }: ContextMenuProps): ReactNode {
+  const anchor = useMemo<VirtualElement>(
+    () => ({
+      getBoundingClientRect: () => ({ x: at.x, y: at.y, left: at.x, top: at.y, right: at.x, bottom: at.y, width: 0, height: 0 }),
+    }),
+    [at.x, at.y],
+  );
+  const previous = useRef<Element | null>(document.activeElement);
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest(`[${MENU_ATTRIBUTE}]`)) onClose();
+    };
+    const onBlur = () => onClose();
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [onClose]);
+  const refocus = () => {
+    if (previous.current instanceof HTMLElement) previous.current.focus();
+  };
+  if (entries.length === 0) return null;
+  return (
+    <MenuList
+      entries={entries}
+      anchor={anchor}
+      placement="bottom-start"
+      onClose={() => {
+        onClose();
+        refocus();
+      }}
+      onChoose={(select) => {
+        onClose();
+        refocus();
+        select();
+      }}
+      onLeft={() => {}}
+      onRight={() => {}}
+      autoFocus={keyboard ?? true}
+    />
   );
 }
 

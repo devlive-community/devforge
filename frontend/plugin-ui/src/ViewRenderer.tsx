@@ -164,11 +164,11 @@ function Node({ host, node }: { host: ViewHost; node: ViewNode }): ReactNode {
     case "search":
       return <SearchView host={host} target={node.target} placeholder={node.placeholder} />;
     case "list":
-      return <ListView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} empty={node.empty} />;
+      return <ListView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} contextMenu={node.contextMenu} empty={node.empty} />;
     case "tree":
-      return <TreeView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} empty={node.empty} />;
+      return <TreeView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} item={node.item} onSelect={node.onSelect} onActivate={node.onActivate} contextMenu={node.contextMenu} empty={node.empty} />;
     case "table":
-      return <TableView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} columns={node.columns} onSelect={node.onSelect} onActivate={node.onActivate} empty={node.empty} />;
+      return <TableView host={host} id={node.id} query={searches.query(node.id)} refresh={refresh} columns={node.columns} onSelect={node.onSelect} onActivate={node.onActivate} contextMenu={node.contextMenu} empty={node.empty} />;
     case "empty":
       return (
         <Empty

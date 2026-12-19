@@ -1,0 +1,72 @@
+// Context menus: the core resolves a menu group (`Editor.Popup`, `ProjectView.Popup`, …) for
+// what it was opened on, and runs the chosen action with it (crates/app/devforge-desktop/src/menus.rs).
+
+import { ContextMenu as Menu, type MenuEntry, toast } from "@devforge/ui";
+import { useCallback } from "react";
+import { create } from "zustand";
+
+import { boot } from "../boot.ts";
+import { core } from "../dfp.ts";
+import { errorText } from "../errors.ts";
+import { entries, type MenuNode } from "./menu.ts";
+
+/** What a context menu was opened on: keys its `when` conditions see, and the actions' args. */
+export interface ContextTarget {
+  /** Context keys such as `item.path` or `editor.language`. */
+  context?: Record<string, unknown>;
+  /** Passed to the command of the action chosen. */
+  args?: unknown;
+}
+
+interface State {
+  open: { at: { x: number; y: number }; entries: MenuEntry[]; keyboard: boolean } | null;
+}
+
+const useContextMenu = create<State>()(() => ({ open: null }));
+
+const mac = boot().os === "macos";
+
+/**
+ * Opens the context menu `menu` at `at` (where the pointer was) for `target`. Nothing opens
+ * when no action fits there.
+ */
+export async function openContextMenu(
+  menu: string,
+  at: { x: number; y: number },
+  target: ContextTarget = {},
+  keyboard = false,
+): Promise<void> {
+  const client = await core();
+  if (!client) return;
+  try {
+    const context = target.context ?? {};
+    const nodes = await client.request<MenuNode[]>("menus/context", { menu, context });
+    const run = (id: string) => {
+      void client
+        .request("actions/run", { id, args: target.args ?? null, context })
+        .catch((reason: unknown) => toast({ title: errorText(reason), tone: "danger" }));
+    };
+    const shown = entries(nodes, mac, run);
+    useContextMenu.setState({ open: shown.length > 0 ? { at, entries: shown, keyboard } : null });
+  } catch (reason) {
+    toast({ title: errorText(reason), tone: "danger" });
+  }
+}
+
+/** Where a context menu opens for `event`: the pointer, or the target's corner from the keyboard. */
+export function menuPoint(event: { clientX: number; clientY: number; currentTarget: EventTarget | null }): {
+  x: number;
+  y: number;
+} {
+  if (event.clientX !== 0 || event.clientY !== 0) return { x: event.clientX, y: event.clientY };
+  const box = event.currentTarget instanceof Element ? event.currentTarget.getBoundingClientRect() : null;
+  return box ? { x: box.left + 8, y: box.top + 16 } : { x: 0, y: 0 };
+}
+
+/** The open context menu, if any; mounted once in the app. */
+export function ContextMenuHost() {
+  const open = useContextMenu((state) => state.open);
+  const close = useCallback(() => useContextMenu.setState({ open: null }), []);
+  if (!open) return null;
+  return <Menu key={`${open.at.x},${open.at.y}`} entries={open.entries} at={open.at} keyboard={open.keyboard} onClose={close} />;
+}

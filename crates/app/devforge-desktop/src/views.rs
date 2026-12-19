@@ -94,6 +94,9 @@ pub enum ViewNode {
         on_select: Option<Invoke>,
         #[serde(default)]
         on_activate: Option<Invoke>,
+        /// The menu group its items' context menu shows, such as `ProjectView.Popup`.
+        #[serde(default)]
+        context_menu: Option<String>,
         #[serde(default)]
         empty: Option<String>,
     },
@@ -106,6 +109,9 @@ pub enum ViewNode {
         on_select: Option<Invoke>,
         #[serde(default)]
         on_activate: Option<Invoke>,
+        /// The menu group its items' context menu shows, such as `ProjectView.Popup`.
+        #[serde(default)]
+        context_menu: Option<String>,
         #[serde(default)]
         empty: Option<String>,
     },
@@ -118,6 +124,9 @@ pub enum ViewNode {
         on_select: Option<Invoke>,
         #[serde(default)]
         on_activate: Option<Invoke>,
+        /// The menu group its items' context menu shows, such as `ProjectView.Popup`.
+        #[serde(default)]
+        context_menu: Option<String>,
         #[serde(default)]
         empty: Option<String>,
     },

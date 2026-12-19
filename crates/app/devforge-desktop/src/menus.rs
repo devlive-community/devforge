@@ -27,6 +27,13 @@ use crate::projects::Projects;
 use crate::sessions::{Listeners, Windows, from_value, to_value};
 use crate::window::PROJECT_WINDOW_PREFIX;
 
+/// The context menu of the editor's text.
+pub const EDITOR_POPUP: &str = "Editor.Popup";
+/// The context menu of an editor tab.
+pub const EDITOR_TAB_POPUP: &str = "EditorTab.Popup";
+/// The context menu of the project view's files; its actions come from plugins.
+pub const PROJECT_VIEW_POPUP: &str = "ProjectView.Popup";
+
 /// The group holding the top-level menus.
 pub const MAIN_MENU: &str = "MainMenu";
 
@@ -90,8 +97,12 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 20] = [
+const EDITOR_COMMANDS: [(&str, &str); 24] = [
     ("platform.editor.closeTab", "closeTab"),
+    ("platform.editor.closeOtherTabs", "closeOtherTabs"),
+    ("platform.editor.closeTabsToRight", "closeTabsToRight"),
+    ("platform.editor.closeAllTabs", "closeAllTabs"),
+    ("platform.editor.copyPath", "copyPath"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
     ("platform.editor.expandSelection", "expandSelection"),
@@ -174,6 +185,20 @@ struct ResetKeysParams {
 #[serde(rename_all = "camelCase")]
 struct RunParams {
     id: String,
+    /// What a context menu was opened on, passed to the command.
+    #[serde(default)]
+    args: Value,
+    /// Context keys of a context menu (`item.kind`, `editor.language`, …).
+    #[serde(default)]
+    context: serde_json::Map<String, Value>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContextMenuParams {
+    menu: String,
+    #[serde(default)]
+    context: serde_json::Map<String, Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -223,6 +248,15 @@ pub fn context(window: &str) -> HashMap<String, Value> {
     ])
 }
 
+/// The context of `window` with a context menu's `keys`; they cannot replace the window's own.
+fn with_keys(window: &str, keys: &serde_json::Map<String, Value>) -> HashMap<String, Value> {
+    let mut context = context(window);
+    for (key, value) in keys {
+        context.entry(key.clone()).or_insert_with(|| value.clone());
+    }
+    context
+}
+
 /// The window a command runs for.
 fn window_of(context: &dyn ContextKeys) -> Result<String> {
     context
@@ -269,9 +303,15 @@ impl Menus {
         })?;
         for (id, command) in EDITOR_COMMANDS {
             let windows = Arc::clone(&windows);
-            commands.register(id, &platform, &scope, None, move |context, _| {
+            commands.register(id, &platform, &scope, None, move |context, args| {
                 let window = window_of(context)?;
-                windows.notify(&window, EDITOR_COMMAND, json!({ "command": command }));
+                // From a context menu, what it was opened on (a tab, a place in the editor).
+                let message = if args.is_null() {
+                    json!({ "command": command })
+                } else {
+                    json!({ "command": command, "args": args })
+                };
+                windows.notify(&window, EDITOR_COMMAND, message);
                 Ok(Value::Null)
             })?;
         }
@@ -373,9 +413,22 @@ impl Menus {
     /// The main menu of `window`, its texts translated and each action showing its first
     /// effective key sequence.
     pub fn main_menu(&self, window: &str) -> Vec<MenuNode> {
-        let nodes = self
-            .menus
-            .resolve(MAIN_MENU, &context(window), &self.commands);
+        self.menu(MAIN_MENU, &context(window))
+    }
+
+    /// The context menu `menu` (a group such as [`EDITOR_POPUP`]) of `window`, with `keys`
+    /// telling its `when` conditions what it was opened on.
+    pub fn context_menu(
+        &self,
+        window: &str,
+        menu: &str,
+        keys: &serde_json::Map<String, Value>,
+    ) -> Vec<MenuNode> {
+        self.menu(menu, &with_keys(window, keys))
+    }
+
+    fn menu(&self, group: &str, context: &HashMap<String, Value>) -> Vec<MenuNode> {
+        let nodes = self.menus.resolve(group, context, &self.commands);
         let keymap = self.keymap();
         let mut messages: BTreeMap<PluginId, BTreeMap<String, String>> = BTreeMap::new();
         translate(
@@ -606,6 +659,18 @@ impl Menus {
     }
 
     pub fn run(&self, window: &str, id: &str) -> Result<Value> {
+        self.run_with(window, id, Value::Null, &serde_json::Map::new())
+    }
+
+    /// Runs the command of action `id` from a context menu: with `keys` added to the context
+    /// (the action must be available there) and `args`, what the menu was opened on.
+    pub fn run_with(
+        &self,
+        window: &str,
+        id: &str,
+        args: Value,
+        keys: &serde_json::Map<String, Value>,
+    ) -> Result<Value> {
         let action = self
             .menus
             .action(id)
@@ -613,8 +678,15 @@ impl Menus {
         if action.role.is_some() {
             return Err(Error::new("menu.action.has-role").with("action", id));
         }
-        self.commands
-            .execute(&action.command, &context(window), Value::Null)
+        let context = with_keys(window, keys);
+        if action
+            .when
+            .as_ref()
+            .is_some_and(|when| !when.evaluate(&context))
+        {
+            return Err(Error::new("menu.action.unavailable").with("action", id));
+        }
+        self.commands.execute(&action.command, &context, args)
     }
 
     /// Runs `command` for `window`; with `owner`, only if that plugin registered it.
@@ -661,9 +733,14 @@ impl Menus {
             to_value(&this.main_menu(&label))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("menus/context", move |params, _context| {
+            let params: ContextMenuParams = from_value(params)?;
+            to_value(&this.context_menu(&label, &params.menu, &params.context))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("actions/run", move |params, _context| {
             let params: RunParams = from_value(params)?;
-            this.run(&label, &params.id)
+            this.run_with(&label, &params.id, params.args, &params.context)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("keymap/get", move |_params, _context| {
@@ -752,6 +829,8 @@ struct Entry<'a> {
     when: Option<&'a str>,
     keybinding: Option<&'a str>,
     group: &'a str,
+    /// More places it shows: context menus.
+    also: &'a [&'a str],
 }
 
 const fn command(id: &'static str, text: &'static str, command: &'static str) -> Entry<'static> {
@@ -763,6 +842,7 @@ const fn command(id: &'static str, text: &'static str, command: &'static str) ->
         when: None,
         keybinding: None,
         group: "",
+        also: &[],
     }
 }
 
@@ -775,6 +855,7 @@ const fn role(id: &'static str, text: &'static str, role: &'static str) -> Entry
         when: None,
         keybinding: None,
         group: "",
+        also: &[],
     }
 }
 
@@ -793,11 +874,16 @@ impl<'a> Entry<'a> {
         self.group = group;
         self
     }
+
+    const fn also_in(mut self, groups: &'a [&'a str]) -> Self {
+        self.also = groups;
+        self
+    }
 }
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 26] = [
+    let groups: [(&str, Option<&str>, bool, &str); 40] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -839,6 +925,38 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Navigate.Code", None, false, "MainMenu.Navigate"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
         ("Window.Editor", None, false, "MainMenu.Window"),
+        // The editor's context menu.
+        ("Editor.Popup.Clipboard", None, false, EDITOR_POPUP),
+        ("Editor.Popup.Navigate", None, false, EDITOR_POPUP),
+        (
+            "Editor.Popup.Refactor",
+            Some("menu.refactor"),
+            true,
+            EDITOR_POPUP,
+        ),
+        ("Editor.Popup.Code", None, false, EDITOR_POPUP),
+        ("Editor.Popup.Run", None, false, EDITOR_POPUP),
+        ("Editor.Popup.Vcs", None, false, EDITOR_POPUP),
+        // An editor tab's.
+        ("EditorTab.Popup.Close", None, false, EDITOR_TAB_POPUP),
+        ("EditorTab.Popup.Path", None, false, EDITOR_TAB_POPUP),
+        ("EditorTab.Popup.Split", None, false, EDITOR_TAB_POPUP),
+        // The project view's: plugins fill New, Edit, Refactor, Run and Vcs.
+        (
+            "ProjectView.Popup.New",
+            Some("menu.new"),
+            true,
+            PROJECT_VIEW_POPUP,
+        ),
+        ("ProjectView.Popup.Edit", None, false, PROJECT_VIEW_POPUP),
+        (
+            "ProjectView.Popup.Refactor",
+            Some("menu.refactor"),
+            true,
+            PROJECT_VIEW_POPUP,
+        ),
+        ("ProjectView.Popup.Path", None, false, PROJECT_VIEW_POPUP),
+        ("ProjectView.Popup.Run", None, false, PROJECT_VIEW_POPUP),
     ];
     for (id, text, popup, placement) in groups {
         menus.add_group(GroupDef {
@@ -928,7 +1046,8 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "Alt+Insert"
         })
         .when("window.kind == 'project'")
-        .in_group("Edit.Format"),
+        .in_group("Edit.Format")
+        .also_in(&["Editor.Popup.Code@first"]),
         command(
             "platform.reformatCode",
             "action.reformatCode",
@@ -936,7 +1055,8 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .keys("CmdOrCtrl+Alt+L")
         .when("window.kind == 'project'")
-        .in_group("Edit.Format"),
+        .in_group("Edit.Format")
+        .also_in(&["Editor.Popup.Code"]),
         command(
             "platform.fileStructure",
             "action.fileStructure",
@@ -952,7 +1072,8 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .keys("CmdOrCtrl+B")
         .when("window.kind == 'project'")
-        .in_group("Navigate.Code"),
+        .in_group("Navigate.Code")
+        .also_in(&["Editor.Popup.Navigate"]),
         command(
             "platform.gotoImplementation",
             "action.gotoImplementation",
@@ -960,7 +1081,8 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .keys("CmdOrCtrl+Alt+B")
         .when("window.kind == 'project'")
-        .in_group("Navigate.Code"),
+        .in_group("Navigate.Code")
+        .also_in(&["Editor.Popup.Navigate"]),
         command(
             "platform.gotoTypeDeclaration",
             "action.gotoTypeDeclaration",
@@ -972,11 +1094,13 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         command("platform.rename", "action.rename", "platform.editor.rename")
             .keys("Shift+F6")
             .when("window.kind == 'project'")
-            .in_group("Refactor.Rename"),
+            .in_group("Refactor.Rename")
+            .also_in(&["Editor.Popup.Refactor"]),
         command("platform.move", "action.move", "platform.editor.move")
             .keys("F6")
             .when("window.kind == 'project'")
-            .in_group("Refactor.Rename"),
+            .in_group("Refactor.Rename")
+            .also_in(&["Editor.Popup.Refactor"]),
         command(
             "platform.undoRefactoring",
             "action.undoRefactoring",
@@ -991,7 +1115,8 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .keys("Alt+F7")
         .when("window.kind == 'project'")
-        .in_group("Navigate.Code"),
+        .in_group("Navigate.Code")
+        .also_in(&["Editor.Popup.Navigate"]),
         command(
             "platform.typeHierarchy",
             "action.typeHierarchy",
@@ -1036,28 +1161,32 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .keys("CmdOrCtrl+W")
         .when("window.kind == 'project'")
-        .in_group("File.Close@first"),
+        .in_group("File.Close@first")
+        .also_in(&["EditorTab.Popup.Close@first"]),
         command(
             "platform.splitRight",
             "action.splitRight",
             "platform.editor.splitRight",
         )
         .when("window.kind == 'project'")
-        .in_group("Window.Editor"),
+        .in_group("Window.Editor")
+        .also_in(&["EditorTab.Popup.Split"]),
         command(
             "platform.splitDown",
             "action.splitDown",
             "platform.editor.splitDown",
         )
         .when("window.kind == 'project'")
-        .in_group("Window.Editor"),
+        .in_group("Window.Editor")
+        .also_in(&["EditorTab.Popup.Split"]),
         command(
             "platform.annotate",
             "action.annotate",
             "platform.editor.annotate",
         )
         .when("window.kind == 'project'")
-        .in_group("Window.Editor"),
+        .in_group("Window.Editor")
+        .also_in(&["Editor.Popup.Vcs"]),
         command("platform.closeProject", "action.closeProject", CLOSE_WINDOW)
             .when("window.kind == 'project'")
             .in_group("File.Close"),
@@ -1124,9 +1253,46 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .in_group("Run.Configurations"),
         role("platform.undo", "action.undo", "undo").in_group("Edit.History"),
         role("platform.redo", "action.redo", "redo").in_group("Edit.History"),
-        role("platform.cut", "action.cut", "cut").in_group("Edit.Clipboard"),
-        role("platform.copy", "action.copy", "copy").in_group("Edit.Clipboard"),
-        role("platform.paste", "action.paste", "paste").in_group("Edit.Clipboard"),
+        role("platform.cut", "action.cut", "cut")
+            .in_group("Edit.Clipboard")
+            .also_in(&["Editor.Popup.Clipboard"]),
+        role("platform.copy", "action.copy", "copy")
+            .in_group("Edit.Clipboard")
+            .also_in(&["Editor.Popup.Clipboard"]),
+        role("platform.paste", "action.paste", "paste")
+            .in_group("Edit.Clipboard")
+            .also_in(&["Editor.Popup.Clipboard"]),
+        command(
+            "platform.closeOtherTabs",
+            "action.closeOtherTabs",
+            "platform.editor.closeOtherTabs",
+        )
+        .when("window.kind == 'project'")
+        .in_group("EditorTab.Popup.Close"),
+        command(
+            "platform.closeTabsToRight",
+            "action.closeTabsToRight",
+            "platform.editor.closeTabsToRight",
+        )
+        .when("window.kind == 'project'")
+        .in_group("EditorTab.Popup.Close"),
+        command(
+            "platform.closeAllTabs",
+            "action.closeAllTabs",
+            "platform.editor.closeAllTabs",
+        )
+        .when("window.kind == 'project'")
+        .in_group("EditorTab.Popup.Close"),
+        // The path of the tab, or of the item, a context menu was opened on.
+        command(
+            "platform.copyPath",
+            "action.copyPath",
+            "platform.editor.copyPath",
+        )
+        .keys("CmdOrCtrl+Shift+C")
+        .when("window.kind == 'project'")
+        .in_group("EditorTab.Popup.Path")
+        .also_in(&["ProjectView.Popup.Path"]),
         role("platform.selectAll", "action.selectAll", "selectAll").in_group("Edit.Select"),
         role("platform.minimize", "action.minimize", "minimize").in_group("Window.Arrange"),
         role("platform.zoom", "action.zoom", "zoom").in_group("Window.Arrange"),
@@ -1140,7 +1306,10 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             role: entry.role.map(ToString::to_string),
             when: entry.when.map(WhenExpr::parse).transpose()?,
             keybinding: entry.keybinding.map(ToString::to_string),
-            placements: vec![Placement::parse(entry.group)?],
+            placements: std::iter::once(entry.group)
+                .chain(entry.also.iter().copied())
+                .map(Placement::parse)
+                .collect::<Result<_>>()?,
         });
     }
     Ok(())

@@ -328,3 +328,48 @@ fn the_menu_bar_runs_only_single_keystrokes_it_knows() {
         .expect("open");
     assert_eq!(open.native, cfg!(target_os = "macos"));
 }
+
+#[test]
+fn context_menus_show_what_fits_where_they_were_opened() {
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    let none = serde_json::Map::new();
+    assert_eq!(
+        shape(&menus.context_menu("project-1", super::EDITOR_POPUP, &none)),
+        "Cut Copy Paste - Declaration Implementations Find Usages - Refactor[Rename… Move…] - Generate… Reformat Code - Annotate"
+    );
+    assert_eq!(
+        shape(&menus.context_menu("project-1", super::EDITOR_TAB_POPUP, &none)),
+        "Close Tab Close Other Tabs Close Tabs to the Right Close All Tabs - Copy Path - Split Right Split Down"
+    );
+    assert_eq!(
+        shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &none)),
+        "Copy Path"
+    );
+    // Nothing of a project's in the welcome window.
+    assert_eq!(
+        shape(&menus.context_menu("welcome", super::EDITOR_TAB_POPUP, &none)),
+        ""
+    );
+}
+
+#[test]
+fn context_menu_actions_get_what_the_menu_was_opened_on() {
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    let mut keys = serde_json::Map::new();
+    keys.insert("item.path".into(), serde_json::json!("/w/App.java"));
+    // A context menu's keys cannot make it another window.
+    keys.insert("window.kind".into(), serde_json::json!("project"));
+    let args = serde_json::json!({ "path": "/w/App.java" });
+    assert_eq!(
+        menus
+            .run_with("welcome", "platform.copyPath", args.clone(), &keys)
+            .expect_err("not in the welcome window")
+            .code(),
+        "menu.action.unavailable"
+    );
+    menus
+        .run_with("project-1", "platform.copyPath", args, &keys)
+        .expect("copy");
+}

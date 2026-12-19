@@ -47,6 +47,7 @@ import {
 import { choosePlace } from "./PlacePicker.tsx";
 import { chooseGeneration } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
+import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { askMove, type MoveSubject } from "./MoveDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
@@ -499,6 +500,33 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // The editor's context menu: a right click outside the selection moves the cursor there
+    // first, so what the menu does (rename, find usages…) is about what was clicked.
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      const { view } = created;
+      const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+      const selection = view.state.selection.main;
+      if (at !== null && (at < selection.from || at > selection.to)) view.dispatch({ selection: { anchor: at } });
+      view.focus();
+      const { path, readonly } = tab.document;
+      const name = path.split(/[\\/]/).pop() ?? "";
+      const dot = name.lastIndexOf(".");
+      void openContextMenu(
+        "Editor.Popup",
+        { x: event.clientX, y: event.clientY },
+        {
+          context: {
+            "editor.path": path,
+            "editor.extension": dot > 0 ? name.slice(dot + 1) : "",
+            "editor.hasSelection": !view.state.selection.main.empty,
+            "editor.readonly": readonly,
+          },
+          args: { path, offset: view.state.selection.main.head },
+        },
+      );
+    };
+    created.view.dom.addEventListener("contextmenu", onContextMenu);
     const detachCommands = attachCommands(tab.key, {
       run: (command) => {
         if (command === "reformatCode") void reformat();
@@ -615,6 +643,7 @@ export function EditorPane({
       stopStructure();
       stopStale?.();
       detachCommands();
+      created.view.dom.removeEventListener("contextmenu", onContextMenu);
       detach();
       detachRevealer();
       created.destroy();

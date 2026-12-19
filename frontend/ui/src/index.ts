@@ -33,6 +33,7 @@ export { IconButton, type IconButtonProps } from "./components/IconButton.tsx";
 export { Input, type InputProps } from "./components/Input.tsx";
 export { Kbd } from "./components/Kbd.tsx";
 export {
+  ContextMenu,
   MenuBar,
   type MenuBarProps,
   type MenuEntry,

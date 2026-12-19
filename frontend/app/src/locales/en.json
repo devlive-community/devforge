@@ -343,7 +343,8 @@
     "main": "Main menu",
     "navigate": "Navigate",
     "run": "Run",
-    "refactor": "Refactor"
+    "refactor": "Refactor",
+    "new": "New"
   },
   "action": {
     "openProject": "Open…",
@@ -395,7 +396,11 @@
     "annotate": "Annotate",
     "rename": "Rename…",
     "undoRefactoring": "Undo Refactoring",
-    "move": "Move…"
+    "move": "Move…",
+    "closeOtherTabs": "Close Other Tabs",
+    "closeTabsToRight": "Close Tabs to the Right",
+    "closeAllTabs": "Close All Tabs",
+    "copyPath": "Copy Path"
   },
   "appMenu": {
     "services": "Services",
@@ -445,7 +450,8 @@
       "preview": "Preview",
       "apply": "Move",
       "nothing": "There is nothing here to move"
-    }
+    },
+    "pathCopied": "Path copied"
   },
   "view": {
     "loading": "Loading…",

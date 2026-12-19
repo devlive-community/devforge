@@ -3,6 +3,7 @@ import { IconButton, Tooltip, cn } from "@devforge/ui";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { menuPoint, openContextMenu } from "../chrome/contextMenu.tsx";
 import type { Group } from "./layout.ts";
 import { activateTab, closeTab, pinTab, useEditor } from "./store.ts";
 
@@ -25,6 +26,13 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
             onDoubleClick={() => pinTab(group.id, tab.key)}
             onAuxClick={(event) => {
               if (event.button === 1) closeTab(group.id, tab.key);
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              void openContextMenu("EditorTab.Popup", menuPoint(event), {
+                context: { "tab.path": tab.document.path, "tab.preview": tab.preview },
+                args: { group: group.id, tab: tab.key, path: tab.document.path },
+              });
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") activateTab(group.id, tab.key);

@@ -3,6 +3,7 @@ import { Spinner, toast } from "@devforge/ui";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { pluginText } from "../i18n.ts";
@@ -61,6 +62,14 @@ export function PluginView({ window }: { window: string }) {
         call<Page>("views/data", { view: window, node, parent, query, offset, limit }),
       invoke: (command, item) => void call("commands/run", { command, args: { item } }).catch(report),
       runAction: (action) => void call("actions/run", { id: action }).catch(report),
+      // Its plain fields are context keys (`item.kind`, `item.path`…) the menu's `when` sees.
+      contextMenu: (menu, item, at) => {
+        const context: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(item)) {
+          if (value === null || ["string", "number", "boolean"].includes(typeof value)) context[`item.${key}`] = value;
+        }
+        void openContextMenu(menu, at, { context, args: { item } });
+      },
       actionText: (action) => pluginText(info.plugin, info.actions[action] ?? action),
       text: (key) => pluginText(info.plugin, key),
       hostText: {

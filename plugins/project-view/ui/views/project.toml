@@ -14,4 +14,6 @@ source = { provider = "files" }
 item = { text = "name", icon = "icon" }
 onSelect = { command = "platform.editor.preview" }
 onActivate = { command = "platform.editor.open" }
+# A right click: what plugins (and the platform) offer for files and folders.
+contextMenu = "ProjectView.Popup"
 empty = "project.empty"

@@ -29,6 +29,7 @@ import {
   relocateDocument,
   setRatio,
   split,
+  tabsToClose,
   toSaved,
   type Direction,
   type EditorLayout,
@@ -212,6 +213,27 @@ export function closeTab(groupId: string, key: string): void {
   release(outcome.closed);
 }
 
+/**
+ * Closes the tabs `keys` of a group. Those whose unsaved changes would go along stay open, and
+ * the first of them is asked about.
+ */
+export function closeTabs(groupId: string, keys: string[]): void {
+  let asked = false;
+  for (const key of keys) {
+    const state = useEditor.getState();
+    const tab = state.layout.groups[groupId]?.tabs.find((t) => t.key === key);
+    if (!tab) continue;
+    if (losesChanges(state, tab)) {
+      if (!asked) useEditor.setState({ pendingClose: { groupId, tab } });
+      asked = true;
+      continue;
+    }
+    const outcome = close(state.layout, groupId, key);
+    useEditor.setState({ layout: outcome.layout });
+    release(outcome.closed);
+  }
+}
+
 /** Answers the question about unsaved changes. */
 export async function resolvePendingClose(choice: "save" | "discard" | "cancel"): Promise<void> {
   const pending = useEditor.getState().pendingClose;
@@ -224,6 +246,16 @@ export async function resolvePendingClose(choice: "save" | "discard" | "cancel")
   const outcome = close(useEditor.getState().layout, pending.groupId, pending.tab.key);
   useEditor.setState({ layout: outcome.layout });
   release(outcome.closed);
+}
+
+/** Puts `text` on the clipboard and says so. */
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast({ title: i18n.t("editor.pathCopied") });
+  } catch (reason) {
+    toast({ title: errorText(reason), tone: "danger" });
+  }
 }
 
 /** Calls a `document/*` method on document `id`, reporting failures. */
@@ -304,11 +336,27 @@ export async function connectEditor(): Promise<void> {
     if (typeof path === "string") void openFile(path, { preview: preview === true });
   });
   client.subscribe("editor/command", (params) => {
-    const command = (params as { command?: unknown } | null)?.command;
+    const { command, args } = (params ?? {}) as {
+      command?: unknown;
+      args?: { group?: string; tab?: string; path?: string; item?: { path?: unknown } } | null;
+    };
     const layout = useEditor.getState().layout;
+    // A tab's context menu names its tab; otherwise the active one.
+    const groupId = args?.group && layout.groups[args.group] ? args.group : layout.activeGroup;
+    const tabKey = args?.tab ?? activeTab(layout, groupId)?.key;
     if (command === "closeTab") {
-      const tab = activeTab(layout);
-      if (tab) closeTab(layout.activeGroup, tab.key);
+      if (tabKey) closeTab(groupId, tabKey);
+    } else if (command === "closeOtherTabs" || command === "closeTabsToRight" || command === "closeAllTabs") {
+      const group = layout.groups[groupId];
+      const which = command === "closeOtherTabs" ? "others" : command === "closeTabsToRight" ? "right" : "all";
+      if (group && tabKey) closeTabs(groupId, tabsToClose(group, tabKey, which));
+    } else if (command === "copyPath") {
+      const itemPath = typeof args?.item?.path === "string" ? args.item.path : undefined;
+      const path = args?.path ?? itemPath ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
+      if (path) void copyText(path);
+    } else if ((command === "splitRight" || command === "splitDown") && args?.tab && tabKey) {
+      activateTab(groupId, tabKey);
+      void splitActive(command === "splitRight" ? "row" : "column");
     } else if (command === "splitRight") {
       void splitActive("row");
     } else if (command === "splitDown") {

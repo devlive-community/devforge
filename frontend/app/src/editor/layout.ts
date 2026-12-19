@@ -288,3 +288,17 @@ export function fromSaved(saved: SavedLayout, tabs: Tab[][], ids: () => string):
   const activeGroup = groupIds.get(saved.activeGroup) ?? firstGroup(root);
   return { groups, root, activeGroup };
 }
+
+/** Which tabs of a group a "close others / to the right / all" asks to close, from tab `key`. */
+export function tabsToClose(group: Group, key: string, which: "others" | "right" | "all"): string[] {
+  const keys = group.tabs.map((tab) => tab.key);
+  const at = keys.indexOf(key);
+  switch (which) {
+    case "others":
+      return at < 0 ? [] : keys.filter((k) => k !== key);
+    case "right":
+      return at < 0 ? [] : keys.slice(at + 1);
+    case "all":
+      return keys;
+  }
+}

@@ -15,6 +15,7 @@ import {
   relocateDocument,
   setRatio,
   split,
+  tabsToClose,
   toSaved,
   type EditorLayout,
   type Tab,
@@ -198,4 +199,16 @@ test("tabs follow a document whose file moved", () => {
     ["/q/A.java", "/p/B.java"],
   );
   assert.equal(relocateDocument(layout, 99, "/x", "x"), layout);
+});
+
+test("closing others, those to the right or all names the right tabs", () => {
+  const group = {
+    id: "g",
+    active: "b",
+    tabs: ["a", "b", "c"].map((key) => ({ key }) as unknown as Tab),
+  };
+  assert.deepEqual(tabsToClose(group, "b", "others"), ["a", "c"]);
+  assert.deepEqual(tabsToClose(group, "b", "right"), ["c"]);
+  assert.deepEqual(tabsToClose(group, "b", "all"), ["a", "b", "c"]);
+  assert.deepEqual(tabsToClose(group, "x", "others"), []);
 });

@@ -3,7 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 
 import { ItemIcon } from "./icons.tsx";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { field, type ColumnSpec, type Invoke, type Item, type ItemTemplate, type ViewHost } from "./types.ts";
 
@@ -164,14 +164,34 @@ interface CollectionProps {
   refresh: number;
   onSelect?: Invoke | null | undefined;
   onActivate?: Invoke | null | undefined;
+  /** The menu group of its items' context menu. */
+  contextMenu?: string | null | undefined;
   empty?: string | null | undefined;
+}
+
+/** A right click on an item: selects it and opens the collection's context menu for it. */
+function contextHandler(
+  host: ViewHost,
+  menu: string | null | undefined,
+  item: Item,
+  select: () => void,
+): ((event: MouseEvent<HTMLElement>) => void) | undefined {
+  if (!menu || !host.contextMenu) return undefined;
+  return (event) => {
+    event.preventDefault();
+    select();
+    const box = event.currentTarget.getBoundingClientRect();
+    // From the keyboard there is no pointer: open by the item.
+    const at = event.clientX !== 0 || event.clientY !== 0 ? { x: event.clientX, y: event.clientY } : { x: box.left + 16, y: box.bottom };
+    host.contextMenu?.(menu, item, at);
+  };
 }
 
 function emptyText(host: ViewHost, empty: string | null | undefined): string {
   return empty ? host.text(empty) : "";
 }
 
-export function ListView({ host, id, query, refresh, item, onSelect, onActivate, empty }: CollectionProps & { item: ItemTemplate }) {
+export function ListView({ host, id, query, refresh, item, onSelect, onActivate, contextMenu, empty }: CollectionProps & { item: ItemTemplate }) {
   const data = usePages(host, id, null, query, refresh);
   const activate = (index: number) => {
     const target = data.items[index];
@@ -201,6 +221,7 @@ export function ListView({ host, id, query, refresh, item, onSelect, onActivate,
               if (onSelect) host.invoke(onSelect.command, entry);
             }}
             onDoubleClick={() => activate(index)}
+            onContextMenu={contextHandler(host, contextMenu, entry, () => rows.setActive(index))}
           >
             {item.icon && <ItemIcon name={field(entry, item.icon)} />}
             <span className="truncate">{field(entry, item.text)}</span>
@@ -212,7 +233,7 @@ export function ListView({ host, id, query, refresh, item, onSelect, onActivate,
   );
 }
 
-export function TableView({ host, id, query, refresh, columns, onSelect, onActivate, empty }: CollectionProps & { columns: ColumnSpec[] }) {
+export function TableView({ host, id, query, refresh, columns, onSelect, onActivate, contextMenu, empty }: CollectionProps & { columns: ColumnSpec[] }) {
   const data = usePages(host, id, null, query, refresh);
   const activate = (index: number) => {
     const target = data.items[index];
@@ -257,6 +278,7 @@ export function TableView({ host, id, query, refresh, columns, onSelect, onActiv
               if (onSelect) host.invoke(onSelect.command, entry);
             }}
             onDoubleClick={() => activate(index)}
+            onContextMenu={contextHandler(host, contextMenu, entry, () => rows.setActive(index))}
           >
             {columns.map((column) => (
               <span key={column.field} role="gridcell" className="truncate pr-2">
@@ -276,7 +298,7 @@ interface TreeRow {
   key: string;
 }
 
-export function TreeView({ host, id, query, refresh, item, onSelect, onActivate, empty }: CollectionProps & { item: ItemTemplate }) {
+export function TreeView({ host, id, query, refresh, item, onSelect, onActivate, contextMenu, empty }: CollectionProps & { item: ItemTemplate }) {
   const top = usePages(host, id, null, query, refresh);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [children, setChildren] = useState<ReadonlyMap<string, Item[]>>(new Map());
@@ -393,6 +415,7 @@ export function TreeView({ host, id, query, refresh, item, onSelect, onActivate,
               if (onSelect) host.invoke(onSelect.command, row.item);
             }}
             onDoubleClick={() => activate(index)}
+            onContextMenu={contextHandler(host, contextMenu, row.item, () => nav.setActive(index))}
           >
             <span
               aria-label={parent ? (open ? host.hostText.collapse : host.hostText.expand) : undefined}
