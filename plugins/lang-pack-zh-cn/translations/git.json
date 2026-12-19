@@ -120,5 +120,8 @@
   "operation.abortMessage": "文件会恢复到操作开始之前；已经解决的冲突会丢失。",
   "error.git.not-conflicted": "{path} 没有冲突",
   "error.git.no-operation": "Git 当前没有进行中的合并、变基、拣选或还原",
-  "error.git.operation-in-progress": "正在进行 {operation}：请先继续或中止它"
+  "error.git.operation-in-progress": "正在进行 {operation}：请先继续或中止它",
+  "action.showHistory": "显示历史",
+  "log.historyOf": "{name} 的历史",
+  "log.allFiles": "全部文件"
 }
