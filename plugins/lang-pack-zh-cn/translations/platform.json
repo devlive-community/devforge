@@ -373,6 +373,7 @@
     "navigate": "导航",
     "run": "运行",
     "refactor": "重构",
+    "extract": "提取",
     "new": "新建",
     "vcs": "VCS"
   },
@@ -430,6 +431,10 @@
     "rename": "重命名…",
     "undoRefactoring": "撤销重构",
     "move": "移动…",
+    "extractVariable": "变量…",
+    "extractConstant": "常量…",
+    "extractField": "字段…",
+    "extractParameter": "参数…",
     "closeOtherTabs": "关闭其他标签页",
     "closeTabsToRight": "关闭右侧标签页",
     "closeAllTabs": "关闭所有标签页",
@@ -499,6 +504,19 @@
       "preview": "预览",
       "apply": "移动",
       "nothing": "这里没有可以移动的内容"
+    },
+    "extract": {
+      "variable": "提取变量",
+      "constant": "提取常量",
+      "field": "提取字段",
+      "parameter": "提取参数",
+      "choose": "选择表达式",
+      "name": "名称",
+      "type": "类型：{type}",
+      "all": "替换全部 {count} 处",
+      "preview": "预览",
+      "apply": "提取",
+      "nothing": "这里没有可提取的表达式"
     },
     "pathCopied": "已复制路径",
     "noFileTree": "没有显示项目文件的视图"
@@ -611,6 +629,7 @@
         "inlayHints": "嵌入提示",
         "rename": "重命名",
         "move": "移动",
+        "extract": "提取",
         "diagnostics": "问题"
       }
     }
