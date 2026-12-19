@@ -269,6 +269,9 @@
       },
       "pick": {
         "invalid": "Nothing can be chosen for this field"
+      },
+      "here": {
+        "nothing": "There is nothing here to run"
       }
     },
     "debug": {
@@ -429,7 +432,9 @@
     "revealInFinder": "Reveal in Finder",
     "revealInExplorer": "Show in Explorer",
     "revealInFileManager": "Open Containing Folder",
-    "selectInProject": "Select in Project View"
+    "selectInProject": "Select in Project View",
+    "runFile": "Run Current File",
+    "debugFile": "Debug Current File"
   },
   "appMenu": {
     "services": "Services",
@@ -838,7 +843,9 @@
         "skipped": "Skipped",
         "aborted": "Did not finish"
       }
-    }
+    },
+    "temporary": "Temporary",
+    "noEditor": "Open a file to run it"
   },
   "debug": {
     "panel": {

@@ -8,7 +8,10 @@ import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
-import { activeCommands, openFile } from "../editor/store.ts";
+import i18next from "i18next";
+
+import { activeTab } from "../editor/layout.ts";
+import { activeCommands, openFile, useEditor } from "../editor/store.ts";
 import { command as debugCommand } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { EMPTY_OUTPUT, append, isActive, upsert, type Execution, type Output, type Stream } from "./model.ts";
@@ -44,11 +47,16 @@ export interface Problem {
 interface Listing {
   configurations: Configuration[];
   problems: Problem[];
+  /** Made from where the user was (Run Current File) and not saved, newest first. */
+  temporary?: Configuration[];
 }
 
 interface RunStore {
   types: RunType[];
+  /** The saved configurations, then the temporary ones. */
   configurations: Configuration[];
+  /** The names of the temporary configurations. */
+  temporary: string[];
   problems: Problem[];
   /** The configuration the title bar runs. */
   selected: string | null;
@@ -65,6 +73,7 @@ interface RunStore {
 export const useRun = create<RunStore>()(() => ({
   types: [],
   configurations: [],
+  temporary: [],
   problems: [],
   selected: null,
   executions: [],
@@ -107,10 +116,12 @@ export function select(name: string | null): void {
 
 /** Takes the configurations the core listed, keeping the selection when it is still there. */
 export function applyListing(listing: Listing): void {
-  useRun.setState({ configurations: listing.configurations, problems: listing.problems });
+  const temporary = listing.temporary ?? [];
+  const configurations = [...listing.configurations, ...temporary];
+  useRun.setState({ configurations, temporary: temporary.map((c) => c.name), problems: listing.problems });
   const { selected } = useRun.getState();
-  if (!selected || !listing.configurations.some((c) => c.name === selected)) {
-    select(listing.configurations[0]?.name ?? null);
+  if (!selected || !configurations.some((c) => c.name === selected)) {
+    select(configurations[0]?.name ?? null);
   }
 }
 
@@ -163,6 +174,27 @@ function adopt(execution: Execution): void {
     return { executions: upsert(kept, execution), outputs, tests: testsKept, shown: execution.id };
   });
   revealConsole();
+}
+
+/** Runs (`debug`: debugs) what is at the cursor of the active editor: its main class, its test. */
+export async function runHere(debug = false): Promise<void> {
+  const tab = activeTab(useEditor.getState().layout);
+  const place = activeCommands()?.place();
+  const path = tab?.document.path;
+  if (!path || !place) {
+    toast({ title: i18next.t("run.noEditor") });
+    return;
+  }
+  const started = await attempt<{ configuration: string; execution: Execution }>("run/startHere", {
+    path,
+    text: place.text,
+    line: place.line,
+    debug,
+  });
+  if (!started) return;
+  adopt(started.execution);
+  await loadConfigurations();
+  select(started.configuration);
 }
 
 /** Runs the selected configuration, or asks for one when there is none; `debug` debugs it. */
@@ -298,6 +330,8 @@ export async function connectRun(): Promise<void> {
   client.subscribe("run/command", (params) => {
     const { command } = params as { command: string };
     if (command === "run") void runSelected();
+    else if (command === "runFile") void runHere();
+    else if (command === "debugFile") void runHere(true);
     else if (command === "debug") void runSelected(true);
     else if (command === "stop") void stopCurrent();
     else if (command === "edit") openConfigurations(useRun.getState().selected);

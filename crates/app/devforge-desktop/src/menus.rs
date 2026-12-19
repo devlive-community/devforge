@@ -80,8 +80,10 @@ pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 pub const RUN_COMMAND: &str = "run/command";
 
 /// Commands the window's run console carries out: (command id, what the page is told).
-const RUN_COMMANDS: [(&str, &str); 10] = [
+const RUN_COMMANDS: [(&str, &str); 12] = [
     ("platform.run.run", "run"),
+    ("platform.run.runFile", "runFile"),
+    ("platform.run.debugFile", "debugFile"),
     ("platform.run.stop", "stop"),
     ("platform.run.edit", "edit"),
     ("platform.run.debug", "debug"),
@@ -1252,6 +1254,21 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("Shift+F9")
             .when("window.kind == 'project'")
             .in_group("Run.Run"),
+        // What is at the cursor of the editor: its main class, its test.
+        command("platform.runFile", "action.runFile", "platform.run.runFile")
+            .keys("Ctrl+Shift+F10")
+            .when("window.kind == 'project'")
+            .in_group("Run.Run")
+            .also_in(&["Editor.Popup.Run"]),
+        command(
+            "platform.debugFile",
+            "action.debugFile",
+            "platform.run.debugFile",
+        )
+        .keys("Ctrl+Shift+F9")
+        .when("window.kind == 'project'")
+        .in_group("Run.Run")
+        .also_in(&["Editor.Popup.Run"]),
         command("platform.stop", "action.stop", "platform.run.stop")
             .keys("CmdOrCtrl+F2")
             .when("window.kind == 'project'")

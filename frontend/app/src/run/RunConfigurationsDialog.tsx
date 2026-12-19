@@ -104,6 +104,7 @@ export function RunConfigurationsDialog() {
   const types = useRun((state) => state.types);
   const configurations = useRun((state) => state.configurations);
   const problems = useRun((state) => state.problems);
+  const temporary = useRun((state) => state.temporary);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -127,8 +128,10 @@ export function RunConfigurationsDialog() {
     ...drafts.filter((d) => d.saved === null),
   ];
   const selected = rows.find((row) => row.key === current) ?? rows[0];
+  // A temporary configuration is kept only once saved.
   const isDirty = (row: Draft) =>
     row.saved === null ||
+    temporary.includes(row.saved) ||
     JSON.stringify(row.configuration) !==
       JSON.stringify(configurations.find((c) => c.name === row.saved));
   const type = selected
@@ -278,6 +281,11 @@ export function RunConfigurationsDialog() {
                 <span className="min-w-0 flex-1 truncate">
                   {row.configuration.name}
                 </span>
+                {row.saved !== null && temporary.includes(row.saved) && (
+                  <span className={cn("shrink-0 text-[11px]", row === selected ? "text-fg-on-primary" : "text-fg-muted")}>
+                    {t("run.temporary")}
+                  </span>
+                )}
                 {isDirty(row) && (
                   <span
                     aria-label={t("run.dialog.unsaved")}

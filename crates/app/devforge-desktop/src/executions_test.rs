@@ -493,3 +493,102 @@ fn a_picked_path_is_relative_to_the_project_inside_it() {
         "run.project.none"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn what_is_at_a_place_runs_as_a_temporary_configuration_until_saved() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    for (id, tests) in [("app", false), ("check", true)] {
+        f.types.add(
+            type_def(
+                &manifest,
+                &json!({ "id": id, "title": "t", "impl": id, "schema": { "type": "object" }, "produces": true, "tests": tests }),
+            )
+            .expect("type"),
+        );
+    }
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    f.executions
+        .set_caller(move |_plugin, implementation, method, args, _timeout| {
+            if method == "produce" {
+                seen.lock().expect("asked").push(implementation.to_string());
+                // The test type has nothing on line 0; the application type runs the file.
+                return Ok(match (implementation, args["line"].as_u64()) {
+                    ("check", Some(0)) => Value::Null,
+                    ("check", _) => json!({ "name": "MainTest", "options": { "what": "test" } }),
+                    _ => json!({ "name": "Main", "options": { "what": args["text"] } }),
+                });
+            }
+            Ok(json!({ "command": "sh", "args": ["-c", format!("echo {}", args["configuration"]["options"]["what"].as_str().unwrap_or_default())] }))
+        });
+    let file = f.dir.path().join("Main.java");
+    let started = f
+        .executions
+        .start_here(WINDOW, &file, "main", 0, false)
+        .expect("runs");
+    assert_eq!(started["configuration"], "Main");
+    assert_eq!(
+        *asked.lock().expect("asked"),
+        ["check", "app"],
+        "test types are asked first"
+    );
+    let id = started["execution"]["id"].as_u64().expect("id");
+    assert_eq!(finished(&f, id)["exitCode"], json!(0));
+    assert_eq!(text(&f, id, "stdout"), "main\n");
+
+    let listing = f.executions.listing(f.dir.path());
+    assert!(listing.configurations.is_empty(), "nothing is written");
+    assert_eq!(listing.temporary.len(), 1);
+    // A temporary configuration runs by name too.
+    f.executions
+        .start(WINDOW, "Main", false, &[])
+        .expect("by name");
+
+    // Inside a test the test type wins.
+    let test = f
+        .executions
+        .start_here(WINDOW, &file, "main", 3, false)
+        .expect("test");
+    assert_eq!(test["configuration"], "MainTest");
+    let names: Vec<String> = f
+        .executions
+        .listing(f.dir.path())
+        .temporary
+        .into_iter()
+        .map(|c| c.name)
+        .collect();
+    assert_eq!(names, ["MainTest", "Main"], "newest first");
+
+    // Once saved, the same place runs the saved one, and it is no longer temporary.
+    save(
+        f.dir.path(),
+        &f.executions.temporaries(f.dir.path())[1],
+        None,
+    )
+    .expect("save");
+    let again = f
+        .executions
+        .start_here(WINDOW, &file, "main", 0, false)
+        .expect("again");
+    assert_eq!(again["configuration"], "Main");
+    let listing = f.executions.listing(f.dir.path());
+    assert_eq!(listing.configurations.len(), 1);
+    assert!(listing.temporary.iter().all(|c| c.name != "Main"));
+}
+
+#[test]
+fn nothing_to_run_at_a_place_says_so() {
+    let f = fixture();
+    f.executions
+        .set_caller(|_plugin, _implementation, _method, _args, _timeout| Ok(Value::Null));
+    let refused = f
+        .executions
+        .start_here(WINDOW, &f.dir.path().join("notes.txt"), "", 0, false)
+        .expect_err("nothing");
+    assert_eq!(refused.code(), "run.here.nothing");
+}

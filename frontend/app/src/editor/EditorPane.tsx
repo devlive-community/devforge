@@ -539,6 +539,10 @@ export function EditorPane({
       },
       outline: () => created.outline(),
       goTo: (pos) => created.goTo(pos),
+      place: () => {
+        const { state } = created.view;
+        return { text: state.doc.toString(), line: state.doc.lineAt(state.selection.main.head).number - 1 };
+      },
     });
     let live = true;
     // The structure (folds, tag pairs, outline, problems) follows the text after a pause; one

@@ -33,6 +33,13 @@
 //! test's `location` as the program reported it) for where the test is written: `{path,
 //! line?}`, the line counted from 1.
 //!
+//! A type that can make a configuration from where the user is says so (`produces = true`):
+//! to run the file being edited its code is asked `produce` with `{project, path, text, line}`
+//! (`text` as edited, `line` the cursor's, counted from 0) and answers `{name, options}`, or
+//! `null` when there is nothing of its kind there. Types that run tests are asked first, so
+//! that inside a test the test runs. Such a configuration is not written to the project: it
+//! is kept, as temporary, until the user saves it or [`TEMPORARY_LIMIT`] newer ones push it out.
+//!
 //! A project keeps its configurations in `.devforge/run/`, one TOML file each, so they can be
 //! shared with the project:
 //!
@@ -69,6 +76,10 @@ pub const LAUNCH: &str = "launch";
 pub const DEBUG: &str = "debug";
 /// The method a test type's code is asked where a test is written.
 pub const LOCATE: &str = "locate";
+/// The method a type's code is asked for a configuration of what is at a place of a file.
+pub const PRODUCE: &str = "produce";
+/// Temporary configurations a project keeps, at most.
+pub const TEMPORARY_LIMIT: usize = 5;
 
 /// How a type's configurations are started.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +105,8 @@ pub struct TypeDef {
     pub debugger: Option<String>,
     /// Whether its configurations run tests and report them.
     pub tests: bool,
+    /// Whether its code makes configurations from a place of a file ([`PRODUCE`]).
+    pub produces: bool,
 }
 
 impl TypeDef {
@@ -107,6 +120,7 @@ impl TypeDef {
             "schema": self.schema,
             "debugger": self.debugger,
             "tests": self.tests,
+            "produces": self.produces,
         })
     }
 }
@@ -127,6 +141,8 @@ struct TypePayload {
     debugger: Option<String>,
     #[serde(default)]
     tests: bool,
+    #[serde(default)]
+    produces: bool,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -162,6 +178,7 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
         },
         debugger: parsed.debugger.filter(|d| !d.trim().is_empty()),
         tests: parsed.tests,
+        produces: parsed.produces,
     })
 }
 
@@ -202,6 +219,7 @@ pub fn command_type() -> TypeDef {
         starter: Starter::Command,
         debugger: None,
         tests: false,
+        produces: false,
     }
 }
 
@@ -234,6 +252,8 @@ pub struct Problem {
 pub struct Listing {
     pub configurations: Vec<Configuration>,
     pub problems: Vec<Problem>,
+    /// Made from places of files and not saved, newest first.
+    pub temporary: Vec<Configuration>,
 }
 
 /// The types there are.
@@ -281,6 +301,20 @@ impl RunTypes {
             .iter()
             .map(TypeDef::info)
             .collect()
+    }
+
+    /// The types that make configurations from places of files, those that run tests first.
+    pub fn producers(&self) -> Vec<TypeDef> {
+        let mut found: Vec<TypeDef> = self
+            .defs
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|d| d.produces)
+            .cloned()
+            .collect();
+        found.sort_by_key(|d| !d.tests);
+        found
     }
 
     /// Whether `configuration` names a known type and its options suit the type.
@@ -375,6 +409,7 @@ pub fn list(root: &Path) -> Listing {
     Listing {
         configurations: found.into_values().map(|(_, c)| c).collect(),
         problems,
+        temporary: Vec::new(),
     }
 }
 

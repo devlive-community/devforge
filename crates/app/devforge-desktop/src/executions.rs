@@ -25,6 +25,12 @@
 //! `{path, line?}`) asks the type's plugin where a test is written. `run/start` may name the
 //! tests to run (`tests`, their ids), such as the ones that failed.
 //!
+//! `run/startHere` (`{path, text, line, debug?}` → `{configuration, execution}`) runs what is
+//! at a line of a file being edited, from the types that make configurations (see
+//! [`crate::run_configurations`]): a saved configuration of the same type and options, else
+//! the one made, kept as temporary and listed by `run/configurations` (`temporary`) until saved
+//! (`run/save`) or deleted (`run/delete`); it fails `run.here.nothing` when none applies.
+//!
 //! The configuration form offers choices: `run/choices` (`{type, key, options}`) lists those
 //! of a field whose schema says `"x-choices": "provider"`, from the type's code, and
 //! `run/pick` (`{kind}`: `directory` or `file`) asks the user for a path, relative to the
@@ -50,7 +56,7 @@ use serde_json::{Value, json};
 use crate::debugger::{DebugSink, DebugStart, Debugger};
 use crate::projects::Shell;
 use crate::run_configurations::{
-    self, Configuration, DEBUG, LAUNCH, LOCATE, RunTypes, Starter, TypeDef,
+    self, Configuration, DEBUG, LAUNCH, LOCATE, PRODUCE, RunTypes, Starter, TypeDef,
 };
 use crate::sessions::{Windows, from_value, lock, to_value};
 use crate::test_events::{Node, Splitter, TestTree};
@@ -285,6 +291,31 @@ struct StartParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct HereParams {
+    path: PathBuf,
+    text: String,
+    /// The cursor's line, counted from 0.
+    line: usize,
+    #[serde(default)]
+    debug: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Produced {
+    name: String,
+    #[serde(default = "Produced::no_options")]
+    options: Value,
+}
+
+impl Produced {
+    fn no_options() -> Value {
+        json!({})
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PluginStartParams {
     window: String,
     configuration: Configuration,
@@ -337,6 +368,8 @@ struct PickParams {
 const MAX_CHOICES: usize = 2_000;
 /// The longest a type's code may take to list a field's choices.
 const CHOICES_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a type's code may take to say what runs at a place.
+const PRODUCE_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -353,6 +386,8 @@ pub struct Executions {
     caller: OnceLock<Box<TimedCaller>>,
     debugger: OnceLock<Arc<Debugger>>,
     executions: Mutex<BTreeMap<u64, Arc<Execution>>>,
+    /// Configurations made from places of files, by project, newest first.
+    temporary: Mutex<BTreeMap<PathBuf, Vec<Configuration>>>,
     next: AtomicU64,
     this: Weak<Self>,
 }
@@ -407,6 +442,7 @@ impl Executions {
             caller: OnceLock::new(),
             debugger: OnceLock::new(),
             executions: Mutex::default(),
+            temporary: Mutex::default(),
             next: AtomicU64::new(1),
             this: this.clone(),
         })
@@ -499,8 +535,133 @@ impl Executions {
     /// `tests`, when not empty, are the ids of the only tests to run.
     pub fn start(&self, window: &str, name: &str, debug: bool, tests: &[String]) -> Result<Value> {
         let root = self.root(window)?;
-        let configuration = run_configurations::find(&root, name)?;
+        let configuration = match run_configurations::find(&root, name) {
+            Err(error) if error.code() == "run.configuration.unknown" => self
+                .temporaries(&root)
+                .into_iter()
+                .find(|c| c.name == name)
+                .ok_or(error)?,
+            found => found?,
+        };
         self.start_configuration(window, root, configuration, debug, tests)
+    }
+
+    /// The temporary configurations of the project at `root`, newest first.
+    pub fn temporaries(&self, root: &Path) -> Vec<Configuration> {
+        lock(&self.temporary).get(root).cloned().unwrap_or_default()
+    }
+
+    /// The configurations of the project at `root`, the temporary ones with them.
+    pub fn listing(&self, root: &Path) -> run_configurations::Listing {
+        let mut listing = run_configurations::list(root);
+        let saved: Vec<String> = listing
+            .configurations
+            .iter()
+            .map(|c| c.name.clone())
+            .collect();
+        listing.temporary = self
+            .temporaries(root)
+            .into_iter()
+            .filter(|c| !saved.contains(&c.name))
+            .collect();
+        listing
+    }
+
+    /// Forgets the temporary configuration called `name` of the project at `root`; whether
+    /// there was one.
+    fn forget_temporary(&self, root: &Path, name: &str) -> bool {
+        let mut temporary = lock(&self.temporary);
+        let Some(list) = temporary.get_mut(root) else {
+            return false;
+        };
+        let before = list.len();
+        list.retain(|c| c.name != name);
+        before != list.len()
+    }
+
+    /// A configuration of what is at line `line` of the file at `path` (its text `text`), from
+    /// the first type that makes one; `None` when none does.
+    pub fn produce(
+        &self,
+        root: &Path,
+        path: &Path,
+        text: &str,
+        line: usize,
+    ) -> Result<Option<Configuration>> {
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        let params = json!({ "project": root, "path": path, "text": text, "line": line });
+        for def in self.types.producers() {
+            let Starter::Code { implementation } = &def.starter else {
+                continue;
+            };
+            match caller(
+                &def.plugin,
+                implementation,
+                PRODUCE,
+                &params,
+                PRODUCE_TIMEOUT,
+            ) {
+                Ok(Value::Null) => {}
+                Ok(answer) => match serde_json::from_value::<Produced>(answer) {
+                    Ok(produced) if !produced.name.trim().is_empty() => {
+                        let configuration = Configuration {
+                            name: produced.name,
+                            kind: def.id.clone(),
+                            options: produced.options,
+                        };
+                        if self.types.check(&configuration).is_ok() {
+                            return Ok(Some(configuration));
+                        }
+                        tracing::warn!(kind = %def.id, "a produced configuration does not suit its type");
+                    }
+                    _ => {
+                        tracing::warn!(kind = %def.id, "a type answered produce with no configuration")
+                    }
+                },
+                Err(error) => {
+                    tracing::warn!(kind = %def.id, %error, "a type could not say what runs here")
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Runs (`debug`: debugs) what is at line `line` of the file at `path`: a saved
+    /// configuration of the same type and options if there is one, else the configuration
+    /// made, kept as temporary. Answers `{configuration, execution}`, the configuration's name.
+    pub fn start_here(
+        &self,
+        window: &str,
+        path: &Path,
+        text: &str,
+        line: usize,
+        debug: bool,
+    ) -> Result<Value> {
+        let root = self.root(window)?;
+        let made = self
+            .produce(&root, path, text, line)?
+            .ok_or_else(|| Error::new("run.here.nothing"))?;
+        let saved = run_configurations::list(&root)
+            .configurations
+            .into_iter()
+            .find(|c| c.kind == made.kind && c.options == made.options);
+        let configuration = match saved {
+            Some(saved) => saved,
+            None => {
+                let mut temporary = lock(&self.temporary);
+                let list = temporary.entry(root.clone()).or_default();
+                list.retain(|c| c.name != made.name);
+                list.insert(0, made.clone());
+                list.truncate(run_configurations::TEMPORARY_LIMIT);
+                made
+            }
+        };
+        let name = configuration.name.clone();
+        let execution = self.start_configuration(window, root, configuration, debug, &[])?;
+        Ok(json!({ "configuration": name, "execution": execution }))
     }
 
     /// What a plugin's code asks: `run/start {window, configuration: {name, type, options},
@@ -1141,7 +1302,7 @@ impl Executions {
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/configurations", move |_params, _context| {
-            to_value(&run_configurations::list(&this.root(&label)?))
+            to_value(&this.listing(&this.root(&label)?))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/save", move |params, _context| {
@@ -1149,19 +1310,40 @@ impl Executions {
             let root = this.root(&label)?;
             this.types.check(&params.configuration)?;
             run_configurations::save(&root, &params.configuration, params.previous.as_deref())?;
-            to_value(&run_configurations::list(&root))
+            // Saving a temporary configuration keeps it.
+            this.forget_temporary(
+                &root,
+                params
+                    .previous
+                    .as_deref()
+                    .unwrap_or(&params.configuration.name),
+            );
+            to_value(&this.listing(&root))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/delete", move |params, _context| {
             let params: NameParams = from_value(params)?;
             let root = this.root(&label)?;
-            run_configurations::delete(&root, &params.name)?;
-            to_value(&run_configurations::list(&root))
+            if !this.forget_temporary(&root, &params.name) {
+                run_configurations::delete(&root, &params.name)?;
+            }
+            to_value(&this.listing(&root))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/start", move |params, _context| {
             let params: StartParams = from_value(params)?;
             this.start(&label, &params.name, params.debug, &params.tests)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/startHere", move |params, _context| {
+            let params: HereParams = from_value(params)?;
+            this.start_here(
+                &label,
+                &params.path,
+                &params.text,
+                params.line,
+                params.debug,
+            )
         })?;
         let this = Arc::clone(self);
         router.request("run/tests", move |params, _context| {

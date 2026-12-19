@@ -149,6 +149,8 @@ export interface EditorCommands {
   run(command: string): boolean;
   outline(): OutlineNode[];
   goTo(pos: number): void;
+  /** The text as edited and the cursor's line, counted from 0. */
+  place(): { text: string; line: number };
 }
 
 /** The commands of each mounted editor, by tab key. */
