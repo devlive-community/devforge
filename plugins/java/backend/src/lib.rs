@@ -180,6 +180,12 @@ impl Plugin for JavaPlugin {
             ("java", "inline") => self
                 .navigation
                 .inline(args, &HostSources(host.host().clone())),
+            ("java", "prepareChangeSignature") => self
+                .navigation
+                .prepare_signature(args, &HostSources(host.host().clone())),
+            ("java", "changeSignature") => self
+                .navigation
+                .change_signature(args, &HostSources(host.host().clone())),
             ("java", "hover") => self.navigation.hover(args),
             ("java", "completion") => self.navigation.complete(args),
             ("java", "signatureHelp") => self.navigation.signature_help(args),

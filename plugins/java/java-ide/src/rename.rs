@@ -81,7 +81,7 @@ pub struct Rename {
 
 /// What kind of declaration is renamed.
 #[derive(Debug, Clone)]
-enum Renamed {
+pub(super) enum Renamed {
     Class(String),
     Method(String, usize),
     Field(String),
@@ -167,7 +167,7 @@ impl Project {
 
     /// What the name at `offset` declares or stands for, and the place of its declaration;
     /// `Err` when it is not the sources' to rename.
-    fn renamed(
+    pub(super) fn renamed(
         &self,
         file: &SourceFile,
         offset: usize,
@@ -247,7 +247,7 @@ impl Project {
         })
     }
 
-    fn renaming(
+    pub(super) fn renaming(
         &self,
         renamed: &Renamed,
         declaration: &Place,
@@ -375,7 +375,7 @@ impl Project {
     /// Method `at` of `owner` with the methods of the sources it overrides and those that
     /// override any of them: what must keep one name. `Err` when one it overrides is not the
     /// sources' (a library's or the JDK's).
-    fn method_family(
+    pub(super) fn method_family(
         &self,
         owner: &str,
         at: usize,

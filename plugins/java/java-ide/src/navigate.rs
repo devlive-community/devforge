@@ -1037,7 +1037,10 @@ mod rename;
 mod extract;
 #[path = "inline.rs"]
 mod inline;
+#[path = "signature.rs"]
+mod signature;
 pub use inline::Inlining;
+pub use signature::{NewParameter, NewSignature, Signature, SignatureParameter, Signing};
 #[path = "moving.rs"]
 mod moving;
 pub use extract::{ExtractChoice, ExtractKind, ExtractTarget, Extracting};

@@ -867,3 +867,46 @@ fn inlines_are_change_sets_of_the_project() {
     assert_eq!(set["titleParams"], json!({ "name": "b" }));
     assert_eq!(set["changes"][0]["edits"].as_array().map(Vec::len), Some(2));
 }
+
+#[test]
+fn signature_changes_are_change_sets_of_the_project() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let path = main.join("p/Sum.java");
+    let text = "package p;\nclass Sum {\n    int add(int a, int b) {\n        return a + b;\n    }\n    int three() {\n        return add(1, 2);\n    }\n}\n";
+    write(&path, text);
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    let offset = text.find("add(int").expect("add");
+    let at = json!({ "path": path, "version": 1, "text": text, "offset": offset });
+    assert_eq!(
+        navigation
+            .prepare_signature(at.clone(), &*sources)
+            .expect("prepare"),
+        json!({
+            "name": "add", "returnType": "int", "methods": 1,
+            "parameters": [{ "name": "a", "type": "int" }, { "name": "b", "type": "int" }],
+        })
+    );
+    let mut asked = at;
+    asked["signature"] = json!({
+        "name": "add", "returnType": "int",
+        "parameters": [{ "name": "b", "type": "int", "from": 1 }, { "name": "a", "type": "int", "from": 0 }],
+    });
+    let set = navigation
+        .change_signature(asked, &*sources)
+        .expect("change");
+    assert_eq!(set["title"], "java.signature.title");
+    let texts: Vec<&str> = set["changes"][0]["edits"]
+        .as_array()
+        .expect("edits")
+        .iter()
+        .map(|e| e["text"].as_str().expect("text"))
+        .collect();
+    assert_eq!(texts, ["int b, int a", "2, 1"]);
+}

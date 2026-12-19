@@ -32,8 +32,9 @@ pub use navigate::{AnnotationModel, MethodModel, TypeModel, VariableModel};
 pub use navigate::{
     Completion, Completions, Edit, ExtractChoice, ExtractKind, ExtractTarget, Extracting,
     GenerateAction, GenerateMember, Generated, GeneratedEdit, HierarchyNode, Hover, InlayHint,
-    Inlining, Moving, Place, Project, Rename, RenameConflict, RenameEdit, RenameTarget, Renaming,
-    SignatureHelp, SignatureInfo, SourceFile,
+    Inlining, Moving, NewParameter, NewSignature, Place, Project, Rename, RenameConflict,
+    RenameEdit, RenameTarget, Renaming, Signature, SignatureHelp, SignatureInfo,
+    SignatureParameter, Signing, SourceFile,
 };
 pub use outline::{OutlineNode, outline};
 pub use ranges::ranges;

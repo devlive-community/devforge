@@ -83,6 +83,7 @@ capabilities = [
   "move",
   "extract",
   "inline",
+  "changeSignature",
   "diagnostics",
 ]
 triggers = ["."]

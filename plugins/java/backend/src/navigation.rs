@@ -22,7 +22,8 @@ use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
 use devforge_java_ide::{
-    ExtractKind, Extracting, HierarchyNode, Inlining, Moving, Project, Rename, Renaming, SourceFile,
+    ExtractKind, Extracting, HierarchyNode, Inlining, Moving, NewParameter, NewSignature, Project,
+    Rename, Renaming, Signing, SourceFile,
 };
 use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
 use serde::Deserialize;
@@ -361,6 +362,95 @@ impl Navigation {
         };
         Ok(match project.inline(&file, offset, all) {
             Ok(inlined) => change_set(&inlined, "java.inline.title", json!({ "name": name })),
+            Err(problem) => json!({ "problem": problem }),
+        })
+    }
+
+    /// `prepareChangeSignature` of the language service (`{path, text, offset}`): the
+    /// signature of the method named at `offset`, `{name, returnType, parameters: [{name,
+    /// type}], methods}` (`methods` how many declarations change with it); `{problem}`; `null`.
+    pub fn prepare_signature(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        Ok(match project.prepare_signature(&file, offset) {
+            Signing::Method(signature) => json!({
+                "name": signature.name,
+                "returnType": signature.return_type,
+                "parameters": signature
+                    .parameters
+                    .iter()
+                    .map(|p| json!({ "name": p.name, "type": p.type_name }))
+                    .collect::<Vec<_>>(),
+                "methods": signature.methods,
+            }),
+            Signing::Problem(problem) => json!({ "problem": problem }),
+            Signing::Nothing => Value::Null,
+        })
+    }
+
+    /// `changeSignature` of the language service (`{path, text, offset, signature: {name,
+    /// returnType, parameters: [{name, type, from, default}]}}`, `from` the index of the
+    /// parameter it was or `null` for a new one, `default` what calls pass for it): the change
+    /// set, or `{problem}`.
+    pub fn change_signature(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct Parameter {
+            name: String,
+            #[serde(rename = "type")]
+            type_name: String,
+            #[serde(default)]
+            from: Option<usize>,
+            #[serde(default)]
+            default: String,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Asked {
+            name: String,
+            return_type: String,
+            parameters: Vec<Parameter>,
+        }
+        #[derive(Deserialize)]
+        struct ChangeArgs {
+            path: PathBuf,
+            text: String,
+            offset: usize,
+            signature: Asked,
+        }
+        let ChangeArgs {
+            path,
+            text,
+            offset,
+            signature,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        let new = NewSignature {
+            name: signature.name.trim().to_string(),
+            return_type: signature.return_type.trim().to_string(),
+            parameters: signature
+                .parameters
+                .into_iter()
+                .map(|p| NewParameter {
+                    name: p.name.trim().to_string(),
+                    type_name: p.type_name.trim().to_string(),
+                    from: p.from,
+                    default: p.default,
+                })
+                .collect(),
+        };
+        let name = new.name.clone();
+        Ok(match project.change_signature(&file, offset, &new) {
+            Ok(changed) => change_set(&changed, "java.signature.title", json!({ "name": name })),
             Err(problem) => json!({ "problem": problem }),
         })
     }
