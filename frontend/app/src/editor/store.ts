@@ -26,6 +26,7 @@ import {
   open,
   pin,
   pinDocument,
+  relocateDocument,
   setRatio,
   split,
   toSaved,
@@ -342,6 +343,11 @@ export async function connectEditor(): Promise<void> {
       // Editing a preview keeps it.
       layout: change.source?.startsWith(prefix) ? pinDocument(state.layout, change.id) : state.layout,
     }));
+  });
+  // A refactoring moved the file of an open document: its tabs follow it.
+  client.subscribe("document/moved", (params) => {
+    const { id, path, name } = params as { id: number; path: string; name: string };
+    useEditor.setState((state) => ({ layout: relocateDocument(state.layout, id, path, name) }));
   });
   client.subscribe("decorations/changed", (params) => {
     const layer = params as LayerParams;

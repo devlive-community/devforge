@@ -149,3 +149,25 @@ fn unsaved_files_are_not_moved_away_and_stale_edits_are_refused() {
         "Foo f; // Foo\n"
     );
 }
+
+#[test]
+fn an_open_file_moved_keeps_its_edits_and_its_editor_follows() {
+    let f = fixture();
+    let foo = f.root.join("Foo.java");
+    let bar = f.root.join("Bar.java");
+    let opened = f.documents.open("project-1", &foo).expect("open");
+    f.refactorings
+        .apply(&f.documents, rename(&f.root), &BTreeSet::new())
+        .expect("apply");
+    // Written where it went, and the editor holds it there, saved.
+    assert_eq!(fs::read_to_string(&bar).expect("bar"), "class Bar {}\n");
+    assert_eq!(f.documents.open_state(&foo), None);
+    let (id, _, dirty) = f.documents.open_state(&bar).expect("open at its new path");
+    assert_eq!((id, dirty), (opened.id, false));
+    assert_eq!(f.documents.text_of(&bar).as_deref(), Some("class Bar {}\n"));
+
+    // Taken back: the editor goes back with it.
+    f.refactorings.undo(&f.documents).expect("undo");
+    assert_eq!(f.documents.open_state(&bar), None);
+    assert_eq!(f.documents.text_of(&foo).as_deref(), Some("class Foo {}\n"));
+}

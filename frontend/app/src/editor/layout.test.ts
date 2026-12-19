@@ -12,6 +12,7 @@ import {
   isSaved,
   open,
   pinDocument,
+  relocateDocument,
   setRatio,
   split,
   toSaved,
@@ -186,4 +187,15 @@ test("a layout is kept by file path and comes back with the tabs that still open
   // Nothing opens: an empty area.
   const empty = fromSaved(saved, [[], []], ids);
   assert.equal(Object.values(empty.groups)[0]?.tabs.length, 0);
+});
+
+test("tabs follow a document whose file moved", () => {
+  let layout = open(initial("g"), tab("/p/A.java", false, 7)).layout;
+  layout = open(layout, tab("/p/B.java", false, 8)).layout;
+  const moved = relocateDocument(layout, 7, "/q/A.java", "A.java");
+  assert.deepEqual(
+    moved.groups.g?.tabs.map((t) => t.document.path),
+    ["/q/A.java", "/p/B.java"],
+  );
+  assert.equal(relocateDocument(layout, 99, "/x", "x"), layout);
 });

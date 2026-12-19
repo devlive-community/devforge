@@ -57,7 +57,17 @@ impl Files for EditorFiles<'_> {
             std::fs::create_dir_all(folder)
                 .map_err(|e| io_error("refactor.move-failed", to, &e))?;
         }
-        std::fs::rename(from, to).map_err(|e| io_error("refactor.move-failed", from, &e))
+        // An open file takes what the change set wrote in its editor along (it had no other
+        // unsaved changes: see `unsaved`), and its editor follows it.
+        let open = self.0.open_state(from);
+        if let Some((id, _, true)) = open {
+            self.0.save(id)?;
+        }
+        std::fs::rename(from, to).map_err(|e| io_error("refactor.move-failed", from, &e))?;
+        if open.is_some() {
+            self.0.moved(from, to)?;
+        }
+        Ok(())
     }
 
     fn delete(&mut self, path: &Path) -> Result<()> {

@@ -310,6 +310,20 @@ impl DocumentManager {
         Ok(true)
     }
 
+    /// Gives document `id` the file at `path`, whose file was moved there: same text, version
+    /// and history. Refused when another document holds `path`.
+    pub fn relocate(&self, id: DocumentId, path: &VfsPath) -> Result<()> {
+        let mut state = self.lock();
+        if state.by_path.get(path).is_some_and(|other| *other != id) {
+            return Err(Error::new("document.exists").with("path", path.to_string()));
+        }
+        let document = state.documents.get_mut(&id).ok_or_else(|| unknown(id))?;
+        let old = std::mem::replace(&mut document.path, path.clone());
+        state.by_path.remove(&old);
+        state.by_path.insert(path.clone(), id);
+        Ok(())
+    }
+
     pub fn dirty_documents(&self) -> Vec<DocumentId> {
         let mut ids: Vec<_> = self
             .lock()

@@ -30,6 +30,8 @@ use crate::text_diff::text_edits;
 pub const CHANGED: &str = "document/changed";
 /// Sent to every session when a document was written to disk.
 pub const SAVED: &str = "document/saved";
+/// An open document whose file moved: `{id, path, name}`.
+pub const MOVED: &str = "document/moved";
 
 /// Used when a file's bytes are not valid in its detected encoding.
 const FALLBACK_ENCODING: &str = "windows-1252";
@@ -628,6 +630,45 @@ impl Documents {
                 hook(&path);
             }
         }
+        Ok(())
+    }
+
+    /// The file of an open document moved from `from` to `to` (already done on disk): the
+    /// document follows it with its text and history. Whoever follows documents hears it
+    /// closed and opened again at its new path; the windows hear `document/moved`. Nothing
+    /// happens when no document holds `from`.
+    pub fn moved(&self, from: &Path, to: &Path) -> Result<()> {
+        let (from, to) = (VfsPath::from_local(from)?, VfsPath::from_local(to)?);
+        let Some(id) = self.manager.find(&from) else {
+            return Ok(());
+        };
+        if self.manager.find(&to).is_some() {
+            return Err(Error::new("document.exists").with("path", to.to_string()));
+        }
+        for hook in lock(&self.closed.0).iter() {
+            hook(id);
+        }
+        self.manager.relocate(id, &to)?;
+        let snapshot = self
+            .manager
+            .snapshot(id)
+            .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
+        let windows: Vec<String> = lock(&self.shadows)
+            .opened
+            .iter()
+            .filter(|(_, ids)| ids.contains(&id))
+            .map(|(window, _)| window.clone())
+            .collect();
+        for window in &windows {
+            for hook in lock(&self.opened.0).iter() {
+                hook(window, &snapshot);
+            }
+        }
+        let shown = info(&snapshot);
+        self.listeners.notify(
+            MOVED,
+            json!({ "id": id, "path": shown.path, "name": shown.name }),
+        );
         Ok(())
     }
 

@@ -105,6 +105,20 @@ export function pinDocument(layout: EditorLayout, documentId: number): EditorLay
   return next;
 }
 
+/** `layout` with the tabs of document `documentId` showing its file at `path`, named `name`. */
+export function relocateDocument(layout: EditorLayout, documentId: number, path: string, name: string): EditorLayout {
+  let changed = false;
+  const groups = Object.fromEntries(
+    Object.entries(layout.groups).map(([id, group]) => {
+      if (!group.tabs.some((tab) => tab.document.id === documentId)) return [id, group];
+      changed = true;
+      const tabs = group.tabs.map((tab) => (tab.document.id === documentId ? { ...tab, document: { ...tab.document, path, name } } : tab));
+      return [id, { ...group, tabs }];
+    }),
+  );
+  return changed ? { ...layout, groups } : layout;
+}
+
 /** Removes the group `id` from the tree, its sibling taking the parent's place. */
 function prune(node: Node, id: string): Node | null {
   if (node.kind === "group") return node.id === id ? null : node;

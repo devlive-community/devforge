@@ -165,3 +165,23 @@ fn shares_open_documents_and_closes_on_last_release() {
         "document.unknown"
     );
 }
+
+#[test]
+fn a_document_follows_its_file_to_another_path() {
+    let f = fixture(b"class Main {}");
+    let id = f.manager.open(&f.path, "utf-8").expect("open").id;
+    let moved = f.file.with_file_name("Moved.java");
+    std::fs::rename(&f.file, &moved).expect("rename");
+    let to = VfsPath::from_local(&moved).expect("path");
+    f.manager.relocate(id, &to).expect("relocate");
+    assert_eq!(f.manager.find(&to), Some(id));
+    assert_eq!(f.manager.find(&f.path), None);
+    assert_eq!(f.manager.snapshot(id).expect("snapshot").path, to);
+
+    std::fs::write(&f.file, "class Other {}").expect("write");
+    let other = f.manager.open(&f.path, "utf-8").expect("open other").id;
+    assert_eq!(
+        f.manager.relocate(other, &to).expect_err("taken").code(),
+        "document.exists"
+    );
+}
