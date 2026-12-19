@@ -57,6 +57,8 @@ description = "run.application.description"
 icon = "play"
 impl = "run"
 debugger = "java"
+# Run Current File on a class with a main method makes one.
+produces = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 
-use super::{declares_main, jdks, main_classes, modules, package_of};
+use super::{declares_main, jdks, main_classes, modules, package_of, produce};
 use crate::detect::{FoundJdk, Source};
 
 #[test]
@@ -98,4 +98,24 @@ fn jdks_are_offered_by_folder_with_vendor_and_version() {
         jdks(&[jdk]),
         [json!({ "value": "/jdks/21", "detail": "Temurin 21.0.2" })]
     );
+}
+
+#[test]
+fn a_class_with_a_main_method_makes_an_application_configuration() {
+    let main = "package com.shop;\n\npublic class App {\n    public static void main(String[] args) {}\n}\n";
+    assert_eq!(
+        produce(
+            std::path::Path::new("/w/src/main/java/com/shop/App.java"),
+            main
+        ),
+        Some(json!({ "name": "App", "options": { "mainClass": "com.shop.App" } }))
+    );
+    assert_eq!(
+        produce(
+            std::path::Path::new("/w/App.java"),
+            "class App { void run() {} }"
+        ),
+        None
+    );
+    assert_eq!(produce(std::path::Path::new("/w/notes.txt"), main), None);
 }

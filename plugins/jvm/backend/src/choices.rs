@@ -4,6 +4,8 @@
 //!   a `main` method, by their full name, with their module;
 //! - `module`: the project's Java modules;
 //! - `jdk`: the JDKs on this machine, by folder, with their vendor and version.
+//!
+//! It also makes the application configuration of a source being edited (see [`produce`]).
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
@@ -101,6 +103,21 @@ fn mains_under(dir: &Path, budget: &mut usize) -> Vec<String> {
         }
     }
     found
+}
+
+/// An application configuration for the Java source at `path` (its text `text`) when it
+/// declares a main method: named after the class, running it (`produce` of the
+/// implementation `run`). The module is left to be found from the class.
+pub fn produce(path: &Path, text: &str) -> Option<Value> {
+    if path.extension().is_none_or(|e| e != "java") || !declares_main(text) {
+        return None;
+    }
+    let stem = path.file_stem()?.to_str()?;
+    let class = match package_of(text) {
+        Some(package) => format!("{package}.{stem}"),
+        None => stem.to_string(),
+    };
+    Some(json!({ "name": stem, "options": { "mainClass": class } }))
 }
 
 /// Whether a Java source declares a main method: `static void main(String…)`, or an instance

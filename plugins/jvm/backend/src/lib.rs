@@ -216,6 +216,11 @@ impl Plugin for JvmPlugin {
             ("jdk", "detect") => Ok(json!({ "toolchains": detect(&self.places()) })),
             (run::IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
             (run::IMPLEMENTATION, "choices") => self.choices(host, parse(args)?),
+            (run::IMPLEMENTATION, "produce") => {
+                let path = args["path"].as_str().unwrap_or_default();
+                let text = args["text"].as_str().unwrap_or_default();
+                Ok(choices::produce(std::path::Path::new(path), text).unwrap_or(Value::Null))
+            }
             (run::IMPLEMENTATION, "debug") => {
                 let launch = self.launch(host, parse(args)?)?;
                 Ok(run::debug_answer(launch, run::free_port()?))
