@@ -373,7 +373,8 @@
     "navigate": "导航",
     "run": "运行",
     "refactor": "重构",
-    "new": "新建"
+    "new": "新建",
+    "vcs": "VCS"
   },
   "action": {
     "openProject": "打开…",
