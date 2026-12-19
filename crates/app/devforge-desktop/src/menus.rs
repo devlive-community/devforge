@@ -960,7 +960,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 42] = [
+    let groups: [(&str, Option<&str>, bool, &str); 43] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -980,6 +980,13 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             Some("menu.run"),
             true,
             "MainMenu@after:MainMenu.Refactor",
+        ),
+        // Filled by version control plugins.
+        (
+            "MainMenu.Vcs",
+            Some("menu.vcs"),
+            true,
+            "MainMenu@after:MainMenu.Run",
         ),
         ("Refactor.Rename", None, false, "MainMenu.Refactor"),
         ("Refactor.History", None, false, "MainMenu.Refactor"),

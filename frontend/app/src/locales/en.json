@@ -373,7 +373,8 @@
     "navigate": "Navigate",
     "run": "Run",
     "refactor": "Refactor",
-    "new": "New"
+    "new": "New",
+    "vcs": "VCS"
   },
   "action": {
     "openProject": "Open…",
