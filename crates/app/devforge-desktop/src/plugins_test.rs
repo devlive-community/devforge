@@ -999,6 +999,44 @@ fn the_high_contrast_plugin_contributes_its_themes() {
     assert!(themes.list().is_empty());
 }
 
+/// The bundled theme pack (plugins/theme-pack) loads, and each of its themes colors every token
+/// the high contrast ones do: interface, syntax and terminal.
+#[test]
+fn the_theme_pack_colors_every_token() {
+    let f = fixture("en-US");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins");
+    let id = "org.devlive.devforge.theme-pack";
+    let target = f.bundled.root().join(id);
+    let names = ["ember", "tide", "paper", "meadow"];
+    let mut files = vec!["plugin.toml".to_string(), "locales/en.json".to_string()];
+    files.extend(names.iter().map(|name| format!("themes/{name}.json")));
+    for file in &files {
+        fs::create_dir_all(target.join(file).parent().expect("parent")).expect("dir");
+        fs::copy(root.join("theme-pack").join(file), target.join(file)).expect("copy");
+    }
+    assert!(f.load(&DisabledList::default()).is_empty());
+    let reference: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root.join("theme-high-contrast/themes/high-contrast-dark.json"))
+            .expect("reference"),
+    )
+    .expect("json");
+    let tokens: Vec<&String> = reference["colors"]
+        .as_object()
+        .expect("colors")
+        .keys()
+        .collect();
+    let themes = &f.plugins.targets.themes;
+    for name in names {
+        let theme = themes.colors(&format!("{id}.{name}")).expect("theme");
+        for token in &tokens {
+            assert!(
+                theme.colors.contains_key(token.as_str()),
+                "{name} leaves out {token}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_theme_with_a_bad_color_is_refused() {
     let f = fixture("en-US");

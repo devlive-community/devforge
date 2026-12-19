@@ -1,0 +1,7 @@
+{
+  "plugin.theme-pack.name": "Theme Pack",
+  "theme.ember": "Ember (dark)",
+  "theme.tide": "Tide (dark)",
+  "theme.paper": "Paper (light)",
+  "theme.meadow": "Meadow (light)"
+}

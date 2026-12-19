@@ -1,0 +1,36 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.theme-pack"
+name = "plugin.theme-pack.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# Four color themes, two dark and two light. Each gives every design token (the interface,
+# syntax and terminal colors) a new color over its base theme; Settings > Appearance lists them.
+[[extensions."org.devlive.devforge.platform.theme"]]
+id = "ember"
+label = "theme.ember"
+base = "dark"
+file = "themes/ember.json"
+
+[[extensions."org.devlive.devforge.platform.theme"]]
+id = "tide"
+label = "theme.tide"
+base = "dark"
+file = "themes/tide.json"
+
+[[extensions."org.devlive.devforge.platform.theme"]]
+id = "paper"
+label = "theme.paper"
+base = "light"
+file = "themes/paper.json"
+
+[[extensions."org.devlive.devforge.platform.theme"]]
+id = "meadow"
+label = "theme.meadow"
+base = "light"
+file = "themes/meadow.json"
