@@ -98,5 +98,7 @@
   "java.move.class-exists": "A class {name} is there already",
   "java.move.loses-access": "{name} is not public: code of its old package that uses it can no longer reach it",
   "java.move.unnamed-package": "The file uses classes of the unnamed package, which no other package can import",
-  "java.move.package-exists": "Package {name} has classes already; the moved ones join them"
+  "java.move.package-exists": "Package {name} has classes already; the moved ones join them",
+  "java.move.outside-sources": "That folder is not in the file's source folder",
+  "java.move.unnamed-target": "Classes cannot move into the source folder itself: choose a package folder"
 }

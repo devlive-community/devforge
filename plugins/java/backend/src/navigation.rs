@@ -258,21 +258,26 @@ impl Navigation {
         })
     }
 
-    /// `move` of the language service (`{path, text, offset, target}`): the change set that
-    /// moves what `prepareMove` names to the package `target`, or `{problem}`.
+    /// `move` of the language service (`{path, text, offset, target}` or, instead of the
+    /// package `target`, `folder`: the folder to move to): the change set that moves what
+    /// `prepareMove` names there, or `{problem}`.
     pub fn move_to(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
         #[derive(Deserialize)]
         struct MoveArgs {
             path: PathBuf,
             text: String,
             offset: usize,
-            target: String,
+            #[serde(default)]
+            target: Option<String>,
+            #[serde(default)]
+            folder: Option<PathBuf>,
         }
         let MoveArgs {
             path,
             text,
             offset,
             target,
+            folder,
         } = serde_json::from_value(args)
             .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
         let Some(root) = self.root_of(&path) else {
@@ -290,8 +295,16 @@ impl Navigation {
             Moving::Problem(problem) => return Ok(json!({ "problem": problem })),
             Moving::Nothing => return Ok(Value::Null),
         };
+        let target = match (target, folder) {
+            (Some(target), _) => target.trim().to_string(),
+            (None, Some(folder)) => match project.package_in(&file, &folder) {
+                Ok(package) => package,
+                Err(problem) => return Ok(json!({ "problem": problem })),
+            },
+            (None, None) => return Ok(json!({ "problem": "java.move.invalid-package" })),
+        };
         Ok(match project.move_to(&file, offset, &target) {
-            Ok(moved) => change_set(&moved, title, json!({ "name": name, "to": target.trim() })),
+            Ok(moved) => change_set(&moved, title, json!({ "name": name, "to": target })),
             Err(problem) => json!({ "problem": problem }),
         })
     }

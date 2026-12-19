@@ -191,3 +191,21 @@ fn renaming_a_package_segment_moves_the_package() {
             .any(|(_, to)| to == &PathBuf::from("/src/shape/Square.java"))
     );
 }
+
+#[test]
+fn a_folder_names_its_package_in_the_file_s_source_root() {
+    let project = project();
+    let square = file("/src/geo/Square.java", SQUARE);
+    assert_eq!(
+        project.package_in(&square, std::path::Path::new("/src/com/shapes")),
+        Ok("com.shapes".into())
+    );
+    assert_eq!(
+        project.package_in(&square, std::path::Path::new("/src")),
+        Err("java.move.unnamed-target")
+    );
+    assert_eq!(
+        project.package_in(&square, std::path::Path::new("/elsewhere")),
+        Err("java.move.outside-sources")
+    );
+}

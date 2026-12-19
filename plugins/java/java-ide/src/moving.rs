@@ -274,6 +274,23 @@ impl Project {
         }
     }
 
+    /// The package whose folder is `folder`, in the source root of `file`. `Err` is a message
+    /// key: the folder is not in that root, or is the root itself (the unnamed package).
+    pub fn package_in(&self, file: &SourceFile, folder: &Path) -> Result<String, &'static str> {
+        let root = source_root(file).ok_or("java.move.unknown-root")?;
+        let rest = folder
+            .strip_prefix(&root)
+            .map_err(|_| "java.move.outside-sources")?;
+        let segments: Vec<String> = rest
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        if segments.is_empty() {
+            return Err("java.move.unnamed-target");
+        }
+        Ok(segments.join("."))
+    }
+
     /// The top-level classes `file` declares, the one it is named after first.
     fn moved_classes(&self, file: &SourceFile) -> Vec<String> {
         let stem = file.stem();
