@@ -7,6 +7,8 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
+import { useDecoration } from "../files/decorations.ts";
+import { decorationClass } from "../files/decorationIndex.ts";
 import { rows, segments, splitPath, type FileMatches, type Row, type Summary } from "./findResults.ts";
 
 const MAX_SHOWN = 5000;
@@ -210,10 +212,11 @@ export function FindInFiles() {
 
 function FileRow({ file }: { file: FileMatches }) {
   const { name, folder } = splitPath(file.relative);
+  const mark = useDecoration(file.path);
   return (
     <li role="presentation" className="flex h-6 items-center gap-2 px-2 pt-1 text-[12px]">
       <FileText size={13} className="shrink-0 text-fg-muted" />
-      <span className="truncate font-medium text-fg">{name}</span>
+      <span className={cn("truncate font-medium", decorationClass(mark) || "text-fg")}>{name}</span>
       <span className="min-w-0 flex-1 truncate text-fg-subtle">{folder}</span>
       <span className="shrink-0 text-fg-subtle tabular-nums">{file.lines.length}</span>
     </li>

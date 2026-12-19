@@ -119,6 +119,7 @@ pub struct Targets {
     pub symbols: Arc<SymbolSources>,
     pub file_systems: Arc<FileSystems>,
     pub file_templates: Arc<crate::file_templates::FileTemplates>,
+    pub file_decorations: Arc<crate::file_decorations::FileDecorations>,
 }
 
 /// One plugin as `plugins/list` shows it.
@@ -1198,6 +1199,7 @@ impl Plugins {
         self.targets.symbols.remove_plugin(plugin);
         self.targets.file_systems.remove_plugin(plugin);
         self.targets.file_templates.remove_plugin(plugin);
+        self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
         self.targets.markers.remove_plugin(plugin);

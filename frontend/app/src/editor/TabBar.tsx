@@ -4,6 +4,8 @@ import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { menuPoint, openContextMenu } from "../chrome/contextMenu.tsx";
+import { decorationClass, decorationOf } from "../files/decorationIndex.ts";
+import { useDecorations } from "../files/decorations.ts";
 import type { Group } from "./layout.ts";
 import { activateTab, closeTab, pinTab, useEditor } from "./store.ts";
 
@@ -11,6 +13,8 @@ import { activateTab, closeTab, pinTab, useEditor } from "./store.ts";
 export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
   const { t } = useTranslation();
   const dirty = useEditor((state) => state.dirty);
+  // Names take the color of their file's mark (its state in version control).
+  const marks = useDecorations((state) => state.index);
   return (
     <div role="tablist" className="flex h-8 shrink-0 items-stretch overflow-x-auto border-b border-border bg-chrome [scrollbar-width:none]">
       {group.tabs.map((tab) => {
@@ -43,7 +47,9 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
               active && focused && "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary",
             )}
           >
-            <span className={cn("truncate", tab.preview && "italic")}>{tab.document.name}</span>
+            <span className={cn("truncate", tab.preview && "italic", decorationClass(decorationOf(marks, tab.document.path)))}>
+              {tab.document.name}
+            </span>
             <span className="relative flex size-5 items-center justify-center">
               {modified && (
                 <span

@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import { decorationClass } from "../files/decorationIndex.ts";
+import { currentDecoration, useDecorations } from "../files/decorations.ts";
 import { pluginText } from "../i18n.ts";
 
 interface ViewInfo {
@@ -71,6 +73,10 @@ export function PluginView({ window }: { window: string }) {
         }
         void openContextMenu(menu, at, { context, args: { item } });
       },
+      fileClass: (path) => decorationClass(currentDecoration(path)),
+      onFileMarks: (listener) => useDecorations.subscribe((state, previous) => {
+        if (state.index !== previous.index) listener();
+      }),
       actionText: (action) => pluginText(info.plugin, info.actions[action] ?? action),
       text: (key) => pluginText(info.plugin, key),
       hostText: {

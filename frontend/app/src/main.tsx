@@ -6,6 +6,7 @@ import { boot } from "./boot.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
 import { connectEditor } from "./editor/store.ts";
+import { connectDecorations } from "./files/decorations.ts";
 import { connectFileDialogs } from "./files/FileDialogs.tsx";
 import { connectKeymap } from "./keymap/connect.ts";
 import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
@@ -58,6 +59,7 @@ if (root) {
     void connectPluginCommands();
     void connectEditor();
     void connectFileDialogs();
+    void connectDecorations();
     void connectFindInFiles();
     void connectTasks();
     void connectRun();

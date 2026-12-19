@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 
 import { ItemIcon } from "./icons.tsx";
 import { isWithin, onReveal } from "./reveal.ts";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { field, type ColumnSpec, type Invoke, type Item, type ItemTemplate, type ViewHost } from "./types.ts";
 
@@ -413,6 +413,10 @@ export function TreeView({
     setExpanded((s) => new Set(s).add(key));
   };
 
+  // Names of files follow the marks put on them.
+  const [, remark] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => (reveal ? host.onFileMarks?.(remark) : undefined), [host, reveal]);
+
   const rows = useMemo(() => {
     const out: TreeRow[] = [];
     const visit = (items: Item[], depth: number) => {
@@ -525,7 +529,7 @@ export function TreeView({
               {parent && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
             </span>
             {item.icon && <ItemIcon name={field(row.item, item.icon)} open={open} />}
-            <span className="truncate">{field(row.item, item.text)}</span>
+            <span className={cn("truncate", reveal && host.fileClass?.(field(row.item, reveal)))}>{field(row.item, item.text)}</span>
             {item.description && <span className="truncate text-xs text-fg-muted">{field(row.item, item.description)}</span>}
           </div>
         );

@@ -108,6 +108,7 @@ pub struct Core {
     templates: Arc<Templates>,
     refactorings: Arc<Refactorings>,
     project_files: Arc<Files>,
+    file_decorations: Arc<crate::file_decorations::FileDecorations>,
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
     debugger: Arc<Debugger>,
@@ -247,6 +248,9 @@ impl Core {
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
         let file_templates: Arc<crate::file_templates::FileTemplates> = Arc::default();
+        let file_decorations = Arc::new(crate::file_decorations::FileDecorations::new(Arc::clone(
+            &windows,
+        )));
         // What projects run, and their processes.
         let run_types = Arc::new(RunTypes::default());
         let executions = Executions::new(
@@ -277,6 +281,7 @@ impl Core {
             symbols: Arc::clone(&symbols),
             file_systems: Arc::clone(&file_systems),
             file_templates: Arc::clone(&file_templates),
+            file_decorations: Arc::clone(&file_decorations),
         }));
         let reach = Arc::downgrade(&plugins);
         structures.set_caller(move |plugin, implementation, method, args| {
@@ -590,7 +595,8 @@ impl Core {
             .with_workspaces(Arc::clone(&workspaces))
             .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))
             .with_settings(Arc::clone(&settings))
-            .with_executions(Arc::clone(&executions)),
+            .with_executions(Arc::clone(&executions))
+            .with_decorations(Arc::clone(&file_decorations)),
         ));
         // A plugin hears of changes to its settings, wherever they come from.
         let (weak_plugins, weak_settings) = (Arc::downgrade(&plugins), Arc::downgrade(&settings));
@@ -676,6 +682,7 @@ impl Core {
             templates,
             refactorings: Arc::new(Refactorings::default()),
             project_files,
+            file_decorations,
             language_servers,
             executions,
             debugger,
@@ -883,6 +890,8 @@ impl Core {
         self.templates.serve(&self.documents, &mut router)?;
         self.refactorings.serve(&self.documents, &mut router)?;
         self.project_files.serve(window, &mut router)?;
+        self.file_decorations
+            .serve(window, Arc::clone(self.projects.shell()), &mut router)?;
         self.language_servers.serve(&mut router)?;
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;

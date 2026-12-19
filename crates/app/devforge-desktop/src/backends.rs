@@ -21,6 +21,7 @@
 //! `secrets = ["own"]`, its `secrets/get` (`{name}` → `{value}` or null), `secrets/set`
 //! (`{name, value}`) and `secrets/delete` (`{name}`) keep secrets of its own, such as tokens, in
 //! the operating system's credential store (`secrets.not-permitted` without the permission).
+//! Its `decorations/files` notifications mark files of a project (see `file_decorations.rs`).
 //!
 //! Only the page's own SDK names the plugin making a call, as with every other call a UI
 //! module makes; a plugin's UI module reaches its own plugin's code only.
@@ -77,6 +78,8 @@ pub struct BackendEvents {
     executions: Option<Arc<Executions>>,
     /// For plugins reading the indexes they declared (see `declared_indexes.rs`).
     indexes: Option<(Arc<DeclaredIndexes>, Arc<Indexing>)>,
+    /// For plugins marking files (see `file_decorations.rs`).
+    decorations: Option<Arc<crate::file_decorations::FileDecorations>>,
 }
 
 impl BackendEvents {
@@ -99,7 +102,18 @@ impl BackendEvents {
             settings: None,
             executions: None,
             indexes: None,
+            decorations: None,
         }
+    }
+
+    /// Lets plugins mark files with `decorations/files`.
+    #[must_use]
+    pub fn with_decorations(
+        mut self,
+        decorations: Arc<crate::file_decorations::FileDecorations>,
+    ) -> Self {
+        self.decorations = Some(decorations);
+        self
     }
 
     /// Lets plugins read the indexes they declared with `index/get` and `index/keys`.
@@ -319,6 +333,14 @@ impl HostHandler for BackendEvents {
             // loaded): the pages showing its structure ask again.
             self.windows
                 .notify_all(crate::structure::STALE, json!({ "plugin": plugin }));
+            return;
+        }
+        if method == crate::file_decorations::SET {
+            if let Some(decorations) = &self.decorations
+                && let Err(error) = decorations.set(plugin, params)
+            {
+                tracing::warn!(%plugin, %error, "a plugin's file marks were dropped");
+            }
             return;
         }
         if method == "view/changed" {

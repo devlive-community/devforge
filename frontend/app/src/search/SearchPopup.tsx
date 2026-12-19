@@ -9,6 +9,8 @@ import { keystrokes } from "../chrome/format.ts";
 import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
+import { decorationClass, decorationOf } from "../files/decorationIndex.ts";
+import { useDecorations } from "../files/decorations.ts";
 import { openSettings } from "../settings/store.ts";
 import { doubleShiftDetector } from "./doubleShift.ts";
 
@@ -119,6 +121,8 @@ export function SearchPopup() {
   const open = useSearch((state) => state.open);
   const opening = useSearch((state) => state.category);
   const [query, setQuery] = useState("");
+  // Files and classes take the color of their file's mark (its state in version control).
+  const marks = useDecorations((state) => state.index);
   const [category, setCategory] = useState<Category | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
   const [active, setActive] = useState(0);
@@ -247,7 +251,14 @@ export function SearchPopup() {
                   )}
                 >
                   <span className="shrink-0 text-fg-muted">{ICONS[hit.category]}</span>
-                  <span className="truncate">
+                  <span
+                    className={cn(
+                      "truncate",
+                      hit.enabled && (hit.category === "file" || hit.category === "class") && hit.data.path
+                        ? decorationClass(decorationOf(marks, hit.data.path))
+                        : "",
+                    )}
+                  >
                     <Highlighted text={hit.title} positions={hit.positions} />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs text-fg-subtle">{hit.detail}</span>

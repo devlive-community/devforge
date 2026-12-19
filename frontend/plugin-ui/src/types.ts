@@ -51,6 +51,14 @@ export interface ViewHost {
   contextMenu?(menu: string, item: Item, at: { x: number; y: number }): void;
   /** Runs `command` for `items` dragged onto `target`; optional. */
   drop?(command: string, items: Item[], target: Item): void;
+  /**
+   * The token classes that color the name of the file at `path` by the marks plugins put on
+   * files (its state in version control); optional. Trees whose items name files (`reveal`)
+   * use it.
+   */
+  fileClass?(path: string): string;
+  /** Calls `listener` whenever those marks change; returns a stop. Optional. */
+  onFileMarks?(listener: () => void): () => void;
   /** Runs a plugin action from a toolbar. */
   runAction(action: string): void;
   /** The translated text of a plugin action. */
