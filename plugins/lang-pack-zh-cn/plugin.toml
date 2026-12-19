@@ -43,6 +43,7 @@ targets = [
   { plugin = "org.devlive.devforge.terminal", version = ">=0.1.0, <1.0.0", file = "translations/terminal.json" },
   { plugin = "org.devlive.devforge.textmate", version = ">=0.1.0, <1.0.0", file = "translations/textmate.json" },
   { plugin = "org.devlive.devforge.theme-high-contrast", version = ">=0.1.0, <1.0.0", file = "translations/theme-high-contrast.json" },
+  { plugin = "org.devlive.devforge.theme-pack", version = ">=0.1.0, <1.0.0", file = "translations/theme-pack.json" },
   { plugin = "org.devlive.devforge.toolchains", version = ">=0.1.0, <1.0.0", file = "translations/toolchains.json" },
   { plugin = "org.devlive.devforge.xml", version = ">=0.1.0, <1.0.0", file = "translations/xml.json" },
 ]
