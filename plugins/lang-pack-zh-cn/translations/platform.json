@@ -427,7 +427,8 @@
     "deleteFile": "删除…",
     "revealInFinder": "在访达中显示",
     "revealInExplorer": "在资源管理器中显示",
-    "revealInFileManager": "打开所在文件夹"
+    "revealInFileManager": "打开所在文件夹",
+    "selectInProject": "在项目视图中定位"
   },
   "appMenu": {
     "services": "服务",
@@ -478,7 +479,8 @@
       "apply": "移动",
       "nothing": "这里没有可以移动的内容"
     },
-    "pathCopied": "已复制路径"
+    "pathCopied": "已复制路径",
+    "noFileTree": "没有显示项目文件的视图"
   },
   "view": {
     "loading": "正在加载…",
