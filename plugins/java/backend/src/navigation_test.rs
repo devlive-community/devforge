@@ -796,7 +796,7 @@ fn extractions_are_change_sets_of_the_project() {
         prepared,
         json!({
             "start": start, "end": start + 5, "type": "int",
-            "names": ["number", "value"], "occurrences": 1,
+            "names": ["number", "value"], "occurrences": 1, "parameters": [],
         })
     );
     let mut asked = at.clone();
@@ -821,7 +821,19 @@ fn extractions_are_change_sets_of_the_project() {
         .expect("choices");
     assert_eq!(choices["choices"].as_array().map(Vec::len), Some(3));
 
+    let mut method = at.clone();
+    method["kind"] = json!("method");
+    let prepared = navigation
+        .prepare_extract(method.clone(), &*sources)
+        .expect("method");
+    assert_eq!(prepared["parameters"], json!(["int a"]));
+    method["name"] = json!("doubled");
+    let set = navigation
+        .extract(method, &*sources)
+        .expect("extract method");
+    assert_eq!(set["title"], "java.extract.method.title");
+
     let mut unknown = at;
-    unknown["kind"] = json!("method");
+    unknown["kind"] = json!("lambda");
     assert!(navigation.prepare_extract(unknown, &*sources).is_err());
 }

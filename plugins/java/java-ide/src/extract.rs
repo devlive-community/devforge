@@ -24,6 +24,7 @@ use devforge_java_syntax::kinds::{
 use devforge_syntax::{NodeOrToken, SyntaxNode, SyntaxToken, TextRange, TextSize};
 
 use super::complete::expected::expr_type;
+use super::complete::import_edits;
 use super::generate::Names;
 use super::rename::valid;
 use super::{Place, Project, Reader, Rename, RenameConflict, RenameEdit, SourceFile, Walk, place};
@@ -35,6 +36,7 @@ pub enum ExtractKind {
     Constant,
     Field,
     Parameter,
+    Method,
 }
 
 impl ExtractKind {
@@ -45,6 +47,7 @@ impl ExtractKind {
             "constant" => Self::Constant,
             "field" => Self::Field,
             "parameter" => Self::Parameter,
+            "method" => Self::Method,
             _ => return None,
         })
     }
@@ -70,6 +73,8 @@ pub struct ExtractTarget {
     pub names: Vec<String>,
     /// How many times the body writes it, this one included.
     pub occurrences: usize,
+    /// A method's parameters as it declares them (`int count`); none for the other kinds.
+    pub parameters: Vec<String>,
 }
 
 /// What an extraction at a selection can do.
@@ -221,6 +226,9 @@ impl Project {
         start: usize,
         end: usize,
     ) -> Extracting {
+        if kind == ExtractKind::Method {
+            return self.as_of(file, |project| project.prepare_method(file, start, end));
+        }
         self.as_of(file, |project| {
             let reader = Reader::new(project, file);
             let node = match selected(file, start, end) {
@@ -256,6 +264,7 @@ impl Project {
                         names: project.names_for(&subject, kind),
                         type_name,
                         occurrences: subject.occurrences().len(),
+                        parameters: Vec::new(),
                     })
                 }
             }
@@ -273,6 +282,11 @@ impl Project {
         name: &str,
         all: bool,
     ) -> Result<Rename, &'static str> {
+        if kind == ExtractKind::Method {
+            return self.as_of(file, |project| {
+                project.extract_method(file, start, end, name)
+            });
+        }
         self.as_of(file, |project| {
             let reader = Reader::new(project, file);
             let node = match selected(file, start, end) {
@@ -281,7 +295,7 @@ impl Project {
                 Selected::Problem(problem) => return Err(problem),
             };
             let subject = subject(reader, node).ok_or("java.extract.nothing")?;
-            let type_name = project.check(&subject, kind)?;
+            let (type_name, imports) = project.typed(&subject, kind)?;
             if !valid(name, false) {
                 return Err("java.extract.invalid-name");
             }
@@ -305,7 +319,9 @@ impl Project {
                 ExtractKind::Parameter => {
                     project.parameter(&subject, &occurrences, &type_name, name, &mut out)?;
                 }
+                ExtractKind::Method => return Err("java.extract.nothing"),
             }
+            out.import(&imports);
             Ok(out.finish())
         })
     }
@@ -313,6 +329,15 @@ impl Project {
     /// Whether the subject can be extracted into `kind`: the type its declaration writes, or
     /// why not.
     fn check(&self, subject: &Subject<'_>, kind: ExtractKind) -> Result<String, &'static str> {
+        self.typed(subject, kind).map(|(text, _)| text)
+    }
+
+    /// What [`Self::check`] answers, with the classes the type needs imported.
+    fn typed(
+        &self,
+        subject: &Subject<'_>,
+        kind: ExtractKind,
+    ) -> Result<(String, Vec<String>), &'static str> {
         let ty = subject.ty();
         if matches!(ty, Some(TypeRef::Primitive(Primitive::Void))) {
             return Err("java.extract.void");
@@ -327,6 +352,7 @@ impl Project {
             );
         let locals = subject.locals();
         match kind {
+            ExtractKind::Method => return Err("java.extract.nothing"),
             ExtractKind::Variable => {
                 if statement_of(&subject.node).is_none() {
                     return Err("java.extract.not-in-code");
@@ -368,10 +394,11 @@ impl Project {
             Some(TypeRef::Unknown) | None if untyped || kind != ExtractKind::Variable => {
                 Err("java.extract.unknown-type")
             }
-            Some(TypeRef::Unknown) | None => Ok("var".to_string()),
+            Some(TypeRef::Unknown) | None => Ok(("var".to_string(), Vec::new())),
             Some(ty) => {
                 let mut names = Names::new(&subject.reader, &subject.node);
-                Ok(names.ty(&ty))
+                let text = names.ty(&ty);
+                Ok((text, names.imports()))
             }
         }
     }
@@ -699,6 +726,14 @@ impl Extraction<'_> {
             text,
             category: "code",
         });
+    }
+
+    /// Imports of the classes `binaries` in the file.
+    fn import(&mut self, binaries: &[String]) {
+        let file = self.file;
+        for edit in import_edits(&file.root, binaries) {
+            self.edit(file, edit.start, edit.end, edit.insert);
+        }
     }
 
     fn replace(&mut self, node: &SyntaxNode, name: &str) {
@@ -1342,6 +1377,9 @@ fn warning(
         at,
     }
 }
+
+#[path = "extract_method.rs"]
+mod method;
 
 #[cfg(test)]
 #[path = "extract_test.rs"]

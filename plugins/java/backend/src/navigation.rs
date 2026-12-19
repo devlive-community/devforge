@@ -236,8 +236,9 @@ impl Navigation {
     }
 
     /// `prepareExtract` of the language service (`{path, text, start, end, kind}`, `kind`
-    /// `variable`, `constant`, `field` or `parameter`): the expression extracted, `{start,
-    /// end, type, names, occurrences}`; `{choices: [{start, end, text}]}` when nothing is
+    /// `variable`, `constant`, `field`, `parameter` or `method`): the expression (or, for a
+    /// method, the statements) extracted, `{start, end, type, names, occurrences, parameters}`
+    /// (`parameters` a method's, as it declares them); `{choices: [{start, end, text}]}` when nothing is
     /// selected and several expressions are around the cursor; `{problem}`; `null` when none.
     pub fn prepare_extract(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
         let ExtractArgs {
@@ -266,6 +267,7 @@ impl Navigation {
                 "type": target.type_name,
                 "names": target.names,
                 "occurrences": target.occurrences,
+                "parameters": target.parameters,
             }),
             Extracting::Problem(problem) => json!({ "problem": problem }),
             Extracting::Nothing => Value::Null,
@@ -295,6 +297,7 @@ impl Navigation {
             ExtractKind::Constant => "java.extract.constant.title",
             ExtractKind::Field => "java.extract.field.title",
             ExtractKind::Parameter => "java.extract.parameter.title",
+            ExtractKind::Method => "java.extract.method.title",
         };
         Ok(
             match project.extract(&file, kind, start, end, name.trim(), all) {
