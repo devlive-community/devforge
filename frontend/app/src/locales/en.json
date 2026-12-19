@@ -418,6 +418,9 @@
     "stepOut": "Step Out",
     "toggleBreakpoint": "Toggle Line Breakpoint",
     "annotate": "Annotate",
+    "rollbackChanges": "Roll Back Lines",
+    "nextChange": "Next Change",
+    "previousChange": "Previous Change",
     "rename": "Rename…",
     "undoRefactoring": "Undo Refactoring",
     "move": "Move…",
@@ -466,6 +469,12 @@
     },
     "noAnnotator": "Nothing annotates this file",
     "annotationsFailed": "The annotations could not be shown",
+    "changes": {
+      "rollback": "Roll Back",
+      "stage": "Stage",
+      "added": "These lines are new: the file had none here.",
+      "stageFailed": "The change could not be staged"
+    },
     "rename": {
       "title": "Rename",
       "name": "New name",

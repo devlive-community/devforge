@@ -1,9 +1,12 @@
 import {
   NO_LANGUAGE,
+  baseLines,
   createEditor,
+  staged,
   settled,
   textmateHighlighting,
   type AnnotationLine,
+  type ChangeHandlers,
   type LineMarkerHandlers,
   type LineMarkerInfo,
   type Completions,
@@ -45,6 +48,7 @@ import {
   openFile,
 } from "./store.ts";
 import { choosePlace } from "./PlacePicker.tsx";
+import { closeChange, showChange } from "./ChangePopup.tsx";
 import { chooseGeneration } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
 import { openContextMenu } from "../chrome/contextMenu.tsx";
@@ -58,6 +62,8 @@ import { attachRevealer, flushReveal } from "./reveals.ts";
 const STRUCTURE_PAUSE_MS = 300;
 /** How long the text rests before plugins' line markers are asked for again. */
 const MARKERS_PAUSE_MS = 800;
+/** How long the base of a file waits after what may have changed it. */
+const BASE_PAUSE_MS = 400;
 
 /** Shows `target` in an editor, its name selected. */
 function showTarget(target: Target, name?: string): void {
@@ -614,8 +620,66 @@ export function EditorPane({
     };
     const stopMarkers = created.sync.onVersion(askMarkers);
     askMarkers();
+    // The file's base (its version in version control, say), marking the lines changed since
+    // beside the line numbers. Asked again after a save, when files' version control state
+    // changed, and when the window comes back, as any of them may have changed it.
+    let baseTimer: ReturnType<typeof setTimeout> | undefined;
+    let tracked: { tracker: string; title: string; text: string; staging: boolean } | null = null;
+    const changeHandlers: ChangeHandlers = {
+      open: (change, anchor) => {
+        const base = tracked;
+        if (!base) return;
+        showChange({
+          title: base.title,
+          lines: baseLines(base.text, change),
+          anchor: anchor.getBoundingClientRect(),
+          rollback: () => {
+            created.rollbackChange(change);
+            created.view.focus();
+          },
+          stage: base.staging
+            ? async () => {
+                try {
+                  const client = await core();
+                  if (!client) return;
+                  const text = staged(base.text, created.view.state.doc.toString(), change);
+                  await client.request("changes/stage", { id, tracker: base.tracker, text });
+                  askBase();
+                } catch (reason) {
+                  toast({ title: i18next.t("editor.changes.stageFailed"), description: errorText(reason), tone: "danger" });
+                }
+              }
+            : undefined,
+        });
+      },
+    };
+    const askBase = () => {
+      clearTimeout(baseTimer);
+      baseTimer = setTimeout(async () => {
+        try {
+          const client = await core();
+          if (!client || !live) return;
+          const answer = await client.request<{ tracker: string; plugin: string; title: string; text: string; staging: boolean } | null>(
+            "changes/base",
+            { id },
+          );
+          if (answer) await loadNamespaces(client, [answer.plugin]);
+          if (!live) return;
+          tracked = answer && { ...answer, title: pluginText(answer.plugin, answer.title) };
+          created.setChangeBase(tracked?.text ?? null, changeHandlers);
+        } catch (reason) {
+          console.warn("changes/base", reason);
+        }
+      }, BASE_PAUSE_MS);
+    };
+    askBase();
+    // A change shown is out of date once the text changes.
+    const stopChangeShown = created.sync.onVersion(closeChange);
+    window.addEventListener("focus", askBase);
     const stopStructure = created.sync.onVersion(askStructure);
     let stopStale: (() => void) | undefined;
+    let stopBaseSaved: (() => void) | undefined;
+    let stopBaseMarks: (() => void) | undefined;
     void core()?.then((client) => {
       if (!live) return;
       stopStale = client.subscribe("structure/stale", (params) => {
@@ -627,6 +691,10 @@ export function EditorPane({
         }
         if (typeof plugin === "string") askMarkers();
       });
+      stopBaseSaved = client.subscribe("document/saved", (params) => {
+        if ((params as { id?: unknown } | null)?.id === id) askBase();
+      });
+      stopBaseMarks = client.subscribe("files/decorations", askBase);
     });
     askStructure();
     void grammarFor(tab.document.path).then((grammar) => {
@@ -643,7 +711,12 @@ export function EditorPane({
       live = false;
       clearTimeout(timer);
       clearTimeout(markersTimer);
+      clearTimeout(baseTimer);
       stopMarkers();
+      stopChangeShown();
+      stopBaseSaved?.();
+      stopBaseMarks?.();
+      window.removeEventListener("focus", askBase);
       stopStructure();
       stopStale?.();
       detachCommands();

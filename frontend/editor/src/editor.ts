@@ -21,6 +21,8 @@ import {
 
 import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from "./annotations.ts";
 import { lineMarkers, setLineMarkers, type LineMarkerHandlers, type LineMarkerInfo } from "./lineMarkers.ts";
+import { type ChangeHandlers, changeMarkers, gotoChange, rollbackChanges, rollbackSelected, setChangeBase } from "./changeMarkers.ts";
+import type { LineChange } from "./lineChanges.ts";
 import {
   type BreakpointOptions,
   type BreakpointSpec,
@@ -183,7 +185,8 @@ export interface Editor {
   /**
    * Runs an editor command: `expandSelection`, `shrinkSelection`, `toggleBreakpoint`, or a jump
    * from the cursor: `gotoDeclaration`, `gotoImplementation`, `gotoTypeDeclaration` or
-   * `findUsages`; or a hierarchy of what is at the cursor: `typeHierarchy`, `callHierarchy`.
+   * `findUsages`; `rollbackChanges` (the changes on the selected lines), `nextChange`,
+   * `previousChange`; or a hierarchy of what is at the cursor: `typeHierarchy`, `callHierarchy`.
    */
   run(command: string): boolean;
   /** Shows the file's breakpoints. */
@@ -197,6 +200,11 @@ export interface Editor {
   /** Puts plugins' line markers in the gutter, shown and opened with `handlers`; `null`
    * takes them away. */
   setLineMarkers(markers: LineMarkerInfo[] | null, handlers?: LineMarkerHandlers): void;
+  /** Marks the lines changed since `base` beside the line numbers, opening a change with
+   * `handlers`; `null` takes the marks away. */
+  setChangeBase(base: string | null, handlers?: ChangeHandlers): void;
+  /** Puts `change` back as the base had it. */
+  rollbackChange(change: LineChange): boolean;
   destroy(): void;
 }
 
@@ -410,6 +418,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     // Plugins' markers leading elsewhere, right of the line numbers.
     lineMarkers(),
     options.breakpoints ? breakpoints(options.breakpoints) : [],
+    // The lines changed since the file's base, nearest the text.
+    changeMarkers(),
     options.readOnly ? EditorState.readOnly.of(true) : [],
     decorations(),
     structure(),
@@ -549,6 +559,9 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (command === "expandSelection") return expandSelection(view);
       if (command === "shrinkSelection") return shrinkSelection(view);
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
+      if (command === "rollbackChanges") return rollbackSelected(view);
+      if (command === "nextChange") return gotoChange(view, true);
+      if (command === "previousChange") return gotoChange(view, false);
       if (command === "parameterInfo" && options.language) {
         void showSignatures(view, signatureSource(options.language, () => settled(sync))).catch(
           options.onError ?? (() => {}),
@@ -593,6 +606,12 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     setLineMarkers(markers, handlers) {
       view?.dispatch({ effects: setLineMarkers.of(markers && handlers ? { markers, handlers } : null) });
+    },
+    setChangeBase(base, handlers) {
+      view?.dispatch({ effects: setChangeBase.of(base !== null && handlers ? { base, handlers } : null) });
+    },
+    rollbackChange(change) {
+      return view ? rollbackChanges(view, [change]) : false;
     },
     destroy() {
       stopWaiting();

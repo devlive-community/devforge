@@ -66,6 +66,7 @@ fn fixture() -> Fixture {
         structures: Arc::default(),
         formatters: Arc::default(),
         annotators: Arc::default(),
+        change_trackers: Arc::default(),
         markers: Arc::default(),
         new_projects: crate::testing::new_projects(),
         generators: Arc::default(),

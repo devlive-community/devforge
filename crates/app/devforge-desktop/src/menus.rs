@@ -121,7 +121,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 ];
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 25] = [
+const EDITOR_COMMANDS: [(&str, &str); 28] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -144,6 +144,9 @@ const EDITOR_COMMANDS: [(&str, &str); 25] = [
     ("platform.editor.quickDocumentation", "quickDocumentation"),
     ("platform.editor.parameterInfo", "parameterInfo"),
     ("platform.editor.annotate", "annotate"),
+    ("platform.editor.rollbackChanges", "rollbackChanges"),
+    ("platform.editor.nextChange", "nextChange"),
+    ("platform.editor.previousChange", "previousChange"),
     ("platform.editor.rename", "rename"),
     ("platform.editor.move", "move"),
     ("platform.editor.undoRefactoring", "undoRefactoring"),
@@ -957,7 +960,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 41] = [
+    let groups: [(&str, Option<&str>, bool, &str); 42] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -997,6 +1000,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.Format", None, false, "MainMenu.Edit"),
         ("Navigate.Search", None, false, "MainMenu.Navigate"),
         ("Navigate.Code", None, false, "MainMenu.Navigate"),
+        ("Navigate.Changes", None, false, "MainMenu.Navigate"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
         ("Window.Editor", None, false, "MainMenu.Window"),
         // The editor's context menu.
@@ -1262,6 +1266,31 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project'")
         .in_group("Window.Editor")
         .also_in(&["Editor.Popup.Vcs"]),
+        // The lines changed since the file's base (see change_trackers.rs).
+        command(
+            "platform.rollbackChanges",
+            "action.rollbackChanges",
+            "platform.editor.rollbackChanges",
+        )
+        .keys("CmdOrCtrl+Alt+Z")
+        .when("window.kind == 'project'")
+        .in_group("Editor.Popup.Vcs"),
+        command(
+            "platform.nextChange",
+            "action.nextChange",
+            "platform.editor.nextChange",
+        )
+        .keys("CmdOrCtrl+Alt+Shift+Down")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Changes"),
+        command(
+            "platform.previousChange",
+            "action.previousChange",
+            "platform.editor.previousChange",
+        )
+        .keys("CmdOrCtrl+Alt+Shift+Up")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Changes"),
         command("platform.closeProject", "action.closeProject", CLOSE_WINDOW)
             .when("window.kind == 'project'")
             .in_group("File.Close"),

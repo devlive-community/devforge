@@ -44,6 +44,7 @@ use serde_json::{Value, json};
 
 use crate::annotations::{ANNOTATOR_POINT, Annotators, annotator_def};
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
+use crate::change_trackers::{ChangeTrackers, TRACKER_POINT, tracker_def};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
@@ -108,6 +109,7 @@ pub struct Targets {
     pub structures: Arc<Structures>,
     pub formatters: Arc<Formatters>,
     pub annotators: Arc<Annotators>,
+    pub change_trackers: Arc<ChangeTrackers>,
     pub markers: Arc<Markers>,
     pub new_projects: Arc<NewProjects>,
     pub generators: Arc<Generators>,
@@ -1149,6 +1151,9 @@ impl Plugins {
         for payload in extensions(manifest, ANNOTATOR_POINT) {
             self.targets.annotators.add(annotator_def(&id, payload)?);
         }
+        for payload in extensions(manifest, TRACKER_POINT) {
+            self.targets.change_trackers.add(tracker_def(&id, payload)?);
+        }
         for payload in extensions(manifest, MARKER_POINT) {
             self.targets.markers.add(marker_def(&id, payload)?);
         }
@@ -1202,6 +1207,7 @@ impl Plugins {
         self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
+        self.targets.change_trackers.remove_plugin(plugin);
         self.targets.markers.remove_plugin(plugin);
         self.targets.new_projects.remove_plugin(plugin);
         self.targets.generators.remove_plugin(plugin);

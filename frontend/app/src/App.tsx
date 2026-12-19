@@ -9,6 +9,7 @@ import { FileStructure } from "./editor/FileStructure.tsx";
 import { HierarchyView } from "./editor/HierarchyView.tsx";
 import { GenerateChooser } from "./editor/GenerateChooser.tsx";
 import { PlacePicker } from "./editor/PlacePicker.tsx";
+import { ChangePopup } from "./editor/ChangePopup.tsx";
 import { ContextMenuHost } from "./chrome/contextMenu.tsx";
 import { FileDialogs } from "./files/FileDialogs.tsx";
 import { MoveDialog } from "./editor/MoveDialog.tsx";
@@ -42,6 +43,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <FindInFiles />
       <FileStructure />
       <PlacePicker />
+      <ChangePopup />
       <GenerateChooser />
       <HierarchyView />
       <RunConfigurationsDialog />

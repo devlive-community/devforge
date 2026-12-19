@@ -7,6 +7,7 @@ mod annotations;
 mod backends;
 mod bridge;
 mod capability_routes;
+mod change_trackers;
 mod core;
 mod debugger;
 mod declared_indexes;
