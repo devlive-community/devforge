@@ -87,5 +87,16 @@
   "java.rename.class-exists": "已经存在名为 {name} 的类",
   "java.rename.method-exists": "{class} 中已有同名同参数的方法 {name}",
   "java.rename.field-exists": "{class} 中已有名为 {name} 的字段",
-  "java.rename.variable-exists": "同一段代码中已经声明了名为 {name} 的变量"
+  "java.rename.variable-exists": "同一段代码中已经声明了名为 {name} 的变量",
+  "java.move.class.title": "将 {name} 移动到 {to}",
+  "java.move.package.title": "将包 {name} 移动到 {to}",
+  "java.move.nothing": "这里没有可以移动的类或包",
+  "java.move.invalid-package": "这不是 Java 允许的包名",
+  "java.move.same-package": "已经在这个包中",
+  "java.move.into-itself": "包不能移动到自己里面",
+  "java.move.unknown-root": "文件所在目录与它的包不一致，无法确定要移动到哪里",
+  "java.move.class-exists": "已经存在类 {name}",
+  "java.move.loses-access": "{name} 不是 public：原包中使用它的代码将无法再访问它",
+  "java.move.unnamed-package": "该文件使用了未命名包中的类，其他包无法导入它们",
+  "java.move.package-exists": "包 {name} 中已有类，移动过来的类将与它们合并"
 }

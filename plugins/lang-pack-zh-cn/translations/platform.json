@@ -394,7 +394,8 @@
     "toggleBreakpoint": "切换行断点",
     "annotate": "注解",
     "rename": "重命名…",
-    "undoRefactoring": "撤销重构"
+    "undoRefactoring": "撤销重构",
+    "move": "移动…"
   },
   "appMenu": {
     "services": "服务",
@@ -433,6 +434,17 @@
       "preview": "预览",
       "apply": "重命名",
       "nothing": "这里没有可以重命名的内容"
+    },
+    "move": {
+      "class": "移动类 {name}",
+      "package": "移动包 {name}",
+      "from": "当前位于 {from}",
+      "unnamed": "未命名包",
+      "toPackage": "目标包",
+      "toName": "新的包名",
+      "preview": "预览",
+      "apply": "移动",
+      "nothing": "这里没有可以移动的内容"
     }
   },
   "view": {
@@ -542,6 +554,7 @@
         "signatureHelp": "参数信息",
         "inlayHints": "嵌入提示",
         "rename": "重命名",
+        "move": "移动",
         "diagnostics": "问题"
       }
     }
