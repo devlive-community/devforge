@@ -40,6 +40,7 @@ devforge-process-host.workspace = true
 devforge-protocol.workspace = true
 devforge-settings.workspace = true
 devforge-store.workspace = true
+devforge-refactor.workspace = true
 devforge-text.workspace = true
 devforge-vfs.workspace = true
 devforge-workspace.workspace = true

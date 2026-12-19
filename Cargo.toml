@@ -57,6 +57,7 @@ devforge-dap-bridge = { path = "crates/lang/devforge-dap-bridge" }
 devforge-syntax = { path = "crates/lang/devforge-syntax" }
 devforge-parser-kit = { path = "crates/lang/devforge-parser-kit" }
 devforge-format = { path = "crates/lang/devforge-format" }
+devforge-refactor = { path = "crates/lang/devforge-refactor" }
 devforge-shadow = { path = "crates/lang/devforge-shadow" }
 devforge-index = { path = "crates/lang/devforge-index" }
 devforge-java-syntax = { path = "plugins/java/java-syntax" }

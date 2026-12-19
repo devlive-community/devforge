@@ -499,6 +499,24 @@ impl Documents {
         }
     }
 
+    /// The open document of the file at `path`: its id, version and whether it has unsaved
+    /// changes; `None` when the file is not open.
+    pub fn open_state(&self, path: &Path) -> Option<(DocumentId, u64, bool)> {
+        let path = VfsPath::from_local(path).ok()?;
+        let id = self.manager.find(&path)?;
+        self.manager
+            .snapshot(id)
+            .map(|snapshot| (id, snapshot.version, snapshot.dirty))
+    }
+
+    /// Reads the file at `path` from disk as an editor would: its encoding detected, bytes it
+    /// cannot decode replaced. `None` when it cannot be read.
+    pub fn disk_text(&self, path: &Path) -> Option<String> {
+        let path = VfsPath::from_local(path).ok()?;
+        let bytes = self.vfs().read(&path).ok()?;
+        Some(decode_text(&bytes, FALLBACK_ENCODING).text)
+    }
+
     /// The text of the open document of the file at `path`, if it is open.
     pub fn text_of(&self, path: &Path) -> Option<String> {
         let path = VfsPath::from_local(path).ok()?;

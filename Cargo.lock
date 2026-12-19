@@ -1380,6 +1380,7 @@ dependencies = [
  "devforge-plugin-sign",
  "devforge-process-host",
  "devforge-protocol",
+ "devforge-refactor",
  "devforge-settings",
  "devforge-shadow",
  "devforge-store",
@@ -2012,6 +2013,16 @@ dependencies = [
  "devforge-vfs",
  "devforge-workspace",
  "salsa",
+ "tempfile",
+]
+
+[[package]]
+name = "devforge-refactor"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

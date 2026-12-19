@@ -41,6 +41,7 @@ use crate::plugin_resources::PluginResources;
 use crate::plugins::{Plugins, Targets};
 use crate::projects::Projects;
 use crate::quit::{Pending, QuitGuard};
+use crate::refactorings::Refactorings;
 use crate::run_configurations::RunTypes;
 use crate::search::Search;
 use crate::sessions::Windows;
@@ -104,6 +105,7 @@ pub struct Core {
     new_projects: Arc<NewProjects>,
     generators: Arc<Generators>,
     templates: Arc<Templates>,
+    refactorings: Arc<Refactorings>,
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
     debugger: Arc<Debugger>,
@@ -659,6 +661,7 @@ impl Core {
             new_projects,
             generators,
             templates,
+            refactorings: Arc::new(Refactorings::default()),
             language_servers,
             executions,
             debugger,
@@ -864,6 +867,7 @@ impl Core {
         self.new_projects.serve(&mut router)?;
         self.generators.serve(&self.documents, &mut router)?;
         self.templates.serve(&self.documents, &mut router)?;
+        self.refactorings.serve(&self.documents, &mut router)?;
         self.language_servers.serve(&mut router)?;
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;

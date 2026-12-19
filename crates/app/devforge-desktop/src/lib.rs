@@ -43,6 +43,7 @@ mod project_watch;
 mod projects;
 mod quit;
 mod recent;
+mod refactorings;
 mod run_configurations;
 mod search;
 mod sessions;

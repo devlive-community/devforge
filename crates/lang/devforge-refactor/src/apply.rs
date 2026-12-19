@@ -1,0 +1,227 @@
+//! Applying a change set as one: every check first, then each change, and when one fails the
+//! ones done are taken back. What was done is kept as an [`Undo`].
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use devforge_base::{Error, Result};
+use serde::Serialize;
+
+use crate::change::{ChangeSet, Conflict, Operation, Severity, check, edited};
+
+/// The files a change set is applied to: the editor's copy of an open file counts over the one
+/// on disk.
+pub trait Files {
+    /// The file's text; `None` when there is none.
+    fn read(&self, path: &Path) -> Option<String>;
+    /// Gives the file `text`, making it (and its folders) when missing.
+    fn write(&mut self, path: &Path, text: &str) -> Result<()>;
+    fn rename(&mut self, from: &Path, to: &Path) -> Result<()>;
+    fn delete(&mut self, path: &Path) -> Result<()>;
+}
+
+/// One thing done, as it can be undone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum Step {
+    /// The file had `before` (none: it was made) and now has `after`.
+    Write {
+        path: PathBuf,
+        before: Option<String>,
+        after: String,
+    },
+    Move {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    /// The file held `text`.
+    Delete {
+        path: PathBuf,
+        text: String,
+    },
+}
+
+/// What applying a change set did, to take it back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Undo {
+    steps: Vec<Step>,
+}
+
+impl Undo {
+    /// The files it touched, where they are now.
+    pub fn files(&self) -> Vec<PathBuf> {
+        self.steps
+            .iter()
+            .map(|step| match step {
+                Step::Write { path, .. } | Step::Delete { path, .. } => path.clone(),
+                Step::Move { to, .. } => to.clone(),
+            })
+            .collect()
+    }
+
+    /// Takes the changes back, newest first, when every file is still as they left it:
+    /// `refactor.undo-stale` (`path`) when one changed since.
+    pub fn undo(&self, files: &mut dyn Files) -> Result<()> {
+        // Each step is checked against the files as the steps after it, taken back first,
+        // would leave them: an edited file that was moved since is looked for where it went.
+        let mut overlay: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
+        let read =
+            |overlay: &BTreeMap<PathBuf, Option<String>>, path: &Path| match overlay.get(path) {
+                Some(text) => text.clone(),
+                None => files.read(path),
+            };
+        for step in self.steps.iter().rev() {
+            let (unchanged, path) = match step {
+                Step::Write { path, after, .. } => (
+                    read(&overlay, path).as_deref() == Some(after.as_str()),
+                    path,
+                ),
+                Step::Move { from, to } => (
+                    read(&overlay, to).is_some() && read(&overlay, from).is_none(),
+                    to,
+                ),
+                Step::Delete { path, .. } => (read(&overlay, path).is_none(), path),
+            };
+            if !unchanged {
+                return Err(
+                    Error::new("refactor.undo-stale").with("path", path.display().to_string())
+                );
+            }
+            match step {
+                Step::Write { path, before, .. } => {
+                    overlay.insert(path.clone(), before.clone());
+                }
+                Step::Move { from, to } => {
+                    let text = read(&overlay, to);
+                    overlay.insert(from.clone(), text);
+                    overlay.insert(to.clone(), None);
+                }
+                Step::Delete { path, text } => {
+                    overlay.insert(path.clone(), Some(text.clone()));
+                }
+            }
+        }
+        let reverse: Vec<Step> = self.steps.iter().rev().cloned().collect();
+        let mut done = Undo::default();
+        for step in &reverse {
+            let result = match step {
+                Step::Write {
+                    path,
+                    before: Some(before),
+                    after,
+                } => files.write(path, before).map(|()| Step::Write {
+                    path: path.clone(),
+                    before: Some(after.clone()),
+                    after: before.clone(),
+                }),
+                Step::Write {
+                    path,
+                    before: None,
+                    after,
+                } => files.delete(path).map(|()| Step::Delete {
+                    path: path.clone(),
+                    text: after.clone(),
+                }),
+                Step::Move { from, to } => files.rename(to, from).map(|()| Step::Move {
+                    from: to.clone(),
+                    to: from.clone(),
+                }),
+                Step::Delete { path, text } => files.write(path, text).map(|()| Step::Write {
+                    path: path.clone(),
+                    before: None,
+                    after: text.clone(),
+                }),
+            };
+            match result {
+                Ok(step) => done.steps.push(step),
+                Err(error) => {
+                    let _ = done.roll_back(files);
+                    return Err(error);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes back what was done so far, after a failure; the first failure of that is kept.
+    fn roll_back(&self, files: &mut dyn Files) -> Result<()> {
+        let mut first = Ok(());
+        for step in self.steps.iter().rev() {
+            let result = match step {
+                Step::Write {
+                    path,
+                    before: Some(before),
+                    ..
+                } => files.write(path, before),
+                Step::Write {
+                    path, before: None, ..
+                } => files.delete(path),
+                Step::Move { from, to } => files.rename(to, from),
+                Step::Delete { path, text } => files.write(path, text),
+            };
+            if first.is_ok() {
+                first = result;
+            }
+        }
+        first
+    }
+}
+
+/// Applies `set` to `files` as one. Errors: `refactor.conflicts` (`count`) when it has a
+/// conflict of severity error (the language's or [`check`]'s), else the first failure of a
+/// change, after the changes done before it were taken back.
+pub fn apply(set: &ChangeSet, files: &mut dyn Files) -> Result<Undo> {
+    let mut conflicts: Vec<Conflict> = set.conflicts.clone();
+    conflicts.extend(check(set, &|path| files.read(path)));
+    let errors = conflicts
+        .iter()
+        .filter(|c| c.severity == Severity::Error)
+        .count();
+    if errors > 0 {
+        return Err(Error::new("refactor.conflicts").with("count", errors));
+    }
+    let mut done = Undo::default();
+    for change in &set.changes {
+        let path = &change.path;
+        let result = match &change.operation {
+            Operation::Edit { edits } => {
+                let before = files.read(path).unwrap_or_default();
+                let after = edited(&before, edits);
+                files.write(path, &after).map(|()| Step::Write {
+                    path: path.clone(),
+                    before: Some(before),
+                    after,
+                })
+            }
+            Operation::Create { text } => files.write(path, text).map(|()| Step::Write {
+                path: path.clone(),
+                before: None,
+                after: text.clone(),
+            }),
+            Operation::Move { to } if to == path => continue,
+            Operation::Move { to } => files.rename(path, to).map(|()| Step::Move {
+                from: path.clone(),
+                to: to.clone(),
+            }),
+            Operation::Delete => {
+                let text = files.read(path).unwrap_or_default();
+                files.delete(path).map(|()| Step::Delete {
+                    path: path.clone(),
+                    text,
+                })
+            }
+        };
+        match result {
+            Ok(step) => done.steps.push(step),
+            Err(error) => {
+                let _ = done.roll_back(files);
+                return Err(error);
+            }
+        }
+    }
+    Ok(done)
+}
+
+#[cfg(test)]
+#[path = "apply_test.rs"]
+mod tests;

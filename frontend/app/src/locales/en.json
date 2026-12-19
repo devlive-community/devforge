@@ -326,6 +326,14 @@
     "shell": {
       "url-invalid": "{url} is not a web address",
       "open-failed": "The browser could not be opened: {reason}"
+    },
+    "refactor": {
+      "conflicts": "{count, plural, one {# problem stops the refactoring} other {# problems stop the refactoring}}",
+      "undo-stale": "{path} changed since the refactoring; it cannot be taken back",
+      "nothing-to-undo": "There is no refactoring to take back",
+      "write-failed": "Could not write {path}: {reason}",
+      "move-failed": "Could not move {path}: {reason}",
+      "delete-failed": "Could not delete {path}: {reason}"
     }
   },
   "menu": {
@@ -846,5 +854,36 @@
     "chooseLocation": "Choose a folder",
     "create": "Create",
     "creating": "Creating…"
+  },
+  "refactor": {
+    "title": "Refactoring Preview",
+    "changes": "Changes",
+    "choose": "Choose a file to compare it",
+    "moves": "{from} moves to {to}",
+    "summary": "{count, plural, one {Changes # file} other {Changes # files}}",
+    "errors": "{count, plural, one {# problem stops the refactoring} other {# problems stop the refactoring}}",
+    "warnings": "{count, plural, one {# thing to look at} other {# things to look at}}",
+    "apply": "Refactor",
+    "undo": "Undo",
+    "applied": "{count, plural, one {Refactored # file} other {Refactored # files}}",
+    "undone": "{count, plural, one {Took the refactoring back in # file} other {Took the refactoring back in # files}}",
+    "kind": {
+      "edit": "Edit",
+      "create": "New",
+      "move": "Move",
+      "delete": "Delete"
+    },
+    "category": {
+      "code": "Code",
+      "comment": "Comment",
+      "string": "String",
+      "text": "Text"
+    },
+    "file-missing": "{path} is not there",
+    "stale": "{path} changed since the refactoring looked at it; run it again",
+    "overlapping": "Changes to {path} overlap",
+    "exists": "{path} is there already",
+    "edited-deleted": "{path} would be both changed and deleted",
+    "unsaved": "{path} has unsaved changes; save it first"
   }
 }

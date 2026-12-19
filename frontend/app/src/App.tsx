@@ -10,6 +10,7 @@ import { HierarchyView } from "./editor/HierarchyView.tsx";
 import { GenerateChooser } from "./editor/GenerateChooser.tsx";
 import { PlacePicker } from "./editor/PlacePicker.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
+import { RefactorPreview } from "./refactor/RefactorPreview.tsx";
 import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
 import { RunWidget } from "./run/RunWidget.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
@@ -28,6 +29,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <SettingsDialog />
       <DiffDialog />
       <MergeDialog />
+      <RefactorPreview />
       <SearchPopup />
       <FindInFiles />
       <FileStructure />
