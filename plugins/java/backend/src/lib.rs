@@ -168,6 +168,12 @@ impl Plugin for JavaPlugin {
             ("java", "move") => self
                 .navigation
                 .move_to(args, &HostSources(host.host().clone())),
+            ("java", "prepareExtract") => self
+                .navigation
+                .prepare_extract(args, &HostSources(host.host().clone())),
+            ("java", "extract") => self
+                .navigation
+                .extract(args, &HostSources(host.host().clone())),
             ("java", "hover") => self.navigation.hover(args),
             ("java", "completion") => self.navigation.complete(args),
             ("java", "signatureHelp") => self.navigation.signature_help(args),

@@ -767,3 +767,61 @@ fn moves_are_change_sets_of_the_project() {
     // Thing is not public: User, left in p, can no longer reach it.
     assert_eq!(set["conflicts"][0]["key"], "java.move.loses-access");
 }
+
+#[test]
+fn extractions_are_change_sets_of_the_project() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let path = main.join("p/Sum.java");
+    let text =
+        "package p;\nclass Sum {\n    int twice(int a) {\n        return a * 2 + 1;\n    }\n}\n";
+    write(&path, text);
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    let start = text.find("a * 2").expect("a * 2");
+    let at = json!({
+        "path": path, "version": 1, "text": text,
+        "start": start, "end": start + 5, "kind": "variable",
+    });
+
+    let prepared = navigation
+        .prepare_extract(at.clone(), &*sources)
+        .expect("prepare");
+    assert_eq!(
+        prepared,
+        json!({
+            "start": start, "end": start + 5, "type": "int",
+            "names": ["number", "value"], "occurrences": 1,
+        })
+    );
+    let mut asked = at.clone();
+    asked["name"] = json!("doubled");
+    let set = navigation.extract(asked, &*sources).expect("extract");
+    assert_eq!(set["title"], "java.extract.variable.title");
+    assert_eq!(set["titleParams"], json!({ "name": "doubled" }));
+    let edits: Vec<&str> = set["changes"][0]["edits"]
+        .as_array()
+        .expect("edits")
+        .iter()
+        .map(|e| e["text"].as_str().expect("text"))
+        .collect();
+    assert_eq!(edits, ["int doubled = a * 2;\n        ", "doubled"]);
+
+    let cursor = text.find("2 + 1").expect("2");
+    let mut around = at.clone();
+    around["start"] = json!(cursor);
+    around["end"] = json!(cursor);
+    let choices = navigation
+        .prepare_extract(around, &*sources)
+        .expect("choices");
+    assert_eq!(choices["choices"].as_array().map(Vec::len), Some(3));
+
+    let mut unknown = at;
+    unknown["kind"] = json!("method");
+    assert!(navigation.prepare_extract(unknown, &*sources).is_err());
+}

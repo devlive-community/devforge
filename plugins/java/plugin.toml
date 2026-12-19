@@ -81,6 +81,7 @@ capabilities = [
   "inlayHints",
   "rename",
   "move",
+  "extract",
   "diagnostics",
 ]
 triggers = ["."]

@@ -1033,8 +1033,11 @@ mod usages;
 #[path = "rename.rs"]
 mod rename;
 
+#[path = "extract.rs"]
+mod extract;
 #[path = "moving.rs"]
 mod moving;
+pub use extract::{ExtractChoice, ExtractKind, ExtractTarget, Extracting};
 pub use moving::Moving;
 pub use rename::{Rename, RenameConflict, RenameEdit, RenameTarget, Renaming};
 

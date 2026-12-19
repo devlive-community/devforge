@@ -324,7 +324,7 @@ impl<'r, 'a> Target<'r, 'a> {
                 .filter_map(|id| fields.iter().find(|f| &f.name == id && filter(f)))
                 .collect()
         };
-        let mut names = Names::new(self);
+        let mut names = Names::new(self.reader, &self.body);
         let members: Vec<Vec<Line>> = match action {
             CONSTRUCTOR => vec![self.constructor(&picked(&|f| !f.is_static), &mut names)],
             GETTER => picked(&|f| !self.has_getter(f))
@@ -432,7 +432,7 @@ impl<'r, 'a> Target<'r, 'a> {
         self.declares(&setter_name(field), 1)
     }
 
-    fn constructor(&self, fields: &[&Field], names: &mut Names<'_, '_, '_>) -> Vec<Line> {
+    fn constructor(&self, fields: &[&Field], names: &mut Names<'_, '_>) -> Vec<Line> {
         let mut parameters = Vec::new();
         let mut taken: HashSet<String> = fields.iter().map(|f| f.name.clone()).collect();
         let mut body = Vec::new();
@@ -513,7 +513,7 @@ impl<'r, 'a> Target<'r, 'a> {
             .map(|c| substitute_method(&c, &env))
     }
 
-    fn getter(&self, field: &Field, names: &mut Names<'_, '_, '_>) -> Vec<Line> {
+    fn getter(&self, field: &Field, names: &mut Names<'_, '_>) -> Vec<Line> {
         let modifier = if field.is_static {
             "public static"
         } else {
@@ -533,7 +533,7 @@ impl<'r, 'a> Target<'r, 'a> {
         ]
     }
 
-    fn setter(&self, field: &Field, names: &mut Names<'_, '_, '_>) -> Vec<Line> {
+    fn setter(&self, field: &Field, names: &mut Names<'_, '_>) -> Vec<Line> {
         let modifier = if field.is_static {
             "public static"
         } else {
@@ -570,7 +570,7 @@ impl<'r, 'a> Target<'r, 'a> {
             .any(|(owner, m)| owner != OBJECT && m.parameters.len() == count)
     }
 
-    fn equals(&self, fields: &[&Field], names: &mut Names<'_, '_, '_>) -> Vec<Line> {
+    fn equals(&self, fields: &[&Field], names: &mut Names<'_, '_>) -> Vec<Line> {
         let class = self.name();
         let parameter = if fields.iter().any(|f| f.name == "o") {
             "other"
@@ -641,7 +641,7 @@ impl<'r, 'a> Target<'r, 'a> {
         lines
     }
 
-    fn hash_code(&self, fields: &[&Field], names: &mut Names<'_, '_, '_>) -> Vec<Line> {
+    fn hash_code(&self, fields: &[&Field], names: &mut Names<'_, '_>) -> Vec<Line> {
         let mut hashed: Vec<String> = Vec::new();
         if self.super_declares("hashCode", 0) {
             hashed.push("super.hashCode()".to_string());
@@ -654,7 +654,7 @@ impl<'r, 'a> Target<'r, 'a> {
             (0, "@Override".to_string()),
             (0, "public int hashCode() {".to_string()),
         ];
-        let array_hash = |field: &Field, names: &mut Names<'_, '_, '_>| {
+        let array_hash = |field: &Field, names: &mut Names<'_, '_>| {
             let how = match &field.ty {
                 TypeRef::Array(element) if matches!(**element, TypeRef::Array(_)) => "deepHashCode",
                 _ => "hashCode",
@@ -696,7 +696,7 @@ impl<'r, 'a> Target<'r, 'a> {
         lines
     }
 
-    fn to_string(&self, fields: &[&Field], names: &mut Names<'_, '_, '_>) -> Vec<Line> {
+    fn to_string(&self, fields: &[&Field], names: &mut Names<'_, '_>) -> Vec<Line> {
         let class = self.name();
         let mut lines = vec![
             (0, "@Override".to_string()),
@@ -733,7 +733,7 @@ impl<'r, 'a> Target<'r, 'a> {
     }
 
     /// An inherited method written to override or implement it.
-    fn method(&self, inherited: &Inherited, names: &mut Names<'_, '_, '_>) -> Vec<Line> {
+    fn method(&self, inherited: &Inherited, names: &mut Names<'_, '_>) -> Vec<Line> {
         let method = &inherited.method;
         let interface_owner = self
             .reader
@@ -1130,28 +1130,31 @@ impl<'r, 'a> Target<'r, 'a> {
 
 /// Types written in the class: by simple name when the file sees it, else imported, else in
 /// full.
-struct Names<'t, 'r, 'a> {
-    target: &'t Target<'r, 'a>,
+pub(super) struct Names<'r, 'a> {
+    reader: &'r Reader<'a>,
+    /// Where the types are written.
+    at: SyntaxNode,
     imports: BTreeSet<String>,
     /// The simple names this generation imports, and their classes.
     chosen: HashMap<String, String>,
 }
 
-impl<'t, 'r, 'a> Names<'t, 'r, 'a> {
-    fn new(target: &'t Target<'r, 'a>) -> Self {
+impl<'r, 'a> Names<'r, 'a> {
+    pub(super) fn new(reader: &'r Reader<'a>, at: &SyntaxNode) -> Self {
         Self {
-            target,
+            reader,
+            at: at.clone(),
             imports: BTreeSet::new(),
             chosen: HashMap::new(),
         }
     }
 
-    fn imports(&self) -> Vec<String> {
+    pub(super) fn imports(&self) -> Vec<String> {
         self.imports.iter().cloned().collect()
     }
 
     fn resolve(&self, simple: &str) -> Resolution {
-        self.target.reader.resolve_name(simple, &self.target.body)
+        self.reader.resolve_name(simple, &self.at)
     }
 
     /// Class `binary` as the class's code writes it.
@@ -1182,7 +1185,7 @@ impl<'t, 'r, 'a> Names<'t, 'r, 'a> {
         binary.replace('$', ".")
     }
 
-    fn ty(&mut self, ty: &TypeRef) -> String {
+    pub(super) fn ty(&mut self, ty: &TypeRef) -> String {
         match ty {
             TypeRef::Primitive(primitive) => primitive.keyword().to_string(),
             TypeRef::Class(class) => {
@@ -1364,7 +1367,7 @@ fn method_label(method: &MethodStub) -> String {
     )
 }
 
-fn type_parameter(parameter: &TypeParameter, names: &mut Names<'_, '_, '_>) -> String {
+fn type_parameter(parameter: &TypeParameter, names: &mut Names<'_, '_>) -> String {
     if parameter.bounds.is_empty() {
         return parameter.name.clone();
     }

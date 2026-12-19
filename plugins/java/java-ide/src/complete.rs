@@ -944,7 +944,7 @@ pub fn type_text(ty: &TypeRef) -> String {
 }
 
 #[path = "expected.rs"]
-mod expected;
+pub(super) mod expected;
 #[path = "params.rs"]
 mod params;
 #[path = "postfix.rs"]

@@ -21,7 +21,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
-use devforge_java_ide::{HierarchyNode, Moving, Project, Rename, Renaming, SourceFile};
+use devforge_java_ide::{
+    ExtractKind, Extracting, HierarchyNode, Moving, Project, Rename, Renaming, SourceFile,
+};
 use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -228,6 +230,75 @@ impl Navigation {
                     "java.rename.title",
                     json!({ "from": old, "to": new_name }),
                 ),
+                Err(problem) => json!({ "problem": problem }),
+            },
+        )
+    }
+
+    /// `prepareExtract` of the language service (`{path, text, start, end, kind}`, `kind`
+    /// `variable`, `constant`, `field` or `parameter`): the expression extracted, `{start,
+    /// end, type, names, occurrences}`; `{choices: [{start, end, text}]}` when nothing is
+    /// selected and several expressions are around the cursor; `{problem}`; `null` when none.
+    pub fn prepare_extract(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let ExtractArgs {
+            path,
+            text,
+            start,
+            end,
+            kind,
+            ..
+        } = extract_args(args)?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        Ok(match project.prepare_extract(&file, kind, start, end) {
+            Extracting::Choose(choices) => json!({
+                "choices": choices
+                    .iter()
+                    .map(|c| json!({ "start": c.start, "end": c.end, "text": c.text }))
+                    .collect::<Vec<_>>(),
+            }),
+            Extracting::Target(target) => json!({
+                "start": target.start,
+                "end": target.end,
+                "type": target.type_name,
+                "names": target.names,
+                "occurrences": target.occurrences,
+            }),
+            Extracting::Problem(problem) => json!({ "problem": problem }),
+            Extracting::Nothing => Value::Null,
+        })
+    }
+
+    /// `extract` of the language service (`{path, text, start, end, kind, name, all}`): the
+    /// change set that extracts the expression at `start..end`, every occurrence of it when
+    /// `all`, or `{problem}`.
+    pub fn extract(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let ExtractArgs {
+            path,
+            text,
+            start,
+            end,
+            kind,
+            name,
+            all,
+        } = extract_args(args)?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        let title = match kind {
+            ExtractKind::Variable => "java.extract.variable.title",
+            ExtractKind::Constant => "java.extract.constant.title",
+            ExtractKind::Field => "java.extract.field.title",
+            ExtractKind::Parameter => "java.extract.parameter.title",
+        };
+        Ok(
+            match project.extract(&file, kind, start, end, name.trim(), all) {
+                Ok(extracted) => change_set(&extracted, title, json!({ "name": name.trim() })),
                 Err(problem) => json!({ "problem": problem }),
             },
         )
@@ -712,6 +783,45 @@ fn rename_name(text: &str, offset: usize) -> Option<&str> {
 
 /// A rename or a move as a change set (see `devforge_refactor::ChangeSet`): the edits of each file, then
 /// the file named after a renamed class moved.
+/// What `prepareExtract` and `extract` are asked with.
+struct ExtractArgs {
+    path: PathBuf,
+    text: String,
+    start: usize,
+    end: usize,
+    kind: ExtractKind,
+    name: String,
+    all: bool,
+}
+
+fn extract_args(args: Value) -> Result<ExtractArgs> {
+    #[derive(Deserialize)]
+    struct Raw {
+        path: PathBuf,
+        text: String,
+        start: usize,
+        end: usize,
+        kind: String,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        all: bool,
+    }
+    let raw: Raw = serde_json::from_value(args)
+        .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+    let kind = ExtractKind::parse(&raw.kind)
+        .ok_or_else(|| Error::new("plugin.params.invalid").with("reason", raw.kind.as_str()))?;
+    Ok(ExtractArgs {
+        path: raw.path,
+        text: raw.text,
+        start: raw.start,
+        end: raw.end,
+        kind,
+        name: raw.name,
+        all: raw.all,
+    })
+}
+
 fn change_set(rename: &Rename, title: &str, title_params: Value) -> Value {
     let mut changes: Vec<Value> = Vec::new();
     let mut at = 0;

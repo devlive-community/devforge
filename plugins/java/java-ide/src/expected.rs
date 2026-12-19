@@ -149,7 +149,7 @@ fn parameter_type(walk: &Walk<'_, '_>, expr: ExprId, index: usize) -> Option<Typ
 }
 
 /// The type of expression `expr`, when it is known without inference.
-pub(super) fn expr_type(walk: &Walk<'_, '_>, expr: ExprId) -> Option<TypeRef> {
+pub(in crate::navigate) fn expr_type(walk: &Walk<'_, '_>, expr: ExprId) -> Option<TypeRef> {
     let reader = walk.reader;
     let node = walk.node(expr)?;
     let class = |name: &str| TypeRef::Class(ClassRef::named(name));
