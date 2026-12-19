@@ -70,5 +70,43 @@ text = "action.showHistory"
 when = "window.kind == 'project'"
 groups = ["Editor.Popup.Vcs", "EditorTab.Popup.Path", "ProjectView.Popup.Vcs"]
 
+# Fetch, Update and Push, in the VCS menu; the commit window does them.
+[[actions]]
+id = "org.devlive.devforge.git.fetch"
+command = "org.devlive.devforge.git.commit.fetch"
+text = "action.fetch"
+when = "window.kind == 'project'"
+groups = ["MainMenu.Vcs"]
+
+[[actions]]
+id = "org.devlive.devforge.git.update"
+command = "org.devlive.devforge.git.commit.update"
+text = "action.update"
+when = "window.kind == 'project'"
+groups = ["MainMenu.Vcs"]
+keybinding = "CmdOrCtrl+T"
+
+[[actions]]
+id = "org.devlive.devforge.git.push"
+command = "org.devlive.devforge.git.commit.push"
+text = "action.push"
+when = "window.kind == 'project'"
+groups = ["MainMenu.Vcs"]
+keybinding = "CmdOrCtrl+Shift+K"
+
+[settings]
+
+# How Update takes the upstream's commits into the branch.
+[[settings.properties]]
+key = "updateMethod"
+type = "string"
+enum = ["merge", "rebase"]
+"x-enumTitles" = ["settings.updateMethod.merge", "settings.updateMethod.rebase"]
+default = "merge"
+title = "settings.updateMethod"
+description = "settings.updateMethod.hint"
+
 [permissions]
 ui = ["toolwindow", "ui-module"]
+# The user's accounts (GitHub and so on) answer https remotes when fetching and pushing.
+accounts = ["credentials"]

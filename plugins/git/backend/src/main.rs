@@ -4,6 +4,8 @@
 use devforge_git_backend::GitPlugin;
 
 fn main() {
+    // Run by git to answer for an account (see the SDK's askpass).
+    devforge_process_sdk::askpass::answer_if_asked();
     if let Err(error) = devforge_process_sdk::serve(GitPlugin::new()) {
         eprintln!("devforge-git: {error}");
         std::process::exit(1);

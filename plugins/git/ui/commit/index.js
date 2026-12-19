@@ -353,7 +353,7 @@ export default function define(sdk) {
     /** Repositories a commit ends a merge, cherry-pick or revert of: they commit with no file chosen. */
     const concluding = view ? view.repositories.filter((r) => r.operation && r.operation !== "rebase").map((r) => r.root) : [];
 
-    const commit = async () => {
+    const commit = async (andPush) => {
       let targets = chosen.length > 0 ? chosen : amend && amendRoot() ? [{ root: amendRoot(), paths: [] }] : [];
       if (!amend) {
         for (const root of concluding) if (!targets.some((t) => t.root === root)) targets = [...targets, { root, paths: [] }];
@@ -372,6 +372,11 @@ export default function define(sdk) {
         setMessage("");
         setAmend(false);
         setError(null);
+        if (andPush) {
+          setBusy(false);
+          await remoteOpAfterCommit(targets.map((t) => t.root));
+          return;
+        }
       } catch (failed) {
         setError(failure(failed));
       } finally {
@@ -379,6 +384,72 @@ export default function define(sdk) {
         load();
       }
     };
+
+    /** Pushes `roots` once the commit is in, with the view as it is now. */
+    const remoteOpAfterCommit = async (roots) => {
+      setBusy(true);
+      try {
+        const pushed = [];
+        for (const root of roots) {
+          const answer = await sdk.backend.call("push", { root });
+          pushed.push(`${answer.remote}/${answer.branch}`);
+        }
+        ui.toast({ tone: "success", title: sdk.t("remote.pushed", { to: pushed.join(", ") }) });
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setBusy(false);
+        load();
+      }
+    };
+
+    /**
+     * Fetches, updates (pulls) or pushes `roots` (every repository when left out): those with
+     * an upstream to update from, those with a branch to push.
+     */
+    const remoteOp = async (method, roots) => {
+      const repositories = (view ? view.repositories : []).filter((r) => {
+        if (roots && !roots.includes(r.root)) return false;
+        if (method === "pull") return r.branch && r.branch.upstream;
+        if (method === "push") return r.branch && r.branch.name && r.branch.commit && (!r.branch.upstream || r.branch.ahead > 0);
+        return true;
+      });
+      if (repositories.length === 0) {
+        ui.toast({ title: sdk.t(method === "push" ? "remote.nothingToPush" : method === "pull" ? "remote.noUpstream" : "remote.noRemotes") });
+        return;
+      }
+      setBusy(true);
+      try {
+        let conflicts = false;
+        const pushed = [];
+        for (const repository of repositories) {
+          const answer = await sdk.backend.call(method, { root: repository.root });
+          if (answer && answer.conflicts) conflicts = true;
+          if (method === "push") pushed.push(`${answer.remote}/${answer.branch}`);
+        }
+        if (conflicts) ui.toast({ tone: "warning", title: sdk.t("remote.conflicts") });
+        else if (method === "push") ui.toast({ tone: "success", title: sdk.t("remote.pushed", { to: pushed.join(", ") }) });
+        else ui.toast({ tone: "success", title: sdk.t(method === "pull" ? "remote.updated" : "remote.fetched") });
+        setError(null);
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setBusy(false);
+        load();
+      }
+    };
+
+    // Fetch, Update and Push from the VCS menu and their keys.
+    const remoteRef = useRef(remoteOp);
+    remoteRef.current = remoteOp;
+    useEffect(() => {
+      const stops = [
+        ["fetch", "fetch"],
+        ["update", "pull"],
+        ["push", "push"],
+      ].map(([command, method]) => sdk.onCommand(`org.devlive.devforge.git.commit.${command}`, () => void remoteRef.current(method)));
+      return () => stops.forEach((stop) => stop && stop());
+    }, []);
 
     const rollback = async () => {
       setBusy(true);
@@ -460,6 +531,10 @@ export default function define(sdk) {
           ]
         : h(ui.Button, { size: "sm", variant: "ghost", disabled: !active || !active.change, onClick: () => compare(active) }, sdk.t("commit.compare")),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: chosenCount === 0 || busy, onClick: () => setConfirming(true) }, sdk.t("commit.rollback")),
+      h("span", { style: { width: 1, height: 16, background: "var(--df-border)", margin: "0 2px" } }),
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: !view || busy, onClick: () => void remoteOp("fetch") }, sdk.t("remote.fetch")),
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: !view || busy, onClick: () => void remoteOp("pull") }, sdk.t("remote.update")),
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: !view || busy, onClick: () => void remoteOp("push") }, sdk.t("remote.push")),
       single
         ? h("span", { title: single.root, style: { marginLeft: "auto", fontSize: 12, color: "var(--df-fg-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, branchText(single.branch))
         : null,
@@ -536,7 +611,7 @@ export default function define(sdk) {
               onKeyDown: (event) => {
                 if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && canCommit) {
                   event.preventDefault();
-                  void commit();
+                  void commit(false);
                 }
               },
             }),
@@ -545,7 +620,8 @@ export default function define(sdk) {
               { style: { display: "flex", alignItems: "center", gap: 8 } },
               h(ui.Checkbox, { checked: amend, onCheckedChange: switchAmend, label: sdk.t("commit.amend"), disabled: busy }),
               h("span", { style: { flex: 1 } }),
-              h(ui.Button, { size: "sm", variant: "primary", disabled: !canCommit, loading: busy, onClick: () => void commit() }, sdk.t("commit.commit")),
+              h(ui.Button, { size: "sm", variant: "ghost", disabled: !canCommit, onClick: () => void commit(true) }, sdk.t("commit.commitAndPush")),
+              h(ui.Button, { size: "sm", variant: "primary", disabled: !canCommit, loading: busy, onClick: () => void commit(false) }, sdk.t("commit.commit")),
             ),
           )
         : null;

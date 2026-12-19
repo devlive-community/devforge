@@ -10,7 +10,9 @@
 //! - `commit` (`{root, message, paths, amend}`) → commits the chosen files as they are now
 //!   (see [`ops::commit`]);
 //! - `lastMessage` (`{root}`) → the last commit's message, to amend it;
-//! - `rollback` (`{root, paths}`) → takes the chosen changes back (see [`ops::rollback`]).
+//! - `rollback` (`{root, paths}`) → takes the chosen changes back (see [`ops::rollback`]);
+//! - `fetch`, `pull` and `push` (`{root, force?}`) with the repository's remotes (see
+//!   [`remotes`]), answering https remotes with the user's account for the host.
 //!
 //! Its log window (`ui/log/index.js`) and branch widget (`ui/branch/index.js`) call:
 //!
@@ -42,6 +44,7 @@ pub mod git;
 pub mod history;
 pub mod marks;
 pub mod ops;
+pub mod remotes;
 pub mod repos;
 pub mod status;
 
@@ -73,6 +76,27 @@ pub struct GitPlugin {
 #[derive(Debug, serde::Deserialize)]
 struct RootArgs {
     root: PathBuf,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RemoteArgs {
+    root: PathBuf,
+    #[serde(default)]
+    force: bool,
+}
+
+/// The setting saying how the branch takes its upstream's commits: `merge` or `rebase`.
+pub const UPDATE_METHOD: &str = "git.updateMethod";
+
+/// The user's account for `at`, from the plugins offering accounts; none when there is no
+/// such account (git then asks the user's own credential helpers).
+fn account_credential(host: &Host, at: &str) -> Option<remotes::Credential> {
+    let answer = host
+        .request("accounts/credential", json!({ "host": at }))
+        .ok()?;
+    let username = answer["username"].as_str()?;
+    let password = answer["password"].as_str()?;
+    Some((username.to_string(), password.to_string()))
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -398,6 +422,22 @@ impl GitPlugin {
                 let RootArgs { root } = parse(params)?;
                 self.write(host, project, &root, |git, root| {
                     conflicts::proceed(git, root).map(|()| Value::Null)
+                })
+            }
+            "fetch" | "pull" | "push" => {
+                let RemoteArgs { root, force } = parse(params)?;
+                let rebase = host
+                    .setting(UPDATE_METHOD)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|value| value == "rebase");
+                self.write(host, project, &root, |git, root| {
+                    let auth = remotes::Auth::new(|at| account_credential(host, at));
+                    match method {
+                        "fetch" => remotes::fetch(git, root, &auth),
+                        "pull" => remotes::pull(git, root, rebase, &auth),
+                        _ => remotes::push(git, root, force, &auth),
+                    }
                 })
             }
             "rollback" => {
