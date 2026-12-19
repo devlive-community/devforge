@@ -353,7 +353,8 @@
       "outside-project": "{path} 不在项目中",
       "project-root": "不能在这里修改项目文件夹本身",
       "into-itself": "{path} 不能移动到它自己里面",
-      "unsaved": "{path} 有未保存的修改：请先保存或放弃"
+      "unsaved": "{path} 有未保存的修改：请先保存或放弃",
+      "template-unknown": "该模板已不存在"
     }
   },
   "menu": {
@@ -962,6 +963,8 @@
     "deleteApply": "移到废纸篓",
     "move": "移动 {name}",
     "moveHint": "目标文件夹，相对于项目；留空表示项目根目录",
-    "moveApply": "移动"
+    "moveApply": "移动",
+    "newFromTemplate": "新建",
+    "templateHint": "名称，不含扩展名；可以用 / 放进子文件夹"
   }
 }
