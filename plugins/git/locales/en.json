@@ -120,5 +120,8 @@
   "operation.abortMessage": "Files go back to how they were before it started; conflicts resolved so far are lost.",
   "error.git.not-conflicted": "{path} has no conflicts",
   "error.git.no-operation": "Git is not in the middle of a merge, rebase, cherry-pick or revert",
-  "error.git.operation-in-progress": "A {operation} is in progress: continue or abort it first"
+  "error.git.operation-in-progress": "A {operation} is in progress: continue or abort it first",
+  "action.showHistory": "Show History",
+  "log.historyOf": "History of {name}",
+  "log.allFiles": "All files"
 }

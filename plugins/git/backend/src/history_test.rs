@@ -113,7 +113,7 @@ fn a_commit_s_files_and_versions_are_shown() {
     std::fs::write(root.join("b.txt"), "b\n").expect("b");
     run(&["add", "-A"]);
     run(&["commit", "-q", "-m", "Second\n\nWith a body"]);
-    let logged = log(&git, root, 10, false).expect("log");
+    let logged = log(&git, root, 10, false, None).expect("log");
     let commits = logged["commits"].as_array().expect("commits");
     assert_eq!(commits.len(), 2);
     assert_eq!(logged["more"], false);
@@ -122,7 +122,22 @@ fn a_commit_s_files_and_versions_are_shown() {
         .expect("hash")
         .to_string();
     assert_eq!(commits[0]["commit"]["subject"], "Second");
-    assert_eq!(log(&git, root, 1, false).expect("log")["more"], true);
+    assert_eq!(log(&git, root, 1, false, None).expect("log")["more"], true);
+    // A file's history: only the commits that changed it.
+    let of_b = log(&git, root, 10, false, Some("b.txt")).expect("log of b");
+    let subjects: Vec<&str> = of_b["commits"]
+        .as_array()
+        .expect("commits")
+        .iter()
+        .filter_map(|entry| entry["commit"]["subject"].as_str())
+        .collect();
+    assert_eq!(subjects, ["Second"]);
+    assert_eq!(
+        log(&git, root, 10, false, Some("a.txt")).expect("log of a")["commits"]
+            .as_array()
+            .map(Vec::len),
+        Some(2)
+    );
     let shown = details(&git, root, &head).expect("details");
     assert_eq!(shown["message"], "Second\n\nWith a body");
     let files = shown["files"].as_array().expect("files");

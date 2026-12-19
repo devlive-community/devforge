@@ -91,6 +91,9 @@ struct LogArgs {
     limit: usize,
     #[serde(default)]
     all: bool,
+    /// Only the commits that changed this file (absolute, or relative to the root).
+    #[serde(default)]
+    path: Option<PathBuf>,
 }
 
 fn default_limit() -> usize {
@@ -301,9 +304,20 @@ impl GitPlugin {
             }
             "heads" => self.heads(project),
             "log" => {
-                let LogArgs { root, limit, all } = parse(params)?;
+                let LogArgs {
+                    root,
+                    limit,
+                    all,
+                    path,
+                } = parse(params)?;
                 let root = Self::repository(project, &root)?;
-                history::log(&self.git()?, &root, limit, all)
+                let path = path.map(|path| {
+                    path.strip_prefix(&root)
+                        .unwrap_or(&path)
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                });
+                history::log(&self.git()?, &root, limit, all, path.as_deref())
             }
             "details" => {
                 let RevisionArgs { root, commit } = parse(params)?;

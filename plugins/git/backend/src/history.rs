@@ -183,7 +183,7 @@ pub fn graph(commits: &[Commit]) -> Vec<Row> {
 
 /// The newest `limit` commits of the repository at `root` (of every branch when `all`), each
 /// with its graph row.
-pub fn log(git: &Git, root: &Path, limit: usize, all: bool) -> Result<Value> {
+pub fn log(git: &Git, root: &Path, limit: usize, all: bool, path: Option<&str>) -> Result<Value> {
     let limit = limit.clamp(1, MAX_COMMITS);
     if git
         .run(root, &["rev-parse", "--verify", "-q", "HEAD"], None)
@@ -197,6 +197,10 @@ pub fn log(git: &Git, root: &Path, limit: usize, all: bool) -> Result<Value> {
     let mut args = vec!["log", "--topo-order", "--decorate=short", &count, &format];
     if all {
         args.push("--all");
+    }
+    if let Some(path) = path {
+        // Only the commits that changed the file, each joined to the one before it that did.
+        args.extend(["--parents", "--", path]);
     }
     let out = git.text(root, &args, None)?;
     let mut commits = parse_log(&out);

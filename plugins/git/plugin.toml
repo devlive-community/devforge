@@ -47,5 +47,14 @@ id = "blame"
 title = "annotator.blame"
 impl = "blame"
 
+# The history of a file or folder, from the editor's and the project view's menus: the log
+# window opens on the commits that changed it (its module takes the command).
+[[actions]]
+id = "org.devlive.devforge.git.showHistory"
+command = "org.devlive.devforge.git.log.showHistory"
+text = "action.showHistory"
+when = "window.kind == 'project'"
+groups = ["Editor.Popup.Vcs", "EditorTab.Popup.Path", "ProjectView.Popup.Vcs"]
+
 [permissions]
 ui = ["toolwindow", "ui-module"]

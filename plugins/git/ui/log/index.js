@@ -3,7 +3,10 @@
 // compares it before and after the commit. A UI module: the host passes its React and
 // components; styling uses them and the design variables (`var(--df-…)`).
 //
-// It asks the plugin's code (backend/src/history.rs): `heads`, `log {root, limit, all}`,
+// Show History (the command `org.devlive.devforge.git.log.showHistory`, from the editor's and
+// the project view's menus) narrows it to the commits that changed one file or folder.
+//
+// It asks the plugin's code (backend/src/history.rs): `heads`, `log {root, limit, all, path?}`,
 // `details {root, commit}`, `compareAt {root, commit, path, orig}`; and looks again on
 // `changed` (a commit, a checkout).
 
@@ -184,6 +187,8 @@ export default function define(sdk) {
     const [heads, setHeads] = useState(null);
     const [index, setIndex] = useState(0);
     const [scope, setScope] = useState("all");
+    // The file or folder whose history is shown, or null for all of it.
+    const [file, setFile] = useState(null);
     const [limit, setLimit] = useState(PAGE);
     const [log, setLog] = useState(null);
     const [error, setError] = useState(null);
@@ -202,14 +207,39 @@ export default function define(sdk) {
 
     const loadLog = useCallback(() => {
       if (!root) return;
-      sdk.backend.call("log", { root, limit, all: scope === "all" }).then(
+      sdk.backend.call("log", { root, limit, all: scope === "all", path: file }).then(
         (answer) => {
           setLog(answer);
           setError(null);
         },
         (failed) => setError(failure(failed)),
       );
-    }, [root, limit, scope]);
+    }, [root, limit, scope, file]);
+
+    // Show History: the repository holding the file, narrowed to it.
+    useEffect(
+      () =>
+        sdk.onCommand("org.devlive.devforge.git.log.showHistory", (args) => {
+          const path = (args && (args.path || (args.item && args.item.path))) || sdk.activeFile();
+          if (path) {
+            setFile(path);
+            setSelected(null);
+            setLimit(PAGE);
+          }
+        }),
+      [],
+    );
+    useEffect(() => {
+      if (!file || !heads) return;
+      const norm = (path) => path.replace(/\\/g, "/").replace(/\/$/, "");
+      const inside = (head) => norm(file) === norm(head.root) || norm(file).startsWith(norm(head.root) + "/");
+      // The deepest repository holding it.
+      let best = -1;
+      heads.forEach((head, i) => {
+        if (inside(head) && (best < 0 || head.root.length > heads[best].root.length)) best = i;
+      });
+      if (best >= 0) setIndex(best);
+    }, [file, heads]);
 
     useEffect(() => {
       loadHeads();
@@ -280,6 +310,30 @@ export default function define(sdk) {
         "aria-label": sdk.t("log.all"),
       }),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !root, onClick: loadLog }, sdk.t("log.refresh")),
+      file
+        ? h(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: 4, minWidth: 0, marginLeft: "auto" } },
+            h(
+              "span",
+              { title: file, style: { fontSize: 12, color: "var(--df-fg-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+              sdk.t("log.historyOf", { name: file.split(/[\\/]/).pop() }),
+            ),
+            h(
+              ui.Button,
+              {
+                size: "sm",
+                variant: "ghost",
+                onClick: () => {
+                  setFile(null);
+                  setSelected(null);
+                  setLimit(PAGE);
+                },
+              },
+              sdk.t("log.allFiles"),
+            ),
+          )
+        : null,
     );
 
     let list;
