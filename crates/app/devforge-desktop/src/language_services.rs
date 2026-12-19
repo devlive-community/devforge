@@ -78,6 +78,12 @@
 //!   at one use, which can be inlined alone), `{problem}` or `null`. `inline` with that and
 //!   `all` (every use, the declaration removed; else the use at the offset): the change set,
 //!   `{problem}` or `null`.
+//! - `changeSignature`, two methods. `prepareChangeSignature` with `{path, version, text,
+//!   offset}`: the signature of the method there, `{name, returnType, parameters: [{name,
+//!   type}], methods}` (`methods` how many declarations change with it), `{problem}` or
+//!   `null`. `changeSignature` with that and `signature`, `{name, returnType, parameters:
+//!   [{name, type, from, default}]}` (`from` the index of the parameter it was, `null` for a
+//!   new one; `default` what calls pass for a new one): the change set, `{problem}` or `null`.
 
 use std::path::{Path, PathBuf};
 
@@ -109,6 +115,7 @@ pub const SERVED: &[&str] = &[
     "move",
     "extract",
     "inline",
+    "changeSignature",
     // Its problems are the ones shown when it comes first; it gives them with the structure
     // of the file (see `crate::structure`), told to by `problems`.
     "diagnostics",

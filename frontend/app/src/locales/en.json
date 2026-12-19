@@ -432,6 +432,7 @@
     "undoRefactoring": "Undo Refactoring",
     "move": "Move…",
     "inline": "Inline…",
+    "changeSignature": "Change Signature…",
     "extractVariable": "Variable…",
     "extractConstant": "Constant…",
     "extractField": "Field…",
@@ -533,6 +534,24 @@
       "preview": "Preview",
       "apply": "Inline",
       "nothing": "There is nothing here to inline"
+    },
+    "signature": {
+      "title": "Change signature of {name}",
+      "name": "Name",
+      "returnType": "Return type",
+      "parameters": "Parameters",
+      "type": "Type",
+      "parameter": "Name",
+      "default": "Default value",
+      "add": "Add parameter",
+      "up": "Move up",
+      "down": "Move down",
+      "remove": "Remove",
+      "none": "No parameters",
+      "methods": "{count, plural, =0 {Changes this method only} one {Also changes # method it overrides or that overrides it} other {Also changes # methods it overrides or that override it}}",
+      "preview": "Preview",
+      "apply": "Refactor",
+      "nothing": "There is no method here"
     },
     "pathCopied": "Path copied",
     "noFileTree": "No view shows the project’s files"
@@ -647,6 +666,7 @@
         "move": "Move",
         "extract": "Extract",
         "inline": "Inline",
+        "changeSignature": "Change signature",
         "diagnostics": "Problems"
       }
     }

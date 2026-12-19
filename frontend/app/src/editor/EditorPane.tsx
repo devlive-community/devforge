@@ -55,6 +55,7 @@ import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, type ExtractTarget } from "./ExtractDialog.tsx";
 import { askInline, type InlineSubject } from "./InlineDialog.tsx";
 import { askMove, type MoveSubject } from "./MoveDialog.tsx";
+import { askSignature, type MethodSignature } from "./SignatureDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
 import { showHierarchy } from "./HierarchyView.tsx";
@@ -634,6 +635,46 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // Refactor > Change Signature: the name, return type and parameters of the method at the cursor.
+    const changeSignature = async () => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const offset = created.view.state.selection.main.head;
+        type Problem = { problem: string; plugin: string | null };
+        const word = (answer: Problem) =>
+          answer.plugin ? pluginText(answer.plugin, answer.problem) : i18next.t(answer.problem as never);
+        const signature = await client.request<((MethodSignature & { plugin: string | null }) | Problem) | null>(
+          "language/prepareChangeSignature",
+          { id, version, offset },
+        );
+        if (signature?.plugin) await loadNamespaces(client, [signature.plugin]);
+        if (!signature) {
+          toast({ title: i18next.t("editor.signature.nothing") });
+          return;
+        }
+        if ("problem" in signature) {
+          toast({ title: word(signature), tone: "warning" });
+          return;
+        }
+        const choice = await askSignature(signature);
+        created.view.focus();
+        if (!choice) return;
+        const answer = await client.request<({ changeSet: ChangeSet; plugin: string | null } | Problem) | null>("language/changeSignature", {
+          id,
+          version,
+          offset,
+          signature: choice.signature,
+        });
+        if (!answer) toast({ title: i18next.t("editor.signature.nothing") });
+        else if ("problem" in answer) toast({ title: word(answer), tone: "warning" });
+        else await refactor(answer.changeSet, answer.plugin, choice.preview);
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
     const extractions: Partial<Record<string, ExtractKind>> = {
       extractVariable: "variable",
       extractConstant: "constant",
@@ -649,6 +690,7 @@ export function EditorPane({
         else if (command === "rename") void rename();
         else if (command === "move") void move();
         else if (command === "inline") void inline();
+        else if (command === "changeSignature") void changeSignature();
         else if (extractions[command]) void extract(extractions[command]);
         else return created.run(command);
         return true;

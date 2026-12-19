@@ -1420,6 +1420,7 @@ impl LanguageServers {
             "move": !routed(NO_SERVER, "move").is_empty(),
             "extract": !routed(NO_SERVER, "extract").is_empty(),
             "inline": !routed(NO_SERVER, "inline").is_empty(),
+            "changeSignature": !routed(NO_SERVER, "changeSignature").is_empty(),
             "signatureHelp": !signatures.is_empty(),
             "signatureTriggers": signature_triggers,
             "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
@@ -1929,6 +1930,69 @@ impl LanguageServers {
                     _ if answer.is_null() => Value::Null,
                     Some(problem) => json!({ "problem": problem, "plugin": plugin }),
                     None if all.is_some() => json!({ "changeSet": answer, "plugin": plugin }),
+                    None => {
+                        let mut subject = answer;
+                        subject["plugin"] = json!(plugin);
+                        subject
+                    }
+                })
+            }),
+            Value::is_null,
+            Value::clone,
+        )?;
+        Ok(found.unwrap_or(Value::Null))
+    }
+
+    /// The signature of the method at the UTF-16 `offset`: `{name, returnType, parameters,
+    /// methods, plugin}`, `{problem, plugin}`, or `null`. Only plugins' services answer.
+    pub fn prepare_signature(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        self.ask_signature(id, version, "prepareChangeSignature", offset, None)
+    }
+
+    /// The change set that gives the method at `offset` the signature `signature`:
+    /// `{changeSet, plugin}`, `{problem, plugin}`, or `null`.
+    pub fn change_signature(
+        &self,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+        signature: Value,
+    ) -> Result<Value> {
+        self.ask_signature(id, version, "changeSignature", offset, Some(signature))
+    }
+
+    fn ask_signature(
+        &self,
+        id: DocumentId,
+        version: u64,
+        method: &'static str,
+        offset: usize,
+        signature: Option<Value>,
+    ) -> Result<Value> {
+        let routed = self.routed(id, Some(version), Some(NO_SERVER), "changeSignature")?;
+        let this = self.this.clone();
+        let found = self.ask(
+            routed,
+            "changeSignature",
+            Arc::new(move |answerer: &Answerer| {
+                let Answerer::Code(def, document) = answerer else {
+                    return Ok(Value::Null);
+                };
+                let servers = this
+                    .upgrade()
+                    .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                let mut params = language_services::place_params(document, offset);
+                if let Some(signature) = &signature {
+                    params["signature"] = signature.clone();
+                }
+                let answer = servers.call_code(def, method, &params)?;
+                let plugin = def.plugin.as_str();
+                Ok(match answer.get("problem") {
+                    _ if answer.is_null() => Value::Null,
+                    Some(problem) => json!({ "problem": problem, "plugin": plugin }),
+                    None if signature.is_some() => {
+                        json!({ "changeSet": answer, "plugin": plugin })
+                    }
                     None => {
                         let mut subject = answer;
                         subject["plugin"] = json!(plugin);
@@ -2592,6 +2656,19 @@ impl LanguageServers {
             this.prepare_move(params.id, params.version, params.offset)
         })?;
         let this = Arc::clone(self);
+        router.request(
+            "language/prepareChangeSignature",
+            move |params, _context| {
+                let params: AtParams = from_value(params)?;
+                this.prepare_signature(params.id, params.version, params.offset)
+            },
+        )?;
+        let this = Arc::clone(self);
+        router.request("language/changeSignature", move |params, _context| {
+            let params: SignatureParams = from_value(params)?;
+            this.change_signature(params.id, params.version, params.offset, params.signature)
+        })?;
+        let this = Arc::clone(self);
         router.request("language/prepareInline", move |params, _context| {
             let params: AtParams = from_value(params)?;
             this.prepare_inline(params.id, params.version, params.offset)
@@ -2773,6 +2850,15 @@ struct ChildrenParams {
     direction: String,
     provider: String,
     data: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct SignatureParams {
+    id: DocumentId,
+    version: u64,
+    offset: usize,
+    /// `{name, returnType, parameters: [{name, type, from, default}]}`, for the plugin.
+    signature: Value,
 }
 
 #[derive(Debug, Deserialize)]
