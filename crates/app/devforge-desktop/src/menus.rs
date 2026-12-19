@@ -727,7 +727,9 @@ impl Menus {
         if action.role.is_some() {
             return Err(Error::new("menu.action.has-role").with("action", id));
         }
-        let context = with_keys(window, keys);
+        let mut context = with_keys(window, keys);
+        // The command can tell which entry ran it (a file template's).
+        context.insert("action.id".to_string(), json!(id));
         if action
             .when
             .as_ref()

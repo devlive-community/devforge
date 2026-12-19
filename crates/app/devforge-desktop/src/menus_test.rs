@@ -387,3 +387,38 @@ fn context_menu_actions_get_what_the_menu_was_opened_on() {
         .run_with("project-1", "platform.copyPath", args, &keys)
         .expect("copy");
 }
+
+#[test]
+fn template_entries_tell_their_command_which_template_they_are() {
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.java"
+name = "java.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    let template = crate::file_templates::template_def(
+        &manifest,
+        &serde_json::json!({ "id": "class", "text": "t", "extension": "java", "body": "" }),
+    )
+    .expect("template");
+    menus
+        .registry()
+        .add_action(crate::file_templates::action_of(&template).expect("action"));
+    let mut keys = serde_json::Map::new();
+    keys.insert("item.path".into(), serde_json::json!("/w/src"));
+    menus
+        .run_with(
+            "project-1",
+            "com.example.java.fileTemplate.class",
+            serde_json::json!({ "item": { "path": "/w/src" } }),
+            &keys,
+        )
+        .expect("runs with its template");
+}
