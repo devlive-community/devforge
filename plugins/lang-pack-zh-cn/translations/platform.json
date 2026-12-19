@@ -432,6 +432,7 @@
     "undoRefactoring": "撤销重构",
     "move": "移动…",
     "inline": "内联…",
+    "changeSignature": "更改签名…",
     "extractVariable": "变量…",
     "extractConstant": "常量…",
     "extractField": "字段…",
@@ -533,6 +534,24 @@
       "preview": "预览",
       "apply": "内联",
       "nothing": "这里没有可内联的内容"
+    },
+    "signature": {
+      "title": "更改 {name} 的签名",
+      "name": "名称",
+      "returnType": "返回类型",
+      "parameters": "参数",
+      "type": "类型",
+      "parameter": "名称",
+      "default": "默认值",
+      "add": "添加参数",
+      "up": "上移",
+      "down": "下移",
+      "remove": "删除",
+      "none": "没有参数",
+      "methods": "{count, plural, =0 {只更改此方法} other {同时更改与它有覆盖关系的另外 # 个方法}}",
+      "preview": "预览",
+      "apply": "重构",
+      "nothing": "这里没有方法"
     },
     "pathCopied": "已复制路径",
     "noFileTree": "没有显示项目文件的视图"
@@ -647,6 +666,7 @@
         "move": "移动",
         "extract": "提取",
         "inline": "内联",
+        "changeSignature": "更改签名",
         "diagnostics": "问题"
       }
     }
