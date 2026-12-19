@@ -418,6 +418,9 @@
     "stepOut": "步出",
     "toggleBreakpoint": "切换行断点",
     "annotate": "注解",
+    "rollbackChanges": "回滚行",
+    "nextChange": "下一处更改",
+    "previousChange": "上一处更改",
     "rename": "重命名…",
     "undoRefactoring": "撤销重构",
     "move": "移动…",
@@ -466,6 +469,12 @@
     },
     "noAnnotator": "没有插件能为此文件添加注解",
     "annotationsFailed": "无法显示注解",
+    "changes": {
+      "rollback": "回滚",
+      "stage": "暂存",
+      "added": "这些是新增的行：原文件此处没有内容。",
+      "stageFailed": "无法暂存该更改"
+    },
     "rename": {
       "title": "重命名",
       "name": "新名称",

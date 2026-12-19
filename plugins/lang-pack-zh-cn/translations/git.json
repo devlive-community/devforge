@@ -49,6 +49,7 @@
   "toolwindow.log": "Git 日志",
   "widget.branch": "Git",
   "annotator.blame": "Git 追溯",
+  "tracker.index": "暂存区版本",
   "blame.no-repository": "此文件不在 Git 仓库中",
   "blame.untracked": "Git 还没有跟踪此文件",
   "blame.no-commits": "仓库还没有任何提交",
