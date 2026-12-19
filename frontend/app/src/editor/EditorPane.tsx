@@ -47,6 +47,7 @@ import {
 import { choosePlace } from "./PlacePicker.tsx";
 import { chooseGeneration } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
+import { askMove, type MoveSubject } from "./MoveDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
 import { showHierarchy } from "./HierarchyView.tsx";
@@ -457,12 +458,54 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // Refactor > Move: the class of the file, or the package at the cursor, to another package.
+    const move = async () => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const offset = created.view.state.selection.main.head;
+        type Problem = { problem: string; plugin: string | null };
+        const word = (answer: Problem) =>
+          answer.plugin ? pluginText(answer.plugin, answer.problem) : i18next.t(answer.problem as never);
+        const subject = await client.request<((MoveSubject & { plugin: string | null }) | Problem) | null>("language/prepareMove", {
+          id,
+          version,
+          offset,
+        });
+        if (subject?.plugin) await loadNamespaces(client, [subject.plugin]);
+        if (!subject) {
+          toast({ title: i18next.t("editor.move.nothing") });
+          return;
+        }
+        if ("problem" in subject) {
+          toast({ title: word(subject), tone: "warning" });
+          return;
+        }
+        const choice = await askMove(subject);
+        created.view.focus();
+        if (!choice) return;
+        const answer = await client.request<({ changeSet: ChangeSet; plugin: string | null } | Problem) | null>("language/move", {
+          id,
+          version,
+          offset,
+          target: choice.target,
+        });
+        if (!answer) toast({ title: i18next.t("editor.move.nothing") });
+        else if ("problem" in answer) toast({ title: word(answer), tone: "warning" });
+        else await refactor(answer.changeSet, answer.plugin, choice.preview);
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
     const detachCommands = attachCommands(tab.key, {
       run: (command) => {
         if (command === "reformatCode") void reformat();
         else if (command === "annotate") void annotate();
         else if (command === "generate") void generate();
         else if (command === "rename") void rename();
+        else if (command === "move") void move();
         else return created.run(command);
         return true;
       },

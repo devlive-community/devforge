@@ -1357,3 +1357,65 @@ platform = ">=0.1.0"
     assert_eq!(renamed["plugin"], "com.example.native");
     assert_eq!(renamed["changeSet"]["seen"], "dos");
 }
+
+#[test]
+fn moves_come_only_from_services() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "one two one\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    assert_eq!(
+        f.servers.info(info.id)["move"],
+        json!(false),
+        "servers do not move"
+    );
+    assert_eq!(
+        f.servers
+            .prepare_move(info.id, info.version, 1)
+            .expect("nothing"),
+        json!(null)
+    );
+
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({ "id": "svc", "language": "plaintext", "impl": "native", "extensions": [".txt"], "capabilities": ["move"] }),
+        )
+        .expect("service"),
+    );
+    f.servers
+        .set_caller(|_plugin, _implementation, method, args| {
+            Ok(if method == "prepareMove" {
+                json!({ "kind": "class", "name": "One", "from": "a", "packages": ["a", "b"] })
+            } else {
+                json!({ "title": "native.move.title", "changes": [], "to": args["target"] })
+            })
+        });
+    assert_eq!(f.servers.info(info.id)["move"], json!(true));
+    let subject = f
+        .servers
+        .prepare_move(info.id, info.version, 1)
+        .expect("prepare");
+    assert_eq!(
+        (&subject["name"], &subject["plugin"]),
+        (&json!("One"), &json!("com.example.native"))
+    );
+    let moved = f
+        .servers
+        .move_to(info.id, info.version, 1, "b")
+        .expect("move");
+    assert_eq!(moved["changeSet"]["to"], "b");
+    assert_eq!(moved["plugin"], "com.example.native");
+}

@@ -196,6 +196,9 @@ impl Places {
         }
     }
 }
+/// A server capability no server has: what only plugins' services answer is routed past
+/// the servers with it.
+const NO_SERVER: &str = "x-devforge-none";
 /// How long a plugin's command waits for its server to start, preparing it included.
 const EXECUTE_START_TIMEOUT: Duration = Duration::from_secs(600);
 /// How long a plugin's command may run.
@@ -1414,6 +1417,7 @@ impl LanguageServers {
             "typeHierarchy": !routed("typeHierarchyProvider", "typeHierarchy").is_empty(),
             "callHierarchy": !routed("callHierarchyProvider", "callHierarchy").is_empty(),
             "rename": !routed("renameProvider", "rename").is_empty(),
+            "move": !routed(NO_SERVER, "move").is_empty(),
             "signatureHelp": !signatures.is_empty(),
             "signatureTriggers": signature_triggers,
             "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
@@ -1779,6 +1783,68 @@ impl LanguageServers {
                         .map_or(0, Vec::len)
                 )
             },
+        )?;
+        Ok(found.unwrap_or(Value::Null))
+    }
+
+    /// What a move at the UTF-16 `offset` moves: `{kind, name, from, packages, plugin}`,
+    /// `{problem, plugin}`, or `null`. Only plugins' services answer: servers have no word for
+    /// it.
+    pub fn prepare_move(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        self.ask_move(id, version, "prepareMove", offset, None)
+    }
+
+    /// The change set that moves what `prepare_move` names to `target`: `{changeSet, plugin}`,
+    /// `{problem, plugin}`, or `null`.
+    pub fn move_to(
+        &self,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+        target: &str,
+    ) -> Result<Value> {
+        self.ask_move(id, version, "move", offset, Some(target.to_string()))
+    }
+
+    fn ask_move(
+        &self,
+        id: DocumentId,
+        version: u64,
+        method: &'static str,
+        offset: usize,
+        target: Option<String>,
+    ) -> Result<Value> {
+        let routed = self.routed(id, Some(version), Some(NO_SERVER), "move")?;
+        let this = self.this.clone();
+        let found = self.ask(
+            routed,
+            "move",
+            Arc::new(move |answerer: &Answerer| {
+                let Answerer::Code(def, document) = answerer else {
+                    return Ok(Value::Null);
+                };
+                let servers = this
+                    .upgrade()
+                    .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                let mut params = language_services::place_params(document, offset);
+                if let Some(target) = &target {
+                    params["target"] = json!(target);
+                }
+                let answer = servers.call_code(def, method, &params)?;
+                let plugin = def.plugin.as_str();
+                Ok(match answer.get("problem") {
+                    _ if answer.is_null() => Value::Null,
+                    Some(problem) => json!({ "problem": problem, "plugin": plugin }),
+                    None if target.is_some() => json!({ "changeSet": answer, "plugin": plugin }),
+                    None => {
+                        let mut subject = answer;
+                        subject["plugin"] = json!(plugin);
+                        subject
+                    }
+                })
+            }),
+            Value::is_null,
+            Value::clone,
         )?;
         Ok(found.unwrap_or(Value::Null))
     }
@@ -2380,6 +2446,16 @@ impl LanguageServers {
             )
         })?;
         let this = Arc::clone(self);
+        router.request("language/prepareMove", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.prepare_move(params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/move", move |params, _context| {
+            let params: MoveParams = from_value(params)?;
+            this.move_to(params.id, params.version, params.offset, &params.target)
+        })?;
+        let this = Arc::clone(self);
         router.request("language/hierarchy", move |params, _context| {
             let params: HierarchyParams = from_value(params)?;
             this.hierarchy(params.kind, params.id, params.version, params.offset)
@@ -2519,6 +2595,14 @@ struct ChildrenParams {
     direction: String,
     provider: String,
     data: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct MoveParams {
+    id: DocumentId,
+    version: u64,
+    offset: usize,
+    target: String,
 }
 
 #[derive(Debug, Deserialize)]

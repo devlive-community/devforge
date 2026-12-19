@@ -90,7 +90,7 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 19] = [
+const EDITOR_COMMANDS: [(&str, &str); 20] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
@@ -109,6 +109,7 @@ const EDITOR_COMMANDS: [(&str, &str); 19] = [
     ("platform.editor.parameterInfo", "parameterInfo"),
     ("platform.editor.annotate", "annotate"),
     ("platform.editor.rename", "rename"),
+    ("platform.editor.move", "move"),
     ("platform.editor.undoRefactoring", "undoRefactoring"),
 ];
 
@@ -970,6 +971,10 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .in_group("Navigate.Code"),
         command("platform.rename", "action.rename", "platform.editor.rename")
             .keys("Shift+F6")
+            .when("window.kind == 'project'")
+            .in_group("Refactor.Rename"),
+        command("platform.move", "action.move", "platform.editor.move")
+            .keys("F6")
             .when("window.kind == 'project'")
             .in_group("Refactor.Rename"),
         command(

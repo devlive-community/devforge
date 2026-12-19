@@ -394,7 +394,8 @@
     "toggleBreakpoint": "Toggle Line Breakpoint",
     "annotate": "Annotate",
     "rename": "Rename…",
-    "undoRefactoring": "Undo Refactoring"
+    "undoRefactoring": "Undo Refactoring",
+    "move": "Move…"
   },
   "appMenu": {
     "services": "Services",
@@ -433,6 +434,17 @@
       "preview": "Preview",
       "apply": "Rename",
       "nothing": "There is nothing here to rename"
+    },
+    "move": {
+      "class": "Move class {name}",
+      "package": "Move package {name}",
+      "from": "Now in {from}",
+      "unnamed": "the unnamed package",
+      "toPackage": "To package",
+      "toName": "New package name",
+      "preview": "Preview",
+      "apply": "Move",
+      "nothing": "There is nothing here to move"
     }
   },
   "view": {
@@ -542,6 +554,7 @@
         "signatureHelp": "Parameter info",
         "inlayHints": "Inlay hints",
         "rename": "Rename",
+        "move": "Move",
         "diagnostics": "Problems"
       }
     }

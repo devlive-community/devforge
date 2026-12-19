@@ -319,6 +319,7 @@ export async function connectEditor(): Promise<void> {
       command === "reformatCode" ||
       command === "generate" ||
       command === "rename" ||
+      command === "move" ||
       command === "gotoDeclaration" ||
       command === "gotoImplementation" ||
       command === "gotoTypeDeclaration" ||

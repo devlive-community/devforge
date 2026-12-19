@@ -56,6 +56,12 @@
 //!   that renames it (see `devforge_refactor::ChangeSet`: paths absolute, offsets in bytes of
 //!   each file as the service read it, each edit with the `old` text it replaces), its
 //!   `title` and conflicts message keys of the plugin; or `{problem}`, or `null`.
+//! - `move`, two methods, for what language servers have no word for: moving a file's classes
+//!   or a package elsewhere. `prepareMove` with `{path, version, text, offset}`: what a move
+//!   there moves, `{kind, name, from, packages?}` (`kind` a word of the plugin such as `class`
+//!   or `package`; `from` where it is; `packages` targets to offer), `{problem}` or `null`.
+//!   `move` with `{path, version, text, offset, target}`: the change set that moves it to
+//!   `target`, `{problem}` or `null`.
 
 use std::path::{Path, PathBuf};
 
@@ -84,6 +90,7 @@ pub const SERVED: &[&str] = &[
     "signatureHelp",
     "inlayHints",
     "rename",
+    "move",
     // Its problems are the ones shown when it comes first; it gives them with the structure
     // of the file (see `crate::structure`), told to by `problems`.
     "diagnostics",
