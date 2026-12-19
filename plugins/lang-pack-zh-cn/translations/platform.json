@@ -433,6 +433,9 @@
     "move": "移动…",
     "inline": "内联…",
     "changeSignature": "更改签名…",
+    "safeDelete": "安全删除…",
+    "pullUp": "成员上移…",
+    "pushDown": "成员下移…",
     "extractVariable": "变量…",
     "extractConstant": "常量…",
     "extractField": "字段…",
@@ -553,6 +556,32 @@
       "apply": "重构",
       "nothing": "这里没有方法"
     },
+    "safeDelete": {
+      "title": "删除 {name}",
+      "class": "删除类 {name}",
+      "method": "删除方法 {name}",
+      "field": "删除字段 {name}",
+      "variable": "删除变量 {name}",
+      "parameter": "删除参数 {name}",
+      "other": "删除 {name}",
+      "usages": "{count, plural, =0 {它没有在任何地方被使用。} other {它仍在 # 处被使用：删除前请先查看。}}",
+      "preview": "预览",
+      "apply": "删除",
+      "nothing": "这里没有可删除的内容"
+    },
+    "members": {
+      "up": "将 {class} 的成员上移",
+      "down": "将 {class} 的成员下移",
+      "into": "移到",
+      "to": "移到 {count} 个子类：{classes}",
+      "members": "成员",
+      "abstractUp": "方法体留在此处，在上层声明为抽象",
+      "abstractDown": "在此处保留抽象声明",
+      "abstract": "设为抽象",
+      "preview": "预览",
+      "apply": "重构",
+      "nothing": "这里没有类"
+    },
     "pathCopied": "已复制路径",
     "noFileTree": "没有显示项目文件的视图"
   },
@@ -667,6 +696,8 @@
         "extract": "提取",
         "inline": "内联",
         "changeSignature": "更改签名",
+        "safeDelete": "安全删除",
+        "moveMembers": "成员上移与下移",
         "diagnostics": "问题"
       }
     }
