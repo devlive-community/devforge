@@ -36,7 +36,7 @@ pub const ROUTES: &str = "languages.routes";
 /// Whether the next provider is asked too and both answers kept.
 pub const SHADOW: &str = "languages.shadow";
 /// The capabilities routed.
-pub const CAPABILITIES: [&str; 14] = [
+pub const CAPABILITIES: [&str; 15] = [
     "completion",
     "hover",
     "definition",
@@ -50,6 +50,7 @@ pub const CAPABILITIES: [&str; 14] = [
     "rename",
     "move",
     "extract",
+    "inline",
     "diagnostics",
 ];
 /// The choice that turns a capability off.

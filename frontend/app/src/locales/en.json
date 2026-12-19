@@ -431,6 +431,7 @@
     "rename": "Rename…",
     "undoRefactoring": "Undo Refactoring",
     "move": "Move…",
+    "inline": "Inline…",
     "extractVariable": "Variable…",
     "extractConstant": "Constant…",
     "extractField": "Field…",
@@ -520,6 +521,18 @@
       "preview": "Preview",
       "apply": "Extract",
       "nothing": "There is no expression here to extract"
+    },
+    "inline": {
+      "variable": "Inline variable {name}",
+      "constant": "Inline constant {name}",
+      "field": "Inline field {name}",
+      "method": "Inline method {name}",
+      "other": "Inline {name}",
+      "uses": "{count, plural, =0 {It is not used anywhere: the declaration is removed} one {Written out at # use; the declaration is removed} other {Written out at # uses; the declaration is removed}}",
+      "here": "Only here; keep the declaration",
+      "preview": "Preview",
+      "apply": "Inline",
+      "nothing": "There is nothing here to inline"
     },
     "pathCopied": "Path copied",
     "noFileTree": "No view shows the project’s files"
@@ -633,6 +646,7 @@
         "rename": "Rename",
         "move": "Move",
         "extract": "Extract",
+        "inline": "Inline",
         "diagnostics": "Problems"
       }
     }

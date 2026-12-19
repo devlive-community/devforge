@@ -1507,3 +1507,61 @@ platform = ">=0.1.0"
     );
     assert_eq!(extracted["plugin"], "com.example.native");
 }
+
+#[test]
+fn inlines_come_only_from_services() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "one two one\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    assert_eq!(f.servers.info(info.id)["inline"], json!(false));
+    assert_eq!(
+        f.servers
+            .prepare_inline(info.id, info.version, 1)
+            .expect("nothing"),
+        json!(null)
+    );
+
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({ "id": "svc", "language": "plaintext", "impl": "native", "extensions": [".txt"], "capabilities": ["inline"] }),
+        )
+        .expect("service"),
+    );
+    f.servers
+        .set_caller(|_plugin, _implementation, method, args| {
+            Ok(if method == "prepareInline" {
+                json!({ "kind": "variable", "name": "one", "occurrences": 2, "here": false })
+            } else {
+                json!({ "title": "native.inline.title", "changes": [], "all": args["all"] })
+            })
+        });
+    assert_eq!(f.servers.info(info.id)["inline"], json!(true));
+    let subject = f
+        .servers
+        .prepare_inline(info.id, info.version, 1)
+        .expect("prepare");
+    assert_eq!(
+        (&subject["name"], &subject["plugin"]),
+        (&json!("one"), &json!("com.example.native"))
+    );
+    let inlined = f
+        .servers
+        .inline(info.id, info.version, 1, true)
+        .expect("inline");
+    assert_eq!(inlined["changeSet"]["all"], true);
+    assert_eq!(inlined["plugin"], "com.example.native");
+}

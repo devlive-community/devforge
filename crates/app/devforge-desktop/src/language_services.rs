@@ -72,6 +72,12 @@
 //!   `{choices: [{start, end, text}]}` when nothing is selected and several expressions are
 //!   around the cursor, the innermost first; `{problem}` or `null`. `extract` with that and
 //!   `name` and `all` (every occurrence): the change set, `{problem}` or `null`.
+//! - `inline`, two methods: what a name stands for written out where it is used.
+//!   `prepareInline` with `{path, version, text, offset}`: `{kind, name, occurrences, here}`
+//!   (`kind` a word of the plugin such as `variable` or `method`; `here` whether the offset is
+//!   at one use, which can be inlined alone), `{problem}` or `null`. `inline` with that and
+//!   `all` (every use, the declaration removed; else the use at the offset): the change set,
+//!   `{problem}` or `null`.
 
 use std::path::{Path, PathBuf};
 
@@ -102,6 +108,7 @@ pub const SERVED: &[&str] = &[
     "rename",
     "move",
     "extract",
+    "inline",
     // Its problems are the ones shown when it comes first; it gives them with the structure
     // of the file (see `crate::structure`), told to by `problems`.
     "diagnostics",

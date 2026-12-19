@@ -121,7 +121,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 ];
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 33] = [
+const EDITOR_COMMANDS: [(&str, &str); 34] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -149,6 +149,7 @@ const EDITOR_COMMANDS: [(&str, &str); 33] = [
     ("platform.editor.previousChange", "previousChange"),
     ("platform.editor.rename", "rename"),
     ("platform.editor.move", "move"),
+    ("platform.editor.inline", "inline"),
     ("platform.editor.extractVariable", "extractVariable"),
     ("platform.editor.extractConstant", "extractConstant"),
     ("platform.editor.extractField", "extractField"),
@@ -1201,6 +1202,11 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .also_in(&["Editor.Popup.Refactor"]),
         command("platform.move", "action.move", "platform.editor.move")
             .keys("F6")
+            .when("window.kind == 'project'")
+            .in_group("Refactor.Rename")
+            .also_in(&["Editor.Popup.Refactor"]),
+        command("platform.inline", "action.inline", "platform.editor.inline")
+            .keys("CmdOrCtrl+Alt+N")
             .when("window.kind == 'project'")
             .in_group("Refactor.Rename")
             .also_in(&["Editor.Popup.Refactor"]),

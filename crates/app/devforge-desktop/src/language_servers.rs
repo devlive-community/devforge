@@ -1419,6 +1419,7 @@ impl LanguageServers {
             "rename": !routed("renameProvider", "rename").is_empty(),
             "move": !routed(NO_SERVER, "move").is_empty(),
             "extract": !routed(NO_SERVER, "extract").is_empty(),
+            "inline": !routed(NO_SERVER, "inline").is_empty(),
             "signatureHelp": !signatures.is_empty(),
             "signatureTriggers": signature_triggers,
             "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
@@ -1884,6 +1885,61 @@ impl LanguageServers {
             (start, end),
             json!({ "kind": kind, "name": name, "all": all }),
         )
+    }
+
+    /// What an inline at the UTF-16 `offset` writes out: `{kind, name, occurrences, here,
+    /// plugin}`, `{problem, plugin}`, or `null`. Only plugins' services answer.
+    pub fn prepare_inline(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        self.ask_inline(id, version, "prepareInline", offset, None)
+    }
+
+    /// The change set that inlines what the name at `offset` stands for, everywhere when
+    /// `all`: `{changeSet, plugin}`, `{problem, plugin}`, or `null`.
+    pub fn inline(&self, id: DocumentId, version: u64, offset: usize, all: bool) -> Result<Value> {
+        self.ask_inline(id, version, "inline", offset, Some(all))
+    }
+
+    fn ask_inline(
+        &self,
+        id: DocumentId,
+        version: u64,
+        method: &'static str,
+        offset: usize,
+        all: Option<bool>,
+    ) -> Result<Value> {
+        let routed = self.routed(id, Some(version), Some(NO_SERVER), "inline")?;
+        let this = self.this.clone();
+        let found = self.ask(
+            routed,
+            "inline",
+            Arc::new(move |answerer: &Answerer| {
+                let Answerer::Code(def, document) = answerer else {
+                    return Ok(Value::Null);
+                };
+                let servers = this
+                    .upgrade()
+                    .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                let mut params = language_services::place_params(document, offset);
+                if let Some(all) = all {
+                    params["all"] = json!(all);
+                }
+                let answer = servers.call_code(def, method, &params)?;
+                let plugin = def.plugin.as_str();
+                Ok(match answer.get("problem") {
+                    _ if answer.is_null() => Value::Null,
+                    Some(problem) => json!({ "problem": problem, "plugin": plugin }),
+                    None if all.is_some() => json!({ "changeSet": answer, "plugin": plugin }),
+                    None => {
+                        let mut subject = answer;
+                        subject["plugin"] = json!(plugin);
+                        subject
+                    }
+                })
+            }),
+            Value::is_null,
+            Value::clone,
+        )?;
+        Ok(found.unwrap_or(Value::Null))
     }
 
     fn ask_extract(
@@ -2536,6 +2592,16 @@ impl LanguageServers {
             this.prepare_move(params.id, params.version, params.offset)
         })?;
         let this = Arc::clone(self);
+        router.request("language/prepareInline", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.prepare_inline(params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/inline", move |params, _context| {
+            let params: InlineParams = from_value(params)?;
+            this.inline(params.id, params.version, params.offset, params.all)
+        })?;
+        let this = Arc::clone(self);
         router.request("language/prepareExtract", move |params, _context| {
             let params: ExtractParams = from_value(params)?;
             this.prepare_extract(
@@ -2707,6 +2773,16 @@ struct ChildrenParams {
     direction: String,
     provider: String,
     data: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct InlineParams {
+    id: DocumentId,
+    version: u64,
+    offset: usize,
+    /// Every use, the declaration removed; else the use at the offset.
+    #[serde(default)]
+    all: bool,
 }
 
 #[derive(Debug, Deserialize)]

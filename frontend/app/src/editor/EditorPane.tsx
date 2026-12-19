@@ -53,6 +53,7 @@ import { chooseGeneration } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
 import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, type ExtractTarget } from "./ExtractDialog.tsx";
+import { askInline, type InlineSubject } from "./InlineDialog.tsx";
 import { askMove, type MoveSubject } from "./MoveDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
@@ -592,6 +593,47 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // Refactor > Inline: what the name at the cursor stands for, written out where it is used.
+    const inline = async () => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const offset = created.view.state.selection.main.head;
+        type Problem = { problem: string; plugin: string | null };
+        const word = (answer: Problem) =>
+          answer.plugin ? pluginText(answer.plugin, answer.problem) : i18next.t(answer.problem as never);
+        const subject = await client.request<((InlineSubject & { plugin: string | null }) | Problem) | null>("language/prepareInline", {
+          id,
+          version,
+          offset,
+        });
+        if (subject?.plugin) await loadNamespaces(client, [subject.plugin]);
+        if (!subject) {
+          toast({ title: i18next.t("editor.inline.nothing") });
+          return;
+        }
+        if ("problem" in subject) {
+          toast({ title: word(subject), tone: "warning" });
+          return;
+        }
+        const choice = await askInline(subject);
+        created.view.focus();
+        if (!choice) return;
+        const answer = await client.request<({ changeSet: ChangeSet; plugin: string | null } | Problem) | null>("language/inline", {
+          id,
+          version,
+          offset,
+          all: choice.all,
+        });
+        if (!answer) toast({ title: i18next.t("editor.inline.nothing") });
+        else if ("problem" in answer) toast({ title: word(answer), tone: "warning" });
+        else await refactor(answer.changeSet, answer.plugin, choice.preview);
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
     const extractions: Partial<Record<string, ExtractKind>> = {
       extractVariable: "variable",
       extractConstant: "constant",
@@ -606,6 +648,7 @@ export function EditorPane({
         else if (command === "generate") void generate();
         else if (command === "rename") void rename();
         else if (command === "move") void move();
+        else if (command === "inline") void inline();
         else if (extractions[command]) void extract(extractions[command]);
         else return created.run(command);
         return true;
