@@ -78,5 +78,14 @@
   "java.generate.implement": "实现方法…",
   "java.generate.no-class": "光标处已不在类中",
   "java.generate.not-ready": "Java 插件仍在读取项目",
-  "java.generate.unknown-action": "此版本的 Java 插件无法生成该内容"
+  "java.generate.unknown-action": "此版本的 Java 插件无法生成该内容",
+  "java.rename.title": "将 {from} 重命名为 {to}",
+  "java.rename.nothing": "这里没有可以重命名的内容",
+  "java.rename.not-in-sources": "只能重命名项目源码中声明的内容",
+  "java.rename.invalid-name": "这不是 Java 在此处允许的名称",
+  "java.rename.overrides-library": "该方法覆盖了库或 JDK 中的方法，无法更改名称",
+  "java.rename.class-exists": "已经存在名为 {name} 的类",
+  "java.rename.method-exists": "{class} 中已有同名同参数的方法 {name}",
+  "java.rename.field-exists": "{class} 中已有名为 {name} 的字段",
+  "java.rename.variable-exists": "同一段代码中已经声明了名为 {name} 的变量"
 }

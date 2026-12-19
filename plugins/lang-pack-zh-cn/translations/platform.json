@@ -342,7 +342,8 @@
     "window": "窗口",
     "main": "主菜单",
     "navigate": "导航",
-    "run": "运行"
+    "run": "运行",
+    "refactor": "重构"
   },
   "action": {
     "openProject": "打开…",
@@ -391,7 +392,9 @@
     "stepInto": "步入",
     "stepOut": "步出",
     "toggleBreakpoint": "切换行断点",
-    "annotate": "注解"
+    "annotate": "注解",
+    "rename": "重命名…",
+    "undoRefactoring": "撤销重构"
   },
   "appMenu": {
     "services": "服务",
@@ -422,7 +425,15 @@
       "cancel": "取消"
     },
     "noAnnotator": "没有插件能为此文件添加注解",
-    "annotationsFailed": "无法显示注解"
+    "annotationsFailed": "无法显示注解",
+    "rename": {
+      "title": "重命名",
+      "name": "新名称",
+      "mentions": "同时修改注释和字符串中的出现",
+      "preview": "预览",
+      "apply": "重命名",
+      "nothing": "这里没有可以重命名的内容"
+    }
   },
   "view": {
     "loading": "正在加载…",
@@ -530,6 +541,7 @@
         "callHierarchy": "调用层次结构",
         "signatureHelp": "参数信息",
         "inlayHints": "嵌入提示",
+        "rename": "重命名",
         "diagnostics": "问题"
       }
     }
@@ -884,6 +896,9 @@
     "overlapping": "对 {path} 的改动互相重叠",
     "exists": "{path} 已经存在",
     "edited-deleted": "{path} 会同时被修改和删除",
-    "unsaved": "{path} 有未保存的修改，请先保存"
+    "unsaved": "{path} 有未保存的修改，请先保存",
+    "rename": {
+      "title": "重命名为 {name}"
+    }
   }
 }
