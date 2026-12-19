@@ -1269,3 +1269,91 @@ platform = ">=0.1.0"
         (json!(0), json!(8))
     );
 }
+
+#[test]
+fn renames_come_from_a_server_or_a_service_as_change_sets() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "one two one\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    assert_eq!(f.servers.info(info.id)["rename"], json!(true));
+
+    // The server: the word, wherever it is.
+    let prepared = f
+        .servers
+        .prepare_rename(info.id, info.version, 5)
+        .expect("prepare");
+    assert_eq!(
+        prepared,
+        json!({ "start": 4, "end": 7, "name": "two", "textOccurrences": false, "plugin": null })
+    );
+    let renamed = f
+        .servers
+        .rename(info.id, info.version, 1, "uno", false)
+        .expect("rename");
+    assert_eq!(renamed["plugin"], json!(null));
+    assert_eq!(renamed["changeSet"]["title"], "refactor.rename.title");
+    let edits = &renamed["changeSet"]["changes"][0]["edits"];
+    assert_eq!(
+        edits,
+        &json!([
+            { "start": 0, "end": 3, "old": "one", "text": "uno" },
+            { "start": 8, "end": 11, "old": "one", "text": "uno" },
+        ])
+    );
+
+    // A service, once routed first: its change set as it is, its problems with its name.
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({ "id": "svc", "language": "plaintext", "impl": "native", "extensions": [".txt"], "capabilities": ["rename"] }),
+        )
+        .expect("service"),
+    );
+    f.servers.set_caller(|_plugin, _implementation, method, args| {
+        Ok(match (method, args["offset"].as_u64()) {
+            ("prepareRename", Some(0)) => json!({ "problem": "native.rename.no" }),
+            ("prepareRename", _) => json!({ "start": 4, "end": 7, "name": "two", "textOccurrences": true }),
+            _ => json!({ "title": "native.rename.title", "changes": [], "seen": args["newName"] }),
+        })
+    });
+    use devforge_settings::Layer;
+    f.settings
+        .settings()
+        .set(
+            Layer::User,
+            crate::capability_routes::ROUTES,
+            Some(json!({ "plaintext": { "rename": "com.example.native/svc" } })),
+        )
+        .expect("route");
+    assert_eq!(
+        f.servers
+            .prepare_rename(info.id, info.version, 0)
+            .expect("problem"),
+        json!({ "problem": "native.rename.no", "plugin": "com.example.native" })
+    );
+    assert_eq!(
+        f.servers
+            .prepare_rename(info.id, info.version, 5)
+            .expect("prepare")["textOccurrences"],
+        json!(true)
+    );
+    let renamed = f
+        .servers
+        .rename(info.id, info.version, 5, "dos", true)
+        .expect("rename");
+    assert_eq!(renamed["plugin"], "com.example.native");
+    assert_eq!(renamed["changeSet"]["seen"], "dos");
+}

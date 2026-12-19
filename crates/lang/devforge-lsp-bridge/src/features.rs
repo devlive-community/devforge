@@ -717,6 +717,85 @@ pub fn diagnostics(document: &SyncedDocument, params: &Value) -> Vec<Diagnostic>
         .collect()
 }
 
+/// One file's part of a server's `WorkspaceEdit`, in its order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileEdit {
+    /// Text changes of the file at `path`: each range (in the file as it is) and its new text.
+    Edit {
+        path: PathBuf,
+        edits: Vec<(Range, String)>,
+    },
+    Create {
+        path: PathBuf,
+    },
+    Rename {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    Delete {
+        path: PathBuf,
+    },
+}
+
+/// The changes of a `WorkspaceEdit` (`textDocument/rename`'s answer): its `documentChanges`
+/// when it has them, else its `changes`. Files not on disk (no `file:` URI) are left out.
+pub fn workspace_edit(answer: &Value) -> Vec<FileEdit> {
+    let path = |uri: &Value| {
+        uri.as_str()
+            .filter(|uri| uri.starts_with("file:"))
+            .and_then(location_path)
+            .map(PathBuf::from)
+    };
+    let edits = |list: &Value| -> Vec<(Range, String)> {
+        list.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|edit| {
+                let range = serde_json::from_value(edit.get("range")?.clone()).ok()?;
+                Some((range, edit.get("newText")?.as_str()?.to_string()))
+            })
+            .collect()
+    };
+    if let Some(changes) = answer.get("documentChanges").and_then(Value::as_array) {
+        return changes
+            .iter()
+            .filter_map(|change| match change.get("kind").and_then(Value::as_str) {
+                Some("create") => Some(FileEdit::Create {
+                    path: path(change.get("uri")?)?,
+                }),
+                Some("rename") => Some(FileEdit::Rename {
+                    from: path(change.get("oldUri")?)?,
+                    to: path(change.get("newUri")?)?,
+                }),
+                Some("delete") => Some(FileEdit::Delete {
+                    path: path(change.get("uri")?)?,
+                }),
+                _ => Some(FileEdit::Edit {
+                    path: path(change.get("textDocument")?.get("uri")?)?,
+                    edits: edits(change.get("edits")?),
+                }),
+            })
+            .collect();
+    }
+    let mut found: Vec<FileEdit> = answer
+        .get("changes")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(uri, list)| {
+            Some(FileEdit::Edit {
+                path: path(&Value::String(uri.clone()))?,
+                edits: edits(list),
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| match (a, b) {
+        (FileEdit::Edit { path: a, .. }, FileEdit::Edit { path: b, .. }) => a.cmp(b),
+        _ => std::cmp::Ordering::Equal,
+    });
+    found
+}
+
 #[cfg(test)]
 #[path = "features_test.rs"]
 mod tests;

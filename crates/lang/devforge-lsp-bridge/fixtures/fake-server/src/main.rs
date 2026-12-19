@@ -141,6 +141,7 @@ fn main() {
                     "hoverProvider": true,
                     "definitionProvider": true,
                     "implementationProvider": true,
+                    "renameProvider": { "prepareProvider": true },
                 } }));
             }
             "initialized" => {
@@ -222,6 +223,31 @@ fn main() {
                     })
                     .unwrap_or_default();
                 respond(&id.unwrap_or_default(), json!(answer));
+            }
+            // The word, renamed wherever it is in the document.
+            "textDocument/prepareRename" | "textDocument/rename" => {
+                let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+                let text = documents.get(uri).cloned().unwrap_or_default();
+                let at = index(&text, &params["position"]);
+                let answer = match word_at(&text, at) {
+                    None => Value::Null,
+                    Some((start, end)) if method == "textDocument/prepareRename" => json!({
+                        "range": { "start": position(&text, start), "end": position(&text, end) },
+                        "placeholder": &text[start..end],
+                    }),
+                    Some((start, end)) => {
+                        let word = &text[start..end];
+                        let edits: Vec<Value> = text
+                            .match_indices(word)
+                            .map(|(i, _)| json!({ "range": {
+                                "start": position(&text, i),
+                                "end": position(&text, i + word.len()),
+                            }, "newText": params["newName"] }))
+                            .collect();
+                        json!({ "changes": { uri: edits } })
+                    }
+                };
+                respond(&id.unwrap_or_default(), answer);
             }
             "fake/config" => respond(&id.unwrap_or_default(), configuration.clone()),
             "fake/text" => {

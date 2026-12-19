@@ -1,6 +1,7 @@
 // This window's editors: tabs and splits (layout.ts) over documents the core owns, and the
 // routing of the core's document notifications to every editor showing a document.
 
+import { undoRefactoring } from "../refactor/store.ts";
 import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams, OutlineNode } from "@devforge/editor";
 import type { DfpError } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
@@ -316,6 +317,7 @@ export async function connectEditor(): Promise<void> {
       command === "shrinkSelection" ||
       command === "reformatCode" ||
       command === "generate" ||
+      command === "rename" ||
       command === "gotoDeclaration" ||
       command === "gotoImplementation" ||
       command === "gotoTypeDeclaration" ||
@@ -328,6 +330,8 @@ export async function connectEditor(): Promise<void> {
       activeCommands()?.run(command);
     } else if (command === "fileStructure") {
       showFileStructure();
+    } else if (command === "undoRefactoring") {
+      void undoRefactoring();
     }
   });
   client.subscribe("document/changed", (params) => {

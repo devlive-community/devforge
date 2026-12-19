@@ -9,6 +9,7 @@ import { FileStructure } from "./editor/FileStructure.tsx";
 import { HierarchyView } from "./editor/HierarchyView.tsx";
 import { GenerateChooser } from "./editor/GenerateChooser.tsx";
 import { PlacePicker } from "./editor/PlacePicker.tsx";
+import { RenameBox } from "./editor/RenameBox.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
 import { RefactorPreview } from "./refactor/RefactorPreview.tsx";
 import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
@@ -30,6 +31,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <DiffDialog />
       <MergeDialog />
       <RefactorPreview />
+      <RenameBox />
       <SearchPopup />
       <FindInFiles />
       <FileStructure />

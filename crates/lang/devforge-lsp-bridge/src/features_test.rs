@@ -233,3 +233,53 @@ fn inlay_hints_join_their_label_parts() {
     );
     assert_eq!((hints[1].label.as_str(), hints[1].kind), (": int", "type"));
 }
+
+#[test]
+fn workspace_edits_read_document_changes_or_changes() {
+    use super::{FileEdit, workspace_edit};
+    let r = |l, c1, c2| crate::lines::Range {
+        start: crate::lines::Position {
+            line: l,
+            character: c1,
+        },
+        end: crate::lines::Position {
+            line: l,
+            character: c2,
+        },
+    };
+    let changes = json!({ "changes": {
+        "file:///p/B.java": [{ "range": range(1, 0, 1, 3), "newText": "Bar" }],
+        "file:///p/A.java": [{ "range": range(0, 6, 0, 9), "newText": "Bar" }]
+    } });
+    assert_eq!(
+        workspace_edit(&changes),
+        [
+            FileEdit::Edit {
+                path: PathBuf::from("/p/A.java"),
+                edits: vec![(r(0, 6, 9), "Bar".into())]
+            },
+            FileEdit::Edit {
+                path: PathBuf::from("/p/B.java"),
+                edits: vec![(r(1, 0, 3), "Bar".into())]
+            },
+        ]
+    );
+    let document_changes = json!({ "documentChanges": [
+        { "textDocument": { "uri": "file:///p/A.java", "version": 3 }, "edits": [{ "range": range(0, 6, 0, 9), "newText": "Bar" }] },
+        { "kind": "rename", "oldUri": "file:///p/A.java", "newUri": "file:///p/Bar.java" },
+        { "kind": "delete", "uri": "jdt://contents/x" }
+    ] });
+    assert_eq!(
+        workspace_edit(&document_changes),
+        [
+            FileEdit::Edit {
+                path: PathBuf::from("/p/A.java"),
+                edits: vec![(r(0, 6, 9), "Bar".into())]
+            },
+            FileEdit::Rename {
+                from: PathBuf::from("/p/A.java"),
+                to: PathBuf::from("/p/Bar.java")
+            },
+        ]
+    );
+}

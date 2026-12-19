@@ -73,13 +73,37 @@ export function editsOf(set: ChangeSet): Map<string, TextChange[]> {
 
 /** Shows `set` for the user to look over and apply. */
 export async function previewRefactoring(set: ChangeSet, plugin: string | null = null): Promise<void> {
+  await refactor(set, plugin, true);
+}
+
+/**
+ * Does what `set` changes: at once when it has no conflicts and changes only code, else (or
+ * with `preview`) after the user looked it over in the preview.
+ */
+export async function refactor(set: ChangeSet, plugin: string | null, preview: boolean): Promise<void> {
   const changeSet = named(set);
   try {
-    const preview = await call<Preview>("refactor/preview", { changeSet });
-    useRefactor.setState({ shown: { changeSet, preview, plugin }, excluded: new Set(), applying: false });
+    const shown = await call<Preview>("refactor/preview", { changeSet });
+    if (shown.files.length === 0 && shown.conflicts.length === 0) return;
+    const plain = shown.conflicts.length === 0 && shown.files.every((file) => file.edits.every((edit) => edit.category === "code"));
+    if (preview || !plain) {
+      useRefactor.setState({ shown: { changeSet, preview: shown, plugin }, excluded: new Set(), applying: false });
+      return;
+    }
+    await applied(changeSet, []);
   } catch (reason) {
     toast({ title: errorText(reason), tone: "danger" });
   }
+}
+
+/** Applies `changeSet` without `exclude`, saying how many files changed, with an undo. */
+async function applied(changeSet: ChangeSet, exclude: string[]): Promise<void> {
+  const { files } = await call<{ files: number }>("refactor/apply", { changeSet, exclude });
+  toast({
+    title: i18n.t("refactor.applied", { count: files }),
+    tone: "success",
+    action: { label: i18n.t("refactor.undo"), onClick: () => void undoRefactoring() },
+  });
 }
 
 export function closeRefactoring(): void {
@@ -106,13 +130,8 @@ export async function applyRefactoring(): Promise<void> {
   if (!shown) return;
   useRefactor.setState({ applying: true });
   try {
-    const { files } = await call<{ files: number }>("refactor/apply", { changeSet: shown.changeSet, exclude: [...excluded] });
+    await applied(shown.changeSet, [...excluded]);
     useRefactor.setState({ shown: null, excluded: new Set(), applying: false });
-    toast({
-      title: i18n.t("refactor.applied", { count: files }),
-      tone: "success",
-      action: { label: i18n.t("refactor.undo"), onClick: () => void undoRefactoring() },
-    });
   } catch (reason) {
     useRefactor.setState({ applying: false });
     toast({ title: errorText(reason), tone: "danger" });

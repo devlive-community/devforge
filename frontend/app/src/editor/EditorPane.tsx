@@ -46,6 +46,8 @@ import {
 } from "./store.ts";
 import { choosePlace } from "./PlacePicker.tsx";
 import { chooseGeneration } from "./GenerateChooser.tsx";
+import { refactor, type ChangeSet } from "../refactor/store.ts";
+import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
 import { showHierarchy } from "./HierarchyView.tsx";
 import { attachRevealer, flushReveal } from "./reveals.ts";
@@ -407,11 +409,60 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // Refactor > Rename: the name at the cursor, renamed everywhere by the file's language.
+    const rename = async () => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const offset = created.view.state.selection.main.head;
+        type Problem = { problem: string; plugin: string | null };
+        const word = (answer: Problem) => {
+          const key = answer.problem;
+          return answer.plugin ? pluginText(answer.plugin, key) : i18next.t(key as never);
+        };
+        const prepared = await client.request<
+          ({ start: number; end: number; name: string; textOccurrences: boolean; plugin: string | null } | Problem) | null
+        >("language/prepareRename", { id, version, offset });
+        if (prepared?.plugin) await loadNamespaces(client, [prepared.plugin]);
+        if (!prepared) {
+          toast({ title: i18next.t("editor.rename.nothing") });
+          return;
+        }
+        if ("problem" in prepared) {
+          toast({ title: word(prepared), tone: "warning" });
+          return;
+        }
+        const at = created.view.coordsAtPos(prepared.start);
+        const choice = await askRename({
+          name: prepared.name,
+          left: at?.left ?? window.innerWidth / 3,
+          top: at?.bottom ?? window.innerHeight / 3,
+          textOccurrences: prepared.textOccurrences,
+        });
+        created.view.focus();
+        if (!choice || choice.name === prepared.name) return;
+        const answer = await client.request<({ changeSet: ChangeSet; plugin: string | null } | Problem) | null>("language/rename", {
+          id,
+          version,
+          offset,
+          newName: choice.name,
+          textOccurrences: choice.mentions,
+        });
+        if (!answer) toast({ title: i18next.t("editor.rename.nothing") });
+        else if ("problem" in answer) toast({ title: word(answer), tone: "warning" });
+        else await refactor(answer.changeSet, answer.plugin, choice.preview);
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
     const detachCommands = attachCommands(tab.key, {
       run: (command) => {
         if (command === "reformatCode") void reformat();
         else if (command === "annotate") void annotate();
         else if (command === "generate") void generate();
+        else if (command === "rename") void rename();
         else return created.run(command);
         return true;
       },

@@ -48,6 +48,14 @@
 //! - `inlayHints` with `{path, version, text, start, end}`: the hints of `start..end`,
 //!   `[{offset, label, kind?, padLeft?, padRight?}]` (`kind` `parameter`, `type` or
 //!   `other`).
+//! - `rename`, two methods. `prepareRename` with `{path, version, text, offset}`: the name at
+//!   `offset` that can be renamed, `{start, end, name, textOccurrences?}` (`textOccurrences`:
+//!   whether its mentions in comments and strings are worth offering), `{problem}` (a message
+//!   key of the plugin: why it cannot be renamed), or `null` when it knows nothing there.
+//!   `rename` with `{path, version, text, offset, newName, textOccurrences}`: the change set
+//!   that renames it (see `devforge_refactor::ChangeSet`: paths absolute, offsets in bytes of
+//!   each file as the service read it, each edit with the `old` text it replaces), its
+//!   `title` and conflicts message keys of the plugin; or `{problem}`, or `null`.
 
 use std::path::{Path, PathBuf};
 
@@ -75,6 +83,7 @@ pub const SERVED: &[&str] = &[
     "completion",
     "signatureHelp",
     "inlayHints",
+    "rename",
     // Its problems are the ones shown when it comes first; it gives them with the structure
     // of the file (see `crate::structure`), told to by `problems`.
     "diagnostics",
@@ -212,6 +221,32 @@ pub fn byte_offset(text: &str, offset: usize) -> usize {
 pub fn utf16_offset(text: &str, offset: usize) -> Option<usize> {
     let before = text.get(..offset)?;
     Some(before.encode_utf16().count())
+}
+
+/// What `prepareRename` answered, for the editor: offsets in UTF-16, the plugin that answered
+/// named (its messages translate `problem`). `null` when it answered nothing.
+pub fn prepared(plugin: &PluginId, document: &ServedDocument, answer: &Value) -> Result<Value> {
+    if answer.is_null() {
+        return Ok(Value::Null);
+    }
+    if let Some(problem) = answer.get("problem").and_then(Value::as_str) {
+        return Ok(json!({ "problem": problem, "plugin": plugin.as_str() }));
+    }
+    let invalid = || Error::new("language.service.invalid").with("plugin", plugin.as_str());
+    let at = |key: &str| {
+        answer
+            .get(key)
+            .and_then(Value::as_u64)
+            .and_then(|byte| utf16_offset(&document.text, usize::try_from(byte).ok()?))
+            .ok_or_else(invalid)
+    };
+    Ok(json!({
+        "start": at("start")?,
+        "end": at("end")?,
+        "name": answer.get("name").and_then(Value::as_str).ok_or_else(invalid)?,
+        "textOccurrences": answer.get("textOccurrences").and_then(Value::as_bool).unwrap_or(false),
+        "plugin": plugin.as_str(),
+    }))
 }
 
 /// What `definition`, `implementation` and `typeDefinition` are sent for the UTF-16 `offset`

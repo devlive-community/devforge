@@ -48,7 +48,10 @@ fn services_are_declared_for_files_and_known_capabilities() {
 
     let base = json!({ "id": "java", "language": "java", "impl": "java", "extensions": [".java"] });
     for (change, reason) in [
-        (json!({ "capabilities": ["rename"] }), "unknown capability"),
+        (
+            json!({ "capabilities": ["codeLens"] }),
+            "unknown capability",
+        ),
         (json!({ "capabilities": [] }), "no capabilities"),
         (
             json!({ "capabilities": ["definition"], "extensions": [] }),

@@ -1413,6 +1413,7 @@ impl LanguageServers {
             "references": !routed("referencesProvider", "references").is_empty(),
             "typeHierarchy": !routed("typeHierarchyProvider", "typeHierarchy").is_empty(),
             "callHierarchy": !routed("callHierarchyProvider", "callHierarchy").is_empty(),
+            "rename": !routed("renameProvider", "rename").is_empty(),
             "signatureHelp": !signatures.is_empty(),
             "signatureTriggers": signature_triggers,
             "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
@@ -1672,6 +1673,150 @@ impl LanguageServers {
 
     pub fn references(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
         self.places(Places::References, id, version, offset)
+    }
+
+    /// Whether the name at the UTF-16 `offset` can be renamed: `{start, end, name,
+    /// textOccurrences, plugin}` (UTF-16; `plugin` the plugin that answered, `null` for a
+    /// language server), `{problem, plugin}` (why not, a message key of `plugin`), or `null`.
+    pub fn prepare_rename(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        let routed = self.routed(id, Some(version), Some("renameProvider"), "rename")?;
+        let this = self.this.clone();
+        let found = self.ask(
+            routed,
+            "rename",
+            Arc::new(move |answerer: &Answerer| match answerer {
+                Answerer::Server(running, document) => {
+                    let asked = running.server.request(
+                        "textDocument/prepareRename",
+                        features::position_params(document, offset),
+                        DEFINITION_TIMEOUT,
+                    );
+                    // A server that does not prepare renames the word at the offset.
+                    let answer = asked.unwrap_or(json!({ "defaultBehavior": true }));
+                    Ok(prepared_by_server(document, offset, &answer))
+                }
+                Answerer::Code(def, document) => {
+                    let servers = this
+                        .upgrade()
+                        .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                    let answer = servers.call_code(
+                        def,
+                        "prepareRename",
+                        &language_services::place_params(document, offset),
+                    )?;
+                    language_services::prepared(&def.plugin, document, &answer)
+                }
+            }),
+            Value::is_null,
+            Value::clone,
+        )?;
+        Ok(found.unwrap_or(Value::Null))
+    }
+
+    /// The change set that renames the name at the UTF-16 `offset` to `new_name`: `{changeSet,
+    /// plugin}` (`plugin` the plugin whose message keys it uses, `null` for a language server),
+    /// `{problem, plugin}`, or `null` when no provider can.
+    pub fn rename(
+        &self,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+        new_name: &str,
+        text_occurrences: bool,
+    ) -> Result<Value> {
+        let routed = self.routed(id, Some(version), Some("renameProvider"), "rename")?;
+        let this = self.this.clone();
+        let new_name = new_name.to_string();
+        let found = self.ask(
+            routed,
+            "rename",
+            Arc::new(move |answerer: &Answerer| {
+                let servers = this
+                    .upgrade()
+                    .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                match answerer {
+                    Answerer::Server(running, document) => {
+                        let mut params = features::position_params(document, offset);
+                        params["newName"] = json!(new_name);
+                        let answer = running.server.request(
+                            "textDocument/rename",
+                            params,
+                            REFERENCES_TIMEOUT,
+                        )?;
+                        if answer.is_null() {
+                            return Ok(Value::Null);
+                        }
+                        let changes = servers.server_changes(&features::workspace_edit(&answer));
+                        Ok(json!({
+                            "changeSet": {
+                                "title": "refactor.rename.title",
+                                "titleParams": { "name": new_name },
+                                "changes": changes,
+                            },
+                            "plugin": null,
+                        }))
+                    }
+                    Answerer::Code(def, document) => {
+                        let mut params = language_services::place_params(document, offset);
+                        params["newName"] = json!(new_name);
+                        params["textOccurrences"] = json!(text_occurrences);
+                        let answer = servers.call_code(def, "rename", &params)?;
+                        Ok(match answer.get("problem") {
+                            _ if answer.is_null() => Value::Null,
+                            Some(problem) => {
+                                json!({ "problem": problem, "plugin": def.plugin.as_str() })
+                            }
+                            None => json!({ "changeSet": answer, "plugin": def.plugin.as_str() }),
+                        })
+                    }
+                }
+            }),
+            Value::is_null,
+            |answer: &Value| {
+                json!(
+                    answer["changeSet"]["changes"]
+                        .as_array()
+                        .map_or(0, Vec::len)
+                )
+            },
+        )?;
+        Ok(found.unwrap_or(Value::Null))
+    }
+
+    /// A server's workspace edit as the changes of a change set: offsets in bytes of each
+    /// file as it is now (open in an editor or on disk), each edit with the text it replaces.
+    fn server_changes(&self, edits: &[features::FileEdit]) -> Vec<Value> {
+        edits
+            .iter()
+            .filter_map(|edit| match edit {
+                features::FileEdit::Edit { path, edits } => {
+                    let text = self
+                        .documents
+                        .text_of(path)
+                        .or_else(|| self.documents.disk_text(path))?;
+                    let lines = devforge_lsp_bridge::lines::LineIndex::new(&text);
+                    let edits: Vec<Value> = edits
+                        .iter()
+                        .map(|(range, new)| {
+                            let (from, to) = lines.offsets(*range);
+                            let start = language_services::byte_offset(&text, from);
+                            let end = language_services::byte_offset(&text, to);
+                            json!({ "start": start, "end": end, "old": &text[start..end], "text": new })
+                        })
+                        .collect();
+                    Some(json!({ "path": path, "kind": "edit", "edits": edits }))
+                }
+                features::FileEdit::Create { path } => {
+                    Some(json!({ "path": path, "kind": "create", "text": "" }))
+                }
+                features::FileEdit::Rename { from, to } => {
+                    Some(json!({ "path": from, "kind": "move", "to": to }))
+                }
+                features::FileEdit::Delete { path } => {
+                    Some(json!({ "path": path, "kind": "delete" }))
+                }
+            })
+            .collect()
     }
 
     /// The items of the hierarchy `kind` at `offset`, from the first provider that knows.
@@ -2219,6 +2364,22 @@ impl LanguageServers {
             this.references(params.id, params.version, params.offset)
         })?;
         let this = Arc::clone(self);
+        router.request("language/prepareRename", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.prepare_rename(params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/rename", move |params, _context| {
+            let params: RenameParams = from_value(params)?;
+            this.rename(
+                params.id,
+                params.version,
+                params.offset,
+                &params.new_name,
+                params.text_occurrences,
+            )
+        })?;
+        let this = Arc::clone(self);
         router.request("language/hierarchy", move |params, _context| {
             let params: HierarchyParams = from_value(params)?;
             this.hierarchy(params.kind, params.id, params.version, params.offset)
@@ -2361,6 +2522,17 @@ struct ChildrenParams {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RenameParams {
+    id: DocumentId,
+    version: u64,
+    offset: usize,
+    new_name: String,
+    #[serde(default)]
+    text_occurrences: bool,
+}
+
+#[derive(Debug, Deserialize)]
 struct AtParams {
     id: DocumentId,
     version: u64,
@@ -2376,6 +2548,54 @@ struct RangeParams {
     version: u64,
     from: usize,
     to: usize,
+}
+
+/// What a server's `textDocument/prepareRename` answered (a range, `{range, placeholder}`,
+/// `{defaultBehavior}` or `null`), for the editor: `{start, end, name, textOccurrences,
+/// plugin}` in UTF-16, the word at `offset` for the default behavior.
+fn prepared_by_server(
+    document: &devforge_lsp_bridge::sync::SyncedDocument,
+    offset: usize,
+    answer: &Value,
+) -> Value {
+    let text = document.text();
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let (start, end) = if let Some(range) = answer
+        .get("range")
+        .cloned()
+        .or_else(|| answer.get("start").map(|_| answer.clone()))
+        .and_then(|range| serde_json::from_value(range).ok())
+    {
+        document.lines().offsets(range)
+    } else if answer.get("defaultBehavior").is_some() {
+        let word = |unit: u16| {
+            char::from_u32(u32::from(unit))
+                .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$')
+        };
+        let offset = offset.min(units.len());
+        let start = units[..offset]
+            .iter()
+            .rposition(|&u| !word(u))
+            .map_or(0, |at| at + 1);
+        let end = units[offset..]
+            .iter()
+            .position(|&u| !word(u))
+            .map_or(units.len(), |at| offset + at);
+        (start, end)
+    } else {
+        return Value::Null;
+    };
+    if start >= end || end > units.len() {
+        return Value::Null;
+    }
+    let name = answer
+        .get("placeholder")
+        .and_then(Value::as_str)
+        .map_or_else(
+            || String::from_utf16_lossy(&units[start..end]),
+            str::to_string,
+        );
+    json!({ "start": start, "end": end, "name": name, "textOccurrences": false, "plugin": null })
 }
 
 #[cfg(test)]

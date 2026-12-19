@@ -90,7 +90,7 @@ const RUN_COMMANDS: [(&str, &str); 10] = [
 pub const EDITOR_COMMAND: &str = "editor/command";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 17] = [
+const EDITOR_COMMANDS: [(&str, &str); 19] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
@@ -108,6 +108,8 @@ const EDITOR_COMMANDS: [(&str, &str); 17] = [
     ("platform.editor.quickDocumentation", "quickDocumentation"),
     ("platform.editor.parameterInfo", "parameterInfo"),
     ("platform.editor.annotate", "annotate"),
+    ("platform.editor.rename", "rename"),
+    ("platform.editor.undoRefactoring", "undoRefactoring"),
 ];
 
 /// An action as search finds it.
@@ -794,7 +796,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 23] = [
+    let groups: [(&str, Option<&str>, bool, &str); 26] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -804,11 +806,19 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "MainMenu@after:MainMenu.Edit",
         ),
         (
-            "MainMenu.Run",
-            Some("menu.run"),
+            "MainMenu.Refactor",
+            Some("menu.refactor"),
             true,
             "MainMenu@after:MainMenu.Navigate",
         ),
+        (
+            "MainMenu.Run",
+            Some("menu.run"),
+            true,
+            "MainMenu@after:MainMenu.Refactor",
+        ),
+        ("Refactor.Rename", None, false, "MainMenu.Refactor"),
+        ("Refactor.History", None, false, "MainMenu.Refactor"),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
         ("Run.Run", None, false, "MainMenu.Run"),
         ("Run.Debug", None, false, "MainMenu.Run"),
@@ -958,6 +968,17 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("CmdOrCtrl+Shift+B")
         .when("window.kind == 'project'")
         .in_group("Navigate.Code"),
+        command("platform.rename", "action.rename", "platform.editor.rename")
+            .keys("Shift+F6")
+            .when("window.kind == 'project'")
+            .in_group("Refactor.Rename"),
+        command(
+            "platform.undoRefactoring",
+            "action.undoRefactoring",
+            "platform.editor.undoRefactoring",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Refactor.History"),
         command(
             "platform.findUsages",
             "action.findUsages",

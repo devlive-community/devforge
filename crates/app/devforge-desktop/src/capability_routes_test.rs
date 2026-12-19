@@ -84,7 +84,7 @@ fn declarations_are_checked_and_merged() {
 
     for payload in [
         json!({ "language": "", "capability": "completion", "providers": ["a/n"] }),
-        json!({ "language": "java", "capability": "rename", "providers": ["a/n"] }),
+        json!({ "language": "java", "capability": "codeLens", "providers": ["a/n"] }),
         json!({ "language": "java", "capability": "hover", "providers": [] }),
         json!({ "language": "java", "capability": "hover", "providers": ["plain"] }),
         json!({ "language": "java", "capability": "hover", "providers": ["a/n"], "x": 1 }),

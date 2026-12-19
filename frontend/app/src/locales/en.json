@@ -342,7 +342,8 @@
     "window": "Window",
     "main": "Main menu",
     "navigate": "Navigate",
-    "run": "Run"
+    "run": "Run",
+    "refactor": "Refactor"
   },
   "action": {
     "openProject": "Open…",
@@ -391,7 +392,9 @@
     "stepInto": "Step Into",
     "stepOut": "Step Out",
     "toggleBreakpoint": "Toggle Line Breakpoint",
-    "annotate": "Annotate"
+    "annotate": "Annotate",
+    "rename": "Rename…",
+    "undoRefactoring": "Undo Refactoring"
   },
   "appMenu": {
     "services": "Services",
@@ -422,7 +425,15 @@
       "cancel": "Cancel"
     },
     "noAnnotator": "Nothing annotates this file",
-    "annotationsFailed": "The annotations could not be shown"
+    "annotationsFailed": "The annotations could not be shown",
+    "rename": {
+      "title": "Rename",
+      "name": "New name",
+      "mentions": "Also in comments and strings",
+      "preview": "Preview",
+      "apply": "Rename",
+      "nothing": "There is nothing here to rename"
+    }
   },
   "view": {
     "loading": "Loading…",
@@ -530,6 +541,7 @@
         "callHierarchy": "Call hierarchy",
         "signatureHelp": "Parameter info",
         "inlayHints": "Inlay hints",
+        "rename": "Rename",
         "diagnostics": "Problems"
       }
     }
@@ -884,6 +896,9 @@
     "overlapping": "Changes to {path} overlap",
     "exists": "{path} is there already",
     "edited-deleted": "{path} would be both changed and deleted",
-    "unsaved": "{path} has unsaved changes; save it first"
+    "unsaved": "{path} has unsaved changes; save it first",
+    "rename": {
+      "title": "Rename to {name}"
+    }
   }
 }
