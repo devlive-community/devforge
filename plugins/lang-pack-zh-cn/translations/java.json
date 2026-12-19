@@ -98,5 +98,7 @@
   "java.move.class-exists": "已经存在类 {name}",
   "java.move.loses-access": "{name} 不是 public：原包中使用它的代码将无法再访问它",
   "java.move.unnamed-package": "该文件使用了未命名包中的类，其他包无法导入它们",
-  "java.move.package-exists": "包 {name} 中已有类，移动过来的类将与它们合并"
+  "java.move.package-exists": "包 {name} 中已有类，移动过来的类将与它们合并",
+  "java.move.outside-sources": "该文件夹不在文件所在的源码目录中",
+  "java.move.unnamed-target": "类不能移动到源码根目录本身：请选择一个包目录"
 }
