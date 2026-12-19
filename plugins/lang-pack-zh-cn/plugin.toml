@@ -34,6 +34,7 @@ targets = [
   { plugin = "org.devlive.devforge.jvm-bridge", version = ">=0.1.0, <1.0.0", file = "translations/jvm-bridge.json" },
   { plugin = "org.devlive.devforge.jvm-repository", version = ">=0.1.0, <1.0.0", file = "translations/jvm-repository.json" },
   { plugin = "org.devlive.devforge.pack.java", version = ">=0.1.0, <1.0.0", file = "translations/pack-java.json" },
+  { plugin = "org.devlive.devforge.pack.spring", version = ">=0.1.0, <1.0.0", file = "translations/pack-spring.json" },
   { plugin = "org.devlive.devforge.maven", version = ">=0.1.0, <1.0.0", file = "translations/maven.json" },
   { plugin = "org.devlive.devforge.properties", version = ">=0.1.0, <1.0.0", file = "translations/properties.json" },
   { plugin = "org.devlive.devforge.yaml", version = ">=0.1.0, <1.0.0", file = "translations/yaml.json" },
