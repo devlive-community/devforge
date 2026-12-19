@@ -63,6 +63,14 @@
 //!   `move` with `{path, version, text, offset}` and `target` (where to, as the plugin names it)
 //!   or `folder` (a folder to move into): the change set that moves it there, `{problem}` or
 //!   `null`.
+//! - `extract`, two methods, for what language servers have no word for either: an expression
+//!   into a declaration of its own. `prepareExtract` with `{path, version, text, start, end,
+//!   kind}` (`start..end` the selection, `kind` what it becomes: `variable`, `constant`,
+//!   `field` or `parameter`): the expression taken, `{start, end, type, names, occurrences}`
+//!   (`names` to offer, the best first; `occurrences` how often the code writes it);
+//!   `{choices: [{start, end, text}]}` when nothing is selected and several expressions are
+//!   around the cursor, the innermost first; `{problem}` or `null`. `extract` with that and
+//!   `name` and `all` (every occurrence): the change set, `{problem}` or `null`.
 
 use std::path::{Path, PathBuf};
 
@@ -92,6 +100,7 @@ pub const SERVED: &[&str] = &[
     "inlayHints",
     "rename",
     "move",
+    "extract",
     // Its problems are the ones shown when it comes first; it gives them with the structure
     // of the file (see `crate::structure`), told to by `problems`.
     "diagnostics",
@@ -255,6 +264,41 @@ pub fn prepared(plugin: &PluginId, document: &ServedDocument, answer: &Value) ->
         "textOccurrences": answer.get("textOccurrences").and_then(Value::as_bool).unwrap_or(false),
         "plugin": plugin.as_str(),
     }))
+}
+
+/// A service's `prepareExtract` answer about `document` with its offsets in UTF-16 and the
+/// plugin that answered: the expression taken, the choices around the cursor or a problem.
+pub fn extract_prepared(
+    plugin: &PluginId,
+    document: &ServedDocument,
+    answer: &Value,
+) -> Result<Value> {
+    if answer.is_null() {
+        return Ok(Value::Null);
+    }
+    let invalid = || Error::new("language.service.invalid").with("plugin", plugin.as_str());
+    let utf16 = |value: &Value| {
+        value
+            .as_u64()
+            .and_then(|byte| utf16_offset(&document.text, usize::try_from(byte).ok()?))
+            .ok_or_else(invalid)
+    };
+    let mut answer = answer.clone();
+    if answer.get("problem").is_none() {
+        let ranges: Vec<&mut Value> = match answer.get_mut("choices") {
+            Some(Value::Array(choices)) => choices.iter_mut().collect(),
+            Some(_) => return Err(invalid()),
+            None => vec![&mut answer],
+        };
+        for range in ranges {
+            for key in ["start", "end"] {
+                let at = utf16(range.get(key).ok_or_else(invalid)?)?;
+                range[key] = json!(at);
+            }
+        }
+    }
+    answer["plugin"] = json!(plugin.as_str());
+    Ok(answer)
 }
 
 /// What `definition`, `implementation` and `typeDefinition` are sent for the UTF-16 `offset`

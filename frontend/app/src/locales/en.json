@@ -373,6 +373,7 @@
     "navigate": "Navigate",
     "run": "Run",
     "refactor": "Refactor",
+    "extract": "Extract",
     "new": "New",
     "vcs": "VCS"
   },
@@ -430,6 +431,10 @@
     "rename": "Rename…",
     "undoRefactoring": "Undo Refactoring",
     "move": "Move…",
+    "extractVariable": "Variable…",
+    "extractConstant": "Constant…",
+    "extractField": "Field…",
+    "extractParameter": "Parameter…",
     "closeOtherTabs": "Close Other Tabs",
     "closeTabsToRight": "Close Tabs to the Right",
     "closeAllTabs": "Close All Tabs",
@@ -499,6 +504,19 @@
       "preview": "Preview",
       "apply": "Move",
       "nothing": "There is nothing here to move"
+    },
+    "extract": {
+      "variable": "Extract variable",
+      "constant": "Extract constant",
+      "field": "Extract field",
+      "parameter": "Extract parameter",
+      "choose": "Choose the expression",
+      "name": "Name",
+      "type": "Type: {type}",
+      "all": "Replace all {count} occurrences",
+      "preview": "Preview",
+      "apply": "Extract",
+      "nothing": "There is no expression here to extract"
     },
     "pathCopied": "Path copied",
     "noFileTree": "No view shows the project’s files"
@@ -611,6 +629,7 @@
         "inlayHints": "Inlay hints",
         "rename": "Rename",
         "move": "Move",
+        "extract": "Extract",
         "diagnostics": "Problems"
       }
     }

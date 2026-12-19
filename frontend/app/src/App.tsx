@@ -12,6 +12,7 @@ import { PlacePicker } from "./editor/PlacePicker.tsx";
 import { ChangePopup } from "./editor/ChangePopup.tsx";
 import { ContextMenuHost } from "./chrome/contextMenu.tsx";
 import { FileDialogs } from "./files/FileDialogs.tsx";
+import { ExtractDialog } from "./editor/ExtractDialog.tsx";
 import { MoveDialog } from "./editor/MoveDialog.tsx";
 import { RenameBox } from "./editor/RenameBox.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
@@ -37,6 +38,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <RefactorPreview />
       <RenameBox />
       <MoveDialog />
+      <ExtractDialog />
       <ContextMenuHost />
       <FileDialogs />
       <SearchPopup />

@@ -52,6 +52,7 @@ import { closeChange, showChange } from "./ChangePopup.tsx";
 import { chooseGeneration } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
 import { openContextMenu } from "../chrome/contextMenu.tsx";
+import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, type ExtractTarget } from "./ExtractDialog.tsx";
 import { askMove, type MoveSubject } from "./MoveDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
@@ -533,6 +534,70 @@ export function EditorPane({
       );
     };
     created.view.dom.addEventListener("contextmenu", onContextMenu);
+    // Refactor > Extract: the selected expression, or one around the cursor, into a variable,
+    // a constant, a field or a parameter.
+    const extract = async (kind: ExtractKind) => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const { from, to } = created.view.state.selection.main;
+        type Problem = { problem: string; plugin: string | null };
+        type Prepared = ((ExtractTarget | { choices: ExtractChoice[] }) & { plugin: string | null }) | Problem;
+        const word = (answer: Problem) =>
+          answer.plugin ? pluginText(answer.plugin, answer.problem) : i18next.t(answer.problem as never);
+        const prepare = (start: number, end: number) =>
+          client.request<Prepared | null>("language/prepareExtract", { id, version, start, end, kind });
+        let prepared = await prepare(from, to);
+        if (prepared?.plugin) await loadNamespaces(client, [prepared.plugin]);
+        if (prepared && "choices" in prepared) {
+          const show = (choice: ExtractChoice) =>
+            created.view.dispatch({ selection: { anchor: choice.start, head: choice.end }, scrollIntoView: true });
+          const chosen = await chooseExpression(kind, prepared.choices, show);
+          if (!chosen) {
+            created.view.dispatch({ selection: { anchor: from, head: to } });
+            created.view.focus();
+            return;
+          }
+          show(chosen);
+          prepared = await prepare(chosen.start, chosen.end);
+        }
+        if (!prepared || "choices" in prepared) {
+          toast({ title: i18next.t("editor.extract.nothing") });
+          return;
+        }
+        if ("problem" in prepared) {
+          toast({ title: word(prepared), tone: "warning" });
+          return;
+        }
+        const target = prepared;
+        created.view.dispatch({ selection: { anchor: target.start, head: target.end } });
+        const answer = await askExtract(kind, target);
+        created.view.focus();
+        if (!answer) return;
+        const done = await client.request<({ changeSet: ChangeSet; plugin: string | null } | Problem) | null>("language/extract", {
+          id,
+          version,
+          start: target.start,
+          end: target.end,
+          kind,
+          name: answer.name,
+          all: answer.all,
+        });
+        if (!done) toast({ title: i18next.t("editor.extract.nothing") });
+        else if ("problem" in done) toast({ title: word(done), tone: "warning" });
+        else await refactor(done.changeSet, done.plugin, answer.preview);
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
+    const extractions: Partial<Record<string, ExtractKind>> = {
+      extractVariable: "variable",
+      extractConstant: "constant",
+      extractField: "field",
+      extractParameter: "parameter",
+    };
     const detachCommands = attachCommands(tab.key, {
       run: (command) => {
         if (command === "reformatCode") void reformat();
@@ -540,6 +605,7 @@ export function EditorPane({
         else if (command === "generate") void generate();
         else if (command === "rename") void rename();
         else if (command === "move") void move();
+        else if (extractions[command]) void extract(extractions[command]);
         else return created.run(command);
         return true;
       },

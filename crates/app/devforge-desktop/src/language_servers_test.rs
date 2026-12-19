@@ -1419,3 +1419,91 @@ platform = ">=0.1.0"
     assert_eq!(moved["changeSet"]["to"], "b");
     assert_eq!(moved["plugin"], "com.example.native");
 }
+
+#[test]
+fn extractions_come_only_from_services_in_utf16() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    // Two bytes before the expression, one UTF-16 unit.
+    std::fs::write(&file, "é one + two\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    assert_eq!(f.servers.info(info.id)["extract"], json!(false));
+    assert_eq!(
+        f.servers
+            .prepare_extract(info.id, info.version, (2, 11), "variable")
+            .expect("nothing"),
+        json!(null)
+    );
+
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({ "id": "svc", "language": "plaintext", "impl": "native", "extensions": [".txt"], "capabilities": ["extract"] }),
+        )
+        .expect("service"),
+    );
+    f.servers
+        .set_caller(|_plugin, _implementation, method, args| {
+            Ok(match method {
+                "prepareExtract" if args["start"] == args["end"] => json!({
+                    "choices": [{ "start": 3, "end": 6, "text": "one" }, { "start": 3, "end": 12, "text": "one + two" }],
+                }),
+                "prepareExtract" => json!({
+                    "start": args["start"], "end": args["end"], "type": "int",
+                    "names": ["sum"], "occurrences": 1, "kind": args["kind"],
+                }),
+                _ => json!({ "title": "native.extract.title", "changes": [], "name": args["name"], "all": args["all"] }),
+            })
+        });
+    assert_eq!(f.servers.info(info.id)["extract"], json!(true));
+    let target = f
+        .servers
+        .prepare_extract(info.id, info.version, (2, 11), "variable")
+        .expect("prepare");
+    assert_eq!(
+        (
+            &target["start"],
+            &target["end"],
+            &target["kind"],
+            &target["plugin"]
+        ),
+        (
+            &json!(2),
+            &json!(11),
+            &json!("variable"),
+            &json!("com.example.native")
+        )
+    );
+    let choices = f
+        .servers
+        .prepare_extract(info.id, info.version, (2, 2), "variable")
+        .expect("choices");
+    assert_eq!(
+        choices["choices"][1],
+        json!({ "start": 2, "end": 11, "text": "one + two" })
+    );
+    let extracted = f
+        .servers
+        .extract(info.id, info.version, (2, 11), "variable", "sum", true)
+        .expect("extract");
+    assert_eq!(
+        (
+            &extracted["changeSet"]["name"],
+            &extracted["changeSet"]["all"]
+        ),
+        (&json!("sum"), &json!(true))
+    );
+    assert_eq!(extracted["plugin"], "com.example.native");
+}

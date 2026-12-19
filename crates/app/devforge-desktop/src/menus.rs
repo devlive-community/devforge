@@ -121,7 +121,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 ];
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 28] = [
+const EDITOR_COMMANDS: [(&str, &str); 32] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -149,6 +149,10 @@ const EDITOR_COMMANDS: [(&str, &str); 28] = [
     ("platform.editor.previousChange", "previousChange"),
     ("platform.editor.rename", "rename"),
     ("platform.editor.move", "move"),
+    ("platform.editor.extractVariable", "extractVariable"),
+    ("platform.editor.extractConstant", "extractConstant"),
+    ("platform.editor.extractField", "extractField"),
+    ("platform.editor.extractParameter", "extractParameter"),
     ("platform.editor.undoRefactoring", "undoRefactoring"),
 ];
 
@@ -960,7 +964,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 43] = [
+    let groups: [(&str, Option<&str>, bool, &str); 45] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -989,6 +993,12 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "MainMenu@after:MainMenu.Run",
         ),
         ("Refactor.Rename", None, false, "MainMenu.Refactor"),
+        (
+            "Refactor.Extract",
+            Some("menu.extract"),
+            true,
+            "MainMenu.Refactor@after:Refactor.Rename",
+        ),
         ("Refactor.History", None, false, "MainMenu.Refactor"),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
         ("Run.Run", None, false, "MainMenu.Run"),
@@ -1018,6 +1028,12 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             Some("menu.refactor"),
             true,
             EDITOR_POPUP,
+        ),
+        (
+            "Editor.Popup.Refactor.Extract",
+            Some("menu.extract"),
+            true,
+            "Editor.Popup.Refactor",
         ),
         ("Editor.Popup.Code", None, false, EDITOR_POPUP),
         ("Editor.Popup.Run", None, false, EDITOR_POPUP),
@@ -1187,6 +1203,42 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .when("window.kind == 'project'")
             .in_group("Refactor.Rename")
             .also_in(&["Editor.Popup.Refactor"]),
+        command(
+            "platform.extractVariable",
+            "action.extractVariable",
+            "platform.editor.extractVariable",
+        )
+        .keys("CmdOrCtrl+Alt+V")
+        .when("window.kind == 'project'")
+        .in_group("Refactor.Extract")
+        .also_in(&["Editor.Popup.Refactor.Extract"]),
+        command(
+            "platform.extractConstant",
+            "action.extractConstant",
+            "platform.editor.extractConstant",
+        )
+        .keys("CmdOrCtrl+Alt+C")
+        .when("window.kind == 'project'")
+        .in_group("Refactor.Extract")
+        .also_in(&["Editor.Popup.Refactor.Extract"]),
+        command(
+            "platform.extractField",
+            "action.extractField",
+            "platform.editor.extractField",
+        )
+        .keys("CmdOrCtrl+Alt+F")
+        .when("window.kind == 'project'")
+        .in_group("Refactor.Extract")
+        .also_in(&["Editor.Popup.Refactor.Extract"]),
+        command(
+            "platform.extractParameter",
+            "action.extractParameter",
+            "platform.editor.extractParameter",
+        )
+        .keys("CmdOrCtrl+Alt+P")
+        .when("window.kind == 'project'")
+        .in_group("Refactor.Extract")
+        .also_in(&["Editor.Popup.Refactor.Extract"]),
         command(
             "platform.undoRefactoring",
             "action.undoRefactoring",

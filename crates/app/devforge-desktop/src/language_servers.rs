@@ -1418,6 +1418,7 @@ impl LanguageServers {
             "callHierarchy": !routed("callHierarchyProvider", "callHierarchy").is_empty(),
             "rename": !routed("renameProvider", "rename").is_empty(),
             "move": !routed(NO_SERVER, "move").is_empty(),
+            "extract": !routed(NO_SERVER, "extract").is_empty(),
             "signatureHelp": !signatures.is_empty(),
             "signatureTriggers": signature_triggers,
             "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
@@ -1838,6 +1839,93 @@ impl LanguageServers {
                         subject["plugin"] = json!(plugin);
                         subject
                     }
+                })
+            }),
+            Value::is_null,
+            Value::clone,
+        )?;
+        Ok(found.unwrap_or(Value::Null))
+    }
+
+    /// What extracting the UTF-16 selection `start..end` into `kind` takes: `{start, end, type,
+    /// names, occurrences, plugin}`, `{choices, plugin}` when the cursor has several
+    /// expressions around it, `{problem, plugin}`, or `null`. Only plugins' services answer.
+    pub fn prepare_extract(
+        &self,
+        id: DocumentId,
+        version: u64,
+        (start, end): (usize, usize),
+        kind: &str,
+    ) -> Result<Value> {
+        self.ask_extract(
+            id,
+            version,
+            "prepareExtract",
+            (start, end),
+            json!({ "kind": kind }),
+        )
+    }
+
+    /// The change set that extracts the expression at `start..end` into `kind` named `name`
+    /// (every occurrence when `all`): `{changeSet, plugin}`, `{problem, plugin}`, or `null`.
+    pub fn extract(
+        &self,
+        id: DocumentId,
+        version: u64,
+        (start, end): (usize, usize),
+        kind: &str,
+        name: &str,
+        all: bool,
+    ) -> Result<Value> {
+        self.ask_extract(
+            id,
+            version,
+            "extract",
+            (start, end),
+            json!({ "kind": kind, "name": name, "all": all }),
+        )
+    }
+
+    fn ask_extract(
+        &self,
+        id: DocumentId,
+        version: u64,
+        method: &'static str,
+        (start, end): (usize, usize),
+        asked: Value,
+    ) -> Result<Value> {
+        let routed = self.routed(id, Some(version), Some(NO_SERVER), "extract")?;
+        let this = self.this.clone();
+        let found = self.ask(
+            routed,
+            "extract",
+            Arc::new(move |answerer: &Answerer| {
+                let Answerer::Code(def, document) = answerer else {
+                    return Ok(Value::Null);
+                };
+                let servers = this
+                    .upgrade()
+                    .ok_or_else(|| Error::new("language.service.unavailable"))?;
+                let mut params = language_services::place_params(document, start);
+                if let Some(params) = params.as_object_mut() {
+                    params.remove("offset");
+                }
+                params["start"] = json!(language_services::byte_offset(&document.text, start));
+                params["end"] = json!(language_services::byte_offset(&document.text, end));
+                if let Some(asked) = asked.as_object() {
+                    for (key, value) in asked {
+                        params[key.as_str()] = value.clone();
+                    }
+                }
+                let answer = servers.call_code(def, method, &params)?;
+                let plugin = def.plugin.as_str();
+                if method == "prepareExtract" {
+                    return language_services::extract_prepared(&def.plugin, document, &answer);
+                }
+                Ok(match answer.get("problem") {
+                    _ if answer.is_null() => Value::Null,
+                    Some(problem) => json!({ "problem": problem, "plugin": plugin }),
+                    None => json!({ "changeSet": answer, "plugin": plugin }),
                 })
             }),
             Value::is_null,
@@ -2448,6 +2536,28 @@ impl LanguageServers {
             this.prepare_move(params.id, params.version, params.offset)
         })?;
         let this = Arc::clone(self);
+        router.request("language/prepareExtract", move |params, _context| {
+            let params: ExtractParams = from_value(params)?;
+            this.prepare_extract(
+                params.id,
+                params.version,
+                (params.start, params.end),
+                &params.kind,
+            )
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/extract", move |params, _context| {
+            let params: ExtractParams = from_value(params)?;
+            this.extract(
+                params.id,
+                params.version,
+                (params.start, params.end),
+                &params.kind,
+                &params.name,
+                params.all,
+            )
+        })?;
+        let this = Arc::clone(self);
         router.request("language/move", move |params, _context| {
             let params: MoveParams = from_value(params)?;
             let to = match (params.target, params.folder) {
@@ -2597,6 +2707,21 @@ struct ChildrenParams {
     direction: String,
     provider: String,
     data: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExtractParams {
+    id: DocumentId,
+    version: u64,
+    /// The selection, in UTF-16.
+    start: usize,
+    end: usize,
+    /// What it becomes, a word of the plugin: `variable`, `constant`, `field`, `parameter`.
+    kind: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    all: bool,
 }
 
 #[derive(Debug, Deserialize)]
