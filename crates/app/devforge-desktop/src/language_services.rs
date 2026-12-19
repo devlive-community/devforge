@@ -66,8 +66,9 @@
 //! - `extract`, two methods, for what language servers have no word for either: an expression
 //!   into a declaration of its own. `prepareExtract` with `{path, version, text, start, end,
 //!   kind}` (`start..end` the selection, `kind` what it becomes: `variable`, `constant`,
-//!   `field` or `parameter`): the expression taken, `{start, end, type, names, occurrences}`
-//!   (`names` to offer, the best first; `occurrences` how often the code writes it);
+//!   `field`, `parameter` or `method`): the code taken, `{start, end, type, names,
+//!   occurrences, parameters?}` (`names` to offer, the best first; `occurrences` how often
+//!   the code writes it; `parameters` a method's as it declares them);
 //!   `{choices: [{start, end, text}]}` when nothing is selected and several expressions are
 //!   around the cursor, the innermost first; `{problem}` or `null`. `extract` with that and
 //!   `name` and `all` (every occurrence): the change set, `{problem}` or `null`.

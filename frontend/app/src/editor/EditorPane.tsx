@@ -597,6 +597,7 @@ export function EditorPane({
       extractConstant: "constant",
       extractField: "field",
       extractParameter: "parameter",
+      extractMethod: "method",
     };
     const detachCommands = attachCommands(tab.key, {
       run: (command) => {

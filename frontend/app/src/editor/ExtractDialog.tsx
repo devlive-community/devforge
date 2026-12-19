@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
 /** What an expression becomes. */
-export type ExtractKind = "variable" | "constant" | "field" | "parameter";
+export type ExtractKind = "variable" | "constant" | "field" | "parameter" | "method";
 
 /** An expression around the cursor, offsets in UTF-16. */
 export interface ExtractChoice {
@@ -20,6 +20,8 @@ export interface ExtractTarget {
   type: string;
   names: string[];
   occurrences: number;
+  /** A method's parameters as it declares them (`int count`). */
+  parameters?: string[];
 }
 
 /** The name, whether every occurrence goes, and whether to look the changes over first. */
@@ -104,7 +106,16 @@ function Name({ asked }: { asked: Extract<Asked, { step: "name" }> }) {
         {t("editor.extract.name")}
         <Combobox value={name} onValueChange={setName} options={options} aria-label={t("editor.extract.name")} className="font-mono" />
       </label>
-      <div className="font-mono text-[12px] text-fg-muted">{t("editor.extract.type", { type: target.type })}</div>
+      {asked.kind === "method" ? (
+        <div className="flex flex-col gap-1 text-[13px]">
+          {t("editor.extract.signature")}
+          <div className="rounded-[4px] bg-hover px-2 py-1 font-mono text-[12px] text-fg-muted">
+            {`${target.type} ${name.trim() || "…"}(${(target.parameters ?? []).join(", ")})`}
+          </div>
+        </div>
+      ) : (
+        <div className="font-mono text-[12px] text-fg-muted">{t("editor.extract.type", { type: target.type })}</div>
+      )}
       {target.occurrences > 1 ? (
         <Checkbox checked={all} onCheckedChange={setAll} label={t("editor.extract.all", { count: target.occurrences })} />
       ) : null}

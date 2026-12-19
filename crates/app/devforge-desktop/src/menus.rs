@@ -121,7 +121,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 ];
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 32] = [
+const EDITOR_COMMANDS: [(&str, &str); 33] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -153,6 +153,7 @@ const EDITOR_COMMANDS: [(&str, &str); 32] = [
     ("platform.editor.extractConstant", "extractConstant"),
     ("platform.editor.extractField", "extractField"),
     ("platform.editor.extractParameter", "extractParameter"),
+    ("platform.editor.extractMethod", "extractMethod"),
     ("platform.editor.undoRefactoring", "undoRefactoring"),
 ];
 
@@ -1236,6 +1237,15 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.editor.extractParameter",
         )
         .keys("CmdOrCtrl+Alt+P")
+        .when("window.kind == 'project'")
+        .in_group("Refactor.Extract")
+        .also_in(&["Editor.Popup.Refactor.Extract"]),
+        command(
+            "platform.extractMethod",
+            "action.extractMethod",
+            "platform.editor.extractMethod",
+        )
+        .keys("CmdOrCtrl+Alt+M")
         .when("window.kind == 'project'")
         .in_group("Refactor.Extract")
         .also_in(&["Editor.Popup.Refactor.Extract"]),
