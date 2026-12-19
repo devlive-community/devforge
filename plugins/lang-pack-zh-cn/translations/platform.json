@@ -358,7 +358,12 @@
       "into-itself": "{path} 不能移动到它自己里面",
       "unsaved": "{path} 有未保存的修改：请先保存或放弃",
       "template-unknown": "该模板已不存在"
-    }
+    },
+    "accounts.not-permitted": "{plugin} 无权使用你的账户",
+    "accounts.unknown": "已没有插件提供这些账户",
+    "accounts.unavailable": "暂时无法访问账户",
+    "accounts.answer-invalid": "{plugin} 的应答有误：{reason}",
+    "accounts.method-unknown": "账户不支持 {method}"
   },
   "menu": {
     "file": "文件",
@@ -982,5 +987,27 @@
     "moveApply": "移动",
     "newFromTemplate": "新建",
     "templateHint": "名称，不含扩展名；可以用 / 放进子文件夹"
+  },
+  "accounts": {
+    "title": "账户",
+    "noProviders": "没有已安装的插件提供账户。",
+    "none": "还没有账户。",
+    "add": "添加 {service} 账户",
+    "addTitle": "添加 {service} 账户",
+    "server": "服务器",
+    "serverHint": "https://gitlab.example.com",
+    "next": "下一步",
+    "signInBrowser": "在浏览器中登录",
+    "enterCode": "在浏览器打开的页面中输入此代码：",
+    "copy": "复制",
+    "openPage": "重新打开页面",
+    "waiting": "正在等待登录获批…",
+    "orToken": "或使用令牌登录：",
+    "token": "令牌",
+    "signIn": "登录",
+    "makeToken": "创建令牌",
+    "signOut": "退出登录",
+    "denied": "登录被拒绝",
+    "expired": "代码在获批前已过期，请重新登录"
   }
 }
