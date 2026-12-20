@@ -125,7 +125,9 @@ pub fn build(
 ) -> Result<Built> {
     let mut plugins = Vec::new();
     for root in roots {
-        let found = scan_installed(&PluginDirs::new(root.clone()))?;
+        // Absolute, so that the plugins' programs start from anywhere.
+        let root = std::path::absolute(root).map_err(|e| io_error(root, &e))?;
+        let found = scan_installed(&PluginDirs::new(root))?;
         plugins.extend(found.plugins);
     }
     let builder = builder(&plugins, kind)?;
