@@ -1678,3 +1678,57 @@ platform = ">=0.1.0"
     assert_eq!(moved["changeSet"]["asked"]["members"], json!([3]));
     assert_eq!(moved["changeSet"]["asked"]["target"], "B");
 }
+
+#[test]
+fn quick_fixes_come_only_from_services() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "one two one\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    assert_eq!(f.servers.info(info.id)["quickFix"], json!(false));
+    assert_eq!(
+        f.servers
+            .quick_fixes(info.id, info.version, 1)
+            .expect("none"),
+        Value::Null
+    );
+
+    let service = Manifest::parse(
+        r#"schema = 1
+[plugin]
+id = "com.example.native"
+name = "native.name"
+version = "1.0.0"
+[compatibility]
+platform = ">=0.1.0"
+"#,
+    )
+    .expect("manifest");
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &service,
+            &json!({ "id": "svc", "language": "plaintext", "impl": "native", "extensions": [".txt"], "capabilities": ["quickFix"] }),
+        )
+        .expect("service"),
+    );
+    f.servers
+        .set_caller(|_plugin, _implementation, method, args| {
+            Ok(match method {
+                "quickFixes" => json!({ "fixes": [{ "id": "remove", "title": "native.remove" }] }),
+                _ => json!({ "title": "native.title", "changes": [], "fix": args["fix"] }),
+            })
+        });
+    assert_eq!(f.servers.info(info.id)["quickFix"], json!(true));
+    let fixes = f
+        .servers
+        .quick_fixes(info.id, info.version, 1)
+        .expect("fixes");
+    assert_eq!(fixes["fixes"][0]["id"], "remove");
+    assert_eq!(fixes["plugin"], "com.example.native");
+    let fixed = f
+        .servers
+        .quick_fix(info.id, info.version, 1, "remove")
+        .expect("fix");
+    assert_eq!(fixed["changeSet"]["fix"], "remove");
+}

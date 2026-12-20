@@ -94,6 +94,10 @@
 //!   from; down, every class they go to), `{problem}` or `null`. `moveMembers` with that and
 //!   `members` (ids), `target` (up) and `abstract` (ids of methods that get an abstract
 //!   declaration on the other side): the change set, `{problem}` or `null`.
+//! - `quickFix`, two methods. `quickFixes` with `{path, version, text, offset}`: the fixes for
+//!   the problems there, `{fixes: [{id, title, params}]}` (`title` a message of the plugin, in
+//!   the order to offer them), or `null`. `quickFix` with that and `fix` (an id): the change
+//!   set, titled as the fix; `{problem}` or `null`.
 
 use std::path::{Path, PathBuf};
 
@@ -128,6 +132,7 @@ pub const SERVED: &[&str] = &[
     "changeSignature",
     "safeDelete",
     "moveMembers",
+    "quickFix",
     // Its problems are the ones shown when it comes first; it gives them with the structure
     // of the file (see `crate::structure`), told to by `problems`.
     "diagnostics",

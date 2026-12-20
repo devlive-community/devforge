@@ -372,6 +372,7 @@ export async function connectEditor(): Promise<void> {
       command === "shrinkSelection" ||
       command === "reformatCode" ||
       command === "generate" ||
+      command === "quickFixes" ||
       command === "rename" ||
       command === "move" ||
       command === "inline" ||

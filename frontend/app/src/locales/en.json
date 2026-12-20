@@ -413,6 +413,7 @@
     "quickDocumentation": "Quick Documentation",
     "parameterInfo": "Parameter Info",
     "reformatCode": "Reformat Code",
+    "quickFixes": "Show Quick Fixes…",
     "generate": "Generate…",
     "run": "Run",
     "stop": "Stop",
@@ -556,6 +557,10 @@
       "apply": "Refactor",
       "nothing": "There is no method here"
     },
+    "quickFix": {
+      "title": "Quick fixes",
+      "nothing": "No quick fixes here"
+    },
     "safeDelete": {
       "title": "Delete {name}",
       "class": "Delete class {name}",
@@ -698,6 +703,7 @@
         "changeSignature": "Change signature",
         "safeDelete": "Safe delete",
         "moveMembers": "Pull up and push down",
+        "quickFix": "Quick fixes",
         "diagnostics": "Problems"
       }
     }

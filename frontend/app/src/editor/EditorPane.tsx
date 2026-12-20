@@ -56,6 +56,7 @@ import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, typ
 import { askInline, type InlineSubject } from "./InlineDialog.tsx";
 import { askMembers, type MembersSubject } from "./MembersDialog.tsx";
 import { askMove, type MoveSubject } from "./MoveDialog.tsx";
+import { chooseQuickFix, type QuickFix } from "./QuickFixMenu.tsx";
 import { askSafeDelete, type DeleteSubject } from "./SafeDeleteDialog.tsx";
 import { askSignature, type MethodSignature } from "./SignatureDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
@@ -717,6 +718,43 @@ export function EditorPane({
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
+    // Code > Show Quick Fixes: the fixes for the problems at the cursor, one picked and made.
+    const quickFixes = async () => {
+      try {
+        const client = await core();
+        if (!client) return;
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const offset = created.view.state.selection.main.head;
+        type Problem = { problem: string; plugin: string | null };
+        const found = await client.request<{ fixes: QuickFix[]; plugin: string | null } | null>("language/quickFixes", {
+          id,
+          version,
+          offset,
+        });
+        if (!found?.plugin || found.fixes.length === 0) {
+          toast({ title: i18next.t("editor.quickFix.nothing") });
+          return;
+        }
+        await loadNamespaces(client, [found.plugin]);
+        const fix = await chooseQuickFix(found.plugin, found.fixes);
+        created.view.focus();
+        if (!fix) return;
+        const answer = await client.request<({ changeSet: ChangeSet; plugin: string | null } | Problem) | null>("language/quickFix", {
+          id,
+          version,
+          offset,
+          fix: fix.id,
+        });
+        if (!answer) toast({ title: i18next.t("editor.quickFix.nothing") });
+        else if ("problem" in answer) {
+          const title = answer.plugin ? pluginText(answer.plugin, answer.problem) : i18next.t(answer.problem as never);
+          toast({ title, tone: "warning" });
+        } else await refactor(answer.changeSet, answer.plugin, false);
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
     // Refactor > Pull Members Up / Push Members Down: members of the class at the cursor.
     const moveMembers = async (up: boolean) => {
       try {
@@ -778,6 +816,7 @@ export function EditorPane({
         else if (command === "inline") void inline();
         else if (command === "changeSignature") void changeSignature();
         else if (command === "safeDelete") void safeDelete();
+        else if (command === "quickFixes") void quickFixes();
         else if (command === "pullUp") void moveMembers(true);
         else if (command === "pushDown") void moveMembers(false);
         else if (extractions[command]) void extract(extractions[command]);

@@ -121,7 +121,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 ];
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 38] = [
+const EDITOR_COMMANDS: [(&str, &str); 39] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -134,6 +134,7 @@ const EDITOR_COMMANDS: [(&str, &str); 38] = [
     ("platform.editor.shrinkSelection", "shrinkSelection"),
     ("platform.editor.fileStructure", "fileStructure"),
     ("platform.editor.reformatCode", "reformatCode"),
+    ("platform.editor.quickFixes", "quickFixes"),
     ("platform.editor.generate", "generate"),
     ("platform.editor.gotoDeclaration", "gotoDeclaration"),
     ("platform.editor.gotoImplementation", "gotoImplementation"),
@@ -1142,6 +1143,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("Alt+Down")
         .when("window.kind == 'project'")
         .in_group("Edit.Select@after:platform.expandSelection"),
+        command(
+            "platform.quickFixes",
+            "action.quickFixes",
+            "platform.editor.quickFixes",
+        )
+        .keys("Alt+Enter")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Format"),
         command(
             "platform.generate",
             "action.generate",

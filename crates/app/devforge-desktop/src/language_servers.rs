@@ -1423,6 +1423,7 @@ impl LanguageServers {
             "changeSignature": !routed(NO_SERVER, "changeSignature").is_empty(),
             "safeDelete": !routed(NO_SERVER, "safeDelete").is_empty(),
             "moveMembers": !routed(NO_SERVER, "moveMembers").is_empty(),
+            "quickFix": !routed(NO_SERVER, "quickFix").is_empty(),
             "signatureHelp": !signatures.is_empty(),
             "signatureTriggers": signature_triggers,
             "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
@@ -2074,6 +2075,40 @@ impl LanguageServers {
             "moveMembers",
             offset,
             asked,
+            true,
+        )
+    }
+
+    /// The fixes for the problems at the UTF-16 `offset`: `{fixes, plugin}` or `null`. Only
+    /// plugins' services answer.
+    pub fn quick_fixes(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
+        self.ask_refactoring(
+            id,
+            version,
+            "quickFix",
+            "quickFixes",
+            offset,
+            json!({}),
+            false,
+        )
+    }
+
+    /// The change set of the fix `fix` for the problems at `offset`: `{changeSet, plugin}`,
+    /// `{problem, plugin}`, or `null`.
+    pub fn quick_fix(
+        &self,
+        id: DocumentId,
+        version: u64,
+        offset: usize,
+        fix: &str,
+    ) -> Result<Value> {
+        self.ask_refactoring(
+            id,
+            version,
+            "quickFix",
+            "quickFix",
+            offset,
+            json!({ "fix": fix }),
             true,
         )
     }
@@ -2772,6 +2807,16 @@ impl LanguageServers {
             this.move_members(params.id, params.version, params.offset, asked)
         })?;
         let this = Arc::clone(self);
+        router.request("language/quickFixes", move |params, _context| {
+            let params: AtParams = from_value(params)?;
+            this.quick_fixes(params.id, params.version, params.offset)
+        })?;
+        let this = Arc::clone(self);
+        router.request("language/quickFix", move |params, _context| {
+            let params: QuickFixParams = from_value(params)?;
+            this.quick_fix(params.id, params.version, params.offset, &params.fix)
+        })?;
+        let this = Arc::clone(self);
         router.request("language/prepareInline", move |params, _context| {
             let params: AtParams = from_value(params)?;
             this.prepare_inline(params.id, params.version, params.offset)
@@ -2953,6 +2998,14 @@ struct ChildrenParams {
     direction: String,
     provider: String,
     data: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct QuickFixParams {
+    id: DocumentId,
+    version: u64,
+    offset: usize,
+    fix: String,
 }
 
 #[derive(Debug, Deserialize)]
