@@ -9,8 +9,11 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
+devforge-plugin-repository.workspace = true
+devforge-plugin-sign.workspace = true
 devforge-protocol = { workspace = true, features = ["ts"] }
 devforge-shadow.workspace = true
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -18,6 +21,10 @@ syn.workspace = true
 toml.workspace = true
 ts-rs.workspace = true
 wit-parser.workspace = true
+
+[dev-dependencies]
+devforge-updater.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

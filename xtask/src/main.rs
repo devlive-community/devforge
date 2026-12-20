@@ -6,6 +6,7 @@ mod check;
 mod codegen;
 mod diff_javac;
 mod parity;
+mod release_repo;
 mod rules;
 mod shadow_report;
 mod shell;
@@ -29,6 +30,7 @@ fn main() -> ExitCode {
         Some("api-parity") => parity::run(&rest),
         Some("codegen") => codegen::run(&rest),
         Some("diff-javac") => diff_javac::run(&rest),
+        Some("release-repo") => release_repo::run(&rest),
         Some("rules") => rules::run(&rest),
         Some("shadow-report") => shadow_report::run(&rest),
         Some(other) => Err(format!("unknown command: {other}")),
@@ -54,6 +56,9 @@ fn print_usage() {
     );
     println!("  check [--rust-only]   run every pre-commit check in order");
     println!("  api-parity            check that the WIT and Rust plugin APIs are paired");
+    println!(
+        "  release-repo keygen | init <dir> | publish <dir> [--version <v> --channel <c> [--notes <locale>=<file>]... <os>-<arch>=<format>:<file>...] [--days <n>]  maintain the application release repository"
+    );
     println!("  rules [--file <path>]   run the convention scanner (or scan the given files)");
     println!(
         "  codegen [--check]     generate protocol bindings and typed syntax (or verify they are current)"

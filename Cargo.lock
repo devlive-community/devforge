@@ -8092,12 +8092,17 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "devforge-plugin-repository",
+ "devforge-plugin-sign",
  "devforge-protocol",
  "devforge-shadow",
+ "devforge-updater",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "syn 2.0.119",
+ "tempfile",
  "toml",
  "ts-rs",
  "wit-parser",
