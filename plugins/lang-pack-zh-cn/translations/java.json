@@ -213,5 +213,7 @@
   "java.template.interface": "Java 接口…",
   "java.template.enum": "Java 枚举…",
   "java.template.record": "Java 记录…",
-  "java.template.annotation": "Java 注解…"
+  "java.template.annotation": "Java 注解…",
+  "onboarding.codeStyle": "Java 代码风格",
+  "onboarding.codeStyle.hint": "Java 代码的缩进与换行方式，格式化代码和生成的代码都会遵循。"
 }

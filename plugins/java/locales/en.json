@@ -213,5 +213,7 @@
   "java.template.interface": "Java Interface…",
   "java.template.enum": "Java Enum…",
   "java.template.record": "Java Record…",
-  "java.template.annotation": "Java Annotation…"
+  "java.template.annotation": "Java Annotation…",
+  "onboarding.codeStyle": "Java Code Style",
+  "onboarding.codeStyle.hint": "How Java code is indented and wrapped. Reformat Code and generated code follow it."
 }

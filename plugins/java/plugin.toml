@@ -251,6 +251,14 @@ default = 2
 title = "settings.keepBlankLines"
 description = "settings.keepBlankLines.hint"
 
+# A step of the first-run wizard: how Java code is laid out.
+[[extensions."org.devlive.devforge.platform.onboarding"]]
+id = "codeStyle"
+title = "onboarding.codeStyle"
+description = "onboarding.codeStyle.hint"
+settings = ["java.indentSize", "java.useTabs", "java.lineWidth"]
+order = 50
+
 # Builds the shared index of a JDK for `devforge-cli index build jdk <home>`.
 [[extensions."org.devlive.devforge.platform.sharedIndex"]]
 kind = "jdk"
