@@ -15,5 +15,5 @@
 mod client;
 mod local;
 
-pub use client::{Offer, RepositoryClient};
+pub use client::{Offer, RepositoryClient, Texts};
 pub use local::{LocalTransport, RepositoryEditor, RepositoryKeys};

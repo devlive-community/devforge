@@ -32,17 +32,31 @@ fn manifest(name: &str, version: &str) -> Manifest {
     .expect("manifest")
 }
 
+fn texts(name: &str) -> crate::Texts {
+    [(
+        "en".to_string(),
+        [("name".to_string(), name.to_string())].into(),
+    )]
+    .into()
+}
+
 fn repository(dir: &Path) -> RepositoryEditor {
     let mut editor =
         RepositoryEditor::create(dir.to_path_buf(), keys(1), NOW, 7 * DAY).expect("create");
     editor
-        .add_package("maven-1.0.0.dfp", b"maven one", manifest("maven", "1.0.0"))
+        .add_package(
+            "maven-1.0.0.dfp",
+            b"maven one",
+            manifest("maven", "1.0.0"),
+            &texts("Maven"),
+        )
         .expect("add");
     editor
         .add_package(
             "gradle-2.0.0.dfp",
             b"gradle two",
             manifest("gradle", "2.0.0"),
+            &texts("Gradle"),
         )
         .expect("add");
     editor.publish(NOW).expect("publish");
@@ -86,6 +100,11 @@ fn lists_and_fetches_verified_packages() {
     assert_eq!(offer.manifest, manifest("maven", "1.0.0"));
     assert!(offer.revoked.is_none());
     assert_eq!(
+        offer.text("zh-CN", "name"),
+        Some("Maven"),
+        "English when untranslated"
+    );
+    assert_eq!(
         client.fetch_package(&offer.path).expect("fetch"),
         b"maven one"
     );
@@ -109,7 +128,12 @@ fn follows_updates_and_revocations() {
     client.update().expect("first");
 
     editor
-        .add_package("maven-1.1.0.dfp", b"maven 1.1", manifest("maven", "1.1.0"))
+        .add_package(
+            "maven-1.1.0.dfp",
+            b"maven 1.1",
+            manifest("maven", "1.1.0"),
+            &texts("Maven"),
+        )
         .expect("add");
     editor.revoke("org.devlive.devforge.maven", "1.0.0", "vulnerability");
     editor.publish(NOW + 10).expect("publish");

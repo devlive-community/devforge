@@ -1,5 +1,6 @@
 //! The client of a plugin repository.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -8,6 +9,10 @@ use devforge_plugin_manifest::Manifest;
 use devforge_plugin_sign::{Fetch, REVOCATIONS, Repository, Revocations, RevokedPlugin};
 use semver::Version;
 
+/// What a package says of itself for people, by locale (`en`, `zh-CN`, …): `name`,
+/// `description`.
+pub type Texts = BTreeMap<String, BTreeMap<String, String>>;
+
 /// A plugin version the repository offers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Offer {
@@ -15,6 +20,7 @@ pub struct Offer {
     pub path: String,
     pub length: u64,
     pub manifest: Manifest,
+    pub texts: Texts,
     /// Why it is revoked, when it is.
     pub revoked: Option<String>,
 }
@@ -22,6 +28,14 @@ pub struct Offer {
 impl Offer {
     pub fn version(&self) -> &Version {
         &self.manifest.plugin.version
+    }
+
+    /// Its text `key` (`name`, `description`) in `locale`, else in English.
+    pub fn text(&self, locale: &str, key: &str) -> Option<&str> {
+        [locale, "en"]
+            .iter()
+            .find_map(|l| self.texts.get(*l)?.get(key))
+            .map(String::as_str)
     }
 }
 
@@ -72,8 +86,13 @@ impl RepositoryClient {
             .into_iter()
             .filter(|(path, _)| path != REVOCATIONS)
             .filter_map(|(path, target)| {
+                let custom = target.custom?;
                 let manifest: Manifest =
-                    serde_json::from_value(target.custom?.get("manifest")?.clone()).ok()?;
+                    serde_json::from_value(custom.get("manifest")?.clone()).ok()?;
+                let texts: Texts = custom
+                    .get("texts")
+                    .and_then(|t| serde_json::from_value(t.clone()).ok())
+                    .unwrap_or_default();
                 // A package lives under its plugin's id.
                 if !path.starts_with(&format!("{}/", manifest.id())) {
                     return None;
@@ -86,6 +105,7 @@ impl RepositoryClient {
                     path,
                     length: target.length,
                     manifest,
+                    texts,
                     revoked,
                 })
             })

@@ -19,6 +19,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use devforge_base::{Error, Result};
 use devforge_plugin_manifest::Manifest;
+
+use crate::client::Texts;
 use devforge_plugin_sign::{
     Fetch, KeyPair, REVOCATIONS, Revocations, RevokedKey, RevokedPlugin, format_utc, key_id,
     key_object, sign_metadata,
@@ -242,11 +244,13 @@ impl RepositoryEditor {
 
     /// Adds (or replaces) a package as `targets/<plugin id>/<file name>`. Takes effect at the
     /// next [`publish`](Self::publish). Returns the package path.
+    /// `texts` are what the package says of itself, by locale (see [`Texts`]).
     pub fn add_package(
         &mut self,
         file_name: &str,
         bytes: &[u8],
         manifest: Manifest,
+        texts: &Texts,
     ) -> Result<String> {
         if file_name.contains('/') {
             return Err(Error::new("repository.path.invalid").with("path", file_name));
@@ -257,7 +261,7 @@ impl RepositoryEditor {
             .map_err(|e| Error::new("repository.manifest.invalid").with("reason", e.to_string()))?;
         self.targets.insert(
             path.clone(),
-            Self::entry(bytes, Some(json!({ "manifest": manifest }))),
+            Self::entry(bytes, Some(json!({ "manifest": manifest, "texts": texts }))),
         );
         Ok(path)
     }
