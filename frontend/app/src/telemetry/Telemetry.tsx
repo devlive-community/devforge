@@ -4,10 +4,20 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
+import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 
-const useAsking = create<{ open: boolean }>()(() => ({ open: false }));
+/**
+ * `held`: the question waits while the first-run wizard may show; a welcome window holds it
+ * until the wizard is done or not shown.
+ */
+const useAsking = create<{ open: boolean; held: boolean }>()(() => ({ open: false, held: boot().view.kind !== "project" }));
+
+/** Lets the question show (after the first-run wizard), or holds it. */
+export function holdTelemetryQuestion(held: boolean): void {
+  useAsking.setState({ held });
+}
 
 async function call<T>(method: string, params: unknown = null): Promise<T> {
   const client = await core();
@@ -39,7 +49,7 @@ function Collected() {
 /** The first-start question: share usage statistics and crash reports, or not. */
 export function TelemetryQuestion() {
   const { t } = useTranslation();
-  const open = useAsking((state) => state.open);
+  const open = useAsking((state) => state.open && !state.held);
   const [usage, setUsage] = useState(true);
   const [crashes, setCrashes] = useState(true);
   const [busy, setBusy] = useState(false);

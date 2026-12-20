@@ -129,6 +129,12 @@
       "unknown-key": "This setting does not exist",
       "page": {
         "unknown": "This settings page does not exist"
+      },
+      "import": {
+        "invalid": "{path} is not a settings export: {reason}"
+      },
+      "export": {
+        "failed": "Settings could not be exported: {reason}"
       }
     },
     "search": {
@@ -545,7 +551,9 @@
     "runFile": "Run Current File",
     "debugFile": "Debug Current File",
     "license": "Manage License…",
-    "checkUpdates": "Check for Updates…"
+    "checkUpdates": "Check for Updates…",
+    "importSettings": "Import Settings…",
+    "exportSettings": "Export Settings…"
   },
   "appMenu": {
     "services": "Services",
@@ -820,6 +828,11 @@
       "usageHint": "How often features are used and how long start-up takes, sent once a day. Turning it off deletes what was not sent yet.",
       "crashes": "Send crash reports",
       "crashesHint": "The error and where in DevForge it happened, with paths and quoted text removed."
+    },
+    "transfer": {
+      "imported": "Imported {settings, plural, one {# setting} other {# settings}} and {bindings, plural, one {# shortcut} other {# shortcuts}}",
+      "refused": "{count, plural, one {# setting was} other {# settings were}} not imported: {keys}",
+      "exported": "Settings exported to {path}"
     }
   },
   "plugins": {
@@ -1048,7 +1061,18 @@
     "skip": "Skip",
     "install": "{count, plural, =0 {Install} other {Install {count}}}",
     "installed": "{count, plural, one {# stack installed} other {# stacks installed}}",
-    "incomplete": "{name} was not installed: {plugins} cannot be found"
+    "incomplete": "{name} was not installed: {plugins} cannot be found",
+    "welcome": "Welcome to DevForge",
+    "step": "Step {current} of {total}",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Get Started",
+    "appearance": "Appearance",
+    "appearanceHint": "Choose how DevForge looks. You can change all of this later in Settings.",
+    "import": "Bring Your Settings",
+    "importHint": "Moving from another DevForge installation? Import the settings and shortcuts you exported there.",
+    "importChoose": "Import from File…",
+    "importNothing": "Nothing imported yet. You can also import later from the File menu."
   },
   "toolwindow": {
     "run": "Run",

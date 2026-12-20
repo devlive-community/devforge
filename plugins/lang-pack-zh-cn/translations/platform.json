@@ -129,6 +129,12 @@
       "unknown-key": "此设置不存在",
       "page": {
         "unknown": "此设置页面不存在"
+      },
+      "import": {
+        "invalid": "{path} 不是设置导出文件：{reason}"
+      },
+      "export": {
+        "failed": "无法导出设置：{reason}"
       }
     },
     "search": {
@@ -545,7 +551,9 @@
     "runFile": "运行当前文件",
     "debugFile": "调试当前文件",
     "license": "管理许可证…",
-    "checkUpdates": "检查更新…"
+    "checkUpdates": "检查更新…",
+    "importSettings": "导入设置…",
+    "exportSettings": "导出设置…"
   },
   "appMenu": {
     "services": "服务",
@@ -820,6 +828,11 @@
       "usageHint": "功能的使用次数与启动耗时，每天发送一次。关闭后会删除尚未发送的数据。",
       "crashes": "发送崩溃报告",
       "crashesHint": "错误信息及其在 DevForge 中发生的位置，已去除路径和引号内的文本。"
+    },
+    "transfer": {
+      "imported": "已导入 {settings} 项设置和 {bindings} 个快捷键",
+      "refused": "{count} 项设置未导入：{keys}",
+      "exported": "设置已导出到 {path}"
     }
   },
   "plugins": {
@@ -1048,7 +1061,18 @@
     "skip": "跳过",
     "install": "{count, plural, =0 {安装} other {安装 {count} 项}}",
     "installed": "已安装 {count} 个技术栈",
-    "incomplete": "{name} 未安装：找不到 {plugins}"
+    "incomplete": "{name} 未安装：找不到 {plugins}",
+    "welcome": "欢迎使用 DevForge",
+    "step": "第 {current} 步，共 {total} 步",
+    "back": "上一步",
+    "next": "下一步",
+    "finish": "开始使用",
+    "appearance": "外观",
+    "appearanceHint": "选择 DevForge 的外观。这些之后都可以在“设置”中修改。",
+    "import": "导入你的设置",
+    "importHint": "从另一台 DevForge 迁移过来？导入你在那里导出的设置和快捷键。",
+    "importChoose": "从文件导入…",
+    "importNothing": "尚未导入。之后也可以在“文件”菜单中导入。"
   },
   "toolwindow": {
     "run": "运行",

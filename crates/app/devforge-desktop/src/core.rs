@@ -262,6 +262,7 @@ impl Core {
         // Projects' models, imported by plugins and kept across runs.
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
         let file_templates: Arc<crate::file_templates::FileTemplates> = Arc::default();
+        let onboarding_steps: Arc<crate::onboarding::Steps> = Arc::default();
         let file_decorations = Arc::new(crate::file_decorations::FileDecorations::new(Arc::clone(
             &windows,
         )));
@@ -297,6 +298,7 @@ impl Core {
             symbols: Arc::clone(&symbols),
             file_systems: Arc::clone(&file_systems),
             file_templates: Arc::clone(&file_templates),
+            onboarding_steps: Arc::clone(&onboarding_steps),
             file_decorations: Arc::clone(&file_decorations),
         }));
         let reach = Arc::downgrade(&plugins);
@@ -677,7 +679,15 @@ impl Core {
             Arc::clone(&downloads),
         )?);
         telemetry.observe(menus.commands(), Arc::clone(plugins.registry()));
-        let onboarding = Arc::new(Onboarding::new(store, Arc::clone(&plugins))?);
+        let onboarding = Arc::new(Onboarding::new(
+            devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
+            store,
+            Arc::clone(&plugins),
+            Arc::clone(&settings),
+            Arc::clone(&menus),
+            onboarding_steps,
+        )?);
+        onboarding.set_shell(Arc::clone(projects.shell()));
         let licensing = Arc::new(Licensing::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),

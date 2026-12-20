@@ -96,6 +96,7 @@ fn fixture() -> Fixture {
         symbols: Arc::default(),
         file_systems: Arc::default(),
         file_templates: Arc::default(),
+        onboarding_steps: Arc::default(),
         file_decorations: Arc::new(crate::file_decorations::FileDecorations::new(Arc::default())),
         settings: Arc::new(
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)

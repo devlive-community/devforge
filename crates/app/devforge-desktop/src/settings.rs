@@ -612,6 +612,45 @@ impl SettingsService {
         })
     }
 
+    /// The setting `key` as a settings page shows it, with the plugin whose messages name it.
+    pub fn property(&self, key: &str) -> Option<(PluginId, Property)> {
+        let pages = self.pages.read().unwrap_or_else(|p| p.into_inner());
+        pages.iter().find_map(|page| {
+            let name = key.strip_prefix(&format!("{}.", page.section))?;
+            let schema = page.schema.get("properties")?.get(name)?.clone();
+            let inspection = self.settings.inspect(key)?;
+            Some((
+                page.info.plugin.clone(),
+                Property {
+                    invalid: inspection.invalid.contains(&Layer::User),
+                    value: inspection.effective,
+                    source: inspection.source,
+                    locked: inspection.locked,
+                    schema,
+                    key: key.to_string(),
+                },
+            ))
+        })
+    }
+
+    /// The values the user set.
+    pub fn user_values(&self) -> BTreeMap<String, Value> {
+        self.settings.export_layer(Layer::User)
+    }
+
+    /// Sets each of `values` the settings accept and saves once; returns the keys refused.
+    /// Keys no plugin declares now are kept for when one does, as in the settings file.
+    pub fn import(&self, values: BTreeMap<String, Value>) -> Result<Vec<String>> {
+        let mut refused = Vec::new();
+        for (key, value) in values {
+            if self.settings.set(Layer::User, &key, Some(value)).is_err() {
+                refused.push(key);
+            }
+        }
+        self.save()?;
+        Ok(refused)
+    }
+
     /// Stores the user's value for `key` (`Null` returns it to its default) and saves.
     pub fn set(&self, key: &str, value: Value) -> Result<()> {
         let value = (!value.is_null()).then_some(value);

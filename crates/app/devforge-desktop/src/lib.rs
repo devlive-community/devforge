@@ -299,6 +299,15 @@ impl Shell for TauriShell {
             .and_then(|path| path.into_path().ok())
     }
 
+    fn save_file(&self, name: &str) -> Option<PathBuf> {
+        self.app
+            .dialog()
+            .file()
+            .set_file_name(name)
+            .blocking_save_file()
+            .and_then(|path| path.into_path().ok())
+    }
+
     fn show_project(&self, project: &ProjectInfo) -> Result<(), devforge_base::Error> {
         let failed = |e: tauri::Error| {
             devforge_base::Error::new("window.open-failed").with("reason", e.to_string())

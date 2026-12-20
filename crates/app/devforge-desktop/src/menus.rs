@@ -74,6 +74,11 @@ pub const PLUGINS_OPEN: &str = "plugins/open";
 /// Opens the license dialog of the window.
 pub const OPEN_LICENSE: &str = "platform.license.open";
 pub const CHECK_UPDATES: &str = "platform.update.check";
+/// Import settings and the keymap from a file, or export them to one.
+pub const IMPORT_SETTINGS: &str = "platform.settings.import";
+pub const EXPORT_SETTINGS: &str = "platform.settings.export";
+/// Tells a window to import or export settings (`{ "export": bool }`).
+pub const SETTINGS_TRANSFER: &str = "settings/transfer";
 
 /// Commands that open a file of an item (`{ "item": { "path": … } }`) in the window's editors.
 pub const PREVIEW_FILE: &str = "platform.editor.preview";
@@ -447,6 +452,14 @@ impl Menus {
             update_windows.notify(&window, crate::updater::OPEN, json!({ "check": true }));
             Ok(Value::Null)
         })?;
+        for (id, export) in [(IMPORT_SETTINGS, false), (EXPORT_SETTINGS, true)] {
+            let windows = Arc::clone(&windows);
+            commands.register(id, &platform, &scope, None, move |context, _| {
+                let window = window_of(context)?;
+                windows.notify(&window, SETTINGS_TRANSFER, json!({ "export": export }));
+                Ok(Value::Null)
+            })?;
+        }
         let settings_windows = Arc::clone(&windows);
         commands.register(OPEN_SETTINGS, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
@@ -543,6 +556,21 @@ impl Menus {
         let loaded = self.keymap.load(file);
         self.changed();
         loaded
+    }
+
+    /// The user's bindings as kept (for exporting them).
+    pub fn user_bindings(&self) -> std::collections::BTreeMap<String, Vec<String>> {
+        self.keymap.bindings()
+    }
+
+    /// Replaces the user's bindings (when importing them).
+    pub fn replace_bindings(
+        &self,
+        bindings: std::collections::BTreeMap<String, Vec<String>>,
+    ) -> Result<()> {
+        let replaced = self.keymap.replace(bindings);
+        self.changed();
+        replaced
     }
 
     /// The defaults of every action that runs a command, and the user's bindings.
@@ -1115,6 +1143,18 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         command("platform.plugins", "action.plugins", OPEN_PLUGINS).in_group("File.Settings"),
         command("platform.license", "action.license", OPEN_LICENSE).in_group("File.Settings"),
         command("platform.updates", "action.checkUpdates", CHECK_UPDATES).in_group("File.Settings"),
+        command(
+            "platform.importSettings",
+            "action.importSettings",
+            IMPORT_SETTINGS,
+        )
+        .in_group("File.Settings"),
+        command(
+            "platform.exportSettings",
+            "action.exportSettings",
+            EXPORT_SETTINGS,
+        )
+        .in_group("File.Settings"),
         command(
             "platform.searchEverywhere",
             "action.searchEverywhere",

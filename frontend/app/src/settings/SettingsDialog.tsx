@@ -29,7 +29,7 @@ interface PageInfo {
   module?: { path: string; version: string };
 }
 
-interface Property {
+export interface Property {
   key: string;
   schema: Schema;
   value: unknown;
@@ -100,7 +100,7 @@ function TextField({ control, property, disabled, onCommit }: { control: Control
   );
 }
 
-function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Property; onSet: (key: string, value: unknown) => void }) {
+export function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Property; onSet: (key: string, value: unknown) => void }) {
   const { t } = useTranslation();
   const control = useMemo(() => controlFor(property.schema), [property.schema]);
   const title = typeof property.schema.title === "string" ? pluginText(plugin, property.schema.title) : property.key;

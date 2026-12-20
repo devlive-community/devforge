@@ -19,6 +19,7 @@ import { connectRun } from "./run/store.ts";
 import { connectFindInFiles } from "./search/FindInFiles.tsx";
 import { connectSearch } from "./search/SearchPopup.tsx";
 import { connectSettings } from "./settings/store.ts";
+import { connectSettingsTransfer } from "./settings/transfer.ts";
 import { connectTasks } from "./tasks/store.ts";
 import { Welcome } from "./welcome/Welcome.tsx";
 import { connectWorkbench } from "./workbench/store.ts";
@@ -53,6 +54,7 @@ const root = document.getElementById("root");
 if (root) {
   await translate();
   void connectSettings();
+  void connectSettingsTransfer();
   void connectPluginsPage();
   void connectLicensePage();
   void connectUpdates();

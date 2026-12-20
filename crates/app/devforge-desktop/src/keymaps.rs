@@ -67,6 +67,17 @@ impl UserKeymap {
         self.save()
     }
 
+    /// The user's bindings as kept: action id to key texts.
+    pub fn bindings(&self) -> BTreeMap<String, Vec<String>> {
+        lock(&self.bindings).clone()
+    }
+
+    /// Replaces every binding with `bindings` and saves.
+    pub fn replace(&self, bindings: BTreeMap<String, Vec<String>>) -> Result<()> {
+        *lock(&self.bindings) = bindings;
+        self.save()
+    }
+
     /// Returns every action to its defaults and saves.
     pub fn clear(&self) -> Result<()> {
         lock(&self.bindings).clear();

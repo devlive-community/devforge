@@ -32,6 +32,10 @@ impl Shell for FakeShell {
         self.pick.lock().expect("pick").take()
     }
 
+    fn save_file(&self, _name: &str) -> Option<PathBuf> {
+        self.pick.lock().expect("pick").take()
+    }
+
     fn pick_file(&self, _directory: Option<&std::path::Path>) -> Option<PathBuf> {
         self.pick.lock().expect("pick").take()
     }

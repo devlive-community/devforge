@@ -10,7 +10,7 @@ import { SearchPopup } from "../search/SearchPopup.tsx";
 import { SettingsDialog } from "../settings/SettingsDialog.tsx";
 import { VersionBadge } from "../chrome/VersionBadge.tsx";
 import { NewProjectDialog } from "./NewProjectDialog.tsx";
-import { StackPicker } from "./StackPicker.tsx";
+import { Onboarding } from "./Onboarding.tsx";
 import {
   connectRecent,
   openProject,
@@ -170,7 +170,7 @@ export function Welcome() {
       <SearchPopup />
       <QuitDialog />
       <TelemetryQuestion />
-      <StackPicker />
+      <Onboarding />
       <NewProjectDialog open={creating} onOpenChange={setCreating} />
       <Toaster closeLabel={t("common.close")} />
     </div>

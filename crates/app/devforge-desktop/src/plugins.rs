@@ -123,6 +123,7 @@ pub struct Targets {
     pub symbols: Arc<SymbolSources>,
     pub file_systems: Arc<FileSystems>,
     pub file_templates: Arc<crate::file_templates::FileTemplates>,
+    pub onboarding_steps: Arc<crate::onboarding::Steps>,
     pub file_decorations: Arc<crate::file_decorations::FileDecorations>,
 }
 
@@ -1107,6 +1108,11 @@ impl Plugins {
                 .add_action(crate::file_templates::action_of(&template)?);
             self.targets.file_templates.add(template);
         }
+        for payload in extensions(manifest, crate::onboarding::ONBOARDING_POINT) {
+            self.targets
+                .onboarding_steps
+                .add(crate::onboarding::step_def(manifest, payload)?);
+        }
         for payload in extensions(manifest, TOOL_WINDOW_POINT) {
             let (window, view) = tool_window(manifest, &record.location, payload)?;
             if let Some(view) = view {
@@ -1235,6 +1241,7 @@ impl Plugins {
         self.targets.symbols.remove_plugin(plugin);
         self.targets.file_systems.remove_plugin(plugin);
         self.targets.file_templates.remove_plugin(plugin);
+        self.targets.onboarding_steps.remove_plugin(plugin);
         self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);

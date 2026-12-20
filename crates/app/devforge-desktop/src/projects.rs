@@ -31,6 +31,8 @@ pub trait Shell: Send + Sync + Debug {
     fn pick_folder(&self) -> Option<PathBuf>;
     /// Asks the user for a file, starting in `directory`; `None` if they cancel.
     fn pick_file(&self, directory: Option<&Path>) -> Option<PathBuf>;
+    /// Asks the user where to save a file, offering `name`; `None` if they cancel.
+    fn save_file(&self, name: &str) -> Option<PathBuf>;
     /// Shows `project` in its window, creating the window or focusing the one it has.
     fn show_project(&self, project: &ProjectInfo) -> Result<()>;
     /// The directory of the project shown in `window`, if it shows one.
