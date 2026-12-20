@@ -451,6 +451,16 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
 
 /// Starts the desktop application and blocks until it exits.
 pub fn run() {
+    run_with(tauri::generate_context!(), |_, _| {});
+}
+
+/// Starts the desktop application of a distribution built on this one: its own `context`
+/// (product, icons, shipped plugins), and `start` called once the core is up, before any
+/// window opens, such as to install the distribution's licensing.
+pub fn run_with(
+    context: tauri::Context<tauri::Wry>,
+    start: impl FnOnce(&tauri::AppHandle, &Arc<Core>) + Send + 'static,
+) {
     let exiting = Arc::new(AtomicBool::new(false));
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -465,6 +475,7 @@ pub fn run() {
             start_logging(app.handle());
             let shell = Arc::new(TauriShell::new(app.handle().clone()));
             let core = Arc::new(start_core(app.handle(), Arc::clone(&shell))?);
+            start(app.handle(), &core);
             let sessions = Arc::clone(&core);
             app.manage(Bridge::new(Arc::new(move |window: &str, endpoint: &_| {
                 sessions.session(window, endpoint)
@@ -510,7 +521,7 @@ pub fn run() {
                 _ => {}
             }
         })
-        .build(tauri::generate_context!());
+        .build(context);
     let app = match app {
         Ok(app) => app,
         Err(error) => {

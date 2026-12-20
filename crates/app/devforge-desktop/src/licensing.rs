@@ -100,6 +100,8 @@ pub struct Licensing {
     plugins: Arc<Plugins>,
     shell: Arc<dyn Shell>,
     activation: RwLock<Option<Arc<dyn LicenseActivation>>>,
+    /// What plugins were last made to follow.
+    applied: RwLock<Option<LicenseInfo>>,
     listeners: RwLock<Vec<Listener>>,
 }
 
@@ -117,6 +119,7 @@ impl Licensing {
             plugins,
             shell,
             activation: RwLock::new(None),
+            applied: RwLock::new(None),
             listeners: RwLock::new(Vec::new()),
         }
     }
@@ -166,17 +169,34 @@ impl Licensing {
         if !Step::of(method).is_some_and(|step| activation.steps().contains(&step)) {
             return Err(Error::new("license.method.unsupported").with("method", method));
         }
-        let before = activation.entitlements().license();
         let answer = activation.call(method, params);
         // Even a failed call may have changed the license (a lease that ended while renewing).
-        if activation.entitlements().license() != before {
-            self.apply(&activation);
-        }
+        self.refresh();
         answer
     }
 
+    /// Makes plugins and pages follow the license if it changed since they last did: after a
+    /// call, and when the activation saw it change by itself (a lease renewed in the
+    /// background, a license that ended while the IDE ran).
+    pub fn refresh(&self) {
+        let Some(activation) = self.activation() else {
+            return;
+        };
+        let now = activation.entitlements().license();
+        let applied = self
+            .applied
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        if applied.as_ref() != Some(&now) {
+            self.apply(&activation);
+        }
+    }
+
     fn apply(&self, activation: &Arc<dyn LicenseActivation>) {
-        let report = self.plugins.apply_entitlements(activation.entitlements());
+        let provider = activation.entitlements();
+        *self.applied.write().unwrap_or_else(|p| p.into_inner()) = Some(provider.license());
+        let report = self.plugins.apply_entitlements(provider);
         match report {
             Ok(report) if !report.problems.is_empty() => {
                 tracing::warn!(problems = ?report.problems, "plugins did not all follow the license");

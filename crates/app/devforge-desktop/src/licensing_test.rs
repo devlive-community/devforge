@@ -145,3 +145,26 @@ fn every_method_belongs_to_one_step() {
     assert_eq!(Step::of("deactivate"), Some(Step::Deactivate));
     assert_eq!(Step::of("restore"), None);
 }
+
+#[test]
+fn a_license_that_changed_by_itself_is_followed_on_refresh_once() {
+    let f = fixture("en-US");
+    let _ = f.load(&DisabledList::default());
+    let licensing = Licensing::new(Arc::clone(&f.plugins), Arc::new(FakeShell::default()));
+    licensing.refresh();
+    let fake = Arc::new(Fake {
+        edition: Mutex::new(Edition::Community),
+    });
+    let heard = Arc::new(Mutex::new(0));
+    let told = Arc::clone(&heard);
+    licensing.observe(move |_| *told.lock().expect("lock") += 1);
+    licensing.set_activation(Arc::clone(&fake) as Arc<dyn LicenseActivation>);
+    licensing.refresh();
+    assert_eq!(*heard.lock().expect("lock"), 1, "nothing changed");
+    // Renewed in the background.
+    *fake.edition.lock().expect("lock") = Edition::Ultimate;
+    licensing.refresh();
+    licensing.refresh();
+    assert_eq!(*heard.lock().expect("lock"), 2);
+    assert_eq!(licensing.view().edition, Edition::Ultimate);
+}
