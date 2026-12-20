@@ -94,3 +94,30 @@ fn contains_handler_panics() {
         "command.panicked"
     );
 }
+
+#[test]
+fn tells_the_observer_of_commands_that_run() {
+    let registry = CommandRegistry::new();
+    let scope = Scope::root("java");
+    registry
+        .register("java.build", &java(), &scope, Some("ready"), |_, _| {
+            Ok(Value::Null)
+        })
+        .expect("register");
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let record = std::sync::Arc::clone(&seen);
+    registry.observe(std::sync::Arc::new(move |id: &str, plugin: &PluginId| {
+        record.lock().expect("lock").push(format!("{id} {plugin}"));
+    }));
+    let ready: HashMap<String, Value> = HashMap::from([("ready".into(), json!(true))]);
+    registry
+        .execute("java.build", &ready, Value::Null)
+        .expect("run");
+    let _ = registry.execute("java.build", &HashMap::new(), Value::Null);
+    let _ = registry.execute("java.missing", &ready, Value::Null);
+    assert_eq!(
+        *seen.lock().expect("lock"),
+        ["java.build org.devlive.devforge.java"],
+        "only commands that run"
+    );
+}

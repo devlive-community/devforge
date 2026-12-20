@@ -28,9 +28,13 @@ struct Entry {
     handler: CommandHandler,
 }
 
+/// Told of every command that runs: its id and the plugin that registered it.
+pub type CommandObserver = Arc<dyn Fn(&str, &PluginId) + Send + Sync>;
+
 #[derive(Default)]
 pub struct CommandRegistry {
     commands: RwLock<BTreeMap<String, Entry>>,
+    observer: RwLock<Option<CommandObserver>>,
 }
 
 impl fmt::Debug for CommandRegistry {
@@ -119,6 +123,11 @@ impl CommandRegistry {
         })
     }
 
+    /// Tells `observer` of every command run from now on (replacing an earlier one).
+    pub fn observe(&self, observer: CommandObserver) {
+        *self.observer.write().unwrap_or_else(|p| p.into_inner()) = Some(observer);
+    }
+
     /// Runs a command. Handler panics become `command.panicked` errors.
     pub fn execute(&self, id: &str, context: &dyn ContextKeys, args: Value) -> Result<Value> {
         let entry = self
@@ -128,6 +137,14 @@ impl CommandRegistry {
             && !when.evaluate(context)
         {
             return Err(Error::new("command.disabled").with("command", id));
+        }
+        let observer = self
+            .observer
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        if let Some(observer) = observer {
+            observer(id, &entry.info.plugin);
         }
         match catch_unwind(AssertUnwindSafe(|| (entry.handler)(context, args))) {
             Ok(result) => result,
