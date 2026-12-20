@@ -80,6 +80,20 @@ impl Fetch for HttpFetch {
     }
 }
 
+/// Reads a repository at `url`: over HTTP through the network settings, or from a folder.
+pub(crate) fn repository_fetch(url: &str, downloads: &Arc<Downloads>) -> Arc<dyn Fetch> {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        Arc::new(HttpFetch {
+            base: url.trim_end_matches('/').to_string(),
+            downloads: Arc::clone(downloads),
+        })
+    } else {
+        Arc::new(LocalTransport::new(PathBuf::from(
+            url.trim_start_matches("file://"),
+        )))
+    }
+}
+
 /// A repository's state, for the page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -241,19 +255,6 @@ impl Marketplace {
         found
     }
 
-    fn fetch_for(&self, url: &str) -> Arc<dyn Fetch> {
-        if url.starts_with("http://") || url.starts_with("https://") {
-            Arc::new(HttpFetch {
-                base: url.to_string(),
-                downloads: Arc::clone(&self.downloads),
-            })
-        } else {
-            Arc::new(LocalTransport::new(PathBuf::from(
-                url.trim_start_matches("file://"),
-            )))
-        }
-    }
-
     /// Reads every repository again, then disables installed plugin versions they revoke.
     pub fn refresh(&self) -> MarketView {
         let definitions = self.definitions();
@@ -292,8 +293,12 @@ impl Marketplace {
                 .cache
                 .get()
                 .map(|dir| dir.join("repositories").join(&definition.id));
-            let client =
-                RepositoryClient::new(root, self.fetch_for(&definition.url), cache, now_ms)?;
+            let client = RepositoryClient::new(
+                root,
+                repository_fetch(&definition.url, &self.downloads),
+                cache,
+                now_ms,
+            )?;
             state
                 .clients
                 .insert(definition.id.clone(), (made_of, client));
@@ -523,7 +528,7 @@ struct InstallParams {
     path: String,
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))

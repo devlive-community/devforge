@@ -17,6 +17,7 @@ import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
+import { UpdateChannel } from "../updates/Updates.tsx";
 
 interface PageInfo {
   id: string;
@@ -117,6 +118,19 @@ function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Pr
       break;
     case "networkCheck":
       field = <NetworkCheck value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
+      break;
+    case "updateChannel":
+      field = (
+        <UpdateChannel
+          value={property.value}
+          disabled={disabled}
+          onChange={(value) => onSet(property.key, value)}
+          options={control.options.map((option) => ({
+            value: option.value,
+            label: option.title ? pluginText(plugin, option.title) : option.value,
+          }))}
+        />
+      );
       break;
     case "capabilityRoutes":
       field = <CapabilityRoutes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

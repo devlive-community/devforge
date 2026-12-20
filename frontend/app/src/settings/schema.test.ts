@@ -43,6 +43,13 @@ test("offers the theme picker where the schema asks for it", () => {
 
 test("sets and clears a capability route", () => {
   assert.deepEqual(controlFor({ type: "object", "x-control": "capabilityRoutes" }), { kind: "capabilityRoutes" });
+  assert.deepEqual(controlFor({ type: "string", enum: ["stable", "beta"], "x-enumTitles": ["s"], "x-control": "updateChannel" }), {
+    kind: "updateChannel",
+    options: [
+      { value: "stable", title: "s" },
+      { value: "beta", title: null },
+    ],
+  });
   const one = withChoice({}, "java", "completion", "a/b");
   assert.deepEqual(one, { java: { completion: "a/b" } });
   assert.deepEqual(withChoice(one, "java", "hover", "off"), { java: { completion: "a/b", hover: "off" } });

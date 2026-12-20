@@ -345,6 +345,28 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             }),
         ),
         (
+            // How the application updates itself; see updater.rs.
+            "updates",
+            "settings.pages.updates",
+            json!({
+                "type": "object",
+                "properties": {
+                    "channel": {
+                        "type": "string", "enum": ["stable", "beta", "nightly"], "default": "stable",
+                        "x-enumTitles": ["settings.updates.channels.stable", "settings.updates.channels.beta", "settings.updates.channels.nightly"],
+                        "x-control": "updateChannel",
+                        "title": "settings.updates.channel",
+                        "description": "settings.updates.channelHint", "x-order": 1
+                    },
+                    "checkAutomatically": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.updates.checkAutomatically",
+                        "description": "settings.updates.checkAutomaticallyHint", "x-order": 2
+                    }
+                }
+            }),
+        ),
+        (
             // Plugin repositories besides the official one; see marketplace.rs.
             "marketplace",
             "settings.pages.marketplace",

@@ -73,6 +73,7 @@ pub const OPEN_PLUGINS: &str = "platform.plugins.open";
 pub const PLUGINS_OPEN: &str = "plugins/open";
 /// Opens the license dialog of the window.
 pub const OPEN_LICENSE: &str = "platform.license.open";
+pub const CHECK_UPDATES: &str = "platform.update.check";
 
 /// Commands that open a file of an item (`{ "item": { "path": … } }`) in the window's editors.
 pub const PREVIEW_FILE: &str = "platform.editor.preview";
@@ -433,6 +434,12 @@ impl Menus {
         commands.register(OPEN_LICENSE, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
             license_windows.notify(&window, crate::licensing::OPEN, Value::Null);
+            Ok(Value::Null)
+        })?;
+        let update_windows = Arc::clone(&windows);
+        commands.register(CHECK_UPDATES, &platform, &scope, None, move |context, _| {
+            let window = window_of(context)?;
+            update_windows.notify(&window, crate::updater::OPEN, json!({ "check": true }));
             Ok(Value::Null)
         })?;
         let settings_windows = Arc::clone(&windows);
@@ -1102,6 +1109,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .in_group("File.Settings"),
         command("platform.plugins", "action.plugins", OPEN_PLUGINS).in_group("File.Settings"),
         command("platform.license", "action.license", OPEN_LICENSE).in_group("File.Settings"),
+        command("platform.updates", "action.checkUpdates", CHECK_UPDATES).in_group("File.Settings"),
         command(
             "platform.searchEverywhere",
             "action.searchEverywhere",

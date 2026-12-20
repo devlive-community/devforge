@@ -57,6 +57,7 @@ use crate::symbols::SymbolSources;
 use crate::tasks::{self, Tasks};
 use crate::templates::Templates;
 use crate::themes::Themes;
+use crate::updater::{Source, Updater};
 use crate::views::Views;
 use crate::workbench::{Anchor, ToolWindow, Workbench};
 use devforge_download::DownloadRequest;
@@ -99,6 +100,7 @@ pub struct Core {
     onboarding: Arc<Onboarding>,
     licensing: Arc<Licensing>,
     marketplace: Arc<Marketplace>,
+    updater: Arc<Updater>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -679,6 +681,12 @@ impl Core {
             Arc::clone(&settings),
         ));
         marketplace.set_windows(Arc::clone(&windows));
+        let updater = Arc::new(Updater::new(
+            Arc::clone(&downloads),
+            Arc::clone(&settings),
+            Source::built_in(),
+        ));
+        updater.set_windows(Arc::clone(&windows));
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),
@@ -706,6 +714,7 @@ impl Core {
             onboarding,
             licensing,
             marketplace,
+            updater,
             downloads,
             decorations,
             windows,
@@ -815,6 +824,11 @@ impl Core {
 
     pub fn plugins(&self) -> &Arc<Plugins> {
         &self.plugins
+    }
+
+    /// Updates of the application itself.
+    pub fn updater(&self) -> &Arc<Updater> {
+        &self.updater
     }
 
     /// Plugins offered by plugin repositories.
@@ -932,6 +946,7 @@ impl Core {
         self.onboarding.serve(&mut router)?;
         self.licensing.serve(&mut router)?;
         self.marketplace.serve(&mut router)?;
+        self.updater.serve(&mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

@@ -36,6 +36,7 @@ devforge-plugin-manager.workspace = true
 devforge-plugin-manifest.workspace = true
 devforge-plugin-repository.workspace = true
 devforge-plugin-resolver.workspace = true
+devforge-updater.workspace = true
 devforge-plugin-sign.workspace = true
 devforge-process-host.workspace = true
 devforge-protocol.workspace = true

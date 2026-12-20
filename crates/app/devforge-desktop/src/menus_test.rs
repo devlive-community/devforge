@@ -49,13 +49,13 @@ fn every_window_has_file_edit_and_window_menus() {
     assert_eq!(
         shape(&menus.main_menu("welcome")),
         format!(
-            "File[Open… - Settings… Plugins… Manage License…{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Navigate[Search Everywhere…] Window[Minimize Zoom]"
+            "File[Open… - Settings… Plugins… Manage License… Check for Updates…{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Navigate[Search Everywhere…] Window[Minimize Zoom]"
         )
     );
     assert_eq!(
         shape(&menus.main_menu("project-1")),
         format!(
-            "File[Open… Open File… - Save All - Settings… Plugins… Manage License… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files… - Show Quick Fixes… Generate… Reformat Code] Navigate[Search Everywhere… Class… File… Symbol… File Structure… Select in Project View - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info - Next Change Previous Change] Refactor[Rename… Move… Inline… Change Signature… Safe Delete… Pull Members Up… Push Members Down… - Extract[Variable… Constant… Field… Parameter… Method…] - Undo Refactoring] Run[Run Debug Run Current File Debug Current File Stop - Resume Program Pause Program Step Over Step Into Step Out - Toggle Line Breakpoint - Edit Configurations…] Window[Minimize Zoom - Split Right Split Down Annotate]"
+            "File[Open… Open File… - Save All - Settings… Plugins… Manage License… Check for Updates… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files… - Show Quick Fixes… Generate… Reformat Code] Navigate[Search Everywhere… Class… File… Symbol… File Structure… Select in Project View - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info - Next Change Previous Change] Refactor[Rename… Move… Inline… Change Signature… Safe Delete… Pull Members Up… Push Members Down… - Extract[Variable… Constant… Field… Parameter… Method…] - Undo Refactoring] Run[Run Debug Run Current File Debug Current File Stop - Resume Program Pause Program Step Over Step Into Step Out - Toggle Line Breakpoint - Edit Configurations…] Window[Minimize Zoom - Split Right Split Down Annotate]"
         )
     );
 }

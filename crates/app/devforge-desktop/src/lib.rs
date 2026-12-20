@@ -66,6 +66,7 @@ mod test_events;
 mod testing;
 mod text_diff;
 mod themes;
+mod updater;
 mod views;
 mod window;
 mod window_state;
@@ -362,6 +363,26 @@ fn start_logging(app: &AppHandle) {
 
 /// The core with the language packs shipped with the application and those the user
 /// installed, and the application database.
+/// Tells the updater what is running and how it is installed, and how to restart into an
+/// update; then lets it check.
+fn start_updates(app: &AppHandle, core: &Core) {
+    let updater = core.updater();
+    updater.set_current(app.package_info().version.clone());
+    if let Ok(exe) = std::env::current_exe() {
+        updater.set_installation(devforge_updater::Installation::detect(
+            std::env::consts::OS,
+            &exe,
+            std::env::var_os("APPIMAGE").map(std::path::PathBuf::from),
+        ));
+    }
+    let handle = app.clone();
+    updater.set_restart(Box::new(move |applied| match applied {
+        devforge_updater::Applied::Restart => handle.request_restart(),
+        devforge_updater::Applied::Quit => handle.exit(0),
+    }));
+    updater.start();
+}
+
 fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_base::Error> {
     let translations = Translations::new(i18n::system_locales())?;
     let store = match app.path().config_dir() {
@@ -423,6 +444,7 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         core.plugins().set_cache_root(cache.join("plugin-cache"));
         core.indexing().set_root(cache.join("index"));
         core.marketplace().set_cache(cache.join("marketplace"));
+        core.updater().set_cache(cache.join("updates"));
         core.declared_indexes()
             .shared()
             .set_dir(cache.join(shared_indexes::SHARED_DIR));
@@ -443,6 +465,7 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
     }
     core.marketplace().start();
+    start_updates(app, &core);
     if let Ok(config) = app.path().config_dir() {
         let file = config.join("devforge").join("keymap.json");
         if let Err(error) = core.menus().load_keymap(file) {

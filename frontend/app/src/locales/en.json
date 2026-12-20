@@ -439,6 +439,14 @@
       "key-id-mismatch": "A repository key does not match its id",
       "canonical-number": "The metadata of the repository holds a number that cannot be signed: {number}",
       "revocations-malformed": "The repository's revocation list is malformed"
+    },
+    "update": {
+      "not-configured": "This build has no update service",
+      "none": "No update is on offer",
+      "not-ready": "No update has been downloaded",
+      "unsupported": "This installation cannot update itself",
+      "archive-invalid": "The downloaded update is damaged: {reason}",
+      "io": "The update could not be written to {path}: {reason}"
     }
   },
   "menu": {
@@ -532,7 +540,8 @@
     "selectInProject": "Select in Project View",
     "runFile": "Run Current File",
     "debugFile": "Debug Current File",
-    "license": "Manage License…"
+    "license": "Manage License…",
+    "checkUpdates": "Check for Updates…"
   },
   "appMenu": {
     "services": "Services",
@@ -681,7 +690,8 @@
       "network": "Network",
       "languages": "Languages",
       "indexes": "Indexes",
-      "marketplace": "Marketplace"
+      "marketplace": "Marketplace",
+      "updates": "Updates"
     },
     "appearance": {
       "theme": "Theme",
@@ -788,6 +798,17 @@
     "marketplace": {
       "repositories": "Plugin repositories",
       "repositoriesHint": "Repositories to install plugins from besides the official one, such as a company mirror. Each needs a name, its address (https:// or a folder) and the path of the root.json it is trusted with."
+    },
+    "updates": {
+      "channel": "Update channel",
+      "channelHint": "Stable gets tested releases; Beta gets previews of the next release as well; Nightly gets every build.",
+      "channels": {
+        "stable": "Stable",
+        "beta": "Beta",
+        "nightly": "Nightly"
+      },
+      "checkAutomatically": "Check for updates automatically",
+      "checkAutomaticallyHint": "Checks when the IDE starts and twice a day. Updates are downloaded and installed only when you choose."
     }
   },
   "plugins": {
@@ -855,6 +876,24 @@
     "addRepository": "Add a Repository…",
     "revokedTitle": "Plugins were switched off because their publisher withdrew them",
     "revokedItem": "{name} {version}: {reason}"
+  },
+  "update": {
+    "current": "Version {version}",
+    "check": "Check Now",
+    "checking": "Checking…",
+    "upToDate": "You have the latest version",
+    "checkedAt": "Last checked {time}",
+    "available": "Version {version} is available",
+    "download": "Download",
+    "downloading": "Downloading…",
+    "ready": "Version {version} is ready to install",
+    "restart": "Restart to Update",
+    "failed": "Could not check for updates: {reason}",
+    "notConfigured": "This build does not update itself.",
+    "unsupported": "This installation is updated by the tool that installed it. Download version {version} from the website.",
+    "notes": "What’s new",
+    "readyToast": "Version {version} is ready",
+    "availableToast": "Version {version} is available"
   },
   "search": {
     "title": "Search everywhere",

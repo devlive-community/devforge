@@ -439,6 +439,14 @@
       "key-id-mismatch": "仓库密钥与其标识不符",
       "canonical-number": "仓库元数据中有无法签名的数字：{number}",
       "revocations-malformed": "仓库的撤回列表格式错误"
+    },
+    "update": {
+      "not-configured": "此版本没有更新服务",
+      "none": "没有可用的更新",
+      "not-ready": "尚未下载更新",
+      "unsupported": "此安装无法自行更新",
+      "archive-invalid": "下载的更新已损坏：{reason}",
+      "io": "无法将更新写入 {path}：{reason}"
     }
   },
   "menu": {
@@ -532,7 +540,8 @@
     "selectInProject": "在项目视图中定位",
     "runFile": "运行当前文件",
     "debugFile": "调试当前文件",
-    "license": "管理许可证…"
+    "license": "管理许可证…",
+    "checkUpdates": "检查更新…"
   },
   "appMenu": {
     "services": "服务",
@@ -681,7 +690,8 @@
       "network": "网络",
       "languages": "语言",
       "indexes": "索引",
-      "marketplace": "插件市场"
+      "marketplace": "插件市场",
+      "updates": "更新"
     },
     "appearance": {
       "theme": "主题",
@@ -788,6 +798,17 @@
     "marketplace": {
       "repositories": "插件仓库",
       "repositoriesHint": "除官方仓库外可安装插件的仓库，例如公司镜像。每个仓库需要名称、地址（https:// 或文件夹）以及受信任的 root.json 路径。"
+    },
+    "updates": {
+      "channel": "更新通道",
+      "channelHint": "稳定版获取经过测试的版本；Beta 同时获取下一版本的预览；Nightly 获取每一个构建。",
+      "channels": {
+        "stable": "稳定版",
+        "beta": "Beta",
+        "nightly": "Nightly"
+      },
+      "checkAutomatically": "自动检查更新",
+      "checkAutomaticallyHint": "在 IDE 启动时及每天两次检查。只有你选择后才会下载并安装更新。"
     }
   },
   "plugins": {
@@ -855,6 +876,24 @@
     "addRepository": "添加仓库…",
     "revokedTitle": "以下插件已被发布者撤回，已自动停用",
     "revokedItem": "{name} {version}：{reason}"
+  },
+  "update": {
+    "current": "版本 {version}",
+    "check": "立即检查",
+    "checking": "正在检查…",
+    "upToDate": "已是最新版本",
+    "checkedAt": "上次检查 {time}",
+    "available": "有新版本 {version}",
+    "download": "下载",
+    "downloading": "正在下载…",
+    "ready": "版本 {version} 已可安装",
+    "restart": "重启以更新",
+    "failed": "无法检查更新：{reason}",
+    "notConfigured": "此版本不会自动更新。",
+    "unsupported": "此安装由安装它的工具负责更新。请从网站下载版本 {version}。",
+    "notes": "新功能",
+    "readyToast": "版本 {version} 已准备好",
+    "availableToast": "有新版本 {version}"
   },
   "search": {
     "title": "搜索全部",
