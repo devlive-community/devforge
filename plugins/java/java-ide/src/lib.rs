@@ -33,8 +33,9 @@ pub use navigate::{
     ClassMember, Completion, Completions, Deleting, Edit, ExtractChoice, ExtractKind,
     ExtractTarget, Extracting, GenerateAction, GenerateMember, Generated, GeneratedEdit,
     HierarchyNode, Hover, InlayHint, Inlining, MemberMove, MemberTarget, Moving, MovingMembers,
-    NewParameter, NewSignature, Place, Project, Rename, RenameConflict, RenameEdit, RenameTarget,
-    Renaming, Signature, SignatureHelp, SignatureInfo, SignatureParameter, Signing, SourceFile,
+    NewParameter, NewSignature, Place, Project, QuickFix, Rename, RenameConflict, RenameEdit,
+    RenameTarget, Renaming, Signature, SignatureHelp, SignatureInfo, SignatureParameter, Signing,
+    SourceFile,
 };
 pub use outline::{OutlineNode, outline};
 pub use ranges::ranges;

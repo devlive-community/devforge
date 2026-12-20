@@ -353,6 +353,53 @@ impl Navigation {
         })
     }
 
+    /// `quickFixes` of the language service (`{path, text, offset}`): the fixes for the problems
+    /// at `offset`, `{fixes: [{id, title, params}]}` (`title` a message of the plugin); `null`
+    /// when the file is in no open project.
+    pub fn quick_fixes(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        let PlaceArgs { path, text, offset } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        let fixes: Vec<Value> = project
+            .quick_fixes(&file, offset)
+            .iter()
+            .map(|fix| json!({ "id": fix.id, "title": fix.title, "params": params(&fix.params) }))
+            .collect();
+        Ok(json!({ "fixes": fixes }))
+    }
+
+    /// `quickFix` of the language service (`{path, text, offset, fix}`): the change set of the
+    /// fix `fix` for the problems at `offset`, titled as the fix; or `{problem}`.
+    pub fn quick_fix(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct FixArgs {
+            path: PathBuf,
+            text: String,
+            offset: usize,
+            fix: String,
+        }
+        let FixArgs {
+            path,
+            text,
+            offset,
+            fix,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(path, text);
+        Ok(match project.quick_fix(&file, offset, &fix) {
+            Ok((fix, edits)) => change_set(&edits, fix.title, params(&fix.params)),
+            Err(problem) => json!({ "problem": problem }),
+        })
+    }
+
     /// `prepareMoveMembers` of the language service (`{path, text, offset, direction}`,
     /// `direction` `up` or `down`): the class at `offset`, its members and where they can go,
     /// `{class, members: [{id, kind, name, canBeAbstract, selected}], targets: [{class,
@@ -1113,6 +1160,16 @@ fn extract_args(args: Value) -> Result<ExtractArgs> {
         name: raw.name,
         all: raw.all,
     })
+}
+
+/// Message parameters as an object.
+fn params(params: &[(&'static str, String)]) -> Value {
+    Value::Object(
+        params
+            .iter()
+            .map(|(key, value)| ((*key).to_string(), json!(value)))
+            .collect(),
+    )
 }
 
 fn change_set(rename: &Rename, title: &str, title_params: Value) -> Value {

@@ -1,0 +1,230 @@
+//! Quick fixes: what the problems at an offset can be fixed with, each a change of the project
+//! like a refactoring's.
+//!
+//! The problems are the file's semantic diagnostics that cover the offset, or when none does,
+//! those on its line. A fix is named by an id that says what it does (`import:java.util.List`),
+//! so applying one finds it again among the fixes of the same place.
+
+use devforge_java_resolve::ClassPath;
+use devforge_java_stubs::Modifiers;
+use devforge_java_syntax::kinds::IMPORT_DECL;
+use devforge_syntax::{SyntaxNode, TextRange, TextSize};
+
+use super::inline::Edits;
+use super::{Project, Rename, SourceFile, complete};
+use crate::Diagnostic;
+
+/// How many classes to offer to import for one name.
+const IMPORTABLE: usize = 12;
+
+/// A fix the user can choose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuickFix {
+    /// What the fix does; given back to apply it.
+    pub id: String,
+    /// A message key of the plugin.
+    pub title: &'static str,
+    pub params: Vec<(&'static str, String)>,
+}
+
+/// What a fix does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Fix {
+    /// Imports the class (binary name).
+    Import(String),
+    /// Removes the import declaration covering the range.
+    RemoveImport(TextRange),
+    /// Removes every import the file does not use.
+    RemoveUnusedImports,
+}
+
+impl Project {
+    /// The fixes for the problems at `offset` (bytes) of `file`, in the order to offer them.
+    pub fn quick_fixes(&self, file: &SourceFile, offset: usize) -> Vec<QuickFix> {
+        self.as_of(file, |project| {
+            project
+                .fixes_at(file, offset)
+                .into_iter()
+                .map(|(fix, _)| fix)
+                .collect()
+        })
+    }
+
+    /// The edits of the fix `id` for the problems at `offset`, with its title.
+    pub fn quick_fix(
+        &self,
+        file: &SourceFile,
+        offset: usize,
+        id: &str,
+    ) -> Result<(QuickFix, Rename), &'static str> {
+        self.as_of(file, |project| {
+            let (fix, what) = project
+                .fixes_at(file, offset)
+                .into_iter()
+                .find(|(fix, _)| fix.id == id)
+                .ok_or("java.fix.gone")?;
+            let edits = project.apply(file, &what)?;
+            Ok((fix, edits))
+        })
+    }
+
+    /// The problems a fix at `offset` is for: those covering it, else those on its line.
+    fn problems_at(&self, file: &SourceFile, offset: usize) -> Vec<Diagnostic> {
+        let all = self.semantic_diagnostics(file);
+        let covering: Vec<Diagnostic> = all
+            .iter()
+            .filter(|d| d.start as usize <= offset && offset <= d.end as usize)
+            .cloned()
+            .collect();
+        if !covering.is_empty() {
+            return covering;
+        }
+        let text = &file.text;
+        let offset = offset.min(text.len());
+        let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
+        let line_end = text[offset..].find('\n').map_or(text.len(), |i| offset + i);
+        all.into_iter()
+            .filter(|d| line_start <= d.start as usize && d.start as usize <= line_end)
+            .collect()
+    }
+
+    fn fixes_at(&self, file: &SourceFile, offset: usize) -> Vec<(QuickFix, Fix)> {
+        let mut found: Vec<(QuickFix, Fix)> = Vec::new();
+        let mut add = |fix: Fix, title: &'static str, params: Vec<(&'static str, String)>| {
+            let id = match &fix {
+                Fix::Import(binary) => format!("import:{binary}"),
+                Fix::RemoveImport(range) => {
+                    format!("removeImport:{}", range.start().raw())
+                }
+                Fix::RemoveUnusedImports => "removeUnusedImports".to_string(),
+            };
+            if !found.iter().any(|(known, _)| known.id == id) {
+                found.push((QuickFix { id, title, params }, fix));
+            }
+        };
+        let problems = self.problems_at(file, offset);
+        for problem in &problems {
+            let range = TextRange::new(to_size(problem.start), to_size(problem.end));
+            let in_import = import_at(&file.root, range).is_some();
+            match problem.key {
+                "java.check.unknown-type" if !in_import => {
+                    let written = problem.params.get("name").cloned().unwrap_or_default();
+                    for binary in self.importable(file, &written) {
+                        let name = binary.replace('$', ".");
+                        add(Fix::Import(binary), "java.fix.import", vec![("name", name)]);
+                    }
+                }
+                "java.check.unknown-type" | "java.check.unknown-package" => {
+                    add(
+                        Fix::RemoveImport(range),
+                        "java.fix.removeImport",
+                        Vec::new(),
+                    );
+                }
+                "java.check.unused-import" => {
+                    add(
+                        Fix::RemoveImport(range),
+                        "java.fix.removeImport",
+                        Vec::new(),
+                    );
+                    let unused = self
+                        .semantic_diagnostics(file)
+                        .iter()
+                        .filter(|d| d.key == "java.check.unused-import")
+                        .count();
+                    if unused > 1 {
+                        add(
+                            Fix::RemoveUnusedImports,
+                            "java.fix.removeUnusedImports",
+                            Vec::new(),
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// The classes a type written `written` (`List`, `Map.Entry`) may be imported from: the
+    /// public top-level classes named as its first part, outside the file's package and
+    /// `java.lang`; the JDK's first.
+    fn importable(&self, file: &SourceFile, written: &str) -> Vec<String> {
+        let simple = written.split('.').next().unwrap_or_default();
+        if simple.is_empty() {
+            return Vec::new();
+        }
+        let own = file.tree.package.clone().unwrap_or_default();
+        let classes = &self.classes;
+        let mut found: Vec<String> = classes
+            .top_level_classes()
+            .filter(|binary| {
+                let (package, name) = binary.rsplit_once('.').unwrap_or(("", binary));
+                name == simple
+                    && !package.is_empty()
+                    && package != own
+                    && package != "java.lang"
+                    && classes.exported(package)
+                    && classes
+                        .class(binary)
+                        .is_none_or(|info| info.modifiers.has(Modifiers::PUBLIC))
+            })
+            .map(str::to_string)
+            .collect();
+        let rank = |binary: &str| {
+            if binary.starts_with("java.") {
+                0
+            } else if binary.starts_with("javax.") {
+                1
+            } else {
+                2
+            }
+        };
+        found.sort_by(|a, b| (rank(a), a).cmp(&(rank(b), b)));
+        found.truncate(IMPORTABLE);
+        found
+    }
+
+    fn apply(&self, file: &SourceFile, fix: &Fix) -> Result<Rename, &'static str> {
+        let mut edits = Edits::default();
+        match fix {
+            Fix::Import(binary) => {
+                for edit in complete::import_edits(&file.root, std::slice::from_ref(binary)) {
+                    let range = TextRange::new(to_size(edit.start), to_size(edit.end));
+                    edits.replace(file, range, edit.insert);
+                }
+            }
+            Fix::RemoveImport(range) => {
+                let import = import_at(&file.root, *range).ok_or("java.fix.gone")?;
+                edits.remove_declaration(file, &import);
+            }
+            Fix::RemoveUnusedImports => {
+                for problem in self.semantic_diagnostics(file) {
+                    if problem.key != "java.check.unused-import" {
+                        continue;
+                    }
+                    let range = TextRange::new(to_size(problem.start), to_size(problem.end));
+                    if let Some(import) = import_at(&file.root, range) {
+                        edits.remove_declaration(file, &import);
+                    }
+                }
+            }
+        }
+        Ok(edits.finish())
+    }
+}
+
+/// The import declaration around `range`.
+fn import_at(root: &SyntaxNode, range: TextRange) -> Option<SyntaxNode> {
+    root.children()
+        .filter(|c| c.kind() == IMPORT_DECL)
+        .find(|import| import.text_range().contains_range(range))
+}
+
+fn to_size(at: impl TryInto<u32>) -> TextSize {
+    TextSize::from(at.try_into().unwrap_or(u32::MAX))
+}
+
+#[cfg(test)]
+#[path = "fixes_test.rs"]
+mod tests;

@@ -960,3 +960,37 @@ fn safe_deletes_and_member_moves_are_change_sets_of_the_project() {
     assert_eq!(set["titleParams"], json!({ "count": 1, "class": "Base" }));
     assert_eq!(set["changes"].as_array().expect("changes").len(), 2);
 }
+
+#[test]
+fn quick_fixes_are_listed_and_made_as_change_sets() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let main = root.join("src/main/java");
+    let path = main.join("p/Leaf.java");
+    let text = "package p;\nclass Leaf {\n}\n";
+    write(&path, text);
+    let sources = Arc::new(Fake(Mutex::new(model(&main))));
+    let navigation = Arc::new(Navigation::default());
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    let mut at = json!({ "path": path, "version": 1, "text": text, "offset": 12 });
+    assert_eq!(
+        navigation
+            .quick_fixes(at.clone(), &*sources)
+            .expect("fixes"),
+        json!({ "fixes": [] })
+    );
+    at["fix"] = json!("removeUnusedImports");
+    assert_eq!(
+        navigation.quick_fix(at, &*sources).expect("fix"),
+        json!({ "problem": "java.fix.gone" })
+    );
+    let outside =
+        json!({ "path": dir.path().join("Other.java"), "version": 1, "text": text, "offset": 0 });
+    assert_eq!(
+        navigation.quick_fixes(outside, &*sources).expect("outside"),
+        Value::Null
+    );
+}

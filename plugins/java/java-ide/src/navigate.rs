@@ -1042,8 +1042,11 @@ mod safe_delete;
 #[path = "signature.rs"]
 mod signature;
 pub use safe_delete::Deleting;
+#[path = "fixes.rs"]
+mod fixes;
 #[path = "members.rs"]
 mod members;
+pub use fixes::QuickFix;
 pub use inline::Inlining;
 pub use members::{ClassMember, MemberMove, MemberTarget, MovingMembers};
 pub use signature::{NewParameter, NewSignature, Signature, SignatureParameter, Signing};

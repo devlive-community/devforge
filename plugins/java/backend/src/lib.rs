@@ -198,6 +198,12 @@ impl Plugin for JavaPlugin {
             ("java", "moveMembers") => self
                 .navigation
                 .move_members(args, &HostSources(host.host().clone())),
+            ("java", "quickFixes") => self
+                .navigation
+                .quick_fixes(args, &HostSources(host.host().clone())),
+            ("java", "quickFix") => self
+                .navigation
+                .quick_fix(args, &HostSources(host.host().clone())),
             ("java", "hover") => self.navigation.hover(args),
             ("java", "completion") => self.navigation.complete(args),
             ("java", "signatureHelp") => self.navigation.signature_help(args),

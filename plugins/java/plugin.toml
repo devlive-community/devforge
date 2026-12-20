@@ -86,6 +86,7 @@ capabilities = [
   "changeSignature",
   "safeDelete",
   "moveMembers",
+  "quickFix",
   "diagnostics",
 ]
 triggers = ["."]
