@@ -5,7 +5,7 @@ use devforge_base::Result;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{Fetch, Repository, key_id, key_object, parse_utc, sign_metadata};
+use super::{Fetch, Repository, format_utc, key_id, key_object, parse_utc, sign_metadata};
 use crate::key::{KeyPair, hex};
 
 const FUTURE: &str = "2030-01-01T00:00:00Z";
@@ -449,4 +449,11 @@ fn times_are_read_in_utc() {
     assert_eq!(parse_utc("2027-06-01T08:30:05Z"), Some(1_811_838_605_000));
     assert_eq!(parse_utc("2027-06-01T08:30:05+01:00"), None);
     assert_eq!(parse_utc("2027-13-01T00:00:00Z"), None);
+    for time in [
+        "1970-01-01T00:00:00Z",
+        "2000-02-29T23:59:59Z",
+        "2027-06-01T08:30:05Z",
+    ] {
+        assert_eq!(format_utc(parse_utc(time).expect("time")), time);
+    }
 }

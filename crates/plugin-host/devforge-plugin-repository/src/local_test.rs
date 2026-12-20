@@ -1,7 +1,7 @@
 use std::fs;
 
 use super::LocalTransport;
-use crate::client::Transport;
+use devforge_plugin_sign::Fetch;
 
 #[test]
 fn reads_files_inside_the_repository_only() {
@@ -18,7 +18,7 @@ fn reads_files_inside_the_repository_only() {
         None
     );
     let error = transport.fetch("targets/a/x.dfp", 4).expect_err("large");
-    assert_eq!(error.code(), "repository.too-large");
+    assert_eq!(error.code(), "tuf.too-large");
     for path in ["../secret", "/etc/passwd", "targets//x", "a\\b", ""] {
         let error = transport.fetch(path, 10).expect_err(path);
         assert_eq!(error.code(), "repository.path.invalid", "{path}");

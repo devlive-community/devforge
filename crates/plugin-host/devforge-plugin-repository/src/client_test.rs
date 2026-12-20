@@ -1,15 +1,17 @@
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use devforge_plugin_manifest::Manifest;
 use devforge_plugin_sign::KeyPair;
 use semver::Version;
 
-use super::{RepositoryClient, TrustedState};
+use super::RepositoryClient;
 use crate::local::{LocalTransport, RepositoryEditor, RepositoryKeys};
 
-const DAY: u64 = 86_400;
-const NOW: u64 = 1_800_000_000;
+const DAY: u64 = 86_400_000;
+const NOW: u64 = 1_800_000_000_000;
 
 fn keys(base: u8) -> RepositoryKeys {
     RepositoryKeys {
@@ -47,15 +49,20 @@ fn repository(dir: &Path) -> RepositoryEditor {
     editor
 }
 
-fn new_client(dir: &Path) -> RepositoryClient<LocalTransport> {
-    let root = fs::read(dir.join("root.json")).expect("root");
+/// A client of the repository in `dir`, whose clock `now` sets.
+fn client(dir: &Path, now: &Arc<AtomicU64>, cache: Option<&Path>) -> RepositoryClient {
+    let root = fs::read(dir.join("1.root.json")).expect("root");
+    let now = Arc::clone(now);
     RepositoryClient::new(
-        LocalTransport::new(dir.to_path_buf()),
-        TrustedState::from_root(&root).expect("trusted root"),
+        &root,
+        Arc::new(LocalTransport::new(dir.to_path_buf())),
+        cache.map(Path::to_path_buf),
+        move || now.load(Ordering::Relaxed),
     )
+    .expect("client")
 }
 
-fn paths(client: &RepositoryClient<LocalTransport>) -> Vec<String> {
+fn paths(client: &RepositoryClient) -> Vec<String> {
     client.offers().into_iter().map(|o| o.path).collect()
 }
 
@@ -63,9 +70,10 @@ fn paths(client: &RepositoryClient<LocalTransport>) -> Vec<String> {
 fn lists_and_fetches_verified_packages() {
     let dir = tempfile::tempdir().expect("temp");
     repository(dir.path());
-    let mut client = new_client(dir.path());
+    let now = Arc::new(AtomicU64::new(NOW + 1));
+    let mut client = client(dir.path(), &now, None);
     assert!(client.offers().is_empty());
-    client.update(NOW + 1).expect("update");
+    client.update().expect("update");
     assert_eq!(
         paths(&client),
         [
@@ -75,7 +83,8 @@ fn lists_and_fetches_verified_packages() {
     );
     let offer = &client.offers()[1];
     assert_eq!(offer.version(), &Version::new(1, 0, 0));
-    assert!(!offer.revoked);
+    assert_eq!(offer.manifest, manifest("maven", "1.0.0"));
+    assert!(offer.revoked.is_none());
     assert_eq!(
         client.fetch_package(&offer.path).expect("fetch"),
         b"maven one"
@@ -88,149 +97,106 @@ fn lists_and_fetches_verified_packages() {
     // A tampered package is refused.
     fs::write(dir.path().join("targets").join(&offer.path), b"maven 0ne").expect("tamper");
     let error = client.fetch_package(&offer.path).expect_err("tampered");
-    assert_eq!(error.code(), "repository.digest-mismatch");
-
-    // The trusted state survives a restart.
-    let json = serde_json::to_vec(client.state()).expect("save");
-    let state: TrustedState = serde_json::from_slice(&json).expect("load");
-    assert_eq!(&state, client.state());
+    assert_eq!(error.code(), "tuf.hash-mismatch");
 }
 
 #[test]
 fn follows_updates_and_revocations() {
     let dir = tempfile::tempdir().expect("temp");
     let mut editor = repository(dir.path());
-    let mut client = new_client(dir.path());
-    client.update(NOW).expect("first");
+    let now = Arc::new(AtomicU64::new(NOW));
+    let mut client = client(dir.path(), &now, None);
+    client.update().expect("first");
 
     editor
         .add_package("maven-1.1.0.dfp", b"maven 1.1", manifest("maven", "1.1.0"))
         .expect("add");
-    editor.revoke("org.devlive.devforge.maven", &Version::new(1, 0, 0));
+    editor.revoke("org.devlive.devforge.maven", "1.0.0", "vulnerability");
     editor.publish(NOW + 10).expect("publish");
-    client.update(NOW + 20).expect("second");
-    assert_eq!(client.offers().len(), 3);
-    assert!(client.is_revoked("org.devlive.devforge.maven", &Version::new(1, 0, 0)));
+    now.store(NOW + 20, Ordering::Relaxed);
+    client.update().expect("second");
+    assert_eq!(client.offers().len(), 3, "the revocation list is no offer");
+    assert_eq!(
+        client
+            .is_revoked("org.devlive.devforge.maven", &Version::new(1, 0, 0))
+            .map(|r| r.reason.as_str()),
+        Some("vulnerability")
+    );
     let error = client
         .fetch_package("org.devlive.devforge.maven/maven-1.0.0.dfp")
         .expect_err("revoked");
     assert_eq!(error.code(), "repository.target.revoked");
 
-    // Reopening the repository continues its versions.
+    // Reopening the repository continues its versions and keeps its revocations.
     let mut editor =
         RepositoryEditor::open(dir.path().to_path_buf(), keys(1), 7 * DAY).expect("open");
+    editor.revoke_key(
+        &KeyPair::from_seed(&[50; 32]).public().to_hex(),
+        "key-compromised",
+    );
     editor.publish(NOW + 30).expect("publish");
-    client.update(NOW + 40).expect("third");
-    assert_eq!(client.state().targets.as_ref().map(|t| t.version), Some(3));
-}
-
-fn copy(dir: &Path, names: &[&str], to: &Path) {
-    for name in names {
-        fs::copy(dir.join(name), to.join(name)).expect("copy");
-    }
-}
-
-#[test]
-fn refuses_rollback_freeze_and_mixed_metadata() {
-    let dir = tempfile::tempdir().expect("temp");
-    let old = tempfile::tempdir().expect("old");
-    let mut editor = repository(dir.path());
-    copy(
-        dir.path(),
-        &["timestamp.json", "snapshot.json", "targets.json"],
-        old.path(),
-    );
-    let mut client = new_client(dir.path());
-    client.update(NOW).expect("first");
-    editor.publish(NOW + 10).expect("publish");
-    client.update(NOW + 20).expect("second");
-
-    // Replaying the old metadata is a rollback.
-    let new = tempfile::tempdir().expect("new");
-    copy(
-        dir.path(),
-        &["timestamp.json", "snapshot.json", "targets.json"],
-        new.path(),
-    );
-    copy(
-        old.path(),
-        &["timestamp.json", "snapshot.json", "targets.json"],
-        dir.path(),
-    );
-    let error = client.update(NOW + 30).expect_err("rollback");
-    assert_eq!(error.code(), "repository.metadata.rollback");
-
-    // A new timestamp with an old snapshot does not match what the timestamp promises.
-    copy(new.path(), &["timestamp.json"], dir.path());
-    let mut fresh = new_client(dir.path());
-    let error = fresh.update(NOW + 30).expect_err("mixed");
+    now.store(NOW + 40, Ordering::Relaxed);
+    client.update().expect("third");
     assert!(
-        matches!(
-            error.code(),
-            "repository.length-mismatch" | "repository.digest-mismatch"
-        ),
-        "{error:?}"
+        client
+            .is_revoked("org.devlive.devforge.maven", &Version::new(1, 0, 0))
+            .is_some()
     );
-    copy(new.path(), &["snapshot.json", "targets.json"], dir.path());
-    client.update(NOW + 30).expect("restored");
-    fresh.update(NOW + 30).expect("fresh restored");
-
-    // Metadata that is not refreshed expires: the repository cannot freeze a client.
-    let error = client.update(NOW + 8 * DAY).expect_err("frozen");
-    assert_eq!(error.code(), "repository.metadata.expired");
-    editor.refresh_timestamp(NOW + 8 * DAY).expect("refresh");
-    // Only the timestamp was refreshed; the snapshot and targets have expired too.
-    let error = client.update(NOW + 8 * DAY).expect_err("stale");
-    assert_eq!(error.code(), "repository.metadata.expired");
+    assert_eq!(client.revocations().keys.len(), 1);
 }
 
 #[test]
-fn rejects_metadata_signed_by_the_wrong_keys() {
+fn refuses_rollback_and_frozen_metadata() {
     let dir = tempfile::tempdir().expect("temp");
-    repository(dir.path());
-    // Someone with only their own keys rewrites the repository.
-    let forged = tempfile::tempdir().expect("forged");
-    let mut other =
-        RepositoryEditor::create(forged.path().to_path_buf(), keys(50), NOW, DAY).expect("create");
-    other
-        .add_package("maven-9.0.0.dfp", b"evil", manifest("maven", "9.0.0"))
-        .expect("add");
-    other.publish(NOW).expect("publish");
-    copy(
-        forged.path(),
-        &["timestamp.json", "snapshot.json", "targets.json"],
-        dir.path(),
-    );
-    let mut client = new_client(dir.path());
-    let error = client.update(NOW).expect_err("forged");
-    assert_eq!(error.code(), "repository.signature.threshold");
+    let cache = tempfile::tempdir().expect("cache");
+    let mut editor = repository(dir.path());
+    let old = tempfile::tempdir().expect("old");
+    for name in ["timestamp.json", "snapshot.json", "targets.json"] {
+        fs::copy(dir.path().join(name), old.path().join(name)).expect("copy");
+    }
+    editor.publish(NOW + 10).expect("publish");
+    let now = Arc::new(AtomicU64::new(NOW + 20));
+    client(dir.path(), &now, Some(cache.path()))
+        .update()
+        .expect("v2");
 
-    // A new root signed only by the forger is not followed.
-    fs::copy(
-        forged.path().join("1.root.json"),
-        dir.path().join("2.root.json"),
-    )
-    .expect("root");
-    let error = client.update(NOW).expect_err("root");
-    assert_eq!(error.code(), "repository.signature.threshold");
+    // The old metadata served again, to a client restarted with what it kept.
+    for name in ["timestamp.json", "snapshot.json", "targets.json"] {
+        fs::copy(old.path().join(name), dir.path().join(name)).expect("copy");
+    }
+    let error = client(dir.path(), &now, Some(cache.path()))
+        .update()
+        .expect_err("rollback");
+    assert_eq!(error.code(), "tuf.rollback");
+
+    // A repository nobody re-signs freezes.
+    editor.publish(NOW + 30).expect("publish");
+    now.store(NOW + 8 * DAY, Ordering::Relaxed);
+    let error = client(dir.path(), &now, None).update().expect_err("frozen");
+    assert_eq!(error.code(), "tuf.expired");
+    editor.refresh_timestamp(NOW + 2 * DAY).expect("refresh");
+    now.store(NOW + 3 * DAY, Ordering::Relaxed);
+    client(dir.path(), &now, None)
+        .update()
+        .expect("fresh again");
 }
 
 #[test]
 fn follows_key_rotation() {
     let dir = tempfile::tempdir().expect("temp");
     let mut editor = repository(dir.path());
-    let mut client = new_client(dir.path());
-    client.update(NOW).expect("first");
+    let now = Arc::new(AtomicU64::new(NOW));
+    let mut client = client(dir.path(), &now, None);
+    client.update().expect("first");
     editor.rotate_keys(keys(20), NOW + 10).expect("rotate");
-    client.update(NOW + 20).expect("after rotation");
-    assert_eq!(client.state().root.version, 2);
+    now.store(NOW + 20, Ordering::Relaxed);
+    client.update().expect("rotated");
     assert_eq!(paths(&client).len(), 2);
-    // A client that only knows root 1 still gets there.
-    let mut fresh = RepositoryClient::new(
-        LocalTransport::new(dir.path().to_path_buf()),
-        TrustedState::from_root(&fs::read(dir.path().join("1.root.json")).expect("root"))
-            .expect("trusted"),
-    );
-    fresh.update(NOW + 20).expect("fresh");
-    assert_eq!(fresh.state().root.version, 2);
+
+    // Metadata signed with the old keys no longer counts.
+    let mut stale =
+        RepositoryEditor::open(dir.path().to_path_buf(), keys(1), 7 * DAY).expect("open");
+    stale.publish(NOW + 30).expect("publish");
+    let error = client.update().expect_err("old keys");
+    assert_eq!(error.code(), "tuf.signature-threshold");
 }

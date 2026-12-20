@@ -18,4 +18,6 @@ pub use canonical::canonical;
 pub use key::{KeyPair, PublicKey};
 pub use revocation::{REVOCATIONS, Revocations, RevokedKey, RevokedPlugin};
 pub use signature::{TrustLevel, TrustStore, Verified, countersign, sign_author, verify_package};
-pub use tuf::{Fetch, Repository, Target, key_id, key_object, sign_metadata};
+pub use tuf::{
+    Fetch, Repository, Target, format_utc, key_id, key_object, parse_utc, sign_metadata,
+};
