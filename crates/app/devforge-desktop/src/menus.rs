@@ -71,6 +71,8 @@ pub const FIND_IN_FILES_OPEN: &str = "findInFiles/open";
 pub const OPEN_PLUGINS: &str = "platform.plugins.open";
 /// Tells a window to show the plugin manager.
 pub const PLUGINS_OPEN: &str = "plugins/open";
+/// Opens the license dialog of the window.
+pub const OPEN_LICENSE: &str = "platform.license.open";
 
 /// Commands that open a file of an item (`{ "item": { "path": … } }`) in the window's editors.
 pub const PREVIEW_FILE: &str = "platform.editor.preview";
@@ -425,6 +427,12 @@ impl Menus {
         commands.register(OPEN_PLUGINS, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
             plugins_windows.notify(&window, PLUGINS_OPEN, Value::Null);
+            Ok(Value::Null)
+        })?;
+        let license_windows = Arc::clone(&windows);
+        commands.register(OPEN_LICENSE, &platform, &scope, None, move |context, _| {
+            let window = window_of(context)?;
+            license_windows.notify(&window, crate::licensing::OPEN, Value::Null);
             Ok(Value::Null)
         })?;
         let settings_windows = Arc::clone(&windows);
@@ -1093,6 +1101,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("CmdOrCtrl+,")
             .in_group("File.Settings"),
         command("platform.plugins", "action.plugins", OPEN_PLUGINS).in_group("File.Settings"),
+        command("platform.license", "action.license", OPEN_LICENSE).in_group("File.Settings"),
         command(
             "platform.searchEverywhere",
             "action.searchEverywhere",

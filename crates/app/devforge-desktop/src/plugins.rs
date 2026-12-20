@@ -28,10 +28,10 @@ use devforge_core::{ActionDef, GroupDef, MenuRegistry, Placement, WhenExpr};
 use devforge_ext::{ExtensionRegistry, MessageBus, Scope};
 use devforge_i18n::{Messages, SOURCE_LOCALE, parse_messages};
 use devforge_plugin_manager::{
-    ChangeOutcome, DisabledList, InstallReason, InstalledPlugin, Journal, Origin, PluginDirs,
-    PluginInstance, PluginManager, PluginRecord, PluginRegistry, PluginState, RuntimeLoaders,
-    StagedPlugin, Staging, Target, UpdateFiles, added_permissions, check_path, kept_version,
-    read_language_pack, scan_installed,
+    ChangeOutcome, DisabledList, EntitlementProvider, InstallReason, InstalledPlugin, Journal,
+    Origin, PluginDirs, PluginInstance, PluginManager, PluginRecord, PluginRegistry, PluginState,
+    RuntimeLoaders, StagedPlugin, Staging, Target, UpdateFiles, added_permissions, check_path,
+    kept_version, read_language_pack, scan_installed,
 };
 use devforge_plugin_manifest::{ActionDecl, Manifest, Permissions, Runtime};
 use devforge_plugin_resolver::Environment;
@@ -806,6 +806,18 @@ impl Plugins {
         } else {
             manager.disable(id)?
         };
+        self.reconcile();
+        Ok(ChangeReport::of(outcome))
+    }
+
+    /// Replaces what the license grants: plugins it no longer covers stop, newly covered ones
+    /// start.
+    pub fn apply_entitlements(
+        &self,
+        provider: Arc<dyn EntitlementProvider>,
+    ) -> Result<ChangeReport> {
+        let _changing = lock(&self.changing);
+        let outcome = self.manager()?.apply_entitlements(provider);
         self.reconcile();
         Ok(ChangeReport::of(outcome))
     }

@@ -363,7 +363,44 @@
     "accounts.unknown": "No installed plugin offers these accounts any more",
     "accounts.unavailable": "Accounts cannot be reached now",
     "accounts.answer-invalid": "{plugin} answered wrong: {reason}",
-    "accounts.method-unknown": "Accounts do not offer {method}"
+    "accounts.method-unknown": "Accounts do not offer {method}",
+    "license": {
+      "activation": {
+        "unavailable": "This build cannot activate licenses"
+      },
+      "method": {
+        "unsupported": "This way of activating is not offered"
+      },
+      "malformed": "This is not a license key",
+      "key-unknown": "The license was signed by a key this version does not know; update the IDE",
+      "key-revoked": "The key that signed this license is no longer trusted",
+      "signature-invalid": "The license key is damaged or was changed",
+      "time-malformed": "The license has an unreadable date",
+      "revoked": "This license was revoked",
+      "not-yet-valid": "This license is not valid yet",
+      "expired": "This license has expired",
+      "lease-expired": "The activation on this machine has run out; connect to renew it",
+      "machine-mismatch": "This license is bound to another machine",
+      "not-machine-bound": "This response is not bound to a machine; create a new activation request",
+      "file-unreadable": "The license file cannot be read",
+      "file-too-large": "That file is too large to be a license file",
+      "request-malformed": "This is not an activation request",
+      "store-unreadable": "The saved license cannot be read",
+      "store-failed": "The license could not be saved",
+      "signin": {
+        "denied": "The sign-in was declined",
+        "expired": "The code expired before it was approved; sign in again",
+        "cancelled": "The sign-in was stopped"
+      },
+      "online": {
+        "unauthorized": "Signed out; sign in again",
+        "no-seats": "All seats of this license are in use; deactivate another machine first",
+        "trial-used": "The trial was already used on this account or machine",
+        "license-unavailable": "This license cannot be activated now",
+        "answer-invalid": "The license service gave an answer that cannot be used",
+        "failed": "The license service failed (status {status})"
+      }
+    }
   },
   "menu": {
     "file": "File",
@@ -455,7 +492,8 @@
     "revealInFileManager": "Open Containing Folder",
     "selectInProject": "Select in Project View",
     "runFile": "Run Current File",
-    "debugFile": "Debug Current File"
+    "debugFile": "Debug Current File",
+    "license": "Manage License…"
   },
   "appMenu": {
     "services": "Services",
@@ -1103,5 +1141,41 @@
     "signOut": "Sign Out",
     "denied": "The sign-in was declined",
     "expired": "The code expired before it was approved; sign in again"
+  },
+  "license": {
+    "title": "License",
+    "edition": {
+      "community": "Community Edition",
+      "ultimate": "Ultimate Edition"
+    },
+    "licensedTo": "Licensed to {name}",
+    "expires": "Valid until {date}",
+    "communityOnly": "This build runs as the Community edition and needs no license.",
+    "ways": "Ways to activate",
+    "tabAccount": "Account",
+    "tabKey": "License Key",
+    "tabOffline": "Offline",
+    "accountHint": "Sign in to the account that holds your license to activate it on this machine.",
+    "signIn": "Sign In in the Browser",
+    "enterCode": "Enter this code on the page opened in the browser:",
+    "openPage": "Open Page Again",
+    "waiting": "Waiting for the sign-in to be approved…",
+    "signInDenied": "The sign-in was declined",
+    "signInExpired": "The code expired before it was approved; sign in again",
+    "noLicenses": "This account holds no licenses.",
+    "seats": "{id} · {used} of {seats} seats in use",
+    "activateHere": "Activate on This Machine",
+    "startTrial": "Start Free Trial",
+    "signOut": "Sign Out",
+    "keyHint": "Paste the license key",
+    "activate": "Activate",
+    "chooseFile": "Choose License File…",
+    "offlineHint": "For a machine without internet access: create an activation request, upload it to the license portal from another machine, then paste the response it gives here.",
+    "makeRequest": "Create Activation Request",
+    "responseHint": "Paste the activation response",
+    "copy": "Copy",
+    "deactivate": "Deactivate This Machine",
+    "noticeTitle": "Deactivated",
+    "noticeHint": "Upload this notice to the license portal to free the seat for another machine."
   }
 }

@@ -9,6 +9,7 @@ import { connectEditor } from "./editor/store.ts";
 import { connectDecorations } from "./files/decorations.ts";
 import { connectFileDialogs } from "./files/FileDialogs.tsx";
 import { connectKeymap } from "./keymap/connect.ts";
+import { connectLicensePage } from "./license/LicensePage.tsx";
 import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
 import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectDebug } from "./debug/store.ts";
@@ -51,6 +52,7 @@ if (root) {
   await translate();
   void connectSettings();
   void connectPluginsPage();
+  void connectLicensePage();
   void connectSearch();
   void connectKeymap();
   void connectQuit();

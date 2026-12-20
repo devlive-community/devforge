@@ -33,6 +33,7 @@ use crate::i18n::Translations;
 use crate::indexing::Indexing;
 use crate::language_servers::LanguageServers;
 use crate::languages::Languages;
+use crate::licensing::Licensing;
 use crate::markers::Markers;
 use crate::menus::Menus;
 use crate::new_projects::NewProjects;
@@ -95,6 +96,7 @@ pub struct Core {
     documents: Arc<Documents>,
     hot_exit: Arc<HotExit>,
     onboarding: Arc<Onboarding>,
+    licensing: Arc<Licensing>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -664,6 +666,11 @@ impl Core {
             }
         });
         let onboarding = Arc::new(Onboarding::new(store, Arc::clone(&plugins))?);
+        let licensing = Arc::new(Licensing::new(
+            Arc::clone(&plugins),
+            Arc::clone(projects.shell()),
+        ));
+        licensing.tell(&windows);
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),
@@ -689,6 +696,7 @@ impl Core {
             documents,
             hot_exit,
             onboarding,
+            licensing,
             downloads,
             decorations,
             windows,
@@ -800,6 +808,11 @@ impl Core {
         &self.plugins
     }
 
+    /// The edition and its activation; a distribution installs its licensing here.
+    pub fn licensing(&self) -> &Arc<Licensing> {
+        &self.licensing
+    }
+
     /// Loads the installed plugins (see [`Plugins::load`]) and refreshes the menus.
     pub fn load_plugins(
         &self,
@@ -903,6 +916,7 @@ impl Core {
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
         self.onboarding.serve(&mut router)?;
+        self.licensing.serve(&mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
