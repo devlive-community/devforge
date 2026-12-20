@@ -30,12 +30,16 @@
 //! `{types}`, the types of the sources with binary names among `names` (see
 //! [`devforge_java_ide::Project::named`]).
 //!
+//! Its implementation `inspector` of `org.devlive.devforge.platform.inspector` answers
+//! `inspect` for `devforge-cli inspect` (see [`inspect`]).
+//!
 //! When a project opens, it mounts the shared index of the JDK in it, building it first when
 //! the IDE has none (see [`jdk_index`]). Its contribution `jdk` to
 //! `org.devlive.devforge.platform.sharedIndex` builds that bundle for `devforge-cli index
 //! build` with `buildShared` (`{kind, input, dir, versions}`).
 
 pub mod augment;
+pub mod inspect;
 pub mod jdk_index;
 pub mod navigation;
 
@@ -214,6 +218,7 @@ impl Plugin for JavaPlugin {
             ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
             ("stubs", "index") => index(args),
             ("stubs", "buildShared") => jdk_index::build_shared(args),
+            ("inspector", "inspect") => inspect::inspect(args),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),

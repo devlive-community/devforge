@@ -256,6 +256,12 @@ description = "settings.keepBlankLines.hint"
 kind = "jdk"
 impl = "stubs"
 
+# Reports the problems of a project's Java files for `devforge-cli inspect`.
+[[extensions."org.devlive.devforge.platform.inspector"]]
+id = "java"
+extensions = [".java"]
+impl = "inspector"
+
 [[extensions."org.devlive.devforge.platform.gotoSymbol"]]
 index = "java.classes"
 kind = "class"

@@ -150,6 +150,11 @@ impl Project {
         }
     }
 
+    /// The source files, in no particular order.
+    pub fn sources(&self) -> &[Arc<SourceFile>] {
+        &self.files
+    }
+
     pub fn file(&self, path: &Path) -> Option<&Arc<SourceFile>> {
         self.by_path.get(path).map(|&index| &self.files[index])
     }

@@ -920,7 +920,7 @@ impl Navigation {
     }
 
     /// The project at `root`, made or brought up to date with its sources.
-    fn project(&self, root: &Path, sources: &dyn Sources) -> Result<Arc<Project>> {
+    pub(crate) fn project(&self, root: &Path, sources: &dyn Sources) -> Result<Arc<Project>> {
         let slot = Arc::clone(lock(&self.models).entry(root.to_path_buf()).or_default());
         let mut model = lock(&slot);
         let model = match &mut *model {
