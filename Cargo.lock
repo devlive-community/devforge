@@ -1386,6 +1386,7 @@ dependencies = [
  "devforge-shadow",
  "devforge-store",
  "devforge-tasks",
+ "devforge-telemetry",
  "devforge-text",
  "devforge-updater",
  "devforge-vfs",
@@ -2096,6 +2097,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "devforge-telemetry"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "getrandom 0.4.3",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
