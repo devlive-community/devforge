@@ -35,6 +35,7 @@ use crate::language_servers::LanguageServers;
 use crate::languages::Languages;
 use crate::licensing::Licensing;
 use crate::markers::Markers;
+use crate::marketplace::Marketplace;
 use crate::menus::Menus;
 use crate::new_projects::NewProjects;
 use crate::onboarding::Onboarding;
@@ -97,6 +98,7 @@ pub struct Core {
     hot_exit: Arc<HotExit>,
     onboarding: Arc<Onboarding>,
     licensing: Arc<Licensing>,
+    marketplace: Arc<Marketplace>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -671,6 +673,12 @@ impl Core {
             Arc::clone(projects.shell()),
         ));
         licensing.tell(&windows);
+        let marketplace = Arc::new(Marketplace::new(
+            Arc::clone(&plugins),
+            Arc::clone(&downloads),
+            Arc::clone(&settings),
+        ));
+        marketplace.set_windows(Arc::clone(&windows));
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),
@@ -697,6 +705,7 @@ impl Core {
             hot_exit,
             onboarding,
             licensing,
+            marketplace,
             downloads,
             decorations,
             windows,
@@ -808,6 +817,11 @@ impl Core {
         &self.plugins
     }
 
+    /// Plugins offered by plugin repositories.
+    pub fn marketplace(&self) -> &Arc<Marketplace> {
+        &self.marketplace
+    }
+
     /// The edition and its activation; a distribution installs its licensing here.
     pub fn licensing(&self) -> &Arc<Licensing> {
         &self.licensing
@@ -917,6 +931,7 @@ impl Core {
         self.plugins.serve(&mut router)?;
         self.onboarding.serve(&mut router)?;
         self.licensing.serve(&mut router)?;
+        self.marketplace.serve(&mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

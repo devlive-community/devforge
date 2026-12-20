@@ -775,6 +775,14 @@ impl Plugins {
     /// `key` of `plugin` in the active locale: from its registered messages (with what
     /// language packs add), else from the locales in `location`, else the key itself.
     /// Disabled and staged plugins have no registered messages, so their own files answer.
+    /// The name of installed plugin `plugin` in the active locale; its id when unknown.
+    pub(crate) fn label_of(&self, plugin: &PluginId) -> String {
+        match self.registry.get(plugin) {
+            Some(record) => self.label(plugin, &record.location, &record.manifest.plugin.name),
+            None => plugin.to_string(),
+        }
+    }
+
     pub(crate) fn label(&self, plugin: &PluginId, location: &Path, key: &str) -> String {
         let locale = self.targets.translations.state().locale;
         if let Some(text) = self

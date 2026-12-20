@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, ConfirmDialog, IconButton, Input, ScrollArea, Spinner, Switch, toast } from "@devforge/ui";
+import { Badge, Button, Checkbox, ConfirmDialog, IconButton, Input, ScrollArea, Spinner, Switch, Tabs, toast } from "@devforge/ui";
 import { History, PackagePlus, Search, Settings, ShieldAlert, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,6 +7,7 @@ import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
 import { openSettings } from "../settings/store.ts";
+import { Marketplace, RevokedNotice, useMarket } from "./Marketplace.tsx";
 
 /** The settings dialog's page managing plugins. */
 export const PLUGINS_PAGE = "plugins";
@@ -247,6 +248,8 @@ export function PluginsPage({ settingsOf, onSettings }: { settingsOf: (plugin: s
   const [query, setQuery] = useState("");
   const [plugins, setPlugins] = useState<PluginSummary[] | null>(null);
   const [review, setReview] = useState<PackageInfo | null>(null);
+  const [tab, setTab] = useState<"installed" | "marketplace">("installed");
+  const market = useMarket();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<{ title: string; message: string; label: string; danger: boolean; run: () => Promise<void> } | null>(null);
 
@@ -346,7 +349,30 @@ export function PluginsPage({ settingsOf, onSettings }: { settingsOf: (plugin: s
             />
           </ScrollArea>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
+          <Tabs
+            value={tab}
+            onValueChange={setTab}
+            aria-label={t("plugins.title")}
+            className="min-h-0 flex-1"
+            items={[
+              { value: "installed", label: t("plugins.tabs.installed") },
+              {
+                value: "marketplace",
+                label: (
+                  <>
+                    {t("plugins.tabs.marketplace")}
+                    {(market?.updates ?? 0) > 0 && <Badge tone="primary">{market?.updates}</Badge>}
+                  </>
+                ),
+              },
+            ]}
+          >
+          <div className="flex h-full min-h-0 flex-col pt-2">
+            <RevokedNotice revoked={market?.revoked ?? []} />
+            {tab === "marketplace" ? (
+              <Marketplace view={market} busy={busy} onReview={(staged) => setReview(staged as PackageInfo)} />
+            ) : (
+            <>
             <div className="flex items-center gap-2 pb-2">
               <Input
                 type="search"
@@ -427,7 +453,10 @@ export function PluginsPage({ settingsOf, onSettings }: { settingsOf: (plugin: s
                 </ul>
               )}
             </ScrollArea>
+            </>
+            )}
           </div>
+          </Tabs>
         )}
       </div>
       <ConfirmDialog

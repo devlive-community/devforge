@@ -400,6 +400,45 @@
         "answer-invalid": "The license service gave an answer that cannot be used",
         "failed": "The license service failed (status {status})"
       }
+    },
+    "marketplace": {
+      "root-unreadable": "The trusted root of a plugin repository cannot be read: {path}",
+      "repository-unknown": "That plugin repository is not configured any more",
+      "download-failed": "The plugin could not be downloaded: {reason}"
+    },
+    "repository": {
+      "target": {
+        "unknown": "The repository does not offer {path}",
+        "revoked": "This plugin version was withdrawn: {reason}"
+      },
+      "path": {
+        "invalid": "Not a valid repository path: {path}"
+      },
+      "manifest": {
+        "invalid": "A package in the repository describes itself wrong: {reason}"
+      },
+      "io": "The plugin repository cannot be read or written",
+      "keys": {
+        "missing": "No key to sign the {role} role"
+      }
+    },
+    "tuf": {
+      "expired": "The repository's metadata has expired: nobody keeps it current",
+      "rollback": "The repository offers older metadata than it did before",
+      "signature-threshold": "The repository's metadata is not signed by enough trusted keys",
+      "hash-mismatch": "{path} does not match what the repository signed",
+      "length-mismatch": "A file does not have the length the repository signed",
+      "version-mismatch": "The repository's metadata versions do not agree",
+      "missing": "The repository lacks a file it needs",
+      "malformed": "The repository's metadata is malformed",
+      "not-refreshed": "The repository has not been read yet",
+      "target-unknown": "The repository does not offer {path}",
+      "too-large": "A file from the repository is too large",
+      "unsupported-spec": "The repository uses a version of the format this IDE cannot read",
+      "hash-unsupported": "{path} is signed with a hash this IDE cannot check",
+      "key-id-mismatch": "A repository key does not match its id",
+      "canonical-number": "The metadata of the repository holds a number that cannot be signed: {number}",
+      "revocations-malformed": "The repository's revocation list is malformed"
     }
   },
   "menu": {
@@ -641,7 +680,8 @@
       "system": "System",
       "network": "Network",
       "languages": "Languages",
-      "indexes": "Indexes"
+      "indexes": "Indexes",
+      "marketplace": "Marketplace"
     },
     "appearance": {
       "theme": "Theme",
@@ -744,6 +784,10 @@
         "quickFix": "Quick fixes",
         "diagnostics": "Problems"
       }
+    },
+    "marketplace": {
+      "repositories": "Plugin repositories",
+      "repositoriesHint": "Repositories to install plugins from besides the official one, such as a company mirror. Each needs a name, its address (https:// or a folder) and the path of the root.json it is trusted with."
     }
   },
   "plugins": {
@@ -791,7 +835,26 @@
         "left": "Left out"
       },
       "missing": "These plugins are needed but cannot be found or have the wrong version: {plugins}"
+    },
+    "tabs": {
+      "installed": "Installed",
+      "marketplace": "Marketplace"
     }
+  },
+  "marketplace": {
+    "title": "Plugins on offer",
+    "search": "Search the marketplace",
+    "refresh": "Refresh",
+    "none": "No plugins on offer match",
+    "installed": "Installed",
+    "updateTo": "Update to {version}",
+    "edition": "{edition}",
+    "unreachable": "{name} cannot be read: {reason}",
+    "noRepositories": "No plugin repository",
+    "noRepositoriesHint": "This build has no marketplace of its own. Add a plugin repository, such as your company's, to browse its plugins.",
+    "addRepository": "Add a Repository…",
+    "revokedTitle": "Plugins were switched off because their publisher withdrew them",
+    "revokedItem": "{name} {version}: {reason}"
   },
   "search": {
     "title": "Search everywhere",

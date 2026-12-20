@@ -345,6 +345,32 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             }),
         ),
         (
+            // Plugin repositories besides the official one; see marketplace.rs.
+            "marketplace",
+            "settings.pages.marketplace",
+            json!({
+                "type": "object",
+                "properties": {
+                    "repositories": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string", "minLength": 1 },
+                                "url": { "type": "string", "minLength": 1 },
+                                "root": { "type": "string", "minLength": 1 }
+                            },
+                            "required": ["name", "url", "root"],
+                            "additionalProperties": false
+                        },
+                        "default": [],
+                        "title": "settings.marketplace.repositories",
+                        "description": "settings.marketplace.repositoriesHint", "x-order": 1
+                    }
+                }
+            }),
+        ),
+        (
             // Where shared index bundles come from; see shared_indexes.rs.
             "indexes",
             "settings.pages.indexes",

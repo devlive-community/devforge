@@ -400,6 +400,45 @@
         "answer-invalid": "许可证服务返回了无法使用的结果",
         "failed": "许可证服务出错（状态 {status}）"
       }
+    },
+    "marketplace": {
+      "root-unreadable": "无法读取插件仓库的受信任根：{path}",
+      "repository-unknown": "该插件仓库已不在配置中",
+      "download-failed": "插件下载失败：{reason}"
+    },
+    "repository": {
+      "target": {
+        "unknown": "仓库中没有 {path}",
+        "revoked": "该插件版本已被撤回：{reason}"
+      },
+      "path": {
+        "invalid": "不是有效的仓库路径：{path}"
+      },
+      "manifest": {
+        "invalid": "仓库中的某个包描述有误：{reason}"
+      },
+      "io": "无法读写插件仓库",
+      "keys": {
+        "missing": "缺少为 {role} 角色签名的密钥"
+      }
+    },
+    "tuf": {
+      "expired": "仓库元数据已过期，无人维护",
+      "rollback": "仓库提供的元数据比之前的旧",
+      "signature-threshold": "仓库元数据的可信签名数量不足",
+      "hash-mismatch": "{path} 与仓库签名的内容不符",
+      "length-mismatch": "文件长度与仓库签名的不符",
+      "version-mismatch": "仓库元数据的版本彼此不一致",
+      "missing": "仓库缺少必需的文件",
+      "malformed": "仓库元数据格式错误",
+      "not-refreshed": "尚未读取仓库",
+      "target-unknown": "仓库中没有 {path}",
+      "too-large": "来自仓库的文件过大",
+      "unsupported-spec": "仓库使用了本 IDE 无法读取的格式版本",
+      "hash-unsupported": "{path} 使用了本 IDE 无法校验的哈希算法",
+      "key-id-mismatch": "仓库密钥与其标识不符",
+      "canonical-number": "仓库元数据中有无法签名的数字：{number}",
+      "revocations-malformed": "仓库的撤回列表格式错误"
     }
   },
   "menu": {
@@ -641,7 +680,8 @@
       "system": "系统",
       "network": "网络",
       "languages": "语言",
-      "indexes": "索引"
+      "indexes": "索引",
+      "marketplace": "插件市场"
     },
     "appearance": {
       "theme": "主题",
@@ -744,6 +784,10 @@
         "quickFix": "快速修复",
         "diagnostics": "问题"
       }
+    },
+    "marketplace": {
+      "repositories": "插件仓库",
+      "repositoriesHint": "除官方仓库外可安装插件的仓库，例如公司镜像。每个仓库需要名称、地址（https:// 或文件夹）以及受信任的 root.json 路径。"
     }
   },
   "plugins": {
@@ -791,7 +835,26 @@
         "left": "不安装"
       },
       "missing": "以下插件是必需的，但找不到或版本不符：{plugins}"
+    },
+    "tabs": {
+      "installed": "已安装",
+      "marketplace": "插件市场"
     }
+  },
+  "marketplace": {
+    "title": "可用插件",
+    "search": "搜索插件市场",
+    "refresh": "刷新",
+    "none": "没有匹配的插件",
+    "installed": "已安装",
+    "updateTo": "更新到 {version}",
+    "edition": "{edition}",
+    "unreachable": "无法读取 {name}：{reason}",
+    "noRepositories": "没有插件仓库",
+    "noRepositoriesHint": "此版本没有自带插件市场。添加一个插件仓库（例如公司内部仓库）即可浏览其中的插件。",
+    "addRepository": "添加仓库…",
+    "revokedTitle": "以下插件已被发布者撤回，已自动停用",
+    "revokedItem": "{name} {version}：{reason}"
   },
   "search": {
     "title": "搜索全部",

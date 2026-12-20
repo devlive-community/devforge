@@ -35,6 +35,7 @@ mod language_services;
 mod languages;
 mod licensing;
 mod markers;
+mod marketplace;
 mod menus;
 mod native_menu;
 mod new_projects;
@@ -421,6 +422,7 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         let cache = cache.join("devforge");
         core.plugins().set_cache_root(cache.join("plugin-cache"));
         core.indexing().set_root(cache.join("index"));
+        core.marketplace().set_cache(cache.join("marketplace"));
         core.declared_indexes()
             .shared()
             .set_dir(cache.join(shared_indexes::SHARED_DIR));
@@ -440,6 +442,7 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
     for problem in core.load_plugins(&roots, &disabled) {
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
     }
+    core.marketplace().start();
     if let Ok(config) = app.path().config_dir() {
         let file = config.join("devforge").join("keymap.json");
         if let Err(error) = core.menus().load_keymap(file) {
