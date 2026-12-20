@@ -363,7 +363,44 @@
     "accounts.unknown": "已没有插件提供这些账户",
     "accounts.unavailable": "暂时无法访问账户",
     "accounts.answer-invalid": "{plugin} 的应答有误：{reason}",
-    "accounts.method-unknown": "账户不支持 {method}"
+    "accounts.method-unknown": "账户不支持 {method}",
+    "license": {
+      "activation": {
+        "unavailable": "此版本无法激活许可证"
+      },
+      "method": {
+        "unsupported": "不提供这种激活方式"
+      },
+      "malformed": "这不是许可证密钥",
+      "key-unknown": "许可证由此版本不认识的密钥签名，请更新 IDE",
+      "key-revoked": "签发此许可证的密钥已不再受信任",
+      "signature-invalid": "许可证密钥已损坏或被修改",
+      "time-malformed": "许可证中的日期无法读取",
+      "revoked": "此许可证已被吊销",
+      "not-yet-valid": "此许可证尚未生效",
+      "expired": "此许可证已过期",
+      "lease-expired": "本机的激活已到期，请联网续期",
+      "machine-mismatch": "此许可证绑定在另一台机器上",
+      "not-machine-bound": "此响应没有绑定机器，请重新创建激活请求",
+      "file-unreadable": "无法读取许可证文件",
+      "file-too-large": "该文件过大，不是许可证文件",
+      "request-malformed": "这不是激活请求",
+      "store-unreadable": "无法读取已保存的许可证",
+      "store-failed": "无法保存许可证",
+      "signin": {
+        "denied": "登录被拒绝",
+        "expired": "代码在批准前已过期，请重新登录",
+        "cancelled": "登录已停止"
+      },
+      "online": {
+        "unauthorized": "已退出登录，请重新登录",
+        "no-seats": "此许可证的席位已用完，请先停用另一台机器",
+        "trial-used": "此账户或机器已经用过试用",
+        "license-unavailable": "此许可证当前无法激活",
+        "answer-invalid": "许可证服务返回了无法使用的结果",
+        "failed": "许可证服务出错（状态 {status}）"
+      }
+    }
   },
   "menu": {
     "file": "文件",
@@ -455,7 +492,8 @@
     "revealInFileManager": "打开所在文件夹",
     "selectInProject": "在项目视图中定位",
     "runFile": "运行当前文件",
-    "debugFile": "调试当前文件"
+    "debugFile": "调试当前文件",
+    "license": "管理许可证…"
   },
   "appMenu": {
     "services": "服务",
@@ -1103,5 +1141,41 @@
     "signOut": "退出登录",
     "denied": "登录被拒绝",
     "expired": "代码在获批前已过期，请重新登录"
+  },
+  "license": {
+    "title": "许可证",
+    "edition": {
+      "community": "社区版",
+      "ultimate": "旗舰版"
+    },
+    "licensedTo": "授权给 {name}",
+    "expires": "有效期至 {date}",
+    "communityOnly": "此版本以社区版运行，无需许可证。",
+    "ways": "激活方式",
+    "tabAccount": "账户",
+    "tabKey": "许可证密钥",
+    "tabOffline": "离线",
+    "accountHint": "登录持有许可证的账户，即可在本机激活。",
+    "signIn": "在浏览器中登录",
+    "enterCode": "在浏览器打开的页面中输入此代码：",
+    "openPage": "重新打开页面",
+    "waiting": "正在等待登录被批准…",
+    "signInDenied": "登录被拒绝",
+    "signInExpired": "代码在批准前已过期，请重新登录",
+    "noLicenses": "此账户没有许可证。",
+    "seats": "{id} · 已用 {used}/{seats} 个席位",
+    "activateHere": "在本机激活",
+    "startTrial": "开始免费试用",
+    "signOut": "退出登录",
+    "keyHint": "粘贴许可证密钥",
+    "activate": "激活",
+    "chooseFile": "选择许可证文件…",
+    "offlineHint": "适用于无法联网的机器：创建激活请求，在另一台机器上传到许可证门户，再把得到的响应粘贴到这里。",
+    "makeRequest": "创建激活请求",
+    "responseHint": "粘贴激活响应",
+    "copy": "复制",
+    "deactivate": "停用本机",
+    "noticeTitle": "已停用",
+    "noticeHint": "把此通知上传到许可证门户，即可把席位释放给其他机器。"
   }
 }
