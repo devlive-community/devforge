@@ -413,6 +413,7 @@
     "quickDocumentation": "快速文档",
     "parameterInfo": "参数信息",
     "reformatCode": "重新格式化代码",
+    "quickFixes": "显示快速修复…",
     "generate": "生成…",
     "run": "运行",
     "stop": "停止",
@@ -556,6 +557,10 @@
       "apply": "重构",
       "nothing": "这里没有方法"
     },
+    "quickFix": {
+      "title": "快速修复",
+      "nothing": "此处没有可用的快速修复"
+    },
     "safeDelete": {
       "title": "删除 {name}",
       "class": "删除类 {name}",
@@ -698,6 +703,7 @@
         "changeSignature": "更改签名",
         "safeDelete": "安全删除",
         "moveMembers": "成员上移与下移",
+        "quickFix": "快速修复",
         "diagnostics": "问题"
       }
     }
