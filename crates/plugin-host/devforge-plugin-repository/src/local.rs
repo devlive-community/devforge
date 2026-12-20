@@ -266,6 +266,15 @@ impl RepositoryEditor {
         Ok(path)
     }
 
+    /// Adds (or replaces) any file as `targets/<path>`, described by `custom`, such as an
+    /// application release. Takes effect at the next [`publish`](Self::publish).
+    pub fn add_target(&mut self, path: &str, bytes: &[u8], custom: Value) -> Result<()> {
+        self.write(&format!("targets/{}", checked(path)?), bytes)?;
+        self.targets
+            .insert(path.to_string(), Self::entry(bytes, Some(custom)));
+        Ok(())
+    }
+
     /// Withdraws a plugin version (`"*"` for all) for `reason`; clients disable it. Takes
     /// effect at the next publish.
     pub fn revoke(&mut self, id: &str, version: &str, reason: &str) {
