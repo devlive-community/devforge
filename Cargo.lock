@@ -1387,6 +1387,7 @@ dependencies = [
  "devforge-store",
  "devforge-tasks",
  "devforge-text",
+ "devforge-updater",
  "devforge-vfs",
  "devforge-workspace",
  "regex",
@@ -2135,6 +2136,21 @@ dependencies = [
  "tempfile",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "devforge-updater"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-plugin-repository",
+ "devforge-plugin-sign",
+ "flate2",
+ "semver",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
 ]
 
 [[package]]
