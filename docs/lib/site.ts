@@ -27,7 +27,7 @@ export const ui = {
     editSource: "查看文档源码",
     skip: "跳转到正文",
     description: "DevForge 是以 Rust 为内核的跨平台 IDE。浏览使用指南、Java 开发流程、工具链和内置插件。",
-    sections: { start: "快速开始", use: "使用 DevForge", extend: "扩展与贡献" },
+    sections: { start: "快速开始", use: "使用 DevForge", develop: "插件开发", extend: "参与贡献" },
   },
   en: {
     home: "Home",
@@ -41,7 +41,7 @@ export const ui = {
     editSource: "View document source",
     skip: "Skip to content",
     description: "DevForge is a cross-platform IDE with a Rust core. Explore the workbench, Java workflows, toolchains, and bundled plugins.",
-    sections: { start: "Get started", use: "Use DevForge", extend: "Extend & contribute" },
+    sections: { start: "Get started", use: "Use DevForge", develop: "Plugin development", extend: "Contribute" },
   },
 } as const;
 

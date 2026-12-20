@@ -1,0 +1,114 @@
+## 消息
+
+用户看到的每段文字都是插件自身消息的键，而不是字面文本。英文写在 `locales/en.json`（扁平对象）里；其他语言由语言包提供，因此插件只需附带英文。
+
+```json
+{
+  "plugin.name": "Hello",
+  "action.say": "Say Hello",
+  "settings.greeting": "Greeting",
+  "counter.value": "{count, plural, one {# click} other {# clicks}}"
+}
+```
+
+消息使用 ICU 消息格式。含占位符的消息里不要使用撇号，ICU 会把它当作引号。插件返回的错误是带参数的错误码，同样由这些文件翻译。
+
+## 动作与菜单
+
+动作把命令放进菜单、编辑器和项目视图的右键菜单以及键位表。`when` 决定在哪里提供；用户可以在设置中重新绑定 `keybinding`。
+
+```toml
+[[actions]]
+id = "com.example.hello.say"
+command = "com.example.hello.say"
+text = "action.say"
+when = "window.kind == 'project'"
+groups = ["ProjectView.Popup.New"]
+keybinding = "CmdOrCtrl+Alt+H"
+```
+
+## 设置
+
+设置是 JSON Schema，可以写在清单里，也可以放在单独的文件中。设置对话框用自己的控件绘制页面；值按用户保存，项目或组织策略可以覆盖。
+
+```toml
+[settings]
+page = { id = "hello", title = "settings.title", parent = "languages" }
+
+[[settings.properties]]
+key = "greeting"               # stored as hello.greeting
+type = "string"
+default = "Hello"
+title = "settings.greeting"
+description = "settings.greeting.hint"
+
+[[settings.properties]]
+key = "repeat"
+type = "integer"
+minimum = 1
+maximum = 10
+default = 1
+title = "settings.repeat"
+```
+
+没有 `page` 表时页面以插件命名。设置项较多时可用 `schema = "settings.schema.json"` 代替 `properties`。已存的值需要迁移时提高 `version`。
+
+## 工具窗口
+
+工具窗口是项目窗口左侧、右侧或底部的面板，有三种绘制方式：
+
+| 方式 | 键 | 权限 | 适用于 |
+| --- | --- | --- | --- |
+| 声明式视图 | `view = "ui/views/x.toml"` | `toolwindow` | 由宿主绘制的树、列表和表单 |
+| UI 模块 | `module = "ui/x.js"` | `toolwindow`、`ui-module` | 用宿主组件构成的交互面板 |
+| 沙箱页面 | `webview = "ui/x.html"` | `toolwindow`、`webview` | 已有的网页内容 |
+
+```toml
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "counter"
+anchor = "bottom"
+title = "toolwindow.counter"
+icon = "terminal"
+module = "ui/module/index.js"
+```
+
+UI 模块是普通的 ES 模块。它的默认导出接收宿主 SDK（React、组件库以及取消息用的 `t`），返回要挂载的组件。请使用宿主的组件和设计变量（`var(--df-…)`）设置样式，这样它会随所有主题变化。
+
+```js
+export default function define(sdk) {
+  const { React, ui } = sdk;
+  return function Panel() {
+    const [count, setCount] = React.useState(0);
+    return React.createElement(ui.Button, { onClick: () => setCount((n) => n + 1) }, sdk.t("counter.value", { count }));
+  };
+}
+```
+
+## 首次运行向导
+
+插件可以向首次启动时显示的向导添加步骤。步骤用与设置对话框相同的控件显示（任意插件的）设置，不需要编写界面代码。一个存在的设置都没有的步骤不会显示。
+
+```toml
+[[extensions."org.devlive.devforge.platform.onboarding"]]
+id = "style"
+title = "onboarding.style"
+description = "onboarding.style.hint"
+settings = ["hello.greeting", "editor.tabSize"]
+order = 50                     # smaller first; 0–9 belong to the platform
+```
+
+## 主题
+
+主题也是插件。它在浅色或深色基础上为平台的设计令牌赋予新颜色，工作台与编辑器同时生效。请使用自己的名称和颜色。
+
+```toml
+[[extensions."org.devlive.devforge.platform.theme"]]
+id = "dusk"
+label = "theme.dusk"
+base = "dark"
+file = "themes/dusk.json"
+```
+
+内置的 `theme-high-contrast` 插件是一个完整示例。
+
+[示例插件](https://github.com/devlive-community/devforge/tree/dev/plugins/samples)中有可直接复制的声明式视图、UI 模块和沙箱页面。

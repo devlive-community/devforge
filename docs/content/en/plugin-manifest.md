@@ -1,0 +1,161 @@
+## The plugin table
+
+Every package has a `plugin.toml` at its root. It starts with the schema version and the `[plugin]` table:
+
+```toml
+schema = 1
+
+[plugin]
+id = "com.example.hello"        # reverse domain name, lowercase
+name = "plugin.name"            # a key of locales/en.json
+version = "1.0.0"               # semantic version
+license = "Apache-2.0"          # SPDX expression, or Commercial
+runtime = "wasm"                # wasm | process; omit for data-only plugins
+entry = "plugin.wasm"           # the component or executable inside the package
+kind = "plugin"                 # plugin | pack | language-pack
+dynamic = "auto"                # or false when every change needs a restart
+
+[plugin.vendor]
+name = "Example"
+url = "https://example.com"
+```
+
+`edition` (`community` or `ultimate`) and `entitlements` mark plugins that need a license. The `native` runtime is reserved for first-party language engines.
+
+## Compatibility and dependencies
+
+```toml
+[compatibility]
+platform = ">=0.1.0, <1.0.0"
+api = { "devforge:platform" = "^1.0" }
+os = ["macos", "linux", "windows"]     # empty: every system
+arch = ["x86_64", "aarch64"]           # empty: every architecture
+
+[dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[optional-dependencies]
+"org.devlive.devforge.git" = ">=0.1.0"
+
+[incompatible]
+"com.example.legacy" = "<2.0.0"
+```
+
+A plugin loads only when the platform version, its required dependencies, and the system match. Optional dependencies are loaded first when present. The plugin manager explains what is missing.
+
+## Permissions
+
+A plugin reaches nothing outside its package unless the manifest asks for it. The user sees the requested permissions before installing.
+
+| Category | Entries |
+| --- | --- |
+| `fs` | `project:r`, `project:rw`, `temp:rw`, `plugin-data:rw`, `user:~/.m2:r` |
+| `process` | `@toolchain:<name>`, `@plugin:<path in package>`, `@shell` |
+| `network` | `repo.maven.apache.org`, `*.example.com`, `@settings:<key>`, `*` |
+| `workspace` | `model:read`, `model:write`, `documents:read`, `documents:write`, `index:read`, `vcs:read` |
+| `ui` | `toolwindow`, `notifications`, `editor`, `statusbar`, `dialogs`, `settings`, `ui-module`, `webview` |
+| `secrets` | `own` |
+| `accounts` | `credentials` |
+
+```toml
+[permissions]
+fs = ["project:r"]
+network = ["@settings:example.server"]
+```
+
+## Activation
+
+Code starts only when needed. Activation events list what starts it; a plugin with none starts when one of its extensions is first used.
+
+```toml
+[activation]
+on = ["workspaceContains:**/pom.xml", "onLanguage:java", "command:maven.*", "onPlugin:org.devlive.devforge.java"]
+```
+
+## Contributions
+
+Contributions go to extension points by their full id. The [extension point reference](../extension-points/) lists every point and the shape of its entries.
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "class"
+text = "template.class"
+extension = "java"
+body = "public class $NAME$ {\n    $END$\n}\n"
+```
+
+Actions, settings, and services have their own tables:
+
+```toml
+[[actions]]
+id = "com.example.hello.say"
+command = "com.example.hello.say"
+text = "action.say"
+when = "window.kind == 'project'"
+groups = ["Editor.Popup.Vcs"]
+keybinding = "CmdOrCtrl+Alt+H"
+
+[[services]]
+interface = "example:hello/greeter@1.0.0"
+impl = "greeter"
+level = "project"             # app | project
+```
+
+Settings are described in [UI, settings, and messages](../plugin-ui/).
+
+## Points of your own
+
+A plugin may open points for other plugins. Their full id is the plugin id followed by the name.
+
+```toml
+[[extension-points]]
+name = "archetype"
+declarative = true          # entries are data
+dynamic = true              # may change without a restart
+area = "app"                # app | project
+```
+
+## Resources
+
+Large external components are declared, not packaged. They are downloaded on first use, checked against their hash, and shared between plugins.
+
+```toml
+[[resources]]
+id = "server"
+version = "1.40.0"
+kind = "archive"                 # archive | file | jar
+platform = "linux-x86_64"        # or any
+url = "https://example.com/server-1.40.0.tar.gz"
+mirrors = ["@settings:example.mirror"]
+sha256 = "…"
+size = 52428800
+license = "EPL-2.0"
+requires = ["@toolchain:jdk>=21"]
+```
+
+## Packs and language packs
+
+A pack installs other plugins together. A language pack translates the platform and other plugins.
+
+```toml
+[plugin]
+kind = "pack"
+
+[pack]
+members = [
+  { id = "org.devlive.devforge.java", version = "^0.1" },
+  { id = "org.devlive.devforge.gradle", version = "^0.1", optional = true },
+]
+```
+
+```toml
+[plugin]
+kind = "language-pack"
+
+[language-pack]
+locale = "fr-FR"
+native-name = "Français"
+targets = [{ plugin = "org.devlive.devforge.platform", version = ">=0.1.0", file = "translations/platform.json" }]
+```
+
+Run `devforge-cli plugin verify` on the package to check the manifest before publishing.

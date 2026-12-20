@@ -24,4 +24,10 @@ A tool window can use a declarative view, a plugin UI module, or a sandboxed Web
 
 Use `plugin pack` to assemble a `.dfp` package. For distribution, `plugin keygen`, `plugin sign`, and `plugin verify` create keys, add signatures, and verify package contents. Keep private keys separate from your plugin source. See [Manage plugins](../plugins/) for installation.
 
-Consult the [sample plugins](https://github.com/devlive-community/devforge/tree/dev/plugins/samples) and [WIT interfaces](https://github.com/devlive-community/devforge/tree/dev/wit/platform) in the repository.
+## Go further
+
+- [Manifest reference](../plugin-manifest/): every table and field of `plugin.toml`.
+- [UI, settings, and messages](../plugin-ui/): actions, settings pages, tool windows, first-run steps, and themes.
+- [Package, sign, and publish](../plugin-publishing/): signatures, verification, and repositories.
+- [Extension point reference](../extension-points/) and [API reference](../api-reference/), generated from the sources.
+- The [sample plugins](https://github.com/devlive-community/devforge/tree/dev/plugins/samples) in the repository.

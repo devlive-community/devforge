@@ -2,11 +2,11 @@ import { ArrowLeft, ArrowRight, FileCode } from "lucide-react";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { getDocument, topics, type Topic } from "../lib/content";
+import { getDocument, sourceOf, topics, type Topic } from "../lib/content";
 import { localized, sourceFile, ui, type Locale } from "../lib/site";
 import { SiteShell } from "./shell";
 
-const sections = ["start", "use", "extend"] as const;
+const sections = ["start", "use", "develop", "extend"] as const;
 
 function anchor(text: string) {
   return text.trim().toLowerCase().replace(/[^\p{Letter}\p{Number}\s-]/gu, "").replace(/\s+/g, "-");
@@ -65,7 +65,7 @@ export async function Document({ locale, topic }: { locale: Locale; topic: Topic
               {body}
             </Markdown>
           </article>
-          <a className="source-link" href={`${sourceFile}/docs/content/${locale}/${topic.id}.md`}>
+          <a className="source-link" href={`${sourceFile}/${sourceOf(locale, topic)}`}>
             <FileCode size={16} aria-hidden />{t.editSource}
           </a>
           <nav className="page-links" aria-label={t.navigation}>

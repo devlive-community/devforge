@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cache } from "react";
 import { parse } from "smol-toml";
+import { apiReference, extensionPointReference } from "./reference";
 import { localized, type Category, type Locale, type SearchEntry } from "./site";
 
 const root = join(process.cwd(), "..");
@@ -15,13 +16,27 @@ export const topics = [
   { id: "run-debug-test", section: "use", title: { "zh-CN": "运行、调试与测试", en: "Run, debug, and test" }, description: { "zh-CN": "创建运行配置、使用断点并查看 JUnit 测试树。", en: "Create run configurations, work with breakpoints, and inspect the JUnit test tree." } },
   { id: "toolchains", section: "use", title: { "zh-CN": "工具链与网络", en: "Toolchains and network" }, description: { "zh-CN": "检测或下载工具链，设置默认版本、下载镜像与代理。", en: "Detect or download toolchains, set defaults, and configure mirrors and proxies." } },
   { id: "plugins", section: "extend", title: { "zh-CN": "管理插件", en: "Manage plugins" }, description: { "zh-CN": "了解内置插件、插件包、语言包，以及本地安装和依赖确认。", en: "Understand bundled plugins, packs, language packs, local installation, and dependency review." } },
-  { id: "plugin-development", section: "extend", title: { "zh-CN": "开发插件", en: "Build a plugin" }, description: { "zh-CN": "从清单开始，选择运行时、声明贡献并构建 .dfp 包。", en: "Start with a manifest, choose a runtime, declare contributions, and package a .dfp file." } },
+  { id: "plugin-development", section: "develop", title: { "zh-CN": "开发插件", en: "Build a plugin" }, description: { "zh-CN": "从清单开始，选择运行时、声明贡献并构建 .dfp 包。", en: "Start with a manifest, choose a runtime, declare contributions, and package a .dfp file." } },
+  { id: "plugin-manifest", section: "develop", title: { "zh-CN": "清单参考", en: "Manifest reference" }, description: { "zh-CN": "plugin.toml 的每个表与字段：身份、兼容性、依赖、权限、激活、贡献与资源。", en: "Every table and field of plugin.toml: identity, compatibility, dependencies, permissions, activation, contributions, and resources." } },
+  { id: "plugin-ui", section: "develop", title: { "zh-CN": "界面、设置与消息", en: "UI, settings, and messages" }, description: { "zh-CN": "用动作、设置页、工具窗口、首次运行向导步骤和消息文件参与工作台。", en: "Take part in the workbench with actions, settings pages, tool windows, first-run steps, and message files." } },
+  { id: "plugin-publishing", section: "develop", title: { "zh-CN": "打包、签名与发布", en: "Package, sign, and publish" }, description: { "zh-CN": "构建 .dfp 包、签名、校验，并通过插件仓库分发给用户。", en: "Build a .dfp package, sign and verify it, and offer it to users through a plugin repository." } },
+  { id: "extension-points", section: "develop", generated: "crates", title: { "zh-CN": "扩展点参考", en: "Extension point reference" }, description: { "zh-CN": "平台与内置插件开放的全部扩展点及其贡献格式，由源码生成。", en: "Every extension point of the platform and the bundled plugins with the shape of its contributions, generated from the sources." } },
+  { id: "api-reference", section: "develop", generated: "wit/platform", title: { "zh-CN": "API 参考", en: "API reference" }, description: { "zh-CN": "插件可调用的宿主接口，由 WIT 定义生成。", en: "The host interfaces plugins call, generated from the WIT definitions." } },
   { id: "architecture", section: "extend", title: { "zh-CN": "架构与贡献", en: "Architecture and contributing" }, description: { "zh-CN": "了解 Rust 内核、桌面前端、协议和仓库检查方式。", en: "Understand the Rust core, desktop frontend, protocol, and repository checks." } },
 ] as const;
 
 export type Topic = (typeof topics)[number];
 export const getTopic = (id: string) => topics.find((topic) => topic.id === id);
-export const getDocument = cache((locale: Locale, id: Topic["id"]) => readText("docs", "content", locale, `${id}.md`));
+export const getDocument = cache((locale: Locale, id: Topic["id"]) => {
+  if (id === "api-reference") return apiReference(locale);
+  if (id === "extension-points") return extensionPointReference(locale);
+  return readText("docs", "content", locale, `${id}.md`);
+});
+
+/** Where a topic's text comes from in the repository. */
+export function sourceOf(locale: Locale, topic: Topic): string {
+  return "generated" in topic ? topic.generated : `docs/content/${locale}/${topic.id}.md`;
+}
 
 type LocalizedText = Record<Locale, string>;
 const pluginDescriptions: Record<string, { category: Category; description: LocalizedText; topic: Topic["id"] }> = {

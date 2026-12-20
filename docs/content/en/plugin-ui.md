@@ -1,0 +1,114 @@
+## Messages
+
+Every text a user sees is a key into the plugin's own messages, never literal text. English lives in `locales/en.json` as a flat object; other languages come from language packs, so a plugin ships English only.
+
+```json
+{
+  "plugin.name": "Hello",
+  "action.say": "Say Hello",
+  "settings.greeting": "Greeting",
+  "counter.value": "{count, plural, one {# click} other {# clicks}}"
+}
+```
+
+Messages use ICU message format. Keep apostrophes out of messages that have placeholders; ICU treats them as quotes. Errors returned by a plugin are codes with parameters, translated by the same files.
+
+## Actions and menus
+
+An action puts a command in menus, the context menus of the editor and the project view, and the keymap. `when` decides where it is offered; the user can rebind `keybinding` in Settings.
+
+```toml
+[[actions]]
+id = "com.example.hello.say"
+command = "com.example.hello.say"
+text = "action.say"
+when = "window.kind == 'project'"
+groups = ["ProjectView.Popup.New"]
+keybinding = "CmdOrCtrl+Alt+H"
+```
+
+## Settings
+
+Settings are JSON Schema, written in the manifest or kept in a file. The settings dialog draws the page with its own controls; values are stored per user, and a project or an organization policy can override them.
+
+```toml
+[settings]
+page = { id = "hello", title = "settings.title", parent = "languages" }
+
+[[settings.properties]]
+key = "greeting"               # stored as hello.greeting
+type = "string"
+default = "Hello"
+title = "settings.greeting"
+description = "settings.greeting.hint"
+
+[[settings.properties]]
+key = "repeat"
+type = "integer"
+minimum = 1
+maximum = 10
+default = 1
+title = "settings.repeat"
+```
+
+Without a `page` table, the page is named after the plugin. Use `schema = "settings.schema.json"` instead of `properties` for a long list. Raise `version` when stored values need migrating.
+
+## Tool windows
+
+A tool window is a panel at the left, right, or bottom of a project window. It is drawn in one of three ways:
+
+| Kind | Key | Permission | Use for |
+| --- | --- | --- | --- |
+| Declarative view | `view = "ui/views/x.toml"` | `toolwindow` | trees, lists, and forms the host draws |
+| UI module | `module = "ui/x.js"` | `toolwindow`, `ui-module` | interactive panels made of the host's components |
+| Sandboxed page | `webview = "ui/x.html"` | `toolwindow`, `webview` | existing web content |
+
+```toml
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "counter"
+anchor = "bottom"
+title = "toolwindow.counter"
+icon = "terminal"
+module = "ui/module/index.js"
+```
+
+A UI module is a plain ES module. Its default export receives the host SDK (React, the component library, and `t` for messages) and returns the component to mount. Style it with the host's components and design variables (`var(--df-…)`) so it follows every theme.
+
+```js
+export default function define(sdk) {
+  const { React, ui } = sdk;
+  return function Panel() {
+    const [count, setCount] = React.useState(0);
+    return React.createElement(ui.Button, { onClick: () => setCount((n) => n + 1) }, sdk.t("counter.value", { count }));
+  };
+}
+```
+
+## The first-run wizard
+
+A plugin can add a step to the wizard shown on first start. A step shows settings (of any plugin) with the same controls as the settings dialog; it needs no UI code. Steps with no setting that exists are left out.
+
+```toml
+[[extensions."org.devlive.devforge.platform.onboarding"]]
+id = "style"
+title = "onboarding.style"
+description = "onboarding.style.hint"
+settings = ["hello.greeting", "editor.tabSize"]
+order = 50                     # smaller first; 0–9 belong to the platform
+```
+
+## Themes
+
+A theme is a plugin too. It gives the platform's design tokens new colors over a light or dark base, for the workbench and the editor alike. Use your own names and colors.
+
+```toml
+[[extensions."org.devlive.devforge.platform.theme"]]
+id = "dusk"
+label = "theme.dusk"
+base = "dark"
+file = "themes/dusk.json"
+```
+
+The bundled `theme-high-contrast` plugin is a complete example.
+
+See the [sample plugins](https://github.com/devlive-community/devforge/tree/dev/plugins/samples) for a declarative view, a UI module, and a sandboxed page you can copy.
