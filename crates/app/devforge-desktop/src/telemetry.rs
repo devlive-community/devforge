@@ -8,7 +8,9 @@
 //! the platform and bundled plugins and for start-up time, written to the spool once a day and
 //! at exit, and sent hourly; crash reports are written by a panic hook and sent at the next
 //! hourly round, or deleted if crash reports are not agreed to. Turning usage off forgets what
-//! was recorded and replaces the installation id.
+//! was recorded and replaces the installation id. Whether the user was asked, the installation
+//! id and when the period began are kept in the app store; waiting reports are files (a panic
+//! hook cannot safely use the database).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -18,6 +20,8 @@ use devforge_base::{Error, PluginId, Result};
 use devforge_download::HttpRequest;
 use devforge_plugin_manager::{Origin, PluginRegistry};
 use devforge_protocol::Router;
+use devforge_store::rusqlite::{OptionalExtension, params};
+use devforge_store::{Migration, Store, sql_error};
 use devforge_telemetry::{
     CRASHES, Meta, Recorder, Spool, Upload, UsageReport, installation_id, send_pending,
 };
@@ -33,8 +37,17 @@ const USAGE: &str = "usage";
 const SECTION: &str = "telemetry";
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 const EVERY: Duration = Duration::from_secs(60 * 60);
+const NAMESPACE: &str = "telemetry";
+const MIGRATIONS: &[Migration] = &[Migration {
+    version: 1,
+    sql: "CREATE TABLE telemetry (
+              id INTEGER PRIMARY KEY CHECK (id = 1),
+              state TEXT NOT NULL
+          );",
+}];
 
-/// What is kept between runs: whether the user was asked, and the installation id.
+/// What is kept between runs (one row, as JSON): whether the user was asked, and the
+/// installation id.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Stored {
@@ -81,6 +94,7 @@ impl Upload for HttpUpload {
 pub struct Telemetry {
     recorder: Arc<Recorder>,
     settings: Arc<SettingsService>,
+    store: Arc<Store>,
     upload: Option<Arc<dyn Upload>>,
     dir: OnceLock<PathBuf>,
     stored: Mutex<Stored>,
@@ -105,20 +119,44 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Telemetry {
     /// `upload` is where reports go; `None` (no service) collects nothing.
-    pub fn new(settings: Arc<SettingsService>, upload: Option<Arc<dyn Upload>>) -> Self {
-        Self {
+    pub fn new(
+        settings: Arc<SettingsService>,
+        store: Arc<Store>,
+        upload: Option<Arc<dyn Upload>>,
+    ) -> Result<Self> {
+        store.migrate(NAMESPACE, MIGRATIONS)?;
+        let stored = store
+            .with(|db| {
+                db.query_row("SELECT state FROM telemetry WHERE id = 1", [], |row| {
+                    row.get::<_, String>(0)
+                })
+                .optional()
+                .map_err(|e| sql_error(&e))
+            })
+            .unwrap_or_else(|error| {
+                tracing::warn!(code = error.code(), %error, "the telemetry state is unreadable");
+                None
+            })
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        Ok(Self {
             recorder: Arc::new(Recorder::default()),
             settings,
+            store,
             upload,
             dir: OnceLock::new(),
-            stored: Mutex::new(Stored::default()),
+            stored: Mutex::new(stored),
             meta: RwLock::new(Meta::current(env!("CARGO_PKG_VERSION"), "en")),
             claimed: std::sync::atomic::AtomicBool::new(false),
-        }
+        })
     }
 
     /// The service the build names, sent through the network settings.
-    pub fn built_in(settings: Arc<SettingsService>, downloads: Arc<Downloads>) -> Self {
+    pub fn built_in(
+        settings: Arc<SettingsService>,
+        store: Arc<Store>,
+        downloads: Arc<Downloads>,
+    ) -> Result<Self> {
         let upload = option_env!("DEVFORGE_TELEMETRY_URL")
             .filter(|u| !u.is_empty())
             .map(|service| {
@@ -127,7 +165,7 @@ impl Telemetry {
                     downloads,
                 }) as Arc<dyn Upload>
             });
-        Self::new(settings, upload)
+        Self::new(settings, store, upload)
     }
 
     pub fn recorder(&self) -> &Arc<Recorder> {
@@ -180,23 +218,23 @@ impl Telemetry {
     }
 
     fn save(&self, stored: &Stored) {
-        let Some(dir) = self.dir.get() else { return };
-        let file = dir.join("telemetry.json");
-        let written = std::fs::create_dir_all(dir)
-            .and_then(|()| std::fs::write(&file, serde_json::to_vec(stored).unwrap_or_default()));
-        if let Err(error) = written {
-            tracing::warn!(%error, "the telemetry state was not saved");
+        let text = serde_json::to_string(stored).unwrap_or_default();
+        let saved = self.store.with(|db| {
+            db.execute(
+                "INSERT INTO telemetry (id, state) VALUES (1, ?1)
+                 ON CONFLICT(id) DO UPDATE SET state = ?1",
+                params![text],
+            )
+            .map(|_| ())
+            .map_err(|e| sql_error(&e))
+        });
+        if let Err(error) = saved {
+            tracing::warn!(code = error.code(), %error, "the telemetry state was not saved");
         }
     }
 
-    /// Where its state and waiting reports are kept: reads the state, and installs the panic
-    /// hook that writes crash reports there.
+    /// Where waiting reports are kept; installs the panic hook that writes crash reports there.
     pub fn set_dir(&self, dir: PathBuf) {
-        let stored: Stored = std::fs::read(dir.join("telemetry.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        *lock(&self.stored) = stored;
         if self.dir.set(dir).is_ok()
             && self.upload.is_some()
             && let Some(spool) = self.spool()

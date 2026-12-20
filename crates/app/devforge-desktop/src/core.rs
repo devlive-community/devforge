@@ -671,6 +671,12 @@ impl Core {
                 quit.quit(window);
             }
         });
+        let telemetry = Arc::new(Telemetry::built_in(
+            Arc::clone(&settings),
+            Arc::clone(&store),
+            Arc::clone(&downloads),
+        )?);
+        telemetry.observe(menus.commands(), Arc::clone(plugins.registry()));
         let onboarding = Arc::new(Onboarding::new(store, Arc::clone(&plugins))?);
         let licensing = Arc::new(Licensing::new(
             Arc::clone(&plugins),
@@ -689,11 +695,6 @@ impl Core {
             Source::built_in(),
         ));
         updater.set_windows(Arc::clone(&windows));
-        let telemetry = Arc::new(Telemetry::built_in(
-            Arc::clone(&settings),
-            Arc::clone(&downloads),
-        ));
-        telemetry.observe(menus.commands(), Arc::clone(plugins.registry()));
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),

@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use devforge_base::{PluginId, Result};
+use devforge_store::Store;
 use devforge_telemetry::{CRASHES, Spool, Upload, UsageReport};
 
 use super::Telemetry;
@@ -19,6 +20,10 @@ impl Upload for Sent {
     }
 }
 
+fn store() -> Arc<Store> {
+    Arc::new(Store::in_memory().expect("store"))
+}
+
 fn settings() -> Arc<SettingsService> {
     let platform = PluginId::parse(crate::i18n::PLATFORM).expect("id");
     Arc::new(SettingsService::new(&platform, None).expect("settings"))
@@ -28,7 +33,13 @@ fn settings() -> Arc<SettingsService> {
 fn records_and_sends_only_what_the_user_agreed_to() {
     let dir = tempfile::tempdir().expect("dir");
     let sent = Arc::new(Sent::default());
-    let telemetry = Telemetry::new(settings(), Some(Arc::clone(&sent) as Arc<dyn Upload>));
+    let store = store();
+    let telemetry = Telemetry::new(
+        settings(),
+        Arc::clone(&store),
+        Some(Arc::clone(&sent) as Arc<dyn Upload>),
+    )
+    .expect("telemetry");
     // Not the real directory: the panic hook it installs writes here during this test run.
     telemetry.set_dir(dir.path().to_path_buf());
 
@@ -74,7 +85,7 @@ fn records_and_sends_only_what_the_user_agreed_to() {
     assert_ne!(telemetry.preview().installation, installation);
 
     // Asked once means asked for good.
-    let again = Telemetry::new(settings(), Some(sent as Arc<dyn Upload>));
+    let again = Telemetry::new(settings(), store, Some(sent as Arc<dyn Upload>)).expect("again");
     again.set_dir(dir.path().to_path_buf());
     assert!(again.view().asked);
     assert!(!again.claim());
@@ -83,7 +94,7 @@ fn records_and_sends_only_what_the_user_agreed_to() {
 #[test]
 fn a_build_without_a_service_collects_nothing() {
     let dir = tempfile::tempdir().expect("dir");
-    let telemetry = Telemetry::new(settings(), None);
+    let telemetry = Telemetry::new(settings(), store(), None).expect("telemetry");
     telemetry.set_dir(dir.path().to_path_buf());
     assert!(!telemetry.claim());
     assert!(!telemetry.view().configured);
