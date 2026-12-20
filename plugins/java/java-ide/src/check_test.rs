@@ -17,7 +17,7 @@ public class Shop<T> {
   java.util.List<String> names;
   Prices.Kind kind;
   Set<T> seen;
-  <R> R pick(R one) { class Local {} Local l = new Local(); var copy = one; return copy; }
+  <R> R pick(R one) { class Local {} Local l = new Local(); var copy = l == null ? null : one; return copy; }
   int tax() { return TAX; }
 }
 ";
@@ -149,7 +149,7 @@ fn the_type_parameters_of_a_constructor_are_known_in_it() {
     let project = project(true);
     let text = "package shop;
 public class Made {
-  <M extends Object> Made(M member) { M other = member; }
+  <M extends Object> Made(M member) { M other = member; other.hashCode(); }
 }
 ";
     assert_eq!(check(&project, "/src/shop/Made.java", text), []);

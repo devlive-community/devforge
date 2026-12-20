@@ -7,11 +7,15 @@
 
 use devforge_java_resolve::ClassPath;
 use devforge_java_stubs::Modifiers;
-use devforge_java_syntax::kinds::IMPORT_DECL;
-use devforge_syntax::{SyntaxNode, TextRange, TextSize};
+use devforge_java_syntax::kinds::{
+    ASSIGN_EXPR, CONSTRUCTOR_CALL, FIELD_DECL, IMPORT_DECL, LOCAL_VAR_DECL, METHOD_CALL,
+    METHOD_DECL, NEW_EXPR, POSTFIX_EXPR, PREFIX_EXPR, VARIABLE_DECLARATOR,
+};
+use devforge_syntax::{NodeOrToken, SyntaxNode, TextRange, TextSize};
 
 use super::inline::Edits;
-use super::{Project, Rename, SourceFile, complete};
+use super::unused::{self, suppress_warnings};
+use super::{Project, Rename, SourceFile, complete, ident_at};
 use crate::Diagnostic;
 
 /// How many classes to offer to import for one name.
@@ -36,6 +40,10 @@ enum Fix {
     RemoveImport(TextRange),
     /// Removes every import the file does not use.
     RemoveUnusedImports,
+    /// Removes the unused declaration whose name starts there.
+    RemoveDeclaration(TextSize),
+    /// Keeps the declaration whose name starts there from being warned about as unused.
+    SuppressUnused(TextSize),
 }
 
 impl Project {
@@ -97,6 +105,8 @@ impl Project {
                     format!("removeImport:{}", range.start().raw())
                 }
                 Fix::RemoveUnusedImports => "removeUnusedImports".to_string(),
+                Fix::RemoveDeclaration(at) => format!("remove:{}", at.raw()),
+                Fix::SuppressUnused(at) => format!("suppressUnused:{}", at.raw()),
             };
             if !found.iter().any(|(known, _)| known.id == id) {
                 found.push((QuickFix { id, title, params }, fix));
@@ -137,6 +147,34 @@ impl Project {
                             Fix::RemoveUnusedImports,
                             "java.fix.removeUnusedImports",
                             Vec::new(),
+                        );
+                    }
+                }
+                key @ (unused::VARIABLE | unused::FIELD | unused::METHOD) => {
+                    let name = problem.params.get("name").cloned().unwrap_or_default();
+                    let at = range.start();
+                    let Some(declaration) = declaration_at(file, at) else {
+                        continue;
+                    };
+                    if removable(&declaration) {
+                        let title = match key {
+                            unused::VARIABLE => "java.fix.removeVariable",
+                            unused::FIELD => "java.fix.removeField",
+                            _ => "java.fix.removeMethod",
+                        };
+                        add(
+                            Fix::RemoveDeclaration(at),
+                            title,
+                            vec![("name", name.clone())],
+                        );
+                    }
+                    if suppress_target(&declaration)
+                        .is_some_and(|t| suppress_warnings(&t).is_none())
+                    {
+                        add(
+                            Fix::SuppressUnused(at),
+                            "java.fix.suppressUnused",
+                            vec![("name", name)],
                         );
                     }
                 }
@@ -209,8 +247,79 @@ impl Project {
                     }
                 }
             }
+            Fix::RemoveDeclaration(at) => {
+                let declaration = declaration_at(file, *at).ok_or("java.fix.gone")?;
+                edits.remove_declaration(file, &declaration);
+            }
+            Fix::SuppressUnused(at) => {
+                let target = declaration_at(file, *at)
+                    .as_ref()
+                    .and_then(suppress_target)
+                    .ok_or("java.fix.gone")?;
+                let (start, text) = suppression(file, &target);
+                edits.replace(file, TextRange::empty(start), text);
+            }
         }
         Ok(edits.finish())
+    }
+}
+
+/// The variable declarator or method whose name starts at `at`.
+fn declaration_at(file: &SourceFile, at: TextSize) -> Option<SyntaxNode> {
+    let ident = ident_at(&file.root, usize::from(at))?;
+    ident
+        .parent()
+        .parent()
+        .filter(|d| matches!(d.kind(), VARIABLE_DECLARATOR | METHOD_DECL))
+}
+
+/// Whether removing `declaration` changes nothing else: a method, or a variable whose
+/// initializer calls, creates or assigns nothing.
+fn removable(declaration: &SyntaxNode) -> bool {
+    declaration.kind() == METHOD_DECL
+        || !declaration.descendants().any(|n| {
+            matches!(
+                n.kind(),
+                METHOD_CALL
+                    | NEW_EXPR
+                    | CONSTRUCTOR_CALL
+                    | ASSIGN_EXPR
+                    | PREFIX_EXPR
+                    | POSTFIX_EXPR
+            )
+        })
+}
+
+/// What carries the annotation that suppresses the warning about `declaration`: its method,
+/// field declaration or local variable declaration.
+fn suppress_target(declaration: &SyntaxNode) -> Option<SyntaxNode> {
+    if declaration.kind() == METHOD_DECL {
+        return Some(declaration.clone());
+    }
+    declaration
+        .parent()
+        .filter(|p| matches!(p.kind(), FIELD_DECL | LOCAL_VAR_DECL))
+}
+
+/// Where `@SuppressWarnings("unused")` goes on `target`, and the text to insert there: before
+/// its first token past comments, on a line of its own for a member.
+fn suppression(file: &SourceFile, target: &SyntaxNode) -> (TextSize, String) {
+    let start = target
+        .descendants_with_tokens()
+        .filter_map(NodeOrToken::into_token)
+        .find(|t| !crate::is_trivia(t.kind()))
+        .map_or(target.text_range().start(), |t| t.text_range().start());
+    let annotation = "@SuppressWarnings(\"unused\")";
+    if target.kind() == LOCAL_VAR_DECL {
+        return (start, format!("{annotation} "));
+    }
+    let at = usize::from(start);
+    let line_start = file.text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let indent = &file.text[line_start..at];
+    if indent.trim().is_empty() {
+        (start, format!("{annotation}\n{indent}"))
+    } else {
+        (start, format!("{annotation} "))
     }
 }
 

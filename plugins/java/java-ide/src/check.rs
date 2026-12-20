@@ -26,11 +26,13 @@ impl Project {
             return Vec::new();
         }
         let mut found = file.flow_diagnostics();
+        found.extend(super::unused::unused_declarations(file));
         // Without the JDK every name of it would look unknown.
         if self.classes.has_class("java.lang.Object") {
             found.extend(self.as_of(file, |project| Check::new(project, file).all()));
         }
         found.sort_by(|a, b| (a.start, a.end, a.key).cmp(&(b.start, b.end, b.key)));
+        found.dedup();
         found
     }
 }

@@ -1046,6 +1046,8 @@ pub use safe_delete::Deleting;
 mod fixes;
 #[path = "members.rs"]
 mod members;
+#[path = "unused.rs"]
+mod unused;
 pub use fixes::QuickFix;
 pub use inline::Inlining;
 pub use members::{ClassMember, MemberMove, MemberTarget, MovingMembers};

@@ -106,3 +106,58 @@ fn imports_that_are_unused_or_wrong_are_removed() {
         Err("java.fix.gone")
     );
 }
+
+const COUNTER: &str = "package shop;
+class Counter {
+    private int spare = 1;
+    /** Not called. */
+    private int helper() { return 1; }
+
+    int count() {
+        int unused = 2;
+        int called = helper2();
+        return 0;
+    }
+
+    int helper2() { return 2; }
+}
+";
+
+#[test]
+fn unused_declarations_are_removed_or_their_warning_suppressed() {
+    let (project, file) = project(COUNTER);
+    let at = |text: &str| COUNTER.find(text).expect("place");
+    let fixes = project.quick_fixes(&file, at("spare"));
+    let titles: Vec<&str> = fixes.iter().map(|f| f.title).collect();
+    assert_eq!(titles, ["java.fix.removeField", "java.fix.suppressUnused"]);
+    let (_, rename) = project
+        .quick_fix(&file, at("spare"), &fixes[0].id)
+        .expect("remove");
+    assert!(!applied(COUNTER, &rename).contains("spare"));
+    let (_, rename) = project
+        .quick_fix(&file, at("spare"), &fixes[1].id)
+        .expect("suppress");
+    assert!(
+        applied(COUNTER, &rename)
+            .contains("    @SuppressWarnings(\"unused\")\n    private int spare = 1;")
+    );
+
+    // A method goes with its comment's line kept apart from it.
+    let fixes = project.quick_fixes(&file, at("helper()"));
+    assert_eq!(fixes[0].title, "java.fix.removeMethod");
+    let (_, rename) = project
+        .quick_fix(&file, at("helper()"), &fixes[0].id)
+        .expect("remove");
+    assert!(!applied(COUNTER, &rename).contains("helper()"));
+
+    // A local's annotation goes on its line; one whose initializer calls is not removed.
+    let fixes = project.quick_fixes(&file, at("unused"));
+    assert_eq!(fixes.len(), 2);
+    let (_, rename) = project
+        .quick_fix(&file, at("unused"), &fixes[1].id)
+        .expect("suppress");
+    assert!(applied(COUNTER, &rename).contains("@SuppressWarnings(\"unused\") int unused = 2;"));
+    let fixes = project.quick_fixes(&file, at("called ="));
+    let titles: Vec<&str> = fixes.iter().map(|f| f.title).collect();
+    assert_eq!(titles, ["java.fix.suppressUnused"]);
+}
