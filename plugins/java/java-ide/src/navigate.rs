@@ -1042,6 +1042,8 @@ mod safe_delete;
 #[path = "signature.rs"]
 mod signature;
 pub use safe_delete::Deleting;
+#[path = "bugs.rs"]
+mod bugs;
 #[path = "fixes.rs"]
 mod fixes;
 #[path = "members.rs"]

@@ -8,11 +8,13 @@
 use devforge_java_resolve::ClassPath;
 use devforge_java_stubs::Modifiers;
 use devforge_java_syntax::kinds::{
-    ASSIGN_EXPR, CONSTRUCTOR_CALL, FIELD_DECL, IMPORT_DECL, LOCAL_VAR_DECL, METHOD_CALL,
-    METHOD_DECL, NEW_EXPR, POSTFIX_EXPR, PREFIX_EXPR, VARIABLE_DECLARATOR,
+    ARRAY_ACCESS, ASSIGN_EXPR, BINARY_EXPR, CONSTRUCTOR_CALL, EXPR_STMT, FIELD_ACCESS, FIELD_DECL,
+    IMPORT_DECL, LITERAL, LOCAL_VAR_DECL, METHOD_CALL, METHOD_DECL, NAME_EXPR, NEW_EXPR,
+    PAREN_EXPR, POSTFIX_EXPR, PREFIX_EXPR, THIS_EXPR, VARIABLE_DECLARATOR,
 };
 use devforge_syntax::{NodeOrToken, SyntaxNode, TextRange, TextSize};
 
+use super::bugs;
 use super::inline::Edits;
 use super::unused::{self, suppress_warnings};
 use super::{Project, Rename, SourceFile, complete, ident_at};
@@ -44,6 +46,10 @@ enum Fix {
     RemoveDeclaration(TextSize),
     /// Keeps the declaration whose name starts there from being warned about as unused.
     SuppressUnused(TextSize),
+    /// Compares the strings of the `==` or `!=` there with `equals`.
+    UseEquals(TextRange),
+    /// Removes the statement that assigns a variable to itself there.
+    RemoveSelfAssignment(TextRange),
 }
 
 impl Project {
@@ -107,6 +113,10 @@ impl Project {
                 Fix::RemoveUnusedImports => "removeUnusedImports".to_string(),
                 Fix::RemoveDeclaration(at) => format!("remove:{}", at.raw()),
                 Fix::SuppressUnused(at) => format!("suppressUnused:{}", at.raw()),
+                Fix::UseEquals(range) => format!("equals:{}", range.start().raw()),
+                Fix::RemoveSelfAssignment(range) => {
+                    format!("removeAssignment:{}", range.start().raw())
+                }
             };
             if !found.iter().any(|(known, _)| known.id == id) {
                 found.push((QuickFix { id, title, params }, fix));
@@ -146,6 +156,23 @@ impl Project {
                         add(
                             Fix::RemoveUnusedImports,
                             "java.fix.removeUnusedImports",
+                            Vec::new(),
+                        );
+                    }
+                }
+                bugs::STRING_EQUALITY => {
+                    if expression_at(file, range, BINARY_EXPR).is_some() {
+                        add(Fix::UseEquals(range), "java.fix.useEquals", Vec::new());
+                    }
+                }
+                bugs::SELF_ASSIGNMENT => {
+                    let statement = expression_at(file, range, ASSIGN_EXPR)
+                        .and_then(|n| n.parent())
+                        .filter(|p| p.kind() == EXPR_STMT);
+                    if statement.is_some() {
+                        add(
+                            Fix::RemoveSelfAssignment(range),
+                            "java.fix.removeAssignment",
                             Vec::new(),
                         );
                     }
@@ -251,6 +278,17 @@ impl Project {
                 let declaration = declaration_at(file, *at).ok_or("java.fix.gone")?;
                 edits.remove_declaration(file, &declaration);
             }
+            Fix::UseEquals(range) => {
+                let node = expression_at(file, *range, BINARY_EXPR).ok_or("java.fix.gone")?;
+                edits.replace(file, *range, equals_call(&node).ok_or("java.fix.gone")?);
+            }
+            Fix::RemoveSelfAssignment(range) => {
+                let statement = expression_at(file, *range, ASSIGN_EXPR)
+                    .and_then(|n| n.parent())
+                    .filter(|p| p.kind() == EXPR_STMT)
+                    .ok_or("java.fix.gone")?;
+                edits.remove_declaration(file, &statement);
+            }
             Fix::SuppressUnused(at) => {
                 let target = declaration_at(file, *at)
                     .as_ref()
@@ -262,6 +300,44 @@ impl Project {
         }
         Ok(edits.finish())
     }
+}
+
+/// The expression of `kind` whose text, past trivia, is `range`.
+fn expression_at(
+    file: &SourceFile,
+    range: TextRange,
+    kind: devforge_syntax::SyntaxKind,
+) -> Option<SyntaxNode> {
+    let start = match file.root.covering_element(range) {
+        NodeOrToken::Node(node) => node,
+        NodeOrToken::Token(token) => token.parent(),
+    };
+    start
+        .ancestors()
+        .find(|n| n.kind() == kind && crate::trimmed(n) == Some(range))
+}
+
+/// `a.equals(b)` for the binary `a == b` (`!a.equals(b)` for `!=`), a string literal on the
+/// right made the receiver so that a `null` on the left gives `false`.
+fn equals_call(node: &SyntaxNode) -> Option<String> {
+    let (lhs, rhs) = bugs::operands(node)?;
+    let negated = node
+        .children_with_tokens()
+        .filter_map(NodeOrToken::into_token)
+        .any(|t| t.text() == "!=");
+    let (receiver, argument) = if rhs.kind() == LITERAL && lhs.kind() != LITERAL {
+        (rhs, lhs)
+    } else {
+        (lhs, rhs)
+    };
+    let text = |n: &SyntaxNode| n.text().to_string().trim().to_string();
+    let receiver = match receiver.kind() {
+        NAME_EXPR | LITERAL | METHOD_CALL | FIELD_ACCESS | PAREN_EXPR | ARRAY_ACCESS
+        | THIS_EXPR => text(&receiver),
+        _ => format!("({})", text(&receiver)),
+    };
+    let not = if negated { "!" } else { "" };
+    Some(format!("{not}{receiver}.equals({})", text(&argument)))
 }
 
 /// The variable declarator or method whose name starts at `at`.
