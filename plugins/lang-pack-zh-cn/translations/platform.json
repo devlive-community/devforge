@@ -447,6 +447,10 @@
       "unsupported": "此安装无法自行更新",
       "archive-invalid": "下载的更新已损坏：{reason}",
       "io": "无法将更新写入 {path}：{reason}"
+    },
+    "telemetry": {
+      "io": "无法将使用数据写入 {path}：{reason}",
+      "rejected": "使用数据服务拒绝了报告（{status}）"
     }
   },
   "menu": {
@@ -691,7 +695,8 @@
       "languages": "语言",
       "indexes": "索引",
       "marketplace": "插件市场",
-      "updates": "更新"
+      "updates": "更新",
+      "telemetry": "使用数据"
     },
     "appearance": {
       "theme": "主题",
@@ -809,6 +814,12 @@
       },
       "checkAutomatically": "自动检查更新",
       "checkAutomaticallyHint": "在 IDE 启动时及每天两次检查。只有你选择后才会下载并安装更新。"
+    },
+    "telemetry": {
+      "usage": "共享匿名使用统计",
+      "usageHint": "功能的使用次数与启动耗时，每天发送一次。关闭后会删除尚未发送的数据。",
+      "crashes": "发送崩溃报告",
+      "crashesHint": "错误信息及其在 DevForge 中发生的位置，已去除路径和引号内的文本。"
     }
   },
   "plugins": {
@@ -894,6 +905,21 @@
     "notes": "新功能",
     "readyToast": "版本 {version} 已准备好",
     "availableToast": "有新版本 {version}"
+  },
+  "telemetry": {
+    "question": {
+      "title": "帮助改进 DevForge",
+      "body": "是否允许 DevForge 发送匿名的使用情况和故障数据？未经你同意不会发送任何内容。",
+      "yes": "共享",
+      "no": "不共享",
+      "later": "你可以随时在 设置 › 使用数据 中更改。"
+    },
+    "collected": {
+      "usage": "各功能的使用次数与启动耗时",
+      "crashes": "崩溃报告：错误信息及其在 DevForge 中发生的位置",
+      "never": "绝不包含你的代码、文件名、路径、项目名或账户"
+    },
+    "preview": "查看数据"
   },
   "search": {
     "title": "搜索全部",

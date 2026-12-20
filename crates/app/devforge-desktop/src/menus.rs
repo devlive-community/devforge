@@ -309,6 +309,11 @@ fn window_of(context: &dyn ContextKeys) -> Result<String> {
 }
 
 impl Menus {
+    /// The commands the menus, keys and protocol run.
+    pub fn commands(&self) -> &Arc<CommandRegistry> {
+        &self.commands
+    }
+
     pub fn new(
         translations: Arc<Translations>,
         projects: Arc<Projects>,

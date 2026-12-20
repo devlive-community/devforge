@@ -447,6 +447,10 @@
       "unsupported": "This installation cannot update itself",
       "archive-invalid": "The downloaded update is damaged: {reason}",
       "io": "The update could not be written to {path}: {reason}"
+    },
+    "telemetry": {
+      "io": "Usage data could not be written to {path}: {reason}",
+      "rejected": "The usage data service refused the report ({status})"
     }
   },
   "menu": {
@@ -691,7 +695,8 @@
       "languages": "Languages",
       "indexes": "Indexes",
       "marketplace": "Marketplace",
-      "updates": "Updates"
+      "updates": "Updates",
+      "telemetry": "Usage Data"
     },
     "appearance": {
       "theme": "Theme",
@@ -809,6 +814,12 @@
       },
       "checkAutomatically": "Check for updates automatically",
       "checkAutomaticallyHint": "Checks when the IDE starts and twice a day. Updates are downloaded and installed only when you choose."
+    },
+    "telemetry": {
+      "usage": "Share anonymous usage statistics",
+      "usageHint": "How often features are used and how long start-up takes, sent once a day. Turning it off deletes what was not sent yet.",
+      "crashes": "Send crash reports",
+      "crashesHint": "The error and where in DevForge it happened, with paths and quoted text removed."
     }
   },
   "plugins": {
@@ -894,6 +905,21 @@
     "notes": "What’s new",
     "readyToast": "Version {version} is ready",
     "availableToast": "Version {version} is available"
+  },
+  "telemetry": {
+    "question": {
+      "title": "Help improve DevForge",
+      "body": "May DevForge send anonymous data about how it is used and when it fails? Nothing is sent unless you agree.",
+      "yes": "Share",
+      "no": "Don’t Share",
+      "later": "You can change this at any time in Settings › Usage Data."
+    },
+    "collected": {
+      "usage": "How often features are used, and how long start-up takes",
+      "crashes": "Crash reports: the error and where in DevForge it happened",
+      "never": "Never your code, file names, paths, project names or accounts"
+    },
+    "preview": "View Data"
   },
   "search": {
     "title": "Search everywhere",

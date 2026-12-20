@@ -21,6 +21,7 @@ import { SafeDeleteDialog } from "./editor/SafeDeleteDialog.tsx";
 import { SignatureDialog } from "./editor/SignatureDialog.tsx";
 import { RenameBox } from "./editor/RenameBox.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
+import { TelemetryQuestion } from "./telemetry/Telemetry.tsx";
 import { RefactorPreview } from "./refactor/RefactorPreview.tsx";
 import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
 import { RunWidget } from "./run/RunWidget.tsx";
@@ -60,6 +61,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <HierarchyView />
       <RunConfigurationsDialog />
       <QuitDialog />
+      <TelemetryQuestion />
       <Toaster closeLabel={t("common.close")} />
     </>
   );

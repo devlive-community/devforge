@@ -18,6 +18,7 @@ import { NetworkCheck } from "./NetworkCheck.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
 import { UpdateChannel } from "../updates/Updates.tsx";
+import { TelemetryUsage } from "../telemetry/Telemetry.tsx";
 
 interface PageInfo {
   id: string;
@@ -118,6 +119,9 @@ function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Pr
       break;
     case "networkCheck":
       field = <NetworkCheck value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
+      break;
+    case "telemetryUsage":
+      field = <TelemetryUsage value={property.value} disabled={disabled} onChange={(checked) => onSet(property.key, checked)} />;
       break;
     case "updateChannel":
       field = (

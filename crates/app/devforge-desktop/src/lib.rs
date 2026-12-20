@@ -60,6 +60,7 @@ mod structure;
 mod stub_indexes;
 mod symbols;
 mod tasks;
+mod telemetry;
 mod templates;
 mod test_events;
 #[cfg(test)]
@@ -449,7 +450,13 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
             .shared()
             .set_dir(cache.join(shared_indexes::SHARED_DIR));
     }
+    core.telemetry().set_meta(devforge_telemetry::Meta::current(
+        &app.package_info().version.to_string(),
+        &core.translations().state().locale,
+    ));
     if let Ok(data) = app.path().data_dir() {
+        core.telemetry()
+            .set_dir(data.join("devforge").join("telemetry"));
         remove_moved_caches(&data.join("devforge"));
         core.plugins()
             .set_data_root(data.join("devforge").join("plugin-data"));
@@ -461,9 +468,15 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
             tracing::warn!(%error, "plugin resources are unavailable");
         }
     }
+    let loading = std::time::Instant::now();
     for problem in core.load_plugins(&roots, &disabled) {
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
     }
+    core.telemetry().recorder().time(
+        "startup.plugins",
+        u64::try_from(loading.elapsed().as_millis()).unwrap_or(u64::MAX),
+    );
+    core.telemetry().start();
     core.marketplace().start();
     start_updates(app, &core);
     if let Ok(config) = app.path().config_dir() {

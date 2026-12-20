@@ -8,6 +8,8 @@ export type Control =
   | { kind: "language" }
   /** An address and a button that checks the network settings reach it. */
   | { kind: "networkCheck" }
+  /** Sharing usage statistics, with a way to see what would be sent. */
+  | { kind: "telemetryUsage" }
   /** The update channel, with what the updater is doing beside it. */
   | { kind: "updateChannel"; options: { value: string; title: string | null }[] }
   /** Which provider answers each capability of each language. */
@@ -33,6 +35,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "language") return { kind: "language" };
   if (schema["x-control"] === "networkCheck") return { kind: "networkCheck" };
   if (schema["x-control"] === "capabilityRoutes") return { kind: "capabilityRoutes" };
+  if (schema["x-control"] === "telemetryUsage") return { kind: "telemetryUsage" };
   if (schema["x-control"] === "updateChannel") {
     const select = controlFor({ ...schema, "x-control": undefined });
     return { kind: "updateChannel", options: select.kind === "select" ? select.options : [] };

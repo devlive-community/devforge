@@ -11,6 +11,7 @@ import { connectFileDialogs } from "./files/FileDialogs.tsx";
 import { connectKeymap } from "./keymap/connect.ts";
 import { connectLicensePage } from "./license/LicensePage.tsx";
 import { connectUpdates } from "./updates/Updates.tsx";
+import { connectTelemetry } from "./telemetry/Telemetry.tsx";
 import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
 import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectDebug } from "./debug/store.ts";
@@ -55,6 +56,7 @@ if (root) {
   void connectPluginsPage();
   void connectLicensePage();
   void connectUpdates();
+  void connectTelemetry();
   void connectSearch();
   void connectKeymap();
   void connectQuit();

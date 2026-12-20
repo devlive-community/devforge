@@ -55,6 +55,7 @@ use crate::shared_indexes::SHARED_URL_KEY;
 use crate::structure::Structures;
 use crate::symbols::SymbolSources;
 use crate::tasks::{self, Tasks};
+use crate::telemetry::Telemetry;
 use crate::templates::Templates;
 use crate::themes::Themes;
 use crate::updater::{Source, Updater};
@@ -101,6 +102,7 @@ pub struct Core {
     licensing: Arc<Licensing>,
     marketplace: Arc<Marketplace>,
     updater: Arc<Updater>,
+    telemetry: Arc<Telemetry>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -687,6 +689,11 @@ impl Core {
             Source::built_in(),
         ));
         updater.set_windows(Arc::clone(&windows));
+        let telemetry = Arc::new(Telemetry::built_in(
+            Arc::clone(&settings),
+            Arc::clone(&downloads),
+        ));
+        telemetry.observe(menus.commands(), Arc::clone(plugins.registry()));
         let backends = Arc::new(Backends::new(
             Arc::clone(&plugins),
             Arc::clone(projects.shell()),
@@ -715,6 +722,7 @@ impl Core {
             licensing,
             marketplace,
             updater,
+            telemetry,
             downloads,
             decorations,
             windows,
@@ -798,6 +806,7 @@ impl Core {
 
     /// Stops what runs outside the IDE before it ends.
     pub fn exiting(&self) {
+        self.telemetry.flush(true);
         self.language_servers.stop_all();
         self.executions.stop_all();
         self.debugger.stop_all();
@@ -824,6 +833,11 @@ impl Core {
 
     pub fn plugins(&self) -> &Arc<Plugins> {
         &self.plugins
+    }
+
+    /// Usage statistics and crash reports, when the user agrees.
+    pub fn telemetry(&self) -> &Arc<Telemetry> {
+        &self.telemetry
     }
 
     /// Updates of the application itself.
@@ -947,6 +961,7 @@ impl Core {
         self.licensing.serve(&mut router)?;
         self.marketplace.serve(&mut router)?;
         self.updater.serve(&mut router)?;
+        self.telemetry.serve(&mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

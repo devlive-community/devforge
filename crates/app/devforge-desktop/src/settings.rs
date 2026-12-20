@@ -345,6 +345,27 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             }),
         ),
         (
+            // Anonymous usage statistics and crash reports; see telemetry.rs.
+            "telemetry",
+            "settings.pages.telemetry",
+            json!({
+                "type": "object",
+                "properties": {
+                    "usage": {
+                        "type": "boolean", "default": false,
+                        "x-control": "telemetryUsage",
+                        "title": "settings.telemetry.usage",
+                        "description": "settings.telemetry.usageHint", "x-order": 1
+                    },
+                    "crashes": {
+                        "type": "boolean", "default": false,
+                        "title": "settings.telemetry.crashes",
+                        "description": "settings.telemetry.crashesHint", "x-order": 2
+                    }
+                }
+            }),
+        ),
+        (
             // How the application updates itself; see updater.rs.
             "updates",
             "settings.pages.updates",

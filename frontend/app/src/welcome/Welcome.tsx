@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { TitleBar } from "../chrome/TitleBar.tsx";
 import { QuitDialog } from "../quit/QuitDialog.tsx";
+import { TelemetryQuestion } from "../telemetry/Telemetry.tsx";
 import { SearchPopup } from "../search/SearchPopup.tsx";
 import { SettingsDialog } from "../settings/SettingsDialog.tsx";
 import { VersionBadge } from "../chrome/VersionBadge.tsx";
@@ -168,6 +169,7 @@ export function Welcome() {
       <SettingsDialog />
       <SearchPopup />
       <QuitDialog />
+      <TelemetryQuestion />
       <StackPicker />
       <NewProjectDialog open={creating} onOpenChange={setCreating} />
       <Toaster closeLabel={t("common.close")} />
