@@ -338,6 +338,8 @@ impl HostHandler for BackendEvents {
                 prompt: String,
                 #[serde(default)]
                 max_tokens: Option<u32>,
+                #[serde(default)]
+                files: Vec<std::path::PathBuf>,
             }
             let permitted = plugins.registry().get(plugin).is_some_and(|record| {
                 record
@@ -360,6 +362,7 @@ impl HostHandler for BackendEvents {
                 &args.system,
                 args.prompt,
                 args.max_tokens.unwrap_or(1024).clamp(1, 8192),
+                &args.files,
             )?;
             return Ok(text.map_or(Value::Null, |text| serde_json::json!({ "text": text })));
         }

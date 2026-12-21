@@ -68,6 +68,8 @@ network = ["@settings:example.server"]
 
 `ai = ["agent"]` 允许插件在自己数据文件夹内的目录（例如为后台任务创建的 Git worktree）中无人值守地运行 Agent 会话（`ai/agentStart`、`ai/agentStatus`、`ai/agentStop`）。需要批准的调用会被拒绝，并告诉模型原因；会话结束时插件收到事件 `ai.agentFinished`。
 
+`ai = ["ask"]` 允许插件按用户的 AI 设置，向编辑角色的模型询问某个文件（`ai/ask`）。如果问题里还包含其他文件的内容（例如代码审查），要在 `files` 中列出这些文件：每个都必须在项目内并通过 AI 忽略规则，请求日志会把它们全部记下。
+
 ## 激活
 
 代码只在需要时启动。激活事件列出启动它的时机；没有激活事件的插件在其某个扩展首次被使用时启动。

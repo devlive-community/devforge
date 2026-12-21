@@ -260,8 +260,10 @@ impl Edits {
 
     /// A plugin's question to the model of the edit role (the chat model when none is set) about
     /// the file at `path`: `system` says what the model does, `prompt` is the code and the
-    /// question. `None`, without asking, when AI is off, no model is set, the provider is not
-    /// allowed or the AI ignore rules keep the file home; the answer without Markdown fences.
+    /// question; `others` are the other files whose text the prompt holds (a review's), named in
+    /// the request log too. `None`, without asking, when AI is off, no model is set, the
+    /// provider is not allowed, or the AI ignore rules keep the file or one of `others` home (or
+    /// one lies outside the workspace); the answer without Markdown fences.
     /// Errors: `ai.refused`, `ai.edit-too-long`, `ai.edit-redacted`, those of the provider.
     #[allow(clippy::too_many_arguments)]
     pub fn ask_for_plugin(
@@ -272,6 +274,7 @@ impl Edits {
         system: &str,
         prompt: String,
         max_tokens: u32,
+        others: &[std::path::PathBuf],
     ) -> Result<Option<String>> {
         let policy = self.egress.policy(workspace)?;
         let Some(route) = policy
@@ -285,13 +288,22 @@ impl Edits {
         if policy.allows(&route.provider).is_err() {
             return Ok(None);
         }
-        let file = workspace
-            .and_then(|root| path.strip_prefix(root).ok())
-            .map(|relative| relative.to_string_lossy().replace('\\', "/"));
+        let relative = |file: &std::path::Path| {
+            workspace
+                .and_then(|root| file.strip_prefix(root).ok())
+                .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+        };
+        let mut files: Vec<String> = relative(path).into_iter().collect();
+        for other in others {
+            match relative(other) {
+                Some(file) if !file.is_empty() => files.push(file),
+                _ => return Ok(None),
+            }
+        }
         let exchange = Exchange {
             workspace: workspace.map(std::path::Path::to_path_buf),
             role: "edit".into(),
-            files: file.into_iter().collect(),
+            files,
         };
         if Egress::check_files(&exchange).is_err() {
             return Ok(None);

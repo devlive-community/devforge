@@ -637,6 +637,22 @@ impl Host {
         Ok(answer["text"].as_str().map(str::to_string))
     }
 
+    /// [`Host::ai_ask`] with the text of other files in the prompt too (a review's): `files`
+    /// (absolute, inside the workspace) are checked against the AI ignore rules like the
+    /// question's own file and named in the request log; `None` when one may not be sent.
+    pub fn ai_ask_with_files(
+        &self,
+        request: &AiAsk,
+        files: &[std::path::PathBuf],
+        timeout: Duration,
+    ) -> Result<Option<String>> {
+        let mut params = serde_json::to_value(request)
+            .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))?;
+        params["files"] = json!(files);
+        let answer = self.request_within(timeout, "ai/ask", params)?;
+        Ok(answer["text"].as_str().map(str::to_string))
+    }
+
     /// The IDE agent's read-only tools a plugin may offer agents outside the IDE, for the
     /// project at `workspace`: `{name, description, inputSchema}` each. Needs the permission
     /// `ai = ["tools"]`. Errors: `ai.not-permitted`, `ai.disabled` where AI is off.

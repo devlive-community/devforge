@@ -295,6 +295,7 @@ fn plugins_ask_the_edit_model_and_hear_nothing_when_they_may_not() {
                 "predict",
                 "code".into(),
                 128,
+                &[],
             )
             .expect("ask")
     };
@@ -306,7 +307,30 @@ fn plugins_ask_the_edit_model_and_hear_nothing_when_they_may_not() {
     );
     // An ignored file, or no model at all, is not asked about.
     assert_eq!(ask(".env"), None);
+    // So is a question holding an ignored file, or one from outside the project.
+    let with = |others: &[std::path::PathBuf]| {
+        edits
+            .ask_for_plugin(
+                "p2",
+                Some(root.path()),
+                root.path(),
+                "review",
+                "diff".into(),
+                128,
+                others,
+            )
+            .expect("ask")
+    };
+    assert_eq!(
+        with(&[root.path().join("src/b.rs")]).as_deref(),
+        Some("let y = 2;")
+    );
+    assert_eq!(
+        with(&[root.path().join("src/b.rs"), root.path().join(".env")]),
+        None
+    );
+    assert_eq!(with(&[std::path::PathBuf::from("/elsewhere/c.rs")]), None);
     settings.set(ROLES, json!({})).expect("set");
     assert_eq!(ask("src/a.rs"), None);
-    assert_eq!(backend.seen.lock().expect("seen").len(), 1);
+    assert_eq!(backend.seen.lock().expect("seen").len(), 2);
 }

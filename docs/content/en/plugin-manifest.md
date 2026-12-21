@@ -68,6 +68,8 @@ network = ["@settings:example.server"]
 
 `ai = ["agent"]` lets a plugin run agent sessions unattended (`ai/agentStart`, `ai/agentStatus`, `ai/agentStop`) in folders inside its own data folder, such as a Git worktree it made for a background task. A call that would need approval is refused and the model is told why; the plugin hears `ai.agentFinished` when a session ends.
 
+`ai = ["ask"]` lets a plugin ask the user's edit model about a file (`ai/ask`), as the user's AI settings allow. A question that holds the text of other files too (a review's) names them in `files`: each must lie inside the project and pass the AI ignore rules, and the request log lists them all.
+
 ## Activation
 
 Code starts only when needed. Activation events list what starts it; a plugin with none starts when one of its extensions is first used.
