@@ -1,0 +1,9 @@
+{
+  "plugin.ai-index.name": "AI 代码索引",
+  "plugin.ai-index.context.codebase": "代码库",
+  "plugin.ai-index.context.codebaseArgument": "要查找的内容",
+  "error.ai-index.workspace-required": "请先打开项目再搜索其代码",
+  "error.ai-index.query-required": "请在 @codebase 后写出要查找的内容",
+  "error.ai-index.no-data": "插件没有可存放索引的数据目录",
+  "error.ai-index.store": "无法读写代码索引：{reason}"
+}
