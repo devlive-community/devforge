@@ -237,3 +237,54 @@ fn the_wire_form_is_tagged_and_camel_case() {
     request.normalize();
     assert_eq!(request.tools[0].name, "a", "tools are sorted for the cache");
 }
+
+#[test]
+fn a_fallback_keeps_the_text_and_drops_what_the_declining_model_reasoned_and_called() {
+    let response = run(vec![
+        Delta::Start {
+            model: "big".into(),
+        },
+        Delta::Thinking {
+            index: 0,
+            text: "hmm".into(),
+        },
+        Delta::BlockEnd { index: 0 },
+        text(1, "Partial "),
+        Delta::BlockEnd { index: 1 },
+        Delta::ToolUseStart {
+            index: 2,
+            id: "t".into(),
+            name: "x".into(),
+        },
+        Delta::Fallback {
+            index: 3,
+            from: "big".into(),
+            to: "other".into(),
+            provider: "p".into(),
+            data: json!({ "type": "fallback" }),
+        },
+        text(4, "answer"),
+        Delta::BlockEnd { index: 4 },
+        Delta::Stop {
+            reason: StopReason::EndTurn,
+        },
+    ])
+    .expect("response");
+    assert_eq!(response.model, "other");
+    assert_eq!(response.fell_back_from.as_deref(), Some("big"));
+    assert_eq!(
+        response.message.content,
+        vec![
+            Block::text("Partial "),
+            Block::Opaque {
+                provider: "p".into(),
+                data: json!({ "type": "fallback" })
+            },
+            Block::text("answer"),
+        ]
+    );
+    assert!(
+        !response.dropped_tool_use,
+        "a declined call is not a cut-off one"
+    );
+}

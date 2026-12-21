@@ -53,6 +53,12 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         data: Option<Value>,
     },
+    /// A block only `provider` understands, such as the mark where an answer moved to a
+    /// fallback model: sent back to that provider unchanged, left out for any other.
+    Opaque {
+        provider: String,
+        data: Value,
+    },
 }
 
 impl Block {
@@ -247,6 +253,17 @@ pub enum Delta {
     Stop {
         reason: StopReason,
     },
+    /// The model `from` declined and `to` goes on from block `index`, which is the provider's
+    /// mark of the switch (`provider`, `data`). The reasoning and tool calls before it belong to
+    /// the model that declined: they are left out of the answer; its text stays.
+    Fallback {
+        index: u32,
+        from: String,
+        to: String,
+        provider: String,
+        #[serde(default)]
+        data: Value,
+    },
 }
 
 /// A complete answer.
@@ -260,6 +277,9 @@ pub struct Response {
     /// Whether a tool call was cut off and left out.
     #[serde(default)]
     pub dropped_tool_use: bool,
+    /// The model that declined before `model` answered, if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fell_back_from: Option<String>,
 }
 
 #[derive(Debug)]
@@ -287,6 +307,7 @@ pub struct Accumulator {
     model: String,
     usage: Usage,
     stop: Option<StopReason>,
+    fell_back_from: Option<String>,
 }
 
 impl Accumulator {
@@ -377,6 +398,31 @@ impl Accumulator {
             }
             Delta::Usage { usage } => self.usage.merge(usage),
             Delta::Stop { reason } => self.stop = Some(reason),
+            Delta::Fallback {
+                index,
+                from,
+                to,
+                provider,
+                data,
+            } => {
+                // Before the mark, only text stays: the declining model's reasoning and calls go.
+                self.done.retain(|(i, block)| {
+                    *i >= index || matches!(block, Ok(Block::Text { .. } | Block::Opaque { .. }))
+                });
+                for (i, open) in std::mem::take(&mut self.blocks) {
+                    match open {
+                        Open::Text(text) if i < index => {
+                            self.done.push((i, Ok(Block::Text { text })));
+                        }
+                        other if i >= index => self.blocks.push((i, other)),
+                        _ => {}
+                    }
+                }
+                self.done
+                    .push((index, Ok(Block::Opaque { provider, data })));
+                self.fell_back_from.get_or_insert(from);
+                self.model = to;
+            }
         }
         Ok(())
     }
@@ -416,6 +462,7 @@ impl Accumulator {
             usage: self.usage,
             model: self.model,
             dropped_tool_use: dropped,
+            fell_back_from: self.fell_back_from,
         })
     }
 }
