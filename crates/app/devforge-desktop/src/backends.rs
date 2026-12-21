@@ -363,6 +363,50 @@ impl HostHandler for BackendEvents {
             )?;
             return Ok(text.map_or(Value::Null, |text| serde_json::json!({ "text": text })));
         }
+        if matches!(method, "ai/tools" | "ai/callTool") {
+            #[derive(Deserialize)]
+            struct Args {
+                workspace: std::path::PathBuf,
+                #[serde(default)]
+                name: String,
+                #[serde(default)]
+                input: Value,
+            }
+            let permitted = plugins.registry().get(plugin).is_some_and(|record| {
+                record
+                    .manifest
+                    .permissions
+                    .ai
+                    .iter()
+                    .any(|entry| entry == "tools")
+            });
+            if !permitted {
+                return Err(Error::new("ai.not-permitted").with("plugin", plugin.as_str()));
+            }
+            let agents = plugins.ai_agents().ok_or_else(not_found)?;
+            let args: Args = from_value(params)?;
+            if method == "ai/tools" {
+                let tools: Vec<Value> = agents
+                    .external_tools(&args.workspace)?
+                    .into_iter()
+                    .map(|spec| {
+                        serde_json::json!({
+                            "name": spec.def.name,
+                            "description": spec.def.description,
+                            "inputSchema": spec.def.input_schema,
+                        })
+                    })
+                    .collect();
+                return Ok(serde_json::json!({ "tools": tools }));
+            }
+            let answer = agents.call_external(
+                &args.workspace,
+                &args.name,
+                &args.input,
+                &devforge_base::CancellationToken::new(),
+            )?;
+            return Ok(serde_json::json!({ "text": answer.text, "files": answer.files }));
+        }
         if method == "editor/documents" {
             let documents = self.documents.as_ref().ok_or_else(not_found)?;
             let open: Vec<String> = documents

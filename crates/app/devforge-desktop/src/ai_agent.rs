@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 
 use crate::ai_context::{AiContext, Mention};
 use crate::ai_egress::{Egress, Exchange};
-use crate::ai_tools::{AgentTool, TextReader, ToolCx};
+use crate::ai_tools::{AgentTool, TextReader, ToolAnswer, ToolCx};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 
 pub const AI_APPROVAL_POINT: &str = "org.devlive.devforge.platform.aiApprovalPolicy";
@@ -435,6 +435,64 @@ impl Agents {
 
     pub fn listen(&self, endpoint: Endpoint) {
         self.listeners.listen(endpoint);
+    }
+
+    /// The tools a plugin may offer agents outside the IDE (as an MCP server does) for
+    /// `workspace`: the read-only ones, built-in and plugins', not those of MCP servers the IDE
+    /// itself reaches. Errors: `ai.disabled` where AI is off.
+    pub fn external_tools(&self, workspace: &Path) -> Result<Vec<ToolSpec>> {
+        if !self.egress.policy(Some(workspace))?.enabled {
+            return Err(Error::new("ai.disabled"));
+        }
+        let mut specs: Vec<ToolSpec> = read(&self.tools)
+            .iter()
+            .chain(self.plugin_tools.tools().iter())
+            .map(|tool| tool.spec())
+            .filter(|spec| spec.risk == Risk::Read)
+            .collect();
+        let mut seen = HashSet::new();
+        specs.retain(|spec| seen.insert(spec.def.name.clone()));
+        Ok(specs)
+    }
+
+    /// Runs the read-only tool `name` of [`Agents::external_tools`] on `input` in `workspace`,
+    /// with the ignore rules of the agent's own calls. Errors: `ai.disabled`,
+    /// `ai.tool-unknown`, `ai.tool-approval-required` for a tool that changes or runs
+    /// something, and the tool's own.
+    pub fn call_external(
+        &self,
+        workspace: &Path,
+        name: &str,
+        input: &Value,
+        token: &CancellationToken,
+    ) -> Result<ToolAnswer> {
+        if !self.egress.policy(Some(workspace))?.enabled {
+            return Err(Error::new("ai.disabled"));
+        }
+        let tool = read(&self.tools)
+            .iter()
+            .cloned()
+            .chain(self.plugin_tools.tools())
+            .find(|tool| tool.spec().def.name == name)
+            .ok_or_else(|| Error::new("ai.tool-unknown").with("tool", name))?;
+        if tool.spec().risk != Risk::Read {
+            return Err(Error::new("ai.tool-approval-required").with("tool", name));
+        }
+        let ignore = Egress::ignore(workspace);
+        let none = |_: &Path| None;
+        let open_text: &TextReader = match self.open_text.get() {
+            Some(reader) => reader.as_ref(),
+            None => &none,
+        };
+        let cx = ToolCx {
+            root: workspace,
+            ignore: &ignore,
+            token,
+            open_text,
+        };
+        let mut answer = tool.run(&cx, input)?;
+        answer.undo = None;
+        Ok(answer)
     }
 
     pub fn set_mcp(&self, servers: Arc<crate::ai_mcp::McpServers>) {

@@ -637,6 +637,39 @@ impl Host {
         Ok(answer["text"].as_str().map(str::to_string))
     }
 
+    /// The IDE agent's read-only tools a plugin may offer agents outside the IDE, for the
+    /// project at `workspace`: `{name, description, inputSchema}` each. Needs the permission
+    /// `ai = ["tools"]`. Errors: `ai.not-permitted`, `ai.disabled` where AI is off.
+    pub fn ai_tools(&self, workspace: &std::path::Path) -> Result<Vec<Value>> {
+        let answer = self.request("ai/tools", json!({ "workspace": workspace }))?;
+        Ok(answer["tools"].as_array().cloned().unwrap_or_default())
+    }
+
+    /// Runs the read-only IDE tool `name` on `input` in the project at `workspace`, waiting at
+    /// most `timeout`: the text for the agent, and the files (relative) whose content it
+    /// carries. Needs the permission `ai = ["tools"]`. Errors: `ai.not-permitted`,
+    /// `ai.disabled`, `ai.tool-unknown`, `ai.tool-approval-required`, and the tool's own.
+    pub fn ai_call_tool(
+        &self,
+        workspace: &std::path::Path,
+        name: &str,
+        input: &Value,
+        timeout: Duration,
+    ) -> Result<(String, Vec<String>)> {
+        let answer = self.request_within(
+            timeout,
+            "ai/callTool",
+            json!({ "workspace": workspace, "name": name, "input": input }),
+        )?;
+        let files = answer["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f.as_str().map(str::to_string))
+            .collect();
+        Ok((answer["text"].as_str().unwrap_or("").to_string(), files))
+    }
+
     /// The files open in editors, absolute.
     pub fn open_documents(&self) -> Result<Vec<std::path::PathBuf>> {
         let answer = self.request("editor/documents", json!({}))?;

@@ -580,3 +580,36 @@ fn checkpoints_are_reviewed_and_rolled_back() {
     assert!(!root.join("n.txt").exists());
     assert!(fixture.agents.review(id).expect("review").is_empty());
 }
+
+#[test]
+fn outside_agents_get_only_the_read_tools() {
+    let fixture = setup();
+    let root = fixture.project.path();
+    let mut names: Vec<String> = fixture
+        .agents
+        .external_tools(root)
+        .expect("tools")
+        .into_iter()
+        .map(|spec| spec.def.name)
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["list_dir", "read_file"]);
+    let token = CancellationToken::new();
+    let answer = fixture
+        .agents
+        .call_external(root, "read_file", &json!({ "path": "a.txt" }), &token)
+        .expect("read");
+    assert_eq!(answer.text, "    1| alpha\n");
+    assert_eq!(answer.files, ["a.txt"]);
+    let refused = |name: &str| {
+        fixture
+            .agents
+            .call_external(root, name, &json!({}), &token)
+            .expect_err(name)
+            .code()
+            .to_string()
+    };
+    assert_eq!(refused("touch"), "ai.tool-approval-required");
+    assert_eq!(refused("nothing"), "ai.tool-unknown");
+    assert_eq!(fixture.touch.0.lock().expect("touched").len(), 0);
+}

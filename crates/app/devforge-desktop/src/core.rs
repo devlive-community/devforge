@@ -822,6 +822,7 @@ impl Core {
             crate::ai_mcp::http_sender(Arc::clone(&downloads)),
         ));
         ai_agents.set_mcp(Arc::clone(&ai_mcp));
+        plugins.set_ai_agents(Arc::clone(&ai_agents));
         let reach = Arc::downgrade(&documents);
         ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));
         let refactorings = Arc::new(Refactorings::default());
