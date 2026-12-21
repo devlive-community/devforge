@@ -14,14 +14,16 @@ use crate::settings::SettingsService;
 
 #[test]
 fn paths_must_stay_inside_the_workspace() {
-    let root = Path::new("/work/app");
+    // Absolute on every system.
+    let at = |path: &str| PathBuf::from(format!("{}{path}", if cfg!(windows) { "C:" } else { "" }));
+    let root = at("/work/app");
     assert_eq!(
-        inside(root, Path::new("/work/app/src/../a.txt")),
-        Some((PathBuf::from("/work/app/a.txt"), "a.txt".to_string()))
+        inside(&root, &at("/work/app/src/../a.txt")),
+        Some((at("/work/app/a.txt"), "a.txt".to_string()))
     );
-    assert_eq!(inside(root, Path::new("/work/app/../other/a.txt")), None);
-    assert_eq!(inside(root, Path::new("src/a.txt")), None);
-    assert_eq!(inside(root, Path::new("/work/app")), None);
+    assert_eq!(inside(&root, &at("/work/app/../other/a.txt")), None);
+    assert_eq!(inside(&root, Path::new("src/a.txt")), None);
+    assert_eq!(inside(&root, &at("/work/app")), None);
     assert_eq!(agent_names(&json!({ "b": {}, "a": {} })), ["a", "b"]);
 }
 

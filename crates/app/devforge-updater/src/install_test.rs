@@ -65,9 +65,9 @@ fn detects_how_the_application_is_installed() {
         Installation::detect(
             "linux",
             Path::new("/tmp/.mount/devforge"),
-            Some(PathBuf::from("/home/u/DevForge.AppImage"))
+            Some(std::env::temp_dir().join("DevForge.AppImage"))
         ),
-        Installation::AppImage(PathBuf::from("/home/u/DevForge.AppImage"))
+        Installation::AppImage(std::env::temp_dir().join("DevForge.AppImage"))
     );
     assert_eq!(
         Installation::detect("linux", Path::new("/usr/bin/devforge"), None),

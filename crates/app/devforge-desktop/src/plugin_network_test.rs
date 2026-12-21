@@ -32,13 +32,36 @@ fn grants(list: &[&str]) -> Vec<String> {
 }
 
 /// Answers every connection with `body` as JSON; returns its base URL.
+/// Reads a whole request, its body included: a connection closed with bytes unread is reset on
+/// Windows, and the client then sees no answer.
+fn read_request(stream: &mut std::net::TcpStream) {
+    let mut seen = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        if let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
+            let length = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .and_then(|n| n.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+            if seen.len() >= end + 4 + length {
+                return;
+            }
+        }
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => seen.extend_from_slice(&buffer[..n]),
+        }
+    }
+}
+
 fn server(body: &'static str) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let url = format!("http://{}", listener.local_addr().expect("addr"));
     thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
-            let mut buffer = [0u8; 4096];
-            let _ = stream.read(&mut buffer);
+            read_request(&mut stream);
             let _ = write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -226,8 +249,7 @@ fn trickle(content_type: &'static str, pieces: Vec<&'static [u8]>, pause_ms: u64
         let Ok((mut stream, _)) = listener.accept() else {
             return;
         };
-        let mut buffer = [0u8; 4096];
-        let _ = stream.read(&mut buffer);
+        read_request(&mut stream);
         let _ = write!(
             stream,
             "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nTransfer-Encoding: chunked\r\n\r\n"

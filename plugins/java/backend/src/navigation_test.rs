@@ -283,6 +283,7 @@ fn without_a_project_model_the_project_folder_is_read_without_build_output() {
         answer[0]["path"]
             .as_str()
             .expect("path")
+            .replace('\\', "/")
             .contains("/other/"),
         "{answer}"
     );
