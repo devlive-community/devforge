@@ -90,7 +90,9 @@ export function AiRoles({ value, disabled, onChange }: { value: unknown; disable
         const provider = route?.provider ?? pending[role] ?? NONE;
         const listed = models[provider] ?? [];
         const model = listed.find((m) => m.id === route?.model);
-        const modelOptions = listed.map((m) => ({ value: m.id, label: m.title || m.id }));
+        const plugin = providers.find((p) => p.id === provider)?.plugin;
+        // A model's title is a text of the plugin that offers it.
+        const modelOptions = listed.map((m) => ({ value: m.id, label: m.title && plugin ? pluginText(plugin, m.title) : m.title || m.id }));
         if (route && !model) modelOptions.unshift({ value: route.model, label: route.model });
         const efforts = model?.efforts ?? [];
         return (
