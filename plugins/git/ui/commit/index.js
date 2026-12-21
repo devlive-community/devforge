@@ -182,6 +182,8 @@ export default function define(sdk) {
     const [message, setMessage] = useState("");
     const [amend, setAmend] = useState(false);
     const [busy, setBusy] = useState(false);
+    // Whether the IDE's AI is writing the message.
+    const [writing, setWriting] = useState(false);
     const [confirming, setConfirming] = useState(false);
     // The repository whose operation the user asked to abort.
     const [aborting, setAborting] = useState(null);
@@ -382,6 +384,23 @@ export default function define(sdk) {
       } finally {
         setBusy(false);
         load();
+      }
+    };
+
+    /** Has the IDE's AI write the message from what the chosen files change. */
+    const writeMessage = async () => {
+      if (!sdk.ai || chosen.length === 0) return;
+      setWriting(true);
+      try {
+        const diffs = [];
+        for (const target of chosen) diffs.push(await sdk.backend.call("diff", { root: target.root, paths: target.paths }));
+        const written = await sdk.ai.commitMessage(diffs.join("\n"), chosen[0].root);
+        setMessage(written);
+        setError(null);
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setWriting(false);
       }
     };
 
@@ -620,6 +639,13 @@ export default function define(sdk) {
               { style: { display: "flex", alignItems: "center", gap: 8 } },
               h(ui.Checkbox, { checked: amend, onCheckedChange: switchAmend, label: sdk.t("commit.amend"), disabled: busy }),
               h("span", { style: { flex: 1 } }),
+              sdk.ai
+                ? h(
+                    ui.Button,
+                    { size: "sm", variant: "ghost", disabled: busy || writing || chosenCount === 0, loading: writing, onClick: () => void writeMessage() },
+                    sdk.t("commit.writeMessage"),
+                  )
+                : null,
               h(ui.Button, { size: "sm", variant: "ghost", disabled: !canCommit, onClick: () => void commit(true) }, sdk.t("commit.commitAndPush")),
               h(ui.Button, { size: "sm", variant: "primary", disabled: !canCommit, loading: busy, onClick: () => void commit(false) }, sdk.t("commit.commit")),
             ),

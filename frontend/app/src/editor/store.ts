@@ -375,6 +375,10 @@ export async function connectEditor(): Promise<void> {
       command === "reformatCode" ||
       command === "generate" ||
       command === "quickFixes" ||
+      command === "aiEdit" ||
+      command === "aiExplain" ||
+      command === "aiDocument" ||
+      command === "aiFix" ||
       command === "rename" ||
       command === "move" ||
       command === "inline" ||

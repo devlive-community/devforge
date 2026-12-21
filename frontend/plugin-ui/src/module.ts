@@ -65,6 +65,12 @@ export interface PluginUiSdk {
   /** Calls `listener` with the active editor's file each time it changes; returns a stop. */
   onActiveFile(listener: (path: string | null) => void): () => void;
   /**
+   * AI the user set up, through the IDE's AI policy and request log. `commitMessage` writes a
+   * commit message for a diff with the model of the commit role; it rejects with the IDE's AI
+   * error codes (`ai.not-configured` when no model is chosen). Absent on hosts without AI.
+   */
+  ai?: { commitMessage(diff: string, root?: string): Promise<string> };
+  /**
    * Takes `command`, one of the plugin's own (`<plugin>.<name>`) that a menu action of the
    * plugin names, with the action's arguments; returns a stop. A command
    * `<plugin>.<window>.<name>` opens the plugin's tool window `<window>` first, and waits for

@@ -145,5 +145,7 @@
   "settings.updateMethod.rebase": "变基",
   "error.git.detached": "当前没有检出分支",
   "error.git.no-upstream": "{branch} 没有上游分支",
-  "error.git.no-remote": "仓库没有远程"
+  "error.git.no-remote": "仓库没有远程",
+  "commit.writeMessage": "用 AI 撰写",
+  "error.ai.not-configured": "请先在 AI 设置中为小任务选择模型"
 }

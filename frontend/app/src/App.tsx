@@ -17,6 +17,7 @@ import { InlineDialog } from "./editor/InlineDialog.tsx";
 import { MembersDialog } from "./editor/MembersDialog.tsx";
 import { MoveDialog } from "./editor/MoveDialog.tsx";
 import { QuickFixMenu } from "./editor/QuickFixMenu.tsx";
+import { EditPrompt } from "./ai/EditPrompt.tsx";
 import { SafeDeleteDialog } from "./editor/SafeDeleteDialog.tsx";
 import { SignatureDialog } from "./editor/SignatureDialog.tsx";
 import { RenameBox } from "./editor/RenameBox.tsx";
@@ -49,6 +50,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <SignatureDialog />
       <SafeDeleteDialog />
       <QuickFixMenu />
+      <EditPrompt />
       <MembersDialog />
       <ContextMenuHost />
       <FileDialogs />

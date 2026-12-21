@@ -1,0 +1,183 @@
+use std::sync::{Arc, Mutex};
+
+use devforge_ai::{Ai, Backend, Delta, ModelInfo, ProviderDef, Request, StopReason};
+use devforge_base::{CancellationToken, PluginId, Result};
+use devforge_store::Store;
+use serde_json::json;
+
+use super::{Edits, Rewrite, head, tail, unfence};
+use crate::ai_egress::{Egress, ROLES};
+use crate::settings::SettingsService;
+
+/// Answers with a script, keeping what it was asked.
+struct Scripted {
+    answer: String,
+    seen: Mutex<Vec<Request>>,
+}
+
+impl Backend for Scripted {
+    fn stream(
+        &self,
+        _provider: &ProviderDef,
+        _model: &str,
+        request: &Request,
+        _token: &CancellationToken,
+        sink: &mut dyn FnMut(Delta),
+    ) -> Result<()> {
+        self.seen.lock().expect("seen").push(request.clone());
+        sink(Delta::Start { model: "m".into() });
+        sink(Delta::Text {
+            index: 0,
+            text: self.answer.clone(),
+        });
+        sink(Delta::BlockEnd { index: 0 });
+        sink(Delta::Stop {
+            reason: StopReason::EndTurn,
+        });
+        Ok(())
+    }
+}
+
+fn setup(answer: &str) -> (Edits, Arc<SettingsService>, Arc<Scripted>) {
+    let platform = PluginId::parse(crate::i18n::PLATFORM).expect("id");
+    let settings = Arc::new(SettingsService::new(&platform, None).expect("settings"));
+    let egress = Arc::new(
+        Egress::new(
+            Arc::clone(&settings),
+            Arc::new(Store::in_memory().expect("store")),
+        )
+        .expect("egress"),
+    );
+    let backend = Arc::new(Scripted {
+        answer: answer.into(),
+        seen: Mutex::default(),
+    });
+    let ai = Arc::new(Ai::new(Arc::clone(&backend) as Arc<dyn Backend>));
+    ai.add(ProviderDef {
+        id: "com.example.ai.p".into(),
+        plugin: PluginId::parse("com.example.ai").expect("id"),
+        title: "p".into(),
+        implementation: "provider".into(),
+        models: vec![ModelInfo {
+            id: "m".into(),
+            title: None,
+            context: 100_000,
+            max_output: 8_000,
+            capabilities: vec![],
+            efforts: vec![],
+        }],
+        dynamic_models: false,
+        hosts: vec![],
+    });
+    settings
+        .set(
+            ROLES,
+            json!({ "chat": { "provider": "com.example.ai.p", "model": "m" } }),
+        )
+        .expect("set");
+    (Edits::new(ai, egress), settings, backend)
+}
+
+fn rewrite(text: &str, start: usize, end: usize) -> Rewrite {
+    Rewrite {
+        id: "e1".into(),
+        workspace: None,
+        path: "src/a.rs".into(),
+        text: text.into(),
+        start,
+        end,
+        instruction: "rename x to y".into(),
+    }
+}
+
+#[test]
+fn answers_lose_their_fences() {
+    assert_eq!(unfence("```rust\nlet y = 1;\n```\n"), "let y = 1;");
+    assert_eq!(unfence("let y = 1;"), "let y = 1;");
+    assert_eq!(unfence("\n```\na\nb\n```"), "a\nb");
+    assert_eq!(tail("a\nb\nc\n", 1), "c\n");
+    assert_eq!(head("a\nb\nc\n", 2), "a\nb\n");
+}
+
+#[test]
+fn a_selection_is_rewritten_with_the_code_around_it() {
+    let (edits, _settings, backend) = setup("```rust\nlet y = 1;\n```");
+    let text = "fn main() {\n    let x = 1;\n}\n";
+    let start = text.find("    let").expect("start");
+    let end = text.find("}\n").expect("end");
+    let answer = edits
+        .rewrite(&rewrite(text, start, end))
+        .expect("rewritten");
+    assert_eq!(
+        answer["text"], "let y = 1;\n",
+        "whole lines stay whole lines"
+    );
+    assert_eq!(
+        (answer["start"].as_u64(), answer["end"].as_u64()),
+        (Some(start as u64), Some(end as u64))
+    );
+    let seen = backend.seen.lock().expect("seen");
+    let asked = seen[0].messages[0].text();
+    assert!(
+        asked.contains("<before>\nfn main() {\n</before>"),
+        "{asked}"
+    );
+    assert!(asked.contains("<selection>\n    let x = 1;\n</selection>"));
+    assert!(asked.ends_with("What to do: rename x to y"));
+
+    assert_eq!(
+        edits
+            .rewrite(&rewrite(text, 5, 2))
+            .expect_err("range")
+            .code(),
+        "ai.edit-range-invalid"
+    );
+    let mut empty = rewrite(text, 0, 0);
+    empty.instruction = " ".into();
+    assert_eq!(
+        edits.rewrite(&empty).expect_err("empty").code(),
+        "ai.question-empty"
+    );
+}
+
+#[test]
+fn placeholders_never_replace_secrets() {
+    let (edits, _settings, _backend) = setup("let key = \"[REDACTED:aws-access-key]\";");
+    let text = "let key = \"AKIAABCDEFGHIJKLMNOP\";\n";
+    assert_eq!(
+        edits
+            .rewrite(&rewrite(text, 0, text.len()))
+            .expect_err("redacted")
+            .code(),
+        "ai.edit-redacted"
+    );
+}
+
+#[test]
+fn commit_messages_come_from_the_diff() {
+    let (edits, settings, backend) = setup("Add the parser\n\nIt reads TOML.");
+    assert_eq!(
+        edits
+            .commit_message("c", None, "  ")
+            .expect_err("empty")
+            .code(),
+        "ai.diff-empty"
+    );
+    let answer = edits
+        .commit_message("c", None, "+fn parse() {}\n")
+        .expect("message");
+    assert_eq!(answer["message"], "Add the parser\n\nIt reads TOML.");
+    assert!(
+        backend.seen.lock().expect("seen")[0].messages[0]
+            .text()
+            .contains("+fn parse() {}")
+    );
+    settings.set(ROLES, json!({})).expect("set");
+    assert_eq!(
+        edits
+            .commit_message("c", None, "+x\n")
+            .expect_err("no model")
+            .code(),
+        "ai.not-configured"
+    );
+}

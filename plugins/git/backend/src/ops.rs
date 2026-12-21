@@ -88,6 +88,54 @@ pub fn compare(git: &Git, root: &Path, path: &str) -> Result<Value> {
     }))
 }
 
+/// The most of an untracked file a diff shows.
+const NEW_FILE_LINES: usize = 200;
+
+/// What committing `paths` would change, as a unified diff: tracked changes against the last
+/// commit (or the index when there is none yet), then new files whole (their first lines).
+pub fn diff(git: &Git, root: &Path, paths: &[String]) -> Result<String> {
+    let status = status(git, root)?;
+    let changes = chosen(&status, paths)?;
+    let tracked: Vec<&Change> = changes
+        .iter()
+        .copied()
+        .filter(|change| change.kind != Kind::Untracked)
+        .collect();
+    let mut out = String::new();
+    if !tracked.is_empty() {
+        let has_head = git
+            .run(root, &["rev-parse", "--verify", "-q", "HEAD"], None)
+            .is_ok();
+        let base = if has_head { "HEAD" } else { "--cached" };
+        let paths = commit_paths(&tracked);
+        let mut args = vec!["diff", "--no-color", "--no-ext-diff", base, "--"];
+        args.extend(paths.iter().map(String::as_str));
+        out = git.text(root, &args, None)?;
+    }
+    for change in changes
+        .iter()
+        .filter(|change| change.kind == Kind::Untracked)
+    {
+        let Some(file) = file_in(root, &change.path).filter(|file| file.is_file()) else {
+            continue;
+        };
+        let Ok(text) = std::fs::read(&file)
+            .map_err(|_| ())
+            .and_then(|bytes| text_of(&change.path, bytes).map_err(|_| ()))
+        else {
+            out.push_str(&format!("new file {} (not text)\n", change.path));
+            continue;
+        };
+        out.push_str(&format!("--- /dev/null\n+++ b/{}\n", change.path));
+        for line in text.lines().take(NEW_FILE_LINES) {
+            out.push('+');
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    Ok(out)
+}
+
 /// The paths git is to commit for `changes`: each one's path, and its old one when renamed
 /// (so the old name goes away in the same commit).
 fn commit_paths(changes: &[&Change]) -> Vec<String> {

@@ -2,6 +2,7 @@ import {
   NO_LANGUAGE,
   baseLines,
   createEditor,
+  problemsAt,
   staged,
   settled,
   textmateHighlighting,
@@ -57,6 +58,8 @@ import { askInline, type InlineSubject } from "./InlineDialog.tsx";
 import { askMembers, type MembersSubject } from "./MembersDialog.tsx";
 import { askMove, type MoveSubject } from "./MoveDialog.tsx";
 import { chooseQuickFix, type QuickFix } from "./QuickFixMenu.tsx";
+import { askInstruction } from "../ai/EditPrompt.tsx";
+import { explainSelection, rewrite } from "../ai/edit.ts";
 import { askSafeDelete, type DeleteSubject } from "./SafeDeleteDialog.tsx";
 import { askSignature, type MethodSignature } from "./SignatureDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
@@ -719,6 +722,48 @@ export function EditorPane({
       }
     };
     // Code > Show Quick Fixes: the fixes for the problems at the cursor, one picked and made.
+    // AI edits: the selection, else the cursor's line; the answer is shown as a change set.
+    const aiRange = () => {
+      const { state } = created.view;
+      const range = state.selection.main;
+      if (!range.empty) return { from: range.from, to: range.to };
+      const line = state.doc.lineAt(range.head);
+      return { from: line.from, to: Math.min(line.to + 1, state.doc.length) };
+    };
+    const aiRun = async (instruction: string, range: { from: number; to: number }) => {
+      if ((await settled(created.sync)) === null) return;
+      await rewrite(tab.document.path, created.view.state.doc.toString(), range.from, range.to, instruction);
+    };
+    const aiEdit = async () => {
+      const range = aiRange();
+      const instruction = await askInstruction();
+      created.view.focus();
+      if (instruction) await aiRun(instruction, range);
+    };
+    const aiDocument = async () => {
+      await aiRun(i18next.t("ai.edit.documentInstruction"), aiRange());
+    };
+    const aiFix = async () => {
+      const { state } = created.view;
+      const [problem] = problemsAt(state, state.selection.main.head);
+      if (!problem) {
+        toast({ title: i18next.t("ai.edit.noProblem") });
+        return;
+      }
+      const from = state.doc.lineAt(problem.from).from;
+      const end = state.doc.lineAt(problem.to);
+      await aiRun(i18next.t("ai.edit.fixInstruction", { problem: problem.message }), {
+        from,
+        to: Math.min(end.to + 1, state.doc.length),
+      });
+    };
+    const aiExplain = async () => {
+      if (created.view.state.selection.main.empty) {
+        toast({ title: i18next.t("ai.edit.selectFirst") });
+        return;
+      }
+      await explainSelection();
+    };
     const quickFixes = async () => {
       try {
         const client = await core();
@@ -817,6 +862,10 @@ export function EditorPane({
         else if (command === "changeSignature") void changeSignature();
         else if (command === "safeDelete") void safeDelete();
         else if (command === "quickFixes") void quickFixes();
+        else if (command === "aiEdit") void aiEdit();
+        else if (command === "aiDocument") void aiDocument();
+        else if (command === "aiFix") void aiFix();
+        else if (command === "aiExplain") void aiExplain();
         else if (command === "pullUp") void moveMembers(true);
         else if (command === "pushDown") void moveMembers(false);
         else if (extractions[command]) void extract(extractions[command]);

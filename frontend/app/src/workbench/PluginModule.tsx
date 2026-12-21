@@ -63,6 +63,12 @@ function sdkFor(plugin: string): PluginUiSdk {
     openFile: (path, at) => void openFile(path, at ? { reveal: { line: at.line, from: at.from, to: at.to } } : {}),
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
     activeFile: () => activeFile(useEditor.getState().layout),
+    ai: {
+      commitMessage: (diff, root) =>
+        call<{ message: string }>("aiEdit/commitMessage", { id: `commit-${Date.now()}`, workspace: root ?? null, diff }).then(
+          (answer) => answer.message,
+        ),
+    },
     onCommand: (command, handler) => (command.startsWith(`${plugin}.`) ? onPluginCommand(command, handler) : () => {}),
     onActiveFile: (listener) =>
       useEditor.subscribe((state, previous) => {

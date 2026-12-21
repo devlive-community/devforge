@@ -129,7 +129,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 ];
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 39] = [
+const EDITOR_COMMANDS: [(&str, &str); 43] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -169,6 +169,10 @@ const EDITOR_COMMANDS: [(&str, &str); 39] = [
     ("platform.editor.extractParameter", "extractParameter"),
     ("platform.editor.extractMethod", "extractMethod"),
     ("platform.editor.undoRefactoring", "undoRefactoring"),
+    ("platform.editor.aiEdit", "aiEdit"),
+    ("platform.editor.aiExplain", "aiExplain"),
+    ("platform.editor.aiDocument", "aiDocument"),
+    ("platform.editor.aiFix", "aiFix"),
 ];
 
 /// An action as search finds it.
@@ -1019,7 +1023,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 45] = [
+    let groups: [(&str, Option<&str>, bool, &str); 47] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1070,6 +1074,12 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.Select", None, false, "MainMenu.Edit"),
         ("Edit.Find", None, false, "MainMenu.Edit"),
         ("Edit.Format", None, false, "MainMenu.Edit"),
+        (
+            "Edit.Ai",
+            Some("menu.ai"),
+            true,
+            "MainMenu.Edit@after:Edit.Format",
+        ),
         ("Navigate.Search", None, false, "MainMenu.Navigate"),
         ("Navigate.Code", None, false, "MainMenu.Navigate"),
         ("Navigate.Changes", None, false, "MainMenu.Navigate"),
@@ -1091,6 +1101,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "Editor.Popup.Refactor",
         ),
         ("Editor.Popup.Code", None, false, EDITOR_POPUP),
+        ("Editor.Popup.Ai", Some("menu.ai"), true, EDITOR_POPUP),
         ("Editor.Popup.Run", None, false, EDITOR_POPUP),
         ("Editor.Popup.Vcs", None, false, EDITOR_POPUP),
         // An editor tab's.
@@ -1227,6 +1238,31 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project'")
         .in_group("Edit.Format")
         .also_in(&["Editor.Popup.Code@first"]),
+        command("platform.aiEdit", "action.aiEdit", "platform.editor.aiEdit")
+            .keys("CmdOrCtrl+Alt+I")
+            .when("window.kind == 'project'")
+            .in_group("Edit.Ai")
+            .also_in(&["Editor.Popup.Ai"]),
+        command(
+            "platform.aiExplain",
+            "action.aiExplain",
+            "platform.editor.aiExplain",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Edit.Ai")
+        .also_in(&["Editor.Popup.Ai"]),
+        command(
+            "platform.aiDocument",
+            "action.aiDocument",
+            "platform.editor.aiDocument",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Edit.Ai")
+        .also_in(&["Editor.Popup.Ai"]),
+        command("platform.aiFix", "action.aiFix", "platform.editor.aiFix")
+            .when("window.kind == 'project'")
+            .in_group("Edit.Ai")
+            .also_in(&["Editor.Popup.Ai"]),
         command(
             "platform.reformatCode",
             "action.reformatCode",

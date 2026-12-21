@@ -171,3 +171,24 @@ fn rollback_returns_files_to_the_last_commit() {
         vec![("added.txt".to_string(), State::Unversioned)]
     );
 }
+
+#[test]
+fn diffs_show_what_a_commit_would_change() {
+    let Some((temp, git)) = repository() else {
+        return;
+    };
+    let root = temp.path();
+    std::fs::write(root.join("a.txt"), "one\nmore\n").expect("a");
+    std::fs::write(root.join("new.txt"), "fresh\n").expect("new");
+    let shown = diff(&git, root, &["a.txt".into(), "new.txt".into()]).expect("diff");
+    assert!(shown.contains("+more"), "{shown}");
+    assert!(shown.contains("+++ b/new.txt\n+fresh\n"), "{shown}");
+    let only = diff(&git, root, &["new.txt".into()]).expect("diff");
+    assert!(!only.contains("+more"));
+    assert_eq!(
+        diff(&git, root, &["gone.txt".into()])
+            .expect_err("unknown")
+            .code(),
+        "git.change-unknown"
+    );
+}

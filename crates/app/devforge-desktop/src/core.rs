@@ -109,6 +109,7 @@ pub struct Core {
     ai_egress: Arc<crate::ai_egress::Egress>,
     ai_context: Arc<crate::ai_context::AiContext>,
     ai_chat: Arc<crate::ai_chat::Chat>,
+    ai_edits: Arc<crate::ai_edit::Edits>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -739,6 +740,10 @@ impl Core {
             Arc::clone(&ai_egress),
             Arc::clone(&ai_context),
         )?);
+        let ai_edits = Arc::new(crate::ai_edit::Edits::new(
+            Arc::clone(&ai),
+            Arc::clone(&ai_egress),
+        ));
         let telemetry = Arc::new(Telemetry::built_in(
             Arc::clone(&settings),
             Arc::clone(&store),
@@ -804,6 +809,7 @@ impl Core {
             ai_egress,
             ai_context,
             ai_chat,
+            ai_edits,
             downloads,
             decorations,
             windows,
@@ -1058,6 +1064,7 @@ impl Core {
         crate::ai_egress::serve(&self.ai_egress, &mut router)?;
         crate::ai_context::serve(&self.ai_context, &self.ai_egress, &mut router)?;
         crate::ai_chat::serve(&self.ai_chat, &mut router)?;
+        crate::ai_edit::serve(&self.ai_edits, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

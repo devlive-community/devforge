@@ -145,5 +145,7 @@
   "settings.updateMethod.rebase": "Rebase",
   "error.git.detached": "No branch is checked out",
   "error.git.no-upstream": "{branch} has no upstream branch",
-  "error.git.no-remote": "The repository has no remote"
+  "error.git.no-remote": "The repository has no remote",
+  "commit.writeMessage": "Write with AI",
+  "error.ai.not-configured": "Choose a model for small tasks in the AI settings first"
 }

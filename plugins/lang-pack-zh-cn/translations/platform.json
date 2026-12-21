@@ -487,7 +487,11 @@
       "web-disabled": "@{mention} 需要访问网页，但 AI 设置已关闭此项",
       "conversation-unknown": "该对话已不存在",
       "question-empty": "请先输入问题",
-      "answer-running": "请等待回答结束或先停止，再继续提问"
+      "answer-running": "请等待回答结束或先停止，再继续提问",
+      "edit-range-invalid": "要修改的范围不在文件中",
+      "edit-redacted": "AI 的回答里含有密钥占位符，因此没有应用",
+      "edit-too-long": "AI 的回答被截断了，请少选一些代码",
+      "diff-empty": "没有需要描述的变更"
     },
     "accounts.host-required": "请填写服务的地址"
   },
@@ -501,7 +505,8 @@
     "refactor": "重构",
     "extract": "提取",
     "new": "新建",
-    "vcs": "VCS"
+    "vcs": "VCS",
+    "ai": "AI"
   },
   "action": {
     "openProject": "打开…",
@@ -585,7 +590,11 @@
     "license": "管理许可证…",
     "checkUpdates": "检查更新…",
     "importSettings": "导入设置…",
-    "exportSettings": "导出设置…"
+    "exportSettings": "导出设置…",
+    "aiEdit": "用 AI 修改…",
+    "aiExplain": "用 AI 解释",
+    "aiDocument": "用 AI 生成文档注释",
+    "aiFix": "用 AI 修复"
   },
   "appMenu": {
     "services": "服务",
@@ -1443,6 +1452,20 @@
       "tokens": "输入 / 输出 token",
       "outcome": "结果",
       "empty": "还没有发送过内容"
+    },
+    "edit": {
+      "title": "用 AI 修改",
+      "description": "说明要对选中的代码（或光标所在行）做什么。结果会以变更的形式显示，由你决定是否接受。",
+      "placeholder": "例如：处理空列表的情况",
+      "run": "修改",
+      "working": "AI 正在修改…",
+      "unchanged": "AI 没有改动代码",
+      "changeTitle": "AI 修改",
+      "documentInstruction": "按该语言的惯用风格为这段代码添加文档注释，代码本身保持不变。",
+      "fixInstruction": "修复这个问题：{problem}",
+      "noProblem": "光标处没有问题",
+      "selectFirst": "请先选中要解释的代码",
+      "explainQuestion": "解释这段代码的作用以及值得注意的地方。@selection"
     }
   }
 }

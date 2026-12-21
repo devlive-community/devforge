@@ -487,7 +487,11 @@
       "web-disabled": "@{mention} needs web access, which the AI settings turn off",
       "conversation-unknown": "This conversation no longer exists",
       "question-empty": "Type a question first",
-      "answer-running": "Wait for the answer, or stop it, before asking again"
+      "answer-running": "Wait for the answer, or stop it, before asking again",
+      "edit-range-invalid": "The range to edit is not in the file",
+      "edit-redacted": "The AI answer contains a placeholder for a secret, so it was not applied",
+      "edit-too-long": "The AI answer was cut off; select less code",
+      "diff-empty": "There are no changes to describe"
     },
     "accounts.host-required": "Enter the address of the service"
   },
@@ -501,7 +505,8 @@
     "refactor": "Refactor",
     "extract": "Extract",
     "new": "New",
-    "vcs": "VCS"
+    "vcs": "VCS",
+    "ai": "AI"
   },
   "action": {
     "openProject": "Open…",
@@ -585,7 +590,11 @@
     "license": "Manage License…",
     "checkUpdates": "Check for Updates…",
     "importSettings": "Import Settings…",
-    "exportSettings": "Export Settings…"
+    "exportSettings": "Export Settings…",
+    "aiEdit": "Edit with AI…",
+    "aiExplain": "Explain with AI",
+    "aiDocument": "Write Documentation with AI",
+    "aiFix": "Fix with AI"
   },
   "appMenu": {
     "services": "Services",
@@ -1443,6 +1452,20 @@
       "tokens": "Tokens in / out",
       "outcome": "Outcome",
       "empty": "Nothing was sent yet"
+    },
+    "edit": {
+      "title": "Edit with AI",
+      "description": "Say what to do with the selected code, or with the line at the cursor. The result is shown as a change to accept.",
+      "placeholder": "For example: handle the empty list",
+      "run": "Edit",
+      "working": "AI is editing…",
+      "unchanged": "The AI left the code as it was",
+      "changeTitle": "AI edit",
+      "documentInstruction": "Add a documentation comment for this code in the usual style of its language. Leave the code itself unchanged.",
+      "fixInstruction": "Fix this problem: {problem}",
+      "noProblem": "There is no problem at the cursor",
+      "selectFirst": "Select the code to explain first",
+      "explainQuestion": "Explain what this code does and anything notable about it. @selection"
     }
   }
 }

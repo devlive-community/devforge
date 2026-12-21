@@ -178,6 +178,12 @@ struct AnnotateArgs {
 }
 
 #[derive(Debug, serde::Deserialize)]
+struct DiffArgs {
+    root: PathBuf,
+    paths: Vec<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
 struct CommitArgs {
     root: PathBuf,
     #[serde(flatten)]
@@ -315,6 +321,11 @@ impl GitPlugin {
                 let PathArgs { root, path } = parse(params)?;
                 let root = Self::repository(project, &root)?;
                 ops::compare(&self.git()?, &root, &path)
+            }
+            "diff" => {
+                let DiffArgs { root, paths } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                ops::diff(&self.git()?, &root, &paths).map(Value::String)
             }
             "lastMessage" => {
                 let RootArgs { root } = parse(params)?;
