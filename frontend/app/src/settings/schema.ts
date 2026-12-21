@@ -14,6 +14,8 @@ export type Control =
   | { kind: "updateChannel"; options: { value: string; title: string | null }[] }
   /** Which provider answers each capability of each language. */
   | { kind: "capabilityRoutes" }
+  /** The provider, model and effort of each AI role. */
+  | { kind: "aiRoles" }
   | { kind: "select"; options: { value: string; title: string | null }[] }
   | { kind: "number"; integer: boolean; minimum: number | null; maximum: number | null }
   | { kind: "text" }
@@ -35,6 +37,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "language") return { kind: "language" };
   if (schema["x-control"] === "networkCheck") return { kind: "networkCheck" };
   if (schema["x-control"] === "capabilityRoutes") return { kind: "capabilityRoutes" };
+  if (schema["x-control"] === "aiRoles") return { kind: "aiRoles" };
   if (schema["x-control"] === "telemetryUsage") return { kind: "telemetryUsage" };
   if (schema["x-control"] === "updateChannel") {
     const select = controlFor({ ...schema, "x-control": undefined });
@@ -121,4 +124,24 @@ export function withChoice(value: unknown, language: string, capability: string,
   if (Object.keys(choices).length === 0) delete routes[language];
   else routes[language] = choices;
   return routes;
+}
+
+export interface AiRoute {
+  provider: string;
+  model: string;
+  effort?: string;
+}
+
+/** The AI roles setting `value` with `role` going to `route`, or to nothing. */
+export function withRole(value: unknown, role: string, route: AiRoute | null): Record<string, AiRoute> {
+  const roles: Record<string, AiRoute> = {};
+  if (value && typeof value === "object") {
+    for (const [name, chosen] of Object.entries(value as Record<string, unknown>)) {
+      const r = chosen as Partial<AiRoute> | null;
+      if (r && typeof r.provider === "string" && typeof r.model === "string") roles[name] = { ...(r as AiRoute) };
+    }
+  }
+  if (route) roles[role] = route.effort ? route : { provider: route.provider, model: route.model };
+  else delete roles[role];
+  return roles;
 }

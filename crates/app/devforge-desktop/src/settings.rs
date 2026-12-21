@@ -352,6 +352,24 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             json!({
                 "type": "object",
                 "properties": {
+                    // `{role: {provider, model, effort?}}`; the page lists the roles.
+                    "roles": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "provider": { "type": "string", "minLength": 1 },
+                                "model": { "type": "string", "minLength": 1 },
+                                "effort": { "type": "string", "enum": ["low", "medium", "high", "xhigh", "max"] }
+                            },
+                            "required": ["provider", "model"],
+                            "additionalProperties": false
+                        },
+                        "default": {},
+                        "x-control": "aiRoles",
+                        "title": "settings.ai.roles",
+                        "description": "settings.ai.rolesHint", "x-order": 0
+                    },
                     "enabled": {
                         "type": "boolean", "default": true,
                         "title": "settings.ai.enabled",

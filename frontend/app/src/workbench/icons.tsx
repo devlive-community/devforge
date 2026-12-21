@@ -13,6 +13,7 @@ import {
   Package,
   Play,
   Search,
+  Sparkles,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
@@ -33,6 +34,7 @@ const ICONS: Record<string, LucideIcon> = {
   package: Package,
   play: Play,
   search: Search,
+  sparkles: Sparkles,
   terminal: SquareTerminal,
 };
 

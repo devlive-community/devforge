@@ -484,7 +484,10 @@
       "context-invalid": "{plugin} gave context in a wrong form: {reason}",
       "mention-unknown": "No installed plugin answers @{mention}",
       "workspace-required": "Open a project to mention its files",
-      "web-disabled": "@{mention} needs web access, which the AI settings turn off"
+      "web-disabled": "@{mention} needs web access, which the AI settings turn off",
+      "conversation-unknown": "This conversation no longer exists",
+      "question-empty": "Type a question first",
+      "answer-running": "Wait for the answer, or stop it, before asking again"
     },
     "accounts.host-required": "Enter the address of the service"
   },
@@ -880,7 +883,20 @@
       "terminal": "Commands the agent may run without asking",
       "terminalHint": "A command line starting with one of these runs without asking, as git status or cargo test.",
       "saveBodies": "Keep the text of AI requests in the log",
-      "saveBodiesHint": "For debugging. The log always keeps the time, model, files and token use; with this on it also keeps what was sent and answered, after secrets were taken out."
+      "saveBodiesHint": "For debugging. The log always keeps the time, model, files and token use; with this on it also keeps what was sent and answered, after secrets were taken out.",
+      "roles": "Models",
+      "rolesHint": "Which model answers each kind of request. Providers come from AI plugins; sign in on the Accounts page first.",
+      "noProviders": "No AI provider plugin is installed.",
+      "none": "None",
+      "model": "Model",
+      "effortDefault": "Default effort",
+      "role": {
+        "chat": "Chat",
+        "agent": "Agent",
+        "edit": "Edit",
+        "completion": "Completion",
+        "commit": "Small tasks"
+      }
     }
   },
   "plugins": {
@@ -1124,7 +1140,8 @@
   },
   "toolwindow": {
     "run": "Run",
-    "debug": "Debug"
+    "debug": "Debug",
+    "aiChat": "AI Chat"
   },
   "run": {
     "command": {
@@ -1390,6 +1407,42 @@
       "problems": "Problems",
       "terminal": "Terminal output",
       "run": "Run and test results"
+    },
+    "chat": {
+      "thinking": "Thinking",
+      "truncated": "cut",
+      "dropped": "{count, plural, one {# piece of context left out} other {# pieces of context left out}}",
+      "blocked": "{path} kept out by the ignore rules",
+      "tokens": "{input} in · {output} out",
+      "stopped": "stopped",
+      "fellBack": "answered by a fallback after {model} declined",
+      "redacted": "{count, plural, one {# secret taken out before sending} other {# secrets taken out before sending}}",
+      "noModel": "No model answers the chat yet",
+      "noModelHint": "Sign in to a provider on the Accounts page, then choose its model for the chat role.",
+      "chooseModel": "Choose a model",
+      "recheck": "Check again",
+      "newConversation": "New conversation",
+      "new": "New conversation",
+      "delete": "Delete conversation",
+      "empty": "Ask {model} about your code. Mention files with @file:path, symbols with @symbol:Name, or the selected code with @selection.",
+      "placeholder": "Ask about your code (Enter sends, Shift+Enter starts a new line)",
+      "question": "Question",
+      "stop": "Stop",
+      "send": "Send"
+    },
+    "audit": {
+      "title": "AI request log",
+      "description": "What was sent to which model, with which files. The text is kept only when the AI settings say so.",
+      "clear": "Clear log",
+      "clearTitle": "Clear the AI request log?",
+      "clearDescription": "Every record of what was sent is deleted. This cannot be undone.",
+      "time": "Time",
+      "role": "Role",
+      "model": "Model",
+      "files": "Files",
+      "tokens": "Tokens in / out",
+      "outcome": "Outcome",
+      "empty": "Nothing was sent yet"
     }
   }
 }

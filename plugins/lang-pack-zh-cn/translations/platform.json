@@ -484,7 +484,10 @@
       "context-invalid": "{plugin} 提供的上下文格式不对：{reason}",
       "mention-unknown": "没有已安装的插件提供 @{mention}",
       "workspace-required": "打开项目后才能提及其中的文件",
-      "web-disabled": "@{mention} 需要访问网页，但 AI 设置已关闭此项"
+      "web-disabled": "@{mention} 需要访问网页，但 AI 设置已关闭此项",
+      "conversation-unknown": "该对话已不存在",
+      "question-empty": "请先输入问题",
+      "answer-running": "请等待回答结束或先停止，再继续提问"
     },
     "accounts.host-required": "请填写服务的地址"
   },
@@ -880,7 +883,20 @@
       "terminal": "Agent 无需询问即可运行的命令",
       "terminalHint": "以其中某项开头的命令行无需询问即可运行，例如 git status 或 cargo test。",
       "saveBodies": "在记录中保留 AI 请求的正文",
-      "saveBodiesHint": "用于调试。记录始终保留时间、模型、文件和 token 用量；开启后还会保留发送和返回的内容（已去除密钥）。"
+      "saveBodiesHint": "用于调试。记录始终保留时间、模型、文件和 token 用量；开启后还会保留发送和返回的内容（已去除密钥）。",
+      "roles": "模型",
+      "rolesHint": "每类请求由哪个模型回答。提供者来自 AI 插件，请先在账户页登录。",
+      "noProviders": "没有安装 AI 提供者插件。",
+      "none": "无",
+      "model": "模型",
+      "effortDefault": "默认档位",
+      "role": {
+        "chat": "对话",
+        "agent": "Agent",
+        "edit": "改写",
+        "completion": "补全",
+        "commit": "小任务"
+      }
     }
   },
   "plugins": {
@@ -1124,7 +1140,8 @@
   },
   "toolwindow": {
     "run": "运行",
-    "debug": "调试"
+    "debug": "调试",
+    "aiChat": "AI 对话"
   },
   "run": {
     "command": {
@@ -1390,6 +1407,42 @@
       "problems": "问题",
       "terminal": "终端输出",
       "run": "运行与测试结果"
+    },
+    "chat": {
+      "thinking": "思考过程",
+      "truncated": "已截断",
+      "dropped": "{count, plural, other {有 # 段上下文未发送}}",
+      "blocked": "{path} 被忽略规则排除",
+      "tokens": "输入 {input} · 输出 {output}",
+      "stopped": "已停止",
+      "fellBack": "{model} 拒绝后由备用模型回答",
+      "redacted": "{count, plural, other {发送前去除了 # 处密钥}}",
+      "noModel": "还没有为对话选择模型",
+      "noModelHint": "先在账户页登录一个提供者，再为对话角色选择它的模型。",
+      "chooseModel": "选择模型",
+      "recheck": "重新检查",
+      "newConversation": "新对话",
+      "new": "新对话",
+      "delete": "删除对话",
+      "empty": "向 {model} 询问你的代码。用 @file:路径 提及文件，用 @symbol:名称 提及符号，用 @selection 带上选中的代码。",
+      "placeholder": "询问你的代码（Enter 发送，Shift+Enter 换行）",
+      "question": "问题",
+      "stop": "停止",
+      "send": "发送"
+    },
+    "audit": {
+      "title": "AI 外发记录",
+      "description": "发送给了哪个模型、带了哪些文件。只有在 AI 设置中开启时才保存正文。",
+      "clear": "清空记录",
+      "clearTitle": "清空 AI 外发记录？",
+      "clearDescription": "所有外发记录都会被删除，且无法恢复。",
+      "time": "时间",
+      "role": "角色",
+      "model": "模型",
+      "files": "文件",
+      "tokens": "输入 / 输出 token",
+      "outcome": "结果",
+      "empty": "还没有发送过内容"
     }
   }
 }

@@ -151,6 +151,8 @@ export interface EditorCommands {
   goTo(pos: number): void;
   /** The text as edited and the cursor's line, counted from 0. */
   place(): { text: string; line: number };
+  /** The selected text and its first and last lines, counted from 0; null when nothing is selected. */
+  selection(): { text: string; from: number; to: number } | null;
 }
 
 /** The commands of each mounted editor, by tab key. */

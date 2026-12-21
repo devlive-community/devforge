@@ -829,6 +829,16 @@ export function EditorPane({
         const { state } = created.view;
         return { text: state.doc.toString(), line: state.doc.lineAt(state.selection.main.head).number - 1 };
       },
+      selection: () => {
+        const { state } = created.view;
+        const range = state.selection.main;
+        if (range.empty) return null;
+        return {
+          text: state.sliceDoc(range.from, range.to),
+          from: state.doc.lineAt(range.from).number - 1,
+          to: state.doc.lineAt(range.to).number - 1,
+        };
+      },
     });
     let live = true;
     // The structure (folds, tag pairs, outline, problems) follows the text after a pause; one

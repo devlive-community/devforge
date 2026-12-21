@@ -4,6 +4,7 @@
 //! Protocol.
 
 mod accounts;
+mod ai_chat;
 mod ai_context;
 mod ai_egress;
 mod ai_providers;

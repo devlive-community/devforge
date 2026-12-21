@@ -67,6 +67,8 @@ use devforge_download::DownloadRequest;
 pub const RUN_TOOL_WINDOW: &str = "org.devlive.devforge.platform.run";
 /// The platform's tool window of debug sessions.
 pub const DEBUG_TOOL_WINDOW: &str = "org.devlive.devforge.platform.debug";
+/// The platform's tool window of the AI chat.
+pub const AI_CHAT_TOOL_WINDOW: &str = "org.devlive.devforge.platform.aiChat";
 use crate::workspace::{self, Workspaces};
 
 /// What `app/info` answers.
@@ -106,6 +108,7 @@ pub struct Core {
     ai: Arc<devforge_ai::Ai>,
     ai_egress: Arc<crate::ai_egress::Egress>,
     ai_context: Arc<crate::ai_context::AiContext>,
+    ai_chat: Arc<crate::ai_chat::Chat>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -239,6 +242,20 @@ impl Core {
             builtin: Some("debug".into()),
             // After the run console.
             order: 10,
+        });
+        // Questions to the chat role's model about the code.
+        workbench.add_tool_window(ToolWindow {
+            id: AI_CHAT_TOOL_WINDOW.to_string(),
+            plugin: devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
+            title: "toolwindow.aiChat".into(),
+            icon: Some("sparkles".into()),
+            anchor: Anchor::Right,
+            has_view: false,
+            module: None,
+            webview: None,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            builtin: Some("aiChat".into()),
+            order: 0,
         });
         let grammars = Arc::new(Grammars::new());
         let themes = Arc::new(Themes::new());
@@ -716,6 +733,12 @@ impl Core {
             Arc::clone(&settings),
             Arc::clone(&store),
         )?);
+        let ai_chat = Arc::new(crate::ai_chat::Chat::new(
+            Arc::clone(&store),
+            Arc::clone(&ai),
+            Arc::clone(&ai_egress),
+            Arc::clone(&ai_context),
+        )?);
         let telemetry = Arc::new(Telemetry::built_in(
             Arc::clone(&settings),
             Arc::clone(&store),
@@ -780,6 +803,7 @@ impl Core {
             ai,
             ai_egress,
             ai_context,
+            ai_chat,
             downloads,
             decorations,
             windows,
@@ -987,6 +1011,7 @@ impl Core {
         self.tasks.listen(endpoint.clone());
         self.settings.listen(endpoint.clone());
         self.plugins.listen(endpoint.clone());
+        self.ai_chat.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
         if let Some(root) = self.projects.shell().project_of(window) {
             let (plugins, workspaces, window) = (
@@ -1032,6 +1057,7 @@ impl Core {
         crate::ai_providers::serve(&self.ai, &mut router)?;
         crate::ai_egress::serve(&self.ai_egress, &mut router)?;
         crate::ai_context::serve(&self.ai_context, &self.ai_egress, &mut router)?;
+        crate::ai_chat::serve(&self.ai_chat, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

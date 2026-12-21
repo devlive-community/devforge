@@ -65,6 +65,8 @@ pub const WEB: &str = "ai.web";
 pub const AGENT_MODE: &str = "ai.agentMode";
 pub const TERMINAL: &str = "ai.terminal";
 pub const SAVE_BODIES: &str = "ai.saveBodies";
+/// The model of each role: `{chat: {provider, model, effort?}, …}`.
+pub const ROLES: &str = "ai.roles";
 
 /// The project's policy and ignore rules, relative to the workspace root.
 pub const PROJECT_POLICY: &str = ".devforge/ai.toml";
@@ -169,6 +171,10 @@ impl Egress {
             terminal: self
                 .setting(TERMINAL)
                 .and_then(|v| serde_json::from_value(v).ok()),
+            roles: self
+                .setting(ROLES)
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default(),
             ..Layer::default()
         }
     }

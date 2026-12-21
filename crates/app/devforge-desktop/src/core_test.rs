@@ -76,10 +76,18 @@ fn serves_app_info_after_the_handshake() {
         .request("workbench/state", Value::Null, None)
         .expect("workbench state");
     assert_eq!(workbench["layout"]["left"]["size"], 280);
-    // The platform's own: the run console.
-    assert_eq!(
-        workbench["toolWindows"][0]["builtin"],
-        serde_json::json!("run")
+    // The platform's own: the run console, the debugger and the AI chat.
+    let builtins: Vec<&str> = workbench["toolWindows"]
+        .as_array()
+        .expect("tool windows")
+        .iter()
+        .filter_map(|w| w["builtin"].as_str())
+        .collect();
+    assert!(
+        ["run", "debug", "aiChat"]
+            .iter()
+            .all(|b| builtins.contains(b)),
+        "{builtins:?}"
     );
 
     let recent = client

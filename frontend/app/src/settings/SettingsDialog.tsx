@@ -13,6 +13,7 @@ import { PLUGINS_PAGE, PluginsPage } from "../plugins/PluginsPage.tsx";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { closeSettings, useSettings } from "./store.ts";
+import { AiRoles } from "./AiRoles.tsx";
 import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
@@ -135,6 +136,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
           }))}
         />
       );
+      break;
+    case "aiRoles":
+      field = <AiRoles value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "capabilityRoutes":
       field = <CapabilityRoutes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

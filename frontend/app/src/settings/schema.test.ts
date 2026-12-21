@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { controlFor, parseText, textOf, withChoice } from "./schema.ts";
+import { controlFor, parseText, textOf, withChoice, withRole } from "./schema.ts";
 
 test("picks a control for each kind of setting", () => {
   assert.deepEqual(controlFor({ type: "boolean" }), { kind: "switch" });
@@ -56,4 +56,15 @@ test("sets and clears a capability route", () => {
   assert.deepEqual(withChoice(one, "java", "hover", "off"), { java: { completion: "a/b", hover: "off" } });
   assert.deepEqual(withChoice(one, "java", "completion", "auto"), {});
   assert.deepEqual(withChoice(null, "xml", "hover", "auto"), {});
+});
+
+test("sets and clears an AI role", () => {
+  assert.deepEqual(controlFor({ type: "object", "x-control": "aiRoles" }), { kind: "aiRoles" });
+  const chat = withRole({ junk: 1 }, "chat", { provider: "p", model: "m", effort: "low" });
+  assert.deepEqual(chat, { chat: { provider: "p", model: "m", effort: "low" } });
+  assert.deepEqual(withRole(chat, "edit", { provider: "p", model: "n", effort: "" }), {
+    chat: { provider: "p", model: "m", effort: "low" },
+    edit: { provider: "p", model: "n" },
+  });
+  assert.deepEqual(withRole(chat, "chat", null), {});
 });
