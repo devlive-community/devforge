@@ -59,6 +59,14 @@ export interface ViewHost {
   fileClass?(path: string): string;
   /** Calls `listener` whenever those marks change; returns a stop. Optional. */
   onFileMarks?(listener: () => void): () => void;
+  /**
+   * What collection `node` of the view last kept for the window's project (a tree's open
+   * folders and selected item), or `null`; optional. With `saveState`, the view looks as it
+   * was left when the project opens again.
+   */
+  state?(node: string): Promise<unknown>;
+  /** Keeps `state` for collection `node`; optional. */
+  saveState?(node: string, state: unknown): void;
   /** Runs a plugin action from a toolbar. */
   runAction(action: string): void;
   /** The translated text of a plugin action. */

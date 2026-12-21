@@ -716,6 +716,9 @@
       "start-failed": "The external agent {command} could not be started: {reason}",
       "exited": "The external agent stopped",
       "timeout": "The external agent did not answer within {seconds} seconds"
+    },
+    "views": {
+      "state-too-large": "The view’s state is too large to keep (at most {max} bytes)"
     }
   },
   "menu": {

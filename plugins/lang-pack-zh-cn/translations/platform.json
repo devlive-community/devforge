@@ -716,6 +716,9 @@
       "start-failed": "无法启动外部 Agent {command}：{reason}",
       "exited": "外部 Agent 已停止",
       "timeout": "外部 Agent 在 {seconds} 秒内没有应答"
+    },
+    "views": {
+      "state-too-large": "视图状态过大，无法保存（最多 {max} 字节）"
     }
   },
   "menu": {

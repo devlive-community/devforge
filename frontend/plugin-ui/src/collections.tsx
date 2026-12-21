@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 
 import { ItemIcon } from "./icons.tsx";
 import { isWithin, onReveal } from "./reveal.ts";
+import { keptTree } from "./treeState.ts";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { field, type ColumnSpec, type Invoke, type Item, type ItemTemplate, type ViewHost } from "./types.ts";
@@ -316,8 +317,13 @@ export function TreeView({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [children, setChildren] = useState<ReadonlyMap<string, Item[]>>(new Map());
 
+  // What was kept for the project is put back (with no search) before anything is kept again:
+  // `restored` is the query it was put back for.
+  const restored = useRef<string | null>(null);
+
   // A new search starts collapsed with nothing cached.
   useEffect(() => {
+    restored.current = null;
     setExpanded(new Set());
     setChildren(new Map());
   }, [query]);
@@ -396,6 +402,41 @@ export function TreeView({
     });
   }, [reveal, ready, host, id, item.text]);
 
+  // The folders open when the project was last left, loaded again; those gone stay closed.
+  useEffect(() => {
+    if (!ready || query !== "" || restored.current === "") return undefined;
+    if (!host.state) {
+      restored.current = "";
+      return undefined;
+    }
+    let live = true;
+    void host
+      .state(id)
+      .catch(() => null)
+      .then(async (kept) => {
+        if (!live) return;
+        const { expanded: open, selected } = keptTree(kept);
+        const loaded = await Promise.all(
+          open.map((key) =>
+            host.page(id, key, "", 0, 500).then(
+              (page) => [key, page.items] as const,
+              () => null,
+            ),
+          ),
+        );
+        if (!live) return;
+        const next = new Map<string, Item[]>();
+        for (const entry of loaded) if (entry) next.set(entry[0], entry[1]);
+        setChildren((known) => new Map([...known, ...next]));
+        setExpanded((now) => new Set([...now, ...next.keys()]));
+        if (selected) setSelectKey(selected);
+        restored.current = "";
+      });
+    return () => {
+      live = false;
+    };
+  }, [ready, query, host, id]);
+
   const toggle = async (entry: Item, open: boolean) => {
     const key = keyOf(entry);
     if (!open) {
@@ -447,6 +488,27 @@ export function TreeView({
       setSelectKey(null);
     }
   }, [selectKey, rows, nav]);
+
+  // The open folders and the selected item are kept a moment after they change, and when the
+  // view goes; never while a search shows, nor before what was kept is back.
+  const selected = rows[nav.active]?.key ?? null;
+  const pending = useRef<{ expanded: string[]; selected: string | null } | null>(null);
+  useEffect(() => {
+    if (!host.saveState || query !== "" || restored.current !== "" || !ready) return undefined;
+    pending.current = { expanded: [...expanded], selected };
+    const timer = setTimeout(() => {
+      if (pending.current) host.saveState?.(id, pending.current);
+      pending.current = null;
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [expanded, selected, query, ready, host, id]);
+  useEffect(
+    () => () => {
+      if (pending.current) host.saveState?.(id, pending.current);
+      pending.current = null;
+    },
+    [host, id],
+  );
 
   if (top.error && top.items.length === 0) return <Failure host={host} error={top.error} retry={top.reload} />;
   if (top.loading && top.items.length === 0) return <Loading host={host} />;
@@ -537,3 +599,4 @@ export function TreeView({
     />
   );
 }
+

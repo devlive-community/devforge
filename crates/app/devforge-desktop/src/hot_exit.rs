@@ -31,9 +31,10 @@ use crate::settings::{HOT_EXIT, SettingsService};
 
 const NAMESPACE: &str = "hot-exit";
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: "CREATE TABLE unsaved_documents (
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: "CREATE TABLE unsaved_documents (
               project    TEXT NOT NULL,
               path       TEXT NOT NULL,
               text       TEXT NOT NULL,
@@ -43,7 +44,22 @@ const MIGRATIONS: &[Migration] = &[Migration {
               project TEXT PRIMARY KEY NOT NULL,
               layout  TEXT NOT NULL
           );",
-}];
+    },
+    // What a view of a project window looked like (the folders open in its tree), as the page
+    // saved it.
+    Migration {
+        version: 2,
+        sql: "CREATE TABLE view_states (
+                  project TEXT NOT NULL,
+                  view    TEXT NOT NULL,
+                  state   TEXT NOT NULL,
+                  PRIMARY KEY (project, view)
+              );",
+    },
+];
+
+/// The largest state a view may keep, in bytes of JSON.
+pub const MAX_VIEW_STATE: usize = 256 * 1024;
 
 /// How often changed documents are backed up.
 pub const INTERVAL: Duration = Duration::from_secs(2);
@@ -62,6 +78,19 @@ pub struct Session {
 #[serde(rename_all = "camelCase")]
 struct SaveParams {
     layout: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewParams {
+    view: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveViewParams {
+    view: String,
+    state: Value,
 }
 
 pub struct HotExit {
@@ -283,7 +312,54 @@ impl HotExit {
         })
     }
 
-    /// Adds `editor/session` and `editor/saveSession` for the session of `window`.
+    /// What view `view` of `project` last saved; `null` if nothing.
+    pub fn view_state(&self, project: &str, view: &str) -> Result<Value> {
+        self.store.with(|db| {
+            let text = db
+                .prepare("SELECT state FROM view_states WHERE project = ?1 AND view = ?2")
+                .and_then(|mut statement| {
+                    let mut rows = statement
+                        .query_map(params![project, view], |row| row.get::<_, String>(0))?;
+                    rows.next().transpose()
+                })
+                .map_err(|e| sql_error(&e))?;
+            Ok(text
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or(Value::Null))
+        })
+    }
+
+    /// Keeps `state` for view `view` of `project`; `null` forgets it. A state over
+    /// [`MAX_VIEW_STATE`] is refused with `views.state-too-large`.
+    pub fn save_view_state(&self, project: &str, view: &str, state: &Value) -> Result<()> {
+        if state.is_null() {
+            return self.store.with(|db| {
+                db.execute(
+                    "DELETE FROM view_states WHERE project = ?1 AND view = ?2",
+                    params![project, view],
+                )
+                .map(|_| ())
+                .map_err(|e| sql_error(&e))
+            });
+        }
+        let text = state.to_string();
+        if text.len() > MAX_VIEW_STATE {
+            return Err(devforge_base::Error::new("views.state-too-large")
+                .with("max", MAX_VIEW_STATE.to_string()));
+        }
+        self.store.with(|db| {
+            db.execute(
+                "INSERT INTO view_states (project, view, state) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(project, view) DO UPDATE SET state = ?3",
+                params![project, view, text],
+            )
+            .map(|_| ())
+            .map_err(|e| sql_error(&e))
+        })
+    }
+
+    /// Adds `editor/session`, `editor/saveSession`, `views/state` and `views/saveState` for
+    /// the session of `window`.
     pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("editor/session", move |_params, _context| {
@@ -300,6 +376,22 @@ impl HotExit {
             let params: SaveParams = from_value(params)?;
             if let Some(project) = this.project_of(&label) {
                 this.save_layout(&project, &params.layout)?;
+            }
+            Ok(Value::Null)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("views/state", move |params, _context| {
+            let params: ViewParams = from_value(params)?;
+            match this.project_of(&label) {
+                Some(project) => this.view_state(&project, &params.view),
+                None => Ok(Value::Null),
+            }
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("views/saveState", move |params, _context| {
+            let params: SaveViewParams = from_value(params)?;
+            if let Some(project) = this.project_of(&label) {
+                this.save_view_state(&project, &params.view, &params.state)?;
             }
             Ok(Value::Null)
         })?;

@@ -191,3 +191,45 @@ fn the_editor_layout_is_kept_per_project() {
         json!({ "v": 2 })
     );
 }
+
+#[test]
+fn a_views_state_is_kept_per_project_and_view() {
+    let store = Arc::new(Store::in_memory().expect("store"));
+    let (dir, _file) = project();
+    let r = run(&store, dir.path());
+    assert_eq!(
+        r.hot_exit.view_state("/p", "files").expect("state"),
+        Value::Null
+    );
+    let open = json!({ "files": { "expanded": ["/p/src", "/p/src/main"] } });
+    r.hot_exit
+        .save_view_state("/p", "files", &open)
+        .expect("save");
+    r.hot_exit
+        .save_view_state("/q", "files", &json!({ "other": true }))
+        .expect("save");
+    // The next run reads it back; another project keeps its own.
+    let next = run(&store, dir.path());
+    assert_eq!(
+        next.hot_exit.view_state("/p", "files").expect("state"),
+        open
+    );
+    assert_eq!(
+        next.hot_exit.view_state("/q", "files").expect("state"),
+        json!({ "other": true })
+    );
+    // `null` forgets it; a state too large is refused.
+    next.hot_exit
+        .save_view_state("/p", "files", &Value::Null)
+        .expect("forget");
+    assert_eq!(
+        next.hot_exit.view_state("/p", "files").expect("state"),
+        Value::Null
+    );
+    let huge = json!({ "x": "a".repeat(MAX_VIEW_STATE) });
+    let error = next
+        .hot_exit
+        .save_view_state("/p", "files", &huge)
+        .expect_err("too large");
+    assert_eq!(error.code(), "views.state-too-large");
+}

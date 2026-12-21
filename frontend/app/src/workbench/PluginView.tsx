@@ -77,6 +77,9 @@ export function PluginView({ window }: { window: string }) {
       onFileMarks: (listener) => useDecorations.subscribe((state, previous) => {
         if (state.index !== previous.index) listener();
       }),
+      // Kept per project and per view and collection, so two views never share a state.
+      state: (node) => call("views/state", { view: `${window}#${node}` }),
+      saveState: (node, state) => void call("views/saveState", { view: `${window}#${node}`, state }).catch(() => undefined),
       actionText: (action) => pluginText(info.plugin, info.actions[action] ?? action),
       text: (key) => pluginText(info.plugin, key),
       hostText: {
