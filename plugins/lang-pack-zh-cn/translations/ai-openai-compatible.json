@@ -1,0 +1,16 @@
+{
+  "plugin.ai-openai-compatible.name": "OpenAI 兼容模型",
+  "provider.openai": "OpenAI",
+  "provider.deepseek": "DeepSeek",
+  "provider.qwen": "通义千问（DashScope）",
+  "provider.moonshot": "Kimi（月之暗面）",
+  "provider.zhipu": "智谱 GLM",
+  "provider.local": "本地模型",
+  "provider.custom": "自定义端点",
+  "settings.localUrl": "本地模型地址",
+  "settings.localUrl.hint": "本机模型服务的 OpenAI 兼容地址，例如 Ollama 的 http://localhost:11434/v1",
+  "settings.customUrl": "自定义端点地址",
+  "settings.customUrl.hint": "其他兼容 OpenAI 对话补全协议的端点地址，写到 /chat/completions 之前",
+  "settings.customFim": "自定义端点支持中间填充",
+  "settings.customFim.hint": "行内补全时使用该端点带后缀的 /completions"
+}

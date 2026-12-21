@@ -1,0 +1,129 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.ai-openai-compatible"
+name = "plugin.ai-openai-compatible.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It asks services
+# that speak the OpenAI chat completions protocol, through the IDE's network.
+runtime = "process"
+entry = "bin/{target}/devforge-ai-openai-compatible{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# One provider per service; each lists the models its endpoint offers. Keys are kept per host
+# on the Accounts page.
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "openai"
+title = "provider.openai"
+impl = "provider"
+hosts = ["api.openai.com"]
+dynamicModels = true
+
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "deepseek"
+title = "provider.deepseek"
+impl = "provider"
+hosts = ["api.deepseek.com"]
+dynamicModels = true
+
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "qwen"
+title = "provider.qwen"
+impl = "provider"
+hosts = ["dashscope.aliyuncs.com"]
+dynamicModels = true
+
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "moonshot"
+title = "provider.moonshot"
+impl = "provider"
+hosts = ["api.moonshot.cn"]
+dynamicModels = true
+
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "zhipu"
+title = "provider.zhipu"
+impl = "provider"
+hosts = ["open.bigmodel.cn"]
+dynamicModels = true
+
+# Models on this computer (Ollama, LM Studio, vLLM…), at the address the settings give.
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "local"
+title = "provider.local"
+impl = "provider"
+dynamicModels = true
+
+# Any other endpoint speaking the protocol, at the address the settings give.
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "custom"
+title = "provider.custom"
+impl = "provider"
+dynamicModels = true
+
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "openai"
+title = "provider.openai"
+impl = "accounts"
+host = "api.openai.com"
+
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "deepseek"
+title = "provider.deepseek"
+impl = "accounts"
+host = "api.deepseek.com"
+
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "qwen"
+title = "provider.qwen"
+impl = "accounts"
+host = "dashscope.aliyuncs.com"
+
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "moonshot"
+title = "provider.moonshot"
+impl = "accounts"
+host = "api.moonshot.cn"
+
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "zhipu"
+title = "provider.zhipu"
+impl = "accounts"
+host = "open.bigmodel.cn"
+
+# The key of the custom endpoint, for the host the user names.
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "custom"
+title = "provider.custom"
+impl = "accounts"
+
+[settings]
+
+[[settings.properties]]
+key = "localUrl"
+type = "string"
+default = "http://localhost:11434/v1"
+title = "settings.localUrl"
+description = "settings.localUrl.hint"
+
+[[settings.properties]]
+key = "customUrl"
+type = "string"
+default = ""
+title = "settings.customUrl"
+description = "settings.customUrl.hint"
+
+# Whether the custom endpoint fills in the middle at <address>/completions, for inline completion.
+[[settings.properties]]
+key = "customFim"
+type = "boolean"
+default = false
+title = "settings.customFim"
+description = "settings.customFim.hint"
+
+[permissions]
+network = ["api.openai.com", "api.deepseek.com", "dashscope.aliyuncs.com", "api.moonshot.cn", "open.bigmodel.cn", "@settings:ai-openai-compatible.localUrl", "@settings:ai-openai-compatible.customUrl"]
+secrets = ["own"]

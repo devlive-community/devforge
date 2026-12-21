@@ -473,8 +473,10 @@
       "budget-exhausted": "The AI task used up its budget",
       "request-invalid": "The AI provider refused the request: {reason}",
       "billing": "The AI provider account has no credit left for this request",
-      "signed-out": "Add your {provider} API key on the Accounts settings page first"
-    }
+      "signed-out": "Add your {provider} API key on the Accounts settings page first",
+      "fim-unsupported": "{provider} cannot fill in code with the model {model}"
+    },
+    "accounts.host-required": "Enter the address of the service"
   },
   "menu": {
     "file": "File",

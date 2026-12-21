@@ -1,0 +1,16 @@
+{
+  "plugin.ai-openai-compatible.name": "OpenAI-compatible models",
+  "provider.openai": "OpenAI",
+  "provider.deepseek": "DeepSeek",
+  "provider.qwen": "Qwen (DashScope)",
+  "provider.moonshot": "Kimi (Moonshot)",
+  "provider.zhipu": "GLM (Zhipu)",
+  "provider.local": "Local models",
+  "provider.custom": "Custom endpoint",
+  "settings.localUrl": "Local models address",
+  "settings.localUrl.hint": "The OpenAI-compatible address of a model server on this computer, such as Ollama's http://localhost:11434/v1",
+  "settings.customUrl": "Custom endpoint address",
+  "settings.customUrl.hint": "The address of another endpoint speaking the OpenAI chat completions protocol, ending before /chat/completions",
+  "settings.customFim": "Custom endpoint fills in the middle",
+  "settings.customFim.hint": "Use the endpoint's /completions with a suffix for inline completion"
+}

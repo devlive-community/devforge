@@ -473,8 +473,10 @@
       "budget-exhausted": "AI 任务已用完预算",
       "request-invalid": "AI 提供者拒绝了该请求：{reason}",
       "billing": "AI 提供者账户余额不足，无法完成该请求",
-      "signed-out": "请先在“账户”设置页添加 {provider} 的 API 密钥"
-    }
+      "signed-out": "请先在“账户”设置页添加 {provider} 的 API 密钥",
+      "fim-unsupported": "{provider} 的模型 {model} 不支持代码中间填充"
+    },
+    "accounts.host-required": "请填写服务的地址"
   },
   "menu": {
     "file": "文件",
