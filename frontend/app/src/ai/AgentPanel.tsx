@@ -10,6 +10,7 @@ import {
   FileDiff,
   FilePen,
   Globe,
+  Plug,
   Plus,
   Search,
   Send,
@@ -22,6 +23,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useTranslation } from "react-i18next";
 
 import { AgentReview } from "./AgentReview.tsx";
+import { McpDialog } from "./McpDialog.tsx";
+import { openMcp } from "./mcpStore.ts";
 import {
   callsOf,
   editOf,
@@ -281,6 +284,7 @@ export function AgentPanel() {
           disabled={current === null || busy}
           onClick={() => void openReview()}
         />
+        <IconButton size="sm" label={t("ai.mcp.open")} icon={<Plug size={14} />} onClick={() => void openMcp()} />
         <IconButton
           size="sm"
           label={t("ai.agent.delete")}
@@ -352,6 +356,7 @@ export function AgentPanel() {
         </div>
       </div>
       <AgentReview review={review} />
+      <McpDialog />
     </div>
   );
 }

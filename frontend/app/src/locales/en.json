@@ -689,6 +689,17 @@
     "inline": {
       "unavailable": "Inline suggestions are not ready yet",
       "answer-invalid": "{plugin} gave a suggestion that cannot be read ({reason})"
+    },
+    "mcp": {
+      "config-invalid": "The MCP server {server} is not set up right: {reason}",
+      "tool-error": "The MCP server {server} answered with an error: {reason}",
+      "error": "The MCP server answered with an error: {reason}",
+      "io": "The MCP server could not be written to: {reason}",
+      "start-failed": "The MCP server {command} could not be started: {reason}",
+      "exited": "The MCP server stopped",
+      "timeout": "The MCP server did not answer within {seconds} seconds",
+      "http-status": "The MCP server answered with HTTP {status}: {reason}",
+      "answer-invalid": "The MCP server gave an answer that could not be read: {reason}"
     }
   },
   "menu": {
@@ -1110,7 +1121,9 @@
         "high": "High",
         "xhigh": "Extra high",
         "max": "Max"
-      }
+      },
+      "mcpServers": "MCP servers",
+      "mcpServersHint": "Servers whose tools the agent may call, each under its name: a program with command, args and env, or a server over HTTP with url and headers. Write $'{env:NAME}' for a value kept in an environment variable."
     }
   },
   "plugins": {
@@ -1743,6 +1756,26 @@
         "confirmMessage": "{count, plural, one {# step of the agent is taken back. Files you changed since are not touched; if one would be, nothing is taken back.} other {# steps of the agent are taken back. Files you changed since are not touched; if one would be, nothing is taken back.}}",
         "confirm": "Take back"
       }
+    },
+    "mcp": {
+      "open": "MCP servers",
+      "title": "MCP servers",
+      "description": "The tools of these servers join the agent's. The agent asks before it calls one, unless your AI policy allows it.",
+      "connected": "{count, plural, one {Connected, # tool} other {Connected, # tools}}",
+      "failed": "Not reached",
+      "disabled": "Turned off",
+      "idle": "Not connected yet",
+      "restart": "Connect again",
+      "connectAll": "Connect all",
+      "connecting": "Connecting…",
+      "noTools": "No tools",
+      "settings": "Edit in settings",
+      "origins": {
+        "settings": "Settings",
+        "project": "Project"
+      },
+      "emptyTitle": "No MCP servers",
+      "emptyHint": "Add servers in the AI settings, or in .devforge/mcp.json of the project once you trust its AI policy."
     }
   }
 }

@@ -689,6 +689,17 @@
     "inline": {
       "unavailable": "行内建议尚未就绪",
       "answer-invalid": "{plugin} 给出的建议无法读取（{reason}）"
+    },
+    "mcp": {
+      "config-invalid": "MCP 服务 {server} 的配置有误：{reason}",
+      "tool-error": "MCP 服务 {server} 返回了错误：{reason}",
+      "error": "MCP 服务返回了错误：{reason}",
+      "io": "无法向 MCP 服务写入：{reason}",
+      "start-failed": "无法启动 MCP 服务 {command}：{reason}",
+      "exited": "MCP 服务已停止",
+      "timeout": "MCP 服务在 {seconds} 秒内没有应答",
+      "http-status": "MCP 服务返回 HTTP {status}：{reason}",
+      "answer-invalid": "MCP 服务的应答无法读取：{reason}"
     }
   },
   "menu": {
@@ -1110,7 +1121,9 @@
         "high": "高",
         "xhigh": "超高",
         "max": "最高"
-      }
+      },
+      "mcpServers": "MCP 服务",
+      "mcpServersHint": "Agent 可调用其工具的服务，每个写在其名称下：程序填写 command、args 和 env，HTTP 服务填写 url 和 headers。保存在环境变量中的值写作 $'{env:NAME}'。"
     }
   },
   "plugins": {
@@ -1743,6 +1756,26 @@
         "confirmMessage": "将撤回 Agent 的 {count} 步。之后你改过的文件不会被动到；如果会动到，就什么都不撤回。",
         "confirm": "撤回"
       }
+    },
+    "mcp": {
+      "open": "MCP 服务",
+      "title": "MCP 服务",
+      "description": "这些服务的工具会加入 Agent 的工具。调用前 Agent 会先询问你，除非你的 AI 策略允许。",
+      "connected": "已连接，{count} 个工具",
+      "failed": "无法连接",
+      "disabled": "已关闭",
+      "idle": "尚未连接",
+      "restart": "重新连接",
+      "connectAll": "全部连接",
+      "connecting": "正在连接…",
+      "noTools": "没有工具",
+      "settings": "在设置中编辑",
+      "origins": {
+        "settings": "设置",
+        "project": "项目"
+      },
+      "emptyTitle": "没有 MCP 服务",
+      "emptyHint": "在 AI 设置中添加服务；信任项目的 AI 策略后，也可在项目的 .devforge/mcp.json 中添加。"
     }
   }
 }

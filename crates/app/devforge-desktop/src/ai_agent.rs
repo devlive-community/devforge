@@ -393,6 +393,7 @@ pub struct Agents {
     policies: Arc<ApprovalPolicies>,
     plugin_tools: Arc<crate::ai_plugin_tools::PluginTools>,
     tools: RwLock<Vec<Arc<dyn AgentTool>>>,
+    mcp: OnceLock<Arc<crate::ai_mcp::McpServers>>,
     open_text: OnceLock<Box<TextReader>>,
     /// Reads a file as change sets see it, and takes an undo back.
     files: OnceLock<(Box<TextReader>, Box<UndoHook>)>,
@@ -424,6 +425,7 @@ impl Agents {
             policies,
             plugin_tools,
             tools: RwLock::new(crate::ai_tools::builtin()),
+            mcp: OnceLock::new(),
             open_text: OnceLock::new(),
             files: OnceLock::new(),
             listeners: Arc::new(Listeners::default()),
@@ -433,6 +435,10 @@ impl Agents {
 
     pub fn listen(&self, endpoint: Endpoint) {
         self.listeners.listen(endpoint);
+    }
+
+    pub fn set_mcp(&self, servers: Arc<crate::ai_mcp::McpServers>) {
+        let _ = self.mcp.set(servers);
     }
 
     pub fn set_open_text(&self, reader: impl Fn(&Path) -> Option<String> + Send + Sync + 'static) {
@@ -649,19 +655,23 @@ impl Agents {
 
     /// Every tool, with its schema and risk.
     pub fn tools(&self) -> Vec<ToolSpec> {
-        self.all_tools().iter().map(|t| t.spec()).collect()
+        self.all_tools(None).iter().map(|t| t.spec()).collect()
     }
 
-    /// The platform's tools, then the plugins' of other names.
-    fn all_tools(&self) -> Vec<Arc<dyn AgentTool>> {
+    /// The platform's tools, then the plugins' and those of `workspace`'s MCP servers, of
+    /// other names.
+    fn all_tools(&self, workspace: Option<&Path>) -> Vec<Arc<dyn AgentTool>> {
         let mut tools: Vec<Arc<dyn AgentTool>> = read(&self.tools).clone();
-        let names: HashSet<String> = tools.iter().map(|t| t.spec().def.name).collect();
-        tools.extend(
-            self.plugin_tools
-                .tools()
-                .into_iter()
-                .filter(|tool| !names.contains(&tool.spec().def.name)),
-        );
+        let mut names: HashSet<String> = tools.iter().map(|t| t.spec().def.name).collect();
+        let mut more = self.plugin_tools.tools();
+        if let (Some(root), Some(mcp)) = (workspace, self.mcp.get()) {
+            more.extend(mcp.tools(root));
+        }
+        for tool in more {
+            if names.insert(tool.spec().def.name) {
+                tools.push(tool);
+            }
+        }
         tools
     }
 
@@ -893,7 +903,12 @@ impl Agents {
                 content,
             }),
         }
-        let tools: Vec<ToolSpec> = offered(mode, &self.tools())
+        let all: Vec<ToolSpec> = self
+            .all_tools(Some(&workspace))
+            .iter()
+            .map(|t| t.spec())
+            .collect();
+        let tools: Vec<ToolSpec> = offered(mode, &all)
             .into_iter()
             .filter(|tool| tool.risk != Risk::Network || policy.web)
             .collect();
@@ -1127,7 +1142,7 @@ impl Host for RunHost {
     fn run(&mut self, call: &Call) -> Outcome {
         let tool = self
             .agents
-            .all_tools()
+            .all_tools(Some(&self.workspace))
             .into_iter()
             .find(|tool| tool.spec().def.name == call.name);
         let Some(tool) = tool else {

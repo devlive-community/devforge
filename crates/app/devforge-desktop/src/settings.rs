@@ -400,6 +400,14 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "type": "boolean", "default": false,
                         "title": "settings.ai.saveBodies",
                         "description": "settings.ai.saveBodiesHint", "x-order": 5
+                    },
+                    // `{name: {command, args?, env?, cwd?} | {url, headers?}}`; see ai_mcp.rs.
+                    "mcpServers": {
+                        "type": "object",
+                        "additionalProperties": { "type": "object" },
+                        "default": {},
+                        "title": "settings.ai.mcpServers",
+                        "description": "settings.ai.mcpServersHint", "x-order": 6
                     }
                 }
             }),

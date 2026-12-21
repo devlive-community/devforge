@@ -112,6 +112,7 @@ pub struct Core {
     ai_chat: Arc<crate::ai_chat::Chat>,
     ai_edits: Arc<crate::ai_edit::Edits>,
     ai_agents: Arc<crate::ai_agent::Agents>,
+    ai_mcp: Arc<crate::ai_mcp::McpServers>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -798,6 +799,12 @@ impl Core {
             ai_approvals,
             ai_plugin_tools,
         )?);
+        let ai_mcp = Arc::new(crate::ai_mcp::McpServers::new(
+            Arc::clone(&settings),
+            Arc::clone(&ai_egress),
+            crate::ai_mcp::http_sender(Arc::clone(&downloads)),
+        ));
+        ai_agents.set_mcp(Arc::clone(&ai_mcp));
         let reach = Arc::downgrade(&documents);
         ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));
         let refactorings = Arc::new(Refactorings::default());
@@ -887,6 +894,7 @@ impl Core {
             ai_chat,
             ai_edits,
             ai_agents,
+            ai_mcp,
             downloads,
             decorations,
             windows,
@@ -1145,6 +1153,7 @@ impl Core {
         crate::ai_chat::serve(&self.ai_chat, &mut router)?;
         crate::ai_edit::serve(&self.ai_edits, &mut router)?;
         crate::ai_agent::serve(&self.ai_agents, &mut router)?;
+        crate::ai_mcp::serve(&self.ai_mcp, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
