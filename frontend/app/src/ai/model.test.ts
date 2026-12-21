@@ -33,6 +33,10 @@ test("mentions are read from the question", () => {
     { mention: "selection" },
   ]);
   assert.deepEqual(mentionsOf("@symbol:Foo", known), [{ mention: "symbol", argument: "Foo" }]);
+  // After Chinese text or punctuation, with no space; closing punctuation left out.
+  assert.deepEqual(mentionsOf("解释这段代码的作用。@selection", known), [{ mention: "selection" }]);
+  assert.deepEqual(mentionsOf("看看@file:src/a.rs，再说", known), [{ mention: "file", argument: "src/a.rs" }]);
+  assert.deepEqual(mentionsOf("(@selection) and a/b@file", known), [{ mention: "selection" }]);
 });
 
 test("the question is shown without its context", () => {

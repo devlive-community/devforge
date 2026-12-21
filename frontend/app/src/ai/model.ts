@@ -84,13 +84,16 @@ export interface Mention {
 
 /**
  * The mentions of `text` among `known` kinds: `@file:src/a.rs:3-9`, `@symbol:Foo`,
- * `@selection`. The question keeps them as written.
+ * `@selection`. The question keeps them as written. A mention may follow any text but a word
+ * written in Latin letters or a path (so `me@file` is no mention, `看看@selection` and
+ * `地方。@selection` are), and punctuation closing a sentence is not part of its argument.
  */
 export function mentionsOf(text: string, known: readonly string[]): Mention[] {
   const found: Mention[] = [];
-  for (const match of text.matchAll(/(^|\s)@([a-z][a-z0-9-]*)(?::(\S+))?/g)) {
-    const [, , mention, argument] = match;
+  for (const match of text.matchAll(/(?<![A-Za-z0-9_.\-/@])@([a-z][a-z0-9-]*)(?::([^\s，。、；：！？（）【】「」『』]+))?/g)) {
+    const [, mention, written] = match;
     if (!mention || !known.includes(mention)) continue;
+    const argument = written?.replace(/[,.;:!?)\]]+$/, "");
     found.push(argument ? { mention, argument } : { mention });
   }
   return found;

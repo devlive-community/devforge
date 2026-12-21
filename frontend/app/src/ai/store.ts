@@ -173,7 +173,7 @@ export async function ask(text: string): Promise<boolean> {
   const { current, mentions } = useChat.getState();
   const known = mentions.filter((m) => !m.client).map((m) => m.mention);
   const items: Record<string, unknown>[] = [];
-  if (/(^|\s)@selection\b/.test(text)) {
+  if (mentionsOf(text, ["selection"]).length > 0) {
     const selection = selectionItem();
     if (selection) items.push(selection);
   }
