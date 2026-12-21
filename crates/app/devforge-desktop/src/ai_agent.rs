@@ -83,6 +83,11 @@ const MIGRATIONS: &[Migration] = &[
 pub const DELTA: &str = "aiAgent/delta";
 pub const STEP: &str = "aiAgent/step";
 pub const DONE: &str = "aiAgent/done";
+/// Sent to plugins allowed to run agents (`ai = ["agent"]`) when one of their sessions ends.
+pub const FINISHED: &str = "ai.agentFinished";
+/// What the model reads when a call of an unattended run would wait for someone's approval.
+const UNATTENDED: &str = "This run is unattended (a background task): no one can approve this \
+call, so it was not run. Do without it, or finish and say what is left for the user.";
 const ROLE: &str = "agent";
 const FALLBACK_ROLE: &str = "chat";
 const TITLE_CHARS: usize = 60;
@@ -331,7 +336,14 @@ pub struct Task {
     pub items: Vec<ContextItem>,
     #[serde(default)]
     pub route: Option<Route>,
+    /// Run with no one watching (a plugin's background task): a call that needs approval is
+    /// refused and the model told why. Never read from a page's request.
+    #[serde(skip)]
+    pub unattended: bool,
 }
+
+/// Called with each session's end: its id, workspace, finish and error.
+pub type FinishListener = Arc<dyn Fn(&Value) + Send + Sync>;
 
 /// What a change-making call did, to go back to before it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -399,6 +411,7 @@ pub struct Agents {
     files: OnceLock<(Box<TextReader>, Box<UndoHook>)>,
     listeners: Arc<Listeners>,
     live: Mutex<HashMap<i64, Live>>,
+    finished: OnceLock<FinishListener>,
 }
 
 impl std::fmt::Debug for Agents {
@@ -435,7 +448,39 @@ impl Agents {
             files: OnceLock::new(),
             listeners: Arc::new(Listeners::default()),
             live: Mutex::new(HashMap::new()),
+            finished: OnceLock::new(),
         })
+    }
+
+    /// Who hears each session's end besides the pages (the plugins that run agents).
+    pub fn set_finished(&self, listener: FinishListener) {
+        let _ = self.finished.set(listener);
+    }
+
+    /// Where session `id` stands: its workspace, whether it runs, and how it last finished.
+    /// Errors: `ai.session-unknown`.
+    pub fn status(&self, id: i64) -> Result<Value> {
+        let row = self.store.with(|db| {
+            db.query_row(
+                "SELECT workspace, finish FROM ai_agent_session WHERE id = ?1",
+                params![id],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
+            .map(Some)
+            .or_else(|e| match e {
+                devforge_store::rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                e => Err(sql_error(&e)),
+            })
+        })?;
+        let (workspace, finish) =
+            row.ok_or_else(|| Error::new("ai.session-unknown").with("id", id))?;
+        let running = lock(&self.live).contains_key(&id);
+        Ok(json!({
+            "session": id,
+            "workspace": workspace,
+            "running": running,
+            "finish": if running { None } else { finish.filter(|f| !f.is_empty()) },
+        }))
     }
 
     pub fn listen(&self, endpoint: Endpoint) {
@@ -1025,6 +1070,7 @@ impl Agents {
             token,
             files,
             ignore: None,
+            unattended: task.unattended,
         };
         let agents = Arc::clone(self);
         std::thread::Builder::new()
@@ -1067,6 +1113,7 @@ impl Agents {
     fn carry_out(&self, mut host: RunHost, request: Request, tools: &[ToolSpec]) {
         let session = host.session;
         let mode = host.mode;
+        let workspace = host.workspace.clone();
         let run = devforge_ai::agent::run(&mut host, request, tools, BUDGET);
         lock(&self.live).remove(&session);
         let finish = serde_json::to_value(run.finish)
@@ -1099,6 +1146,14 @@ impl Agents {
                 "error": run.error,
             }),
         );
+        if let Some(listener) = self.finished.get() {
+            listener(&json!({
+                "session": session,
+                "workspace": workspace,
+                "finish": run.finish,
+                "error": run.error,
+            }));
+        }
     }
 }
 
@@ -1116,6 +1171,7 @@ struct RunHost {
     /// The files whose text went to the model, for the request log.
     files: BTreeSet<String>,
     ignore: Option<Ignore>,
+    unattended: bool,
 }
 
 fn cut(mut text: String) -> String {
@@ -1180,6 +1236,11 @@ impl Host for RunHost {
     }
 
     fn ask(&mut self, call: &Call) -> Result<Answer> {
+        if self.unattended {
+            return Ok(Answer::Deny {
+                reason: Some(UNATTENDED.into()),
+            });
+        }
         let (sender, receiver) = mpsc::channel();
         match lock(&self.agents.live).get_mut(&self.session) {
             Some(live) => {

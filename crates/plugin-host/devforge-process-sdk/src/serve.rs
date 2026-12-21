@@ -698,6 +698,37 @@ impl Host {
         Ok(())
     }
 
+    /// Starts an agent session on `text` in `workspace`, a folder inside the plugin's data
+    /// folder (a worktree it made), in `mode` (`auto` when `None`); returns the session's id.
+    /// The run is unattended: a call that needs approval is refused and the model told why.
+    /// Needs `ai = ["agent"]`; the plugin hears `ai.agentFinished` `{session, workspace,
+    /// finish, error}` when one of its sessions ends.
+    pub fn ai_agent_start(
+        &self,
+        workspace: &std::path::Path,
+        text: &str,
+        mode: Option<&str>,
+    ) -> Result<i64> {
+        let answer = self.request(
+            "ai/agentStart",
+            json!({ "workspace": workspace, "text": text, "mode": mode }),
+        )?;
+        answer["session"]
+            .as_i64()
+            .ok_or_else(|| Error::new("ai.session-unknown"))
+    }
+
+    /// Where a session the plugin started stands: `{session, workspace, running, finish}`.
+    pub fn ai_agent_status(&self, session: i64) -> Result<Value> {
+        self.request("ai/agentStatus", json!({ "session": session }))
+    }
+
+    /// Stops a session the plugin started.
+    pub fn ai_agent_stop(&self, session: i64) -> Result<()> {
+        self.request("ai/agentStop", json!({ "session": session }))?;
+        Ok(())
+    }
+
     /// The files open in editors, absolute.
     pub fn open_documents(&self) -> Result<Vec<std::path::PathBuf>> {
         let answer = self.request("editor/documents", json!({}))?;

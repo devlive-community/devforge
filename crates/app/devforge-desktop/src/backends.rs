@@ -384,6 +384,9 @@ impl HostHandler for BackendEvents {
             agents.egress().set_organization(args.policy);
             return Ok(Value::Null);
         }
+        if matches!(method, "ai/agentStart" | "ai/agentStatus" | "ai/agentStop") {
+            return agent_request(&plugins, plugin, method, params);
+        }
         if method == "ai/ignored" {
             #[derive(Deserialize)]
             struct Args {
@@ -710,6 +713,87 @@ impl PluginProviders for BackendProviders {
     ) -> Result<Page> {
         self.0
             .view_page(plugin, window, provider, parent, query, offset, limit)
+    }
+}
+
+/// `workspace` as the file system names it, when it lies inside `data` (a plugin's own data
+/// folder) and is not that folder itself. Errors: `ai.workspace-not-own` (`workspace`).
+pub fn own_folder(
+    data: Option<&std::path::Path>,
+    workspace: &std::path::Path,
+) -> Result<std::path::PathBuf> {
+    let refused =
+        || Error::new("ai.workspace-not-own").with("workspace", workspace.display().to_string());
+    let data = devforge_base::path::canonical(data.ok_or_else(refused)?).map_err(|_| refused())?;
+    let folder = devforge_base::path::canonical(workspace).map_err(|_| refused())?;
+    if folder == data || !folder.starts_with(&data) {
+        return Err(refused());
+    }
+    Ok(folder)
+}
+
+/// The agent requests of plugin `plugin` (`ai = ["agent"]`): runs, unattended, in folders
+/// under the plugin's own data folder (a worktree it made), their state, and stopping them.
+/// Errors: `ai.not-permitted`, `ai.workspace-not-own` (`workspace`), and the agent's own.
+fn agent_request(
+    plugins: &Plugins,
+    plugin: &PluginId,
+    method: &str,
+    params: Value,
+) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct Start {
+        workspace: std::path::PathBuf,
+        text: String,
+        #[serde(default)]
+        mode: Option<devforge_ai::AgentMode>,
+    }
+    #[derive(Deserialize)]
+    struct Session {
+        session: i64,
+    }
+    let permitted = plugins.registry().get(plugin).is_some_and(|record| {
+        record
+            .manifest
+            .permissions
+            .ai
+            .iter()
+            .any(|entry| entry == "agent")
+    });
+    if !permitted {
+        return Err(Error::new("ai.not-permitted").with("plugin", plugin.as_str()));
+    }
+    let agents = plugins
+        .ai_agents()
+        .ok_or_else(|| Error::new("ai.not-configured"))?;
+    let own =
+        |workspace: &std::path::Path| own_folder(plugins.data_dir(plugin).as_deref(), workspace);
+    match method {
+        "ai/agentStart" => {
+            let args: Start = from_value(params)?;
+            let workspace = own(&args.workspace)?;
+            agents.start(crate::ai_agent::Task {
+                session: None,
+                workspace,
+                text: args.text,
+                mode: Some(args.mode.unwrap_or(devforge_ai::AgentMode::Auto)),
+                mentions: Vec::new(),
+                items: Vec::new(),
+                route: None,
+                unattended: true,
+            })
+        }
+        _ => {
+            let args: Session = from_value(params)?;
+            let status = agents.status(args.session)?;
+            let workspace = status["workspace"].as_str().unwrap_or_default();
+            own(std::path::Path::new(workspace))?;
+            if method == "ai/agentStop" {
+                agents.cancel(args.session);
+                return Ok(Value::Null);
+            }
+            Ok(status)
+        }
     }
 }
 

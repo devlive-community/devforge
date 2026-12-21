@@ -66,6 +66,8 @@ network = ["@settings:example.server"]
 
 `ai = ["organization"]` lets a plugin set the organization's AI policy (`ai/organization`): a layer the user cannot widen, which can switch AI off, allow only some providers, lock the models of each role, forbid `@web`, cap the agent's mode, and with `hosts` let provider plugins reach only a private gateway. `ai = ["audit"]` hands the plugin each finished AI request's audit record (the event `ai.audited`, without request or answer text) to send to a central audit.
 
+`ai = ["agent"]` lets a plugin run agent sessions unattended (`ai/agentStart`, `ai/agentStatus`, `ai/agentStop`) in folders inside its own data folder, such as a Git worktree it made for a background task. A call that would need approval is refused and the model is told why; the plugin hears `ai.agentFinished` when a session ends.
+
 ## Activation
 
 Code starts only when needed. Activation events list what starts it; a plugin with none starts when one of its extensions is first used.

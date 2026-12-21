@@ -66,6 +66,8 @@ network = ["@settings:example.server"]
 
 `ai = ["organization"]` 允许插件设置组织的 AI 策略（`ai/organization`）：用户无法放宽的一层，可以关闭 AI、只允许部分提供者、锁定各角色的模型、禁用 `@web`、限制 Agent 的最高模式，并用 `hosts` 让提供者插件只能访问私有网关。`ai = ["audit"]` 让插件收到每次 AI 请求结束后的审计记录（事件 `ai.audited`，不含请求与回答正文），用于上报集中审计。
 
+`ai = ["agent"]` 允许插件在自己数据文件夹内的目录（例如为后台任务创建的 Git worktree）中无人值守地运行 Agent 会话（`ai/agentStart`、`ai/agentStatus`、`ai/agentStop`）。需要批准的调用会被拒绝，并告诉模型原因；会话结束时插件收到事件 `ai.agentFinished`。
+
 ## 激活
 
 代码只在需要时启动。激活事件列出启动它的时机；没有激活事件的插件在其某个扩展首次被使用时启动。

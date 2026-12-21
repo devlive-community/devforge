@@ -398,3 +398,53 @@ fn only_plugins_allowed_to_set_the_organization_policy_can() {
         .expect_err("not permitted");
     assert_eq!(refused.code(), "ai.not-permitted");
 }
+
+#[test]
+fn only_plugins_allowed_to_run_agents_can() {
+    let f = fixture();
+    let events = BackendEvents::new(
+        Arc::clone(&f._windows),
+        Arc::clone(&f.views),
+        Arc::new(Tasks::new()),
+        Arc::downgrade(&f.plugins),
+    );
+    let echo = PluginId::parse(ECHO).expect("id");
+    for (method, params) in [
+        (
+            "ai/agentStart",
+            json!({ "workspace": "/tmp", "text": "go" }),
+        ),
+        ("ai/agentStatus", json!({ "session": 1 })),
+        ("ai/agentStop", json!({ "session": 1 })),
+    ] {
+        let refused = events
+            .request(&echo, method, params)
+            .expect_err("not permitted");
+        assert_eq!(refused.code(), "ai.not-permitted", "{method}");
+    }
+}
+
+#[test]
+fn agents_of_plugins_run_only_in_folders_of_their_own() {
+    let data = tempfile::tempdir().expect("data");
+    let tree = data.path().join("worktrees").join("t1");
+    std::fs::create_dir_all(&tree).expect("tree");
+    let elsewhere = tempfile::tempdir().expect("elsewhere");
+    assert!(super::own_folder(Some(data.path()), &tree).is_ok());
+    for refused in [
+        data.path().to_path_buf(),
+        elsewhere.path().to_path_buf(),
+        // Climbing out with `..` lands elsewhere once the path is resolved.
+        tree.join("..").join("..").join(".."),
+        data.path().join("missing"),
+    ] {
+        let error = super::own_folder(Some(data.path()), &refused).expect_err("refused");
+        assert_eq!(
+            error.code(),
+            "ai.workspace-not-own",
+            "{}",
+            refused.display()
+        );
+    }
+    assert!(super::own_folder(None, &tree).is_err());
+}

@@ -847,6 +847,27 @@ impl Core {
                 }
             }
         }));
+        // Each session's end goes to the running plugins allowed to run agents
+        // (`ai = ["agent"]`), as `ai.agentFinished`; each knows its own sessions.
+        let reach = Arc::downgrade(&plugins);
+        ai_agents.set_finished(Arc::new(move |event| {
+            let Some(plugins) = reach.upgrade() else {
+                return;
+            };
+            for id in plugins.running_plugins() {
+                let allowed = plugins.registry().get(&id).is_some_and(|plugin| {
+                    plugin
+                        .manifest
+                        .permissions
+                        .ai
+                        .iter()
+                        .any(|entry| entry == "agent")
+                });
+                if allowed {
+                    plugins.send_event(&id, crate::ai_agent::FINISHED, event);
+                }
+            }
+        }));
         let reach = Arc::downgrade(&documents);
         ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));
         let refactorings = Arc::new(Refactorings::default());

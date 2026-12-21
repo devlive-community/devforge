@@ -610,7 +610,8 @@
       "tool-answer-invalid": "The tool of {plugin} gave an answer the agent cannot read ({reason})",
       "not-permitted": "The plugin {plugin} may not ask the AI models",
       "tool-unknown": "There is no IDE tool named {tool}",
-      "tool-approval-required": "{tool} changes or runs something, and needs your approval in the IDE"
+      "tool-approval-required": "{tool} changes or runs something, and needs your approval in the IDE",
+      "workspace-not-own": "A plugin may run an agent only in a folder of its own: {workspace}"
     },
     "accounts.host-required": "Enter the address of the service",
     "changes": {

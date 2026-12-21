@@ -610,7 +610,8 @@
       "tool-answer-invalid": "{plugin} 的工具给出了 Agent 无法读取的答复（{reason}）",
       "not-permitted": "插件 {plugin} 无权调用 AI 模型",
       "tool-unknown": "没有名为 {tool} 的 IDE 工具",
-      "tool-approval-required": "{tool} 会修改或运行内容，需要在 IDE 中经你批准"
+      "tool-approval-required": "{tool} 会修改或运行内容，需要在 IDE 中经你批准",
+      "workspace-not-own": "插件只能在自己的文件夹中运行 Agent：{workspace}"
     },
     "accounts.host-required": "请填写服务的地址",
     "changes": {

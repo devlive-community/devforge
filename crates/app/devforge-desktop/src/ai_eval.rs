@@ -369,6 +369,7 @@ pub fn run_case(dir: &Path) -> Result<Outcome> {
         mentions: vec![],
         items: vec![],
         route: None,
+        unattended: false,
     })?;
     let id = started["session"]
         .as_i64()

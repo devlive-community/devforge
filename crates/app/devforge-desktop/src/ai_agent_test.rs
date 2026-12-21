@@ -181,6 +181,7 @@ fn task(fixture: &Fixture, text: &str, mode: Option<AgentMode>) -> Task {
         mentions: vec![],
         items: vec![],
         route: None,
+        unattended: false,
     }
 }
 
@@ -612,4 +613,42 @@ fn outside_agents_get_only_the_read_tools() {
     assert_eq!(refused("touch"), "ai.tool-approval-required");
     assert_eq!(refused("nothing"), "ai.tool-unknown");
     assert_eq!(fixture.touch.0.lock().expect("touched").len(), 0);
+}
+
+#[test]
+fn unattended_runs_never_wait_and_their_end_is_told() {
+    let fixture = configured();
+    let ended = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let heard = Arc::clone(&ended);
+    fixture.agents.set_finished(Arc::new(move |event| {
+        heard.lock().expect("ended").push(event.clone())
+    }));
+    let id = session_of(
+        &fixture
+            .agents
+            .start(Task {
+                unattended: true,
+                ..task(&fixture, "call touch b.txt", None)
+            })
+            .expect("start"),
+    );
+    assert_eq!(finished(&fixture, id), "done");
+    // No one could approve the change: it was refused and the model was told why.
+    assert!(fixture.touch.0.lock().expect("touched").is_empty());
+    let opened = fixture.agents.open(id).expect("open");
+    let told = opened["messages"][3]["content"][0]["text"]
+        .as_str()
+        .expect("text");
+    assert!(told.contains("unattended"), "{told}");
+    wait(|| !ended.lock().expect("ended").is_empty());
+    let event = ended.lock().expect("ended")[0].clone();
+    assert_eq!(event["session"], id);
+    assert_eq!(event["finish"], "done");
+    let status = fixture.agents.status(id).expect("status");
+    assert_eq!(status["running"], false);
+    assert_eq!(status["finish"], "done");
+    assert_eq!(
+        fixture.agents.status(9999).expect_err("unknown").code(),
+        "ai.session-unknown"
+    );
 }
