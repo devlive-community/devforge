@@ -457,6 +457,20 @@
     "telemetry": {
       "io": "Usage data could not be written to {path}: {reason}",
       "rejected": "The usage data service refused the report ({status})"
+    },
+    "ai": {
+      "not-configured": "No model is chosen for {role}. Choose one in Settings › AI.",
+      "provider-unknown": "The AI provider {provider} is not installed",
+      "model-unknown": "{provider} does not offer the model {model}",
+      "tool-input-invalid": "The model called {tool} with input that is not valid: {reason}",
+      "stream-invalid": "The AI provider sent an answer that could not be read: {reason}",
+      "provider-unavailable": "The AI provider cannot be reached",
+      "unauthorized": "The AI provider did not accept the API key",
+      "rate-limited": "The AI provider is limiting requests. Try again shortly.",
+      "overloaded": "The AI provider is busy. Try again shortly.",
+      "refused": "The model declined to answer this request",
+      "policy-blocked": "{path} is excluded from AI requests",
+      "budget-exhausted": "The AI task used up its budget"
     }
   },
   "menu": {

@@ -171,3 +171,10 @@ pub fn new_projects() -> Arc<crate::new_projects::NewProjects> {
         None,
     ))
 }
+
+/// AI providers reached through plugins that are not there.
+pub fn ai() -> Arc<devforge_ai::Ai> {
+    Arc::new(devforge_ai::Ai::new(Arc::new(
+        crate::ai_providers::PluginBackend::default(),
+    )))
+}

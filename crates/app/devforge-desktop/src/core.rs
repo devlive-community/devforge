@@ -103,6 +103,7 @@ pub struct Core {
     marketplace: Arc<Marketplace>,
     updater: Arc<Updater>,
     telemetry: Arc<Telemetry>,
+    ai: Arc<devforge_ai::Ai>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -263,6 +264,10 @@ impl Core {
         let workspaces = Arc::new(Workspaces::new(Some(Arc::clone(&store)))?);
         let file_templates: Arc<crate::file_templates::FileTemplates> = Arc::default();
         let onboarding_steps: Arc<crate::onboarding::Steps> = Arc::default();
+        let ai_backend = Arc::new(crate::ai_providers::PluginBackend::default());
+        let ai = Arc::new(devforge_ai::Ai::new(
+            Arc::clone(&ai_backend) as Arc<dyn devforge_ai::Backend>
+        ));
         let file_decorations = Arc::new(crate::file_decorations::FileDecorations::new(Arc::clone(
             &windows,
         )));
@@ -299,6 +304,7 @@ impl Core {
             file_systems: Arc::clone(&file_systems),
             file_templates: Arc::clone(&file_templates),
             onboarding_steps: Arc::clone(&onboarding_steps),
+            ai: Arc::clone(&ai),
             file_decorations: Arc::clone(&file_decorations),
         }));
         let reach = Arc::downgrade(&plugins);
@@ -628,8 +634,10 @@ impl Core {
             .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))
             .with_settings(Arc::clone(&settings))
             .with_executions(Arc::clone(&executions))
-            .with_decorations(Arc::clone(&file_decorations)),
+            .with_decorations(Arc::clone(&file_decorations))
+            .with_ai(Arc::clone(&ai_backend)),
         ));
+        ai_backend.set_plugins(Arc::downgrade(&plugins));
         // A plugin hears of changes to its settings, wherever they come from.
         let (weak_plugins, weak_settings) = (Arc::downgrade(&plugins), Arc::downgrade(&settings));
         settings.observe_keys(move |keys| {
@@ -734,6 +742,7 @@ impl Core {
             marketplace,
             updater,
             telemetry,
+            ai,
             downloads,
             decorations,
             windows,
@@ -973,6 +982,7 @@ impl Core {
         self.marketplace.serve(&mut router)?;
         self.updater.serve(&mut router)?;
         self.telemetry.serve(&mut router)?;
+        crate::ai_providers::serve(&self.ai, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

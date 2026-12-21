@@ -457,6 +457,20 @@
     "telemetry": {
       "io": "无法将使用数据写入 {path}：{reason}",
       "rejected": "使用数据服务拒绝了报告（{status}）"
+    },
+    "ai": {
+      "not-configured": "尚未为 {role} 选择模型。请在“设置 › AI”中选择。",
+      "provider-unknown": "未安装 AI 提供者 {provider}",
+      "model-unknown": "{provider} 不提供模型 {model}",
+      "tool-input-invalid": "模型调用 {tool} 的输入无效：{reason}",
+      "stream-invalid": "无法读取 AI 提供者返回的回答：{reason}",
+      "provider-unavailable": "无法连接 AI 提供者",
+      "unauthorized": "AI 提供者不接受该 API 密钥",
+      "rate-limited": "AI 提供者正在限制请求，请稍后再试。",
+      "overloaded": "AI 提供者繁忙，请稍后再试。",
+      "refused": "模型拒绝回答此请求",
+      "policy-blocked": "{path} 已被排除在 AI 请求之外",
+      "budget-exhausted": "AI 任务已用完预算"
     }
   },
   "menu": {

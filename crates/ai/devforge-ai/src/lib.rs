@@ -1,0 +1,24 @@
+//! The base of DevForge's AI features, knowing no provider.
+//!
+//! - [`model`]: messages made of blocks (text, images, tool calls and results, opaque thinking),
+//!   requests, the deltas a provider streams and the [`Accumulator`] that turns them back into
+//!   a message, refusing to treat a cut-off tool call as finished.
+//! - [`provider`]: providers and their models as plugins declare them, the roles features ask
+//!   for (chat, agent, edit, completion, embedding, commit), routing a role to a provider and
+//!   model, and running a request with retries through a [`Backend`] that reaches the provider.
+//!
+//! Errors are codes: `ai.not-configured` (`role`), `ai.provider-unknown` (`provider`),
+//! `ai.model-unknown` (`provider`, `model`), `ai.tool-input-invalid` (`tool`, `reason`),
+//! `ai.stream-invalid` (`reason`), and the providers' own (`ai.unauthorized`,
+//! `ai.rate-limited` with `retryAfterMs`, `ai.overloaded`, `ai.provider-unavailable`, …).
+
+pub mod model;
+pub mod provider;
+
+pub use model::{
+    Accumulator, Block, Delta, Effort, Message, Options, Request, Response, Role, StopReason,
+    SystemPart, ToolDef, Usage,
+};
+pub use provider::{
+    Ai, AiRole, Backend, Capability, ModelInfo, ProviderDef, RetryPolicy, Route, retriable,
+};

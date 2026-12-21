@@ -82,6 +82,8 @@ pub struct BackendEvents {
     indexes: Option<(Arc<DeclaredIndexes>, Arc<Indexing>)>,
     /// For plugins marking files (see `file_decorations.rs`).
     decorations: Option<Arc<crate::file_decorations::FileDecorations>>,
+    /// For AI provider plugins streaming answers (see `ai_providers.rs`).
+    ai: Option<Arc<crate::ai_providers::PluginBackend>>,
 }
 
 impl BackendEvents {
@@ -105,6 +107,7 @@ impl BackendEvents {
             executions: None,
             indexes: None,
             decorations: None,
+            ai: None,
         }
     }
 
@@ -164,6 +167,13 @@ impl BackendEvents {
     #[must_use]
     pub fn with_secrets(mut self, secrets: Arc<dyn devforge_settings::SecretStore>) -> Self {
         self.secrets = Some(secrets);
+        self
+    }
+
+    /// Lets AI provider plugins stream answers with `ai/delta`.
+    #[must_use]
+    pub fn with_ai(mut self, ai: Arc<crate::ai_providers::PluginBackend>) -> Self {
+        self.ai = Some(ai);
         self
     }
 
@@ -345,6 +355,12 @@ impl HostHandler for BackendEvents {
         }
         if method.starts_with("task/") {
             self.tasks.plugin_notification(plugin, method, params);
+            return;
+        }
+        if method == crate::ai_providers::DELTA {
+            if let Some(ai) = &self.ai {
+                ai.note(plugin, params);
+            }
             return;
         }
         if method == "net/cancel" {

@@ -25,6 +25,7 @@ devforge-log.workspace = true
 devforge-base.workspace = true
 devforge-core.workspace = true
 devforge-dap-bridge.workspace = true
+devforge-ai.workspace = true
 devforge-download.workspace = true
 devforge-ext.workspace = true
 devforge-tasks.workspace = true

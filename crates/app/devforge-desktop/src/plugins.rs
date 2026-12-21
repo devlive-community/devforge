@@ -124,6 +124,7 @@ pub struct Targets {
     pub file_systems: Arc<FileSystems>,
     pub file_templates: Arc<crate::file_templates::FileTemplates>,
     pub onboarding_steps: Arc<crate::onboarding::Steps>,
+    pub ai: Arc<devforge_ai::Ai>,
     pub file_decorations: Arc<crate::file_decorations::FileDecorations>,
 }
 
@@ -1108,6 +1109,11 @@ impl Plugins {
                 .add_action(crate::file_templates::action_of(&template)?);
             self.targets.file_templates.add(template);
         }
+        for payload in extensions(manifest, crate::ai_providers::AI_PROVIDER_POINT) {
+            self.targets
+                .ai
+                .add(crate::ai_providers::provider_def(manifest, payload)?);
+        }
         for payload in extensions(manifest, crate::onboarding::ONBOARDING_POINT) {
             self.targets
                 .onboarding_steps
@@ -1242,6 +1248,7 @@ impl Plugins {
         self.targets.file_systems.remove_plugin(plugin);
         self.targets.file_templates.remove_plugin(plugin);
         self.targets.onboarding_steps.remove_plugin(plugin);
+        self.targets.ai.remove_plugin(plugin);
         self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
