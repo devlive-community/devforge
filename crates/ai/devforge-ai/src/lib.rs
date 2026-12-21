@@ -6,6 +6,7 @@
 //! - [`provider`]: providers and their models as plugins declare them, the roles features ask
 //!   for (chat, agent, edit, completion, embedding, commit), routing a role to a provider and
 //!   model, and running a request with retries through a [`Backend`] that reaches the provider.
+//! - [`agent`]: the agent loop, tool risks, the built-in modes' decisions and run budgets.
 //!
 //! Errors are codes: `ai.not-configured` (`role`), `ai.provider-unknown` (`provider`),
 //! `ai.model-unknown` (`provider`, `model`), `ai.tool-input-invalid` (`tool`, `reason`),
@@ -13,13 +14,19 @@
 //! providers' own (`ai.unauthorized`,
 //! `ai.rate-limited` with `retryAfterMs`, `ai.overloaded`, `ai.provider-unavailable`, …).
 
+pub mod agent;
 pub mod context;
 pub mod ignore;
 pub mod model;
 pub mod policy;
 pub mod provider;
 pub mod redact;
+pub mod schema;
 
+pub use agent::{
+    Answer, Budget, Call, Decision, Finish, Host, Outcome, Risk, Run, Step, ToolSpec,
+    builtin_decision, offered,
+};
 pub use context::{
     Budgeted, ContextItem, Dropped, Origin, Priority, budget, estimate_tokens, render,
 };

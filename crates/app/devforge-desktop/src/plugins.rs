@@ -126,6 +126,7 @@ pub struct Targets {
     pub onboarding_steps: Arc<crate::onboarding::Steps>,
     pub ai: Arc<devforge_ai::Ai>,
     pub ai_context: Arc<crate::ai_context::AiContext>,
+    pub ai_approvals: Arc<crate::ai_agent::ApprovalPolicies>,
     pub file_decorations: Arc<crate::file_decorations::FileDecorations>,
 }
 
@@ -1115,6 +1116,11 @@ impl Plugins {
                 .ai
                 .add(crate::ai_providers::provider_def(manifest, payload)?);
         }
+        for payload in extensions(manifest, crate::ai_agent::AI_APPROVAL_POINT) {
+            self.targets
+                .ai_approvals
+                .add(crate::ai_agent::policy_def(manifest, payload)?);
+        }
         for payload in extensions(manifest, crate::ai_context::AI_CONTEXT_POINT) {
             self.targets
                 .ai_context
@@ -1256,6 +1262,7 @@ impl Plugins {
         self.targets.onboarding_steps.remove_plugin(plugin);
         self.targets.ai.remove_plugin(plugin);
         self.targets.ai_context.remove_plugin(plugin);
+        self.targets.ai_approvals.remove_plugin(plugin);
         self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);

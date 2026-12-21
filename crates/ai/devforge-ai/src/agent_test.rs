@@ -1,0 +1,293 @@
+use std::collections::VecDeque;
+
+use devforge_base::{Error, Result};
+use serde_json::{Value, json};
+
+use super::*;
+use crate::model::{Options, Request, Response};
+
+fn tool(name: &str, risk: Risk) -> ToolSpec {
+    ToolSpec {
+        def: ToolDef {
+            name: name.into(),
+            description: String::new(),
+            input_schema: json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            }),
+        },
+        risk,
+    }
+}
+
+fn answer(content: Vec<Block>, stop: StopReason) -> Response {
+    Response {
+        message: Message {
+            role: Role::Assistant,
+            content,
+        },
+        stop,
+        usage: Usage {
+            input: 100,
+            output: 10,
+            ..Usage::default()
+        },
+        model: "m".into(),
+        dropped_tool_use: false,
+        fell_back_from: None,
+    }
+}
+
+fn calls(uses: &[(&str, &str, Value)]) -> Response {
+    answer(
+        uses.iter()
+            .map(|(id, name, input)| Block::ToolUse {
+                id: (*id).into(),
+                name: (*name).into(),
+                input: input.clone(),
+            })
+            .collect(),
+        StopReason::ToolUse,
+    )
+}
+
+fn done(text: &str) -> Response {
+    answer(vec![Block::text(text)], StopReason::EndTurn)
+}
+
+#[derive(Default)]
+struct Script {
+    answers: VecDeque<Result<Response>>,
+    mode: Option<AgentMode>,
+    user: VecDeque<Result<Answer>>,
+    ran: Vec<String>,
+    steps: Vec<Step>,
+    sent: Vec<Request>,
+}
+
+impl Host for Script {
+    fn send(&mut self, request: &Request) -> Result<Response> {
+        self.sent.push(request.clone());
+        self.answers.pop_front().unwrap_or_else(|| Ok(done("end")))
+    }
+
+    fn decide(&mut self, call: &Call) -> Decision {
+        builtin_decision(self.mode.unwrap_or(AgentMode::Edit), call.risk).unwrap_or(Decision::Ask)
+    }
+
+    fn ask(&mut self, _call: &Call) -> Result<Answer> {
+        self.user.pop_front().unwrap_or(Ok(Answer::Approve))
+    }
+
+    fn run(&mut self, call: &Call) -> Outcome {
+        self.ran.push(call.name.clone());
+        Outcome::ok(format!("ran {}", call.name))
+    }
+
+    fn note(&mut self, step: &Step) {
+        self.steps.push(step.clone());
+    }
+
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
+fn task() -> Request {
+    Request {
+        system: Vec::new(),
+        messages: vec![Message {
+            role: Role::User,
+            content: vec![Block::text("do it")],
+        }],
+        tools: Vec::new(),
+        max_tokens: 1000,
+        options: Options::default(),
+    }
+}
+
+const BUDGET: Budget = Budget {
+    turns: 10,
+    tokens: 1_000_000,
+};
+
+fn results(message: &Message) -> Vec<(String, bool)> {
+    message
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            Block::ToolResult {
+                content, is_error, ..
+            } => Some((content.clone(), *is_error)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn modes_decide_by_risk() {
+    assert_eq!(
+        builtin_decision(AgentMode::Ask, Risk::Read),
+        Some(Decision::Allow)
+    );
+    assert_eq!(
+        builtin_decision(AgentMode::Plan, Risk::Edit),
+        Some(Decision::Deny)
+    );
+    assert_eq!(
+        builtin_decision(AgentMode::Edit, Risk::Execute),
+        Some(Decision::Ask)
+    );
+    assert_eq!(builtin_decision(AgentMode::Auto, Risk::Edit), None);
+    let tools = [tool("read", Risk::Read), tool("write", Risk::Edit)];
+    let names = |mode| {
+        offered(mode, &tools)
+            .into_iter()
+            .map(|t| t.def.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(AgentMode::Plan), ["read"]);
+    assert_eq!(names(AgentMode::Edit), ["read", "write"]);
+    assert_eq!(names(AgentMode::Auto), ["read", "write"]);
+}
+
+#[test]
+fn calls_run_as_decided_and_results_go_back() {
+    let tools = [tool("read", Risk::Read), tool("write", Risk::Edit)];
+    let mut host = Script {
+        answers: VecDeque::from([
+            Ok(calls(&[
+                ("1", "read", json!({ "path": "a" })),
+                ("2", "write", json!({ "path": "a" })),
+            ])),
+            Ok(done("finished")),
+        ]),
+        user: VecDeque::from([Ok(Answer::Deny {
+            reason: Some(" not that file ".into()),
+        })]),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &tools, BUDGET);
+    assert_eq!(run.finish, Finish::Done);
+    assert_eq!(run.turns, 2);
+    assert_eq!(run.usage.input, 200);
+    assert_eq!(host.ran, ["read"]);
+    assert_eq!(host.sent[0].tools.len(), 2);
+    assert_eq!(run.messages.len(), 4);
+    assert_eq!(
+        results(&run.messages[2]),
+        [
+            ("ran read".to_string(), false),
+            (
+                "The user declined this call: not that file".to_string(),
+                true
+            ),
+        ]
+    );
+    assert!(matches!(
+        host.steps[2],
+        Step::Call {
+            decision: Decision::Ask,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn bad_calls_come_back_as_errors_without_asking() {
+    let tools = [tool("write", Risk::Edit)];
+    let mut host = Script {
+        answers: VecDeque::from([Ok(calls(&[
+            ("1", "nope", json!({})),
+            ("2", "write", json!({ "file": "a" })),
+        ]))]),
+        mode: Some(AgentMode::Plan),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &tools, BUDGET);
+    let found = results(&run.messages[2]);
+    assert!(found[0].0.contains("no tool named \"nope\""));
+    assert!(found[1].0.contains("missing \"path\""), "{found:?}");
+    assert!(host.ran.is_empty());
+    assert!(!host.steps.iter().any(|s| matches!(s, Step::Call { .. })));
+}
+
+#[test]
+fn plan_mode_refuses_changes() {
+    let tools = [tool("write", Risk::Edit)];
+    let mut host = Script {
+        answers: VecDeque::from([Ok(calls(&[("1", "write", json!({ "path": "a" }))]))]),
+        mode: Some(AgentMode::Plan),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &tools, BUDGET);
+    assert_eq!(results(&run.messages[2]), [(DENIED.to_string(), true)]);
+    assert!(host.ran.is_empty());
+}
+
+#[test]
+fn stopping_while_asked_ends_the_run_with_every_call_answered() {
+    let tools = [tool("write", Risk::Edit)];
+    let mut host = Script {
+        answers: VecDeque::from([Ok(calls(&[
+            ("1", "write", json!({ "path": "a" })),
+            ("2", "write", json!({ "path": "b" })),
+        ]))]),
+        user: VecDeque::from([Err(Error::cancelled())]),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &tools, BUDGET);
+    assert_eq!(run.finish, Finish::Stopped);
+    assert_eq!(
+        results(run.messages.last().expect("results")),
+        [(STOPPED.to_string(), true), (STOPPED.to_string(), true)]
+    );
+}
+
+#[test]
+fn the_budget_asks_the_model_to_finish_then_ends() {
+    let tools = [tool("read", Risk::Read)];
+    let read = || Ok(calls(&[("1", "read", json!({ "path": "a" }))]));
+    let mut host = Script {
+        answers: VecDeque::from([read(), read(), read()]),
+        ..Script::default()
+    };
+    let run = run(
+        &mut host,
+        task(),
+        &tools,
+        Budget {
+            turns: 2,
+            tokens: 1_000_000,
+        },
+    );
+    assert_eq!(run.finish, Finish::Budget);
+    assert_eq!(run.turns, 2);
+    assert!(host.steps.contains(&Step::WrapUp));
+    let wrap = &run.messages[2];
+    assert!(matches!(wrap.content.last(), Some(Block::Text { text }) if text == WRAP_UP));
+    assert_eq!(
+        results(&run.messages[4]),
+        [(OUT_OF_BUDGET.to_string(), true)]
+    );
+}
+
+#[test]
+fn failures_and_refusals_end_the_run() {
+    let mut host = Script {
+        answers: VecDeque::from([Err(Error::new("ai.rate-limited"))]),
+        ..Script::default()
+    };
+    let failed = run(&mut host, task(), &[], BUDGET);
+    assert_eq!(failed.finish, Finish::Failed);
+    assert_eq!(
+        failed.error.map(|e| e.code().to_string()).as_deref(),
+        Some("ai.rate-limited")
+    );
+    let mut host = Script {
+        answers: VecDeque::from([Ok(answer(vec![Block::text("no")], StopReason::Refusal))]),
+        ..Script::default()
+    };
+    assert_eq!(run(&mut host, task(), &[], BUDGET).finish, Finish::Refused);
+}

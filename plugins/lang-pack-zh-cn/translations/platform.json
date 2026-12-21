@@ -491,7 +491,17 @@
       "edit-range-invalid": "要修改的范围不在文件中",
       "edit-redacted": "AI 的回答里含有密钥占位符，因此没有应用",
       "edit-too-long": "AI 的回答被截断了，请少选一些代码",
-      "diff-empty": "没有需要描述的变更"
+      "diff-empty": "没有需要描述的变更",
+      "mode-not-allowed": "AI 策略不允许在这里使用 {mode} 模式",
+      "mode-unavailable": "没有已安装的插件提供 {mode} 模式",
+      "session-unknown": "这个 Agent 会话已不存在",
+      "session-invalid": "无法读取这个 Agent 会话（{reason}）",
+      "call-unknown": "这个工具调用已不再等待答复",
+      "policy-unavailable": "批准策略不可用",
+      "tool-path-outside": "{path} 在项目之外",
+      "tool-not-found": "{path} 不存在",
+      "tool-binary": "{path} 不是文本文件",
+      "tool-io": "无法读取 {path}：{reason}"
     },
     "accounts.host-required": "请填写服务的地址"
   },
@@ -884,10 +894,10 @@
       "agentMode": "Agent 最高模式",
       "agentModeHint": "Agent 可以自主做到哪一步。项目或你的组织可以设得更低。",
       "modes": {
-        "plan": "只做计划",
-        "ask": "每次修改前询问",
-        "edit": "修改文件，运行命令前询问",
-        "auto": "修改文件并运行允许的命令"
+        "ask": "只回答问题",
+        "plan": "先计划，确认后执行",
+        "edit": "修改文件，每次修改需批准",
+        "auto": "自主执行（需插件提供）"
       },
       "terminal": "Agent 无需询问即可运行的命令",
       "terminalHint": "以其中某项开头的命令行无需询问即可运行，例如 git status 或 cargo test。",

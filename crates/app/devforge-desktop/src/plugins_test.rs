@@ -131,6 +131,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         onboarding_steps: Arc::default(),
         ai: crate::testing::ai(),
         ai_context: Default::default(),
+        ai_approvals: Default::default(),
         file_decorations: Arc::new(crate::file_decorations::FileDecorations::new(Arc::default())),
         settings: Arc::new(
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)

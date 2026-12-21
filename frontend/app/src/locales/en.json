@@ -491,7 +491,17 @@
       "edit-range-invalid": "The range to edit is not in the file",
       "edit-redacted": "The AI answer contains a placeholder for a secret, so it was not applied",
       "edit-too-long": "The AI answer was cut off; select less code",
-      "diff-empty": "There are no changes to describe"
+      "diff-empty": "There are no changes to describe",
+      "mode-not-allowed": "The AI policy does not allow the {mode} mode here",
+      "mode-unavailable": "No installed plugin offers the {mode} mode",
+      "session-unknown": "This agent session no longer exists",
+      "session-invalid": "This agent session could not be read ({reason})",
+      "call-unknown": "This tool call is no longer waiting for an answer",
+      "policy-unavailable": "The approval policy is not available",
+      "tool-path-outside": "{path} is outside the project",
+      "tool-not-found": "{path} does not exist",
+      "tool-binary": "{path} is not a text file",
+      "tool-io": "{path} could not be read: {reason}"
     },
     "accounts.host-required": "Enter the address of the service"
   },
@@ -884,10 +894,10 @@
       "agentMode": "Highest agent mode",
       "agentModeHint": "How far the agent may go on its own. A project or your organization can set a lower one.",
       "modes": {
-        "plan": "Plan only",
-        "ask": "Ask before each change",
-        "edit": "Edit files, ask before commands",
-        "auto": "Edit files and run allowed commands"
+        "ask": "Answer questions only",
+        "plan": "Plan, then carry out once confirmed",
+        "edit": "Change files, approving each change",
+        "auto": "Work on its own (where a plugin offers it)"
       },
       "terminal": "Commands the agent may run without asking",
       "terminalHint": "A command line starting with one of these runs without asking, as git status or cargo test.",

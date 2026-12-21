@@ -381,8 +381,8 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "description": "settings.ai.webHint", "x-order": 2
                     },
                     "agentMode": {
-                        "type": "string", "enum": ["plan", "ask", "edit", "auto"], "default": "edit",
-                        "x-enumTitles": ["settings.ai.modes.plan", "settings.ai.modes.ask", "settings.ai.modes.edit", "settings.ai.modes.auto"],
+                        "type": "string", "enum": ["ask", "plan", "edit", "auto"], "default": "edit",
+                        "x-enumTitles": ["settings.ai.modes.ask", "settings.ai.modes.plan", "settings.ai.modes.edit", "settings.ai.modes.auto"],
                         "title": "settings.ai.agentMode",
                         "description": "settings.ai.agentModeHint", "x-order": 3
                     },

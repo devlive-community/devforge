@@ -110,6 +110,7 @@ pub struct Core {
     ai_context: Arc<crate::ai_context::AiContext>,
     ai_chat: Arc<crate::ai_chat::Chat>,
     ai_edits: Arc<crate::ai_edit::Edits>,
+    ai_agents: Arc<crate::ai_agent::Agents>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -286,6 +287,7 @@ impl Core {
         let onboarding_steps: Arc<crate::onboarding::Steps> = Arc::default();
         let ai_backend = Arc::new(crate::ai_providers::PluginBackend::default());
         let ai_context = Arc::new(crate::ai_context::AiContext::default());
+        let ai_approvals = Arc::new(crate::ai_agent::ApprovalPolicies::default());
         let ai = Arc::new(devforge_ai::Ai::new(
             Arc::clone(&ai_backend) as Arc<dyn devforge_ai::Backend>
         ));
@@ -327,6 +329,7 @@ impl Core {
             onboarding_steps: Arc::clone(&onboarding_steps),
             ai: Arc::clone(&ai),
             ai_context: Arc::clone(&ai_context),
+            ai_approvals: Arc::clone(&ai_approvals),
             file_decorations: Arc::clone(&file_decorations),
         }));
         let reach = Arc::downgrade(&plugins);
@@ -685,6 +688,13 @@ impl Core {
                 .ok_or_else(|| devforge_base::Error::new("ai.context-unavailable"))?
                 .call_code_within(plugin, implementation, method, args, timeout)
         });
+        let reach = Arc::downgrade(&plugins);
+        ai_approvals.set_caller(move |plugin, implementation, method, args, timeout| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("ai.policy-unavailable"))?
+                .call_code_within(plugin, implementation, method, args, timeout)
+        });
         let reach = Arc::downgrade(&documents);
         ai_context.set_open_text(move |path| reach.upgrade()?.text_of(path));
         // A plugin hears of changes to its settings, wherever they come from.
@@ -744,6 +754,15 @@ impl Core {
             Arc::clone(&ai),
             Arc::clone(&ai_egress),
         ));
+        let ai_agents = Arc::new(crate::ai_agent::Agents::new(
+            Arc::clone(&store),
+            Arc::clone(&ai),
+            Arc::clone(&ai_egress),
+            Arc::clone(&ai_context),
+            ai_approvals,
+        )?);
+        let reach = Arc::downgrade(&documents);
+        ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));
         let telemetry = Arc::new(Telemetry::built_in(
             Arc::clone(&settings),
             Arc::clone(&store),
@@ -810,6 +829,7 @@ impl Core {
             ai_context,
             ai_chat,
             ai_edits,
+            ai_agents,
             downloads,
             decorations,
             windows,
@@ -1018,6 +1038,7 @@ impl Core {
         self.settings.listen(endpoint.clone());
         self.plugins.listen(endpoint.clone());
         self.ai_chat.listen(endpoint.clone());
+        self.ai_agents.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
         if let Some(root) = self.projects.shell().project_of(window) {
             let (plugins, workspaces, window) = (
@@ -1065,6 +1086,7 @@ impl Core {
         crate::ai_context::serve(&self.ai_context, &self.ai_egress, &mut router)?;
         crate::ai_chat::serve(&self.ai_chat, &mut router)?;
         crate::ai_edit::serve(&self.ai_edits, &mut router)?;
+        crate::ai_agent::serve(&self.ai_agents, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

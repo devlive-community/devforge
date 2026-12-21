@@ -19,13 +19,13 @@ use crate::provider::Route;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AgentMode {
-    /// Reads and proposes; changes nothing.
-    Plan,
-    /// Asks before each change or command.
+    /// Answers questions with read-only tools.
     Ask,
-    /// Changes files on its own; asks before commands.
+    /// Reads and writes a plan, carried out once the user confirms it.
+    Plan,
+    /// Changes files and runs commands, each change set and command approved by the user.
     Edit,
-    /// Changes files and runs allowed commands on its own.
+    /// Applies changes on its own and runs allowed commands; offered by approval policy plugins.
     Auto,
 }
 
