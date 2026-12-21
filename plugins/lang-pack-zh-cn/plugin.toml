@@ -22,6 +22,7 @@ targets = [
   { plugin = "org.devlive.devforge.ai-openai-compatible", version = ">=0.1.0, <1.0.0", file = "translations/ai-openai-compatible.json" },
   { plugin = "org.devlive.devforge.ai-completion", version = ">=0.1.0, <1.0.0", file = "translations/ai-completion.json" },
   { plugin = "org.devlive.devforge.ai-assistant", version = ">=0.1.0, <1.0.0", file = "translations/ai-assistant.json" },
+  { plugin = "org.devlive.devforge.ai-enterprise", version = ">=0.1.0, <1.0.0", file = "translations/ai-enterprise.json" },
   { plugin = "org.devlive.devforge.ai-index", version = ">=0.1.0, <1.0.0", file = "translations/ai-index.json" },
   { plugin = "org.devlive.devforge.ai-java", version = ">=0.1.0, <1.0.0", file = "translations/ai-java.json" },
   { plugin = "org.devlive.devforge.mcp-server", version = ">=0.1.0, <1.0.0", file = "translations/mcp-server.json" },

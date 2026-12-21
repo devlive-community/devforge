@@ -1,0 +1,20 @@
+{
+  "plugin.ai-enterprise.name": "AI 企业策略",
+  "settings.policyUrl": "策略地址",
+  "settings.policyUrl.hint": "组织 AI 策略（JSON）的 HTTPS 地址。启动时获取，之后定期再取；服务器无法访问时沿用上次取到的策略",
+  "settings.policy": "策略",
+  "settings.policy.hint": "直接写在这里的组织 AI 策略，未设置策略地址时使用：enabled、providers、hosts（提供者插件必须经过的网关）、web、terminal、agentMode、roles",
+  "settings.requirePolicy": "必须有策略",
+  "settings.requirePolicy.hint": "从策略地址取到过策略之前，保持 AI 关闭",
+  "settings.refreshMinutes": "刷新间隔（分钟）",
+  "settings.refreshMinutes.hint": "多久重新获取一次策略",
+  "settings.auditUrl": "审计地址",
+  "settings.auditUrl.hint": "每次 AI 请求的记录（时间、角色、提供者、模型、文件与范围、token 数、结果；从不包含发送或回答的正文）按批发送到这里。无法访问时记录留在本机等待",
+  "settings.token": "访问令牌",
+  "settings.token.hint": "以 Authorization: Bearer … 发送给策略地址和审计地址",
+  "notice.policyUnreachable": "无法获取组织的 AI 策略：{reason}。仍沿用上次取到的策略",
+  "notice.policyMissing": "在能获取组织的 AI 策略之前 AI 保持关闭：{reason}",
+  "notice.policyInvalid": "组织的 AI 策略无法使用：{reason}",
+  "error.ai-enterprise.store": "无法读写插件的记录：{reason}",
+  "error.ai-enterprise.no-data": "插件没有可存放记录的数据目录"
+}
