@@ -56,7 +56,7 @@ A plugin reaches nothing outside its package unless the manifest asks for it. Th
 | `ui` | `toolwindow`, `notifications`, `editor`, `statusbar`, `dialogs`, `settings`, `ui-module`, `webview` |
 | `secrets` | `own` |
 | `accounts` | `credentials` |
-| `ai` | `complete` |
+| `ai` | `complete`, `ask` |
 
 ```toml
 [permissions]

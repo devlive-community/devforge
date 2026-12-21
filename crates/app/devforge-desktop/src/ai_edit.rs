@@ -258,6 +258,48 @@ impl Edits {
         Ok(answer)
     }
 
+    /// A plugin's question to the model of the edit role (the chat model when none is set) about
+    /// the file at `path`: `system` says what the model does, `prompt` is the code and the
+    /// question. `None`, without asking, when AI is off, no model is set, the provider is not
+    /// allowed or the AI ignore rules keep the file home; the answer without Markdown fences.
+    /// Errors: `ai.refused`, `ai.edit-too-long`, `ai.edit-redacted`, those of the provider.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ask_for_plugin(
+        &self,
+        id: &str,
+        workspace: Option<&std::path::Path>,
+        path: &std::path::Path,
+        system: &str,
+        prompt: String,
+        max_tokens: u32,
+    ) -> Result<Option<String>> {
+        let policy = self.egress.policy(workspace)?;
+        let Some(route) = policy
+            .roles
+            .get("edit")
+            .or_else(|| policy.roles.get("chat"))
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        if policy.allows(&route.provider).is_err() {
+            return Ok(None);
+        }
+        let file = workspace
+            .and_then(|root| path.strip_prefix(root).ok())
+            .map(|relative| relative.to_string_lossy().replace('\\', "/"));
+        let exchange = Exchange {
+            workspace: workspace.map(std::path::Path::to_path_buf),
+            role: "edit".into(),
+            files: file.into_iter().collect(),
+        };
+        if Egress::check_files(&exchange).is_err() {
+            return Ok(None);
+        }
+        self.ask(id, &exchange, &route, system, prompt, max_tokens)
+            .map(Some)
+    }
+
     /// The text replacing `rewrite`'s range. Errors: `ai.edit-range-invalid`, `ai.edit-redacted`,
     /// `ai.edit-too-long`, `ai.refused`, and those of the gate and the provider.
     pub fn rewrite(&self, rewrite: &Rewrite) -> Result<Value> {

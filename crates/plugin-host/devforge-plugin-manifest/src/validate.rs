@@ -498,7 +498,7 @@ fn check_permissions(manifest: &Manifest, report: &mut Report) {
         }
     }
     for entry in &permissions.ai {
-        if entry != "complete" {
+        if !matches!(entry.as_str(), "complete" | "ask") {
             bad("ai", entry);
         }
     }

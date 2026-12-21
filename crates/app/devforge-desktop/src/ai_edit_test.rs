@@ -281,3 +281,32 @@ fn other_files_go_along_under_their_names_unless_ignored() {
         "# src/util.py\ndef two():\n    return 2\n\n# src/main.py\nx = "
     );
 }
+
+#[test]
+fn plugins_ask_the_edit_model_and_hear_nothing_when_they_may_not() {
+    let (edits, settings, backend) = setup("```\nlet y = 2;\n```");
+    let root = tempfile::tempdir().expect("root");
+    let ask = |name: &str| {
+        edits
+            .ask_for_plugin(
+                "p1",
+                Some(root.path()),
+                &root.path().join(name),
+                "predict",
+                "code".into(),
+                128,
+            )
+            .expect("ask")
+    };
+    // The chat model stands in for an unset edit model; fences go.
+    assert_eq!(ask("src/a.rs").as_deref(), Some("let y = 2;"));
+    assert_eq!(
+        backend.seen.lock().expect("seen")[0].system[0].text,
+        "predict"
+    );
+    // An ignored file, or no model at all, is not asked about.
+    assert_eq!(ask(".env"), None);
+    settings.set(ROLES, json!({})).expect("set");
+    assert_eq!(ask("src/a.rs"), None);
+    assert_eq!(backend.seen.lock().expect("seen").len(), 1);
+}

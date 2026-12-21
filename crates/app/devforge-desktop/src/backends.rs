@@ -327,6 +327,42 @@ impl HostHandler for BackendEvents {
             )?;
             return Ok(text.map_or(Value::Null, |text| serde_json::json!({ "text": text })));
         }
+        if method == "ai/ask" {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Args {
+                #[serde(default)]
+                workspace: Option<std::path::PathBuf>,
+                path: std::path::PathBuf,
+                system: String,
+                prompt: String,
+                #[serde(default)]
+                max_tokens: Option<u32>,
+            }
+            let permitted = plugins.registry().get(plugin).is_some_and(|record| {
+                record
+                    .manifest
+                    .permissions
+                    .ai
+                    .iter()
+                    .any(|entry| entry == "ask")
+            });
+            if !permitted {
+                return Err(Error::new("ai.not-permitted").with("plugin", plugin.as_str()));
+            }
+            let edits = plugins.ai_edits().ok_or_else(not_found)?;
+            let args: Args = from_value(params)?;
+            let id = format!("plugin:{}:{}", plugin.as_str(), args.path.display());
+            let text = edits.ask_for_plugin(
+                &id,
+                args.workspace.as_deref(),
+                &args.path,
+                &args.system,
+                args.prompt,
+                args.max_tokens.unwrap_or(1024).clamp(1, 8192),
+            )?;
+            return Ok(text.map_or(Value::Null, |text| serde_json::json!({ "text": text })));
+        }
         if method == "editor/documents" {
             let documents = self.documents.as_ref().ok_or_else(not_found)?;
             let open: Vec<String> = documents

@@ -238,6 +238,24 @@ pub struct AiComplete {
     pub context: Vec<ContextFile>,
 }
 
+/// What [`Host::ai_ask`] asks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiAsk {
+    /// The project the file is in, whose AI settings and ignore rules apply.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<std::path::PathBuf>,
+    /// The file the question is about, absolute.
+    pub path: std::path::PathBuf,
+    /// What the model does.
+    pub system: String,
+    /// The code and the question.
+    pub prompt: String,
+    /// The most tokens to write; 1024 when `None`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+}
+
 /// A piece of another file for [`AiComplete::context`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ContextFile {
@@ -604,6 +622,18 @@ impl Host {
     /// when the file is not open in an editor.
     pub fn editor_text(&self, path: &std::path::Path) -> Result<Option<String>> {
         let answer = self.request("editor/text", json!({ "path": path }))?;
+        Ok(answer["text"].as_str().map(str::to_string))
+    }
+
+    /// Asks the user's edit model (their chat model when none is set) about the file at
+    /// `request.path`, as their AI settings allow, waiting at most `timeout`; the answer without
+    /// Markdown fences. `None` when AI is off, no model is set, or the file is one the AI ignore
+    /// rules keep home. Needs the permission `ai = ["ask"]`. Errors: `ai.not-permitted`,
+    /// `ai.refused`, `ai.edit-too-long`, `ai.edit-redacted`, and the provider's.
+    pub fn ai_ask(&self, request: &AiAsk, timeout: Duration) -> Result<Option<String>> {
+        let params = serde_json::to_value(request)
+            .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))?;
+        let answer = self.request_within(timeout, "ai/ask", params)?;
         Ok(answer["text"].as_str().map(str::to_string))
     }
 
