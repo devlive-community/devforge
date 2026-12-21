@@ -1,0 +1,851 @@
+//! The agent's IDE tools beyond reading a file: finding files and text, symbols, problems,
+//! changing files through change sets (shown, undone and kept like any refactoring's) and
+//! running a command in the project.
+//!
+//! Errors, read back by the model: `ai.tool-edit-not-found` (`path`), `ai.tool-edit-ambiguous`
+//! (`path`, `count`), `ai.tool-exists` (`path`), `ai.tool-protected` (`path`),
+//! `ai.tool-command-refused` (`command`), `ai.tool-command-failed` (`reason`), and those of
+//! [`crate::ai_tools`].
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use devforge_ai::{Risk, ToolDef, ToolSpec};
+use devforge_base::{Error, Result};
+use devforge_refactor::{ChangeSet, FileChange, Operation, TextChange};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx, resolve};
+use crate::find_in_files::{FindQuery, Scope, find};
+
+/// Files a search walks at most.
+const WALK_FILES: usize = 50_000;
+/// Files `find_files` answers at most.
+const FOUND_FILES: usize = 200;
+/// Matches `search_text` answers at most.
+const FOUND_MATCHES: usize = 200;
+const FOUND_SYMBOLS: usize = 50;
+/// The most a command may take.
+const COMMAND_SECONDS: u64 = 600;
+const COMMAND_DEFAULT_SECONDS: u64 = 120;
+/// The most of a command's output the model gets: its start and its end.
+const OUTPUT_CHARS: usize = 20_000;
+
+/// Files the agent never changes: they decide what the AI may do.
+pub const PROTECTED: &[&str] = &[
+    ".devforge/ai.toml",
+    ".devforge/aiignore",
+    ".devforge/mcp.json",
+];
+
+/// A problem in an open file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    /// 1-based.
+    pub line: usize,
+    pub severity: String,
+    pub message: String,
+    pub source: Option<String>,
+}
+
+/// A declaration's name, file (absolute) and 1-based line, for a query and a limit.
+pub type Symbols = dyn Fn(&Path, &str, usize) -> Vec<(String, PathBuf, u32)> + Send + Sync;
+/// The problems of the open file at a path; none when it is not open.
+pub type Problems = dyn Fn(&Path) -> Option<Vec<Problem>> + Send + Sync;
+/// The files open in editors.
+pub type OpenFiles = dyn Fn() -> Vec<PathBuf> + Send + Sync;
+/// Applies a change set as a refactoring would: undoable. Returns the files touched.
+pub type Apply = dyn Fn(ChangeSet) -> Result<usize> + Send + Sync;
+
+/// What the IDE lends the tools.
+pub struct Ide {
+    pub symbols: Box<Symbols>,
+    pub problems: Box<Problems>,
+    pub open_files: Box<OpenFiles>,
+    pub apply: Box<Apply>,
+}
+
+fn input<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T> {
+    serde_json::from_value(value.clone())
+        .map_err(|e| Error::new("ai.tool-input-invalid").with("reason", e.to_string()))
+}
+
+fn spec(name: &str, description: &str, risk: Risk, schema: Value) -> ToolSpec {
+    ToolSpec {
+        def: ToolDef {
+            name: name.into(),
+            description: description.into(),
+            input_schema: schema,
+        },
+        risk,
+    }
+}
+
+fn answer(text: impl Into<String>) -> ToolAnswer {
+    ToolAnswer {
+        text: text.into(),
+        files: Vec::new(),
+    }
+}
+
+/// The files under `dir` (relative `prefix`) that are not ignored: `(relative, name)`.
+fn walk(cx: &ToolCx<'_>, dir: &Path, prefix: &str, files: &mut Vec<(String, String)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.filter_map(std::result::Result::ok).collect();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        if files.len() >= WALK_FILES || cx.token.is_cancelled() {
+            return;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let relative = if prefix.is_empty() {
+            name.clone()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        if name == ".git" || cx.ignore.ignores(&relative) {
+            continue;
+        }
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => walk(cx, &entry.path(), &relative, files),
+            Ok(kind) if kind.is_file() => files.push((relative, name)),
+            _ => {}
+        }
+    }
+}
+
+fn files_under(cx: &ToolCx<'_>, path: Option<&str>) -> Result<(String, Vec<(String, String)>)> {
+    let (dir, relative) = resolve(cx, path.unwrap_or("."))?;
+    if !dir.is_dir() {
+        return Err(Error::new("ai.tool-not-found").with("path", relative));
+    }
+    let prefix = if relative == "." {
+        String::new()
+    } else {
+        relative
+    };
+    let mut files = Vec::new();
+    walk(cx, &dir, &prefix, &mut files);
+    Ok((prefix, files))
+}
+
+/// Whether `text` fits the glob `pattern` (`*` within a name, `**` across folders, `?`).
+fn glob(pattern: &str, text: &str) -> bool {
+    let mut regex = String::from("(?i)^");
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '*' if chars.peek() == Some(&'*') => {
+                chars.next();
+                if chars.peek() == Some(&'/') {
+                    chars.next();
+                    regex.push_str("(?:.*/)?");
+                } else {
+                    regex.push_str(".*");
+                }
+            }
+            '*' => regex.push_str("[^/]*"),
+            '?' => regex.push_str("[^/]"),
+            other => regex.push_str(&regex::escape(&other.to_string())),
+        }
+    }
+    regex.push('$');
+    regex::Regex::new(&regex).is_ok_and(|r| r.is_match(text))
+}
+
+/// Finds files by name or path.
+pub struct FindFiles;
+
+#[derive(Deserialize)]
+struct FindFilesInput {
+    pattern: String,
+    #[serde(default)]
+    path: Option<String>,
+}
+
+impl AgentTool for FindFiles {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "find_files",
+            "Find files of the project by name or path. A pattern with * or ? is a glob over the \
+             path relative to the root (** spans folders, a pattern without / matches the file \
+             name); any other pattern is a case-insensitive part of the path.",
+            Risk::Read,
+            json!({
+                "type": "object",
+                "properties": {
+                    "pattern": { "type": "string", "minLength": 1 },
+                    "path": { "type": "string" }
+                },
+                "required": ["pattern"],
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let FindFilesInput { pattern, path } = input(value)?;
+        let (_, files) = files_under(cx, path.as_deref())?;
+        let wild = pattern.contains(['*', '?']);
+        let needle = pattern.to_lowercase();
+        let found: Vec<&str> = files
+            .iter()
+            .filter(|(relative, name)| {
+                if !wild {
+                    relative.to_lowercase().contains(&needle)
+                } else if pattern.contains('/') {
+                    glob(&pattern, relative)
+                } else {
+                    glob(&pattern, name)
+                }
+            })
+            .map(|(relative, _)| relative.as_str())
+            .collect();
+        let mut text = if found.is_empty() {
+            "(no files found)".to_string()
+        } else {
+            found
+                .iter()
+                .take(FOUND_FILES)
+                .copied()
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        if found.len() > FOUND_FILES {
+            text.push_str(&format!(
+                "\n({} more; narrow the pattern)",
+                found.len() - FOUND_FILES
+            ));
+        }
+        Ok(answer(text))
+    }
+}
+
+/// Searches the text of the project's files.
+pub struct SearchText;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchInput {
+    query: String,
+    #[serde(default)]
+    regex: bool,
+    #[serde(default)]
+    case_sensitive: bool,
+    #[serde(default)]
+    mask: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+}
+
+impl AgentTool for SearchText {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "search_text",
+            "Search the text of the project's files; answers path:line: text for each matching \
+             line. regex takes a regular expression; mask limits the file names, e.g. \
+             \"*.java, !*Test.java\"; path limits the search to a folder.",
+            Risk::Read,
+            json!({
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "minLength": 1 },
+                    "regex": { "type": "boolean" },
+                    "caseSensitive": { "type": "boolean" },
+                    "mask": { "type": "string" },
+                    "path": { "type": "string" }
+                },
+                "required": ["query"],
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let SearchInput {
+            query,
+            regex,
+            case_sensitive,
+            mask,
+            path,
+        } = input(value)?;
+        let (prefix, files) = files_under(cx, path.as_deref())?;
+        let open = |path: &Path| (cx.open_text)(path);
+        let scope = Scope {
+            root: cx.root,
+            files: &files,
+            open_text: &open,
+        };
+        let query = FindQuery {
+            query,
+            case_sensitive,
+            whole_word: false,
+            regex,
+            mask,
+            directory: (!prefix.is_empty())
+                .then(|| cx.root.join(&prefix).to_string_lossy().into_owned()),
+        };
+        let mut lines = Vec::new();
+        let mut matched_files = Vec::new();
+        let summary = find(&scope, &query, cx.token, &mut |batch| {
+            for file in batch {
+                matched_files.push(file.relative.clone());
+                for line in file.lines {
+                    lines.push(format!(
+                        "{}:{}: {}",
+                        file.relative,
+                        line.line + 1,
+                        line.preview
+                    ));
+                }
+            }
+        })
+        .map_err(|e| Error::new("ai.tool-input-invalid").with("reason", e.to_string()))?;
+        let mut text = if lines.is_empty() {
+            "(no matches)".to_string()
+        } else {
+            lines
+                .iter()
+                .take(FOUND_MATCHES)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        if lines.len() > FOUND_MATCHES || summary.limited {
+            text.push_str(&format!(
+                "\n({} matches in {} files in all; narrow the search)",
+                summary.matches, summary.files
+            ));
+        }
+        Ok(ToolAnswer {
+            text,
+            files: matched_files,
+        })
+    }
+}
+
+/// Finds declarations by name.
+pub struct SearchSymbols(pub Arc<Ide>);
+
+#[derive(Deserialize)]
+struct SymbolsInput {
+    query: String,
+}
+
+impl AgentTool for SearchSymbols {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "search_symbols",
+            "Find declarations (classes, methods, fields…) of the project by name, from the IDE's \
+             index; answers name, file and line of each.",
+            Risk::Read,
+            json!({
+                "type": "object",
+                "properties": { "query": { "type": "string", "minLength": 1 } },
+                "required": ["query"],
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let SymbolsInput { query } = input(value)?;
+        let found: Vec<String> = (self.0.symbols)(cx.root, &query, FOUND_SYMBOLS)
+            .into_iter()
+            .filter_map(|(name, file, line)| {
+                let relative = file
+                    .strip_prefix(cx.root)
+                    .ok()?
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                (!cx.ignore.ignores(&relative)).then(|| format!("{name} — {relative}:{line}"))
+            })
+            .collect();
+        Ok(answer(if found.is_empty() {
+            "(no declarations found)".to_string()
+        } else {
+            found.join("\n")
+        }))
+    }
+}
+
+/// The problems the IDE shows in open files.
+pub struct GetDiagnostics(pub Arc<Ide>);
+
+#[derive(Deserialize)]
+struct DiagnosticsInput {
+    #[serde(default)]
+    path: Option<String>,
+}
+
+impl AgentTool for GetDiagnostics {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "get_diagnostics",
+            "The problems (errors, warnings) the IDE shows for a file open in an editor, or for \
+             every open file of the project when path is left out. A file that is not open has \
+             none to report.",
+            Risk::Read,
+            json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let DiagnosticsInput { path } = input(value)?;
+        let files: Vec<(PathBuf, String)> = match path {
+            Some(path) => vec![resolve(cx, &path)?],
+            None => (self.0.open_files)()
+                .into_iter()
+                .filter_map(|file| {
+                    let relative = file
+                        .strip_prefix(cx.root)
+                        .ok()?
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    (!cx.ignore.ignores(&relative)).then_some((file, relative))
+                })
+                .collect(),
+        };
+        let mut lines = Vec::new();
+        for (file, relative) in &files {
+            match (self.0.problems)(file) {
+                None if files.len() == 1 => {
+                    lines.push(format!("{relative}: not open in an editor"))
+                }
+                None => {}
+                Some(problems) => {
+                    for problem in problems {
+                        lines.push(format!(
+                            "{relative}:{}: {}: {}{}",
+                            problem.line,
+                            problem.severity,
+                            problem.message,
+                            problem
+                                .source
+                                .map(|s| format!(" ({s})"))
+                                .unwrap_or_default()
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(answer(if lines.is_empty() {
+            "(no problems)".to_string()
+        } else {
+            lines.join("\n")
+        }))
+    }
+}
+
+fn protected(relative: &str) -> Result<()> {
+    if PROTECTED.contains(&relative) {
+        return Err(Error::new("ai.tool-protected").with("path", relative));
+    }
+    Ok(())
+}
+
+fn change_set(changes: Vec<FileChange>) -> ChangeSet {
+    ChangeSet {
+        title: "ai.agent.changeTitle".into(),
+        changes,
+        ..ChangeSet::default()
+    }
+}
+
+fn current_text(cx: &ToolCx<'_>, file: &Path, relative: &str) -> Result<String> {
+    if let Some(text) = (cx.open_text)(file) {
+        return Ok(text);
+    }
+    if !file.is_file() {
+        return Err(Error::new("ai.tool-not-found").with("path", relative));
+    }
+    std::fs::read_to_string(file).map_err(|e| {
+        Error::new("ai.tool-io")
+            .with("path", relative)
+            .with("reason", e.to_string())
+    })
+}
+
+/// Replaces a piece of a file's text.
+pub struct EditFile(pub Arc<Ide>);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EditInput {
+    path: String,
+    old_text: String,
+    new_text: String,
+    #[serde(default)]
+    replace_all: bool,
+}
+
+impl AgentTool for EditFile {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "edit_file",
+            "Change a file by replacing oldText with newText. oldText must be the file's text \
+             exactly, whitespace included, and appear once (give more of the lines around it to \
+             make it unique), unless replaceAll is true. Read the file first.",
+            Risk::Edit,
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "minLength": 1 },
+                    "oldText": { "type": "string", "minLength": 1 },
+                    "newText": { "type": "string" },
+                    "replaceAll": { "type": "boolean" }
+                },
+                "required": ["path", "oldText", "newText"],
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let EditInput {
+            path,
+            old_text,
+            new_text,
+            replace_all,
+        } = input(value)?;
+        let (file, relative) = resolve(cx, &path)?;
+        protected(&relative)?;
+        let text = current_text(cx, &file, &relative)?;
+        let found: Vec<usize> = text.match_indices(&old_text).map(|(at, _)| at).collect();
+        match found.len() {
+            0 => return Err(Error::new("ai.tool-edit-not-found").with("path", relative)),
+            1 => {}
+            count if !replace_all => {
+                return Err(Error::new("ai.tool-edit-ambiguous")
+                    .with("path", relative)
+                    .with("count", count));
+            }
+            _ => {}
+        }
+        let edits = found
+            .iter()
+            .map(|at| TextChange {
+                id: String::new(),
+                start: *at,
+                end: at + old_text.len(),
+                old: Some(old_text.clone()),
+                text: new_text.clone(),
+                category: devforge_refactor::Category::Code,
+            })
+            .collect();
+        (self.0.apply)(change_set(vec![FileChange {
+            id: String::new(),
+            path: file,
+            operation: Operation::Edit { edits },
+        }]))?;
+        Ok(ToolAnswer {
+            text: format!("Changed {relative} ({} replacement(s)).", found.len()),
+            files: vec![relative],
+        })
+    }
+}
+
+/// Makes a file.
+pub struct CreateFile(pub Arc<Ide>);
+
+#[derive(Deserialize)]
+struct CreateInput {
+    path: String,
+    text: String,
+}
+
+impl AgentTool for CreateFile {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "create_file",
+            "Make a new file with the given text; its folders are made too. Fails when the file \
+             exists: change an existing file with edit_file.",
+            Risk::Edit,
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "minLength": 1 },
+                    "text": { "type": "string" }
+                },
+                "required": ["path", "text"],
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let CreateInput { path, text } = input(value)?;
+        let (file, relative) = resolve(cx, &path)?;
+        protected(&relative)?;
+        if file.exists() {
+            return Err(Error::new("ai.tool-exists").with("path", relative));
+        }
+        (self.0.apply)(change_set(vec![FileChange {
+            id: String::new(),
+            path: file,
+            operation: Operation::Create { text },
+        }]))?;
+        Ok(answer(format!("Made {relative}.")))
+    }
+}
+
+/// Moves or renames a file.
+pub struct MoveFile(pub Arc<Ide>);
+
+#[derive(Deserialize)]
+struct MoveInput {
+    from: String,
+    to: String,
+}
+
+impl AgentTool for MoveFile {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "move_file",
+            "Move or rename a file. References to it are not updated: change them with edit_file.",
+            Risk::Edit,
+            json!({
+                "type": "object",
+                "properties": {
+                    "from": { "type": "string", "minLength": 1 },
+                    "to": { "type": "string", "minLength": 1 }
+                },
+                "required": ["from", "to"],
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let MoveInput { from, to } = input(value)?;
+        let (source, from) = resolve(cx, &from)?;
+        let (target, to) = resolve(cx, &to)?;
+        protected(&from)?;
+        protected(&to)?;
+        if !source.is_file() {
+            return Err(Error::new("ai.tool-not-found").with("path", from));
+        }
+        if target.exists() {
+            return Err(Error::new("ai.tool-exists").with("path", to));
+        }
+        (self.0.apply)(change_set(vec![FileChange {
+            id: String::new(),
+            path: source,
+            operation: Operation::Move { to: target },
+        }]))?;
+        Ok(answer(format!("Moved {from} to {to}.")))
+    }
+}
+
+/// Deletes a file.
+pub struct DeleteFile(pub Arc<Ide>);
+
+#[derive(Deserialize)]
+struct DeleteInput {
+    path: String,
+}
+
+impl AgentTool for DeleteFile {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "delete_file",
+            "Delete a file. It can be brought back by undoing the change.",
+            Risk::Edit,
+            json!({
+                "type": "object",
+                "properties": { "path": { "type": "string", "minLength": 1 } },
+                "required": ["path"],
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let DeleteInput { path } = input(value)?;
+        let (file, relative) = resolve(cx, &path)?;
+        protected(&relative)?;
+        if !file.is_file() {
+            return Err(Error::new("ai.tool-not-found").with("path", relative));
+        }
+        (self.0.apply)(change_set(vec![FileChange {
+            id: String::new(),
+            path: file,
+            operation: Operation::Delete,
+        }]))?;
+        Ok(answer(format!("Deleted {relative}.")))
+    }
+}
+
+/// Commands refused whoever approves them: they reach past the project or cannot be undone.
+pub fn dangerous(command: &str) -> bool {
+    let squeezed: String = command
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    let words: Vec<&str> = squeezed
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |word: &str| words.contains(&word);
+    has("sudo")
+        || has("su")
+        || has("mkfs")
+        || has("shutdown")
+        || has("reboot")
+        || has("halt")
+        || squeezed.contains(":(){")
+        || squeezed.contains("dd if=")
+        || squeezed.contains("> /dev/")
+        || squeezed.contains("rm -rf /")
+        || squeezed.contains("rm -rf ~")
+        || squeezed.contains("rm -fr /")
+        || squeezed.contains("rm -rf *")
+        || squeezed.contains("rm -rf .")
+        || squeezed.contains("git push --force")
+        || squeezed.contains("git push -f")
+        || ((squeezed.contains("curl") || squeezed.contains("wget"))
+            && (squeezed.contains("| sh") || squeezed.contains("| bash")))
+}
+
+/// Keeps the start and the end of long output.
+fn clip(text: &str) -> String {
+    if text.chars().count() <= OUTPUT_CHARS {
+        return text.to_string();
+    }
+    let half = OUTPUT_CHARS / 2;
+    let head: String = text.chars().take(half).collect();
+    let tail: Vec<char> = text.chars().rev().take(half).collect();
+    let tail: String = tail.into_iter().rev().collect();
+    format!("{head}\n(… output left out …)\n{tail}")
+}
+
+/// Runs a command in the project's root.
+pub struct TerminalCommand;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommandInput {
+    command: String,
+    #[serde(default)]
+    timeout_seconds: Option<u64>,
+}
+
+impl AgentTool for TerminalCommand {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "terminal_command",
+            "Run a shell command in the project's root folder and get its exit code and output \
+             (standard output and error together). Not interactive: the command gets no input. \
+             Commands that reach past the project, such as sudo or deleting outside it, are \
+             refused.",
+            Risk::Execute,
+            json!({
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string", "minLength": 1 },
+                    "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": COMMAND_SECONDS }
+                },
+                "required": ["command"],
+                "additionalProperties": false
+            }),
+        )
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let CommandInput {
+            command,
+            timeout_seconds,
+        } = input(value)?;
+        if dangerous(&command) {
+            return Err(Error::new("ai.tool-command-refused").with("command", command));
+        }
+        let failed =
+            |e: std::io::Error| Error::new("ai.tool-command-failed").with("reason", e.to_string());
+        let mut shell = if cfg!(windows) {
+            let mut shell = Command::new("cmd");
+            shell.args(["/C", &format!("{command} 2>&1")]);
+            shell
+        } else {
+            let mut shell = Command::new("sh");
+            shell.args(["-c", &format!("exec 2>&1\n{command}")]);
+            shell
+        };
+        let mut child = shell
+            .current_dir(cx.root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(failed)?;
+        let mut stdout = child.stdout.take();
+        let reader = std::thread::spawn(move || {
+            let mut out = Vec::new();
+            if let Some(stdout) = stdout.as_mut() {
+                let _ = stdout.read_to_end(&mut out);
+            }
+            out
+        });
+        let limit = Duration::from_secs(
+            timeout_seconds
+                .unwrap_or(COMMAND_DEFAULT_SECONDS)
+                .clamp(1, COMMAND_SECONDS),
+        );
+        let started = Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait().map_err(failed)? {
+                break Some(status);
+            }
+            if cx.token.is_cancelled() || started.elapsed() > limit {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let output = reader.join().unwrap_or_default();
+        let output = clip(&String::from_utf8_lossy(&output));
+        let head = match status {
+            Some(status) => match status.code() {
+                Some(code) => format!("Exit code {code}."),
+                None => "Ended by a signal.".to_string(),
+            },
+            None if cx.token.is_cancelled() => "Stopped by the user.".to_string(),
+            None => format!("Stopped after {} seconds.", limit.as_secs()),
+        };
+        Ok(answer(if output.trim().is_empty() {
+            format!("{head} No output.")
+        } else {
+            format!("{head} Output:\n{output}")
+        }))
+    }
+}
+
+/// The tools that need the IDE, and the others of this module.
+pub fn tools(ide: &Arc<Ide>) -> Vec<Arc<dyn AgentTool>> {
+    vec![
+        Arc::new(FindFiles),
+        Arc::new(SearchText),
+        Arc::new(SearchSymbols(Arc::clone(ide))),
+        Arc::new(GetDiagnostics(Arc::clone(ide))),
+        Arc::new(EditFile(Arc::clone(ide))),
+        Arc::new(CreateFile(Arc::clone(ide))),
+        Arc::new(MoveFile(Arc::clone(ide))),
+        Arc::new(DeleteFile(Arc::clone(ide))),
+        Arc::new(TerminalCommand),
+    ]
+}
+
+#[cfg(test)]
+#[path = "ai_ide_tools_test.rs"]
+mod tests;

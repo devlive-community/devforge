@@ -583,6 +583,7 @@ impl Core {
                     .collect()
             });
         }
+        let agent_symbols = Arc::clone(&symbols);
         search.set_symbols(
             Arc::clone(&indexing),
             Arc::clone(&declared_indexes),
@@ -763,6 +764,15 @@ impl Core {
         )?);
         let reach = Arc::downgrade(&documents);
         ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));
+        let refactorings = Arc::new(Refactorings::default());
+        ai_agents.add_tools(crate::ai_ide_tools::tools(&Arc::new(agent_ide(
+            &documents,
+            &decorations,
+            &refactorings,
+            &indexing,
+            &declared_indexes,
+            agent_symbols,
+        ))));
         let telemetry = Arc::new(Telemetry::built_in(
             Arc::clone(&settings),
             Arc::clone(&store),
@@ -845,7 +855,7 @@ impl Core {
             new_projects,
             generators,
             templates,
-            refactorings: Arc::new(Refactorings::default()),
+            refactorings,
             project_files,
             file_decorations,
             language_servers,
@@ -1119,6 +1129,116 @@ impl Core {
         self.notices.serve(window, &mut router)?;
         Ok(router)
     }
+}
+
+/// What the agent's tools borrow of the IDE: symbols, the problems of open files and change sets
+/// applied as refactorings are (undoable).
+fn agent_ide(
+    documents: &Arc<Documents>,
+    decorations: &Arc<Decorations>,
+    refactorings: &Arc<Refactorings>,
+    indexing: &Arc<Indexing>,
+    declared: &Arc<DeclaredIndexes>,
+    symbols: Arc<SymbolSources>,
+) -> crate::ai_ide_tools::Ide {
+    use crate::ai_ide_tools::{Ide, Problem};
+    let text_of = |documents: &Documents, path: &std::path::Path| {
+        documents
+            .text_of(path)
+            .or_else(|| documents.disk_text(path))
+    };
+    let (docs, index, declared) = (
+        Arc::downgrade(documents),
+        Arc::downgrade(indexing),
+        Arc::downgrade(declared),
+    );
+    let symbols_of = move |root: &std::path::Path, query: &str, limit: usize| {
+        let (Some(documents), Some(indexing), Some(declared)) =
+            (docs.upgrade(), index.upgrade(), declared.upgrade())
+        else {
+            return Vec::new();
+        };
+        symbols
+            .find(&indexing, &declared, root, query, false, limit)
+            .into_iter()
+            .map(|found| {
+                let line = text_of(&documents, &found.path).map_or(1, |text| {
+                    crate::symbols::line_column(&text, found.offset as usize).0 + 1
+                });
+                (
+                    found.name,
+                    found.path,
+                    u32::try_from(line).unwrap_or(u32::MAX),
+                )
+            })
+            .collect()
+    };
+    let (docs, marks) = (Arc::downgrade(documents), Arc::downgrade(decorations));
+    let problems = move |path: &std::path::Path| {
+        let (documents, decorations) = (docs.upgrade()?, marks.upgrade()?);
+        let (id, _, _) = documents.open_state(path)?;
+        let text = documents.text_of(path)?;
+        let mut found: Vec<Problem> = decorations
+            .get(id)
+            .into_iter()
+            .flat_map(|layer| layer.diagnostics)
+            .map(|diagnostic| Problem {
+                line: utf16_line(&text, diagnostic.from),
+                severity: serde_json::to_value(diagnostic.severity)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default(),
+                message: diagnostic.message,
+                source: diagnostic.source,
+            })
+            .collect();
+        found.sort_by_key(|p| p.line);
+        Some(found)
+    };
+    let docs = Arc::downgrade(documents);
+    let open_files = move || {
+        docs.upgrade()
+            .map(|documents| {
+                documents
+                    .open_documents()
+                    .into_iter()
+                    .filter_map(|open| {
+                        let path = std::path::PathBuf::from(&open.path);
+                        path.is_absolute().then_some(path)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (docs, refactor) = (Arc::downgrade(documents), Arc::clone(refactorings));
+    let apply = move |set: devforge_refactor::ChangeSet| {
+        let documents = docs
+            .upgrade()
+            .ok_or_else(|| devforge_base::Error::new("ai.tool-unavailable"))?;
+        refactor.apply(&documents, set, &std::collections::BTreeSet::new())
+    };
+    Ide {
+        symbols: Box::new(symbols_of),
+        problems: Box::new(problems),
+        open_files: Box::new(open_files),
+        apply: Box::new(apply),
+    }
+}
+
+/// The 1-based line of UTF-16 offset `offset` of `text`.
+fn utf16_line(text: &str, offset: usize) -> usize {
+    let mut units = 0;
+    let mut line = 1;
+    for c in text.chars() {
+        if units >= offset {
+            break;
+        }
+        units += c.len_utf16();
+        if c == '\n' {
+            line += 1;
+        }
+    }
+    line
 }
 
 #[cfg(test)]

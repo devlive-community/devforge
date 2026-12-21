@@ -375,8 +375,14 @@ impl Agents {
         let _ = self.open_text.set(Box::new(reader));
     }
 
+    /// Adds tools; one of the same name as one there is replaced.
+    pub fn add_tools(&self, tools: Vec<Arc<dyn AgentTool>>) {
+        for tool in tools {
+            self.add_tool(tool);
+        }
+    }
+
     /// Adds a tool; one of the same name is replaced.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_tool(&self, tool: Arc<dyn AgentTool>) {
         let name = tool.spec().def.name;
         let mut tools = write(&self.tools);

@@ -501,7 +501,14 @@
       "tool-path-outside": "{path} is outside the project",
       "tool-not-found": "{path} does not exist",
       "tool-binary": "{path} is not a text file",
-      "tool-io": "{path} could not be read: {reason}"
+      "tool-io": "{path} could not be read: {reason}",
+      "tool-edit-not-found": "The text to replace is not in {path}",
+      "tool-edit-ambiguous": "The text to replace appears {count} times in {path}",
+      "tool-exists": "{path} already exists",
+      "tool-protected": "The agent may not change {path}",
+      "tool-command-refused": "This command is never run by the agent: {command}",
+      "tool-command-failed": "The command could not be started: {reason}",
+      "tool-unavailable": "This tool is not available now"
     },
     "accounts.host-required": "Enter the address of the service"
   },
@@ -1476,6 +1483,9 @@
       "noProblem": "There is no problem at the cursor",
       "selectFirst": "Select the code to explain first",
       "explainQuestion": "Explain what this code does and anything notable about it. @selection"
+    },
+    "agent": {
+      "changeTitle": "AI agent change"
     }
   }
 }
