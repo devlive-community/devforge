@@ -1,0 +1,10 @@
+{
+  "plugin.mcp-server.name": "MCP 服务端",
+  "settings.projects": "通过 MCP 提供的项目",
+  "settings.projects.hint": "IDE 之外的 Agent 可经 IDE 只读工具（文件、搜索、符号、已打开文件的诊断）读取的项目文件夹。为空则不提供任何项目，服务端不启动",
+  "settings.port": "端口",
+  "settings.port.hint": "MCP 服务端端口，仅监听 127.0.0.1：Agent 连接 http://127.0.0.1:端口/mcp",
+  "settings.token": "访问令牌",
+  "settings.token.hint": "Agent 发送的 Bearer 令牌（Authorization: Bearer …）。服务端首次启动时生成；清空可重新生成",
+  "notice.portBusy": "MCP 服务端无法监听端口 {port}：{reason}"
+}
