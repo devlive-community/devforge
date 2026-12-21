@@ -70,6 +70,8 @@ pub const DEBUG_TOOL_WINDOW: &str = "org.devlive.devforge.platform.debug";
 /// The platform's tool window of the AI chat.
 pub const AI_CHAT_TOOL_WINDOW: &str = "org.devlive.devforge.platform.aiChat";
 pub const AI_AGENT_TOOL_WINDOW: &str = "org.devlive.devforge.platform.aiAgent";
+/// The platform's tool window of an external agent hosted over the Agent Client Protocol.
+pub const AI_EXTERNAL_AGENT_TOOL_WINDOW: &str = "org.devlive.devforge.platform.aiExternalAgent";
 use crate::workspace::{self, Workspaces};
 
 /// What `app/info` answers.
@@ -113,6 +115,7 @@ pub struct Core {
     ai_edits: Arc<crate::ai_edit::Edits>,
     ai_agents: Arc<crate::ai_agent::Agents>,
     ai_mcp: Arc<crate::ai_mcp::McpServers>,
+    ai_acp: Arc<crate::ai_acp::ExternalAgents>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -275,6 +278,20 @@ impl Core {
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("aiAgent".into()),
             order: 1,
+        });
+        // An external coding agent hosted over the Agent Client Protocol.
+        workbench.add_tool_window(ToolWindow {
+            id: AI_EXTERNAL_AGENT_TOOL_WINDOW.to_string(),
+            plugin: devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
+            title: "toolwindow.aiExternalAgent".into(),
+            icon: Some("cable".into()),
+            anchor: Anchor::Right,
+            has_view: false,
+            module: None,
+            webview: None,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            builtin: Some("aiExternalAgent".into()),
+            order: 2,
         });
         let grammars = Arc::new(Grammars::new());
         let themes = Arc::new(Themes::new());
@@ -819,6 +836,28 @@ impl Core {
                 undoing.undo_kept_elsewhere(&documents, undo)
             },
         );
+        let ai_acp = Arc::new(crate::ai_acp::ExternalAgents::new(
+            Arc::clone(&settings),
+            Arc::clone(&ai_egress),
+        ));
+        let (read, apply, undo) = (
+            Arc::downgrade(&documents),
+            Arc::downgrade(&documents),
+            Arc::downgrade(&documents),
+        );
+        let (applying, undoing) = (Arc::clone(&refactorings), Arc::clone(&refactorings));
+        let gone = || devforge_base::Error::new("ai.tool-unavailable");
+        ai_acp.set_files(crate::ai_acp::FileHost {
+            read: Box::new(move |path| Refactorings::read(read.upgrade()?.as_ref(), path)),
+            apply: Box::new(move |set| {
+                let documents = apply.upgrade().ok_or_else(gone)?;
+                applying.apply_kept_elsewhere(&documents, set)
+            }),
+            undo: Box::new(move |kept| {
+                let documents = undo.upgrade().ok_or_else(gone)?;
+                undoing.undo_kept_elsewhere(&documents, kept)
+            }),
+        });
         ai_agents.add_tools(crate::ai_ide_tools::tools(&Arc::new(agent_ide(
             &documents,
             &decorations,
@@ -895,6 +934,7 @@ impl Core {
             ai_edits,
             ai_agents,
             ai_mcp,
+            ai_acp,
             downloads,
             decorations,
             windows,
@@ -1105,6 +1145,7 @@ impl Core {
         self.plugins.listen(endpoint.clone());
         self.ai_chat.listen(endpoint.clone());
         self.ai_agents.listen(endpoint.clone());
+        self.ai_acp.listen(endpoint.clone());
         self.windows.register(window, endpoint.clone());
         if let Some(root) = self.projects.shell().project_of(window) {
             let (plugins, workspaces, window) = (
@@ -1154,6 +1195,7 @@ impl Core {
         crate::ai_edit::serve(&self.ai_edits, &mut router)?;
         crate::ai_agent::serve(&self.ai_agents, &mut router)?;
         crate::ai_mcp::serve(&self.ai_mcp, &mut router)?;
+        crate::ai_acp::serve(&self.ai_acp, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

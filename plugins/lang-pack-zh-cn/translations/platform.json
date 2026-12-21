@@ -700,6 +700,19 @@
       "timeout": "MCP 服务在 {seconds} 秒内没有应答",
       "http-status": "MCP 服务返回 HTTP {status}：{reason}",
       "answer-invalid": "MCP 服务的应答无法读取：{reason}"
+    },
+    "acp": {
+      "agent-unknown": "未配置名为 {agent} 的外部 Agent",
+      "config-invalid": "外部 Agent {agent} 的配置有误：{reason}",
+      "version-unsupported": "外部 Agent 使用的协议版本 {version} 不受 DevForge 支持",
+      "auth-required": "外部 Agent {agent} 需要先登录：请用它自己的命令登录后再启动",
+      "session-unknown": "该外部 Agent 会话已结束",
+      "busy": "外部 Agent 仍在处理上一个任务",
+      "error": "外部 Agent 返回了错误：{reason}",
+      "io": "无法向外部 Agent 写入：{reason}",
+      "start-failed": "无法启动外部 Agent {command}：{reason}",
+      "exited": "外部 Agent 已停止",
+      "timeout": "外部 Agent 在 {seconds} 秒内没有应答"
     }
   },
   "menu": {
@@ -1123,7 +1136,9 @@
         "max": "最高"
       },
       "mcpServers": "MCP 服务",
-      "mcpServersHint": "Agent 可调用其工具的服务，每个写在其名称下：程序填写 command、args 和 env，HTTP 服务填写 url 和 headers。保存在环境变量中的值写作 $'{env:NAME}'。"
+      "mcpServersHint": "Agent 可调用其工具的服务，每个写在其名称下：程序填写 command、args 和 env，HTTP 服务填写 url 和 headers。保存在环境变量中的值写作 $'{env:NAME}'。",
+      "externalAgents": "外部 Agent",
+      "externalAgentsHint": "外部 Agent 窗口可启动的编码 Agent，每个写在其名称下：支持 Agent Client Protocol 的命令，以及 args 和 env。"
     }
   },
   "plugins": {
@@ -1369,7 +1384,8 @@
     "run": "运行",
     "debug": "调试",
     "aiChat": "AI 对话",
-    "aiAgent": "AI Agent"
+    "aiAgent": "AI Agent",
+    "aiExternalAgent": "外部 Agent"
   },
   "run": {
     "command": {
@@ -1776,6 +1792,35 @@
       },
       "emptyTitle": "没有 MCP 服务",
       "emptyHint": "在 AI 设置中添加服务；信任项目的 AI 策略后，也可在项目的 .devforge/mcp.json 中添加。"
+    },
+    "acp": {
+      "changeTitle": "外部 Agent 的修改",
+      "emptyTitle": "外部 Agent",
+      "emptyHint": "在工作区中启动你配置的编码 Agent。它使用自己的模型；它对文件的修改经由 IDE 完成，可以撤回。",
+      "noAgents": "尚未配置外部 Agent。请在 AI 设置中添加：通过 Agent Client Protocol 启动它的命令。",
+      "start": "启动",
+      "settings": "AI 设置",
+      "placeholder": "要让 Agent 做什么？（Ctrl+Enter 发送）",
+      "task": "任务",
+      "stopSession": "结束会话",
+      "undo": "撤回 {count} 个修改的文件",
+      "undoTitle": "撤回 Agent 的修改？",
+      "undoHint": "本次会话中 Agent 修改的 {count} 个文件将恢复原状。",
+      "undoConfirm": "撤回",
+      "undone": "已撤回 {count} 处修改",
+      "asks": "Agent 请求继续：{title}",
+      "closed": "外部 Agent 已停止",
+      "status": {
+        "pending": "等待",
+        "in_progress": "运行中",
+        "completed": "完成",
+        "failed": "失败"
+      },
+      "stop": {
+        "max_tokens": "Agent 已停止：回答过长",
+        "max_turn_requests": "Agent 已停止：达到步数上限",
+        "refusal": "Agent 拒绝继续"
+      }
     }
   }
 }

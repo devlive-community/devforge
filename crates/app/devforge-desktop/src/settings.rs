@@ -408,6 +408,23 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": {},
                         "title": "settings.ai.mcpServers",
                         "description": "settings.ai.mcpServersHint", "x-order": 6
+                    },
+                    // `{name: {command, args?, env?}}`; see ai_acp.rs.
+                    "externalAgents": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "command": { "type": "string", "minLength": 1 },
+                                "args": { "type": "array", "items": { "type": "string" } },
+                                "env": { "type": "object", "additionalProperties": { "type": "string" } }
+                            },
+                            "required": ["command"],
+                            "additionalProperties": false
+                        },
+                        "default": {},
+                        "title": "settings.ai.externalAgents",
+                        "description": "settings.ai.externalAgentsHint", "x-order": 7
                     }
                 }
             }),

@@ -154,7 +154,7 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
   );
 }
 
-function Task({ text, notes }: { text: string; notes?: string[] }) {
+export function Task({ text, notes }: { text: string; notes?: string[] }) {
   return (
     <div className="flex flex-col items-end gap-1">
       {notes?.map((note, i) => (

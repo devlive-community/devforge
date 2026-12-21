@@ -8,6 +8,7 @@ import { PluginView } from "./PluginView.tsx";
 import { PluginWebview } from "./PluginWebview.tsx";
 import { AgentPanel } from "../ai/AgentPanel.tsx";
 import { ChatPanel } from "../ai/ChatPanel.tsx";
+import { ExternalAgentPanel } from "../ai/ExternalAgentPanel.tsx";
 import { DebugPanel } from "../debug/DebugPanel.tsx";
 import { RunConsole } from "../run/RunConsole.tsx";
 import type { ToolWindow } from "./types.ts";
@@ -30,6 +31,8 @@ export function ToolWindowPanel({ window, onHide }: { window: ToolWindow; onHide
         <ChatPanel />
       ) : window.builtin === "aiAgent" ? (
         <AgentPanel />
+      ) : window.builtin === "aiExternalAgent" ? (
+        <ExternalAgentPanel />
       ) : window.webview ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <PluginWebview window={window} />

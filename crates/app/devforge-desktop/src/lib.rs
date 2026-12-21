@@ -4,6 +4,8 @@
 //! Protocol.
 
 mod accounts;
+mod acp;
+mod ai_acp;
 mod ai_agent;
 mod ai_chat;
 mod ai_context;

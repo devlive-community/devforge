@@ -700,6 +700,19 @@
       "timeout": "The MCP server did not answer within {seconds} seconds",
       "http-status": "The MCP server answered with HTTP {status}: {reason}",
       "answer-invalid": "The MCP server gave an answer that could not be read: {reason}"
+    },
+    "acp": {
+      "agent-unknown": "No external agent named {agent} is set up",
+      "config-invalid": "The external agent {agent} is not set up right: {reason}",
+      "version-unsupported": "The external agent speaks protocol version {version}, which DevForge does not",
+      "auth-required": "The external agent {agent} needs you to sign in first: sign in with its own command, then start it again",
+      "session-unknown": "That external agent session has ended",
+      "busy": "The external agent is still working on the last task",
+      "error": "The external agent answered with an error: {reason}",
+      "io": "The external agent could not be written to: {reason}",
+      "start-failed": "The external agent {command} could not be started: {reason}",
+      "exited": "The external agent stopped",
+      "timeout": "The external agent did not answer within {seconds} seconds"
     }
   },
   "menu": {
@@ -1123,7 +1136,9 @@
         "max": "Max"
       },
       "mcpServers": "MCP servers",
-      "mcpServersHint": "Servers whose tools the agent may call, each under its name: a program with command, args and env, or a server over HTTP with url and headers. Write $'{env:NAME}' for a value kept in an environment variable."
+      "mcpServersHint": "Servers whose tools the agent may call, each under its name: a program with command, args and env, or a server over HTTP with url and headers. Write $'{env:NAME}' for a value kept in an environment variable.",
+      "externalAgents": "External agents",
+      "externalAgentsHint": "Coding agents the External Agent window can start, each under its name: the command that speaks the Agent Client Protocol, with args and env."
     }
   },
   "plugins": {
@@ -1369,7 +1384,8 @@
     "run": "Run",
     "debug": "Debug",
     "aiChat": "AI Chat",
-    "aiAgent": "AI Agent"
+    "aiAgent": "AI Agent",
+    "aiExternalAgent": "External Agent"
   },
   "run": {
     "command": {
@@ -1776,6 +1792,35 @@
       },
       "emptyTitle": "No MCP servers",
       "emptyHint": "Add servers in the AI settings, or in .devforge/mcp.json of the project once you trust its AI policy."
+    },
+    "acp": {
+      "changeTitle": "Change by the external agent",
+      "emptyTitle": "External agent",
+      "emptyHint": "Start a coding agent you set up in the workspace. It works with its own model; its file changes go through the IDE and can be taken back.",
+      "noAgents": "No external agent is set up. Add one in the AI settings: the command that starts it over the Agent Client Protocol.",
+      "start": "Start",
+      "settings": "AI settings",
+      "placeholder": "What should the agent do? (Ctrl+Enter sends)",
+      "task": "Task",
+      "stopSession": "End session",
+      "undo": "{count, plural, one {Take back # changed file} other {Take back # changed files}}",
+      "undoTitle": "Take back the agent's changes?",
+      "undoHint": "{count, plural, one {The # file the agent changed in this session goes back to how it was.} other {The # files the agent changed in this session go back to how they were.}}",
+      "undoConfirm": "Take back",
+      "undone": "{count, plural, one {Took back # change} other {Took back # changes}}",
+      "asks": "The agent asks to go on: {title}",
+      "closed": "The external agent stopped",
+      "status": {
+        "pending": "Waiting",
+        "in_progress": "Running",
+        "completed": "Done",
+        "failed": "Failed"
+      },
+      "stop": {
+        "max_tokens": "The agent stopped: its answer got too long",
+        "max_turn_requests": "The agent stopped: it reached its limit of steps",
+        "refusal": "The agent declined to go on"
+      }
     }
   }
 }

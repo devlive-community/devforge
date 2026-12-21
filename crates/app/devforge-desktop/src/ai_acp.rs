@@ -1,0 +1,588 @@
+//! External coding agents hosted over the Agent Client Protocol: the program of an agent the
+//! user set up (`ai.externalAgents`, `{name: {command, args?, env?}}`) runs in the workspace,
+//! and its session shows in the IDE.
+//!
+//! The IDE is the protocol's client. What the agent says (`session/update`) goes to the window
+//! as `aiAcp/update`; the calls it asks about (`session/request_permission`) go to the user as
+//! `aiAcp/permission`. It reads files through the IDE (`fs/read_text_file`, which gives the
+//! editor's text, never a file the AI ignore rules keep home) and writes through it
+//! (`fs/write_text_file`, as a change set the session keeps to take back, never a file of the
+//! AI's own setup, and only where the AI policy allows the agent to edit). It gets no terminal
+//! of the IDE's.
+//!
+//! The agent's model is reached by the agent itself: the IDE's AI policy cannot cover it, so
+//! a workspace where AI is off starts none.
+//!
+//! Errors: `acp.agent-unknown` (`agent`), `acp.config-invalid` (`agent`, `reason`),
+//! `acp.version-unsupported` (`version`), `acp.auth-required` (`agent`), `acp.session-unknown`,
+//! `acp.busy`, and those of [`crate::acp`].
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+
+use devforge_ai::AgentMode;
+use devforge_base::{CancellationToken, Error, Result};
+use devforge_protocol::{Endpoint, Router};
+use devforge_refactor::{ChangeSet, FileChange, Operation, TextChange, Undo};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::acp::{self, Incoming, Launch, Peer};
+use crate::ai_egress::Egress;
+use crate::sessions::{Listeners, from_value, lock, to_value};
+use crate::settings::SettingsService;
+
+pub const AGENTS: &str = "ai.externalAgents";
+const SETUP_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// An agent as the user set it up.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentConfig {
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+}
+
+/// What the IDE lends: the text of a file as the editor has it, and change sets applied and
+/// taken back.
+pub struct FileHost {
+    pub read: Box<crate::ai_tools::TextReader>,
+    pub apply: Box<crate::ai_ide_tools::Apply>,
+    pub undo: Box<UndoFn>,
+}
+
+pub type UndoFn = dyn Fn(&Undo) -> Result<()> + Send + Sync;
+
+/// A hosted session.
+struct Live {
+    agent: String,
+    workspace: PathBuf,
+    peer: Peer,
+    /// The agent's id of the session, once made.
+    remote: Mutex<Option<String>>,
+    busy: AtomicBool,
+    /// The agent's permission requests the user has yet to answer, by our id.
+    asking: Mutex<HashMap<String, Value>>,
+    next_ask: AtomicU64,
+    /// What the session's writes changed, to take back.
+    undos: Mutex<Vec<Undo>>,
+}
+
+/// The external agents' sessions.
+pub struct ExternalAgents {
+    settings: Arc<SettingsService>,
+    egress: Arc<Egress>,
+    files: std::sync::OnceLock<FileHost>,
+    listeners: Arc<Listeners>,
+    live: Mutex<HashMap<u64, Arc<Live>>>,
+    next: AtomicU64,
+}
+
+impl std::fmt::Debug for ExternalAgents {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExternalAgents").finish_non_exhaustive()
+    }
+}
+
+/// `path` as a file inside `root` and its relative form (`/`-separated), or `None` when it
+/// is not absolute or leaves `root`.
+pub fn inside(root: &Path, path: &Path) -> Option<(PathBuf, String)> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let mut clean = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::ParentDir => {
+                clean.pop();
+            }
+            Component::CurDir => {}
+            other => clean.push(other),
+        }
+    }
+    let relative = clean.strip_prefix(root).ok()?;
+    let parts: Vec<String> = relative
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    (!parts.is_empty()).then(|| (clean.clone(), parts.join("/")))
+}
+
+/// The configured agents' names, in order.
+pub fn agent_names(value: &Value) -> Vec<String> {
+    value
+        .as_object()
+        .map(|map| {
+            let mut names: Vec<String> = map.keys().cloned().collect();
+            names.sort();
+            names
+        })
+        .unwrap_or_default()
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Started {
+    pub session: u64,
+    pub agent: String,
+    /// The agent's own name and version, as it gave them.
+    pub agent_info: Value,
+    pub modes: Value,
+}
+
+fn rpc_error(error: &Error) -> (i64, String) {
+    let code = match error.code() {
+        "acp.not-found" => acp::NOT_FOUND,
+        "acp.params-invalid" => acp::INVALID_PARAMS,
+        _ => acp::INTERNAL_ERROR,
+    };
+    (code, error.to_string())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadParams {
+    path: PathBuf,
+    #[serde(default)]
+    line: Option<u64>,
+    #[serde(default)]
+    limit: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WriteParams {
+    path: PathBuf,
+    content: String,
+}
+
+impl ExternalAgents {
+    pub fn new(settings: Arc<SettingsService>, egress: Arc<Egress>) -> Self {
+        Self {
+            settings,
+            egress,
+            files: std::sync::OnceLock::new(),
+            listeners: Arc::new(Listeners::default()),
+            live: Mutex::new(HashMap::new()),
+            next: AtomicU64::new(1),
+        }
+    }
+
+    pub fn set_files(&self, files: FileHost) {
+        let _ = self.files.set(files);
+    }
+
+    pub fn listen(&self, endpoint: Endpoint) {
+        self.listeners.listen(endpoint);
+    }
+
+    fn configured(&self) -> Value {
+        self.settings
+            .values(&[AGENTS.to_string()])
+            .remove(AGENTS)
+            .unwrap_or(Value::Null)
+    }
+
+    /// The names of the agents set up.
+    pub fn agents(&self) -> Vec<String> {
+        agent_names(&self.configured())
+    }
+
+    fn session(&self, id: u64) -> Result<Arc<Live>> {
+        lock(&self.live)
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| Error::new("acp.session-unknown"))
+    }
+
+    /// Starts agent `agent` in `workspace` and opens a session with it.
+    pub fn start(self: &Arc<Self>, agent: &str, workspace: &Path) -> Result<Started> {
+        if !self.egress.policy(Some(workspace))?.enabled {
+            return Err(Error::new("ai.disabled"));
+        }
+        let config = self
+            .configured()
+            .get(agent)
+            .cloned()
+            .ok_or_else(|| Error::new("acp.agent-unknown").with("agent", agent))?;
+        let config: AgentConfig = serde_json::from_value(config).map_err(|e| {
+            Error::new("acp.config-invalid")
+                .with("agent", agent)
+                .with("reason", e.to_string())
+        })?;
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let this: Weak<Self> = Arc::downgrade(self);
+        let handler = move |peer: &Peer, incoming: Incoming| {
+            if let Some(this) = this.upgrade() {
+                this.receive(id, peer, incoming);
+            }
+        };
+        let peer = Peer::start(
+            &Launch {
+                command: config.command,
+                args: config.args,
+                env: config.env,
+                cwd: Some(workspace.to_path_buf()),
+            },
+            Arc::new(handler),
+        )?;
+        let live = Arc::new(Live {
+            agent: agent.to_string(),
+            workspace: workspace.to_path_buf(),
+            peer: peer.clone(),
+            remote: Mutex::new(None),
+            busy: AtomicBool::new(false),
+            asking: Mutex::new(HashMap::new()),
+            next_ask: AtomicU64::new(1),
+            undos: Mutex::new(Vec::new()),
+        });
+        lock(&self.live).insert(id, Arc::clone(&live));
+        match self.open(agent, &live) {
+            Ok((agent_info, modes)) => Ok(Started {
+                session: id,
+                agent: agent.to_string(),
+                agent_info,
+                modes,
+            }),
+            Err(error) => {
+                lock(&self.live).remove(&id);
+                peer.stop();
+                Err(error)
+            }
+        }
+    }
+
+    /// Initializes the connection and makes the agent's session.
+    fn open(&self, agent: &str, live: &Live) -> Result<(Value, Value)> {
+        let none = CancellationToken::new();
+        let init = live.peer.request(
+            "initialize",
+            json!({
+                "protocolVersion": acp::PROTOCOL_VERSION,
+                "clientCapabilities": {
+                    "fs": { "readTextFile": true, "writeTextFile": true },
+                    "terminal": false
+                },
+                "clientInfo": { "name": "DevForge", "version": env!("CARGO_PKG_VERSION") },
+            }),
+            Some(SETUP_TIMEOUT),
+            &none,
+        )?;
+        let version = init["protocolVersion"].as_u64().unwrap_or(0);
+        if version != acp::PROTOCOL_VERSION {
+            return Err(Error::new("acp.version-unsupported").with("version", version));
+        }
+        let made = live.peer.request(
+            "session/new",
+            json!({ "cwd": live.workspace, "mcpServers": [] }),
+            Some(SETUP_TIMEOUT),
+            &none,
+        );
+        let made = match made {
+            Ok(made) => made,
+            Err(error) if error.param("code").map(ToString::to_string) == Some("-32000".into()) => {
+                return Err(Error::new("acp.auth-required").with("agent", agent));
+            }
+            Err(error) => return Err(error),
+        };
+        let remote = made["sessionId"]
+            .as_str()
+            .ok_or_else(|| Error::new("acp.error").with("reason", "no session id"))?;
+        *lock(&live.remote) = Some(remote.to_string());
+        Ok((init["agentInfo"].clone(), made["modes"].clone()))
+    }
+
+    /// Sends the user's `text` to session `id`; what the agent does comes as events, and
+    /// `aiAcp/done` when its turn ends.
+    pub fn prompt(self: &Arc<Self>, id: u64, text: &str) -> Result<()> {
+        let live = self.session(id)?;
+        if live.busy.swap(true, Ordering::SeqCst) {
+            return Err(Error::new("acp.busy"));
+        }
+        let remote = lock(&live.remote).clone().unwrap_or_default();
+        let this = Arc::clone(self);
+        let text = text.to_string();
+        std::thread::Builder::new()
+            .name("acp-prompt".into())
+            .spawn(move || {
+                // The agent ends its turn itself, also when it is cancelled.
+                let answer = live.peer.request(
+                    "session/prompt",
+                    json!({ "sessionId": remote, "prompt": [{ "type": "text", "text": text }] }),
+                    None,
+                    &CancellationToken::new(),
+                );
+                live.busy.store(false, Ordering::SeqCst);
+                let done = match answer {
+                    Ok(answer) => json!({ "session": id, "stopReason": answer["stopReason"] }),
+                    Err(error) => json!({ "session": id, "error": error }),
+                };
+                this.listeners.notify("aiAcp/done", done);
+            })
+            .map_err(|e| Error::new("acp.io").with("reason", e.to_string()))?;
+        Ok(())
+    }
+
+    /// Asks session `id` to stop its turn; the calls waiting for the user are cancelled.
+    pub fn cancel(&self, id: u64) -> Result<()> {
+        let live = self.session(id)?;
+        for (_, request) in lock(&live.asking).drain() {
+            live.peer.respond(
+                request,
+                Ok(json!({ "outcome": { "outcome": "cancelled" } })),
+            );
+        }
+        let remote = lock(&live.remote).clone().unwrap_or_default();
+        live.peer
+            .notify("session/cancel", json!({ "sessionId": remote }))
+    }
+
+    /// Answers permission request `request` of session `id` with option `option`, or
+    /// cancels it.
+    pub fn answer(&self, id: u64, request: &str, option: Option<&str>) -> Result<()> {
+        let live = self.session(id)?;
+        let Some(pending) = lock(&live.asking).remove(request) else {
+            return Ok(());
+        };
+        let outcome = match option {
+            Some(option) => json!({ "outcome": "selected", "optionId": option }),
+            None => json!({ "outcome": "cancelled" }),
+        };
+        live.peer
+            .respond(pending, Ok(json!({ "outcome": outcome })));
+        Ok(())
+    }
+
+    /// Takes back every file change of session `id`, the latest first. Answers how many.
+    pub fn undo(&self, id: u64) -> Result<usize> {
+        let live = self.session(id)?;
+        let files = self
+            .files
+            .get()
+            .ok_or_else(|| Error::new("ai.tool-unavailable"))?;
+        let mut undos = lock(&live.undos);
+        let mut count = 0;
+        while let Some(undo) = undos.pop() {
+            if let Err(error) = (files.undo)(&undo) {
+                undos.push(undo);
+                return Err(error);
+            }
+            count += 1;
+        }
+        Ok(count)
+    }
+
+    /// Ends session `id`: its program stops.
+    pub fn stop(&self, id: u64) {
+        if let Some(live) = lock(&self.live).remove(&id) {
+            live.peer.stop();
+        }
+    }
+
+    fn receive(&self, id: u64, peer: &Peer, incoming: Incoming) {
+        let Ok(live) = self.session(id) else {
+            if let Incoming::Request { id, .. } = incoming {
+                peer.respond(id, Err((acp::NOT_FOUND, "no session".into())));
+            }
+            return;
+        };
+        match incoming {
+            Incoming::Notification { method, params } => {
+                if method == "session/update" {
+                    self.listeners.notify(
+                        "aiAcp/update",
+                        json!({ "session": id, "update": params["update"] }),
+                    );
+                }
+            }
+            Incoming::Request {
+                id: request,
+                method,
+                params,
+            } => match method.as_str() {
+                "session/request_permission" => {
+                    let key = format!("p{}", live.next_ask.fetch_add(1, Ordering::Relaxed));
+                    lock(&live.asking).insert(key.clone(), request);
+                    self.listeners.notify(
+                        "aiAcp/permission",
+                        json!({
+                            "session": id,
+                            "request": key,
+                            "toolCall": params["toolCall"],
+                            "options": params["options"],
+                        }),
+                    );
+                }
+                "fs/read_text_file" => {
+                    let answer = self.read(&live, params).map_err(|e| rpc_error(&e));
+                    peer.respond(request, answer);
+                }
+                "fs/write_text_file" => {
+                    let answer = self.write(id, &live, params).map_err(|e| rpc_error(&e));
+                    peer.respond(request, answer);
+                }
+                _ => peer.respond(
+                    request,
+                    Err((acp::METHOD_NOT_FOUND, format!("{method} is not offered"))),
+                ),
+            },
+            Incoming::Closed => {
+                lock(&self.live).remove(&id);
+                self.listeners.notify(
+                    "aiAcp/closed",
+                    json!({ "session": id, "agent": live.agent }),
+                );
+            }
+        }
+    }
+
+    /// The file `path` names, inside the workspace and not kept home by the ignore rules.
+    fn file(live: &Live, path: &Path) -> Result<(PathBuf, String)> {
+        let (file, relative) = inside(&live.workspace, path).ok_or_else(|| {
+            Error::new("ai.tool-path-outside").with("path", path.display().to_string())
+        })?;
+        if Egress::ignore(&live.workspace).ignores(&relative) {
+            return Err(Error::new("ai.policy-blocked").with("path", relative));
+        }
+        Ok((file, relative))
+    }
+
+    fn read(&self, live: &Live, params: Value) -> Result<Value> {
+        let params: ReadParams = serde_json::from_value(params)
+            .map_err(|e| Error::new("acp.params-invalid").with("reason", e.to_string()))?;
+        let (file, relative) = Self::file(live, &params.path)?;
+        let text = self
+            .files
+            .get()
+            .and_then(|files| (files.read)(&file))
+            .ok_or_else(|| Error::new("acp.not-found").with("path", relative))?;
+        Ok(json!({ "content": acp::lines_of(&text, params.line, params.limit) }))
+    }
+
+    fn write(&self, id: u64, live: &Live, params: Value) -> Result<Value> {
+        let params: WriteParams = serde_json::from_value(params)
+            .map_err(|e| Error::new("acp.params-invalid").with("reason", e.to_string()))?;
+        if self.egress.policy(Some(&live.workspace))?.agent_mode < AgentMode::Edit {
+            return Err(Error::new("ai.mode-not-allowed"));
+        }
+        let (file, relative) = Self::file(live, &params.path)?;
+        if crate::ai_ide_tools::PROTECTED.contains(&relative.as_str()) {
+            return Err(Error::new("ai.tool-protected").with("path", relative));
+        }
+        let files = self
+            .files
+            .get()
+            .ok_or_else(|| Error::new("ai.tool-unavailable"))?;
+        let operation = match (files.read)(&file) {
+            Some(before) if file.exists() => {
+                if before == params.content {
+                    return Ok(json!({}));
+                }
+                Operation::Edit {
+                    edits: vec![TextChange {
+                        id: String::new(),
+                        start: 0,
+                        end: before.len(),
+                        old: Some(before),
+                        text: params.content,
+                        category: devforge_refactor::Category::default(),
+                    }],
+                }
+            }
+            _ => Operation::Create {
+                text: params.content,
+            },
+        };
+        let undo = (files.apply)(ChangeSet {
+            title: "ai.acp.changeTitle".into(),
+            changes: vec![FileChange {
+                id: String::new(),
+                path: file,
+                operation,
+            }],
+            ..ChangeSet::default()
+        })?;
+        lock(&live.undos).push(undo);
+        self.listeners
+            .notify("aiAcp/changed", json!({ "session": id, "path": relative }));
+        Ok(json!({}))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct StartParams {
+    agent: String,
+    workspace: PathBuf,
+}
+
+#[derive(Debug, Deserialize)]
+struct PromptParams {
+    session: u64,
+    text: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SessionParams {
+    session: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct AnswerParams {
+    session: u64,
+    request: String,
+    #[serde(default)]
+    option: Option<String>,
+}
+
+/// The `aiAcp/*` routes.
+pub fn serve(agents: &Arc<ExternalAgents>, router: &mut Router) -> Result<()> {
+    let this = Arc::clone(agents);
+    router.request("aiAcp/agents", move |_params, _context| {
+        to_value(&this.agents())
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAcp/start", move |params, _context| {
+        let params: StartParams = from_value(params)?;
+        to_value(&this.start(&params.agent, &params.workspace)?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAcp/prompt", move |params, _context| {
+        let params: PromptParams = from_value(params)?;
+        this.prompt(params.session, &params.text)?;
+        Ok(Value::Null)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAcp/cancel", move |params, _context| {
+        let params: SessionParams = from_value(params)?;
+        this.cancel(params.session)?;
+        Ok(Value::Null)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAcp/answer", move |params, _context| {
+        let params: AnswerParams = from_value(params)?;
+        this.answer(params.session, &params.request, params.option.as_deref())?;
+        Ok(Value::Null)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAcp/undo", move |params, _context| {
+        let params: SessionParams = from_value(params)?;
+        to_value(&this.undo(params.session)?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAcp/stop", move |params, _context| {
+        let params: SessionParams = from_value(params)?;
+        this.stop(params.session);
+        Ok(Value::Null)
+    })?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "ai_acp_test.rs"]
+mod tests;
