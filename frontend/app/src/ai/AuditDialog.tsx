@@ -6,6 +6,7 @@ import { ScrollText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { errorMessage } from "../errors.ts";
 import { call } from "./store.ts";
 
 interface Entry {
@@ -20,7 +21,10 @@ interface Entry {
   input: number;
   output: number;
   outcome: string;
+  params?: Record<string, unknown>;
 }
+
+const STATES = new Set(["ok", "pending", "cancelled"]);
 
 export function AuditDialog({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   const { t, i18n } = useTranslation();
@@ -78,7 +82,7 @@ export function AuditDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 return (
                   <tr key={entry.id} className="border-t border-border align-top">
                     <td className="py-1 pr-2 whitespace-nowrap text-fg-muted">{time.format(entry.at)}</td>
-                    <td className="py-1 pr-2">{entry.role}</td>
+                    <td className="py-1 pr-2">{i18n.exists(`settings.ai.role.${entry.role}`) ? t(`settings.ai.role.${entry.role}` as never) : entry.role}</td>
                     <td className="py-1 pr-2 break-all">{entry.model}</td>
                     <td className="py-1 pr-2 break-all">
                       {entry.files.join(", ") || "—"}
@@ -87,7 +91,11 @@ export function AuditDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                     <td className="py-1 pr-2 whitespace-nowrap">
                       {entry.input || entry.output ? `${entry.input} / ${entry.output}` : "—"}
                     </td>
-                    <td className="py-1">{entry.outcome}</td>
+                    <td className={STATES.has(entry.outcome) ? "py-1" : "py-1 text-danger"}>
+                      {STATES.has(entry.outcome)
+                        ? t(`ai.audit.outcomes.${entry.outcome}` as never)
+                        : errorMessage({ code: entry.outcome, params: (entry.params ?? {}) as never })}
+                    </td>
                   </tr>
                 );
               })}

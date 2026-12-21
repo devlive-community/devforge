@@ -925,6 +925,13 @@
         "edit": "改写",
         "completion": "补全",
         "commit": "小任务"
+      },
+      "efforts": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "xhigh": "超高",
+        "max": "最高"
       }
     }
   },
@@ -1472,7 +1479,12 @@
       "files": "文件",
       "tokens": "输入 / 输出 token",
       "outcome": "结果",
-      "empty": "还没有发送过内容"
+      "empty": "还没有发送过内容",
+      "outcomes": {
+        "ok": "已回答",
+        "pending": "进行中",
+        "cancelled": "已取消"
+      }
     },
     "edit": {
       "title": "用 AI 修改",

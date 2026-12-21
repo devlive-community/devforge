@@ -390,8 +390,9 @@ pub fn status_error(status: u16, body: &str, retry_after: Option<&str>) -> Error
         500..=599 => Error::new("ai.provider-unavailable"),
         _ => Error::new("ai.request-invalid"),
     };
-    if reason.is_empty() {
-        error
+    if reason.trim().is_empty() {
+        // Every message of these codes may name the reason; without the API's, the status is it.
+        error.with("reason", format!("HTTP {status}"))
     } else {
         error.with("reason", reason)
     }

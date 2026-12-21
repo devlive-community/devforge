@@ -270,7 +270,8 @@ fn status_error(
     };
     match message {
         Some(message) => error.with("reason", message),
-        None => error,
+        // Every message of these codes may name the reason; without the API's, the status is it.
+        None => error.with("reason", format!("HTTP {status}")),
     }
 }
 

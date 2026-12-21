@@ -925,6 +925,13 @@
         "edit": "Edit",
         "completion": "Completion",
         "commit": "Small tasks"
+      },
+      "efforts": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra high",
+        "max": "Max"
       }
     }
   },
@@ -1472,7 +1479,12 @@
       "files": "Files",
       "tokens": "Tokens in / out",
       "outcome": "Outcome",
-      "empty": "Nothing was sent yet"
+      "empty": "Nothing was sent yet",
+      "outcomes": {
+        "ok": "Answered",
+        "pending": "In progress",
+        "cancelled": "Cancelled"
+      }
     },
     "edit": {
       "title": "Edit with AI",

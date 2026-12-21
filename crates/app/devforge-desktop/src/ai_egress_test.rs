@@ -25,6 +25,9 @@ impl Backend for Echo {
         sink: &mut dyn FnMut(Delta),
     ) -> Result<()> {
         self.0.lock().expect("seen").push(request.clone());
+        if request.messages[0].text() == "fail" {
+            return Err(devforge_base::Error::new("ai.signed-out").with("provider", "Example"));
+        }
         sink(Delta::Start { model: "m".into() });
         sink(Delta::Text {
             index: 0,
@@ -176,6 +179,24 @@ fn requests_are_gated_redacted_and_recorded() {
     let body = log[0].body.as_ref().expect("saved body");
     assert_eq!(body["answer"], "ok");
     assert!(!body.to_string().contains("AKIAABCDEFGHIJKLMNOP"));
+    assert!(log[0].params.is_empty());
+    egress
+        .send(
+            &ai,
+            &exchange(&[]),
+            &route(),
+            &request("fail"),
+            &token,
+            &mut |_| {},
+        )
+        .expect_err("signed out");
+    let log = egress.audit(10).expect("audit");
+    assert_eq!(log[0].outcome, "ai.signed-out");
+    assert_eq!(
+        serde_json::to_value(&log[0].params).expect("params"),
+        json!({ "provider": "Example" }),
+        "a failure keeps what its message needs"
+    );
     egress.clear_audit().expect("clear");
     assert!(egress.audit(10).expect("audit").is_empty());
 }

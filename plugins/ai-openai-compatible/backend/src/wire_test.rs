@@ -219,4 +219,9 @@ fn models_fim_and_failures() {
         status_error(404, "no model", None).code(),
         "ai.request-invalid"
     );
+    // A message may name the reason, so there always is one.
+    assert_eq!(
+        status_error(400, "", None).param("reason"),
+        Some(&devforge_base::ParamValue::Text("HTTP 400".into()))
+    );
 }

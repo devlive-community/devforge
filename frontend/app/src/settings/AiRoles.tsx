@@ -27,7 +27,7 @@ const ROLES = ["chat", "agent", "edit", "completion", "commit"] as const;
 const NONE = "";
 
 export function AiRoles({ value, disabled, onChange }: { value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [models, setModels] = useState<Record<string, Model[]>>({});
   // A provider chosen before its model, by role.
@@ -118,7 +118,7 @@ export function AiRoles({ value, disabled, onChange }: { value: unknown; disable
               value={route?.effort ?? NONE}
               disabled={disabled || !route || efforts.length === 0}
               onValueChange={(effort: string) => route && onChange(withRole(value, role, { ...route, effort }))}
-              options={[{ value: NONE, label: t("settings.ai.effortDefault") }, ...efforts.map((e) => ({ value: e, label: e }))]}
+              options={[{ value: NONE, label: t("settings.ai.effortDefault") }, ...efforts.map((e) => ({ value: e, label: i18n.exists(`settings.ai.efforts.${e}`) ? t(`settings.ai.efforts.${e}` as never) : e }))]}
             />
           </div>
         );

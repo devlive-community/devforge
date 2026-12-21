@@ -4,7 +4,7 @@ use devforge_ai::{
 };
 use serde_json::{Value, json};
 
-use super::{PROVIDER, body, deltas, falls_back};
+use super::{PROVIDER, body, deltas, falls_back, status_error};
 
 fn request() -> Request {
     Request {
@@ -232,4 +232,17 @@ fn stream_events_become_deltas() {
     );
     assert!(of(json!({ "type": "ping" })).is_empty());
     assert!(of(json!({ "type": "content_block_delta", "index": 1, "delta": { "type": "citations_delta" } })).is_empty());
+}
+
+#[test]
+fn a_refused_request_always_has_a_reason() {
+    let reason = |error: devforge_base::Error| error.param("reason").cloned();
+    assert_eq!(
+        reason(status_error(400, Some("bad"), None)),
+        Some(devforge_base::ParamValue::Text("bad".into()))
+    );
+    assert_eq!(
+        reason(status_error(404, None, None)),
+        Some(devforge_base::ParamValue::Text("HTTP 404".into()))
+    );
 }

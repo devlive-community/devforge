@@ -31,15 +31,16 @@ use devforge_protocol::Router;
 use devforge_store::rusqlite::{OptionalExtension, params};
 use devforge_store::{Migration, Store, sql_error};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::sessions::{from_value, to_value};
 use crate::settings::SettingsService;
 
 const NAMESPACE: &str = "ai-egress";
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: "CREATE TABLE ai_audit (
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: "CREATE TABLE ai_audit (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               at INTEGER NOT NULL,
               workspace TEXT,
@@ -54,7 +55,13 @@ const MIGRATIONS: &[Migration] = &[Migration {
               body TEXT
           );
           CREATE TABLE ai_trust (root TEXT PRIMARY KEY);",
-}];
+    },
+    // The parameters of a failure's error, so the log can tell it in the user's words.
+    Migration {
+        version: 2,
+        sql: "ALTER TABLE ai_audit ADD COLUMN params TEXT;",
+    },
+];
 
 /// The records kept; older ones are dropped.
 const AUDIT_LIMIT: i64 = 10_000;
@@ -103,6 +110,9 @@ pub struct AuditEntry {
     pub output: u64,
     /// `pending`, `ok`, `cancelled` or the error's code.
     pub outcome: String,
+    /// The parameters of the error, when it failed.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub params: Map<String, Value>,
     /// What was sent and answered, when bodies are saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Value>,
@@ -327,10 +337,26 @@ impl Egress {
         })
     }
 
-    fn end(&self, id: i64, outcome: &str, usage: (u64, u64), answer: Option<&str>) {
+    fn failed(&self, id: i64, error: &Error) {
+        if error.is_cancelled() {
+            self.end(id, "cancelled", (0, 0), None, None);
+        } else {
+            let params = serde_json::to_string(error.params()).ok();
+            self.end(id, error.code(), (0, 0), None, params.as_deref());
+        }
+    }
+
+    fn end(
+        &self,
+        id: i64,
+        outcome: &str,
+        usage: (u64, u64),
+        answer: Option<&str>,
+        params: Option<&str>,
+    ) {
         let done = self.store.with(|db| {
             db.execute(
-                "UPDATE ai_audit SET outcome = ?2, input = ?3, output = ?4,
+                "UPDATE ai_audit SET outcome = ?2, input = ?3, output = ?4, params = ?6,
                      body = CASE WHEN body IS NULL OR ?5 IS NULL THEN body
                                  ELSE json_set(body, '$.answer', ?5) END
                  WHERE id = ?1",
@@ -340,6 +366,7 @@ impl Egress {
                     i64::try_from(usage.0).unwrap_or(i64::MAX),
                     i64::try_from(usage.1).unwrap_or(i64::MAX),
                     answer,
+                    params,
                 ],
             )
             .map(|_| ())
@@ -376,9 +403,9 @@ impl Egress {
                 "ok",
                 (response.usage.input, response.usage.output),
                 Some(&response.message.text()),
+                None,
             ),
-            Err(error) if error.is_cancelled() => self.end(id, "cancelled", (0, 0), None),
-            Err(error) => self.end(id, error.code(), (0, 0), None),
+            Err(error) => self.failed(id, error),
         }
         Ok(Sent {
             response: outcome?,
@@ -406,9 +433,8 @@ impl Egress {
         )?;
         let outcome = ai.fim(route, &request, token);
         match &outcome {
-            Ok(text) => self.end(id, "ok", (0, 0), Some(text)),
-            Err(error) if error.is_cancelled() => self.end(id, "cancelled", (0, 0), None),
-            Err(error) => self.end(id, error.code(), (0, 0), None),
+            Ok(text) => self.end(id, "ok", (0, 0), Some(text), None),
+            Err(error) => self.failed(id, error),
         }
         outcome
     }
@@ -419,7 +445,7 @@ impl Egress {
             let mut query = db
                 .prepare(
                     "SELECT id, at, workspace, role, provider, model, files, redactions, input,
-                            output, outcome, body
+                            output, outcome, body, params
                      FROM ai_audit ORDER BY id DESC LIMIT ?1",
                 )
                 .map_err(|e| sql_error(&e))?;
@@ -428,6 +454,7 @@ impl Egress {
                     let files: String = row.get(6)?;
                     let redactions: String = row.get(7)?;
                     let body: Option<String> = row.get(11)?;
+                    let failure: Option<String> = row.get(12)?;
                     Ok(AuditEntry {
                         id: row.get(0)?,
                         at: row.get(1)?,
@@ -440,6 +467,9 @@ impl Egress {
                         input: row.get::<_, i64>(8)?.try_into().unwrap_or_default(),
                         output: row.get::<_, i64>(9)?.try_into().unwrap_or_default(),
                         outcome: row.get(10)?,
+                        params: failure
+                            .and_then(|p| serde_json::from_str(&p).ok())
+                            .unwrap_or_default(),
                         body: body.and_then(|b| serde_json::from_str(&b).ok()),
                     })
                 })
