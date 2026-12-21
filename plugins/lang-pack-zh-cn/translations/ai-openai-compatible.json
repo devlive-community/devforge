@@ -5,6 +5,7 @@
   "provider.qwen": "通义千问（DashScope）",
   "provider.moonshot": "Kimi（月之暗面）",
   "provider.zhipu": "智谱 GLM",
+  "provider.stepfun": "阶跃星辰 StepFun",
   "provider.local": "本地模型",
   "provider.custom": "自定义端点",
   "settings.localUrl": "本地模型地址",

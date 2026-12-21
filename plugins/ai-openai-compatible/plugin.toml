@@ -52,6 +52,13 @@ dynamicModels = true
 
 # Models on this computer (Ollama, LM Studio, vLLM…), at the address the settings give.
 [[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "stepfun"
+title = "provider.stepfun"
+impl = "provider"
+hosts = ["api.stepfun.com"]
+dynamicModels = true
+
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
 id = "local"
 title = "provider.local"
 impl = "provider"
@@ -94,6 +101,12 @@ title = "provider.zhipu"
 impl = "accounts"
 host = "open.bigmodel.cn"
 
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "stepfun"
+title = "provider.stepfun"
+impl = "accounts"
+host = "api.stepfun.com"
+
 # The key of the custom endpoint, for the host the user names.
 [[extensions."org.devlive.devforge.platform.account"]]
 id = "custom"
@@ -125,5 +138,5 @@ title = "settings.customFim"
 description = "settings.customFim.hint"
 
 [permissions]
-network = ["api.openai.com", "api.deepseek.com", "dashscope.aliyuncs.com", "api.moonshot.cn", "open.bigmodel.cn", "@settings:ai-openai-compatible.localUrl", "@settings:ai-openai-compatible.customUrl"]
+network = ["api.openai.com", "api.deepseek.com", "dashscope.aliyuncs.com", "api.moonshot.cn", "open.bigmodel.cn", "api.stepfun.com", "@settings:ai-openai-compatible.localUrl", "@settings:ai-openai-compatible.customUrl"]
 secrets = ["own"]

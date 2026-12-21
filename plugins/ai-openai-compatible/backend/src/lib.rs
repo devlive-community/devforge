@@ -46,7 +46,7 @@ pub struct Service {
     pub key_page: Option<&'static str>,
 }
 
-pub const SERVICES: [Service; 7] = [
+pub const SERVICES: [Service; 8] = [
     Service {
         id: "openai",
         base: "https://api.openai.com/v1",
@@ -86,6 +86,14 @@ pub const SERVICES: [Service; 7] = [
         keyless: false,
         dialect: Dialect { openai: false },
         key_page: None,
+    },
+    Service {
+        id: "stepfun",
+        base: "https://api.stepfun.com/v1",
+        fim: None,
+        keyless: false,
+        dialect: Dialect { openai: false },
+        key_page: Some("https://platform.stepfun.com/interface-key"),
     },
     Service {
         id: "local",
@@ -477,7 +485,11 @@ pub fn accounts(env: &dyn Env, method: &str, args: &Value) -> Result<Value> {
                 return Err(Error::new("ai.unauthorized").with("reason", "no key"));
             }
             let mut endpoint = service_on(env, &host).unwrap_or_else(|| Endpoint {
-                service: SERVICES[6].clone(),
+                service: SERVICES
+                    .iter()
+                    .find(|s| s.id == "custom")
+                    .cloned()
+                    .unwrap_or_else(|| SERVICES[SERVICES.len() - 1].clone()),
                 base: format!("https://{host}/v1"),
                 fim: None,
                 key: None,

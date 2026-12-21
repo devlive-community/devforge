@@ -322,3 +322,33 @@ fn the_provider_methods_follow_the_named_provider() {
         .expect_err("unknown");
     assert_eq!(error.code(), "ai.provider-unknown");
 }
+
+#[test]
+fn stepfun_keys_are_checked_at_stepfun() {
+    let fake = Fake {
+        status: 200,
+        body: json!({ "data": [{ "id": "step-3.5-flash" }] }).to_string(),
+        ..Fake::default()
+    };
+    accounts(
+        &fake,
+        "tokenSignIn",
+        &json!({ "host": "api.stepfun.com", "token": "k-step" }),
+    )
+    .expect("sign in");
+    assert_eq!(
+        fake.sent.lock().expect("sent")[0].0,
+        "https://api.stepfun.com/v1/models"
+    );
+    let listed = accounts(&fake, "accounts", &json!({ "service": "stepfun" })).expect("list");
+    assert_eq!(listed.as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        accounts(
+            &fake,
+            "signInMethods",
+            &json!({ "host": "api.stepfun.com" })
+        )
+        .expect("methods")["tokenPage"],
+        "https://platform.stepfun.com/interface-key"
+    );
+}

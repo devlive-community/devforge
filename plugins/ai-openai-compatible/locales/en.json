@@ -5,6 +5,7 @@
   "provider.qwen": "Qwen (DashScope)",
   "provider.moonshot": "Kimi (Moonshot)",
   "provider.zhipu": "GLM (Zhipu)",
+  "provider.stepfun": "StepFun",
   "provider.local": "Local models",
   "provider.custom": "Custom endpoint",
   "settings.localUrl": "Local models address",
