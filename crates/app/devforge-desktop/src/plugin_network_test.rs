@@ -217,3 +217,128 @@ fn requests_are_sent_to_granted_hosts_and_answered_whatever_the_status() {
             .contains(&json!(["content-type", "application/json"]))
     );
 }
+
+/// Answers one connection with `content_type` and `pieces` of a chunked body, `pause_ms` apart.
+fn trickle(content_type: &'static str, pieces: Vec<&'static [u8]>, pause_ms: u64) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("addr"));
+    thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        let mut buffer = [0u8; 4096];
+        let _ = stream.read(&mut buffer);
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nTransfer-Encoding: chunked\r\n\r\n"
+        );
+        for piece in pieces {
+            let _ = write!(stream, "{:x}\r\n", piece.len());
+            let _ = stream.write_all(piece);
+            if write!(stream, "\r\n")
+                .and_then(|()| stream.flush())
+                .is_err()
+            {
+                return;
+            }
+            thread::sleep(std::time::Duration::from_millis(pause_ms));
+        }
+        let _ = write!(stream, "0\r\n\r\n");
+    });
+    url
+}
+
+fn collect(net: &PluginNetwork, params: Value) -> (devforge_base::Result<Value>, Vec<Value>) {
+    let told = std::sync::Mutex::new(Vec::new());
+    let tell = |event: Value| told.lock().expect("told").push(event);
+    let outcome = net.stream(&plugin(), &grants(&["127.0.0.1"]), params, &tell);
+    (outcome, told.into_inner().expect("told"))
+}
+
+#[test]
+fn server_sent_events_reach_the_plugin_one_by_one() {
+    let net = network(&[]);
+    let url = trickle(
+        "text/event-stream",
+        vec![
+            b"event: delta\ndata: {\"t\":\"Hel\"}\n\n",
+            b"event: delta\nda",
+            b"ta: {\"t\":\"lo\"}\n\n",
+        ],
+        20,
+    );
+    let (outcome, told) = collect(
+        &net,
+        json!({ "stream": "s1", "method": "POST", "url": url, "body": "{}", "sse": true }),
+    );
+    let answer = outcome.expect("stream");
+    assert_eq!(answer["cancelled"], json!(false));
+    assert_eq!(told[0]["head"]["status"], json!(200));
+    let events: Vec<&Value> = told.iter().filter_map(|t| t.get("event")).collect();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["event"], json!("delta"));
+    assert_eq!(events[1]["data"], json!("{\"t\":\"lo\"}"));
+    assert!(told.iter().all(|t| t["stream"] == json!("s1")));
+}
+
+#[test]
+fn other_answers_arrive_as_text_without_splitting_characters() {
+    let net = network(&[]);
+    // "é" is two bytes, split between the pieces.
+    let url = trickle("application/json", vec![b"{\"a\":\"\xc3", b"\xa9\"}"], 10);
+    let (outcome, told) = collect(
+        &net,
+        json!({ "stream": "s2", "method": "GET", "url": url, "sse": true }),
+    );
+    outcome.expect("stream");
+    let text: String = told
+        .iter()
+        .filter_map(|t| t.get("data").and_then(Value::as_str))
+        .collect();
+    assert_eq!(text, "{\"a\":\"é\"}");
+}
+
+#[test]
+fn a_stream_is_cancelled_by_name_and_names_are_not_shared() {
+    let net = Arc::new(network(&[]));
+    let url = trickle("text/plain", vec![b"x"; 200], 10);
+    let reader = {
+        let net = Arc::clone(&net);
+        thread::spawn(move || collect(&net, json!({ "stream": "s3", "method": "GET", "url": url })))
+    };
+    thread::sleep(std::time::Duration::from_millis(100));
+    let busy = collect(
+        &net,
+        json!({ "stream": "s3", "method": "GET", "url": "http://127.0.0.1:1/" }),
+    )
+    .0
+    .expect_err("busy");
+    assert_eq!(busy.code(), "net.stream-busy");
+    net.cancel_stream(&plugin(), json!({ "stream": "s3" }));
+    let (outcome, told) = reader.join().expect("reader");
+    assert_eq!(outcome.expect("stream")["cancelled"], json!(true));
+    assert!(told.len() < 200);
+}
+
+#[test]
+fn streams_need_a_granted_host_and_a_sane_timeout() {
+    let net = network(&[]);
+    let denied = net
+        .stream(
+            &plugin(),
+            &grants(&["a.com"]),
+            json!({ "stream": "s", "method": "GET", "url": "http://127.0.0.1:1/" }),
+            &|_| {},
+        )
+        .expect_err("denied");
+    assert_eq!(denied.code(), "net.denied");
+    let limit = net
+        .stream(
+            &plugin(),
+            &grants(&["127.0.0.1"]),
+            json!({ "stream": "s", "method": "GET", "url": "http://127.0.0.1:1/", "timeoutMs": 0 }),
+            &|_| {},
+        )
+        .expect_err("limit");
+    assert_eq!(limit.code(), "net.limit-invalid");
+}

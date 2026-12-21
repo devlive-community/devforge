@@ -300,7 +300,10 @@ impl HostHandler for BackendEvents {
             let workspaces = self.workspaces.as_ref().ok_or_else(not_found)?;
             return workspaces.plugin_request(plugin, method, params);
         }
-        if matches!(method, "net/fetch" | "net/download" | "net/request") {
+        if matches!(
+            method,
+            "net/fetch" | "net/download" | "net/request" | "net/stream"
+        ) {
             let network = self.network.as_ref().ok_or_else(not_found)?;
             let granted = crate::plugin_network::granted_to(plugin, &params)?;
             if &granted != plugin && !plugins.contributes_to(plugin, &granted) {
@@ -320,6 +323,12 @@ impl HostHandler for BackendEvents {
             if method == "net/request" {
                 return network.request(plugin, &grants, params);
             }
+            if method == "net/stream" {
+                let tell = |event: Value| {
+                    plugins.send_event(plugin, crate::plugin_network::STREAMED, &event);
+                };
+                return network.stream(plugin, &grants, params, &tell);
+            }
             return network.fetch(plugin, &grants, params);
         }
         Err(not_found())
@@ -336,6 +345,12 @@ impl HostHandler for BackendEvents {
         }
         if method.starts_with("task/") {
             self.tasks.plugin_notification(plugin, method, params);
+            return;
+        }
+        if method == "net/cancel" {
+            if let Some(network) = &self.network {
+                network.cancel_stream(plugin, params);
+            }
             return;
         }
         if let Some(notices) = &self.notices

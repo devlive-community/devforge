@@ -20,12 +20,21 @@
 //! `maxBytes` bytes (`binary` when they are not UTF-8, `truncated` when there were more). The
 //! host must be granted as for `net/fetch`; an HTTP client asks for every host (`*`).
 //!
-//! All three take `onBehalfOf` (a plugin id): the hosts granted to that plugin then count instead of
+//! A plugin reads an answer while it arrives with `net/stream` (`{stream, method, url,
+//! headers?, body?, sse?, timeoutMs?}`, `stream` a name the plugin picks): the host sends the
+//! plugin `net/streamed` events — first `{stream, head: {status, reason, headers}}`, then
+//! `{stream, data}` with each piece of the body as text, or, with `sse` and a
+//! `text/event-stream` answer, `{stream, event: {event, data, id}}` per server-sent event — and
+//! answers the request once the body ended: `{bytes, millis, cancelled}`. The notification
+//! `net/cancel` (`{stream}`) stops reading. `timeoutMs` caps the whole body (default 10 minutes,
+//! at most an hour). The host must be granted as for `net/fetch`.
+//!
+//! All four take `onBehalfOf` (a plugin id): the hosts granted to that plugin then count instead of
 //! the caller's, when that plugin contributes an extension to a point the caller declares. So a
 //! plugin that installs what its contributors offer reaches the hosts each contributor asked for,
 //! and no others.
 //!
-//! Errors: `net.url-invalid` (`url`), `net.denied` (`plugin`, `host`), `net.limit-invalid`
+//! Errors: `net.url-invalid` (`url`), `net.stream-busy` (`stream`), `net.denied` (`plugin`, `host`), `net.limit-invalid`
 //! (`limit`), `net.path-outside` (`path`), `net.no-data` (`plugin`), `net.checksum-unknown`
 //! (`algorithm`), `net.not-contributor` (`plugin`, `contributor`), `task.cancelled`, and the
 //! downloader's `download.*` codes.
@@ -48,6 +57,12 @@ use crate::tasks::Tasks;
 
 /// How often a download tells its task how far it got.
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+
+/// How long a streamed body may take unless the call says otherwise, and at most.
+pub const DEFAULT_STREAM_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+pub const MAX_STREAM_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+/// The event a streaming plugin is told of its answer with.
+pub const STREAMED: &str = "net/streamed";
 
 /// How much a response may hold unless the call says otherwise.
 pub const DEFAULT_LIMIT: u64 = 4 << 20;
@@ -73,6 +88,27 @@ struct RequestParams {
     body: Option<String>,
     #[serde(default)]
     max_bytes: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StreamParams {
+    stream: String,
+    method: String,
+    url: String,
+    #[serde(default)]
+    headers: Vec<(String, String)>,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    sse: bool,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CancelParams {
+    stream: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -102,6 +138,8 @@ pub struct PluginNetwork {
     tasks: Option<Arc<Tasks>>,
     /// Downloads running for plugins' tasks, to stop when the task is cancelled.
     running: Mutex<HashMap<(PluginId, String), CancellationToken>>,
+    /// Streams being read for plugins, by the name each plugin gave.
+    streams: Mutex<HashMap<(PluginId, String), CancellationToken>>,
 }
 
 impl PluginNetwork {
@@ -111,6 +149,7 @@ impl PluginNetwork {
             settings,
             tasks: None,
             running: Mutex::new(HashMap::new()),
+            streams: Mutex::new(HashMap::new()),
         }
     }
 
@@ -263,6 +302,130 @@ impl PluginNetwork {
             "truncated": answer.truncated,
             "millis": u64::try_from(answer.elapsed.as_millis()).unwrap_or(u64::MAX),
         }))
+    }
+}
+
+impl PluginNetwork {
+    /// Answers a plugin's `net/stream`; `grants` are its `network` permissions and `tell`
+    /// sends the plugin a `net/streamed` event.
+    pub fn stream(
+        &self,
+        plugin: &PluginId,
+        grants: &[String],
+        params: Value,
+        tell: &dyn Fn(Value),
+    ) -> Result<Value> {
+        let params: StreamParams = crate::sessions::from_value(params)?;
+        let limit = params
+            .timeout_ms
+            .map_or(DEFAULT_STREAM_TIMEOUT, Duration::from_millis);
+        if limit.is_zero() || limit > MAX_STREAM_TIMEOUT {
+            return Err(Error::new("net.limit-invalid").with(
+                "limit",
+                u64::try_from(limit.as_millis()).unwrap_or(u64::MAX),
+            ));
+        }
+        self.check(plugin, grants, &params.url)?;
+        let key = (plugin.clone(), params.stream.clone());
+        let token = CancellationToken::new();
+        {
+            let mut streams = lock(&self.streams);
+            if streams.contains_key(&key) {
+                return Err(Error::new("net.stream-busy").with("stream", params.stream.as_str()));
+            }
+            streams.insert(key.clone(), token.clone());
+        }
+        let request = devforge_download::HttpRequest {
+            method: params.method,
+            url: params.url,
+            headers: params.headers,
+            body: params.body.map(String::into_bytes),
+        };
+        let name = params.stream;
+        let events: std::cell::RefCell<Option<devforge_download::SseParser>> =
+            std::cell::RefCell::new(None);
+        let mut text = Utf8Pieces::default();
+        let outcome = self.downloads.downloader().and_then(|downloader| {
+            downloader.stream(
+                &request,
+                limit,
+                &token,
+                &mut |head| {
+                    let event_stream = head.headers.iter().any(|(name, value)| {
+                        name == "content-type" && value.trim_start().starts_with("text/event-stream")
+                    });
+                    if params.sse && event_stream {
+                        *events.borrow_mut() = Some(devforge_download::SseParser::new());
+                    }
+                    tell(json!({
+                        "stream": name,
+                        "head": { "status": head.status, "reason": head.reason, "headers": head.headers },
+                    }));
+                },
+                &mut |piece| match events.borrow_mut().as_mut() {
+                    Some(parser) => {
+                        for event in parser.push(piece) {
+                            tell(json!({
+                                "stream": name,
+                                "event": { "event": event.event, "data": event.data, "id": event.id },
+                            }));
+                        }
+                    }
+                    None => {
+                        let data = text.push(piece);
+                        if !data.is_empty() {
+                            tell(json!({ "stream": name, "data": data }));
+                        }
+                    }
+                },
+            )
+        });
+        lock(&self.streams).remove(&key);
+        let streamed = outcome?;
+        let rest = text.finish();
+        if !rest.is_empty() {
+            tell(json!({ "stream": name, "data": rest }));
+        }
+        Ok(json!({
+            "bytes": streamed.bytes,
+            "millis": u64::try_from(streamed.elapsed.as_millis()).unwrap_or(u64::MAX),
+            "cancelled": streamed.cancelled,
+        }))
+    }
+
+    /// A plugin's `net/cancel`: stops reading its stream, if it still runs.
+    pub fn cancel_stream(&self, plugin: &PluginId, params: Value) {
+        if let Ok(params) = crate::sessions::from_value::<CancelParams>(params)
+            && let Some(token) = lock(&self.streams).get(&(plugin.clone(), params.stream))
+        {
+            token.cancel();
+        }
+    }
+}
+
+/// Text from pieces of UTF-8 that may split a character between them.
+#[derive(Debug, Default)]
+struct Utf8Pieces {
+    carry: Vec<u8>,
+}
+
+impl Utf8Pieces {
+    /// The text `piece` completes; an unfinished character at its end waits for the next.
+    fn push(&mut self, piece: &[u8]) -> String {
+        self.carry.extend_from_slice(piece);
+        let complete = match std::str::from_utf8(&self.carry) {
+            Ok(_) => self.carry.len(),
+            Err(error) if error.error_len().is_none() => error.valid_up_to(),
+            Err(_) => self.carry.len(),
+        };
+        let rest = self.carry.split_off(complete);
+        let text = String::from_utf8_lossy(&self.carry).into_owned();
+        self.carry = rest;
+        text
+    }
+
+    fn finish(&mut self) -> String {
+        String::from_utf8_lossy(&std::mem::take(&mut self.carry)).into_owned()
     }
 }
 

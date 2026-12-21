@@ -252,6 +252,63 @@ pub struct Sent {
     pub millis: u64,
 }
 
+/// What [`Host::stream`] asks for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Split a `text/event-stream` answer into server-sent events.
+    pub sse: bool,
+    /// The longest the whole body may take; the IDE's default (10 minutes) when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<u64>,
+    /// A plugin contributing to one of this plugin's points, whose granted hosts count instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_behalf_of: Option<String>,
+}
+
+/// A piece of an answer [`Host::stream`] reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamPart {
+    /// First: the status and headers (names lowercase).
+    Head {
+        status: u16,
+        reason: String,
+        headers: Vec<(String, String)>,
+    },
+    /// Text of the body as it arrived (never splitting a character).
+    Data(String),
+    /// A server-sent event, when the request asked for them and the answer is an event stream.
+    Event {
+        event: String,
+        data: String,
+        id: Option<String>,
+    },
+}
+
+/// How a stream ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamEnd {
+    pub bytes: u64,
+    pub millis: u64,
+    /// Whether it stopped because the plugin asked (or its call was cancelled).
+    pub cancelled: bool,
+}
+
+/// What reaches a call waiting in [`Host::stream`], in order.
+enum Streaming {
+    Part(Value),
+    Done(Result<Value>),
+}
+
+/// The event the IDE sends pieces of a stream with.
+const STREAMED: &str = "net/streamed";
+
 /// What [`Host::download`] asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -292,6 +349,8 @@ struct Calls {
     next: AtomicI64,
     waiting: Mutex<Waiting>,
     open: Open,
+    /// Calls reading a stream, by its name.
+    streams: Mutex<HashMap<String, mpsc::Sender<Streaming>>>,
 }
 
 impl Calls {
@@ -309,6 +368,21 @@ impl Calls {
     /// The IDE is gone: nothing more will be answered.
     fn close(&self) {
         *self.waiting() = None;
+        self.streams().clear();
+    }
+
+    fn streams(&self) -> std::sync::MutexGuard<'_, HashMap<String, mpsc::Sender<Streaming>>> {
+        self.streams.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Hands a piece of a stream to the call reading it, in the order they came.
+    fn streamed(&self, event: Value) {
+        let Some(name) = event.get("stream").and_then(Value::as_str) else {
+            return;
+        };
+        if let Some(reader) = self.streams().get(name) {
+            let _ = reader.send(Streaming::Part(event));
+        }
     }
 }
 
@@ -500,6 +574,76 @@ impl Host {
             .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))?;
         let sent = self.request_within(SEND_TIMEOUT, "net/request", params)?;
         serde_json::from_value(sent)
+            .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
+    }
+
+    /// Sends `request` as the user set the network up and hands `each` the answer while it
+    /// arrives: its [`StreamPart::Head`] first, then text or server-sent events. `each`
+    /// returns `false` to stop reading (as does cancelling the call this runs in); the pieces
+    /// already on their way are dropped. The host must be granted as for [`Host::fetch`].
+    /// Errors: `net.denied`, `net.url-invalid`, `net.limit-invalid`, `download.network`,
+    /// `process.host.gone`.
+    pub fn stream(
+        &self,
+        request: &StreamRequest,
+        mut each: impl FnMut(StreamPart) -> bool,
+    ) -> Result<StreamEnd> {
+        if current_cancelled() {
+            return Err(Error::cancelled());
+        }
+        let mut params = serde_json::to_value(request)
+            .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))?;
+        let id = self.calls.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let name = format!("stream-{id}");
+        params["stream"] = Value::String(name.clone());
+        let (parts, received) = mpsc::channel();
+        self.calls.streams().insert(name.clone(), parts.clone());
+        let (reply, answer) = mpsc::channel();
+        match self.calls.waiting().as_mut() {
+            Some(waiting) => waiting.insert(id, reply),
+            None => {
+                self.calls.streams().remove(&name);
+                return Err(Error::new("process.host.gone"));
+            }
+        };
+        // The answer comes after every piece: it joins them so the call sees one ordered line.
+        std::thread::spawn(move || {
+            let done = match answer.recv() {
+                Ok(outcome) => outcome.map_err(RpcError::into_error),
+                Err(_) => Err(Error::new("process.host.gone")),
+            };
+            let _ = parts.send(Streaming::Done(done));
+        });
+        if let Err(error) = self.send(&RpcMessage::request(id, "net/stream", params)) {
+            self.calls.waiting().as_mut().map(|map| map.remove(&id));
+            self.calls.streams().remove(&name);
+            return Err(error);
+        }
+        let mut stopped = false;
+        let outcome = loop {
+            let next = {
+                let _blocked = Blocked::begin();
+                received.recv()
+            };
+            let event = match next {
+                Ok(Streaming::Part(event)) => event,
+                Ok(Streaming::Done(done)) => break done,
+                Err(_) => break Err(Error::new("process.host.gone")),
+            };
+            if stopped {
+                continue;
+            }
+            let keep = match part_of(&event) {
+                Some(part) => each(part) && !current_cancelled(),
+                None => !current_cancelled(),
+            };
+            if !keep {
+                stopped = true;
+                let _ = self.notify("net/cancel", json!({ "stream": name }));
+            }
+        };
+        self.calls.streams().remove(&name);
+        serde_json::from_value(outcome?)
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 
@@ -959,6 +1103,11 @@ pub(crate) fn serve_lanes(
                     continue;
                 }
                 "plugin/handleEvent" => match parse::<EventParams>(params) {
+                    // Pieces of a stream go straight to the call reading it, in order.
+                    Ok(p) if p.topic == STREAMED => {
+                        calls.streamed(p.event);
+                        continue;
+                    }
                     Ok(p) => Job::Event {
                         topic: p.topic,
                         event: p.event,
@@ -982,6 +1131,28 @@ pub(crate) fn serve_lanes(
     calls.close();
     pool.finish();
     outcome
+}
+
+/// The piece a `net/streamed` event carries.
+fn part_of(event: &Value) -> Option<StreamPart> {
+    if let Some(head) = event.get("head") {
+        return Some(StreamPart::Head {
+            status: head["status"]
+                .as_u64()
+                .and_then(|s| u16::try_from(s).ok())?,
+            reason: head["reason"].as_str().unwrap_or_default().to_string(),
+            headers: serde_json::from_value(head["headers"].clone()).unwrap_or_default(),
+        });
+    }
+    if let Some(data) = event.get("data").and_then(Value::as_str) {
+        return Some(StreamPart::Data(data.to_string()));
+    }
+    let sse = event.get("event")?;
+    Some(StreamPart::Event {
+        event: sse["event"].as_str().unwrap_or("message").to_string(),
+        data: sse["data"].as_str().unwrap_or_default().to_string(),
+        id: sse["id"].as_str().map(str::to_string),
+    })
 }
 
 #[cfg(test)]

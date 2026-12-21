@@ -873,3 +873,117 @@ fn a_panic_fails_only_its_own_call() {
     );
     ide.finish();
 }
+
+/// Streams through the IDE when its UI asks, stopping after `stop` pieces when given.
+struct Streamer;
+
+impl SerialPlugin for Streamer {
+    fn ui_request(
+        &mut self,
+        host: &Cx,
+        _caller: &UiCaller,
+        _method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        let stop = params["stop"].as_u64();
+        let mut seen = Vec::new();
+        let end = host.stream(
+            &crate::StreamRequest {
+                method: "POST".into(),
+                url: "https://api.example.com/v1/messages".into(),
+                body: Some("{}".into()),
+                sse: true,
+                ..Default::default()
+            },
+            |part| {
+                seen.push(match part {
+                    crate::StreamPart::Head { status, .. } => format!("head {status}"),
+                    crate::StreamPart::Data(text) => format!("data {text}"),
+                    crate::StreamPart::Event { event, data, .. } => format!("{event} {data}"),
+                });
+                stop.is_none_or(|stop| (seen.len() as u64) < stop)
+            },
+        )?;
+        Ok(json!({ "seen": seen, "cancelled": end.cancelled }))
+    }
+}
+
+fn streamed(stream: &str, piece: Value) -> RpcMessage {
+    let mut event = piece;
+    event["stream"] = json!(stream);
+    RpcMessage::notification(
+        "plugin/handleEvent",
+        json!({ "topic": "net/streamed", "event": event }),
+    )
+}
+
+#[test]
+fn streams_hand_their_pieces_on_in_order() {
+    let mut ide = Ide::start(Streamer);
+    ide.ui(1, "go", json!({}));
+    let RpcMessage::Request { id, method, params } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    assert_eq!(method, "net/stream");
+    assert_eq!(params["sse"], json!(true));
+    let stream = params["stream"].as_str().expect("name").to_string();
+    ide.send(&streamed(
+        &stream,
+        json!({ "head": { "status": 200, "reason": "OK", "headers": [] } }),
+    ));
+    for n in 0..5 {
+        ide.send(&streamed(
+            &stream,
+            json!({ "event": { "event": "delta", "data": n.to_string() } }),
+        ));
+    }
+    ide.send(&streamed("someone-else", json!({ "data": "not mine" })));
+    ide.send(&RpcMessage::response(
+        id,
+        Ok(json!({ "bytes": 10, "millis": 3, "cancelled": false })),
+    ));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(
+        outcome.expect("ok"),
+        json!({
+            "seen": ["head 200", "delta 0", "delta 1", "delta 2", "delta 3", "delta 4"],
+            "cancelled": false,
+        })
+    );
+    ide.finish();
+}
+
+#[test]
+fn a_plugin_stops_a_stream_by_returning_false() {
+    let mut ide = Ide::start(Streamer);
+    ide.ui(1, "go", json!({ "stop": 2 }));
+    let RpcMessage::Request { id, params, .. } = ide.next() else {
+        panic!("expected the plugin's request");
+    };
+    let stream = params["stream"].as_str().expect("name").to_string();
+    ide.send(&streamed(
+        &stream,
+        json!({ "head": { "status": 200, "reason": "OK", "headers": [] } }),
+    ));
+    ide.send(&streamed(&stream, json!({ "data": "a" })));
+    let RpcMessage::Notification { method, params } = ide.next() else {
+        panic!("expected the cancel");
+    };
+    assert_eq!(method, "net/cancel");
+    assert_eq!(params, json!({ "stream": stream }));
+    ide.send(&streamed(&stream, json!({ "data": "late" })));
+    ide.send(&RpcMessage::response(
+        id,
+        Ok(json!({ "bytes": 2, "millis": 1, "cancelled": true })),
+    ));
+    let RpcMessage::Response { outcome, .. } = ide.next() else {
+        panic!("expected the answer");
+    };
+    assert_eq!(
+        outcome.expect("ok"),
+        json!({ "seen": ["head 200", "data a"], "cancelled": true })
+    );
+    ide.finish();
+}
