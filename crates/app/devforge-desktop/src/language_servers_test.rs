@@ -716,7 +716,11 @@ platform = ">=0.1.0"
         .definition(info.id, info.version, 13)
         .expect("service");
     assert_eq!(place(&found), (json!(12), json!(17)));
-    assert_eq!(found[0]["path"], json!(file));
+    // The same file, whichever separators the answer writes.
+    assert_eq!(
+        found[0]["path"].as_str().map(std::path::PathBuf::from),
+        Some(file.clone())
+    );
     let asked = asked.lock().expect("asked").clone();
     assert_eq!(asked.len(), 1);
     let (code, method, args) = &asked[0];

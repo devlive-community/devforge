@@ -100,21 +100,22 @@ fn offsets_go_between_the_page_and_bytes() {
 #[test]
 fn answers_become_places_in_the_target_files() {
     let plugin = PluginId::parse("com.example.native").expect("id");
-    let text_of = |path: &Path| match path.to_str() {
-        Some("/p/A.java") => Some("class A {\n  int é;\n}\n".to_string()),
-        _ => None,
-    };
+    // An absolute path on every system.
+    let at = |name: &str| format!("{}/p/{name}", if cfg!(windows) { "C:" } else { "" });
+    let a = at("A.java");
+    let text_of =
+        |path: &Path| (path == Path::new(&a)).then(|| "class A {\n  int é;\n}\n".to_string());
     // `é` starts at byte 16 (line 1, character 6) and ends at byte 18 (character 7).
     let answer = json!([
-        { "path": "/p/A.java", "start": 16, "end": 18 },
-        { "path": "/p/Gone.java", "start": 0, "end": 1 },
-        { "path": "/p/A.java", "start": 17, "end": 18 },
+        { "path": a, "start": 16, "end": 18 },
+        { "path": at("Gone.java"), "start": 0, "end": 1 },
+        { "path": a, "start": 17, "end": 18 },
         { "path": "relative/A.java", "start": 0, "end": 1 },
-        { "path": "/p/A.java", "start": 5, "end": 2 },
+        { "path": a, "start": 5, "end": 2 },
     ]);
     let found = targets(&plugin, &answer, text_of).expect("targets");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].path, PathBuf::from("/p/A.java"));
+    assert_eq!(found[0].path, PathBuf::from(&a));
     let range = found[0].range;
     assert_eq!((range.start.line, range.start.character), (1, 6));
     assert_eq!((range.end.line, range.end.character), (1, 7));

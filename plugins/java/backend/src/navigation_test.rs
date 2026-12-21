@@ -256,7 +256,11 @@ fn without_a_project_model_the_project_folder_is_read_without_build_output() {
         )
         .expect("definition");
     assert!(
-        answer[0]["path"].as_str().expect("path").contains("/q/"),
+        answer[0]["path"]
+            .as_str()
+            .expect("path")
+            .replace('\\', "/")
+            .contains("/q/"),
         "{answer}"
     );
 
@@ -710,7 +714,7 @@ fn renames_are_change_sets_of_the_project() {
         ]
     );
     assert_eq!(changes[0]["edits"][0]["category"], "comment");
-    assert_eq!(changes[2]["to"], json!(main.join("p/Gadget.java")));
+    assert_eq!(changes[2]["to"], json!(main.join("p").join("Gadget.java")));
 
     asked["newName"] = json!("class");
     assert_eq!(
@@ -763,7 +767,10 @@ fn moves_are_change_sets_of_the_project() {
         .map(|c| c["kind"].as_str().expect("kind"))
         .collect();
     assert_eq!(kinds, ["edit", "edit", "move"]);
-    assert_eq!(set["changes"][2]["to"], json!(main.join("q/Thing.java")));
+    assert_eq!(
+        set["changes"][2]["to"],
+        json!(main.join("q").join("Thing.java"))
+    );
     // Thing is not public: User, left in p, can no longer reach it.
     assert_eq!(set["conflicts"][0]["key"], "java.move.loses-access");
 }

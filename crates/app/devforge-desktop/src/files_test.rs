@@ -20,7 +20,12 @@ struct Fixture {
 
 fn fixture() -> Fixture {
     let temp = tempfile::tempdir().expect("temp");
-    let root = temp.path().canonicalize().expect("canonical");
+    // Without Windows' `\\?\` prefix, which file paths the IDE hands around never carry.
+    let canonical = temp.path().canonicalize().expect("canonical");
+    let root = canonical
+        .to_str()
+        .and_then(|text| text.strip_prefix(r"\\?\"))
+        .map_or(canonical.clone(), PathBuf::from);
     fs::create_dir_all(root.join("src/app")).expect("folders");
     fs::write(root.join("src/app/Main.java"), "class Main {}\n").expect("write");
     fs::write(root.join("README.md"), "# readme\n").expect("write");

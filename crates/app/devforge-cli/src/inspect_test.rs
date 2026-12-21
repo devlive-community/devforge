@@ -53,13 +53,13 @@ fn problems_are_located_written_out_and_counted() {
     };
     let options = Options {
         project: project.path().to_path_buf(),
-        classpath: vec![project.path().join("lib/a.jar")],
+        classpath: vec![project.path().join("lib").join("a.jar")],
         ..Options::default()
     };
     let report = inspect(&[plugins.path().to_path_buf()], &options, &call).expect("inspect");
     assert_eq!(
         seen.borrow()["classpath"][0],
-        json!(project.path().join("lib/a.jar"))
+        json!(project.path().join("lib").join("a.jar"))
     );
     assert_eq!((report.errors, report.warnings), (1, 1));
     let unused = &report.problems[2];

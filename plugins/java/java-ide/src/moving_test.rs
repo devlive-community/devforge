@@ -75,7 +75,11 @@ fn moves(moved: &Rename) -> Vec<(String, String)> {
     moved
         .moved
         .iter()
-        .map(|(from, to)| (from.display().to_string(), to.display().to_string()))
+        // With `/` between folders whatever the system joined them with.
+        .map(|(from, to)| {
+            let text = |path: &std::path::Path| path.display().to_string().replace('\\', "/");
+            (text(from), text(to))
+        })
         .collect()
 }
 

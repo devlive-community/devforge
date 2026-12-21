@@ -66,7 +66,12 @@ fn runs_in_the_folder_and_reports_the_exit_code() {
         .create("w1", Some(folder.path().to_path_buf()), 80, 24)
         .expect("create");
     assert_eq!(info.title, "sh");
-    assert_eq!(info.exit_code, None);
+    // A fast machine may have seen the shell end before the terminal was handed back.
+    assert!(
+        matches!(info.exit_code, None | Some(3)),
+        "{:?}",
+        info.exit_code
+    );
     wait(&events, |events| exited(events).is_some());
     let events = events.lock().expect("events");
     assert!(events.iter().all(|(window, _, _)| window == "w1"));
