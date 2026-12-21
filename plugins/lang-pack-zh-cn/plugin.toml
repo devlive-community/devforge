@@ -26,6 +26,7 @@ targets = [
   { plugin = "org.devlive.devforge.ai-enterprise", version = ">=0.1.0, <1.0.0", file = "translations/ai-enterprise.json" },
   { plugin = "org.devlive.devforge.ai-index", version = ">=0.1.0, <1.0.0", file = "translations/ai-index.json" },
   { plugin = "org.devlive.devforge.ai-java", version = ">=0.1.0, <1.0.0", file = "translations/ai-java.json" },
+  { plugin = "org.devlive.devforge.ai-review", version = ">=0.1.0, <1.0.0", file = "translations/ai-review.json" },
   { plugin = "org.devlive.devforge.mcp-server", version = ">=0.1.0, <1.0.0", file = "translations/mcp-server.json" },
   { plugin = "org.devlive.devforge.lombok", version = ">=0.1.0, <1.0.0", file = "translations/lombok.json" },
   { plugin = "org.devlive.devforge.spring", version = ">=0.1.0, <1.0.0", file = "translations/spring.json" },
