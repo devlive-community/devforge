@@ -684,6 +684,10 @@
       "io": "无法读取或保存项目模型：{reason}",
       "no-project": "没有打开的项目",
       "not-importer": "插件 {plugin} 不能导入项目"
+    },
+    "inline": {
+      "unavailable": "行内建议尚未就绪",
+      "answer-invalid": "{plugin} 给出的建议无法读取（{reason}）"
     }
   },
   "menu": {
@@ -955,7 +959,9 @@
       "insertSpaces": "用空格缩进",
       "wordWrap": "自动换行",
       "lineNumbers": "显示行号",
-      "inlayHints": "显示嵌入提示"
+      "inlayHints": "显示嵌入提示",
+      "inlineSuggestions": "显示行内建议",
+      "inlineSuggestionsHint": "插件在光标处建议的文字以灰色显示：Tab 接受，Esc 拒绝"
     },
     "title": "设置",
     "pageList": "设置页面",

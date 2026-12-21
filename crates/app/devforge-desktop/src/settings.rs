@@ -217,6 +217,11 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                     "inlayHints": {
                         "type": "boolean", "default": true,
                         "title": "settings.editor.inlayHints", "x-order": 6
+                    },
+                    "inlineSuggestions": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.editor.inlineSuggestions",
+                        "description": "settings.editor.inlineSuggestionsHint", "x-order": 7
                     }
                 }
             }),

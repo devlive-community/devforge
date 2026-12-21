@@ -42,6 +42,7 @@ export type {
   TextEdit,
 } from "./language.ts";
 export type { InlayHint } from "./inlay.ts";
+export { acceptInlineSuggestion, inlineSuggestion, rejectInlineSuggestion, type InlineSource } from "./inlineCompletion.ts";
 export type { TemplateItem, TemplateProvider, TemplatesAt } from "./templates.ts";
 export type { Signature, SignatureHelpAnswer } from "./signature.ts";
 export { DecorationLayers, highlightClass, mapLayer } from "./decorations.ts";

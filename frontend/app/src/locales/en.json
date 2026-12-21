@@ -684,6 +684,10 @@
       "io": "The project model could not be read or saved: {reason}",
       "no-project": "No project is open",
       "not-importer": "The plugin {plugin} does not import projects"
+    },
+    "inline": {
+      "unavailable": "Inline suggestions are not ready yet",
+      "answer-invalid": "{plugin} gave a suggestion that cannot be read ({reason})"
     }
   },
   "menu": {
@@ -955,7 +959,9 @@
       "insertSpaces": "Indent with spaces",
       "wordWrap": "Wrap long lines",
       "lineNumbers": "Show line numbers",
-      "inlayHints": "Show inlay hints"
+      "inlayHints": "Show inlay hints",
+      "inlineSuggestions": "Show inline suggestions",
+      "inlineSuggestionsHint": "Text plugins suggest at the cursor, in gray: Tab takes it, Escape turns it down"
     },
     "title": "Settings",
     "pageList": "Settings pages",

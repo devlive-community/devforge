@@ -228,6 +228,23 @@ export function EditorPane({
       save: () => void documentCall("document/save", id),
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
       onPath: setPath,
+      inline: {
+        enabled: () => useSettings.getState().values["editor.inlineSuggestions"] !== false,
+        settled: () => settled(created.sync),
+        version: () => created.sync.version,
+        ask: async (version, offset, signal) => {
+          // One at a time for this editor: a newer request replaces the one before it.
+          const request = `${source}:${id}`;
+          const cancel = () => void call("inline/cancel", { request }).catch(() => {});
+          signal.addEventListener("abort", cancel, { once: true });
+          try {
+            const answer = await call<{ text: string; plugin: string } | null>("inline/complete", { version, offset, request });
+            return answer?.text ?? null;
+          } finally {
+            signal.removeEventListener("abort", cancel);
+          }
+        },
+      },
       breakpoints: {
         onChange: (list) => setFileBreakpoints(tab.document.path, list),
         describe: describeBreakpoint,

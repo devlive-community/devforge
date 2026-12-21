@@ -40,7 +40,8 @@ fn platform_pages_list_their_settings_in_order() {
             "editor.insertSpaces",
             "editor.wordWrap",
             "editor.lineNumbers",
-            "editor.inlayHints"
+            "editor.inlayHints",
+            "editor.inlineSuggestions"
         ]
     );
     assert_eq!(editor.properties[0].value, json!(13));

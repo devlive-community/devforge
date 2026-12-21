@@ -109,6 +109,7 @@ pub struct Targets {
     pub settings: Arc<SettingsService>,
     pub structures: Arc<Structures>,
     pub formatters: Arc<Formatters>,
+    pub inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     pub annotators: Arc<Annotators>,
     pub change_trackers: Arc<ChangeTrackers>,
     pub accounts: Arc<Accounts>,
@@ -1223,6 +1224,11 @@ impl Plugins {
                 .formatters
                 .add(file_provider(FORMATTER_POINT, &id, payload)?);
         }
+        for payload in extensions(manifest, crate::inline_completions::INLINE_COMPLETION_POINT) {
+            self.targets
+                .inline_completions
+                .add(crate::inline_completions::provider_def(&id, payload)?);
+        }
         for payload in extensions(manifest, GENERATOR_POINT) {
             self.targets
                 .generators
@@ -1272,6 +1278,7 @@ impl Plugins {
         self.targets.ai_tools.remove_plugin(plugin);
         self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
+        self.targets.inline_completions.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
         self.targets.change_trackers.remove_plugin(plugin);
         self.targets.accounts.remove_plugin(plugin);

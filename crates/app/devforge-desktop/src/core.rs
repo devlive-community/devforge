@@ -120,6 +120,7 @@ pub struct Core {
     grammars: Arc<Grammars>,
     structures: Arc<Structures>,
     formatters: Arc<Formatters>,
+    inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     annotators: Arc<Annotators>,
     change_trackers: Arc<ChangeTrackers>,
     accounts: Arc<Accounts>,
@@ -286,6 +287,7 @@ impl Core {
         // The names in those indexes goto class and goto symbol search.
         let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
+        let inline_completions = Arc::new(crate::inline_completions::InlineCompletions::default());
         let annotators = Arc::new(Annotators::default());
         let change_trackers = Arc::new(ChangeTrackers::default());
         let accounts = Arc::new(Accounts::default());
@@ -328,6 +330,7 @@ impl Core {
             settings: Arc::clone(&settings),
             structures: Arc::clone(&structures),
             formatters: Arc::clone(&formatters),
+            inline_completions: Arc::clone(&inline_completions),
             annotators: Arc::clone(&annotators),
             change_trackers: Arc::clone(&change_trackers),
             accounts: Arc::clone(&accounts),
@@ -362,6 +365,13 @@ impl Core {
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("index.unavailable"))?
                 .call_code(plugin, implementation, method, args)
+        });
+        let reach = Arc::downgrade(&plugins);
+        inline_completions.set_caller(move |plugin, implementation, method, args, timeout| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("inline.unavailable"))?
+                .call_code_within(plugin, implementation, method, args, timeout)
         });
         let reach = Arc::downgrade(&plugins);
         formatters.set_caller(move |plugin, implementation, method, args| {
@@ -884,6 +894,7 @@ impl Core {
             grammars,
             structures,
             formatters,
+            inline_completions,
             annotators,
             change_trackers,
             accounts,
@@ -1137,6 +1148,8 @@ impl Core {
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
         self.formatters.serve(&self.documents, &mut router)?;
+        self.inline_completions
+            .serve(&self.documents, &mut router)?;
         self.annotators.serve(&self.documents, &mut router)?;
         self.change_trackers.serve(&self.documents, &mut router)?;
         self.accounts.serve(&mut router)?;

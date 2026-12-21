@@ -60,6 +60,7 @@ import {
   showHierarchyAt,
 } from "./language.ts";
 import { inlayHintsShown, refreshInlayHints } from "./inlay.ts";
+import { inlineCompletion, type InlineSource } from "./inlineCompletion.ts";
 import { showSignatures, signatureSource } from "./signature.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
@@ -140,6 +141,8 @@ export interface EditorOptions {
   onError?: (reason: unknown) => void;
   /** The document's language servers, if the page reaches them. */
   language?: LanguageProvider;
+  /** Text suggested at the cursor, if the page asks plugins for it. */
+  inline?: InlineSource;
   /** Breakpoints in a gutter, if the page keeps them. */
   breakpoints?: BreakpointOptions;
   /** The text cannot be changed (the cursor and selection still move). */
@@ -287,6 +290,7 @@ export const theme = EditorView.theme({
   ".cm-df-signatures": { padding: "4px 0", fontFamily: "var(--font-mono)", fontSize: "12px", maxWidth: "720px", maxHeight: "240px", overflow: "auto" },
   ".cm-df-signature": { padding: "1px 10px", whiteSpace: "pre-wrap", color: "var(--df-fg)" },
   ".cm-df-signature-active": { backgroundColor: "var(--df-hover)" },
+  ".cm-df-ghost": { color: "var(--df-fg-subtle)", whiteSpace: "pre", pointerEvents: "none" },
   ".cm-df-signature-unfit": { color: "var(--df-fg-subtle)" },
   ".cm-df-signature-parameter": { fontWeight: "700", color: "var(--df-primary)" },
   ".cm-df-inlay": {
@@ -437,6 +441,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     highlightActiveLine(),
     highlightSelectionMatches(),
     options.language ? language(options.language, sync, options.onError ?? (() => {})) : [],
+    options.inline && !options.readOnly ? inlineCompletion(options.inline, options.onError ?? (() => {})) : [],
     keymap.of([
       { key: "Mod-z", run: () => (options.undo(), true), preventDefault: true },
       { key: "Mod-Shift-z", run: () => (options.redo(), true), preventDefault: true },

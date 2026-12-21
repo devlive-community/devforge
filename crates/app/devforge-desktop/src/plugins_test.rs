@@ -114,6 +114,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         files: Arc::new(PluginFiles::new()),
         structures: Arc::default(),
         formatters: Arc::default(),
+        inline_completions: Default::default(),
         annotators: Arc::default(),
         change_trackers: Arc::default(),
         accounts: Arc::default(),

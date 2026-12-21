@@ -38,6 +38,7 @@ mod hot_exit;
 mod i18n;
 mod indexing;
 mod injection;
+mod inline_completions;
 mod keymaps;
 mod language_servers;
 mod language_services;
