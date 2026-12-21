@@ -125,6 +125,8 @@ impl Edits {
     /// the completion role. `None`, without asking, when AI is off, no completion model is set
     /// (a chat model is not used instead: it may not fill in) or the AI ignore rules keep the
     /// file home: a suggestion is only ever offered, never a reason to stop the user.
+    /// `context` is other files' text (absolute path, text) worth knowing, sent ahead of the
+    /// prefix under a comment naming each.
     #[allow(clippy::too_many_arguments)]
     pub fn fill(
         &self,
@@ -132,6 +134,7 @@ impl Edits {
         path: &std::path::Path,
         prefix: String,
         suffix: String,
+        context: Vec<(std::path::PathBuf, String)>,
         max_tokens: u32,
         stop: Vec<String>,
         token: &CancellationToken,
@@ -153,19 +156,44 @@ impl Edits {
         if declared.is_some_and(|m| !m.can(devforge_ai::Capability::Fim)) {
             return Ok(None);
         }
-        let file = workspace
-            .and_then(|root| path.strip_prefix(root).ok())
-            .map(|relative| relative.to_string_lossy().replace('\\', "/"));
+        let relative_of = |file: &std::path::Path| {
+            workspace
+                .and_then(|root| file.strip_prefix(root).ok())
+                .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+        };
+        let file = relative_of(path);
         let exchange = Exchange {
             workspace: workspace.map(std::path::Path::to_path_buf),
             role: "completion".into(),
-            files: file.into_iter().collect(),
+            files: file.clone().into_iter().collect(),
         };
         if Egress::check_files(&exchange).is_err() {
             return Ok(None);
         }
+        // Other files' text goes along only from inside the workspace and where the ignore
+        // rules let it, each under a comment naming it.
+        let ignore = workspace.map(Egress::ignore);
+        let mut exchange = exchange;
+        let mut lead = String::new();
+        for (other, text) in context.into_iter().take(FILL_CONTEXT_FILES) {
+            let (Some(relative), Some(ignore)) = (relative_of(&other), ignore.as_ref()) else {
+                continue;
+            };
+            if ignore.ignores(&relative) || Some(&relative) == file.as_ref() {
+                continue;
+            }
+            let text: String = text.chars().take(FILL_CONTEXT_CHARS).collect();
+            let mark = comment_mark(&relative);
+            lead.push_str(&format!("{mark} {relative}\n{}\n\n", text.trim_end()));
+            exchange.files.push(relative);
+        }
+        if !lead.is_empty()
+            && let Some(file) = &file
+        {
+            lead.push_str(&format!("{} {file}\n", comment_mark(file)));
+        }
         let request = FimRequest {
-            prefix,
+            prefix: lead + &prefix,
             suffix,
             max_tokens,
             stop,
@@ -348,3 +376,26 @@ pub fn serve(edits: &Arc<Edits>, router: &mut Router) -> Result<()> {
 #[cfg(test)]
 #[path = "ai_edit_test.rs"]
 mod tests;
+
+/// The most other files [`Edits::fill`] sends, and the most of each.
+const FILL_CONTEXT_FILES: usize = 8;
+const FILL_CONTEXT_CHARS: usize = 8_000;
+
+/// The line comment of the language of `path`, guessed from its extension, to name a file in
+/// a prompt.
+pub fn comment_mark(path: &str) -> &'static str {
+    let extension = path
+        .rsplit_once('.')
+        .map_or("", |(_, e)| e)
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "py" | "rb" | "sh" | "bash" | "zsh" | "yaml" | "yml" | "toml" | "properties" | "r"
+        | "pl" | "ps1" | "cmake" | "dockerfile" | "mk" | "conf" | "ini" | "gradle.kts" => "#",
+        "sql" | "lua" | "hs" | "elm" => "--",
+        "html" | "xml" | "vue" | "svelte" | "md" => "<!--",
+        "clj" | "lisp" | "el" | "scm" => ";",
+        "erl" | "tex" => "%",
+        "vim" => "\"",
+        _ => "//",
+    }
+}

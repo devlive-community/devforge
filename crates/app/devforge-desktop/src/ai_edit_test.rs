@@ -13,6 +13,7 @@ use crate::settings::SettingsService;
 struct Scripted {
     answer: String,
     seen: Mutex<Vec<Request>>,
+    filled: Mutex<Vec<FimRequest>>,
 }
 
 impl Backend for Scripted {
@@ -44,6 +45,7 @@ impl Backend for Scripted {
         request: &FimRequest,
         _token: &CancellationToken,
     ) -> Result<String> {
+        self.filled.lock().expect("filled").push(request.clone());
         Ok(format!("{}|{}", self.answer, request.stop.join("")))
     }
 }
@@ -61,6 +63,7 @@ fn setup(answer: &str) -> (Edits, Arc<SettingsService>, Arc<Scripted>) {
     let backend = Arc::new(Scripted {
         answer: answer.into(),
         seen: Mutex::default(),
+        filled: Mutex::default(),
     });
     let ai = Arc::new(Ai::new(Arc::clone(&backend) as Arc<dyn Backend>));
     ai.add(ProviderDef {
@@ -214,6 +217,7 @@ fn filling_in_asks_only_the_completion_model_and_stays_quiet_otherwise() {
                 &root.path().join(name),
                 "a = ".into(),
                 ";".into(),
+                Vec::new(),
                 64,
                 vec!["\n".into()],
                 &CancellationToken::new(),
@@ -239,4 +243,41 @@ fn filling_in_asks_only_the_completion_model_and_stays_quiet_otherwise() {
     assert_eq!(fill("src/a.rs").as_deref(), Some("x + 1|\n"));
     // A file the AI ignore rules keep home is not sent.
     assert_eq!(fill(".env"), None);
+}
+
+#[test]
+fn other_files_go_along_under_their_names_unless_ignored() {
+    let (edits, settings, backend) = setup("1");
+    settings
+        .set(
+            ROLES,
+            json!({ "completion": { "provider": "com.example.ai.p", "model": "coder" } }),
+        )
+        .expect("set");
+    let root = tempfile::tempdir().expect("root");
+    let at = |name: &str| root.path().join(name);
+    edits
+        .fill(
+            Some(root.path()),
+            &at("src/main.py"),
+            "x = ".into(),
+            "\n".into(),
+            vec![
+                (at("src/util.py"), "def two():\n    return 2\n".into()),
+                (at(".env"), "KEY=secret".into()),
+                (
+                    std::path::PathBuf::from("/elsewhere/a.py"),
+                    "outside".into(),
+                ),
+            ],
+            64,
+            Vec::new(),
+            &CancellationToken::new(),
+        )
+        .expect("fill");
+    let filled = backend.filled.lock().expect("filled");
+    assert_eq!(
+        filled[0].prefix,
+        "# src/util.py\ndef two():\n    return 2\n\n# src/main.py\nx = "
+    );
 }

@@ -120,6 +120,7 @@ impl Plugin for CompletionPlugin {
             suffix: args.suffix.clone(),
             max_tokens: Some(ask.max_tokens),
             stop: ask.stop,
+            ..AiComplete::default()
         };
         let text = cx.host().ai_complete(&request, TIMEOUT)?;
         let items: Vec<Value> = text

@@ -17,7 +17,8 @@
 //! requests the settings it declared (see `settings.rs`), its `run/start` requests run a
 //! configuration of one of its own run configuration types (see `executions.rs`), and its
 //! `editor/text` requests (`{path}`) answer the text of the file's open document as the editor
-//! holds it, unsaved changes included, or null when the file is not open. With the permission
+//! holds it, unsaved changes included, or null when the file is not open; `editor/documents`
+//! answers the files open in editors (`{paths}`, absolute). With the permission
 //! `secrets = ["own"]`, its `secrets/get` (`{name}` → `{value}` or null), `secrets/set`
 //! (`{name, value}`) and `secrets/delete` (`{name}`) keep secrets of its own, such as tokens, in
 //! the operating system's credential store (`secrets.not-permitted` without the permission).
@@ -293,6 +294,13 @@ impl HostHandler for BackendEvents {
                 max_tokens: Option<u32>,
                 #[serde(default)]
                 stop: Vec<String>,
+                #[serde(default)]
+                context: Vec<ContextFile>,
+            }
+            #[derive(Deserialize)]
+            struct ContextFile {
+                path: std::path::PathBuf,
+                text: String,
             }
             let permitted = plugins.registry().get(plugin).is_some_and(|record| {
                 record
@@ -312,11 +320,22 @@ impl HostHandler for BackendEvents {
                 &args.path,
                 args.prefix,
                 args.suffix,
+                args.context.into_iter().map(|c| (c.path, c.text)).collect(),
                 args.max_tokens.unwrap_or(256).clamp(1, 2048),
                 args.stop,
                 &devforge_base::CancellationToken::new(),
             )?;
             return Ok(text.map_or(Value::Null, |text| serde_json::json!({ "text": text })));
+        }
+        if method == "editor/documents" {
+            let documents = self.documents.as_ref().ok_or_else(not_found)?;
+            let open: Vec<String> = documents
+                .open_documents()
+                .into_iter()
+                .map(|open| open.path)
+                .filter(|path| std::path::Path::new(path).is_absolute())
+                .collect();
+            return Ok(serde_json::json!({ "paths": open }));
         }
         if method == "editor/text" {
             #[derive(Deserialize)]

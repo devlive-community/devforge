@@ -232,6 +232,18 @@ pub struct AiComplete {
     /// Where the model stops, such as a blank line.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub stop: Vec<String>,
+    /// Other files' code worth knowing, sent ahead of the prefix (at most 8, 8000 characters
+    /// each); a file outside the workspace or kept home by the AI ignore rules is left out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub context: Vec<ContextFile>,
+}
+
+/// A piece of another file for [`AiComplete::context`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ContextFile {
+    /// Absolute.
+    pub path: std::path::PathBuf,
+    pub text: String,
 }
 
 /// A request [`Host::http`] sends as it is.
@@ -593,6 +605,17 @@ impl Host {
     pub fn editor_text(&self, path: &std::path::Path) -> Result<Option<String>> {
         let answer = self.request("editor/text", json!({ "path": path }))?;
         Ok(answer["text"].as_str().map(str::to_string))
+    }
+
+    /// The files open in editors, absolute.
+    pub fn open_documents(&self) -> Result<Vec<std::path::PathBuf>> {
+        let answer = self.request("editor/documents", json!({}))?;
+        Ok(answer["paths"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|path| path.as_str().map(std::path::PathBuf::from))
+            .collect())
     }
 
     /// Sends `request` as the user set the network up and answers whatever the server says,
