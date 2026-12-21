@@ -67,7 +67,7 @@ pub fn default_data_dir() -> Result<PathBuf> {
 }
 
 pub fn open(path: &Path, data_dir: &Path) -> Result<ProjectSummary> {
-    let absolute = std::fs::canonicalize(path).map_err(|err| {
+    let absolute = devforge_base::path::canonical(path).map_err(|err| {
         Error::new("cli.path.invalid")
             .with("path", path.display().to_string())
             .with("reason", err.to_string())

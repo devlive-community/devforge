@@ -95,7 +95,7 @@ impl Projects {
     /// Opens the directory at `path` and puts it at the top of the recent projects.
     pub fn open(&self, path: &Path) -> Result<ProjectInfo> {
         let missing = || Error::new("project.not-found").with("path", path.display().to_string());
-        let path = path.canonicalize().map_err(|_| missing())?;
+        let path = devforge_base::path::canonical(path).map_err(|_| missing())?;
         if !path.is_dir() {
             return Err(
                 Error::new("project.not-a-directory").with("path", path.display().to_string())

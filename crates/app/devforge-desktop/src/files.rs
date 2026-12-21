@@ -99,13 +99,14 @@ impl Files {
             .shell()
             .project_of(window)
             .ok_or_else(|| Error::new("files.no-project"))?;
-        fs::canonicalize(&root).map_err(|e| io("file.not-found", &root, &e))
+        devforge_base::path::canonical(&root).map_err(|e| io("file.not-found", &root, &e))
     }
 
     /// `path`, which must exist inside `window`'s project.
     fn inside(&self, window: &str, path: &Path) -> Result<(PathBuf, PathBuf)> {
         let root = self.root(window)?;
-        let path = fs::canonicalize(path).map_err(|e| io("file.not-found", path, &e))?;
+        let path =
+            devforge_base::path::canonical(path).map_err(|e| io("file.not-found", path, &e))?;
         if !path.starts_with(&root) || path.components().any(|c| c == Component::ParentDir) {
             return Err(
                 Error::new("files.outside-project").with("path", path.display().to_string())
@@ -268,7 +269,7 @@ impl Files {
             .open_documents()
             .into_iter()
             .filter_map(|document| {
-                let file = fs::canonicalize(&document.path).ok()?;
+                let file = devforge_base::path::canonical(Path::new(&document.path)).ok()?;
                 file.starts_with(path).then_some((file, document.dirty))
             })
             .collect()
@@ -396,7 +397,7 @@ fn relative(root: &Path, path: &Path) -> String {
 fn same_file_differently_cased(from: &Path, to: &Path) -> bool {
     from != to
         && from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase()
-        && fs::canonicalize(to).is_ok_and(|to| to == from)
+        && devforge_base::path::canonical(to).is_ok_and(|to| to == from)
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@
 pub mod cancel;
 pub mod error;
 pub mod id;
+pub mod path;
 
 pub use cancel::CancellationToken;
 pub use error::{Error, ParamValue, Result};
