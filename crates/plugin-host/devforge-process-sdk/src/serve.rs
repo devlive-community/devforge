@@ -670,6 +670,25 @@ impl Host {
         Ok((answer["text"].as_str().unwrap_or("").to_string(), files))
     }
 
+    /// Which of `paths` (relative to the project at `workspace`, `/` between folders) the AI
+    /// ignore rules keep from the AI: what a plugin must not hand it.
+    pub fn ai_ignored(
+        &self,
+        workspace: &std::path::Path,
+        paths: &[String],
+    ) -> Result<std::collections::HashSet<String>> {
+        let answer = self.request(
+            "ai/ignored",
+            json!({ "workspace": workspace, "paths": paths }),
+        )?;
+        Ok(answer["ignored"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p.as_str().map(str::to_string))
+            .collect())
+    }
+
     /// The files open in editors, absolute.
     pub fn open_documents(&self) -> Result<Vec<std::path::PathBuf>> {
         let answer = self.request("editor/documents", json!({}))?;

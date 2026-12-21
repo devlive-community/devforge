@@ -355,3 +355,26 @@ fn credentials_of_accounts_go_only_to_plugins_permitted_them() {
         .expect_err("refused");
     assert_eq!(refused.code(), "accounts.not-permitted");
 }
+
+#[test]
+fn plugins_learn_which_files_the_ai_ignore_rules_keep_home() {
+    let f = fixture();
+    let dir = tempfile::tempdir().expect("temp");
+    fs::create_dir_all(dir.path().join(".devforge")).expect("dir");
+    fs::write(dir.path().join(".devforge/aiignore"), "secret/\n").expect("rules");
+    let events = BackendEvents::new(
+        Arc::clone(&f._windows),
+        Arc::clone(&f.views),
+        Arc::new(Tasks::new()),
+        Arc::downgrade(&f.plugins),
+    );
+    let echo = PluginId::parse(ECHO).expect("id");
+    let answer = events
+        .request(
+            &echo,
+            "ai/ignored",
+            json!({ "workspace": dir.path(), "paths": ["src/a.rs", "secret/k.txt", ".env"] }),
+        )
+        .expect("ignored");
+    assert_eq!(answer, json!({ "ignored": ["secret/k.txt", ".env"] }));
+}

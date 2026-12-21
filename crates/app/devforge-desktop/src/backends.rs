@@ -363,6 +363,21 @@ impl HostHandler for BackendEvents {
             )?;
             return Ok(text.map_or(Value::Null, |text| serde_json::json!({ "text": text })));
         }
+        if method == "ai/ignored" {
+            #[derive(Deserialize)]
+            struct Args {
+                workspace: std::path::PathBuf,
+                paths: Vec<String>,
+            }
+            let args: Args = from_value(params)?;
+            let ignore = crate::ai_egress::Egress::ignore(&args.workspace);
+            let ignored: Vec<&String> = args
+                .paths
+                .iter()
+                .filter(|path| ignore.ignores(path.as_str()))
+                .collect();
+            return Ok(serde_json::json!({ "ignored": ignored }));
+        }
         if matches!(method, "ai/tools" | "ai/callTool") {
             #[derive(Deserialize)]
             struct Args {
