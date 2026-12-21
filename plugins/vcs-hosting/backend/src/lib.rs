@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::roots::{Nested, project_roots};
-use devforge_process_sdk::{Cx, Plugin, SendRequest, Sent, UiCaller};
+use devforge_process_sdk::{Cx, Plugin, Reply, SendRequest, Sent, ServiceCall, UiCaller};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -389,7 +389,39 @@ pub struct HostingPlugin {
     sessions: accounts::Sessions,
 }
 
+/// The service other plugins call (`devforge:vcs-hosting/pulls@1.0.0`): a project's hosted
+/// repositories, their pull requests, one with its files (and their patches) and
+/// conversation, and a comment added to it, as the user signed in. Each call names the project
+/// (`project`, absolute) besides what the window's call takes.
+pub const PULLS_SERVICE: &str = "pulls";
+const SERVICE_METHODS: &[&str] = &["repositories", "pulls", "pull", "comment"];
+
+/// Answers a call `method` of the pulls service. Errors: `plugin.service.unsupported`
+/// (`method`), `vcs-hosting.no-project`, and those of the window's calls.
+pub fn serve_pulls(method: &str, args: Value, git: &Git, host: &dyn Host) -> Result<Value> {
+    if !SERVICE_METHODS.contains(&method) {
+        return Err(Error::new("plugin.service.unsupported").with("method", method));
+    }
+    let project = args["project"].as_str().map(PathBuf::from);
+    match project {
+        Some(project) if project.is_absolute() => handle(&project, method, args, git, host),
+        _ => Err(Error::new("vcs-hosting.no-project")),
+    }
+}
+
 impl Plugin for HostingPlugin {
+    fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
+        if call.implementation != PULLS_SERVICE {
+            reply.send(Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation)
+                .with("method", call.method)));
+            return;
+        }
+        let answer = Git::located()
+            .and_then(|git| serve_pulls(&call.method, call.args.clone(), &git, &HostOf(cx)));
+        reply.send(answer);
+    }
+
     fn ui_request(&self, cx: &Cx, caller: &UiCaller, method: &str, params: Value) -> Result<Value> {
         let project = caller
             .project

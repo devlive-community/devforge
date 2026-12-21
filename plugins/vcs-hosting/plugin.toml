@@ -16,6 +16,13 @@ platform = ">=0.1.0, <2.0.0"
 # The Pull Requests window: the pull requests (merge requests on GitLab) of the project's
 # repositories, each with its description, files and conversation; comment, check out, and
 # open pages of the project in the browser. A UI module of the plugin (ui/pulls).
+# For other plugins (an AI review, say): a project's hosted repositories, their pull requests,
+# one with its files, patches and conversation, and a comment added to it as the user signed in
+# (see backend/src/lib.rs, PULLS_SERVICE).
+[[services]]
+interface = "devforge:vcs-hosting/pulls@1.0.0"
+impl = "pulls"
+
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "pulls"
 anchor = "bottom"

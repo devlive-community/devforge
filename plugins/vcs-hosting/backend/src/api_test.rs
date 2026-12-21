@@ -147,6 +147,24 @@ fn changed_files_and_comments_are_read() {
         ),
         ("modified", 2, 1, None)
     );
+    assert!(read[0].patch.as_deref().is_some_and(|p| p.contains("+new")));
+}
+
+#[test]
+fn each_files_patch_is_kept_as_the_service_writes_it() {
+    let github = json!([
+        {"filename": "a.rs", "status": "modified", "additions": 1, "deletions": 1, "patch": "@@ -1 +1 @@\n-a\n+b"},
+        {"filename": "logo.png", "status": "added", "additions": 0, "deletions": 0}
+    ]);
+    let read = files(Service::GitHub, &github);
+    assert_eq!(read[0].patch.as_deref(), Some("@@ -1 +1 @@\n-a\n+b"));
+    assert_eq!(read[1].patch, None);
+    let gitee = json!([{"filename": "d.rs", "status": "modified", "additions": "1", "deletions": "0",
+        "patch": {"diff": "@@ -0,0 +1 @@\n+d", "new_path": "d.rs"}}]);
+    assert_eq!(
+        files(Service::Gitee, &gitee)[0].patch.as_deref(),
+        Some("@@ -0,0 +1 @@\n+d")
+    );
 
     let notes = json!([
         {"author": {"username": "bob"}, "body": "added 1 commit", "system": true, "created_at": "t1"},

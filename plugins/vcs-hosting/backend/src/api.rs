@@ -257,6 +257,10 @@ pub struct FileChange {
     pub status: String,
     pub additions: u64,
     pub deletions: u64,
+    /// What changed, as a unified diff's hunks, when the service gives it (not for binary
+    /// files, nor for files too large for it to show).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
 }
 
 /// A comment in a pull request's conversation.
@@ -357,6 +361,7 @@ pub fn files(service: Service, value: &Value) -> Vec<FileChange> {
                 let path = text(item, &["new_path"]);
                 let old = text(item, &["old_path"]);
                 FileChange {
+                    patch: (!diff.is_empty()).then(|| diff.to_string()),
                     previous: (status == "renamed" && old != path).then_some(old),
                     path,
                     status: status.to_string(),
@@ -371,7 +376,14 @@ pub fn files(service: Service, value: &Value) -> Vec<FileChange> {
                     _ => "modified",
                 };
                 let previous = text(item, &["previous_filename"]);
+                // Gitee writes the patch as an object holding the diff.
+                let patch = item["patch"]
+                    .as_str()
+                    .or_else(|| item["patch"]["diff"].as_str())
+                    .filter(|patch| !patch.is_empty())
+                    .map(str::to_string);
                 FileChange {
+                    patch,
                     path: text(item, &["filename"]),
                     previous: (!previous.is_empty()).then_some(previous),
                     status: status.to_string(),

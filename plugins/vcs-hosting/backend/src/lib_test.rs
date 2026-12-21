@@ -335,3 +335,35 @@ fn a_conversation_kept_from_strangers_leaves_the_rest_shown() {
     assert_eq!(pull["comments"], Value::Null);
     assert_eq!(pull["commentsError"]["code"], "vcs-hosting.unauthorized");
 }
+
+#[test]
+fn other_plugins_reach_pull_requests_through_the_service() {
+    let (_temp, root) = project(&[("origin", "git@github.com:me/app.git")]);
+    let host = FakeHost::default();
+    let git = Git::located().expect("git");
+    let listed =
+        serve_pulls("repositories", json!({ "project": root }), &git, &host).expect("repositories");
+    assert_eq!(listed["repositories"][0]["project"], "me/app");
+    // Only what the service offers, and only for a project named in full.
+    for (method, args, code) in [
+        (
+            "checkout",
+            json!({ "project": root }),
+            "plugin.service.unsupported",
+        ),
+        (
+            "signIn",
+            json!({ "project": root }),
+            "plugin.service.unsupported",
+        ),
+        ("pulls", json!({}), "vcs-hosting.no-project"),
+        (
+            "pulls",
+            json!({ "project": "relative/app" }),
+            "vcs-hosting.no-project",
+        ),
+    ] {
+        let error = serve_pulls(method, args, &git, &host).expect_err("refused");
+        assert_eq!(error.code(), code, "{method}");
+    }
+}
