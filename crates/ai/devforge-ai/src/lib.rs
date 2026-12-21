@@ -13,13 +13,19 @@
 //! providers' own (`ai.unauthorized`,
 //! `ai.rate-limited` with `retryAfterMs`, `ai.overloaded`, `ai.provider-unavailable`, …).
 
+pub mod ignore;
 pub mod model;
+pub mod policy;
 pub mod provider;
+pub mod redact;
 
+pub use ignore::Ignore;
 pub use model::{
     Accumulator, Block, Delta, Effort, FimRequest, Message, Options, Request, Response, Role,
     StopReason, SystemPart, ToolDef, Usage,
 };
+pub use policy::{AgentMode, Layer, Policy, Source};
 pub use provider::{
     Ai, AiRole, Backend, Capability, ModelInfo, ProviderDef, RetryPolicy, Route, retriable,
 };
+pub use redact::{Redactions, redact, redact_fim, redact_request};

@@ -474,7 +474,10 @@
       "request-invalid": "The AI provider refused the request: {reason}",
       "billing": "The AI provider account has no credit left for this request",
       "signed-out": "Add your {provider} API key on the Accounts settings page first",
-      "fim-unsupported": "{provider} cannot fill in code with the model {model}"
+      "fim-unsupported": "{provider} cannot fill in code with the model {model}",
+      "disabled": "AI features are turned off",
+      "provider-not-allowed": "The AI policy does not allow {provider}",
+      "policy-invalid": "{path} cannot be read: {reason}"
     },
     "accounts.host-required": "Enter the address of the service"
   },
@@ -723,7 +726,8 @@
       "indexes": "Indexes",
       "marketplace": "Marketplace",
       "updates": "Updates",
-      "telemetry": "Usage Data"
+      "telemetry": "Usage Data",
+      "ai": "AI"
     },
     "appearance": {
       "theme": "Theme",
@@ -852,6 +856,24 @@
       "imported": "Imported {settings, plural, one {# setting} other {# settings}} and {bindings, plural, one {# shortcut} other {# shortcuts}}",
       "refused": "{count, plural, one {# setting was} other {# settings were}} not imported: {keys}",
       "exported": "Settings exported to {path}"
+    },
+    "ai": {
+      "enabled": "Use AI features",
+      "enabledHint": "When off, nothing is sent to any model.",
+      "web": "Let AI fetch web pages",
+      "webHint": "Allows @web mentions and the agent's web tool to download pages.",
+      "agentMode": "Highest agent mode",
+      "agentModeHint": "How far the agent may go on its own. A project or your organization can set a lower one.",
+      "modes": {
+        "plan": "Plan only",
+        "ask": "Ask before each change",
+        "edit": "Edit files, ask before commands",
+        "auto": "Edit files and run allowed commands"
+      },
+      "terminal": "Commands the agent may run without asking",
+      "terminalHint": "A command line starting with one of these runs without asking, as git status or cargo test.",
+      "saveBodies": "Keep the text of AI requests in the log",
+      "saveBodiesHint": "For debugging. The log always keeps the time, model, files and token use; with this on it also keeps what was sent and answered, after secrets were taken out."
     }
   },
   "plugins": {

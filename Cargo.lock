@@ -1350,6 +1350,7 @@ name = "devforge-ai"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "regex",
  "serde",
  "serde_json",
 ]

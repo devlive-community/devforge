@@ -23,6 +23,7 @@ fn platform_pages_list_their_settings_in_order() {
             "system",
             "languages",
             "network",
+            "ai",
             "telemetry",
             "updates",
             "marketplace",

@@ -345,6 +345,43 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             }),
         ),
         (
+            // What may be sent to models; see ai_egress.rs. A project's `.devforge/ai.toml`
+            // and an organization's policy can only narrow these.
+            "ai",
+            "settings.pages.ai",
+            json!({
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.ai.enabled",
+                        "description": "settings.ai.enabledHint", "x-order": 1
+                    },
+                    "web": {
+                        "type": "boolean", "default": false,
+                        "title": "settings.ai.web",
+                        "description": "settings.ai.webHint", "x-order": 2
+                    },
+                    "agentMode": {
+                        "type": "string", "enum": ["plan", "ask", "edit", "auto"], "default": "edit",
+                        "x-enumTitles": ["settings.ai.modes.plan", "settings.ai.modes.ask", "settings.ai.modes.edit", "settings.ai.modes.auto"],
+                        "title": "settings.ai.agentMode",
+                        "description": "settings.ai.agentModeHint", "x-order": 3
+                    },
+                    "terminal": {
+                        "type": "array", "items": { "type": "string", "minLength": 1 }, "default": [],
+                        "title": "settings.ai.terminal",
+                        "description": "settings.ai.terminalHint", "x-order": 4
+                    },
+                    "saveBodies": {
+                        "type": "boolean", "default": false,
+                        "title": "settings.ai.saveBodies",
+                        "description": "settings.ai.saveBodiesHint", "x-order": 5
+                    }
+                }
+            }),
+        ),
+        (
             // Anonymous usage statistics and crash reports; see telemetry.rs.
             "telemetry",
             "settings.pages.telemetry",

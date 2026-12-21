@@ -4,6 +4,7 @@
 //! Protocol.
 
 mod accounts;
+mod ai_egress;
 mod ai_providers;
 mod annotations;
 mod backends;

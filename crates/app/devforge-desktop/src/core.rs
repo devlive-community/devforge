@@ -104,6 +104,7 @@ pub struct Core {
     updater: Arc<Updater>,
     telemetry: Arc<Telemetry>,
     ai: Arc<devforge_ai::Ai>,
+    ai_egress: Arc<crate::ai_egress::Egress>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -681,6 +682,10 @@ impl Core {
                 quit.quit(window);
             }
         });
+        let ai_egress = Arc::new(crate::ai_egress::Egress::new(
+            Arc::clone(&settings),
+            Arc::clone(&store),
+        )?);
         let telemetry = Arc::new(Telemetry::built_in(
             Arc::clone(&settings),
             Arc::clone(&store),
@@ -743,6 +748,7 @@ impl Core {
             updater,
             telemetry,
             ai,
+            ai_egress,
             downloads,
             decorations,
             windows,
@@ -858,6 +864,16 @@ impl Core {
     /// Usage statistics and crash reports, when the user agrees.
     pub fn telemetry(&self) -> &Arc<Telemetry> {
         &self.telemetry
+    }
+
+    /// AI providers and models.
+    pub fn ai(&self) -> &Arc<devforge_ai::Ai> {
+        &self.ai
+    }
+
+    /// What may be sent to models, and the record of what was.
+    pub fn ai_egress(&self) -> &Arc<crate::ai_egress::Egress> {
+        &self.ai_egress
     }
 
     /// Updates of the application itself.
@@ -983,6 +999,7 @@ impl Core {
         self.updater.serve(&mut router)?;
         self.telemetry.serve(&mut router)?;
         crate::ai_providers::serve(&self.ai, &mut router)?;
+        crate::ai_egress::serve(&self.ai_egress, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

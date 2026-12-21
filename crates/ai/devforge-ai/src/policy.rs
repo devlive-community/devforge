@@ -1,0 +1,182 @@
+//! What may leave the machine, decided in layers: the built-in defaults, the user's settings, the
+//! project's `.devforge/ai.toml` (committed with the code) and an organization's policy (read-only,
+//! locking what it sets).
+//!
+//! Each layer can only narrow what the layers below allow — switching AI off, allowing fewer
+//! providers, forbidding `@web`, lowering the agent's highest mode — so a project's file cannot
+//! open up what the user closed. Models per role are preferences: the higher layer wins. The
+//! commands the agent may run in a terminal are the user's, plus the project's when the
+//! workspace is trusted; an organization's list replaces both.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use devforge_base::{Error, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::provider::Route;
+
+/// How far the agent may go on its own, from the most careful.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentMode {
+    /// Reads and proposes; changes nothing.
+    Plan,
+    /// Asks before each change or command.
+    Ask,
+    /// Changes files on its own; asks before commands.
+    Edit,
+    /// Changes files and runs allowed commands on its own.
+    Auto,
+}
+
+/// Where a layer comes from, from the lowest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    User,
+    Project,
+    Organization,
+}
+
+/// One layer as written: what it leaves out, it leaves to the others.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Layer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// The providers allowed (`<plugin>.<id>`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub providers: Option<Vec<String>>,
+    /// Whether `@web` may fetch pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web: Option<bool>,
+    /// Commands the agent may run without asking (a command line's start, as `git status`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_mode: Option<AgentMode>,
+    /// The model of each role (`chat`, `agent`…).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub roles: BTreeMap<String, Route>,
+}
+
+/// The policy in force.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Policy {
+    pub enabled: bool,
+    /// `None`: every installed provider.
+    pub providers: Option<Vec<String>>,
+    pub web: bool,
+    pub terminal: Vec<String>,
+    pub agent_mode: AgentMode,
+    pub roles: BTreeMap<String, Route>,
+    /// What the organization set, which the user cannot change.
+    pub locked: BTreeSet<String>,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            providers: None,
+            web: false,
+            terminal: Vec::new(),
+            agent_mode: AgentMode::Edit,
+            roles: BTreeMap::new(),
+            locked: BTreeSet::new(),
+        }
+    }
+}
+
+impl Policy {
+    /// The policy of `layers` over the defaults; `trusted` says whether the project's terminal
+    /// commands count.
+    pub fn resolve(layers: &[(Source, Layer)], trusted: bool) -> Self {
+        let mut policy = Self::default();
+        let mut sorted: Vec<&(Source, Layer)> = layers.iter().collect();
+        sorted.sort_by_key(|(source, _)| *source);
+        for (source, layer) in sorted {
+            let source = *source;
+            // What an organization sets, the user cannot change.
+            let mut set = |key: String| {
+                if source == Source::Organization {
+                    policy.locked.insert(key);
+                }
+            };
+            if let Some(enabled) = layer.enabled {
+                set("enabled".into());
+                policy.enabled &= enabled;
+            }
+            if let Some(allowed) = &layer.providers {
+                set("providers".into());
+                policy.providers = Some(match policy.providers.take() {
+                    None => allowed.clone(),
+                    Some(before) => before.into_iter().filter(|p| allowed.contains(p)).collect(),
+                });
+            }
+            if let Some(web) = layer.web {
+                set("web".into());
+                policy.web = if source == Source::User {
+                    web
+                } else {
+                    policy.web && web
+                };
+            }
+            if let Some(mode) = layer.agent_mode {
+                set("agentMode".into());
+                policy.agent_mode = if source == Source::User {
+                    mode
+                } else {
+                    policy.agent_mode.min(mode)
+                };
+            }
+            if let Some(commands) = &layer.terminal {
+                set("terminal".into());
+                match source {
+                    Source::User => policy.terminal.extend(commands.iter().cloned()),
+                    Source::Project if trusted => policy.terminal.extend(commands.iter().cloned()),
+                    Source::Project => {}
+                    Source::Organization => policy.terminal = commands.clone(),
+                }
+            }
+            for (role, route) in &layer.roles {
+                set(format!("roles.{role}"));
+                policy.roles.insert(role.clone(), route.clone());
+            }
+        }
+        policy.terminal.sort();
+        policy.terminal.dedup();
+        policy
+    }
+
+    /// Whether requests may go to `provider`. Errors: `ai.disabled`, `ai.provider-not-allowed`
+    /// (`provider`).
+    pub fn allows(&self, provider: &str) -> Result<()> {
+        if !self.enabled {
+            return Err(Error::new("ai.disabled"));
+        }
+        match &self.providers {
+            Some(allowed) if !allowed.iter().any(|p| p == provider) => {
+                Err(Error::new("ai.provider-not-allowed").with("provider", provider))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether the agent may run `command` without asking: a listed command, or one starting
+    /// with a listed command and a space.
+    pub fn allows_command(&self, command: &str) -> bool {
+        let command = command.trim();
+        self.terminal.iter().any(|allowed| {
+            command == allowed
+                || command
+                    .strip_prefix(allowed.as_str())
+                    .is_some_and(|rest| rest.starts_with(' '))
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "policy_test.rs"]
+mod tests;
