@@ -477,7 +477,14 @@
       "fim-unsupported": "{provider} cannot fill in code with the model {model}",
       "disabled": "AI features are turned off",
       "provider-not-allowed": "The AI policy does not allow {provider}",
-      "policy-invalid": "{path} cannot be read: {reason}"
+      "policy-invalid": "{path} cannot be read: {reason}",
+      "context-unreadable": "{path} cannot be read: {reason}",
+      "context-too-large": "{path} is too large to send to a model",
+      "context-unavailable": "Context cannot be gathered now",
+      "context-invalid": "{plugin} gave context in a wrong form: {reason}",
+      "mention-unknown": "No installed plugin answers @{mention}",
+      "workspace-required": "Open a project to mention its files",
+      "web-disabled": "@{mention} needs web access, which the AI settings turn off"
     },
     "accounts.host-required": "Enter the address of the service"
   },
@@ -1370,5 +1377,19 @@
     "deactivate": "Deactivate This Machine",
     "noticeTitle": "Deactivated",
     "noticeHint": "Upload this notice to the license portal to free the seat for another machine."
+  },
+  "ai": {
+    "mentions": {
+      "file": "File",
+      "fileArgument": "Path, or path:first-last line",
+      "folder": "Folder",
+      "folderArgument": "Folder path",
+      "symbol": "Symbol",
+      "symbolArgument": "Class or symbol name",
+      "selection": "Selection",
+      "problems": "Problems",
+      "terminal": "Terminal output",
+      "run": "Run and test results"
+    }
   }
 }

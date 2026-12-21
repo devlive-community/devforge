@@ -13,12 +13,16 @@
 //! providers' own (`ai.unauthorized`,
 //! `ai.rate-limited` with `retryAfterMs`, `ai.overloaded`, `ai.provider-unavailable`, …).
 
+pub mod context;
 pub mod ignore;
 pub mod model;
 pub mod policy;
 pub mod provider;
 pub mod redact;
 
+pub use context::{
+    Budgeted, ContextItem, Dropped, Origin, Priority, budget, estimate_tokens, render,
+};
 pub use ignore::Ignore;
 pub use model::{
     Accumulator, Block, Delta, Effort, FimRequest, Message, Options, Request, Response, Role,

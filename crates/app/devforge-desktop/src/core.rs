@@ -105,6 +105,7 @@ pub struct Core {
     telemetry: Arc<Telemetry>,
     ai: Arc<devforge_ai::Ai>,
     ai_egress: Arc<crate::ai_egress::Egress>,
+    ai_context: Arc<crate::ai_context::AiContext>,
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
@@ -266,6 +267,7 @@ impl Core {
         let file_templates: Arc<crate::file_templates::FileTemplates> = Arc::default();
         let onboarding_steps: Arc<crate::onboarding::Steps> = Arc::default();
         let ai_backend = Arc::new(crate::ai_providers::PluginBackend::default());
+        let ai_context = Arc::new(crate::ai_context::AiContext::default());
         let ai = Arc::new(devforge_ai::Ai::new(
             Arc::clone(&ai_backend) as Arc<dyn devforge_ai::Backend>
         ));
@@ -306,6 +308,7 @@ impl Core {
             file_templates: Arc::clone(&file_templates),
             onboarding_steps: Arc::clone(&onboarding_steps),
             ai: Arc::clone(&ai),
+            ai_context: Arc::clone(&ai_context),
             file_decorations: Arc::clone(&file_decorations),
         }));
         let reach = Arc::downgrade(&plugins);
@@ -541,6 +544,24 @@ impl Core {
                 indexing.replace_indexer(Arc::new(IdIndexer::new(languages.languages())));
             }
         });
+        {
+            let (indexing, declared, symbols) = (
+                Arc::downgrade(&indexing),
+                Arc::downgrade(&declared_indexes),
+                Arc::clone(&symbols),
+            );
+            ai_context.set_symbols(move |root, query, limit| {
+                let (Some(indexing), Some(declared)) = (indexing.upgrade(), declared.upgrade())
+                else {
+                    return Vec::new();
+                };
+                symbols
+                    .find(&indexing, &declared, root, query, false, limit)
+                    .into_iter()
+                    .map(|found| (found.name, found.path, found.offset))
+                    .collect()
+            });
+        }
         search.set_symbols(
             Arc::clone(&indexing),
             Arc::clone(&declared_indexes),
@@ -639,6 +660,15 @@ impl Core {
             .with_ai(Arc::clone(&ai_backend)),
         ));
         ai_backend.set_plugins(Arc::downgrade(&plugins));
+        let reach = Arc::downgrade(&plugins);
+        ai_context.set_caller(move |plugin, implementation, method, args, timeout| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("ai.context-unavailable"))?
+                .call_code_within(plugin, implementation, method, args, timeout)
+        });
+        let reach = Arc::downgrade(&documents);
+        ai_context.set_open_text(move |path| reach.upgrade()?.text_of(path));
         // A plugin hears of changes to its settings, wherever they come from.
         let (weak_plugins, weak_settings) = (Arc::downgrade(&plugins), Arc::downgrade(&settings));
         settings.observe_keys(move |keys| {
@@ -749,6 +779,7 @@ impl Core {
             telemetry,
             ai,
             ai_egress,
+            ai_context,
             downloads,
             decorations,
             windows,
@@ -1000,6 +1031,7 @@ impl Core {
         self.telemetry.serve(&mut router)?;
         crate::ai_providers::serve(&self.ai, &mut router)?;
         crate::ai_egress::serve(&self.ai_egress, &mut router)?;
+        crate::ai_context::serve(&self.ai_context, &self.ai_egress, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;

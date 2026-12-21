@@ -81,6 +81,7 @@ fn fixture() -> Fixture {
         file_templates: Arc::default(),
         onboarding_steps: Arc::default(),
         ai: crate::testing::ai(),
+        ai_context: Default::default(),
         file_decorations: Arc::new(crate::file_decorations::FileDecorations::new(Arc::default())),
         settings: Arc::new(
             SettingsService::new(&PluginId::parse(crate::i18n::PLATFORM).expect("id"), None)

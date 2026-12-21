@@ -477,7 +477,14 @@
       "fim-unsupported": "{provider} 的模型 {model} 不支持代码中间填充",
       "disabled": "AI 功能已关闭",
       "provider-not-allowed": "AI 策略不允许使用 {provider}",
-      "policy-invalid": "无法读取 {path}：{reason}"
+      "policy-invalid": "无法读取 {path}：{reason}",
+      "context-unreadable": "无法读取 {path}：{reason}",
+      "context-too-large": "{path} 太大，无法发送给模型",
+      "context-unavailable": "现在无法收集上下文",
+      "context-invalid": "{plugin} 提供的上下文格式不对：{reason}",
+      "mention-unknown": "没有已安装的插件提供 @{mention}",
+      "workspace-required": "打开项目后才能提及其中的文件",
+      "web-disabled": "@{mention} 需要访问网页，但 AI 设置已关闭此项"
     },
     "accounts.host-required": "请填写服务的地址"
   },
@@ -1370,5 +1377,19 @@
     "deactivate": "停用本机",
     "noticeTitle": "已停用",
     "noticeHint": "把此通知上传到许可证门户，即可把席位释放给其他机器。"
+  },
+  "ai": {
+    "mentions": {
+      "file": "文件",
+      "fileArgument": "路径，或 路径:起始行-结束行",
+      "folder": "文件夹",
+      "folderArgument": "文件夹路径",
+      "symbol": "符号",
+      "symbolArgument": "类名或符号名",
+      "selection": "选区",
+      "problems": "问题",
+      "terminal": "终端输出",
+      "run": "运行与测试结果"
+    }
   }
 }
