@@ -560,7 +560,7 @@
       "tool-input-invalid": "The model called {tool} with input that is not valid: {reason}",
       "stream-invalid": "The AI provider sent an answer that could not be read: {reason}",
       "provider-unavailable": "The AI provider cannot be reached",
-      "unauthorized": "The AI provider did not accept the API key",
+      "unauthorized": "The AI provider did not accept the API key: {reason}",
       "rate-limited": "The AI provider is limiting requests. Try again shortly.",
       "overloaded": "The AI provider is busy. Try again shortly.",
       "refused": "The model declined to answer this request",

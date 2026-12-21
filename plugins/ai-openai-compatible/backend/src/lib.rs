@@ -474,7 +474,7 @@ pub fn accounts(env: &dyn Env, method: &str, args: &Value) -> Result<Value> {
             let host = host()?;
             let key = args["token"].as_str().map(str::trim).unwrap_or_default();
             if key.is_empty() {
-                return Err(Error::new("ai.unauthorized"));
+                return Err(Error::new("ai.unauthorized").with("reason", "no key"));
             }
             let mut endpoint = service_on(env, &host).unwrap_or_else(|| Endpoint {
                 service: SERVICES[6].clone(),

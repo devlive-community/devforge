@@ -249,7 +249,7 @@ impl AnthropicPlugin {
             "tokenSignIn" => {
                 let key = args["token"].as_str().map(str::trim).unwrap_or_default();
                 if key.is_empty() {
-                    return Err(Error::new("ai.unauthorized"));
+                    return Err(Error::new("ai.unauthorized").with("reason", "no key"));
                 }
                 self.check_key(&Self::endpoint(cx, key.to_string()))?;
                 cx.set_secret(KEY, key)?;

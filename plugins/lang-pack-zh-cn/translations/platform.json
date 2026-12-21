@@ -560,7 +560,7 @@
       "tool-input-invalid": "模型调用 {tool} 的输入无效：{reason}",
       "stream-invalid": "无法读取 AI 提供者返回的回答：{reason}",
       "provider-unavailable": "无法连接 AI 提供者",
-      "unauthorized": "AI 提供者不接受该 API 密钥",
+      "unauthorized": "AI 提供者不接受该 API 密钥：{reason}",
       "rate-limited": "AI 提供者正在限制请求，请稍后再试。",
       "overloaded": "AI 提供者繁忙，请稍后再试。",
       "refused": "模型拒绝回答此请求",
