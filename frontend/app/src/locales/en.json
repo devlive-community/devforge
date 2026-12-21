@@ -41,7 +41,11 @@
     "unknown": "Something went wrong ({code})",
     "project": {
       "not-found": "The folder {path} no longer exists",
-      "not-a-directory": "{path} is not a folder"
+      "not-a-directory": "{path} is not a folder",
+      "not-open": "The project is not open",
+      "root": {
+        "not-a-directory": "{path} is not a folder"
+      }
     },
     "window": {
       "open-failed": "The window could not be opened"
@@ -62,7 +66,9 @@
     "command": {
       "not-found": "No plugin carries out this command yet",
       "disabled": "This command is not available now",
-      "not-owned": "A plugin page may only run its own plugin's commands"
+      "not-owned": "A plugin page may only run its own plugin's commands",
+      "duplicate": "The command {command} is already registered by {owner}",
+      "panicked": "The command {command} of {plugin} failed unexpectedly"
     },
     "plugin": {
       "panicked": "The plugin failed unexpectedly",
@@ -89,7 +95,19 @@
       "package": {
         "unknown": "The package is no longer available; choose it again",
         "incompatible": "The package does not run on this version or system",
-        "path-invalid": "The package contains a file that is not allowed"
+        "path-invalid": "The package contains a file that is not allowed",
+        "digest-mismatch": "The plugin package is damaged: {path} does not match its checksum",
+        "digests-malformed": "The plugin package is damaged: its checksum list is not valid (line {line})",
+        "digests-missing": "The plugin package has no checksum list",
+        "file-missing": "The plugin package is missing {path}",
+        "file-unlisted": "The plugin package holds {path}, which its checksum list does not name",
+        "manifest-missing": "The plugin package has no plugin.toml",
+        "path-duplicate": "The plugin package holds {path} twice",
+        "symlink": "The plugin package holds a link ({path}), which is not allowed",
+        "too-large": "The plugin package is too large ({path})",
+        "too-many-files": "The plugin package holds more than {limit} files",
+        "unreadable": "The plugin package cannot be read: {reason}",
+        "write-failed": "The plugin package could not be written: {reason}"
       },
       "manifest": {
         "invalid": "The plugin's manifest is not valid"
@@ -121,6 +139,42 @@
       },
       "debug-adapter": {
         "not-permitted": "The plugin {plugin} may not start {command}"
+      },
+      "activation": {
+        "failed": "The plugin {plugin} failed to start"
+      },
+      "entitlement": {
+        "missing": "The plugin {plugin} needs a license that is not active"
+      },
+      "file": {
+        "forbidden": "A plugin cannot open {path}"
+      },
+      "install": {
+        "failed": "The plugin could not be installed"
+      },
+      "not-found": "The plugin {plugin} is not installed",
+      "not-running": "The plugin {plugin} is not running",
+      "permission": {
+        "denied": "The plugin {plugin} is not allowed {permission} for {target}"
+      },
+      "runtime": {
+        "none": "Nothing can run the plugin {plugin} on this machine"
+      },
+      "sign": {
+        "author-mismatch": "The plugin is signed by another author than the one it names",
+        "author-missing": "The plugin names no author to sign it",
+        "bad-signature": "The plugin signature ({role}) does not match its content",
+        "insufficient": "The plugin is signed at level {actual}; level {required} is required",
+        "key-malformed": "The signing key is not valid",
+        "key-revoked": "The plugin is signed with a revoked key ({key})",
+        "malformed": "The plugin signature ({role}) is not valid",
+        "random-failed": "A signing key could not be made: {reason}",
+        "unsupported": "The plugin signature uses {algorithm}, which this version does not read",
+        "untrusted-key": "The plugin is signed with a key that is not trusted ({key})"
+      },
+      "update": {
+        "failed": "The plugin could not be updated",
+        "unresolved": "The plugin {plugin} cannot be updated: its dependencies cannot be met"
       }
     },
     "settings": {
@@ -135,7 +189,18 @@
       },
       "export": {
         "failed": "Settings could not be exported: {reason}"
-      }
+      },
+      "file": {
+        "invalid": "The settings file {path} is not valid: {reason}",
+        "unreadable": "The settings file {path} cannot be read: {reason}",
+        "unwritable": "The settings could not be saved: {reason}"
+      },
+      "invalid-value": "The value of {path} is not valid ({rule})",
+      "layer": {
+        "read-only": "These settings ({layer}) cannot be changed here"
+      },
+      "not-owner": "The setting {key} belongs to another plugin",
+      "type-mismatch": "The setting {key} has a value of the wrong type: {reason}"
     },
     "search": {
       "pattern": {
@@ -307,14 +372,44 @@
       }
     },
     "document": {
-      "read-only": "This file cannot be changed"
+      "read-only": "This file cannot be changed",
+      "dirty": "The document has unsaved changes",
+      "exists": "{path} is already open",
+      "unknown": "The document is no longer open",
+      "version-conflict": "The document changed in the meantime; try again"
     },
     "vfs": {
       "scheme": {
         "taken": "The {scheme} files are already served by {plugin}"
       },
       "not-a-directory": "{path} is not a folder",
-      "unavailable": "The {scheme} files cannot be read yet"
+      "unavailable": "The {scheme} files cannot be read yet",
+      "archive": {
+        "corrupt": "The archive {archive} is damaged: {reason}",
+        "not-an-entry": "{path} is not in the archive",
+        "read-failed": "{path} cannot be read from the archive: {reason}"
+      },
+      "encoding": {
+        "unknown": "The encoding {encoding} is not known",
+        "unmappable": "The text has characters that {encoding} cannot hold"
+      },
+      "io": {
+        "is-a-directory": "{path} is a folder",
+        "not-a-directory": "{path} is not a folder",
+        "not-found": "{path} does not exist"
+      },
+      "not-utf8": "{path} is not UTF-8 text",
+      "path": {
+        "invalid": "{path} is not a valid path"
+      },
+      "read-only": "{path} is read-only",
+      "rename": {
+        "cross-scheme": "{from} cannot be moved to {to}"
+      },
+      "watch": {
+        "failed": "Changes to {path} are not followed: {reason}",
+        "start-failed": "Changes to files are not followed: {reason}"
+      }
     },
     "diff": {
       "invalid": "The comparison has no text to show"
@@ -513,7 +608,83 @@
       "rollback-stale": "{path} was changed after the agent changed it, so nothing was taken back",
       "tool-answer-invalid": "The tool of {plugin} gave an answer the agent cannot read ({reason})"
     },
-    "accounts.host-required": "Enter the address of the service"
+    "accounts.host-required": "Enter the address of the service",
+    "changes": {
+      "unknown": "No plugin tracks changes as {tracker}"
+    },
+    "index": {
+      "regex-invalid": "The regular expression is not valid: {reason}",
+      "unknown": "There is no index {id}"
+    },
+    "manifest": {
+      "invalid": "The plugin manifest is not valid: {reason}",
+      "schema": {
+        "unsupported": "The plugin manifest uses schema {found}; this version reads schema {supported}"
+      }
+    },
+    "plugins": {
+      "no-user-folder": "There is no folder for your plugins",
+      "not-loaded": "The plugins are still loading; try again in a moment"
+    },
+    "process": {
+      "crashed": "The plugin {plugin} stopped unexpectedly",
+      "entry": {
+        "invalid": "The plugin program {entry} is not valid",
+        "missing": "The plugin {plugin} lacks its program ({path})"
+      },
+      "exited": "The plugin {plugin} exited",
+      "request": {
+        "timeout": "A plugin did not answer {method} within {millis} ms"
+      },
+      "restart": {
+        "exhausted": "The plugin {plugin} crashed {crashes} times and is no longer restarted"
+      },
+      "restarting": "The plugin {plugin} is restarting (attempt {attempt})",
+      "spawn": {
+        "failed": "A program could not be started: {reason}"
+      },
+      "stopped": "The plugin {plugin} has stopped"
+    },
+    "resolver": {
+      "cycle": "The plugins depend on each other in a cycle: {plugins}",
+      "no-solution": "The dependencies of {plugin} cannot be met",
+      "too-complex": "The plugin dependencies are too complex to work out"
+    },
+    "secrets": {
+      "not-permitted": "The plugin {plugin} may not read this secret",
+      "value-missing": "The secret has no value"
+    },
+    "store": {
+      "failed": "The local database failed: {reason}",
+      "open-failed": "The local database {path} cannot be opened: {reason}",
+      "schema": {
+        "too-new": "The local data ({namespace}) was written by a newer version of DevForge"
+      }
+    },
+    "structure": {
+      "document-unknown": "The document is no longer open"
+    },
+    "theme": {
+      "invalid": "The theme {path} is not valid: {reason}",
+      "unknown": "There is no theme {theme}"
+    },
+    "trust": {
+      "policy-managed": "Your organization decides whether {path} is trusted",
+      "required": "Trust the project first to use {feature}"
+    },
+    "undo": {
+      "blocked": "This cannot be undone: the document changed since",
+      "failed": "The change could not be undone",
+      "nothing-to-undo": "There is nothing to undo"
+    },
+    "workspace": {
+      "import": {
+        "invalid": "The project could not be imported: {reason}"
+      },
+      "io": "The project model could not be read or saved: {reason}",
+      "no-project": "No project is open",
+      "not-importer": "The plugin {plugin} does not import projects"
+    }
   },
   "menu": {
     "file": "File",

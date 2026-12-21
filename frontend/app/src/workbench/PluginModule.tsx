@@ -11,7 +11,7 @@ import { activeTab, type EditorLayout } from "../editor/layout.ts";
 import { openFile, useEditor } from "../editor/store.ts";
 import { showMerge } from "../merge/store.ts";
 import { core } from "../dfp.ts";
-import i18n, { pluginText } from "../i18n.ts";
+import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { onPluginCommand } from "./pluginCommands.ts";
 
 /** Where the page loads a plugin's file from (crates/app/devforge-desktop/src/plugin_files.rs). */
@@ -55,7 +55,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     plugin,
     React,
     ui: { ...ui },
-    t: (key, values) => pluginText(plugin, key, values ?? {}),
+    t: (key, values) => pluginTextOrPlatform(plugin, key, values ?? {}),
     run: (command, args) => call("commands/run", { command, args: args ?? null }),
     backend: backendFor(plugin),
     showDiff,
@@ -79,6 +79,17 @@ function sdkFor(plugin: string): PluginUiSdk {
 }
 
 /** The file of the editor the user works in, if any. */
+/**
+ * A text of `plugin`; for an error it has no words of its own (`error.<code>`), the platform's
+ * (`errors.<code>`): a plugin's call fails with the platform's codes too.
+ */
+function pluginTextOrPlatform(plugin: string, key: string, values: Record<string, unknown>): string {
+  if (key.startsWith("error.") && !hasPluginText(plugin, key) && i18n.exists(`errors.${key.slice(6)}`)) {
+    return String(i18n.t(`errors.${key.slice(6)}` as never, values as never));
+  }
+  return pluginText(plugin, key, values);
+}
+
 function activeFile(layout: EditorLayout): string | null {
   return activeTab(layout)?.document.path ?? null;
 }

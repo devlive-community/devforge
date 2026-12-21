@@ -41,7 +41,11 @@
     "unknown": "出了点问题（{code}）",
     "project": {
       "not-found": "文件夹 {path} 已不存在",
-      "not-a-directory": "{path} 不是文件夹"
+      "not-a-directory": "{path} 不是文件夹",
+      "not-open": "项目没有打开",
+      "root": {
+        "not-a-directory": "{path} 不是文件夹"
+      }
     },
     "window": {
       "open-failed": "无法打开窗口"
@@ -62,7 +66,9 @@
     "command": {
       "not-found": "还没有插件执行这个命令",
       "disabled": "此命令当前不可用",
-      "not-owned": "插件页面只能执行自己插件的命令"
+      "not-owned": "插件页面只能执行自己插件的命令",
+      "duplicate": "命令 {command} 已由 {owner} 注册",
+      "panicked": "{plugin} 的命令 {command} 意外失败"
     },
     "plugin": {
       "panicked": "插件意外出错",
@@ -89,7 +95,19 @@
       "package": {
         "unknown": "插件包已失效，请重新选择",
         "incompatible": "该插件包不适用于当前版本或系统",
-        "path-invalid": "插件包里有不允许的文件"
+        "path-invalid": "插件包里有不允许的文件",
+        "digest-mismatch": "插件包已损坏：{path} 与其校验和不符",
+        "digests-malformed": "插件包已损坏：校验和列表无效（第 {line} 行）",
+        "digests-missing": "插件包缺少校验和列表",
+        "file-missing": "插件包缺少 {path}",
+        "file-unlisted": "插件包含有校验和列表未列出的 {path}",
+        "manifest-missing": "插件包缺少 plugin.toml",
+        "path-duplicate": "插件包中 {path} 出现了两次",
+        "symlink": "插件包含有链接（{path}），这是不允许的",
+        "too-large": "插件包过大（{path}）",
+        "too-many-files": "插件包的文件超过 {limit} 个",
+        "unreadable": "无法读取插件包：{reason}",
+        "write-failed": "无法写入插件包：{reason}"
       },
       "manifest": {
         "invalid": "插件的描述文件无效"
@@ -121,6 +139,42 @@
       },
       "debug-adapter": {
         "not-permitted": "插件 {plugin} 无权启动 {command}"
+      },
+      "activation": {
+        "failed": "插件 {plugin} 启动失败"
+      },
+      "entitlement": {
+        "missing": "插件 {plugin} 需要的许可尚未激活"
+      },
+      "file": {
+        "forbidden": "插件不能打开 {path}"
+      },
+      "install": {
+        "failed": "插件无法安装"
+      },
+      "not-found": "插件 {plugin} 未安装",
+      "not-running": "插件 {plugin} 没有在运行",
+      "permission": {
+        "denied": "插件 {plugin} 没有对 {target} 的 {permission} 权限"
+      },
+      "runtime": {
+        "none": "这台机器上无法运行插件 {plugin}"
+      },
+      "sign": {
+        "author-mismatch": "插件的签名者与其声明的作者不一致",
+        "author-missing": "插件没有声明签名作者",
+        "bad-signature": "插件签名（{role}）与内容不符",
+        "insufficient": "插件的签名级别为 {actual}，需要 {required}",
+        "key-malformed": "签名密钥无效",
+        "key-revoked": "插件使用已吊销的密钥签名（{key}）",
+        "malformed": "插件签名（{role}）无效",
+        "random-failed": "无法生成签名密钥：{reason}",
+        "unsupported": "插件签名使用 {algorithm}，此版本无法读取",
+        "untrusted-key": "插件使用不受信任的密钥签名（{key}）"
+      },
+      "update": {
+        "failed": "插件无法更新",
+        "unresolved": "插件 {plugin} 无法更新：其依赖无法满足"
       }
     },
     "settings": {
@@ -135,7 +189,18 @@
       },
       "export": {
         "failed": "无法导出设置：{reason}"
-      }
+      },
+      "file": {
+        "invalid": "设置文件 {path} 无效：{reason}",
+        "unreadable": "无法读取设置文件 {path}：{reason}",
+        "unwritable": "无法保存设置：{reason}"
+      },
+      "invalid-value": "{path} 的值无效（{rule}）",
+      "layer": {
+        "read-only": "这些设置（{layer}）不能在此修改"
+      },
+      "not-owner": "设置 {key} 属于其他插件",
+      "type-mismatch": "设置 {key} 的值类型不对：{reason}"
     },
     "search": {
       "pattern": {
@@ -307,14 +372,44 @@
       }
     },
     "document": {
-      "read-only": "此文件不能修改"
+      "read-only": "此文件不能修改",
+      "dirty": "文档有未保存的修改",
+      "exists": "{path} 已经打开",
+      "unknown": "该文档已不再打开",
+      "version-conflict": "文档在此期间已被修改，请重试"
     },
     "vfs": {
       "scheme": {
         "taken": "{scheme} 文件已由 {plugin} 提供"
       },
       "not-a-directory": "{path} 不是文件夹",
-      "unavailable": "暂时无法读取 {scheme} 文件"
+      "unavailable": "暂时无法读取 {scheme} 文件",
+      "archive": {
+        "corrupt": "压缩包 {archive} 已损坏：{reason}",
+        "not-an-entry": "{path} 不在压缩包中",
+        "read-failed": "无法从压缩包读取 {path}：{reason}"
+      },
+      "encoding": {
+        "unknown": "未知的编码 {encoding}",
+        "unmappable": "文本中有 {encoding} 无法表示的字符"
+      },
+      "io": {
+        "is-a-directory": "{path} 是文件夹",
+        "not-a-directory": "{path} 不是文件夹",
+        "not-found": "{path} 不存在"
+      },
+      "not-utf8": "{path} 不是 UTF-8 文本",
+      "path": {
+        "invalid": "{path} 不是有效的路径"
+      },
+      "read-only": "{path} 是只读的",
+      "rename": {
+        "cross-scheme": "无法将 {from} 移动到 {to}"
+      },
+      "watch": {
+        "failed": "无法跟踪 {path} 的变化：{reason}",
+        "start-failed": "无法跟踪文件的变化：{reason}"
+      }
     },
     "diff": {
       "invalid": "比较的内容缺少文本"
@@ -513,7 +608,83 @@
       "rollback-stale": "{path} 在 Agent 修改之后又被改动过，因此没有撤回任何内容",
       "tool-answer-invalid": "{plugin} 的工具给出了 Agent 无法读取的答复（{reason}）"
     },
-    "accounts.host-required": "请填写服务的地址"
+    "accounts.host-required": "请填写服务的地址",
+    "changes": {
+      "unknown": "没有插件以 {tracker} 跟踪改动"
+    },
+    "index": {
+      "regex-invalid": "正则表达式无效：{reason}",
+      "unknown": "没有索引 {id}"
+    },
+    "manifest": {
+      "invalid": "插件清单无效：{reason}",
+      "schema": {
+        "unsupported": "插件清单使用第 {found} 版格式；此版本只能读取第 {supported} 版"
+      }
+    },
+    "plugins": {
+      "no-user-folder": "没有存放你的插件的文件夹",
+      "not-loaded": "插件仍在加载，请稍后重试"
+    },
+    "process": {
+      "crashed": "插件 {plugin} 意外停止",
+      "entry": {
+        "invalid": "插件程序 {entry} 无效",
+        "missing": "插件 {plugin} 缺少程序（{path}）"
+      },
+      "exited": "插件 {plugin} 已退出",
+      "request": {
+        "timeout": "插件在 {millis} 毫秒内没有回应 {method}"
+      },
+      "restart": {
+        "exhausted": "插件 {plugin} 已崩溃 {crashes} 次，不再重启"
+      },
+      "restarting": "插件 {plugin} 正在重启（第 {attempt} 次）",
+      "spawn": {
+        "failed": "无法启动程序：{reason}"
+      },
+      "stopped": "插件 {plugin} 已停止"
+    },
+    "resolver": {
+      "cycle": "插件之间存在循环依赖：{plugins}",
+      "no-solution": "无法满足 {plugin} 的依赖",
+      "too-complex": "插件依赖过于复杂，无法求解"
+    },
+    "secrets": {
+      "not-permitted": "插件 {plugin} 无权读取此密钥",
+      "value-missing": "该密钥没有值"
+    },
+    "store": {
+      "failed": "本地数据库出错：{reason}",
+      "open-failed": "无法打开本地数据库 {path}：{reason}",
+      "schema": {
+        "too-new": "本地数据（{namespace}）由更新版本的 DevForge 写入"
+      }
+    },
+    "structure": {
+      "document-unknown": "该文档已不再打开"
+    },
+    "theme": {
+      "invalid": "主题 {path} 无效：{reason}",
+      "unknown": "没有主题 {theme}"
+    },
+    "trust": {
+      "policy-managed": "{path} 是否受信任由你的组织决定",
+      "required": "请先信任此项目，才能使用 {feature}"
+    },
+    "undo": {
+      "blocked": "无法撤销：文档在此之后已被修改",
+      "failed": "无法撤销该修改",
+      "nothing-to-undo": "没有可撤销的操作"
+    },
+    "workspace": {
+      "import": {
+        "invalid": "无法导入项目：{reason}"
+      },
+      "io": "无法读取或保存项目模型：{reason}",
+      "no-project": "没有打开的项目",
+      "not-importer": "插件 {plugin} 不能导入项目"
+    }
   },
   "menu": {
     "file": "文件",
