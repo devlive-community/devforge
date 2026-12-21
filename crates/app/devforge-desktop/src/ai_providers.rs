@@ -18,15 +18,21 @@
 //! efforts = ["low", "medium", "high", "xhigh", "max"]
 //! ```
 //!
+//! Every call to the code names the provider as the plugin did (`provider`, here `anthropic`),
+//! for a plugin offering several with one implementation.
+//!
 //! To answer, the core calls the code's `stream` method with `{stream, model, request}` (the
 //! request in the provider-neutral form of `devforge-ai`). While it works the plugin sends the
 //! notification `ai/delta` (`{stream, delta}` or `{stream, deltas: [...]}`) for each piece of
 //! the answer, in order, and answers the call once the answer ended (or with an error code such
 //! as `ai.unauthorized`, `ai.rate-limited` with `retryAfterMs`, `ai.overloaded`). When the user
 //! stops the answer the plugin gets the event [`CANCEL_EVENT`] (`{stream}`) and should end the
-//! call soon. With `dynamicModels`, the code's `models` method answers `[ModelInfo]`.
+//! call soon. With `dynamicModels`, the code's `models` method answers `[ModelInfo]`. A model
+//! with the `fim` capability fills in the middle through the code's `fim` method (`{model,
+//! request: {prefix, suffix, maxTokens, stop}}` → `{text}`).
 //!
-//! The page lists providers with `ai/providers`.
+//! The page lists providers with `ai/providers`, and a provider's models with `ai/models`
+//! (`{provider}`).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,7 +40,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
-use devforge_ai::{Ai, Backend, Delta, ModelInfo, ProviderDef, Request};
+use devforge_ai::{Ai, Backend, Delta, FimRequest, ModelInfo, ProviderDef, Request};
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
 use devforge_protocol::Router;
@@ -42,7 +48,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::plugins::Plugins;
-use crate::sessions::{lock, to_value};
+use crate::sessions::{from_value, lock, to_value};
 
 pub const AI_PROVIDER_POINT: &str = "org.devlive.devforge.platform.aiProvider";
 /// The event telling a provider plugin to stop an answer.
@@ -55,6 +61,10 @@ const STREAM: &str = "stream";
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 /// How long a provider may take to end after it was told to stop.
 const STOP_GRACE: Duration = Duration::from_secs(10);
+/// The longest a fill-in-the-middle answer may take.
+const FIM_TIMEOUT: Duration = Duration::from_secs(30);
+/// The longest listing a provider's models may take.
+const MODELS_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -107,6 +117,15 @@ pub fn provider_def(manifest: &Manifest, payload: &Value) -> Result<ProviderDef>
         dynamic_models: payload.dynamic_models,
         hosts: payload.hosts,
     })
+}
+
+/// The provider's id as its plugin named it.
+fn local_id(provider: &ProviderDef) -> &str {
+    provider
+        .id
+        .strip_prefix(provider.plugin.as_str())
+        .and_then(|rest| rest.strip_prefix('.'))
+        .unwrap_or(&provider.id)
 }
 
 enum Piece {
@@ -183,7 +202,12 @@ impl Backend for PluginBackend {
         let name = format!("ai-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
         let (sender, pieces) = mpsc::channel();
         lock(&self.streams).insert(name.clone(), (provider.plugin.clone(), sender.clone()));
-        let args = json!({ "stream": name, "model": model, "request": request });
+        let args = json!({
+            "provider": local_id(provider),
+            "stream": name,
+            "model": model,
+            "request": request,
+        });
         let caller = {
             let plugins = Arc::clone(&plugins);
             let (plugin, implementation) =
@@ -241,13 +265,57 @@ impl Backend for PluginBackend {
         }
         outcome
     }
+
+    fn fim(
+        &self,
+        provider: &ProviderDef,
+        model: &str,
+        request: &FimRequest,
+        token: &CancellationToken,
+    ) -> Result<String> {
+        token.check()?;
+        let answer = self.plugins()?.call_code_within(
+            &provider.plugin,
+            &provider.implementation,
+            "fim",
+            &json!({ "provider": local_id(provider), "model": model, "request": request }),
+            FIM_TIMEOUT,
+        )?;
+        token.check()?;
+        answer["text"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| Error::new("ai.stream-invalid").with("reason", "no text"))
+    }
+
+    fn models(&self, provider: &ProviderDef) -> Result<Vec<ModelInfo>> {
+        let answer = self.plugins()?.call_code_within(
+            &provider.plugin,
+            &provider.implementation,
+            "models",
+            &json!({ "provider": local_id(provider) }),
+            MODELS_TIMEOUT,
+        )?;
+        serde_json::from_value(answer)
+            .map_err(|e| Error::new("ai.stream-invalid").with("reason", e.to_string()))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ModelsParams {
+    provider: String,
 }
 
 /// The routes of AI providers.
 pub fn serve(ai: &Arc<Ai>, router: &mut Router) -> Result<()> {
-    let ai = Arc::clone(ai);
+    let listed = Arc::clone(ai);
     router.request("ai/providers", move |_params, _context| {
-        to_value(&ai.providers())
+        to_value(&listed.providers())
+    })?;
+    let ai = Arc::clone(ai);
+    router.request("ai/models", move |params, _context| {
+        let params: ModelsParams = from_value(params)?;
+        to_value(&ai.models(&params.provider)?)
     })?;
     Ok(())
 }

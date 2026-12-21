@@ -13,7 +13,7 @@ use std::time::Duration;
 use devforge_base::{CancellationToken, Error, ParamValue, PluginId, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Accumulator, Delta, Effort, Request, Response};
+use crate::model::{Accumulator, Delta, Effort, FimRequest, Request, Response};
 
 /// What a feature asks a model for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -131,6 +131,24 @@ pub trait Backend: Send + Sync {
         token: &CancellationToken,
         sink: &mut dyn FnMut(Delta),
     ) -> Result<()>;
+
+    /// The text `provider`'s `model` fills in between `request`'s prefix and suffix.
+    fn fim(
+        &self,
+        provider: &ProviderDef,
+        model: &str,
+        _request: &FimRequest,
+        _token: &CancellationToken,
+    ) -> Result<String> {
+        Err(Error::new("ai.fim-unsupported")
+            .with("provider", provider.id.as_str())
+            .with("model", model))
+    }
+
+    /// The models `provider` lists in code (for one with `dynamic_models`).
+    fn models(&self, _provider: &ProviderDef) -> Result<Vec<ModelInfo>> {
+        Ok(Vec::new())
+    }
 }
 
 /// How often and how long to retry.
@@ -262,6 +280,66 @@ impl Ai {
                 .with("model", chosen.model.as_str()));
         }
         Ok(chosen.clone())
+    }
+
+    /// The models of `provider`: those it declares, then those its code lists that it does not.
+    pub fn models(&self, provider: &str) -> Result<Vec<ModelInfo>> {
+        let provider = self.provider(provider)?;
+        let mut models = provider.models.clone();
+        if provider.dynamic_models {
+            for model in self.backend.models(&provider)? {
+                if !models.iter().any(|m| m.id == model.id) {
+                    models.push(model);
+                }
+            }
+        }
+        Ok(models)
+    }
+
+    /// What `route`'s model fills in for `request`, retried like [`Self::run`]. Errors:
+    /// `ai.fim-unsupported` for a declared model without the `fim` capability.
+    pub fn fim(
+        &self,
+        route: &Route,
+        request: &FimRequest,
+        token: &CancellationToken,
+    ) -> Result<String> {
+        let provider = self.provider(&route.provider)?;
+        let declared = provider.models.iter().find(|m| m.id == route.model);
+        if declared.is_some_and(|m| !m.can(Capability::Fim)) {
+            return Err(Error::new("ai.fim-unsupported")
+                .with("provider", provider.id.as_str())
+                .with("model", route.model.as_str()));
+        }
+        self.retrying(token, || {
+            self.backend.fim(&provider, &route.model, request, token)
+        })
+    }
+
+    /// Runs `attempt` until it succeeds, fails for good or runs out of attempts.
+    fn retrying<T>(
+        &self,
+        token: &CancellationToken,
+        mut attempt: impl FnMut() -> Result<T>,
+    ) -> Result<T> {
+        let mut wait = self.retry.base;
+        let mut tried = 1;
+        loop {
+            let failure = match attempt() {
+                Ok(value) => return Ok(value),
+                Err(_) if token.is_cancelled() => return Err(Error::cancelled()),
+                Err(error) => error,
+            };
+            if tried >= self.retry.attempts || !retriable(&failure) {
+                return Err(failure);
+            }
+            let pause = retry_after(&failure).unwrap_or(wait).min(self.retry.max);
+            if !sleep(pause, token) {
+                return Err(Error::cancelled());
+            }
+            wait = (wait * 2).min(self.retry.max);
+            tried += 1;
+        }
     }
 
     /// Sends `request` where `route` says, handing deltas to `sink` as they come, and answers

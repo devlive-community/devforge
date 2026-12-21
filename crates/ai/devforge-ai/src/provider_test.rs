@@ -254,3 +254,89 @@ fn only_transient_failures_count_as_retriable() {
     ));
     assert!(!retriable(&Error::new("ai.refused")));
 }
+
+/// Fills in from a script and lists one model in code.
+struct Filler {
+    answers: Mutex<Vec<Result<String>>>,
+}
+
+impl Backend for Filler {
+    fn stream(
+        &self,
+        _provider: &ProviderDef,
+        _model: &str,
+        _request: &Request,
+        _token: &CancellationToken,
+        _sink: &mut dyn FnMut(Delta),
+    ) -> Result<()> {
+        Err(Error::new("test.unused"))
+    }
+
+    fn fim(
+        &self,
+        _provider: &ProviderDef,
+        _model: &str,
+        _request: &crate::model::FimRequest,
+        _token: &CancellationToken,
+    ) -> Result<String> {
+        self.answers
+            .lock()
+            .expect("answers")
+            .pop()
+            .unwrap_or_else(|| Err(Error::new("test.out-of-steps")))
+    }
+
+    fn models(&self, _provider: &ProviderDef) -> Result<Vec<ModelInfo>> {
+        let mut listed = provider(true).models;
+        listed.push(ModelInfo {
+            id: "local-coder".into(),
+            title: None,
+            context: 32_000,
+            max_output: 2048,
+            capabilities: vec![super::Capability::Fim],
+            efforts: vec![],
+        });
+        Ok(listed)
+    }
+}
+
+#[test]
+fn fill_in_the_middle_is_retried_and_refused_for_models_without_it() {
+    let filler = Arc::new(Filler {
+        answers: Mutex::new(vec![Ok("x + 1".into()), Err(Error::new("ai.overloaded"))]),
+    });
+    let ai = Ai::new(Arc::clone(&filler) as Arc<dyn Backend>).with_retry(RetryPolicy {
+        attempts: 3,
+        base: Duration::from_millis(1),
+        max: Duration::from_millis(5),
+    });
+    ai.add(provider(true));
+    let request = crate::model::FimRequest {
+        prefix: "let y = ".into(),
+        suffix: ";".into(),
+        max_tokens: 64,
+        stop: vec![],
+    };
+    let mut local = route();
+    local.model = "local-coder".into();
+    assert_eq!(
+        ai.fim(&local, &request, &CancellationToken::new())
+            .expect("fim"),
+        "x + 1"
+    );
+    let error = ai
+        .fim(&route(), &request, &CancellationToken::new())
+        .expect_err("m1 has no fim");
+    assert_eq!(error.code(), "ai.fim-unsupported");
+    let ids: Vec<String> = ai
+        .models("com.example.ai.p")
+        .expect("models")
+        .into_iter()
+        .map(|m| m.id)
+        .collect();
+    assert_eq!(
+        ids,
+        ["m1", "local-coder"],
+        "declared first, listed ones not repeated"
+    );
+}

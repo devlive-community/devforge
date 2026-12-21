@@ -39,6 +39,7 @@ fn providers_declare_their_code_and_models() {
     )
     .expect("provider");
     assert_eq!(provider.id, "com.example.ai.cloud");
+    assert_eq!(super::local_id(&provider), "cloud");
     assert_eq!(provider.models[0].max_output, 8192);
     assert!(provider.models[0].can(devforge_ai::Capability::Tools));
 
