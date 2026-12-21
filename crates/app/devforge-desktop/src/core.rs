@@ -765,6 +765,17 @@ impl Core {
         let reach = Arc::downgrade(&documents);
         ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));
         let refactorings = Arc::new(Refactorings::default());
+        let (reach, undoing) = (Arc::downgrade(&documents), Arc::clone(&refactorings));
+        let read = Arc::downgrade(&documents);
+        ai_agents.set_files(
+            move |path| Refactorings::read(read.upgrade()?.as_ref(), path),
+            move |undo| {
+                let documents = reach
+                    .upgrade()
+                    .ok_or_else(|| devforge_base::Error::new("ai.tool-unavailable"))?;
+                undoing.undo_kept_elsewhere(&documents, undo)
+            },
+        );
         ai_agents.add_tools(crate::ai_ide_tools::tools(&Arc::new(agent_ide(
             &documents,
             &decorations,
@@ -1215,7 +1226,7 @@ fn agent_ide(
         let documents = docs
             .upgrade()
             .ok_or_else(|| devforge_base::Error::new("ai.tool-unavailable"))?;
-        refactor.apply(&documents, set, &std::collections::BTreeSet::new())
+        refactor.apply_kept_elsewhere(&documents, set)
     };
     Ide {
         symbols: Box::new(symbols_of),

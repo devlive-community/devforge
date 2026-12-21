@@ -26,6 +26,7 @@ use devforge_ai::{
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
 use devforge_protocol::{Endpoint, Router};
+use devforge_refactor::Undo;
 use devforge_store::rusqlite::{OptionalExtension, params};
 use devforge_store::{Migration, Store, sql_error};
 use serde::{Deserialize, Serialize};
@@ -42,9 +43,10 @@ const DECIDE: &str = "decide";
 const DECIDE_TIMEOUT: Duration = Duration::from_secs(5);
 
 const NAMESPACE: &str = "ai-agent";
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: "CREATE TABLE ai_agent_session (
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: "CREATE TABLE ai_agent_session (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               workspace TEXT NOT NULL,
               title TEXT NOT NULL,
@@ -61,7 +63,22 @@ const MIGRATIONS: &[Migration] = &[Migration {
               at INTEGER NOT NULL
           );
           CREATE INDEX ai_agent_step_session ON ai_agent_step (session, id);",
-}];
+    },
+    Migration {
+        version: 2,
+        sql: "CREATE TABLE ai_agent_checkpoint (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              session INTEGER NOT NULL REFERENCES ai_agent_session(id) ON DELETE CASCADE,
+              call TEXT NOT NULL,
+              tool TEXT NOT NULL,
+              files TEXT NOT NULL,
+              undo TEXT NOT NULL,
+              at INTEGER NOT NULL,
+              rolled_back INTEGER NOT NULL DEFAULT 0
+          );
+          CREATE INDEX ai_agent_checkpoint_session ON ai_agent_checkpoint (session, id);",
+    },
+];
 
 pub const DELTA: &str = "aiAgent/delta";
 pub const STEP: &str = "aiAgent/step";
@@ -316,6 +333,47 @@ pub struct Task {
     pub route: Option<Route>,
 }
 
+/// What a change-making call did, to go back to before it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Checkpoint {
+    pub id: i64,
+    pub call: String,
+    pub tool: String,
+    /// The files it touched, relative to the workspace.
+    pub files: Vec<String>,
+    pub at: i64,
+    pub rolled_back: bool,
+}
+
+/// A file's change over a session, for review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileReview {
+    /// Where it is now, relative to the workspace.
+    pub path: String,
+    /// Where it was, when it moved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// `added`, `deleted`, `moved` or `modified`.
+    pub status: &'static str,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+type UndoHook = dyn Fn(&Undo) -> Result<()> + Send + Sync;
+
+/// Told to the model after the user takes changes back.
+const ROLLED_BACK: &str = "The user took back the changes of these tool calls; the files are \
+as they were before them:";
+
+fn relative_to(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
 /// A run going on.
 #[derive(Default)]
 struct Live {
@@ -335,6 +393,8 @@ pub struct Agents {
     policies: Arc<ApprovalPolicies>,
     tools: RwLock<Vec<Arc<dyn AgentTool>>>,
     open_text: OnceLock<Box<TextReader>>,
+    /// Reads a file as change sets see it, and takes an undo back.
+    files: OnceLock<(Box<TextReader>, Box<UndoHook>)>,
     listeners: Arc<Listeners>,
     live: Mutex<HashMap<i64, Live>>,
 }
@@ -362,6 +422,7 @@ impl Agents {
             policies,
             tools: RwLock::new(crate::ai_tools::builtin()),
             open_text: OnceLock::new(),
+            files: OnceLock::new(),
             listeners: Arc::new(Listeners::default()),
             live: Mutex::new(HashMap::new()),
         })
@@ -373,6 +434,199 @@ impl Agents {
 
     pub fn set_open_text(&self, reader: impl Fn(&Path) -> Option<String> + Send + Sync + 'static) {
         let _ = self.open_text.set(Box::new(reader));
+    }
+
+    /// How checkpoints read files and are taken back.
+    pub fn set_files(
+        &self,
+        read: impl Fn(&Path) -> Option<String> + Send + Sync + 'static,
+        undo: impl Fn(&Undo) -> Result<()> + Send + Sync + 'static,
+    ) {
+        let _ = self.files.set((Box::new(read), Box::new(undo)));
+    }
+
+    fn keep_checkpoint(&self, session: i64, call: &Call, files: &[String], undo: &Undo) {
+        let stored = serde_json::to_string(undo)
+            .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))
+            .and_then(|undo| {
+                let files = serde_json::to_string(files).unwrap_or_else(|_| "[]".into());
+                self.store.with(|db| {
+                    db.execute(
+                        "INSERT INTO ai_agent_checkpoint (session, call, tool, files, undo, at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        params![session, call.id, call.name, files, undo, now_ms()],
+                    )
+                    .map(|_| ())
+                    .map_err(|e| sql_error(&e))
+                })
+            });
+        if let Err(error) = stored {
+            tracing::warn!(code = error.code(), %error, "an agent checkpoint was not stored");
+        }
+    }
+
+    fn checkpoint_rows(&self, session: i64) -> Result<Vec<(Checkpoint, String)>> {
+        self.store.with(|db| {
+            let mut query = db
+                .prepare(
+                    "SELECT id, call, tool, files, at, rolled_back, undo FROM ai_agent_checkpoint
+                     WHERE session = ?1 ORDER BY id",
+                )
+                .map_err(|e| sql_error(&e))?;
+            let rows = query
+                .query_map(params![session], |row| {
+                    let files: String = row.get(3)?;
+                    Ok((
+                        Checkpoint {
+                            id: row.get(0)?,
+                            call: row.get(1)?,
+                            tool: row.get(2)?,
+                            files: serde_json::from_str(&files).unwrap_or_default(),
+                            at: row.get(4)?,
+                            rolled_back: row.get::<_, i64>(5)? != 0,
+                        },
+                        row.get(6)?,
+                    ))
+                })
+                .map_err(|e| sql_error(&e))?;
+            rows.collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|e| sql_error(&e))
+        })
+    }
+
+    fn undo_of(text: &str) -> Result<Undo> {
+        serde_json::from_str(text)
+            .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))
+    }
+
+    /// The checkpoints of session `id`, oldest first. Errors: `ai.session-unknown`.
+    pub fn checkpoints(&self, id: i64) -> Result<Vec<Checkpoint>> {
+        self.load(id)?;
+        Ok(self
+            .checkpoint_rows(id)?
+            .into_iter()
+            .map(|(checkpoint, _)| checkpoint)
+            .collect())
+    }
+
+    /// What session `id` changed and still holds, file by file, with each file's text before
+    /// the session and now.
+    pub fn review(&self, id: i64) -> Result<Vec<FileReview>> {
+        let (workspace, _) = self.load(id)?;
+        let root = PathBuf::from(workspace);
+        let undos = self
+            .checkpoint_rows(id)?
+            .into_iter()
+            .filter(|(checkpoint, _)| !checkpoint.rolled_back)
+            .map(|(_, undo)| Self::undo_of(&undo))
+            .collect::<Result<Vec<_>>>()?;
+        let read = |path: &Path| match self.files.get() {
+            Some((read, _)) => read(path),
+            None => std::fs::read_to_string(path).ok(),
+        };
+        let mut files = Vec::new();
+        for change in Undo::joined(&undos).net() {
+            let after = read(&change.path);
+            let before = match change.before {
+                devforge_refactor::Before::Missing => None,
+                devforge_refactor::Before::Text { text } => Some(text),
+                devforge_refactor::Before::Same => after.clone(),
+            };
+            let moved = change.original != change.path;
+            if before == after && !moved {
+                continue;
+            }
+            let status = match (&before, &after) {
+                (None, _) => "added",
+                (_, None) => "deleted",
+                _ if moved && before == after => "moved",
+                _ => "modified",
+            };
+            files.push(FileReview {
+                path: relative_to(&root, &change.path),
+                from: moved.then(|| relative_to(&root, &change.original)),
+                status,
+                before,
+                after,
+            });
+        }
+        Ok(files)
+    }
+
+    /// Takes back checkpoint `to` of session `id` and every later one, as one; the model hears
+    /// of it with the next task. Errors: `ai.answer-running`, `ai.checkpoint-unknown`,
+    /// `ai.rollback-stale` (`path`) when a file changed since, and nothing is taken back then.
+    pub fn rollback(&self, id: i64, to: i64) -> Result<Value> {
+        if lock(&self.live).contains_key(&id) {
+            return Err(Error::new("ai.answer-running"));
+        }
+        let (workspace, mut messages) = self.load(id)?;
+        let rows: Vec<(Checkpoint, String)> = self
+            .checkpoint_rows(id)?
+            .into_iter()
+            .filter(|(checkpoint, _)| checkpoint.id >= to && !checkpoint.rolled_back)
+            .collect();
+        if rows
+            .first()
+            .is_none_or(|(checkpoint, _)| checkpoint.id != to)
+        {
+            return Err(Error::new("ai.checkpoint-unknown").with("id", to));
+        }
+        let undos = rows
+            .iter()
+            .map(|(_, undo)| Self::undo_of(undo))
+            .collect::<Result<Vec<_>>>()?;
+        let joined = Undo::joined(&undos);
+        let (_, undo) = self
+            .files
+            .get()
+            .ok_or_else(|| Error::new("ai.tool-unavailable"))?;
+        undo(&joined).map_err(|error| {
+            if error.code() == "refactor.undo-stale" {
+                let path = match error.param("path") {
+                    Some(devforge_base::ParamValue::Text(path)) => path.clone(),
+                    _ => String::new(),
+                };
+                let path = relative_to(Path::new(&workspace), Path::new(&path));
+                Error::new("ai.rollback-stale").with("path", path)
+            } else {
+                error
+            }
+        })?;
+        let ids: Vec<i64> = rows.iter().map(|(checkpoint, _)| checkpoint.id).collect();
+        let mut note = String::from(ROLLED_BACK);
+        for (checkpoint, _) in &rows {
+            note.push_str(&format!(
+                "\n- {} ({})",
+                checkpoint.tool,
+                checkpoint.files.join(", ")
+            ));
+        }
+        match messages.last_mut() {
+            Some(last) if last.role == Role::User => last.content.push(Block::text(note)),
+            _ => messages.push(Message {
+                role: Role::User,
+                content: vec![Block::text(note)],
+            }),
+        }
+        let messages = serde_json::to_string(&messages)
+            .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))?;
+        self.store.with(|db| {
+            for checkpoint in &ids {
+                db.execute(
+                    "UPDATE ai_agent_checkpoint SET rolled_back = 1 WHERE id = ?1",
+                    params![checkpoint],
+                )
+                .map_err(|e| sql_error(&e))?;
+            }
+            db.execute(
+                "UPDATE ai_agent_session SET messages = ?2, updated = ?3 WHERE id = ?1",
+                params![id, messages, now_ms()],
+            )
+            .map(|_| ())
+            .map_err(|e| sql_error(&e))
+        })?;
+        Ok(json!({ "checkpoints": ids, "files": joined.files().len() }))
     }
 
     /// Adds tools; one of the same name as one there is replaced.
@@ -506,6 +760,11 @@ impl Agents {
         self.store.with(|db| {
             db.execute("DELETE FROM ai_agent_step WHERE session = ?1", params![id])
                 .map_err(|e| sql_error(&e))?;
+            db.execute(
+                "DELETE FROM ai_agent_checkpoint WHERE session = ?1",
+                params![id],
+            )
+            .map_err(|e| sql_error(&e))?;
             db.execute("DELETE FROM ai_agent_session WHERE id = ?1", params![id])
                 .map(|_| ())
                 .map_err(|e| sql_error(&e))
@@ -874,6 +1133,15 @@ impl Host for RunHost {
         };
         match tool.run(&cx, &call.input) {
             Ok(answer) => {
+                if let Some(undo) = answer.undo.filter(|undo| !undo.is_empty()) {
+                    let touched: Vec<String> = undo
+                        .net()
+                        .iter()
+                        .map(|change| relative_to(&self.workspace, &change.path))
+                        .collect();
+                    self.agents
+                        .keep_checkpoint(self.session, call, &touched, &undo);
+                }
                 self.files.extend(answer.files);
                 Outcome::ok(cut(answer.text))
             }
@@ -900,6 +1168,12 @@ struct WorkspaceParams {
 #[derive(Debug, Deserialize)]
 struct IdParams {
     id: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct RollbackParams {
+    session: i64,
+    to: i64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -948,6 +1222,21 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
         let params: IdParams = from_value(params)?;
         this.cancel(params.id);
         Ok(Value::Null)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/checkpoints", move |params, _context| {
+        let params: IdParams = from_value(params)?;
+        to_value(&this.checkpoints(params.id)?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/review", move |params, _context| {
+        let params: IdParams = from_value(params)?;
+        to_value(&this.review(params.id)?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/rollback", move |params, _context| {
+        let params: RollbackParams = from_value(params)?;
+        this.rollback(params.session, params.to)
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/delete", move |params, _context| {

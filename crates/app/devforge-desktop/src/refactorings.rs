@@ -144,6 +144,26 @@ impl Refactorings {
         Ok(touched)
     }
 
+    /// Applies `set` as a whole and hands back its undo instead of keeping it: for changes
+    /// whose taking back someone else keeps (the agent's checkpoints).
+    pub fn apply_kept_elsewhere(&self, documents: &Documents, mut set: ChangeSet) -> Result<Undo> {
+        let _one = lock(&self.applying);
+        set.name_changes();
+        set.conflicts.extend(unsaved(&set, documents));
+        devforge_refactor::apply(&set, &mut EditorFiles(documents))
+    }
+
+    /// Takes `undo` back. Errors: `refactor.undo-stale` (`path`) when a file changed since.
+    pub fn undo_kept_elsewhere(&self, documents: &Documents, undo: &Undo) -> Result<()> {
+        let _one = lock(&self.applying);
+        undo.undo(&mut EditorFiles(documents))
+    }
+
+    /// A file's text as a change set sees it: the editor's when open, else the disk's.
+    pub fn read(documents: &Documents, path: &Path) -> Option<String> {
+        EditorFiles(documents).read(path)
+    }
+
     /// Takes the last applied change set back; the number of files it touched.
     pub fn undo(&self, documents: &Documents) -> Result<usize> {
         let _one = lock(&self.applying);

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::change::{ChangeSet, Conflict, Operation, Severity, check, edited};
 
@@ -21,7 +21,7 @@ pub trait Files {
 }
 
 /// One thing done, as it can be undone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum Step {
     /// The file had `before` (none: it was made) and now has `after`.
@@ -42,12 +42,90 @@ enum Step {
 }
 
 /// What applying a change set did, to take it back.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Undo {
     steps: Vec<Step>,
 }
 
+/// What a file was before the changes of an [`Undo`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Before {
+    /// It did not exist.
+    Missing,
+    Text {
+        text: String,
+    },
+    /// Its text is what it is now: it was only moved.
+    Same,
+}
+
+/// A file's change over a whole [`Undo`]: where it is now, where it was, and what it held.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetChange {
+    pub path: PathBuf,
+    pub original: PathBuf,
+    pub before: Before,
+}
+
 impl Undo {
+    /// Whether it did nothing.
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_empty()
+    }
+
+    /// The undos one after another, as one: taken back newest first.
+    pub fn joined<'a>(undos: impl IntoIterator<Item = &'a Undo>) -> Undo {
+        Undo {
+            steps: undos
+                .into_iter()
+                .flat_map(|undo| undo.steps.iter().cloned())
+                .collect(),
+        }
+    }
+
+    /// Each file's change over all the steps, in the order the files were first touched. A
+    /// file made and then deleted is left out.
+    pub fn net(&self) -> Vec<NetChange> {
+        // Where each touched file is now (none: gone), with where it started and its text then.
+        let mut files: Vec<(Option<PathBuf>, PathBuf, Before)> = Vec::new();
+        let find = |files: &[(Option<PathBuf>, PathBuf, Before)], path: &Path| {
+            files
+                .iter()
+                .position(|(now, ..)| now.as_deref() == Some(path))
+        };
+        for step in &self.steps {
+            match step {
+                Step::Write { path, before, .. } => {
+                    if find(&files, path).is_none() {
+                        let before = before
+                            .as_ref()
+                            .map_or(Before::Missing, |text| Before::Text { text: text.clone() });
+                        files.push((Some(path.clone()), path.clone(), before));
+                    }
+                }
+                Step::Move { from, to } => match find(&files, from) {
+                    Some(at) => files[at].0 = Some(to.clone()),
+                    None => files.push((Some(to.clone()), from.clone(), Before::Same)),
+                },
+                Step::Delete { path, text } => match find(&files, path) {
+                    Some(at) => files[at].0 = None,
+                    None => files.push((None, path.clone(), Before::Text { text: text.clone() })),
+                },
+            }
+        }
+        files
+            .into_iter()
+            .filter(|(now, _, before)| now.is_some() || *before != Before::Missing)
+            .map(|(now, original, before)| NetChange {
+                path: now.unwrap_or_else(|| original.clone()),
+                original,
+                before,
+            })
+            .collect()
+    }
+
     /// The files it touched, where they are now.
     pub fn files(&self) -> Vec<PathBuf> {
         self.steps

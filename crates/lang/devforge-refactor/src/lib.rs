@@ -11,7 +11,7 @@ mod apply;
 mod change;
 mod preview;
 
-pub use apply::{Files, Undo, apply};
+pub use apply::{Before, Files, NetChange, Undo, apply};
 pub use change::{
     Category, ChangeSet, Conflict, FileChange, Operation, Severity, TextChange, check,
 };

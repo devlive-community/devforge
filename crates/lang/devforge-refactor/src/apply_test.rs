@@ -93,3 +93,44 @@ fn undo_leaves_files_changed_since_alone() {
     );
     assert_eq!(files.files, after);
 }
+
+#[test]
+fn undos_join_and_tell_each_files_net_change() {
+    let mut files = start();
+    let first = apply(&rename_set(), &mut files).expect("first");
+    let second: ChangeSet = serde_json::from_value(json!({ "changes": [
+        { "path": "/Bar.java", "kind": "edit", "edits": [{ "start": 0, "end": 5, "old": "class", "text": "final class" }] },
+        { "path": "/package-info.java", "kind": "delete" },
+        { "path": "/New.java", "kind": "create", "text": "new" }
+    ] }))
+    .expect("set");
+    let second = apply(&second, &mut files).expect("second");
+    let both = Undo::joined([&first, &second]);
+    let stored: Undo =
+        serde_json::from_value(serde_json::to_value(&both).expect("json")).expect("back");
+    assert_eq!(stored, both);
+    let net: Vec<(String, String, Before)> = both
+        .net()
+        .into_iter()
+        .map(|c| {
+            (
+                c.path.display().to_string(),
+                c.original.display().to_string(),
+                c.before,
+            )
+        })
+        .collect();
+    let text = |t: &str| Before::Text { text: t.into() };
+    assert_eq!(
+        net,
+        [
+            ("/Bar.java".into(), "/Foo.java".into(), text("class Foo {}")),
+            ("/Use.java".into(), "/Use.java".into(), text("Foo f;")),
+            ("/Old.java".into(), "/Old.java".into(), text("old")),
+            ("/New.java".into(), "/New.java".into(), Before::Missing),
+        ]
+    );
+    both.undo(&mut files).expect("undo");
+    assert_eq!(files.files, start().files);
+    assert!(Undo::default().is_empty());
+}

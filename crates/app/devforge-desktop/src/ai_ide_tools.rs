@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use devforge_ai::{Risk, ToolDef, ToolSpec};
 use devforge_base::{Error, Result};
-use devforge_refactor::{ChangeSet, FileChange, Operation, TextChange};
+use devforge_refactor::{ChangeSet, FileChange, Operation, TextChange, Undo};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -58,8 +58,8 @@ pub type Symbols = dyn Fn(&Path, &str, usize) -> Vec<(String, PathBuf, u32)> + S
 pub type Problems = dyn Fn(&Path) -> Option<Vec<Problem>> + Send + Sync;
 /// The files open in editors.
 pub type OpenFiles = dyn Fn() -> Vec<PathBuf> + Send + Sync;
-/// Applies a change set as a refactoring would: undoable. Returns the files touched.
-pub type Apply = dyn Fn(ChangeSet) -> Result<usize> + Send + Sync;
+/// Applies a change set as a whole; its undo is the session's to keep.
+pub type Apply = dyn Fn(ChangeSet) -> Result<Undo> + Send + Sync;
 
 /// What the IDE lends the tools.
 pub struct Ide {
@@ -89,6 +89,15 @@ fn answer(text: impl Into<String>) -> ToolAnswer {
     ToolAnswer {
         text: text.into(),
         files: Vec::new(),
+        undo: None,
+    }
+}
+
+fn changed(text: String, undo: Undo) -> ToolAnswer {
+    ToolAnswer {
+        text,
+        files: Vec::new(),
+        undo: Some(undo),
     }
 }
 
@@ -326,6 +335,7 @@ impl AgentTool for SearchText {
         Ok(ToolAnswer {
             text,
             files: matched_files,
+            undo: None,
         })
     }
 }
@@ -543,7 +553,7 @@ impl AgentTool for EditFile {
                 category: devforge_refactor::Category::Code,
             })
             .collect();
-        (self.0.apply)(change_set(vec![FileChange {
+        let undo = (self.0.apply)(change_set(vec![FileChange {
             id: String::new(),
             path: file,
             operation: Operation::Edit { edits },
@@ -551,6 +561,7 @@ impl AgentTool for EditFile {
         Ok(ToolAnswer {
             text: format!("Changed {relative} ({} replacement(s)).", found.len()),
             files: vec![relative],
+            undo: Some(undo),
         })
     }
 }
@@ -590,12 +601,12 @@ impl AgentTool for CreateFile {
         if file.exists() {
             return Err(Error::new("ai.tool-exists").with("path", relative));
         }
-        (self.0.apply)(change_set(vec![FileChange {
+        let undo = (self.0.apply)(change_set(vec![FileChange {
             id: String::new(),
             path: file,
             operation: Operation::Create { text },
         }]))?;
-        Ok(answer(format!("Made {relative}.")))
+        Ok(changed(format!("Made {relative}."), undo))
     }
 }
 
@@ -638,12 +649,12 @@ impl AgentTool for MoveFile {
         if target.exists() {
             return Err(Error::new("ai.tool-exists").with("path", to));
         }
-        (self.0.apply)(change_set(vec![FileChange {
+        let undo = (self.0.apply)(change_set(vec![FileChange {
             id: String::new(),
             path: source,
             operation: Operation::Move { to: target },
         }]))?;
-        Ok(answer(format!("Moved {from} to {to}.")))
+        Ok(changed(format!("Moved {from} to {to}."), undo))
     }
 }
 
@@ -677,12 +688,12 @@ impl AgentTool for DeleteFile {
         if !file.is_file() {
             return Err(Error::new("ai.tool-not-found").with("path", relative));
         }
-        (self.0.apply)(change_set(vec![FileChange {
+        let undo = (self.0.apply)(change_set(vec![FileChange {
             id: String::new(),
             path: file,
             operation: Operation::Delete,
         }]))?;
-        Ok(answer(format!("Deleted {relative}.")))
+        Ok(changed(format!("Deleted {relative}."), undo))
     }
 }
 

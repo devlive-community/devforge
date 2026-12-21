@@ -54,9 +54,8 @@ fn fake(root: &Path) -> Fake {
         }),
         open_files: Box::new(move || vec![open.clone()]),
         apply: Box::new(move |set: ChangeSet| {
-            let count = set.changes.len();
             seen.lock().expect("applied").push(set);
-            Ok(count)
+            Ok(devforge_refactor::Undo::default())
         }),
     });
     Fake { ide, applied }

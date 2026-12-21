@@ -38,6 +38,8 @@ pub struct ToolAnswer {
     pub text: String,
     /// Relative to the workspace, for the request log.
     pub files: Vec<String>,
+    /// What it changed, to take back: kept as a checkpoint of the session.
+    pub undo: Option<devforge_refactor::Undo>,
 }
 
 /// A tool the agent may call.
@@ -185,6 +187,7 @@ impl AgentTool for ReadFile {
             } else {
                 relative
             }],
+            undo: None,
         })
     }
 }
@@ -281,6 +284,7 @@ impl AgentTool for ListDir {
         Ok(ToolAnswer {
             text,
             files: Vec::new(),
+            undo: None,
         })
     }
 }

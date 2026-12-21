@@ -48,11 +48,14 @@ impl Backend for Caller {
             return Ok(());
         }
         let task = last.text();
-        let mut words = task.split_whitespace().skip_while(|w| *w != "call").skip(1);
-        let (tool, path) = (
-            words.next().unwrap_or("read_file"),
-            words.next().unwrap_or("a.txt"),
-        );
+        let asked = task.split_once("call ").map_or("", |(_, rest)| rest.trim());
+        let (tool, rest) = asked.split_once(' ').unwrap_or((asked, "a.txt"));
+        let tool = if tool.is_empty() { "read_file" } else { tool };
+        let input: Value = if rest.trim_start().starts_with('{') {
+            serde_json::from_str(rest).expect("input")
+        } else {
+            json!({ "path": rest.trim() })
+        };
         sink(Delta::ToolUseStart {
             index: 0,
             id: "c1".into(),
@@ -60,7 +63,7 @@ impl Backend for Caller {
         });
         sink(Delta::ToolInput {
             index: 0,
-            json: json!({ "path": path }).to_string(),
+            json: input.to_string(),
         });
         sink(Delta::BlockEnd { index: 0 });
         sink(Delta::Stop {
@@ -94,6 +97,7 @@ impl AgentTool for Touch {
         Ok(ToolAnswer {
             text: "touched".into(),
             files: vec![],
+            undo: None,
         })
     }
 }
@@ -416,4 +420,162 @@ fn stopping_a_waiting_run_keeps_what_it_did() {
             == 6
     });
     fixture.agents.delete(id).ok();
+}
+
+/// Change sets on disk, as the IDE applies them.
+struct Disk;
+
+fn io(e: std::io::Error) -> devforge_base::Error {
+    devforge_base::Error::new("test.io").with("reason", e.to_string())
+}
+
+impl devforge_refactor::Files for Disk {
+    fn read(&self, path: &std::path::Path) -> Option<String> {
+        std::fs::read_to_string(path).ok()
+    }
+
+    fn write(&mut self, path: &std::path::Path, text: &str) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(io)?;
+        }
+        std::fs::write(path, text).map_err(io)
+    }
+
+    fn rename(&mut self, from: &std::path::Path, to: &std::path::Path) -> Result<()> {
+        std::fs::rename(from, to).map_err(io)
+    }
+
+    fn delete(&mut self, path: &std::path::Path) -> Result<()> {
+        std::fs::remove_file(path).map_err(io)
+    }
+}
+
+fn approve_next(fixture: &Fixture, id: i64) {
+    let mut call = String::new();
+    wait(|| {
+        let opened = fixture.agents.open(id).expect("open");
+        match opened["waiting"]
+            .as_array()
+            .and_then(|w| w.first())
+            .and_then(Value::as_str)
+        {
+            Some(waiting) => {
+                call = waiting.to_string();
+                true
+            }
+            None => false,
+        }
+    });
+    fixture
+        .agents
+        .approve(id, &call, Answer::Approve, false)
+        .expect("approve");
+}
+
+#[test]
+fn checkpoints_are_reviewed_and_rolled_back() {
+    let fixture = configured();
+    let ide = Arc::new(crate::ai_ide_tools::Ide {
+        symbols: Box::new(|_: &std::path::Path, _: &str, _: usize| Vec::new()),
+        problems: Box::new(|_: &std::path::Path| None),
+        open_files: Box::new(Vec::new),
+        apply: Box::new(|set: devforge_refactor::ChangeSet| {
+            devforge_refactor::apply(&set, &mut Disk)
+        }),
+    });
+    fixture.agents.add_tools(crate::ai_ide_tools::tools(&ide));
+    fixture.agents.set_files(
+        |path| std::fs::read_to_string(path).ok(),
+        |undo| undo.undo(&mut Disk),
+    );
+    let root = fixture.project.path();
+    let made = r#"call create_file {"path":"n.txt","text":"one\n"}"#;
+    let id = session_of(
+        &fixture
+            .agents
+            .start(task(&fixture, made, None))
+            .expect("start"),
+    );
+    approve_next(&fixture, id);
+    assert_eq!(finished(&fixture, id), "done");
+    let edit = r#"call edit_file {"path":"a.txt","oldText":"alpha","newText":"beta"}"#;
+    fixture
+        .agents
+        .start(Task {
+            session: Some(id),
+            ..task(&fixture, edit, None)
+        })
+        .expect("again");
+    approve_next(&fixture, id);
+    assert_eq!(finished(&fixture, id), "done");
+
+    let checkpoints = fixture.agents.checkpoints(id).expect("checkpoints");
+    let summary: Vec<(&str, Vec<String>)> = checkpoints
+        .iter()
+        .map(|c| (c.tool.as_str(), c.files.clone()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("create_file", vec!["n.txt".to_string()]),
+            ("edit_file", vec!["a.txt".to_string()])
+        ]
+    );
+    let review = fixture.agents.review(id).expect("review");
+    let shown: Vec<(&str, &str, Option<&str>, Option<&str>)> = review
+        .iter()
+        .map(|f| {
+            (
+                f.path.as_str(),
+                f.status,
+                f.before.as_deref(),
+                f.after.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("n.txt", "added", None, Some("one\n")),
+            ("a.txt", "modified", Some("alpha\n"), Some("beta\n")),
+        ]
+    );
+
+    // Changed by hand since: nothing is taken back.
+    std::fs::write(root.join("a.txt"), "mine\n").expect("hand");
+    let (first, second) = (checkpoints[0].id, checkpoints[1].id);
+    let stale = fixture.agents.rollback(id, first).expect_err("stale");
+    assert_eq!(stale.code(), "ai.rollback-stale");
+    assert!(root.join("n.txt").exists());
+    std::fs::write(root.join("a.txt"), "beta\n").expect("back");
+
+    fixture.agents.rollback(id, second).expect("rollback");
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.txt")).expect("a"),
+        "alpha\n"
+    );
+    assert_eq!(fixture.agents.review(id).expect("review").len(), 1);
+    assert_eq!(
+        fixture
+            .agents
+            .rollback(id, second)
+            .expect_err("gone")
+            .code(),
+        "ai.checkpoint-unknown"
+    );
+    let opened = fixture.agents.open(id).expect("open");
+    let last = opened["messages"]
+        .as_array()
+        .expect("m")
+        .last()
+        .expect("last")
+        .to_string();
+    assert!(
+        last.contains("took back") && last.contains("edit_file (a.txt)"),
+        "{last}"
+    );
+
+    fixture.agents.rollback(id, first).expect("all");
+    assert!(!root.join("n.txt").exists());
+    assert!(fixture.agents.review(id).expect("review").is_empty());
 }
