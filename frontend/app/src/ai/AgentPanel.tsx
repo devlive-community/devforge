@@ -1,0 +1,357 @@
+// The agent tool window: a session's tasks, each call the agent makes with what became of it,
+// the calls waiting for the user, plans to carry out and the review of what the session changed.
+
+import { Button, Empty, IconButton, ScrollArea, Select, Spinner, Textarea, cn } from "@devforge/ui";
+import {
+  Bot,
+  Check,
+  CircleAlert,
+  CircleSlash,
+  FileDiff,
+  FilePen,
+  Globe,
+  Plus,
+  Search,
+  Send,
+  Square,
+  SquareTerminal,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+import { AgentReview } from "./AgentReview.tsx";
+import {
+  callsOf,
+  editOf,
+  isNote,
+  onlyResults,
+  resultsOf,
+  summary,
+  waitingOf,
+  type CallState,
+  type Outcome,
+  type Risk,
+} from "./agentModel.ts";
+import {
+  answer,
+  cancelRun,
+  deleteSession,
+  loadAgent,
+  openReview,
+  openSession,
+  setMode,
+  startTask,
+  useAgent,
+  type AgentMessage,
+  type Mode,
+} from "./agentStore.ts";
+import { Prose } from "./ChatPanel.tsx";
+import { draftBlocks } from "./model.ts";
+
+const RISK_ICONS: Record<Risk, ReactNode> = {
+  read: <Search size={12} />,
+  edit: <FilePen size={12} />,
+  execute: <SquareTerminal size={12} />,
+  network: <Globe size={12} />,
+};
+
+/** A call: what it acts on, its state, and its result or the user's answer to give. */
+function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean }) {
+  const { t } = useTranslation();
+  const [reason, setReason] = useState("");
+  const [denying, setDenying] = useState(false);
+  const { call, decision, answer: given, outcome } = state;
+  const edit = editOf(call);
+  const waiting = decision === "ask" && !given && !outcome;
+  const status = waiting ? (
+    <span className="text-warning">{t("ai.agent.call.waiting")}</span>
+  ) : decision === "deny" ? (
+    <span className="flex items-center gap-1 text-fg-muted">
+      <CircleSlash size={12} />
+      {t("ai.agent.call.notAllowed")}
+    </span>
+  ) : given?.answer === "deny" ? (
+    <span className="flex items-center gap-1 text-fg-muted">
+      <X size={12} />
+      {t("ai.agent.call.declined")}
+    </span>
+  ) : outcome?.isError ? (
+    <span className="flex items-center gap-1 text-danger">
+      <CircleAlert size={12} />
+      {t("ai.agent.call.failed")}
+    </span>
+  ) : outcome ? (
+    <Check size={12} className="text-fg-muted" />
+  ) : (
+    <Spinner className="size-3" />
+  );
+  return (
+    <div className={cn("rounded-md border border-border bg-bg text-xs", waiting && "border-warning")}>
+      <div className="flex items-center gap-2 px-2 py-1.5">
+        <span className="text-fg-muted" title={t(`ai.agent.risk.${call.risk}`)}>
+          {RISK_ICONS[call.risk]}
+        </span>
+        <span className="font-mono text-fg">{call.name}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-fg-muted" title={summary(call.name, call.input)}>
+          {summary(call.name, call.input)}
+        </span>
+        {status}
+      </div>
+      {edit && (waiting || !outcome?.isError) ? (
+        <div className="grid grid-cols-2 gap-px border-t border-border bg-border font-mono text-[11px]">
+          <pre className="max-h-40 overflow-auto bg-danger-soft p-2 whitespace-pre-wrap text-fg">{edit.before}</pre>
+          <pre className="max-h-40 overflow-auto bg-success-soft p-2 whitespace-pre-wrap text-fg">{edit.after}</pre>
+        </div>
+      ) : null}
+      {waiting && onAnswer ? (
+        <div className="flex flex-col gap-1.5 border-t border-border p-2">
+          {denying ? (
+            <div className="flex items-center gap-1.5">
+              <input
+                autoFocus
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder={t("ai.agent.call.reason")}
+                aria-label={t("ai.agent.call.reason")}
+                className="h-7 min-w-0 flex-1 rounded-md border border-border bg-surface px-2 text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void answer(call.id, { answer: "deny", reason });
+                }}
+              />
+              <Button size="sm" variant="danger" onClick={() => void answer(call.id, { answer: "deny", reason })}>
+                {t("ai.agent.call.deny")}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" onClick={() => void answer(call.id, { answer: "approve" })}>
+                {t("ai.agent.call.approve")}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => void answer(call.id, { answer: "approve" }, true)}>
+                {t("ai.agent.call.approveAll", { tool: call.name })}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDenying(true)}>
+                {t("ai.agent.call.deny")}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
+      {outcome && !waiting ? (
+        <details className="border-t border-border">
+          <summary className="cursor-pointer px-2 py-1 text-fg-muted select-none">{t("ai.agent.call.result")}</summary>
+          <pre className="max-h-48 overflow-auto px-2 pb-2 font-mono text-[11px] whitespace-pre-wrap text-fg-muted">
+            {outcome.content}
+          </pre>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+function Task({ text, notes }: { text: string; notes?: string[] }) {
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {notes?.map((note, i) => (
+        <p key={i} className="max-w-[90%] rounded bg-hover px-2 py-1 text-[11px] whitespace-pre-wrap text-fg-muted">
+          {note}
+        </p>
+      ))}
+      {text ? (
+        <div className="max-w-[90%] rounded-lg bg-primary-soft px-3 py-2 text-[13px] text-fg">
+          <p className="whitespace-pre-wrap break-words">{text}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A saved call the session's steps do not tell of. */
+function savedCall(id: string, name: string, input: unknown, outcome: Outcome | undefined): CallState {
+  const call = { id, name, input, risk: "read" as const };
+  return outcome ? { call, decision: "allow", outcome } : { call, decision: "allow" };
+}
+
+/** The saved part of the session: tasks, the agent's words and its calls. */
+function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<string, CallState> }) {
+  const { t } = useTranslation();
+  const results = useMemo(() => resultsOf(messages), [messages]);
+  return (
+    <>
+      {messages.map((message, i) => {
+        if (message.role === "user") {
+          const texts = message.content.flatMap((b) => (b.type === "text" && !b.text.startsWith("<context ") ? [b.text] : []));
+          const notes = texts.filter(isNote);
+          const task = texts.filter((text) => !isNote(text)).join("\n");
+          if (onlyResults(message.content) && !notes.length) return null;
+          return <Task key={i} text={task} notes={notes} />;
+        }
+        return (
+          <div key={i} className="flex flex-col gap-2 text-[13px] text-fg">
+            {message.content.map((block, j) =>
+              block.type === "text" && block.text.trim() ? (
+                <Prose key={j} text={block.text} />
+              ) : block.type === "thinking" && block.text ? (
+                <details key={j} className="rounded-md bg-hover px-2 py-1 text-xs text-fg-muted">
+                  <summary className="cursor-pointer select-none">{t("ai.chat.thinking")}</summary>
+                  <p className="mt-1 whitespace-pre-wrap">{block.text}</p>
+                </details>
+              ) : block.type === "toolUse" ? (
+                <CallCard
+                  key={j}
+                  state={calls.get(block.id) ?? savedCall(block.id, block.name, block.input, results.get(block.id))}
+                />
+              ) : null,
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+const MODES: Mode[] = ["ask", "plan", "edit", "auto"];
+
+export function AgentPanel() {
+  const { t } = useTranslation();
+  const { sessions, current, messages, steps, task, draft, running, modes, mode, loaded, review } = useAgent();
+  const [text, setText] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+  const busy = current !== null && running.includes(current);
+  const session = sessions.find((s) => s.id === current);
+
+  useEffect(() => {
+    void loadAgent();
+  }, []);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [messages, steps, draft]);
+
+  const calls = useMemo(() => new Map(callsOf(steps).map((c) => [c.call.id, c])), [steps]);
+  const saved = useMemo(() => {
+    const ids = new Set<string>();
+    for (const message of messages) for (const block of message.content) if (block.type === "toolUse") ids.add(block.id);
+    return ids;
+  }, [messages]);
+  const live = [...calls.values()].filter((c) => !saved.has(c.call.id));
+  const waiting = waitingOf(live);
+  const available = modes.filter((m) => m.available).map((m) => m.mode);
+  const lastAnswer = [...messages].reverse().find((m) => m.role === "assistant");
+  const planned =
+    !busy && session?.mode === "plan" && session.finish === "done" && lastAnswer?.content.some((b) => b.type === "text");
+
+  const send = async () => {
+    if (!text.trim() || busy) return;
+    if (await startTask(text)) setText("");
+  };
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void send();
+    }
+  };
+
+  if (!loaded) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1">
+        <div className="min-w-0 flex-1">
+          <Select
+            size="sm"
+            value={current}
+            placeholder={t("ai.agent.newSession")}
+            onValueChange={(id: number) => void openSession(id)}
+            options={sessions.map((s) => ({ value: s.id, label: s.title }))}
+          />
+        </div>
+        <IconButton size="sm" label={t("ai.agent.new")} icon={<Plus size={14} />} onClick={() => void openSession(null)} />
+        <IconButton
+          size="sm"
+          label={t("ai.agent.review.open")}
+          icon={<FileDiff size={14} />}
+          disabled={current === null || busy}
+          onClick={() => void openReview()}
+        />
+        <IconButton
+          size="sm"
+          label={t("ai.agent.delete")}
+          icon={<Trash2 size={14} />}
+          disabled={current === null || busy}
+          onClick={() => current !== null && void deleteSession(current)}
+        />
+      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-3 p-3">
+          {messages.length === 0 && !task ? (
+            <Empty icon={<Bot size={24} strokeWidth={1.5} />} title={t("ai.agent.emptyTitle")} description={t("ai.agent.emptyHint")} />
+          ) : null}
+          <Saved messages={messages} calls={calls} />
+          {busy && task && !messages.some((m) => m.role === "user" && m.content.some((b) => b.type === "text" && b.text === task)) ? (
+            <Task text={task} />
+          ) : null}
+          {live.map((state) => (
+            <CallCard key={state.call.id} state={state} onAnswer />
+          ))}
+          {busy && draft ? (
+            <div className="flex flex-col gap-1 text-[13px] text-fg">
+              {draftBlocks(draft)
+                .filter((b) => b.type === "text")
+                .map((b, i) => (b.type === "text" && b.text.trim() ? <Prose key={i} text={b.text} /> : null))}
+              {!waiting.length ? <Spinner className="size-3" /> : null}
+            </div>
+          ) : null}
+          {planned && available.includes("edit") ? (
+            <div className="flex justify-start">
+              <Button size="sm" onClick={() => void startTask(t("ai.agent.carryOutTask"), "edit")}>
+                {t("ai.agent.carryOut")}
+              </Button>
+            </div>
+          ) : null}
+          <div ref={end} />
+        </div>
+      </ScrollArea>
+      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
+        <Textarea
+          rows={3}
+          value={text}
+          onValueChange={setText}
+          onKeyDown={onKey}
+          placeholder={t("ai.agent.placeholder")}
+          aria-label={t("ai.agent.task")}
+        />
+        <div className="flex items-center justify-between gap-2">
+          <div className="w-36">
+            <Select
+              size="sm"
+              value={mode}
+              onValueChange={(next: Mode) => setMode(next)}
+              disabled={busy}
+              options={MODES.filter((m) => available.includes(m)).map((m) => ({ value: m, label: t(`ai.agent.modes.${m}`) }))}
+            />
+          </div>
+          {busy ? (
+            <Button size="sm" variant="secondary" onClick={() => void cancelRun()}>
+              <Square size={12} />
+              {t("ai.chat.stop")}
+            </Button>
+          ) : (
+            <Button size="sm" disabled={!text.trim()} onClick={() => void send()}>
+              <Send size={12} />
+              {t("ai.agent.start")}
+            </Button>
+          )}
+        </div>
+      </div>
+      <AgentReview review={review} />
+    </div>
+  );
+}

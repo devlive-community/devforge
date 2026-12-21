@@ -22,7 +22,7 @@ import {
 } from "./store.ts";
 
 /** Prose, with fenced code shown as code. */
-function Prose({ text }: { text: string }) {
+export function Prose({ text }: { text: string }) {
   const parts = text.split(/```[^\n]*\n?/);
   return (
     <div className="flex flex-col gap-2">

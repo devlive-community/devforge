@@ -69,6 +69,7 @@ pub const RUN_TOOL_WINDOW: &str = "org.devlive.devforge.platform.run";
 pub const DEBUG_TOOL_WINDOW: &str = "org.devlive.devforge.platform.debug";
 /// The platform's tool window of the AI chat.
 pub const AI_CHAT_TOOL_WINDOW: &str = "org.devlive.devforge.platform.aiChat";
+pub const AI_AGENT_TOOL_WINDOW: &str = "org.devlive.devforge.platform.aiAgent";
 use crate::workspace::{self, Workspaces};
 
 /// What `app/info` answers.
@@ -258,6 +259,20 @@ impl Core {
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("aiChat".into()),
             order: 0,
+        });
+        // Tasks the agent carries out with the IDE's tools.
+        workbench.add_tool_window(ToolWindow {
+            id: AI_AGENT_TOOL_WINDOW.to_string(),
+            plugin: devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
+            title: "toolwindow.aiAgent".into(),
+            icon: Some("bot".into()),
+            anchor: Anchor::Right,
+            has_view: false,
+            module: None,
+            webview: None,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            builtin: Some("aiAgent".into()),
+            order: 1,
         });
         let grammars = Arc::new(Grammars::new());
         let themes = Arc::new(Themes::new());

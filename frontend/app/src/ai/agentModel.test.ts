@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { callsOf, editOf, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
+
+const read = { id: "1", name: "read_file", input: { path: "a.rs" }, risk: "read" as const };
+const edit = { id: "2", name: "edit_file", input: { path: "a.rs", oldText: "x", newText: "y" }, risk: "edit" as const };
+
+test("steps fold into calls with what became of them", () => {
+  const steps: Step[] = [
+    { kind: "call", call: read, decision: "allow" },
+    { kind: "result", id: "1", outcome: { content: "text" } },
+    { kind: "call", call: edit, decision: "ask" },
+  ];
+  const calls = callsOf(steps);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0]?.outcome, { content: "text" });
+  assert.deepEqual(waitingOf(calls).map((c) => c.call.id), ["2"]);
+  const answered = callsOf([...steps, { kind: "answered", id: "2", answer: { answer: "deny", reason: "no" } }]);
+  assert.deepEqual(waitingOf(answered), []);
+});
+
+test("calls are summed up by what they act on", () => {
+  assert.equal(summary("read_file", { path: "a.rs" }), "a.rs");
+  assert.equal(summary("terminal_command", { command: "cargo test" }), "cargo test");
+  assert.equal(summary("move_file", { from: "a", to: "b" }), "a → b");
+  assert.equal(summary("list_dir", {}), "");
+  assert.deepEqual(editOf(edit), { before: "x", after: "y" });
+  assert.equal(editOf(read), null);
+});
+
+test("results are found by call and result-only messages are told apart", () => {
+  const messages = [
+    { content: [{ type: "toolResult" as const, toolUseId: "1", content: "ok" }] },
+    { content: [{ type: "text" as const, text: "next task" }] },
+  ];
+  assert.deepEqual(resultsOf(messages).get("1"), { content: "ok", isError: false });
+  assert.equal(onlyResults(messages[0]!.content), true);
+  assert.equal(onlyResults(messages[1]!.content), false);
+});

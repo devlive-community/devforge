@@ -1,0 +1,239 @@
+// The agent of the window: its sessions (`aiAgent/*`), the run going on (`aiAgent/delta`,
+// `aiAgent/step`, `aiAgent/done`), the calls waiting for the user, and the review of what a
+// session changed.
+
+import { toast } from "@devforge/ui";
+import i18next from "i18next";
+import { create } from "zustand";
+
+import { core } from "../dfp.ts";
+import { errorText } from "../errors.ts";
+import { EMPTY_DRAFT, apply, mentionsOf, type Block, type Delta, type Draft } from "./model.ts";
+import type { Answer, Step } from "./agentModel.ts";
+import { call, workspace } from "./store.ts";
+
+export type Mode = "ask" | "plan" | "edit" | "auto";
+
+export interface Session {
+  id: number;
+  title: string;
+  workspace: string;
+  mode: Mode;
+  finish: string | null;
+  updated: number;
+  running: boolean;
+}
+
+export interface ModeInfo {
+  mode: Mode;
+  available: boolean;
+  policy?: { plugin: string; title: string };
+}
+
+export interface AgentMessage {
+  role: "user" | "assistant";
+  content: Block[];
+}
+
+export interface Checkpoint {
+  id: number;
+  call: string;
+  tool: string;
+  files: string[];
+  at: number;
+  rolledBack: boolean;
+}
+
+export interface FileReview {
+  path: string;
+  from?: string;
+  status: "added" | "deleted" | "moved" | "modified";
+  before: string | null;
+  after: string | null;
+}
+
+interface AgentStore {
+  sessions: Session[];
+  current: number | null;
+  messages: AgentMessage[];
+  steps: Step[];
+  /** The task of the run going on, until the session holds it. */
+  task: string | null;
+  draft: Draft | null;
+  running: number[];
+  modes: ModeInfo[];
+  mode: Mode;
+  loaded: boolean;
+  /** The review of the session shown, while it is open. */
+  review: { files: FileReview[]; checkpoints: Checkpoint[] } | null;
+}
+
+export const useAgent = create<AgentStore>()(() => ({
+  sessions: [],
+  current: null,
+  messages: [],
+  steps: [],
+  task: null,
+  draft: null,
+  running: [],
+  modes: [],
+  mode: "edit",
+  loaded: false,
+  review: null,
+}));
+
+async function attempt<T>(method: string, params: unknown = null): Promise<T | undefined> {
+  try {
+    return await call<T>(method, params);
+  } catch (reason) {
+    toast({ title: errorText(reason), tone: "danger" });
+    return undefined;
+  }
+}
+
+const FINISH_NOTES: Record<string, string> = {
+  budget: "ai.agent.finish.budget",
+  refused: "ai.agent.finish.refused",
+  truncated: "ai.agent.finish.truncated",
+};
+
+let subscribed = false;
+
+/** Loads the sessions and modes and follows runs; once. */
+export async function loadAgent(): Promise<void> {
+  const client = await core();
+  if (!client) return;
+  if (!subscribed) {
+    subscribed = true;
+    client.subscribe("aiAgent/delta", (params) => {
+      const { session, delta } = params as { session: number; delta: Delta };
+      useAgent.setState((state) =>
+        state.current === session
+          ? { draft: delta.type === "start" ? apply(EMPTY_DRAFT, delta) : apply(state.draft ?? EMPTY_DRAFT, delta) }
+          : {},
+      );
+    });
+    client.subscribe("aiAgent/step", (params) => {
+      const { session, step } = params as { session: number; step: Step };
+      useAgent.setState((state) => (state.current === session ? { steps: [...state.steps, step] } : {}));
+    });
+    client.subscribe("aiAgent/done", (params) => {
+      const { session, finish, error } = params as { session: number; finish: string; error: unknown };
+      useAgent.setState((state) => ({ running: state.running.filter((id) => id !== session) }));
+      if (error) toast({ title: errorText(error), tone: "danger" });
+      else if (FINISH_NOTES[finish]) toast({ title: i18next.t(FINISH_NOTES[finish] as never), tone: "warning" });
+      if (useAgent.getState().current === session) void openSession(session);
+      void refreshSessions();
+    });
+  }
+  const modes = await attempt<ModeInfo[]>("aiAgent/modes", { workspace: workspace() });
+  await refreshSessions();
+  const available = (modes ?? []).filter((m) => m.available).map((m) => m.mode);
+  useAgent.setState((state) => ({
+    modes: modes ?? [],
+    mode: available.includes(state.mode) ? state.mode : (available[available.length - 1] ?? "ask"),
+    loaded: true,
+  }));
+}
+
+export async function refreshSessions(): Promise<void> {
+  const sessions = await attempt<Session[]>("aiAgent/list", { workspace: workspace() });
+  if (sessions) {
+    useAgent.setState({ sessions, running: sessions.filter((s) => s.running).map((s) => s.id) });
+  }
+}
+
+export async function openSession(id: number | null): Promise<void> {
+  if (id === null) {
+    useAgent.setState({ current: null, messages: [], steps: [], task: null, draft: null });
+    return;
+  }
+  const opened = await attempt<{ messages: AgentMessage[]; steps: Step[]; running: boolean }>("aiAgent/open", { id });
+  if (!opened) return;
+  useAgent.setState((state) => ({
+    current: id,
+    messages: opened.messages,
+    steps: opened.steps,
+    task: opened.running && state.current === id ? state.task : null,
+    draft: opened.running && state.current === id ? state.draft : null,
+    running: opened.running
+      ? state.running.includes(id)
+        ? state.running
+        : [...state.running, id]
+      : state.running.filter((r) => r !== id),
+  }));
+}
+
+export function setMode(mode: Mode): void {
+  useAgent.setState({ mode });
+}
+
+/** Starts `text` in the session shown (a new one when none is), in `mode`. */
+export async function startTask(text: string, mode: Mode = useAgent.getState().mode): Promise<boolean> {
+  const root = workspace();
+  if (!root) {
+    toast({ title: i18next.t("errors.ai.workspace-required"), tone: "danger" });
+    return false;
+  }
+  const { current } = useAgent.getState();
+  const known = ["file", "folder", "symbol"];
+  const started = await attempt<{ session: number; mode: Mode }>("aiAgent/start", {
+    session: current,
+    workspace: root,
+    text,
+    mode,
+    mentions: mentionsOf(text, known),
+  });
+  if (!started) return false;
+  if (current !== started.session) await openSession(started.session);
+  useAgent.setState((state) => ({
+    task: text,
+    draft: EMPTY_DRAFT,
+    running: state.running.includes(started.session) ? state.running : [...state.running, started.session],
+  }));
+  void refreshSessions();
+  return true;
+}
+
+export async function answer(callId: string, given: Answer, remember = false): Promise<void> {
+  const { current } = useAgent.getState();
+  if (current === null) return;
+  await attempt("aiAgent/approve", { session: current, call: callId, ...given, remember });
+}
+
+export async function cancelRun(): Promise<void> {
+  const { current } = useAgent.getState();
+  if (current !== null) await attempt("aiAgent/cancel", { id: current });
+}
+
+export async function deleteSession(id: number): Promise<void> {
+  if ((await attempt("aiAgent/delete", { id })) === undefined) return;
+  if (useAgent.getState().current === id) await openSession(null);
+  await refreshSessions();
+}
+
+/** Fetches the review of the session shown and opens it. */
+export async function openReview(): Promise<void> {
+  const { current } = useAgent.getState();
+  if (current === null) return;
+  const [files, checkpoints] = await Promise.all([
+    attempt<FileReview[]>("aiAgent/review", { id: current }),
+    attempt<Checkpoint[]>("aiAgent/checkpoints", { id: current }),
+  ]);
+  if (files && checkpoints) useAgent.setState({ review: { files, checkpoints } });
+}
+
+export function closeReview(): void {
+  useAgent.setState({ review: null });
+}
+
+/** Takes back checkpoint `to` and every later one. Returns whether it did. */
+export async function rollback(to: number): Promise<boolean> {
+  const { current } = useAgent.getState();
+  if (current === null) return false;
+  const done = await attempt<{ checkpoints: number[]; files: number }>("aiAgent/rollback", { session: current, to });
+  if (!done) return false;
+  toast({ title: i18next.t("ai.agent.rolledBack", { count: done.checkpoints.length }), tone: "success" });
+  await Promise.all([openReview(), openSession(current)]);
+  return true;
+}

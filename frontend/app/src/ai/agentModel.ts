@@ -1,0 +1,110 @@
+// The agent view's pure parts: the steps a run reports (crates/ai/devforge-ai/src/agent.rs)
+// folded into calls, and what a call is about in a few words.
+
+import type { Block } from "./model.ts";
+
+export type Risk = "read" | "edit" | "execute" | "network";
+export type Decision = "allow" | "ask" | "deny";
+
+export interface Call {
+  id: string;
+  name: string;
+  input: unknown;
+  risk: Risk;
+}
+
+export interface Outcome {
+  content: string;
+  isError?: boolean;
+}
+
+export type Answer = { answer: "approve" } | { answer: "deny"; reason?: string };
+
+export type Step =
+  | { kind: "call"; call: Call; decision: Decision }
+  | { kind: "answered"; id: string; answer: Answer }
+  | { kind: "result"; id: string; outcome: Outcome }
+  | { kind: "wrapUp" };
+
+/** A call as far as it went. */
+export interface CallState {
+  call: Call;
+  decision: Decision;
+  answer?: Answer;
+  outcome?: Outcome;
+}
+
+/** The calls of `steps`, in order, each with what became of it. */
+export function callsOf(steps: readonly Step[]): CallState[] {
+  const calls: CallState[] = [];
+  const find = (id: string) => calls.find((c) => c.call.id === id);
+  for (const step of steps) {
+    if (step.kind === "call") calls.push({ call: step.call, decision: step.decision });
+    else if (step.kind === "answered") {
+      const found = find(step.id);
+      if (found) found.answer = step.answer;
+    } else if (step.kind === "result") {
+      const found = find(step.id);
+      if (found) found.outcome = step.outcome;
+    }
+  }
+  return calls;
+}
+
+/** The calls waiting for the user. */
+export function waitingOf(calls: readonly CallState[]): CallState[] {
+  return calls.filter((c) => c.decision === "ask" && !c.answer && !c.outcome);
+}
+
+function field(input: unknown, name: string): string | undefined {
+  if (input && typeof input === "object" && name in input) {
+    const value = (input as Record<string, unknown>)[name];
+    return typeof value === "string" ? value : undefined;
+  }
+  return undefined;
+}
+
+/** What a call is about, in a few words: its path, command, pattern or query. */
+export function summary(name: string, input: unknown): string {
+  if (name === "move_file") {
+    const from = field(input, "from");
+    const to = field(input, "to");
+    return from && to ? `${from} → ${to}` : "";
+  }
+  for (const key of ["command", "path", "pattern", "query"]) {
+    const value = field(input, key);
+    if (value !== undefined) return value;
+  }
+  return "";
+}
+
+/** The text of an edit_file call, as the text before and after, when it is one. */
+export function editOf(call: Call): { before: string; after: string } | null {
+  if (call.name !== "edit_file") return null;
+  const before = field(call.input, "oldText");
+  const after = field(call.input, "newText");
+  return before === undefined || after === undefined ? null : { before, after };
+}
+
+/** The results of a conversation's tool calls, by call. */
+export function resultsOf(messages: readonly { content: Block[] }[]): Map<string, Outcome> {
+  const results = new Map<string, Outcome>();
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type === "toolResult") {
+        results.set(block.toolUseId, { content: block.content, isError: block.isError ?? false });
+      }
+    }
+  }
+  return results;
+}
+
+/** Whether a user message holds only tool results (and notes), not a task of the user's. */
+export function onlyResults(content: readonly Block[]): boolean {
+  return content.some((b) => b.type === "toolResult") && !content.some((b) => b.type === "text" && !isNote(b.text));
+}
+
+/** Text the platform adds to a user message: the budget's wrap-up, a rollback's note. */
+export function isNote(text: string): boolean {
+  return text.startsWith("The budget of this task") || text.startsWith("The user took back");
+}

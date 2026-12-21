@@ -1169,7 +1169,8 @@
   "toolwindow": {
     "run": "Run",
     "debug": "Debug",
-    "aiChat": "AI Chat"
+    "aiChat": "AI Chat",
+    "aiAgent": "AI Agent"
   },
   "run": {
     "command": {
@@ -1487,7 +1488,70 @@
       "explainQuestion": "Explain what this code does and anything notable about it. @selection"
     },
     "agent": {
-      "changeTitle": "AI agent change"
+      "new": "New session",
+      "newSession": "New session",
+      "delete": "Delete session",
+      "task": "Task",
+      "placeholder": "Describe a task for the agent. Mention @file:path or @symbol:Name to point it at code.",
+      "start": "Start",
+      "emptyTitle": "Give the agent a task",
+      "emptyHint": "It works in this project with the IDE's tools. In edit mode you approve each change and command.",
+      "carryOut": "Carry out this plan",
+      "carryOutTask": "Carry out the plan above.",
+      "rolledBack": "{count, plural, one {Took back # step} other {Took back # steps}}",
+      "changeTitle": "AI agent change",
+      "modes": {
+        "ask": "Ask",
+        "plan": "Plan",
+        "edit": "Edit",
+        "auto": "Auto"
+      },
+      "risk": {
+        "read": "Reads the project",
+        "edit": "Changes files",
+        "execute": "Runs a command",
+        "network": "Reaches the network"
+      },
+      "call": {
+        "waiting": "Waiting for you",
+        "notAllowed": "Not allowed in this mode",
+        "declined": "Declined",
+        "failed": "Failed",
+        "approve": "Approve",
+        "approveAll": "Approve all {tool} calls",
+        "deny": "Deny",
+        "reason": "Why not? (optional, the agent reads it)",
+        "result": "Result"
+      },
+      "finish": {
+        "budget": "The agent stopped: the budget of the task is spent",
+        "refused": "The model declined the task",
+        "truncated": "The agent's answer was cut off"
+      },
+      "review": {
+        "open": "Review changes",
+        "title": "Changes of this session",
+        "description": "What the agent changed and still holds, and the steps you can go back to.",
+        "files": "{count, plural, one {# file changed} other {# files changed}}",
+        "noFiles": "No changes are left.",
+        "checkpoints": "Steps",
+        "noCheckpoints": "The agent has not changed anything yet.",
+        "compare": "Compare",
+        "before": "Before the session",
+        "after": "Now",
+        "rollbackTo": "Go back before this",
+        "rollbackAll": "Take back the whole session",
+        "rolledBack": "Taken back",
+        "status": {
+          "added": "Added",
+          "deleted": "Deleted",
+          "moved": "Moved",
+          "modified": "Modified"
+        },
+        "confirmTitle": "Take changes back?",
+        "confirmMessage": "{count, plural, one {# step of the agent is taken back. Files you changed since are not touched; if one would be, nothing is taken back.} other {# steps of the agent are taken back. Files you changed since are not touched; if one would be, nothing is taken back.}}",
+        "confirm": "Take back"
+      }
     }
   }
 }

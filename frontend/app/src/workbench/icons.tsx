@@ -1,6 +1,7 @@
 import {
   Activity,
   Bell,
+  Bot,
   Bug,
   Database,
   Folder,
@@ -22,6 +23,7 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   activity: Activity,
   bell: Bell,
+  bot: Bot,
   bug: Bug,
   database: Database,
   folder: Folder,

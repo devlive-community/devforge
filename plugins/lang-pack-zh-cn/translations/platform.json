@@ -1169,7 +1169,8 @@
   "toolwindow": {
     "run": "运行",
     "debug": "调试",
-    "aiChat": "AI 对话"
+    "aiChat": "AI 对话",
+    "aiAgent": "AI Agent"
   },
   "run": {
     "command": {
@@ -1487,7 +1488,70 @@
       "explainQuestion": "解释这段代码的作用以及值得注意的地方。@selection"
     },
     "agent": {
-      "changeTitle": "AI Agent 修改"
+      "new": "新会话",
+      "newSession": "新会话",
+      "delete": "删除会话",
+      "task": "任务",
+      "placeholder": "给 Agent 描述一个任务。用 @file:路径 或 @symbol:名称 指向代码。",
+      "start": "开始",
+      "emptyTitle": "给 Agent 一个任务",
+      "emptyHint": "它用 IDE 的工具在这个项目里工作。修改模式下，每次修改和命令都要你批准。",
+      "carryOut": "执行这个计划",
+      "carryOutTask": "执行上面的计划。",
+      "rolledBack": "已撤回 {count} 步",
+      "changeTitle": "AI Agent 修改",
+      "modes": {
+        "ask": "问答",
+        "plan": "计划",
+        "edit": "修改",
+        "auto": "自动"
+      },
+      "risk": {
+        "read": "读取项目",
+        "edit": "修改文件",
+        "execute": "运行命令",
+        "network": "访问网络"
+      },
+      "call": {
+        "waiting": "等待你批准",
+        "notAllowed": "当前模式不允许",
+        "declined": "已拒绝",
+        "failed": "失败",
+        "approve": "批准",
+        "approveAll": "批准所有 {tool} 调用",
+        "deny": "拒绝",
+        "reason": "原因（可选，Agent 会看到）",
+        "result": "结果"
+      },
+      "finish": {
+        "budget": "Agent 已停止：任务预算用完了",
+        "refused": "模型拒绝了这个任务",
+        "truncated": "Agent 的回答被截断了"
+      },
+      "review": {
+        "open": "审阅改动",
+        "title": "本次会话的改动",
+        "description": "Agent 改了什么、哪些仍在，以及可以回到的步骤。",
+        "files": "改动了 {count} 个文件",
+        "noFiles": "没有留下改动。",
+        "checkpoints": "步骤",
+        "noCheckpoints": "Agent 还没有改动任何东西。",
+        "compare": "对比",
+        "before": "会话之前",
+        "after": "现在",
+        "rollbackTo": "回到这一步之前",
+        "rollbackAll": "撤回整个会话",
+        "rolledBack": "已撤回",
+        "status": {
+          "added": "新增",
+          "deleted": "删除",
+          "moved": "移动",
+          "modified": "修改"
+        },
+        "confirmTitle": "撤回改动？",
+        "confirmMessage": "将撤回 Agent 的 {count} 步。之后你改过的文件不会被动到；如果会动到，就什么都不撤回。",
+        "confirm": "撤回"
+      }
     }
   }
 }
