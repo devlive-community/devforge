@@ -789,6 +789,7 @@ impl Core {
             Arc::clone(&ai),
             Arc::clone(&ai_egress),
         ));
+        plugins.set_ai_edits(Arc::clone(&ai_edits));
         let ai_agents = Arc::new(crate::ai_agent::Agents::new(
             Arc::clone(&store),
             Arc::clone(&ai),

@@ -1370,6 +1370,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-ai-completion-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-ai-openai-compatible-backend"
 version = "0.1.0"
 dependencies = [

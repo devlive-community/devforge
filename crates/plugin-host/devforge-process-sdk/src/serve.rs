@@ -216,6 +216,24 @@ pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
 /// How long [`Host::http`] waits for the server's answer.
 pub const SEND_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
+/// What [`Host::ai_complete`] fills in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiComplete {
+    /// The project the file is in, whose AI settings and ignore rules apply.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<std::path::PathBuf>,
+    pub path: std::path::PathBuf,
+    pub prefix: String,
+    pub suffix: String,
+    /// The most tokens to write; 256 when `None`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+    /// Where the model stops, such as a blank line.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stop: Vec<String>,
+}
+
 /// A request [`Host::http`] sends as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -556,6 +574,18 @@ impl Host {
     pub fn delete_secret(&self, name: &str) -> Result<()> {
         self.request("secrets/delete", json!({ "name": name }))
             .map(|_| ())
+    }
+
+    /// Fills in the text between `prefix` and `suffix` of the file at `path` (of `workspace`)
+    /// with the user's completion model, as their AI settings allow, waiting at most
+    /// `timeout`. `None` when there is nothing to suggest: AI is off, no completion model is
+    /// set, or the file is one the AI ignore rules keep home. Needs the permission
+    /// `ai = ["complete"]`. Errors: `ai.not-permitted`, and the model's (`ai.*`).
+    pub fn ai_complete(&self, request: &AiComplete, timeout: Duration) -> Result<Option<String>> {
+        let params = serde_json::to_value(request)
+            .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))?;
+        let answer = self.request_within(timeout, "ai/complete", params)?;
+        Ok(answer["text"].as_str().map(str::to_string))
     }
 
     /// The text of the file at `path` as the editor holds it, unsaved changes included; `None`

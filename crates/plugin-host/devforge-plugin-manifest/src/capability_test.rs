@@ -90,6 +90,7 @@ fn builds_capabilities_and_drops_invalid_entries() {
         ui: vec!["notifications".into()],
         secrets: vec!["own".into()],
         accounts: Vec::new(),
+        ai: Vec::new(),
     };
     let caps = Capabilities::from_permissions(&permissions);
     assert_eq!(caps.fs.len(), 1);

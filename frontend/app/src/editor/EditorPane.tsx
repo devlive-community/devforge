@@ -60,6 +60,7 @@ import { askMove, type MoveSubject } from "./MoveDialog.tsx";
 import { chooseQuickFix, type QuickFix } from "./QuickFixMenu.tsx";
 import { askInstruction } from "../ai/EditPrompt.tsx";
 import { explainSelection, rewrite } from "../ai/edit.ts";
+import { workspace as aiWorkspace } from "../ai/store.ts";
 import { askSafeDelete, type DeleteSubject } from "./SafeDeleteDialog.tsx";
 import { askSignature, type MethodSignature } from "./SignatureDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
@@ -238,7 +239,12 @@ export function EditorPane({
           const cancel = () => void call("inline/cancel", { request }).catch(() => {});
           signal.addEventListener("abort", cancel, { once: true });
           try {
-            const answer = await call<{ text: string; plugin: string } | null>("inline/complete", { version, offset, request });
+            const answer = await call<{ text: string; plugin: string } | null>("inline/complete", {
+              version,
+              offset,
+              request,
+              workspace: aiWorkspace(),
+            });
             return answer?.text ?? null;
           } finally {
             signal.removeEventListener("abort", cancel);

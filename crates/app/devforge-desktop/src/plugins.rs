@@ -266,6 +266,8 @@ pub struct Plugins {
     shell: OnceLock<Arc<dyn Shell>>,
     /// Where plugins' language servers go.
     language_servers: OnceLock<Arc<LanguageServers>>,
+    /// Where plugins with the `ai = ["complete"]` permission fill in code.
+    ai_edits: OnceLock<Arc<crate::ai_edit::Edits>>,
     debug_adapters: OnceLock<Arc<DebugAdapters>>,
     /// The resources plugins download when they need them.
     resources: OnceLock<Arc<PluginResources>>,
@@ -321,6 +323,7 @@ fn permission_lines(permissions: &Permissions) -> Vec<String> {
         ("ui", &permissions.ui),
         ("secrets", &permissions.secrets),
         ("accounts", &permissions.accounts),
+        ("ai", &permissions.ai),
     ] {
         lines.extend(entries.iter().map(|entry| format!("{kind}: {entry}")));
     }
@@ -401,6 +404,7 @@ impl Plugins {
             user: OnceLock::new(),
             shell: OnceLock::new(),
             language_servers: OnceLock::new(),
+            ai_edits: OnceLock::new(),
             debug_adapters: OnceLock::new(),
             resources: OnceLock::new(),
             backend_host: OnceLock::new(),
@@ -461,6 +465,15 @@ impl Plugins {
 
     pub fn language_servers(&self) -> Option<&Arc<LanguageServers>> {
         self.language_servers.get()
+    }
+
+    pub fn ai_edits(&self) -> Option<&Arc<crate::ai_edit::Edits>> {
+        self.ai_edits.get()
+    }
+
+    /// Where plugins fill in code with the user's completion model; set once.
+    pub fn set_ai_edits(&self, edits: Arc<crate::ai_edit::Edits>) {
+        let _ = self.ai_edits.set(edits);
     }
 
     /// Where plugins' language servers go; set once.

@@ -88,6 +88,7 @@ fn guard() -> Guard {
         ui: Vec::new(),
         secrets: Vec::new(),
         accounts: Vec::new(),
+        ai: Vec::new(),
     }))
 }
 

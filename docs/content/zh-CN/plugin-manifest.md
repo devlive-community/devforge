@@ -56,6 +56,7 @@ arch = ["x86_64", "aarch64"]           # empty: every architecture
 | `ui` | `toolwindow`、`notifications`、`editor`、`statusbar`、`dialogs`、`settings`、`ui-module`、`webview` |
 | `secrets` | `own` |
 | `accounts` | `credentials` |
+| `ai` | `complete` |
 
 ```toml
 [permissions]

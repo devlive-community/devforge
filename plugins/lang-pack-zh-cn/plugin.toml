@@ -20,6 +20,7 @@ targets = [
   { plugin = "org.devlive.devforge.vcs-hosting", version = ">=0.1.0, <1.0.0", file = "translations/vcs-hosting.json" },
   { plugin = "org.devlive.devforge.ai-anthropic", version = ">=0.1.0, <1.0.0", file = "translations/ai-anthropic.json" },
   { plugin = "org.devlive.devforge.ai-openai-compatible", version = ">=0.1.0, <1.0.0", file = "translations/ai-openai-compatible.json" },
+  { plugin = "org.devlive.devforge.ai-completion", version = ">=0.1.0, <1.0.0", file = "translations/ai-completion.json" },
   { plugin = "org.devlive.devforge.lombok", version = ">=0.1.0, <1.0.0", file = "translations/lombok.json" },
   { plugin = "org.devlive.devforge.spring", version = ">=0.1.0, <1.0.0", file = "translations/spring.json" },
   { plugin = "org.devlive.devforge.spring-boot", version = ">=0.1.0, <1.0.0", file = "translations/spring-boot.json" },

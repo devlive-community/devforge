@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use devforge_ai::{Ai, Message, Options, Request, Route, SystemPart, estimate_tokens};
+use devforge_ai::{Ai, FimRequest, Message, Options, Request, Route, SystemPart, estimate_tokens};
 use devforge_base::{CancellationToken, Error, Result};
 use devforge_protocol::Router;
 use serde::Deserialize;
@@ -119,6 +119,62 @@ impl Edits {
             egress,
             running: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Fills in the text between `prefix` and `suffix` of the file at `path` with the model of
+    /// the completion role. `None`, without asking, when AI is off, no completion model is set
+    /// (a chat model is not used instead: it may not fill in) or the AI ignore rules keep the
+    /// file home: a suggestion is only ever offered, never a reason to stop the user.
+    #[allow(clippy::too_many_arguments)]
+    pub fn fill(
+        &self,
+        workspace: Option<&std::path::Path>,
+        path: &std::path::Path,
+        prefix: String,
+        suffix: String,
+        max_tokens: u32,
+        stop: Vec<String>,
+        token: &CancellationToken,
+    ) -> Result<Option<String>> {
+        let policy = self.egress.policy(workspace)?;
+        let Some(route) = policy.roles.get("completion").cloned() else {
+            return Ok(None);
+        };
+        if policy.allows(&route.provider).is_err() {
+            return Ok(None);
+        }
+        // A model that cannot fill in would fail at every pause of the typing; a model the
+        // provider lists only when asked is tried.
+        let declared = self
+            .ai
+            .provider(&route.provider)
+            .ok()
+            .and_then(|p| p.models.into_iter().find(|m| m.id == route.model));
+        if declared.is_some_and(|m| !m.can(devforge_ai::Capability::Fim)) {
+            return Ok(None);
+        }
+        let file = workspace
+            .and_then(|root| path.strip_prefix(root).ok())
+            .map(|relative| relative.to_string_lossy().replace('\\', "/"));
+        let exchange = Exchange {
+            workspace: workspace.map(std::path::Path::to_path_buf),
+            role: "completion".into(),
+            files: file.into_iter().collect(),
+        };
+        if Egress::check_files(&exchange).is_err() {
+            return Ok(None);
+        }
+        let request = FimRequest {
+            prefix,
+            suffix,
+            max_tokens,
+            stop,
+        };
+        let text = self
+            .egress
+            .fim(&self.ai, &exchange, &route, &request, token)?;
+        // A redacted secret is not code to put in the file.
+        Ok(Some(text).filter(|t| !t.trim().is_empty() && !t.contains("[REDACTED:")))
     }
 
     /// The model of `role`, else of the chat role. Errors: `ai.not-configured` (`role`).

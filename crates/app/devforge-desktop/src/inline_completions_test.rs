@@ -87,7 +87,7 @@ fn the_first_provider_with_a_suggestion_answers_and_a_failing_one_is_passed_over
     });
     let token = CancellationToken::new();
     let found = completions
-        .complete(&documents, id, 0, 20, &token)
+        .complete(&documents, id, 0, 20, None, &token)
         .expect("complete")
         .expect("a suggestion");
     assert_eq!(
@@ -97,14 +97,14 @@ fn the_first_provider_with_a_suggestion_answers_and_a_failing_one_is_passed_over
     // Another version, or a cancelled request, gets nothing.
     assert_eq!(
         completions
-            .complete(&documents, id, 7, 20, &token)
+            .complete(&documents, id, 7, 20, None, &token)
             .expect("stale"),
         None
     );
     token.cancel();
     assert_eq!(
         completions
-            .complete(&documents, id, 0, 20, &token)
+            .complete(&documents, id, 0, 20, None, &token)
             .expect("cancelled"),
         None
     );

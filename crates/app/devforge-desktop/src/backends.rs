@@ -280,6 +280,44 @@ impl HostHandler for BackendEvents {
             }
             return plugins.accounts().plugin_request(params);
         }
+        if method == "ai/complete" {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Args {
+                #[serde(default)]
+                workspace: Option<std::path::PathBuf>,
+                path: std::path::PathBuf,
+                prefix: String,
+                suffix: String,
+                #[serde(default)]
+                max_tokens: Option<u32>,
+                #[serde(default)]
+                stop: Vec<String>,
+            }
+            let permitted = plugins.registry().get(plugin).is_some_and(|record| {
+                record
+                    .manifest
+                    .permissions
+                    .ai
+                    .iter()
+                    .any(|entry| entry == "complete")
+            });
+            if !permitted {
+                return Err(Error::new("ai.not-permitted").with("plugin", plugin.as_str()));
+            }
+            let edits = plugins.ai_edits().ok_or_else(not_found)?;
+            let args: Args = from_value(params)?;
+            let text = edits.fill(
+                args.workspace.as_deref(),
+                &args.path,
+                args.prefix,
+                args.suffix,
+                args.max_tokens.unwrap_or(256).clamp(1, 2048),
+                args.stop,
+                &devforge_base::CancellationToken::new(),
+            )?;
+            return Ok(text.map_or(Value::Null, |text| serde_json::json!({ "text": text })));
+        }
         if method == "editor/text" {
             #[derive(Deserialize)]
             struct Args {

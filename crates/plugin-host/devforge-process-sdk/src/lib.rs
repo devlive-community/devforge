@@ -74,11 +74,11 @@ pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serial::SerialPlugin;
 pub use serve::{
-    Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host, NOTICE_ACTION,
-    NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply, SEND_TIMEOUT,
-    SERVICE_NOTE, SERVICE_TIMEOUT, SETTINGS_CHANGED, SendRequest, Sent, ServiceCall, ServiceCaller,
-    StreamEnd, StreamPart, StreamRequest, TASK_CANCELLED, TASK_RETRY, Task, UiCaller, serve,
-    serve_on, serve_serial, serve_serial_on,
+    AiComplete, Contribution, DOWNLOAD_TIMEOUT, DownloadRequest, Downloaded, Fetched, Host,
+    NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, PageRequest, Plugin, REQUEST_TIMEOUT, Reply,
+    SEND_TIMEOUT, SERVICE_NOTE, SERVICE_TIMEOUT, SETTINGS_CHANGED, SendRequest, Sent, ServiceCall,
+    ServiceCaller, StreamEnd, StreamPart, StreamRequest, TASK_CANCELLED, TASK_RETRY, Task,
+    UiCaller, serve, serve_on, serve_serial, serve_serial_on,
 };
 pub use sync::{
     PluginMutex, PluginMutexGuard, PluginReadGuard, PluginRwLock, PluginWriteGuard, Serial, Turn,

@@ -12,12 +12,12 @@
 //! extensions = [".java"]   # with no endings or names, every file
 //! ```
 //!
-//! The page asks `inline/complete` (`{id, version, offset, request}`, `offset` in UTF-16
-//! of `version`) once typing pauses, and `inline/cancel` (`{request}`) when the user typed on.
+//! The page asks `inline/complete` (`{id, version, offset, request, workspace?}`, `offset` in
+//! UTF-16 of `version`) once typing pauses, and `inline/cancel` (`{request}`) when the user typed on.
 //! The core asks the providers for the document's file from the highest priority down and
 //! answers with the first one's suggestion, or `null` when none had one or the document moved
-//! past `version`. A provider's `complete` method gets `{path, version, offset, prefix,
-//! suffix}` (the text before and after the cursor, cut to a window around it) and answers
+//! past `version`. A provider's `complete` method gets `{path, workspace, version, offset,
+//! prefix, suffix}` (the text before and after the cursor, cut to a window around it) and answers
 //! `{items: [{text}]}`; the first non-empty text is taken. A provider that fails is passed
 //! over, so one broken plugin does not take the suggestions of the others away.
 
@@ -215,6 +215,7 @@ impl InlineCompletions {
         id: DocumentId,
         version: u64,
         offset: usize,
+        workspace: Option<&Path>,
         token: &CancellationToken,
     ) -> Result<Option<Suggestion>> {
         let snapshot = documents
@@ -240,6 +241,7 @@ impl InlineCompletions {
         let text = snapshot.text.to_string();
         let args = json!({
             "path": path.display().to_string(),
+            "workspace": workspace.map(|w| w.display().to_string()),
             "version": version,
             "offset": offset,
             "prefix": last_chars(&text[..at], PREFIX_CHARS),
@@ -304,7 +306,14 @@ impl InlineCompletions {
             {
                 before.cancel();
             }
-            let found = this.complete(&documents, params.id, params.version, params.offset, &token);
+            let found = this.complete(
+                &documents,
+                params.id,
+                params.version,
+                params.offset,
+                params.workspace.as_deref(),
+                &token,
+            );
             {
                 let mut running = this.lock();
                 if running
@@ -334,6 +343,8 @@ struct CompleteParams {
     version: u64,
     offset: usize,
     request: String,
+    #[serde(default)]
+    workspace: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, Deserialize)]

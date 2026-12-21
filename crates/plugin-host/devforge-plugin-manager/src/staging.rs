@@ -295,6 +295,7 @@ pub fn added_permissions(old: &Permissions, new: &Permissions) -> Permissions {
         ui: added(&old.ui, &new.ui),
         secrets: added(&old.secrets, &new.secrets),
         accounts: added(&old.accounts, &new.accounts),
+        ai: added(&old.ai, &new.ai),
     }
 }
 

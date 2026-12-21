@@ -497,6 +497,11 @@ fn check_permissions(manifest: &Manifest, report: &mut Report) {
             bad("accounts", entry);
         }
     }
+    for entry in &permissions.ai {
+        if entry != "complete" {
+            bad("ai", entry);
+        }
+    }
 }
 
 fn check_activation(manifest: &Manifest, report: &mut Report) {

@@ -1,0 +1,25 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.ai-completion"
+name = "plugin.ai-completion.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It asks the
+# user's completion model through the IDE, which applies their AI settings and logs the request.
+runtime = "process"
+entry = "bin/{target}/devforge-ai-completion{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# Code suggested at the cursor in every file: the text before and after it is filled in by the
+# completion model the AI settings name (a local code model works well), when the cursor is at
+# a place worth suggesting at. Other plugins may suggest first with a higher priority.
+[[extensions."org.devlive.devforge.platform.inlineCompletionProvider"]]
+id = "fim"
+impl = "inline"
+priority = 0
+
+[permissions]
+ai = ["complete"]

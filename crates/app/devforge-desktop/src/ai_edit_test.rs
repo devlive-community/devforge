@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use devforge_ai::{Ai, Backend, Delta, ModelInfo, ProviderDef, Request, StopReason};
+use devforge_ai::{Ai, Backend, Delta, FimRequest, ModelInfo, ProviderDef, Request, StopReason};
 use devforge_base::{CancellationToken, PluginId, Result};
 use devforge_store::Store;
 use serde_json::json;
@@ -36,6 +36,16 @@ impl Backend for Scripted {
         });
         Ok(())
     }
+
+    fn fim(
+        &self,
+        _provider: &ProviderDef,
+        _model: &str,
+        request: &FimRequest,
+        _token: &CancellationToken,
+    ) -> Result<String> {
+        Ok(format!("{}|{}", self.answer, request.stop.join("")))
+    }
 }
 
 fn setup(answer: &str) -> (Edits, Arc<SettingsService>, Arc<Scripted>) {
@@ -58,14 +68,24 @@ fn setup(answer: &str) -> (Edits, Arc<SettingsService>, Arc<Scripted>) {
         plugin: PluginId::parse("com.example.ai").expect("id"),
         title: "p".into(),
         implementation: "provider".into(),
-        models: vec![ModelInfo {
-            id: "m".into(),
-            title: None,
-            context: 100_000,
-            max_output: 8_000,
-            capabilities: vec![],
-            efforts: vec![],
-        }],
+        models: vec![
+            ModelInfo {
+                id: "m".into(),
+                title: None,
+                context: 100_000,
+                max_output: 8_000,
+                capabilities: vec![],
+                efforts: vec![],
+            },
+            ModelInfo {
+                id: "coder".into(),
+                title: None,
+                context: 32_000,
+                max_output: 2_000,
+                capabilities: vec![devforge_ai::Capability::Fim],
+                efforts: vec![],
+            },
+        ],
         dynamic_models: false,
         hosts: vec![],
     });
@@ -180,4 +200,43 @@ fn commit_messages_come_from_the_diff() {
             .code(),
         "ai.not-configured"
     );
+}
+
+#[test]
+fn filling_in_asks_only_the_completion_model_and_stays_quiet_otherwise() {
+    let (edits, settings, _backend) = setup("x + 1");
+    let root = tempfile::tempdir().expect("root");
+    std::fs::write(root.path().join(".env"), "KEY=1").expect("env");
+    let fill = |name: &str| {
+        edits
+            .fill(
+                Some(root.path()),
+                &root.path().join(name),
+                "a = ".into(),
+                ";".into(),
+                64,
+                vec!["\n".into()],
+                &CancellationToken::new(),
+            )
+            .expect("fill")
+    };
+    // Only a chat model: it is not asked to fill in.
+    assert_eq!(fill("src/a.rs"), None);
+    settings
+        .set(
+            ROLES,
+            json!({ "completion": { "provider": "com.example.ai.p", "model": "m" } }),
+        )
+        .expect("set");
+    // A model that cannot fill in is not asked either.
+    assert_eq!(fill("src/a.rs"), None);
+    settings
+        .set(
+            ROLES,
+            json!({ "completion": { "provider": "com.example.ai.p", "model": "coder" } }),
+        )
+        .expect("set");
+    assert_eq!(fill("src/a.rs").as_deref(), Some("x + 1|\n"));
+    // A file the AI ignore rules keep home is not sent.
+    assert_eq!(fill(".env"), None);
 }

@@ -189,6 +189,10 @@ pub struct Permissions {
     /// extension point), to reach the services they are for.
     #[serde(default)]
     pub accounts: Vec<String>,
+    /// `complete`: fill in text at the editor's cursor with the user's completion model, as
+    /// the user's AI settings allow (the request is logged like any other).
+    #[serde(default)]
+    pub ai: Vec<String>,
 }
 
 impl Permissions {
@@ -200,6 +204,7 @@ impl Permissions {
             && self.ui.is_empty()
             && self.secrets.is_empty()
             && self.accounts.is_empty()
+            && self.ai.is_empty()
     }
 }
 
