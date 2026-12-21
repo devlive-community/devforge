@@ -901,3 +901,111 @@ fn requests_are_sent_as_written_and_any_status_answered() {
         "download.request-invalid"
     );
 }
+
+/// A server answering one request with `pieces` of a chunked body, `pause` apart.
+fn trickle(pieces: Vec<&'static str>, pause: Duration) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("addr"));
+    thread::spawn(move || {
+        let Ok((stream, _)) = listener.accept() else {
+            return;
+        };
+        let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+        let mut line = String::new();
+        while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+            line.clear();
+        }
+        let mut out = stream;
+        let _ = write!(
+            out,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
+        );
+        for piece in pieces {
+            if write!(out, "{:x}\r\n{piece}\r\n", piece.len())
+                .and_then(|()| out.flush())
+                .is_err()
+            {
+                return;
+            }
+            thread::sleep(pause);
+        }
+        let _ = write!(out, "0\r\n\r\n");
+    });
+    url
+}
+
+#[test]
+fn a_stream_hands_on_the_body_as_it_arrives() {
+    let url = trickle(
+        vec!["data: a\n\n", "data: b\n\n"],
+        Duration::from_millis(50),
+    );
+    let mut status = 0;
+    let mut pieces: Vec<(Instant, Vec<u8>)> = Vec::new();
+    let streamed = quick(1)
+        .stream(
+            &crate::HttpRequest {
+                method: "POST".into(),
+                url,
+                body: Some(b"{}".to_vec()),
+                ..Default::default()
+            },
+            Duration::from_secs(10),
+            &CancellationToken::new(),
+            &mut |head| status = head.status,
+            &mut |piece| pieces.push((Instant::now(), piece.to_vec())),
+        )
+        .expect("stream");
+    assert_eq!(status, 200);
+    let text: Vec<u8> = pieces.iter().flat_map(|(_, p)| p.clone()).collect();
+    assert_eq!(text, b"data: a\n\ndata: b\n\n");
+    assert!(pieces.len() >= 2, "read as it came: {}", pieces.len());
+    assert_eq!(streamed.bytes, 18);
+    assert!(!streamed.cancelled);
+}
+
+#[test]
+fn a_cancelled_stream_stops_reading() {
+    let url = trickle(vec!["data: a\n\n"; 50], Duration::from_millis(20));
+    let token = CancellationToken::new();
+    let mut seen = 0;
+    let streamed = quick(1)
+        .stream(
+            &crate::HttpRequest {
+                method: "GET".into(),
+                url,
+                ..Default::default()
+            },
+            Duration::from_secs(10),
+            &token,
+            &mut |_| {},
+            &mut |_| {
+                seen += 1;
+                if seen == 2 {
+                    token.cancel();
+                }
+            },
+        )
+        .expect("stream");
+    assert!(streamed.cancelled);
+    assert!(seen < 50);
+}
+
+#[test]
+fn a_stream_longer_than_its_limit_fails() {
+    let url = trickle(vec!["data: a\n\n"; 20], Duration::from_millis(50));
+    let error = quick(1)
+        .stream(
+            &crate::HttpRequest {
+                method: "GET".into(),
+                url,
+                ..Default::default()
+            },
+            Duration::from_millis(200),
+            &CancellationToken::new(),
+            &mut |_| {},
+            &mut |_| {},
+        )
+        .expect_err("timeout");
+    assert_eq!(error.code(), "download.network");
+}

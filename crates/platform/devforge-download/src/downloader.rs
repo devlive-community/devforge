@@ -132,6 +132,26 @@ pub struct HttpRequest {
     pub body: Option<Vec<u8>>,
 }
 
+/// The status and headers of a streamed answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamHead {
+    pub status: u16,
+    pub reason: String,
+    /// In the order received, names lowercase.
+    pub headers: Vec<(String, String)>,
+}
+
+/// How a streamed answer ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Streamed {
+    /// Body bytes read.
+    pub bytes: u64,
+    /// From sending to the last byte read.
+    pub elapsed: Duration,
+    /// Whether reading stopped because it was cancelled.
+    pub cancelled: bool,
+}
+
 /// What the server answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpResponse {
@@ -430,6 +450,97 @@ impl Downloader {
             body,
             truncated,
             elapsed: started.elapsed(),
+        })
+    }
+
+    /// Sends `request` and hands its answer on as it arrives: `head` once with the status and
+    /// headers, then `chunk` with each piece of the body as it is read. Reading stops when
+    /// `token` is cancelled (between pieces), and fails once the body has taken longer than
+    /// `limit`. Any status counts as an answer.
+    pub fn stream(
+        &self,
+        request: &HttpRequest,
+        limit: Duration,
+        token: &CancellationToken,
+        head: &mut dyn FnMut(&StreamHead),
+        chunk: &mut dyn FnMut(&[u8]),
+    ) -> Result<Streamed> {
+        let invalid =
+            |reason: String| Error::new("download.request-invalid").with("reason", reason);
+        let mut builder = ureq::http::Request::builder()
+            .method(request.method.as_str())
+            .uri(request.url.as_str());
+        for (name, value) in &request.headers {
+            builder = builder.header(name.as_str(), value.as_str());
+        }
+        let agent = self.agents.for_url(&request.url);
+        let started = Instant::now();
+        let body = request.body.clone().unwrap_or_default();
+        let built = builder.body(body).map_err(|e| invalid(e.to_string()))?;
+        let built = agent
+            .configure_request(built)
+            .timeout_recv_body(Some(limit))
+            .build();
+        let mut response = agent
+            .run(built)
+            .map_err(|e| network_error(&request.url, &e))?;
+        head(&StreamHead {
+            status: response.status().as_u16(),
+            reason: response
+                .status()
+                .canonical_reason()
+                .unwrap_or_default()
+                .to_string(),
+            headers: response
+                .headers()
+                .iter()
+                .map(|(name, value)| {
+                    (
+                        name.to_string(),
+                        String::from_utf8_lossy(value.as_bytes()).to_string(),
+                    )
+                })
+                .collect(),
+        });
+        let mut reader = response.body_mut().as_reader();
+        let mut buffer = [0u8; 8192];
+        let mut bytes = 0u64;
+        loop {
+            if token.is_cancelled() {
+                return Ok(Streamed {
+                    bytes,
+                    elapsed: started.elapsed(),
+                    cancelled: true,
+                });
+            }
+            let read = match reader.read(&mut buffer) {
+                Ok(read) => read,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    let timed_out = e.kind() == std::io::ErrorKind::TimedOut
+                        || e.to_string().to_ascii_lowercase().contains("timeout");
+                    return Err(Error::new("download.network")
+                        .with("url", request.url.as_str())
+                        .with(
+                            "reason",
+                            if timed_out {
+                                "timeout".to_string()
+                            } else {
+                                e.kind().to_string()
+                            },
+                        ));
+                }
+            };
+            if read == 0 {
+                break;
+            }
+            bytes += read as u64;
+            chunk(&buffer[..read]);
+        }
+        Ok(Streamed {
+            bytes,
+            elapsed: started.elapsed(),
+            cancelled: false,
         })
     }
 

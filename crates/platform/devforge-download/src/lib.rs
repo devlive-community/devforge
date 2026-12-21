@@ -16,11 +16,13 @@ mod checksum;
 mod downloader;
 mod mirrors;
 mod network;
+mod sse;
 
 pub use checksum::{Algorithm, Checksum, Hasher};
 pub use downloader::{
     DownloadConfig, DownloadRequest, Downloaded, Downloader, Fetched, HttpRequest, HttpResponse,
-    Probe, Progress,
+    Probe, Progress, StreamHead, Streamed,
 };
 pub use mirrors::{MirrorPreset, MirrorRule, Mirrors, Source, presets};
 pub use network::{NetworkConfig, ProxyConfig, bypasses};
+pub use sse::{SseEvent, SseParser};
