@@ -1,0 +1,13 @@
+{
+  "plugin.ai-anthropic.name": "Claude",
+  "provider.anthropic": "Anthropic",
+  "account.anthropic": "Anthropic API key",
+  "model.opus": "Claude Opus 5.5",
+  "model.sonnet": "Claude Sonnet 5.5",
+  "model.haiku": "Claude Haiku 5.5",
+  "model.fable": "Claude Fable 5.2",
+  "settings.baseUrl": "API address",
+  "settings.baseUrl.hint": "Another address for the Claude API, such as your company's gateway. Leave empty for api.anthropic.com",
+  "settings.fallbacks": "Fall back to another model",
+  "settings.fallbacks.hint": "When a model declines a request, the API answers with another Claude model instead"
+}

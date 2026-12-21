@@ -470,7 +470,10 @@
       "overloaded": "AI 提供者繁忙，请稍后再试。",
       "refused": "模型拒绝回答此请求",
       "policy-blocked": "{path} 已被排除在 AI 请求之外",
-      "budget-exhausted": "AI 任务已用完预算"
+      "budget-exhausted": "AI 任务已用完预算",
+      "request-invalid": "AI 提供者拒绝了该请求：{reason}",
+      "billing": "AI 提供者账户余额不足，无法完成该请求",
+      "signed-out": "请先在“账户”设置页添加 {provider} 的 API 密钥"
     }
   },
   "menu": {

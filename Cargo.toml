@@ -117,6 +117,11 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
+# The official Claude API SDK, without its own HTTP stack: the AI provider plugin sends through
+# the IDE's network (see plugins/ai-anthropic).
+anthropic = { version = "0.3", default-features = false, features = ["rt-tokio"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time", "macros"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tauri = "2"
 tauri-build = "2"
 tauri-plugin-dialog = "2"

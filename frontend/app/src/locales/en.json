@@ -470,7 +470,10 @@
       "overloaded": "The AI provider is busy. Try again shortly.",
       "refused": "The model declined to answer this request",
       "policy-blocked": "{path} is excluded from AI requests",
-      "budget-exhausted": "The AI task used up its budget"
+      "budget-exhausted": "The AI task used up its budget",
+      "request-invalid": "The AI provider refused the request: {reason}",
+      "billing": "The AI provider account has no credit left for this request",
+      "signed-out": "Add your {provider} API key on the Accounts settings page first"
     }
   },
   "menu": {

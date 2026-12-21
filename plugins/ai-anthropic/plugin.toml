@@ -1,0 +1,85 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.ai-anthropic"
+name = "plugin.ai-anthropic.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It asks the
+# Claude API with the official SDK, sending through the IDE's network.
+runtime = "process"
+entry = "bin/{target}/devforge-ai-anthropic{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# Claude models for the IDE's AI features. Answers stream with adaptive thinking at the effort
+# the user chose, tools stream their input, stable prompt parts are cached, and a declined
+# request moves on to another model when fallbacks are on.
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "anthropic"
+title = "provider.anthropic"
+impl = "provider"
+hosts = ["api.anthropic.com"]
+
+[[extensions."org.devlive.devforge.platform.aiProvider".models]]
+id = "claude-opus-5-5"
+title = "model.opus"
+context = 1000000
+maxOutput = 128000
+capabilities = ["tools", "images", "thinking"]
+efforts = ["low", "medium", "high", "xhigh", "max"]
+
+[[extensions."org.devlive.devforge.platform.aiProvider".models]]
+id = "claude-sonnet-5-5"
+title = "model.sonnet"
+context = 1000000
+maxOutput = 128000
+capabilities = ["tools", "images", "thinking"]
+efforts = ["low", "medium", "high", "xhigh", "max"]
+
+[[extensions."org.devlive.devforge.platform.aiProvider".models]]
+id = "claude-haiku-5-5"
+title = "model.haiku"
+context = 1000000
+maxOutput = 128000
+capabilities = ["tools", "images", "thinking"]
+efforts = ["low", "medium", "high", "xhigh", "max"]
+
+[[extensions."org.devlive.devforge.platform.aiProvider".models]]
+id = "claude-fable-5-2"
+title = "model.fable"
+context = 1000000
+maxOutput = 128000
+capabilities = ["tools", "images", "thinking"]
+efforts = ["low", "medium", "high", "xhigh", "max"]
+
+# The user's API key, on the Accounts settings page; kept in the operating system's credential
+# store among the plugin's own secrets.
+[[extensions."org.devlive.devforge.platform.account"]]
+id = "anthropic"
+title = "account.anthropic"
+impl = "accounts"
+host = "api.anthropic.com"
+
+[settings]
+
+# Another address for the Claude API, such as a gateway of the user's company.
+[[settings.properties]]
+key = "baseUrl"
+type = "string"
+default = ""
+title = "settings.baseUrl"
+description = "settings.baseUrl.hint"
+
+# When a model declines a request, let the API answer with another model.
+[[settings.properties]]
+key = "fallbacks"
+type = "boolean"
+default = true
+title = "settings.fallbacks"
+description = "settings.fallbacks.hint"
+
+[permissions]
+network = ["api.anthropic.com", "@settings:ai-anthropic.baseUrl"]
+secrets = ["own"]

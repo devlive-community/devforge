@@ -1,0 +1,30 @@
+# The Claude plugin's own code: answers of Claude models for the IDE's AI features, asked with
+# the official SDK through the IDE's network. Built into the plugin package as
+# `bin/<target>/devforge-ai-anthropic`.
+[package]
+name = "devforge-ai-anthropic-backend"
+description = "The Claude plugin's process: Claude models for the IDE's AI features"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-ai-anthropic"
+path = "src/main.rs"
+
+[dependencies]
+anthropic.workspace = true
+devforge-ai.workspace = true
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

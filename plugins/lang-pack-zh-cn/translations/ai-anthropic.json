@@ -1,0 +1,13 @@
+{
+  "plugin.ai-anthropic.name": "Claude",
+  "provider.anthropic": "Anthropic",
+  "account.anthropic": "Anthropic API 密钥",
+  "model.opus": "Claude Opus 5.5",
+  "model.sonnet": "Claude Sonnet 5.5",
+  "model.haiku": "Claude Haiku 5.5",
+  "model.fable": "Claude Fable 5.2",
+  "settings.baseUrl": "API 地址",
+  "settings.baseUrl.hint": "Claude API 的其他地址，例如公司的网关。留空则使用 api.anthropic.com",
+  "settings.fallbacks": "回退到其他模型",
+  "settings.fallbacks.hint": "当模型拒绝请求时，由 API 改用另一个 Claude 模型回答"
+}
