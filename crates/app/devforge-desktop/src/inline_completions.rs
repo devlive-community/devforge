@@ -18,8 +18,10 @@
 //! answers with the first one's suggestion, or `null` when none had one or the document moved
 //! past `version`. A provider's `complete` method gets `{path, workspace, version, offset,
 //! prefix, suffix}` (the text before and after the cursor, cut to a window around it) and answers
-//! `{items: [{text}]}`; the first non-empty text is taken. A provider that fails is passed
-//! over, so one broken plugin does not take the suggestions of the others away.
+//! `{items: [{text}], final?}`; the first non-empty text is taken. A provider answering
+//! `final: true` with no text has decided there is nothing to suggest, and the providers after
+//! it are not asked (so a model is not asked twice for the same place). A provider that fails
+//! is passed over, so one broken plugin does not take the suggestions of the others away.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -120,6 +122,9 @@ pub struct Suggestion {
 #[serde(default)]
 struct Answer {
     items: Vec<Item>,
+    /// Nothing to suggest, and no other provider should look.
+    #[serde(rename = "final")]
+    last: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -275,6 +280,9 @@ impl InlineCompletions {
                             text: item.text,
                             plugin: provider.plugin,
                         }));
+                    }
+                    if answer.last {
+                        return Ok(None);
                     }
                 }
                 Err(error) => tracing::warn!(

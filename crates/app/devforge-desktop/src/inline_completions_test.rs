@@ -118,3 +118,31 @@ fn the_window_around_the_cursor_is_cut_by_characters() {
     assert_eq!(first_chars("héllo", 2), "hé");
     assert_eq!(first_chars("ab", 5), "ab");
 }
+
+#[test]
+fn a_final_answer_keeps_the_other_providers_from_asking() {
+    let (_dir, documents, id) = open("A.java", "class A {\n  int x = \n}\n");
+    let completions = InlineCompletions::default();
+    for (name, priority) in [("com.example.final", 40), ("com.example.after", 0)] {
+        completions.add(
+            provider_def(
+                &plugin(name),
+                &json!({ "id": "i", "impl": "inline", "priority": priority }),
+            )
+            .expect("def"),
+        );
+    }
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = std::sync::Arc::clone(&asked);
+    completions.set_caller(move |plugin, _implementation, _method, _args, _timeout| {
+        seen.lock()
+            .expect("asked")
+            .push(plugin.as_str().to_string());
+        Ok(json!({ "items": [], "final": true }))
+    });
+    let found = completions
+        .complete(&documents, id, 0, 20, None, &CancellationToken::new())
+        .expect("complete");
+    assert_eq!(found, None);
+    assert_eq!(*asked.lock().expect("asked"), ["com.example.final"]);
+}
