@@ -7,6 +7,7 @@ import {
   encodeHalfEncodedParens,
   linkPath,
   renderMarkdown,
+  renderModelMarkdown,
   separateHtmlBlocks,
 } from "./markdown.ts";
 
@@ -124,4 +125,17 @@ test("only a half-encoded link target is repaired", () => {
   assert.equal(encodeHalfEncodedParens("[a](A.html#m%28))"), "[a](A.html#m%28%29)");
   assert.equal(encodeHalfEncodedParens("[a](A.html#m%28int%29)"), "[a](A.html#m%28int%29)");
   assert.equal(encodeHalfEncodedParens("f(x%28) and (y)"), "f(x%28) and (y)");
+});
+
+test("a model's answer is read as markdown, its html shown as text", () => {
+  const html = renderModelMarkdown(
+    "## Notes\n\n- **one**\n- `two`\n\n<script>alert(1)</script> see https://example.com",
+  );
+  assert.match(html, /<h2>Notes<\/h2>/);
+  assert.match(html, /<li><strong>one<\/strong><\/li>/);
+  assert.match(html, /<code>two<\/code>/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /<a href="https:\/\/example.com">https:\/\/example.com<\/a>/);
+  assert.doesNotMatch(renderModelMarkdown("[x](javascript:alert(1))"), /href=/);
 });

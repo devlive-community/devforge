@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { openSettings } from "../settings/store.ts";
 import { AuditDialog } from "./AuditDialog.tsx";
+import { Markdown } from "./Markdown.tsx";
 import { draftBlocks, questionText, type Block } from "./model.ts";
 import {
   ask,
@@ -21,24 +22,9 @@ import {
   type ChatMessage,
 } from "./store.ts";
 
-/** Prose, with fenced code shown as code. */
+/** A model's text, read as Markdown. */
 export function Prose({ text }: { text: string }) {
-  const parts = text.split(/```[^\n]*\n?/);
-  return (
-    <div className="flex flex-col gap-2">
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <pre key={i} className="overflow-x-auto rounded-md border border-border bg-bg p-2 font-mono text-xs leading-relaxed text-fg">
-            {part.replace(/\n$/, "")}
-          </pre>
-        ) : part.trim() ? (
-          <p key={i} className="whitespace-pre-wrap break-words">
-            {part.trim()}
-          </p>
-        ) : null,
-      )}
-    </div>
-  );
+  return <Markdown text={text} />;
 }
 
 function Blocks({ blocks }: { blocks: Block[] }) {

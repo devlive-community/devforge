@@ -25,7 +25,7 @@ import {
 } from "@codemirror/view";
 
 import { type InlayHint, inlayHints } from "./inlay.ts";
-import { linkPath, renderMarkdown } from "./markdown.ts";
+import { linkPath, renderMarkdown, renderModelMarkdown } from "./markdown.ts";
 import { type SignatureHelpAnswer, signatureHelp, signatureSource } from "./signature.ts";
 import type { DocumentSync } from "./sync.ts";
 import { type TemplateProvider, expandTemplate, templateSource } from "./templates.ts";
@@ -355,6 +355,14 @@ export function markdownElement(markdown: string, open?: (path: string) => void)
     }
   }
   return root;
+}
+
+/**
+ * A model's answer as sanitized HTML, for the AI panels: Markdown only, HTML in it shown as
+ * text. Links keep their `href`; the page showing them decides what a click does.
+ */
+export function modelMarkdownHtml(markdown: string): string {
+  return DOMPurify.sanitize(renderModelMarkdown(markdown), SANITIZE);
 }
 
 /** A target at the start of the file at `path`: where a link to it goes. */

@@ -25,6 +25,7 @@ export {
   goToPlace,
   language,
   markdownElement,
+  modelMarkdownHtml,
   settled,
   showHierarchyAt,
 } from "./language.ts";

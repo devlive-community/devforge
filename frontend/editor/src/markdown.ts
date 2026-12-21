@@ -90,6 +90,22 @@ export function encodeHalfEncodedParens(markdown: string): string {
   return markdown.replace(/(\]\([^()\s]*%28)\)/g, "$1%29");
 }
 
+/**
+ * What a model writes is read as Markdown only: HTML in it is shown as text, never run or
+ * laid out, and addresses written plainly become links.
+ */
+const modelReader = new MarkdownIt({
+  html: false,
+  linkify: true,
+  typographer: false,
+});
+modelReader.validateLink = reader.validateLink;
+
+/** The HTML of a model's `markdown`, not yet sanitized. */
+export function renderModelMarkdown(markdown: string): string {
+  return modelReader.render(markdown);
+}
+
 /** The HTML of `markdown`, not yet sanitized. */
 export function renderMarkdown(markdown: string): string {
   return reader.render(
