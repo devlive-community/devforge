@@ -147,5 +147,6 @@
   "error.git.no-upstream": "{branch} has no upstream branch",
   "error.git.no-remote": "The repository has no remote",
   "commit.writeMessage": "Write with AI",
-  "error.ai.not-configured": "Choose a model for small tasks in the AI settings first"
+  "error.ai.not-configured": "Choose a model for small tasks in the AI settings first",
+  "error.git.agent-input-invalid": "The agent gave {field} a value git would take as an option"
 }

@@ -10,6 +10,7 @@ mod ai_context;
 mod ai_edit;
 mod ai_egress;
 mod ai_ide_tools;
+mod ai_plugin_tools;
 mod ai_providers;
 mod ai_tools;
 mod annotations;

@@ -391,6 +391,7 @@ pub struct Agents {
     egress: Arc<Egress>,
     context: Arc<AiContext>,
     policies: Arc<ApprovalPolicies>,
+    plugin_tools: Arc<crate::ai_plugin_tools::PluginTools>,
     tools: RwLock<Vec<Arc<dyn AgentTool>>>,
     open_text: OnceLock<Box<TextReader>>,
     /// Reads a file as change sets see it, and takes an undo back.
@@ -412,6 +413,7 @@ impl Agents {
         egress: Arc<Egress>,
         context: Arc<AiContext>,
         policies: Arc<ApprovalPolicies>,
+        plugin_tools: Arc<crate::ai_plugin_tools::PluginTools>,
     ) -> Result<Self> {
         store.migrate(NAMESPACE, MIGRATIONS)?;
         Ok(Self {
@@ -420,6 +422,7 @@ impl Agents {
             egress,
             context,
             policies,
+            plugin_tools,
             tools: RwLock::new(crate::ai_tools::builtin()),
             open_text: OnceLock::new(),
             files: OnceLock::new(),
@@ -646,7 +649,20 @@ impl Agents {
 
     /// Every tool, with its schema and risk.
     pub fn tools(&self) -> Vec<ToolSpec> {
-        read(&self.tools).iter().map(|t| t.spec()).collect()
+        self.all_tools().iter().map(|t| t.spec()).collect()
+    }
+
+    /// The platform's tools, then the plugins' of other names.
+    fn all_tools(&self) -> Vec<Arc<dyn AgentTool>> {
+        let mut tools: Vec<Arc<dyn AgentTool>> = read(&self.tools).clone();
+        let names: HashSet<String> = tools.iter().map(|t| t.spec().def.name).collect();
+        tools.extend(
+            self.plugin_tools
+                .tools()
+                .into_iter()
+                .filter(|tool| !names.contains(&tool.spec().def.name)),
+        );
+        tools
     }
 
     /// The modes, and which of them `workspace` may use.
@@ -1109,10 +1125,11 @@ impl Host for RunHost {
     }
 
     fn run(&mut self, call: &Call) -> Outcome {
-        let tool = read(&self.agents.tools)
-            .iter()
-            .find(|tool| tool.spec().def.name == call.name)
-            .cloned();
+        let tool = self
+            .agents
+            .all_tools()
+            .into_iter()
+            .find(|tool| tool.spec().def.name == call.name);
         let Some(tool) = tool else {
             return Outcome::error(format!("There is no tool named \"{}\".", call.name));
         };

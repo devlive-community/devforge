@@ -32,6 +32,14 @@ pub struct ToolCx<'a> {
     pub open_text: &'a TextReader,
 }
 
+impl std::fmt::Debug for ToolCx<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolCx")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What a tool answered: text for the model, and the files whose content it carries.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ToolAnswer {

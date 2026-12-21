@@ -303,6 +303,7 @@ impl Core {
         let ai_backend = Arc::new(crate::ai_providers::PluginBackend::default());
         let ai_context = Arc::new(crate::ai_context::AiContext::default());
         let ai_approvals = Arc::new(crate::ai_agent::ApprovalPolicies::default());
+        let ai_plugin_tools = Arc::new(crate::ai_plugin_tools::PluginTools::default());
         let ai = Arc::new(devforge_ai::Ai::new(
             Arc::clone(&ai_backend) as Arc<dyn devforge_ai::Backend>
         ));
@@ -345,6 +346,7 @@ impl Core {
             ai: Arc::clone(&ai),
             ai_context: Arc::clone(&ai_context),
             ai_approvals: Arc::clone(&ai_approvals),
+            ai_tools: Arc::clone(&ai_plugin_tools),
             file_decorations: Arc::clone(&file_decorations),
         }));
         let reach = Arc::downgrade(&plugins);
@@ -705,6 +707,13 @@ impl Core {
                 .call_code_within(plugin, implementation, method, args, timeout)
         });
         let reach = Arc::downgrade(&plugins);
+        ai_plugin_tools.set_caller(move |plugin, implementation, method, args, timeout| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("ai.tool-unavailable"))?
+                .call_code_within(plugin, implementation, method, args, timeout)
+        });
+        let reach = Arc::downgrade(&plugins);
         ai_approvals.set_caller(move |plugin, implementation, method, args, timeout| {
             reach
                 .upgrade()
@@ -776,6 +785,7 @@ impl Core {
             Arc::clone(&ai_egress),
             Arc::clone(&ai_context),
             ai_approvals,
+            ai_plugin_tools,
         )?);
         let reach = Arc::downgrade(&documents);
         ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));

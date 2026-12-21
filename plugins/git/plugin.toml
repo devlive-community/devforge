@@ -63,6 +63,46 @@ title = "tracker.index"
 impl = "changes"
 staging = true
 
+# Tools of the IDE's agent: what the repository holds, read with git in the project.
+[[extensions."org.devlive.devforge.platform.aiTool"]]
+id = "status"
+tool = "git_status"
+instructions = "The Git status of the project: the branch and its upstream, and each changed, staged or untracked file (git status --short --branch). path limits it to a file or folder."
+risk = "read"
+impl = "agent"
+
+[extensions."org.devlive.devforge.platform.aiTool".schema]
+type = "object"
+additionalProperties = false
+properties.path = { type = "string" }
+
+[[extensions."org.devlive.devforge.platform.aiTool"]]
+id = "diff"
+tool = "git_diff"
+instructions = "The Git diff of the project, paths relative to it: changes not yet staged, or with staged true the staged ones. ref compares with a commit or branch instead (e.g. HEAD~1, main). path limits it to a file or folder."
+risk = "read"
+impl = "agent"
+
+[extensions."org.devlive.devforge.platform.aiTool".schema]
+type = "object"
+additionalProperties = false
+properties.path = { type = "string" }
+properties.staged = { type = "boolean" }
+properties.ref = { type = "string" }
+
+[[extensions."org.devlive.devforge.platform.aiTool"]]
+id = "log"
+tool = "git_log"
+instructions = "The latest commits of the project, newest first: hash, date, author and subject. limit is how many (1 to 50, 10 by default); path limits it to the commits that changed a file or folder."
+risk = "read"
+impl = "agent"
+
+[extensions."org.devlive.devforge.platform.aiTool".schema]
+type = "object"
+additionalProperties = false
+properties.path = { type = "string" }
+properties.limit = { type = "integer", minimum = 1, maximum = 50 }
+
 [[actions]]
 id = "org.devlive.devforge.git.showHistory"
 command = "org.devlive.devforge.git.log.showHistory"

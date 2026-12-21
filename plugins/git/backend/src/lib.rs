@@ -36,6 +36,7 @@
 //! `blame`) of the platform's point `org.devlive.devforge.platform.lineAnnotator` answers
 //! `annotate` (`{path, text}`, see [`blame`]).
 
+pub mod agent;
 pub mod blame;
 pub mod branches;
 pub mod changes;
@@ -501,6 +502,7 @@ impl Plugin for GitPlugin {
                 let AnnotateArgs { path, text } = parse(args)?;
                 blame::annotate(&self.git()?, &path, &text)
             }
+            ("agent", "run") => agent::run(&self.git()?, args),
             ("changes", "base") => {
                 let AnnotateArgs { path, .. } = parse(args)?;
                 changes::base(&self.git()?, &path)

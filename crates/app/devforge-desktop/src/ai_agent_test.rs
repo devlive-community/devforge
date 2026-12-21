@@ -142,6 +142,7 @@ fn setup() -> Fixture {
             egress,
             Arc::new(AiContext::default()),
             Arc::clone(&policies),
+            Arc::default(),
         )
         .expect("agents"),
     );
