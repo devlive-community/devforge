@@ -408,6 +408,11 @@ impl std::fmt::Debug for Agents {
 }
 
 impl Agents {
+    /// What decides and records what leaves the machine.
+    pub fn egress(&self) -> &Arc<Egress> {
+        &self.egress
+    }
+
     pub fn new(
         store: Arc<Store>,
         ai: Arc<Ai>,

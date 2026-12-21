@@ -689,6 +689,15 @@ impl Host {
             .collect())
     }
 
+    /// Sets the organization's AI policy, a layer the user cannot widen (`enabled`,
+    /// `providers`, `hosts`, `web`, `terminal`, `agentMode`, `roles`); `None` removes it. Needs
+    /// `ai = ["organization"]`. Plugins with `ai = ["audit"]` get each finished request's audit
+    /// record as the event `ai.audited`.
+    pub fn ai_set_organization(&self, policy: Option<&Value>) -> Result<()> {
+        self.request("ai/organization", json!({ "policy": policy }))?;
+        Ok(())
+    }
+
     /// The files open in editors, absolute.
     pub fn open_documents(&self) -> Result<Vec<std::path::PathBuf>> {
         let answer = self.request("editor/documents", json!({}))?;

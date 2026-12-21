@@ -4,7 +4,8 @@
 //!
 //! Each layer can only narrow what the layers below allow — switching AI off, allowing fewer
 //! providers, forbidding `@web`, lowering the agent's highest mode — so a project's file cannot
-//! open up what the user closed. Models per role are preferences: the higher layer wins. The
+//! open up what the user closed. The hosts AI providers may reach (a private gateway) narrow the
+//! same way. Models per role are preferences: the higher layer wins. The
 //! commands the agent may run in a terminal are the user's, plus the project's when the
 //! workspace is trusted; an organization's list replaces both.
 
@@ -47,6 +48,10 @@ pub struct Layer {
     /// The providers allowed (`<plugin>.<id>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub providers: Option<Vec<String>>,
+    /// The hosts AI provider plugins may reach, as network grants write them (`gw.corp.com`,
+    /// `*.corp.com`): a private gateway every request must go through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosts: Option<Vec<String>>,
     /// Whether `@web` may fetch pages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<bool>,
@@ -67,6 +72,8 @@ pub struct Policy {
     pub enabled: bool,
     /// `None`: every installed provider.
     pub providers: Option<Vec<String>>,
+    /// `None`: every host the provider plugins were granted.
+    pub hosts: Option<Vec<String>>,
     pub web: bool,
     pub terminal: Vec<String>,
     pub agent_mode: AgentMode,
@@ -80,6 +87,7 @@ impl Default for Policy {
         Self {
             enabled: true,
             providers: None,
+            hosts: None,
             web: false,
             terminal: Vec::new(),
             agent_mode: AgentMode::Edit,
@@ -113,6 +121,13 @@ impl Policy {
                 policy.providers = Some(match policy.providers.take() {
                     None => allowed.clone(),
                     Some(before) => before.into_iter().filter(|p| allowed.contains(p)).collect(),
+                });
+            }
+            if let Some(allowed) = &layer.hosts {
+                set("hosts".into());
+                policy.hosts = Some(match policy.hosts.take() {
+                    None => allowed.clone(),
+                    Some(before) => before.into_iter().filter(|h| allowed.contains(h)).collect(),
                 });
             }
             if let Some(web) = layer.web {

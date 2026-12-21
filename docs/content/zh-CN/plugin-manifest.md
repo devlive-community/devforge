@@ -56,13 +56,15 @@ arch = ["x86_64", "aarch64"]           # empty: every architecture
 | `ui` | `toolwindow`、`notifications`、`editor`、`statusbar`、`dialogs`、`settings`、`ui-module`、`webview` |
 | `secrets` | `own` |
 | `accounts` | `credentials` |
-| `ai` | `complete`、`ask`、`tools` |
+| `ai` | `complete`、`ask`、`tools`、`organization`、`audit` |
 
 ```toml
 [permissions]
 fs = ["project:r"]
 network = ["@settings:example.server"]
 ```
+
+`ai = ["organization"]` 允许插件设置组织的 AI 策略（`ai/organization`）：用户无法放宽的一层，可以关闭 AI、只允许部分提供者、锁定各角色的模型、禁用 `@web`、限制 Agent 的最高模式，并用 `hosts` 让提供者插件只能访问私有网关。`ai = ["audit"]` 让插件收到每次 AI 请求结束后的审计记录（事件 `ai.audited`，不含请求与回答正文），用于上报集中审计。
 
 ## 激活
 

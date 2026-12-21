@@ -100,3 +100,25 @@ fn layers_are_read_strictly() {
     assert_eq!(layer.agent_mode, Some(AgentMode::Plan));
     assert!(serde_json::from_value::<Layer>(serde_json::json!({ "mystery": 1 })).is_err());
 }
+
+#[test]
+fn provider_hosts_narrow_to_a_gateway() {
+    let project = Layer {
+        hosts: Some(vec!["gw.corp.com".into(), "api.example.com".into()]),
+        ..Layer::default()
+    };
+    let organization = Layer {
+        hosts: Some(vec!["gw.corp.com".into()]),
+        ..Layer::default()
+    };
+    assert_eq!(Policy::resolve(&[], false).hosts, None);
+    let policy = Policy::resolve(
+        &[
+            (Source::Organization, organization),
+            (Source::Project, project),
+        ],
+        true,
+    );
+    assert_eq!(policy.hosts, Some(vec!["gw.corp.com".to_string()]));
+    assert!(policy.locked.contains("hosts"));
+}

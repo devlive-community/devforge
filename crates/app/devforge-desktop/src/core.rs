@@ -823,6 +823,30 @@ impl Core {
         ));
         ai_agents.set_mcp(Arc::clone(&ai_mcp));
         plugins.set_ai_agents(Arc::clone(&ai_agents));
+        // Each finished AI audit record goes to the running plugins allowed to read them
+        // (`ai = ["audit"]`), as `ai.audited`, for an organization's central audit.
+        let reach = Arc::downgrade(&plugins);
+        ai_egress.set_audited(Arc::new(move |record| {
+            let Some(plugins) = reach.upgrade() else {
+                return;
+            };
+            let Ok(event) = serde_json::to_value(record) else {
+                return;
+            };
+            for id in plugins.running_plugins() {
+                let allowed = plugins.registry().get(&id).is_some_and(|plugin| {
+                    plugin
+                        .manifest
+                        .permissions
+                        .ai
+                        .iter()
+                        .any(|entry| entry == "audit")
+                });
+                if allowed {
+                    plugins.send_event(&id, crate::ai_egress::AUDITED, &event);
+                }
+            }
+        }));
         let reach = Arc::downgrade(&documents);
         ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));
         let refactorings = Arc::new(Refactorings::default());

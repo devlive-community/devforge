@@ -572,6 +572,7 @@
       "fim-unsupported": "{provider} 的模型 {model} 不支持代码中间填充",
       "disabled": "AI 功能已关闭",
       "provider-not-allowed": "AI 策略不允许使用 {provider}",
+      "host-not-allowed": "AI 策略不允许访问 {url}：模型只能经组织的网关访问",
       "policy-invalid": "无法读取 {path}：{reason}",
       "context-unreadable": "无法读取 {path}：{reason}",
       "context-too-large": "{path} 太大，无法发送给模型",

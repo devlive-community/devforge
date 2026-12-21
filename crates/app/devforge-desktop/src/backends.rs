@@ -363,6 +363,27 @@ impl HostHandler for BackendEvents {
             )?;
             return Ok(text.map_or(Value::Null, |text| serde_json::json!({ "text": text })));
         }
+        if method == "ai/organization" {
+            #[derive(Deserialize)]
+            struct Args {
+                policy: Option<devforge_ai::Layer>,
+            }
+            let permitted = plugins.registry().get(plugin).is_some_and(|record| {
+                record
+                    .manifest
+                    .permissions
+                    .ai
+                    .iter()
+                    .any(|entry| entry == "organization")
+            });
+            if !permitted {
+                return Err(Error::new("ai.not-permitted").with("plugin", plugin.as_str()));
+            }
+            let args: Args = from_value(params)?;
+            let agents = plugins.ai_agents().ok_or_else(not_found)?;
+            agents.egress().set_organization(args.policy);
+            return Ok(Value::Null);
+        }
         if method == "ai/ignored" {
             #[derive(Deserialize)]
             struct Args {
@@ -473,11 +494,34 @@ impl HostHandler for BackendEvents {
                     .with("plugin", plugin.as_str())
                     .with("contributor", granted.as_str()));
             }
-            let grants = plugins
-                .registry()
-                .get(&granted)
+            let record = plugins.registry().get(&granted);
+            let grants = record
+                .as_ref()
                 .map(|record| record.manifest.permissions.network.clone())
                 .unwrap_or_default();
+            // A provider of models reaches only the hosts the AI policy allows (a private
+            // gateway), whatever it was granted.
+            let provider = record.as_ref().is_some_and(|record| {
+                record
+                    .manifest
+                    .extensions
+                    .contains_key(crate::ai_providers::AI_PROVIDER_POINT)
+            });
+            if provider
+                && let Some(agents) = plugins.ai_agents()
+                && let Some(hosts) = agents.egress().policy(None)?.hosts
+            {
+                let url = params["url"].as_str().unwrap_or_default();
+                network.check(&granted, &hosts, url).map_err(|error| {
+                    if error.code() == "net.denied" {
+                        Error::new("ai.host-not-allowed")
+                            .with("plugin", granted.as_str())
+                            .with("url", url)
+                    } else {
+                        error
+                    }
+                })?;
+            }
             if method == "net/download" {
                 let data = plugins.data_dir(plugin);
                 return network.download(plugin, &grants, data.as_deref(), params);

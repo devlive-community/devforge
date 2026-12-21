@@ -77,6 +77,9 @@ pub const ROLES: &str = "ai.roles";
 
 /// The project's policy and ignore rules, relative to the workspace root.
 pub const PROJECT_POLICY: &str = ".devforge/ai.toml";
+
+/// The event each finished audit record is handed to plugins with `ai = ["audit"]` as.
+pub const AUDITED: &str = "ai.audited";
 pub const PROJECT_IGNORE: &str = ".devforge/aiignore";
 
 /// What a request is for, as the audit log keeps it.
@@ -140,7 +143,12 @@ pub struct Egress {
     settings: Arc<SettingsService>,
     store: Arc<Store>,
     organization: RwLock<Option<Layer>>,
+    /// Told each record once its request ended (central audit, see [`Egress::set_audited`]).
+    audited: RwLock<Option<AuditListener>>,
 }
+
+/// What is told of each finished audit record.
+pub type AuditListener = Arc<dyn Fn(&AuditEntry) + Send + Sync>;
 
 impl std::fmt::Debug for Egress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -155,6 +163,7 @@ impl Egress {
             settings,
             store,
             organization: RwLock::new(None),
+            audited: RwLock::new(None),
         })
     }
 
@@ -164,6 +173,23 @@ impl Egress {
             .organization
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = layer;
+    }
+
+    /// The organization's layer, if one is set.
+    pub fn organization(&self) -> Option<Layer> {
+        self.organization
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Tells `listener` each record once its request ended, without the bodies kept for
+    /// debugging.
+    pub fn set_audited(&self, listener: AuditListener) {
+        *self
+            .audited
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(listener);
     }
 
     fn setting(&self, key: &str) -> Option<Value> {
@@ -374,6 +400,23 @@ impl Egress {
         });
         if let Err(error) = done {
             tracing::warn!(code = error.code(), %error, "the AI audit record was not finished");
+            return;
+        }
+        let listener = self
+            .audited
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(listener) = listener {
+            match self.records("WHERE id = ?1", id) {
+                Ok(records) => {
+                    for mut record in records {
+                        record.body = None;
+                        listener(&record);
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "an AI audit record was not told"),
+            }
         }
     }
 
@@ -441,16 +484,21 @@ impl Egress {
 
     /// The latest `limit` records, newest first.
     pub fn audit(&self, limit: u32) -> Result<Vec<AuditEntry>> {
+        self.records("ORDER BY id DESC LIMIT ?1", i64::from(limit))
+    }
+
+    /// The records `filter` (an SQL tail with one parameter, `value`) picks.
+    fn records(&self, filter: &str, value: i64) -> Result<Vec<AuditEntry>> {
         self.store.with(|db| {
             let mut query = db
-                .prepare(
+                .prepare(&format!(
                     "SELECT id, at, workspace, role, provider, model, files, redactions, input,
                             output, outcome, body, params
-                     FROM ai_audit ORDER BY id DESC LIMIT ?1",
-                )
+                     FROM ai_audit {filter}"
+                ))
                 .map_err(|e| sql_error(&e))?;
             let rows = query
-                .query_map(params![limit], |row| {
+                .query_map(params![value], |row| {
                     let files: String = row.get(6)?;
                     let redactions: String = row.get(7)?;
                     let body: Option<String> = row.get(11)?;

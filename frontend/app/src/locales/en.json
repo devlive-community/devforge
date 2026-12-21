@@ -572,6 +572,7 @@
       "fim-unsupported": "{provider} cannot fill in code with the model {model}",
       "disabled": "AI features are turned off",
       "provider-not-allowed": "The AI policy does not allow {provider}",
+      "host-not-allowed": "The AI policy does not allow {url}: models are reached only through the organization’s gateway",
       "policy-invalid": "{path} cannot be read: {reason}",
       "context-unreadable": "{path} cannot be read: {reason}",
       "context-too-large": "{path} is too large to send to a model",

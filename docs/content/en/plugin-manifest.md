@@ -56,13 +56,15 @@ A plugin reaches nothing outside its package unless the manifest asks for it. Th
 | `ui` | `toolwindow`, `notifications`, `editor`, `statusbar`, `dialogs`, `settings`, `ui-module`, `webview` |
 | `secrets` | `own` |
 | `accounts` | `credentials` |
-| `ai` | `complete`, `ask`, `tools` |
+| `ai` | `complete`, `ask`, `tools`, `organization`, `audit` |
 
 ```toml
 [permissions]
 fs = ["project:r"]
 network = ["@settings:example.server"]
 ```
+
+`ai = ["organization"]` lets a plugin set the organization's AI policy (`ai/organization`): a layer the user cannot widen, which can switch AI off, allow only some providers, lock the models of each role, forbid `@web`, cap the agent's mode, and with `hosts` let provider plugins reach only a private gateway. `ai = ["audit"]` hands the plugin each finished AI request's audit record (the event `ai.audited`, without request or answer text) to send to a central audit.
 
 ## Activation
 

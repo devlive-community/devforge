@@ -378,3 +378,23 @@ fn plugins_learn_which_files_the_ai_ignore_rules_keep_home() {
         .expect("ignored");
     assert_eq!(answer, json!({ "ignored": ["secret/k.txt", ".env"] }));
 }
+
+#[test]
+fn only_plugins_allowed_to_set_the_organization_policy_can() {
+    let f = fixture();
+    let events = BackendEvents::new(
+        Arc::clone(&f._windows),
+        Arc::clone(&f.views),
+        Arc::new(Tasks::new()),
+        Arc::downgrade(&f.plugins),
+    );
+    let echo = PluginId::parse(ECHO).expect("id");
+    let refused = events
+        .request(
+            &echo,
+            "ai/organization",
+            json!({ "policy": { "enabled": false } }),
+        )
+        .expect_err("not permitted");
+    assert_eq!(refused.code(), "ai.not-permitted");
+}

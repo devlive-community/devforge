@@ -238,3 +238,58 @@ fn an_organization_can_close_everything() {
             .is_ok()
     );
 }
+
+#[test]
+fn finished_records_are_told_without_their_bodies() {
+    let (egress, settings, ai, _) = setup();
+    settings.set(SAVE_BODIES, json!(true)).expect("set");
+    let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = Arc::clone(&told);
+    egress.set_audited(Arc::new(move |record| {
+        seen.lock().expect("told").push(record.clone());
+    }));
+    let exchange = Exchange {
+        workspace: None,
+        role: "chat".into(),
+        files: vec!["src/a.rs:1-2".into()],
+    };
+    let token = CancellationToken::new();
+    egress
+        .send(
+            &ai,
+            &exchange,
+            &route(),
+            &request("hi"),
+            &token,
+            &mut |_| {},
+        )
+        .expect("sent");
+    egress
+        .send(
+            &ai,
+            &exchange,
+            &route(),
+            &request("fail"),
+            &token,
+            &mut |_| {},
+        )
+        .expect_err("signed out");
+    let told = told.lock().expect("told").clone();
+    let outcomes: Vec<&str> = told.iter().map(|r| r.outcome.as_str()).collect();
+    assert_eq!(outcomes, ["ok", "ai.signed-out"]);
+    assert_eq!(told[0].files, vec!["src/a.rs:1-2".to_string()]);
+    assert!(
+        told.iter().all(|r| r.body.is_none()),
+        "bodies stay on the machine"
+    );
+    assert!(egress.audit(1).expect("audit")[0].body.is_some());
+    assert_eq!(egress.organization(), None);
+    egress.set_organization(Some(Layer {
+        hosts: Some(vec!["gw.corp.com".into()]),
+        ..Layer::default()
+    }));
+    assert_eq!(
+        egress.policy(None).expect("policy").hosts,
+        Some(vec!["gw.corp.com".to_string()])
+    );
+}
