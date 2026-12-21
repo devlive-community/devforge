@@ -146,3 +146,37 @@ fn a_final_answer_keeps_the_other_providers_from_asking() {
     assert_eq!(found, None);
     assert_eq!(*asked.lock().expect("asked"), ["com.example.final"]);
 }
+
+#[test]
+fn an_edit_elsewhere_comes_with_its_range_when_it_fits_the_text() {
+    let (_dir, documents, id) = open("A.java", "int a = 1;\nint b = a;\n");
+    let completions = InlineCompletions::default();
+    for (name, priority) in [("com.example.far", 20), ("com.example.next", 10)] {
+        completions.add(
+            provider_def(
+                &plugin(name),
+                &json!({ "id": "i", "impl": "inline", "priority": priority }),
+            )
+            .expect("def"),
+        );
+    }
+    completions.set_caller(|plugin, _implementation, _method, _args, _timeout| {
+        Ok(match plugin.as_str() {
+            // Past the end of the text: passed over.
+            "com.example.far" => {
+                json!({ "items": [{ "text": "x", "range": { "start": 4, "end": 99 } }] })
+            }
+            _ => json!({ "items": [{ "text": "c", "range": { "start": 19, "end": 20 } }] }),
+        })
+    });
+    let found = completions
+        .complete(&documents, id, 0, 5, None, &CancellationToken::new())
+        .expect("complete")
+        .expect("an edit");
+    assert_eq!(found.plugin.as_str(), "com.example.next");
+    assert_eq!(found.range, Some(super::Span { start: 19, end: 20 }));
+    assert_eq!(
+        serde_json::to_value(&found).expect("json")["range"],
+        json!({ "start": 19, "end": 20 })
+    );
+}

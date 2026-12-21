@@ -291,6 +291,25 @@ export const theme = EditorView.theme({
   ".cm-df-signature": { padding: "1px 10px", whiteSpace: "pre-wrap", color: "var(--df-fg)" },
   ".cm-df-signature-active": { backgroundColor: "var(--df-hover)" },
   ".cm-df-ghost": { color: "var(--df-fg-subtle)", whiteSpace: "pre", pointerEvents: "none" },
+  ".cm-df-edit-old": {
+    textDecoration: "line-through",
+    backgroundColor: "color-mix(in srgb, var(--df-danger) 18%, transparent)",
+  },
+  ".cm-df-edit-new": {
+    whiteSpace: "pre",
+    backgroundColor: "color-mix(in srgb, var(--df-success) 18%, transparent)",
+    pointerEvents: "none",
+  },
+  ".cm-df-edit-hint": {
+    marginLeft: "6px",
+    padding: "0 4px",
+    fontFamily: "var(--font-sans)",
+    fontSize: "0.8em",
+    color: "var(--df-fg-muted)",
+    border: "1px solid var(--df-border)",
+    borderRadius: "3px",
+    pointerEvents: "none",
+  },
   ".cm-df-signature-unfit": { color: "var(--df-fg-subtle)" },
   ".cm-df-signature-parameter": { fontWeight: "700", color: "var(--df-primary)" },
   ".cm-df-inlay": {

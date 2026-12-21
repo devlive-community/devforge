@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { ChangeSet } from "@codemirror/state";
 
-import { advanceGhost, nextWordLength } from "./inlineCompletion.ts";
+import { advanceGhost, nextWordLength, placeSuggestion } from "./inlineCompletion.ts";
 
 test("typing what the suggestion begins with keeps the rest", () => {
   const ghost = { pos: 4, text: "return x;" };
@@ -22,4 +22,17 @@ test("a word at a time takes leading spaces and a word, or one sign", () => {
   assert.equal(nextWordLength("(bar)"), 1);
   assert.equal(nextWordLength("名字 = 1"), 2);
   assert.equal(nextWordLength("   "), 3);
+});
+
+test("a suggestion goes at the cursor or is an edit elsewhere", () => {
+  assert.deepEqual(placeSuggestion({ text: "x;" }, 4, 10), { ghost: { pos: 4, text: "x;" } });
+  // An insertion at the cursor is text at the cursor.
+  assert.deepEqual(placeSuggestion({ text: "x", from: 4, to: 4 }, 4, 10), { ghost: { pos: 4, text: "x" } });
+  assert.deepEqual(placeSuggestion({ text: "y", from: 7, to: 8 }, 4, 10), { edit: { from: 7, to: 8, text: "y" } });
+  // A deletion is an edit; nothing, or a range outside the text, is no suggestion.
+  assert.deepEqual(placeSuggestion({ text: "", from: 7, to: 8 }, 4, 10), { edit: { from: 7, to: 8, text: "" } });
+  assert.equal(placeSuggestion({ text: "" }, 4, 10), null);
+  assert.equal(placeSuggestion({ text: "", from: 6, to: 6 }, 4, 10), null);
+  assert.equal(placeSuggestion({ text: "y", from: 7, to: 12 }, 4, 10), null);
+  assert.equal(placeSuggestion({ text: "y", from: 8, to: 7 }, 4, 10), null);
 });

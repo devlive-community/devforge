@@ -18,7 +18,10 @@
 //! answers with the first one's suggestion, or `null` when none had one or the document moved
 //! past `version`. A provider's `complete` method gets `{path, workspace, version, offset,
 //! prefix, suffix}` (the text before and after the cursor, cut to a window around it) and answers
-//! `{items: [{text}], final?}`; the first non-empty text is taken. A provider answering
+//! `{items: [{text, range?}], final?}`; the first item that changes something is taken. An item
+//! with `range` (`{start, end}`, UTF-16 offsets of the text at `version`) is an edit elsewhere,
+//! such as the next place to change after the user's last edit: `text` replaces that range
+//! (empty deletes it); one without goes in at the cursor. A provider answering
 //! `final: true` with no text has decided there is nothing to suggest, and the providers after
 //! it are not asked (so a model is not asked twice for the same place). A provider that fails
 //! is passed over, so one broken plugin does not take the suggestions of the others away.
@@ -116,6 +119,16 @@ pub struct Suggestion {
     pub text: String,
     /// The plugin that suggested it.
     pub plugin: PluginId,
+    /// What `text` replaces, for an edit elsewhere than at the cursor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<Span>,
+}
+
+/// A range of a document's text, in UTF-16 offsets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Span {
+    pub start: usize,
+    pub end: usize,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -129,6 +142,8 @@ struct Answer {
 
 #[derive(Debug, Deserialize)]
 struct Item {
+    #[serde(default)]
+    range: Option<Span>,
     text: String,
 }
 
@@ -272,13 +287,24 @@ impl InlineCompletions {
             });
             match answer {
                 Ok(answer) => {
-                    if let Some(item) = answer.items.into_iter().find(|i| !i.text.is_empty()) {
+                    // A range past the text, or backwards, is no edit of this text.
+                    let fits = |span: &Span| {
+                        span.start <= span.end && snapshot.text.offset_of_utf16(span.end).is_ok()
+                    };
+                    let found = answer.items.into_iter().find(|item| match &item.range {
+                        Some(span) => {
+                            fits(span) && (span.start < span.end || !item.text.is_empty())
+                        }
+                        None => !item.text.is_empty(),
+                    });
+                    if let Some(item) = found {
                         if token.is_cancelled() {
                             return Ok(None);
                         }
                         return Ok(Some(Suggestion {
                             text: item.text,
                             plugin: provider.plugin,
+                            range: item.range,
                         }));
                     }
                     if answer.last {

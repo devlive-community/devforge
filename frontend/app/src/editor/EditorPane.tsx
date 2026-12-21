@@ -239,13 +239,20 @@ export function EditorPane({
           const cancel = () => void call("inline/cancel", { request }).catch(() => {});
           signal.addEventListener("abort", cancel, { once: true });
           try {
-            const answer = await call<{ text: string; plugin: string } | null>("inline/complete", {
+            const answer = await call<{
+              text: string;
+              plugin: string;
+              range?: { start: number; end: number };
+            } | null>("inline/complete", {
               version,
               offset,
               request,
               workspace: aiWorkspace(),
             });
-            return answer?.text ?? null;
+            if (!answer) return null;
+            return answer.range
+              ? { text: answer.text, from: answer.range.start, to: answer.range.end }
+              : { text: answer.text };
           } finally {
             signal.removeEventListener("abort", cancel);
           }

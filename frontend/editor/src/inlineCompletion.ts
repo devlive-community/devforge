@@ -2,6 +2,11 @@
 // it (Tab, or a word at a time with Mod-ArrowRight), turns it down (Escape) or types something
 // else. Typing what it begins with keeps the rest. It is asked once typing pauses, and never
 // while the completion popup is open, which has the keys first.
+//
+// A suggestion may also be an edit elsewhere, such as the next place to change after the last
+// edit: the text it replaces is struck through and the new text shown beside it. Tab goes there
+// first when the cursor is on another line, then makes the edit (and asks for the next one);
+// Escape, or any other change of the text, turns it down.
 
 import { completionStatus } from "@codemirror/autocomplete";
 import { type ChangeDesc, type ChangeSet, type EditorState, type Extension, Prec, StateEffect, StateField } from "@codemirror/state";
@@ -15,11 +20,38 @@ export interface InlineSource {
    * The suggestion at `pos` (UTF-16) of `version`, or null; `signal` aborts once it is no
    * longer wanted.
    */
-  ask(version: number, pos: number, signal: AbortSignal): Promise<string | null>;
+  ask(version: number, pos: number, signal: AbortSignal): Promise<Suggested | null>;
   /** The version the core has of the editor's text once it caught up, or null. */
   settled(): Promise<number | null>;
   /** The version the editor's text is at. */
   version(): number;
+}
+
+/** A suggestion as asked: `text` at the cursor, or in place of `from`..`to` when they are given. */
+export interface Suggested {
+  text: string;
+  from?: number;
+  to?: number;
+}
+
+/** An edit suggested elsewhere: `text` replaces `from`..`to`. */
+export interface NextEdit {
+  from: number;
+  to: number;
+  text: string;
+}
+
+/**
+ * How `suggested`, asked at `pos` of a text `length` long, is shown: as text at the cursor, as
+ * an edit elsewhere, or not at all (an edit that changes nothing or does not fit the text).
+ */
+export function placeSuggestion(suggested: Suggested, pos: number, length: number): { ghost: Ghost } | { edit: NextEdit } | null {
+  const { text, from, to } = suggested;
+  if (from === undefined || to === undefined) return text ? { ghost: { pos, text } } : null;
+  if (from < 0 || from > to || to > length) return null;
+  if (from === to && from === pos) return text ? { ghost: { pos, text } } : null;
+  if (from === to && !text) return null;
+  return { edit: { from, to, text } };
 }
 
 /** The suggestion shown: `text` goes at `pos`. */
@@ -29,6 +61,9 @@ export interface Ghost {
 }
 
 const setGhost = StateEffect.define<Ghost | null>();
+const setEdit = StateEffect.define<NextEdit | null>();
+/** Marks the transaction that made a suggested edit, after which the next one is asked. */
+const madeEdit = StateEffect.define<null>();
 
 /**
  * What becomes of `ghost` after `changes`: typing what it begins with at its place keeps the
@@ -103,6 +138,89 @@ class GhostWidget extends WidgetType {
   }
 }
 
+class NewTextWidget extends WidgetType {
+  readonly text: string;
+  constructor(text: string) {
+    super();
+    this.text = text;
+  }
+  override eq(other: NewTextWidget): boolean {
+    return other.text === this.text;
+  }
+  toDOM(): HTMLElement {
+    const dom = document.createElement("span");
+    dom.className = "cm-df-edit-new";
+    dom.textContent = this.text;
+    return dom;
+  }
+}
+
+class TabHintWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const dom = document.createElement("span");
+    dom.className = "cm-df-edit-hint";
+    dom.textContent = "Tab \u21e5";
+    return dom;
+  }
+}
+
+const editField = StateField.define<NextEdit | null>({
+  create: () => null,
+  update(edit, tr) {
+    for (const effect of tr.effects) if (effect.is(setEdit)) return effect.value;
+    if (!edit || tr.docChanged || completionStatus(tr.state) !== null) return null;
+    return edit;
+  },
+  provide: (field) =>
+    EditorView.decorations.from(field, (edit): DecorationSet => {
+      if (!edit) return Decoration.none;
+      const marks = [];
+      if (edit.from < edit.to) marks.push(Decoration.mark({ class: "cm-df-edit-old" }).range(edit.from, edit.to));
+      if (edit.text) marks.push(Decoration.widget({ widget: new NewTextWidget(edit.text), side: 1 }).range(edit.to));
+      marks.push(Decoration.widget({ widget: new TabHintWidget(), side: 2 }).range(edit.to));
+      return Decoration.set(marks, true);
+    }),
+});
+
+/** The edit suggested elsewhere, if any. */
+export function nextEdit(state: EditorState): NextEdit | null {
+  return state.field(editField, false) ?? null;
+}
+
+/**
+ * Goes to the suggested edit when the cursor is on another line, else makes it; false when
+ * none is suggested.
+ */
+export const takeNextEdit = (view: EditorView): boolean => {
+  const edit = nextEdit(view.state);
+  if (!edit) return false;
+  const doc = view.state.doc;
+  const head = view.state.selection.main.head;
+  const here = doc.lineAt(head).number;
+  if (here < doc.lineAt(edit.from).number || here > doc.lineAt(edit.to).number) {
+    view.dispatch({ selection: { anchor: edit.from }, scrollIntoView: true });
+    return true;
+  }
+  view.dispatch({
+    changes: { from: edit.from, to: edit.to, insert: edit.text },
+    selection: { anchor: edit.from + edit.text.length },
+    effects: madeEdit.of(null),
+    userEvent: "input.complete",
+    scrollIntoView: true,
+  });
+  return true;
+};
+
+/** Turns the suggested edit down; false when there is none. */
+const rejectNextEdit = (view: EditorView): boolean => {
+  if (!nextEdit(view.state)) return false;
+  view.dispatch({ effects: setEdit.of(null) });
+  return true;
+};
+
 /** The suggestion the editor shows, if any. */
 export function inlineSuggestion(state: EditorState): Ghost | null {
   return state.field(ghostField, false) ?? null;
@@ -148,8 +266,12 @@ export function inlineCompletion(source: InlineSource, onError: (reason: unknown
         this.view = view;
       }
       update(update: ViewUpdate) {
-        const typedHere = update.transactions.some((tr) => tr.isUserEvent("input.type") || tr.isUserEvent("delete"));
+        const typedHere = update.transactions.some(
+          (tr) => tr.isUserEvent("input.type") || tr.isUserEvent("delete") || tr.effects.some((e) => e.is(madeEdit)),
+        );
         if (!update.docChanged && !update.selectionSet) return;
+        // Going to a suggested edit keeps it, and the question that found it.
+        if (!update.docChanged && nextEdit(update.state)) return;
         this.stop();
         // A suggestion still shown (typed through) needs no new one.
         if (typedHere && !inlineSuggestion(update.state)) this.timer = setTimeout(() => this.ask(), PAUSE_MS);
@@ -171,12 +293,14 @@ export function inlineCompletion(source: InlineSource, onError: (reason: unknown
         void (async () => {
           const version = await source.settled();
           if (version === null || asking.signal.aborted) return;
-          const text = await source.ask(version, pos, asking.signal);
+          const suggested = await source.ask(version, pos, asking.signal);
           const now = this.view.state;
           // The text or the cursor moved on: this suggestion is for a place that is gone.
-          if (asking.signal.aborted || !text || now.doc !== doc || now.selection.main.head !== pos) return;
+          if (asking.signal.aborted || !suggested || now.doc !== doc || now.selection.main.head !== pos) return;
           if (completionStatus(now) !== null) return;
-          this.view.dispatch({ effects: setGhost.of({ pos, text }) });
+          const placed = placeSuggestion(suggested, pos, doc.length);
+          if (!placed) return;
+          this.view.dispatch({ effects: "ghost" in placed ? setGhost.of(placed.ghost) : setEdit.of(placed.edit) });
         })().catch((reason: unknown) => {
           if (!asking.signal.aborted) onError(reason);
         });
@@ -188,14 +312,15 @@ export function inlineCompletion(source: InlineSource, onError: (reason: unknown
   );
   return [
     ghostField,
+    editField,
     asker,
     // Before Tab's indenting and templates, and Escape's other uses; each passes when nothing
     // is suggested.
     Prec.highest(
       keymap.of([
-        { key: "Tab", run: acceptInlineSuggestion },
+        { key: "Tab", run: (view) => acceptInlineSuggestion(view) || takeNextEdit(view) },
         { key: "Mod-ArrowRight", run: acceptInlineWord },
-        { key: "Escape", run: rejectInlineSuggestion },
+        { key: "Escape", run: (view) => rejectInlineSuggestion(view) || rejectNextEdit(view) },
       ]),
     ),
   ];
