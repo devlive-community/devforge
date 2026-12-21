@@ -1,0 +1,10 @@
+{
+  "plugin.ai-java.name": "Java AI",
+  "plugin.ai-java.context.type": "Java 类型",
+  "plugin.ai-java.context.typeArgument": "类型名",
+  "error.ai-java.workspace-required": "请先打开项目再读取其 Java 类型",
+  "error.ai-java.type-required": "请在 @type 后写出 Java 类型名",
+  "error.ai-java.type-not-found": "项目中没有名为 {name} 的 Java 类型",
+  "error.ai-java.path-outside": "{path} 不在项目中",
+  "error.ai-java.file-unreadable": "无法读取 {path}"
+}
