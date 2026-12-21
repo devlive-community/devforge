@@ -59,7 +59,7 @@ import { askMembers, type MembersSubject } from "./MembersDialog.tsx";
 import { askMove, type MoveSubject } from "./MoveDialog.tsx";
 import { chooseQuickFix, type QuickFix } from "./QuickFixMenu.tsx";
 import { askInstruction } from "../ai/EditPrompt.tsx";
-import { explainSelection, rewrite } from "../ai/edit.ts";
+import { explainSelection, generateTests, rewrite } from "../ai/edit.ts";
 import { workspace as aiWorkspace } from "../ai/store.ts";
 import { askSafeDelete, type DeleteSubject } from "./SafeDeleteDialog.tsx";
 import { askSignature, type MethodSignature } from "./SignatureDialog.tsx";
@@ -787,6 +787,14 @@ export function EditorPane({
         to: Math.min(end.to + 1, state.doc.length),
       });
     };
+    const aiTests = async () => {
+      const { state } = created.view;
+      const main = state.selection.main;
+      const lines = main.empty
+        ? undefined
+        : { first: state.doc.lineAt(main.from).number, last: state.doc.lineAt(main.to).number };
+      await generateTests(tab.document.path, lines);
+    };
     const aiExplain = async () => {
       if (created.view.state.selection.main.empty) {
         toast({ title: i18next.t("ai.edit.selectFirst") });
@@ -895,6 +903,7 @@ export function EditorPane({
         else if (command === "aiEdit") void aiEdit();
         else if (command === "aiDocument") void aiDocument();
         else if (command === "aiFix") void aiFix();
+      else if (command === "aiTests") void aiTests();
         else if (command === "aiExplain") void aiExplain();
         else if (command === "pullUp") void moveMembers(true);
         else if (command === "pushDown") void moveMembers(false);

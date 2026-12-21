@@ -814,7 +814,8 @@
     "aiEdit": "用 AI 修改…",
     "aiExplain": "用 AI 解释",
     "aiDocument": "用 AI 生成文档注释",
-    "aiFix": "用 AI 修复"
+    "aiFix": "用 AI 修复",
+    "aiTests": "用 AI 生成测试"
   },
   "appMenu": {
     "services": "服务",
@@ -1705,7 +1706,8 @@
       "fixInstruction": "修复这个问题：{problem}",
       "noProblem": "光标处没有问题",
       "selectFirst": "请先选中要解释的代码",
-      "explainQuestion": "解释这段代码的作用以及值得注意的地方。@selection"
+      "explainQuestion": "解释这段代码的作用以及值得注意的地方。@selection",
+      "testsTask": "为 {file} 编写单元测试。使用项目的测试框架与约定，放在项目存放测试的位置，覆盖主要路径与边界情况。"
     },
     "agent": {
       "new": "新会话",

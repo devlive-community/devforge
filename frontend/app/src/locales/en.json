@@ -814,7 +814,8 @@
     "aiEdit": "Edit with AI…",
     "aiExplain": "Explain with AI",
     "aiDocument": "Write Documentation with AI",
-    "aiFix": "Fix with AI"
+    "aiFix": "Fix with AI",
+    "aiTests": "Generate Tests with AI"
   },
   "appMenu": {
     "services": "Services",
@@ -1705,7 +1706,8 @@
       "fixInstruction": "Fix this problem: {problem}",
       "noProblem": "There is no problem at the cursor",
       "selectFirst": "Select the code to explain first",
-      "explainQuestion": "Explain what this code does and anything notable about it. @selection"
+      "explainQuestion": "Explain what this code does and anything notable about it. @selection",
+      "testsTask": "Write unit tests for {file}. Use the project’s test framework and conventions, put them where the project keeps its tests, and cover the main paths and edge cases."
     },
     "agent": {
       "new": "New session",

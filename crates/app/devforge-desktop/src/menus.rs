@@ -129,7 +129,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 ];
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 43] = [
+const EDITOR_COMMANDS: [(&str, &str); 44] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -173,6 +173,7 @@ const EDITOR_COMMANDS: [(&str, &str); 43] = [
     ("platform.editor.aiExplain", "aiExplain"),
     ("platform.editor.aiDocument", "aiDocument"),
     ("platform.editor.aiFix", "aiFix"),
+    ("platform.editor.aiTests", "aiTests"),
 ];
 
 /// An action as search finds it.
@@ -1263,6 +1264,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .when("window.kind == 'project'")
             .in_group("Edit.Ai")
             .also_in(&["Editor.Popup.Ai"]),
+        command(
+            "platform.aiTests",
+            "action.aiTests",
+            "platform.editor.aiTests",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Edit.Ai")
+        .also_in(&["Editor.Popup.Ai"]),
         command(
             "platform.reformatCode",
             "action.reformatCode",
