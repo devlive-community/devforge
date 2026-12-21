@@ -12,7 +12,10 @@ fn opening_a_directory_shows_it_and_records_it() {
 
     let opened = projects.open(&dir).expect("open");
     assert_eq!(opened.name, "demo");
-    let canonical = dir.canonicalize().expect("canonical").display().to_string();
+    let canonical = devforge_base::path::canonical(&dir)
+        .expect("canonical")
+        .display()
+        .to_string();
     assert_eq!(opened.path, canonical);
     assert_eq!(*shell.shown.lock().expect("shown"), vec![opened]);
     let recent = projects.recent().list().expect("list");
