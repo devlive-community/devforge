@@ -62,8 +62,11 @@ fn problems(schema: Value, value: Value) -> Vec<String> {
     let mut set = SchemaSet::new();
     set.insert("https://example.com/s.json", Arc::new(schema));
     let (instance, paths) = instance(&value);
-    validate(&set, "https://example.com/s.json", &instance)
-        .problems
+    let mut found = validate(&set, "https://example.com/s.json", &instance).problems;
+    // By path: the order of an object's members depends on how serde_json keeps maps (sorted,
+    // or as written when a crate in the build turns `preserve_order` on).
+    found.sort_by(|a, b| paths[&a.span].cmp(&paths[&b.span]));
+    found
         .iter()
         .map(|p| {
             let params: Vec<String> = p.params.iter().map(|(k, v)| format!("{k}={v}")).collect();
