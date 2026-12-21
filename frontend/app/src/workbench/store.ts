@@ -1,12 +1,14 @@
 // The workbench state on the page: what the core last said, plus the layout as the user is
-// changing it. Every finished change goes to the core, which keeps the layout.
+// changing it. Every finished change goes to the core, which keeps the layout while the window
+// is open, and is kept for the project (`views/saveState`), so the panels look the same when
+// the project opens again.
 
 import type { DfpClient } from "@devforge/protocol";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { loadNamespaces } from "../i18n.ts";
-import { DEFAULT_LAYOUT } from "./layout.ts";
+import { DEFAULT_LAYOUT, adopt, keptLayout, sameLayout } from "./layout.ts";
 import type { Layout, WorkbenchState } from "./types.ts";
 
 interface WorkbenchStore extends WorkbenchState {
@@ -24,9 +26,20 @@ export const useWorkbench = create<WorkbenchStore>()((set) => ({
   },
 }));
 
+/** Where the project keeps its layout among the states of views. */
+const KEPT = "workbench#layout";
+
+/**
+ * The layout kept for the project, until it is all back: a panel whose window comes from a
+ * plugin not up yet opens once the window is there. A change of the user's ends the wait.
+ */
+let wanted: Layout | null = null;
+
 async function save(layout: Layout): Promise<void> {
   const client = await core();
   if (!client) return;
+  wanted = null;
+  void client.request("views/saveState", { view: KEPT, state: layout }).catch(() => undefined);
   try {
     apply(client, await client.request<WorkbenchState>("workbench/setLayout", { layout }));
   } catch (reason) {
@@ -37,6 +50,23 @@ async function save(layout: Layout): Promise<void> {
 function apply(client: DfpClient, state: WorkbenchState): void {
   const plugins = [...state.toolWindows, ...state.statusBarWidgets].map((item) => item.plugin);
   void loadNamespaces(client, plugins).finally(() => useWorkbench.setState(state));
+  if (!wanted) return;
+  const { layout, done } = adopt(wanted, state.layout, state.toolWindows);
+  if (done) wanted = null;
+  if (!sameLayout(layout, state.layout)) void restore(client, layout);
+}
+
+/** Hands the core a layout coming back, without keeping it for the project again. */
+async function restore(client: DfpClient, layout: Layout): Promise<void> {
+  try {
+    const state = await client.request<WorkbenchState>("workbench/setLayout", { layout });
+    // The core shows it otherwise (a window it does not take): asking again would not help.
+    if (!sameLayout(state.layout, layout)) wanted = null;
+    apply(client, state);
+  } catch (reason) {
+    wanted = null;
+    console.warn("restoring the layout failed", reason);
+  }
 }
 
 async function refresh(client: DfpClient): Promise<void> {
@@ -51,6 +81,7 @@ async function refresh(client: DfpClient): Promise<void> {
 export async function connectWorkbench(): Promise<void> {
   const client = await core();
   if (!client) return;
+  wanted = keptLayout(await client.request("views/state", { view: KEPT }).catch(() => null));
   client.subscribe("workbench/changed", () => void refresh(client));
   await refresh(client);
 }
