@@ -11,6 +11,8 @@ mod ai_chat;
 mod ai_context;
 mod ai_edit;
 mod ai_egress;
+#[cfg(test)]
+mod ai_eval;
 mod ai_ide_tools;
 mod ai_mcp;
 mod ai_plugin_tools;

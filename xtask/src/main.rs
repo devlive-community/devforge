@@ -1,5 +1,6 @@
 //! Repository automation for DevForge. Run with `cargo xtask <command>`.
 
+mod ai_eval;
 mod bench;
 mod bundle;
 mod check;
@@ -24,6 +25,7 @@ fn main() -> ExitCode {
             print_usage();
             Ok(())
         }
+        Some("ai-eval") => ai_eval::run(&rest),
         Some("bench") => bench::run(&rest),
         Some("bundle-plugins") => bundle::run_command(&rest),
         Some("check") => check::run(&rest),
@@ -48,6 +50,9 @@ fn print_usage() {
     println!("usage: cargo xtask <command>");
     println!();
     println!("commands:");
+    println!(
+        "  ai-eval [--case <name>] [--report <file.json>]  run the agent's evaluation cases on their recordings"
+    );
     println!(
         "  bench [--quick] [--baseline <results.json>] [--fail-on-regression]  run the editor benchmarks against perf-budgets.toml"
     );

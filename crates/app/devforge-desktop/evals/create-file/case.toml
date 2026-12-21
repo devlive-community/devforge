@@ -1,0 +1,6 @@
+task = "Add src/util.js with a clamp(value, min, max) function."
+mode = "edit"
+
+[[expect]]
+file = "src/util.js"
+contains = ["export function clamp(value, min, max)", "Math.min(Math.max(value, min), max)"]

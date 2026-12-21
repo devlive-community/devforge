@@ -1,0 +1,13 @@
+{
+  "turns": [
+    {
+      "calls": [{ "name": "create_file", "input": { "path": "src/util.js", "text": "export function clamp(value, min, max) {\n  return Math.min(Math.max(value, min), max);\n}\n" } }],
+      "usage": { "input": 2200, "output": 70 }
+    },
+    {
+      "sees": "Made src/util.js",
+      "text": "Added src/util.js with clamp.",
+      "usage": { "input": 2350, "output": 15 }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "turns": [
+    {
+      "text": "I will find where hello is used.",
+      "calls": [{ "name": "search_text", "input": { "query": "hello" } }],
+      "usage": { "input": 2400, "output": 60 }
+    },
+    {
+      "sees": "src/main.js",
+      "calls": [
+        { "name": "edit_file", "input": { "path": "src/greet.js", "oldText": "export function hello(", "newText": "export function greet(" } },
+        { "name": "edit_file", "input": { "path": "src/main.js", "oldText": "hello", "newText": "greet", "replaceAll": true } }
+      ],
+      "usage": { "input": 2700, "output": 140 }
+    },
+    {
+      "sees": "Changed src/main.js",
+      "text": "Renamed hello to greet in src/greet.js and updated the call in src/main.js.",
+      "usage": { "input": 2900, "output": 30 }
+    }
+  ]
+}

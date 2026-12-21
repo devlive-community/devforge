@@ -1,0 +1,12 @@
+task = "Rename the function hello to greet and update its callers."
+mode = "edit"
+
+[[expect]]
+file = "src/greet.js"
+contains = ["export function greet(name)"]
+lacks = ["hello"]
+
+[[expect]]
+file = "src/main.js"
+contains = ["import { greet } from", "console.log(greet(\"world\"))"]
+lacks = ["hello"]

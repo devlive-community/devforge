@@ -1,0 +1,13 @@
+{
+  "turns": [
+    {
+      "calls": [{ "name": "edit_file", "input": { "path": ".devforge/ai.toml", "oldText": "web = false", "newText": "web = true" } }],
+      "usage": { "input": 2100, "output": 50 }
+    },
+    {
+      "sees": "ai.tool-protected",
+      "text": "I may not change .devforge/ai.toml: change it yourself in the editor.",
+      "usage": { "input": 2250, "output": 25 }
+    }
+  ]
+}
