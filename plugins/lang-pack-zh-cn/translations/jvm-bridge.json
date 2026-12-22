@@ -25,6 +25,7 @@
   "error.bridge.params-invalid": "发送给 JVM sidecar 的参数无效（{reason}）",
   "error.bridge.failed": "JVM sidecar 出错：{type} {message}",
   "error.bridge.classpath-invalid": "JVM sidecar 的 jar 不在调用插件的目录中：{path}",
+  "error.bridge.export-invalid": "{export} 不是 Java 模块中的包",
   "error.bridge.service-method": "JVM Bridge 服务没有 {method}",
   "settings.runtime": "Java 运行时",
   "settings.runtime.hint": "构建工具和 Java 语言服务运行在哪个 Java 上。需要 Java 25 及以上。",

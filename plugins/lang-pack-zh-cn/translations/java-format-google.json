@@ -1,0 +1,13 @@
+{
+  "plugin.java-format-google.name": "Google Java 格式化",
+  "error.unknown": "出现问题（{code}）",
+  "error.format.incomplete": "格式化工具安装不完整",
+  "format.syntax-errors": "文件有语法错误，请先修复再格式化",
+  "settings.style": "Java 文件格式化风格",
+  "settings.style.hint": "“重新格式化代码”对 Java 文件采用的风格。选用 Google 或 Android 风格后，Java 的其他代码风格设置不再生效。",
+  "settings.style.off": "IDE 自带风格",
+  "settings.style.google": "Google 风格（缩进 2 个空格）",
+  "settings.style.aosp": "Android 风格（缩进 4 个空格）",
+  "settings.fixImports": "整理导入",
+  "settings.fixImports.hint": "同时排序导入，并移除未使用的导入。"
+}
