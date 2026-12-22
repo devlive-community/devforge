@@ -49,5 +49,8 @@
   "error.ai-agent-pro.no-commit": "仓库还没有可以作为起点的提交",
   "error.ai-agent-pro.git": "Git 执行失败：{reason}",
   "error.ai-agent-pro.apply-failed": "无法把改动应用到项目：{reason}",
+  "error.ai.mode-not-allowed": "后台任务会自主执行：请在 设置 › AI 中把「Agent 最高模式」设为「自主执行」（项目或组织可能设得更低）",
+  "error.ai.not-configured": "请先在 设置 › AI 中为 Agent 或对话角色选择模型",
+  "error.ai.disabled": "AI 已在设置中或被策略关闭",
   "error.unknown": "出错了（{code}）"
 }

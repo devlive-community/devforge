@@ -30,7 +30,7 @@
   "review.suggestion": "建议：{text}",
   "review.close": "关闭",
   "error.ai-review.running": "已有审查正在进行",
-  "error.ai-review.not-configured": "请先在 设置 › AI 中为编辑或对话角色选择模型",
+  "error.ai-review.not-configured": "AI 已关闭，或没有为编辑或对话角色选择模型，请查看 设置 › AI",
   "error.ai-review.no-project": "请先打开一个项目",
   "error.ai-review.no-changes": "没有可审查的内容：自上次提交以来没有改动",
   "error.ai-review.nothing-reviewable": "改动的文件都无法审查",
