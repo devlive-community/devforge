@@ -1,0 +1,11 @@
+{
+  "plugin.java-coverage.name": "Java 覆盖率",
+  "error.unknown": "出现问题（{code}）",
+  "error.coverage.incomplete": "插件没有安装完整",
+  "error.coverage.io": "无法使用 {path}（{reason}）",
+  "error.coverage.classpath": "JaCoCo 的文件所在的文件夹 Java 无法使用（{reason}）",
+  "error.coverage.launch": "这次运行不是直接启动 Java，无法统计覆盖率",
+  "error.coverage.no-data": "程序没有记录覆盖率。它需要自己结束，或者只停止一次，不能被强制结束。",
+  "error.coverage.report": "无法读取程序记录的内容（{reason}）",
+  "task.download": "正在下载 {tool}"
+}

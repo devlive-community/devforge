@@ -44,6 +44,7 @@ targets = [
   { plugin = "org.devlive.devforge.java-quality", version = ">=0.1.0, <1.0.0", file = "translations/java-quality.json" },
   { plugin = "org.devlive.devforge.mapstruct", version = ">=0.1.0, <1.0.0", file = "translations/mapstruct.json" },
   { plugin = "org.devlive.devforge.spring-data", version = ">=0.1.0, <1.0.0", file = "translations/spring-data.json" },
+  { plugin = "org.devlive.devforge.java-coverage", version = ">=0.1.0, <1.0.0", file = "translations/java-coverage.json" },
   { plugin = "org.devlive.devforge.jvm", version = ">=0.1.0, <1.0.0", file = "translations/jvm.json" },
   { plugin = "org.devlive.devforge.jvm-bridge", version = ">=0.1.0, <1.0.0", file = "translations/jvm-bridge.json" },
   { plugin = "org.devlive.devforge.jvm-repository", version = ">=0.1.0, <1.0.0", file = "translations/jvm-repository.json" },

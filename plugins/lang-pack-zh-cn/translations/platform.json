@@ -353,6 +353,10 @@
       },
       "here": {
         "nothing": "这里没有可运行的内容"
+      },
+      "coverage": {
+        "unsupported": "这类配置不能统计覆盖率",
+        "invalid": "插件没有说明如何统计覆盖率"
       }
     },
     "debug": {
@@ -1445,7 +1449,8 @@
       "edit": "编辑配置…",
       "run": "运行“{name}”",
       "stop": "停止“{name}”",
-      "debug": "调试“{name}”"
+      "debug": "调试“{name}”",
+      "coverage": "运行“{name}”并统计覆盖率"
     },
     "dialog": {
       "title": "运行配置",
@@ -1495,9 +1500,20 @@
       "run": "运行“{name}”",
       "debug": "调试“{name}”",
       "passed": "上次运行通过",
-      "failed": "上次运行失败"
+      "failed": "上次运行失败",
+      "coverage": "运行“{name}”并统计覆盖率"
     },
-    "noEditor": "先打开要运行的文件"
+    "noEditor": "先打开要运行的文件",
+    "coverage": {
+      "title": "覆盖率",
+      "summary": "运行到 {percent}% 的代码行（{ran}/{lines}）",
+      "none": "没有运行到项目的代码",
+      "clear": "清除覆盖率",
+      "failed": "无法得到覆盖率",
+      "covered": "这一行运行过",
+      "partly": "这一行只运行了一部分",
+      "missed": "这一行没有运行"
+    }
   },
   "debug": {
     "panel": {
