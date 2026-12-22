@@ -775,7 +775,7 @@ export function EditorPane({
     };
     const aiFix = async () => {
       const { state } = created.view;
-      const [problem] = problemsAt(state, state.selection.main.head);
+      const [problem] = problemsAt(state, state.selection.main);
       if (!problem) {
         toast({ title: i18next.t("ai.edit.noProblem") });
         return;

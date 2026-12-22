@@ -1715,7 +1715,7 @@
       "changeTitle": "AI edit",
       "documentInstruction": "Add a documentation comment for this code in the usual style of its language. Leave the code itself unchanged.",
       "fixInstruction": "Fix this problem: {problem}",
-      "noProblem": "There is no problem at the cursor",
+      "noProblem": "There is no problem on this line or in the selection",
       "selectFirst": "Select the code to explain first",
       "explainQuestion": "Explain what this code does and anything notable about it. @selection",
       "testsTask": "Write unit tests for {file}. Use the project’s test framework and conventions, put them where the project keeps its tests, and cover the main paths and edge cases."
