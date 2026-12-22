@@ -1,0 +1,24 @@
+# The Google Java Format plugin's work, run in the JVM Bridge plugin's sidecar: built into the
+# plugin package as lib/google-format-bridge.jar, with google-java-format (Apache-2.0) and the
+# libraries it needs next to it.
+release = 21
+# The sidecar's service API; the JVM Bridge plugin puts it on the class path.
+provided = ["org.devlive.devforge.jvm-bridge:sidecar"]
+
+[[libraries]]
+coordinates = "com.google.googlejavaformat:google-java-format:2.0.0"
+sha256 = "7a03f28f7379dcb32e5fc5a6ded62524c4a31e9616e3b477a2f71d7124c5ccad"
+
+[[libraries]]
+coordinates = "com.google.guava:guava:33.6.0-jre"
+sha256 = "dc573e1fca4fd5454f4a5fd3d7da2df03002876a4175bafc14a95980dd7713b3"
+
+[[libraries]]
+coordinates = "com.google.guava:failureaccess:1.0.3"
+sha256 = "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+
+# Only the annotations Guava's classes carry, which the compiler looks up.
+[[libraries]]
+coordinates = "com.google.errorprone:error_prone_annotations:2.50.0"
+sha256 = "4667724877f1d37a689202da191e23efa7657c62eef93ccdac406eccfe5cdd0a"
+ship = false

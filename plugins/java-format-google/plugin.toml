@@ -1,0 +1,43 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.java-format-google"
+name = "plugin.java-format-google.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. Its Java code
+# (jvm/google-format-bridge) is built into lib/, with google-java-format next to it.
+runtime = "process"
+entry = "bin/{target}/devforge-java-format-google{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[dependencies]
+# The formatter runs on the JVM Bridge plugin's sidecar.
+"org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
+
+# Asked before the Java plugin's formatter, and leaves files to it until a style is chosen.
+[[extensions."org.devlive.devforge.platform.formatter"]]
+id = "google"
+extensions = [".java"]
+impl = "google"
+first = true
+
+[settings]
+
+[[settings.properties]]
+key = "style"
+type = "string"
+enum = ["off", "google", "aosp"]
+x-enumTitles = ["settings.style.off", "settings.style.google", "settings.style.aosp"]
+default = "off"
+title = "settings.style"
+description = "settings.style.hint"
+
+[[settings.properties]]
+key = "fixImports"
+type = "boolean"
+default = true
+title = "settings.fixImports"
+description = "settings.fixImports.hint"

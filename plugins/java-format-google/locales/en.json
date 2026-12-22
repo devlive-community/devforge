@@ -1,0 +1,13 @@
+{
+  "plugin.java-format-google.name": "Google Java Format",
+  "error.unknown": "Something went wrong ({code})",
+  "error.format.incomplete": "The formatter is not installed completely",
+  "format.syntax-errors": "The file has syntax errors; fix them before formatting it",
+  "settings.style": "Format Java files in",
+  "settings.style.hint": "The style Reformat Code gives Java files. The project’s other code style settings do not apply to these styles.",
+  "settings.style.off": "The IDE’s own style",
+  "settings.style.google": "Google style (2 spaces)",
+  "settings.style.aosp": "Android style (4 spaces)",
+  "settings.fixImports": "Tidy imports",
+  "settings.fixImports.hint": "Also sort the imports and remove unused ones."
+}
