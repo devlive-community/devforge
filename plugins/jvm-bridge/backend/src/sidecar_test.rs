@@ -446,6 +446,7 @@ fn the_pool_reuses_sidecars_and_stops_idle_or_dead_ones() {
         purpose: "test".into(),
         java: fixture.java.clone(),
         classpath: Vec::new(),
+        jvm_args: Vec::new(),
     };
     let first = pool.get(&key, || Ok(launch(fixture))).expect("first");
     let again = pool

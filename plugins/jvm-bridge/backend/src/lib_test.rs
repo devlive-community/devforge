@@ -47,6 +47,8 @@ fn a_sidecar_needs_the_jar() {
     };
     // The runtime is the caller's: that none is in use (any more) does not matter.
     let plugin = JvmBridgePlugin::with_dirs(None, Some(PathBuf::from("/nowhere")));
-    let error = plugin.sidecar(&runtime, "test", &[]).expect_err("no jar");
+    let error = plugin
+        .sidecar(&runtime, "test", &[], &[])
+        .expect_err("no jar");
     assert_eq!(error.code(), "bridge.sidecar-missing");
 }

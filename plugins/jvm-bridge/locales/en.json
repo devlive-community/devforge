@@ -25,6 +25,7 @@
   "error.bridge.params-invalid": "The JVM sidecar was sent invalid parameters ({reason})",
   "error.bridge.failed": "The JVM sidecar failed: {type} {message}",
   "error.bridge.classpath-invalid": "A jar for the JVM sidecar is not in the folder of the plugin that asked for it: {path}",
+  "error.bridge.export-invalid": "{export} does not name a package of a Java module",
   "error.bridge.service-method": "The JVM Bridge service has no {method}",
   "settings.runtime": "Java runtime",
   "settings.runtime.hint": "What build tools and the Java language server run on. They need Java 25 or later.",

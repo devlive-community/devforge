@@ -418,6 +418,7 @@ pub struct Key {
     pub java: PathBuf,
     /// The services' jars: other jars need another sidecar.
     pub classpath: Vec<PathBuf>,
+    pub jvm_args: Vec<String>,
 }
 
 /// The running sidecars, one per [`Key`].

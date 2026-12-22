@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::{CallArgs, DEFAULT_TIMEOUT, classpath, parse, purpose_of};
+use super::{CallArgs, DEFAULT_TIMEOUT, classpath, exports, parse, purpose_of};
 
 #[test]
 fn reads_a_call() {
@@ -58,4 +58,25 @@ fn the_class_path_stays_in_the_callers_folder() {
 #[test]
 fn callers_never_share_a_sidecar() {
     assert_ne!(purpose_of("a.b", "import"), purpose_of("a.c", "import"));
+}
+
+#[test]
+fn exports_are_packages_of_modules_and_no_other_option() {
+    assert_eq!(
+        exports(&["jdk.compiler/com.sun.tools.javac.api".into()]).expect("export"),
+        ["--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"]
+    );
+    for bad in [
+        "",
+        "jdk.compiler",
+        "a/b=c",
+        "a/b c",
+        "/a",
+        "a/",
+        "a..b/c",
+        "a/b/c",
+    ] {
+        let error = exports(&[bad.to_string()]).expect_err("refused");
+        assert_eq!(error.code(), "bridge.export-invalid", "{bad}");
+    }
 }

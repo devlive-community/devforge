@@ -130,7 +130,8 @@ impl JvmBridgePlugin {
         }
     }
 
-    /// A running sidecar for `purpose`, with `services` (jars) on its class path; started on
+    /// A running sidecar for `purpose`, with `services` (jars) on its class path and the JVM
+    /// options `jvm_args`; started on
     /// `runtime` (see [`Self::ensure_runtime`]; the one in use may be decided anew any time) when
     /// none runs. Fails with `bridge.sidecar-missing` (`path`) when the package lacks the sidecar.
     pub fn sidecar(
@@ -138,6 +139,7 @@ impl JvmBridgePlugin {
         runtime: &Runtime,
         purpose: &str,
         services: &[PathBuf],
+        jvm_args: &[String],
     ) -> Result<Arc<Sidecar>> {
         let jar = self
             .dir
@@ -154,6 +156,7 @@ impl JvmBridgePlugin {
             purpose: purpose.to_string(),
             java: runtime.java.clone(),
             classpath: services.to_vec(),
+            jvm_args: jvm_args.to_vec(),
         };
         self.pool.get(&key, || {
             let mut classpath = vec![jar];
@@ -161,7 +164,7 @@ impl JvmBridgePlugin {
             Ok(Launch {
                 java: runtime.java.clone(),
                 classpath,
-                jvm_args: Vec::new(),
+                jvm_args: jvm_args.to_vec(),
             })
         })
     }
@@ -412,6 +415,7 @@ impl JvmBridgePlugin {
             "call" => {
                 let args: service::CallArgs = service::parse(call.args.clone())?;
                 let classpath = service::classpath(&call.caller.dir, &args.classpath)?;
+                let exports = service::exports(&args.exports)?;
                 let cancelled = Arc::new(AtomicBool::new(false));
                 let entry = args
                     .key
@@ -426,7 +430,7 @@ impl JvmBridgePlugin {
                         return Err(Error::cancelled());
                     }
                     let purpose = service::purpose_of(&call.caller.plugin, &args.purpose);
-                    let sidecar = self.sidecar(&runtime, &purpose, &classpath)?;
+                    let sidecar = self.sidecar(&runtime, &purpose, &classpath, &exports)?;
                     // What the service tells about a call with a key (its log among it) goes
                     // to the caller, which shows it with that key's task.
                     let listener = entry.clone().map(|(caller, key)| -> Notes {

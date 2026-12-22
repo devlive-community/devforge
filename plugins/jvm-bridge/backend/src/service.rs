@@ -2,9 +2,10 @@
 //! `sidecar`. A plugin that depends on this one runs its own Java code (a `BridgeService` in its
 //! own jars, see the sidecar) on the plugin's Java runtime:
 //!
-//! - `call` (`{purpose, classpath, method, params?, timeoutMs?, key?}`): calls `method` of a
+//! - `call` (`{purpose, classpath, exports?, method, params?, timeoutMs?, key?}`): calls `method` of a
 //!   sidecar for the caller's `purpose`, started with the caller's jars (`classpath`, paths
-//!   relative to the caller's install folder) and kept for later calls. The runtime is
+//!   relative to the caller's install folder) and kept for later calls. `exports` names the
+//!   JDK's own packages the jars use, as `module/package`. The runtime is
 //!   installed first when there is none (as the task `runtime`). `timeoutMs` bounds the call
 //!   ([`DEFAULT_TIMEOUT`] when not given); `key` names it for `cancel`. While a call with a key
 //!   runs, what the service tells about it (`$/log {level, text}` lines among it) reaches the
@@ -19,7 +20,7 @@
 //!   none (as the task `runtime`).
 //!
 //! Errors: `bridge.classpath-invalid` (`path`) for a jar outside the caller's folder or not
-//! there, `bridge.service-method` (`method`) for another method, and the sidecar's.
+//! there, `bridge.export-invalid` (`export`), `bridge.service-method` (`method`) for another method, and the sidecar's.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
@@ -43,6 +44,8 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 pub struct CallArgs {
     pub purpose: String,
     pub classpath: Vec<String>,
+    #[serde(default)]
+    pub exports: Vec<String>,
     pub method: String,
     #[serde(default)]
     pub params: Value,
@@ -86,6 +89,26 @@ pub fn classpath(dir: &Path, entries: &[String]) -> Result<Vec<PathBuf>> {
                 Ok(path)
             } else {
                 Err(Error::new("bridge.classpath-invalid").with("path", entry.as_str()))
+            }
+        })
+        .collect()
+}
+
+/// The JVM options that open the JDK's packages `exports` names (`module/package`) to the jars.
+pub fn exports(exports: &[String]) -> Result<Vec<String>> {
+    exports
+        .iter()
+        .map(|export| {
+            let name = |part: &str| {
+                part.split('.').all(|word| {
+                    !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                })
+            };
+            match export.split_once('/') {
+                Some((module, package)) if name(module) && name(package) => {
+                    Ok(format!("--add-exports={export}=ALL-UNNAMED"))
+                }
+                _ => Err(Error::new("bridge.export-invalid").with("export", export.as_str())),
             }
         })
         .collect()
