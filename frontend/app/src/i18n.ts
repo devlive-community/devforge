@@ -8,6 +8,7 @@ import { initReactI18next } from "react-i18next";
 
 import en from "./locales/en.json";
 import { unflatten } from "./messages.ts";
+import { Namespaces } from "./namespaces.ts";
 
 /** The platform's id; its messages are the default namespace. */
 export const PLATFORM = "org.devlive.devforge.platform";
@@ -49,9 +50,6 @@ void i18next
     react: { bindI18nStore: "added" },
   });
 
-/** Plugins whose messages the page uses, besides the platform's. */
-const namespaces = new Set<string>();
-
 /**
  * Stores the messages of `plugin` in `locale`. The platform's are nested, as its own English
  * file is. A plugin's stay flat and are looked up by their whole key (see {@link pluginText}): its
@@ -64,21 +62,31 @@ async function loadBundle(client: DfpClient, plugin: string, locale: string): Pr
   i18next.addResourceBundle(locale, plugin, messages, true, true);
 }
 
+/** Plugins whose messages the page uses, besides the platform's. */
+let namespaces: Namespaces | undefined;
+
+function namespacesOf(client: DfpClient): Namespaces {
+  namespaces ??= new Namespaces({
+    load: (plugin, locale) => loadBundle(client, plugin, locale),
+    shown: () => i18next.language,
+    show: async (locale) => {
+      await i18next.changeLanguage(locale);
+      document.documentElement.lang = locale;
+    },
+  });
+  return namespaces;
+}
+
 /** Shows the interface in the core's active locale. */
 async function apply(client: DfpClient): Promise<void> {
   const state = await client.request<I18nState>("i18n/state");
   // English platform messages ship with the page; everything else comes from the core.
-  const plugins = state.locale === SOURCE_LOCALE ? [...namespaces] : [PLATFORM, ...namespaces];
-  await Promise.all(plugins.map((plugin) => loadBundle(client, plugin, state.locale)));
-  await i18next.changeLanguage(state.locale);
-  document.documentElement.lang = state.locale;
+  await namespacesOf(client).change(state.locale, state.locale === SOURCE_LOCALE ? [] : [PLATFORM]);
 }
 
 /** Loads the messages of plugins the page starts to show; known ones are skipped. */
 export async function loadNamespaces(client: DfpClient, plugins: string[]): Promise<void> {
-  const added = [...new Set(plugins)].filter((plugin) => plugin !== PLATFORM && !namespaces.has(plugin));
-  for (const plugin of added) namespaces.add(plugin);
-  await Promise.all(added.map((plugin) => loadBundle(client, plugin, i18next.language)));
+  await namespacesOf(client).add(plugins.filter((plugin) => plugin !== PLATFORM));
 }
 
 /** Translates `key` in the messages of `plugin`. */

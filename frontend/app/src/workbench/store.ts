@@ -47,9 +47,15 @@ async function save(layout: Layout): Promise<void> {
   }
 }
 
+/** Counts the states the core gave, so one that waited for its texts never hides a later one. */
+let given = 0;
+
 function apply(client: DfpClient, state: WorkbenchState): void {
   const plugins = [...state.toolWindows, ...state.statusBarWidgets].map((item) => item.plugin);
-  void loadNamespaces(client, plugins).finally(() => useWorkbench.setState(state));
+  const turn = ++given;
+  void loadNamespaces(client, plugins).finally(() => {
+    if (turn === given) useWorkbench.setState(state);
+  });
   if (!wanted) return;
   const { layout, done } = adopt(wanted, state.layout, state.toolWindows);
   if (done) wanted = null;
