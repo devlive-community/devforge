@@ -1,0 +1,22 @@
+{
+  "plugin.java-quality.name": "Java Code Quality",
+  "error.unknown": "Something went wrong ({code})",
+  "error.quality.incomplete": "The plugin is not installed completely",
+  "error.quality.io": "{path} could not be written ({reason})",
+  "error.quality.classpath": "The tool’s files are in a folder Java cannot use ({reason})",
+  "task.download": "Downloading {tool}",
+  "settings.off": "Off",
+  "settings.checkstyle": "Checkstyle",
+  "settings.checkstyle.hint": "The code style Java files are checked for. The project’s own configuration is checkstyle.xml in its folder or in config/checkstyle.",
+  "settings.checkstyle.project": "The project’s configuration, if it has one",
+  "settings.checkstyle.google": "Google style",
+  "settings.checkstyle.sun": "Sun style",
+  "settings.pmd": "PMD",
+  "settings.pmd.hint": "The rules PMD looks for common mistakes by. The project’s own rule set is pmd.xml or ruleset.xml in its folder or in config/pmd.",
+  "settings.pmd.auto": "The project’s rules, else PMD’s quick start rules",
+  "settings.pmd.project": "The project’s rules, if it has some",
+  "settings.spotbugs": "SpotBugs",
+  "settings.spotbugs.hint": "Looks for bugs in the compiled classes; Check Project builds the project first. What spotbugs-exclude.xml in the project’s folder names is left out.",
+  "settings.openFiles": "Check open files",
+  "settings.openFiles.hint": "Also check Java files as they are opened and saved, with the Checkstyle and PMD rules chosen for the project. It starts once Check Project has downloaded these tools."
+}

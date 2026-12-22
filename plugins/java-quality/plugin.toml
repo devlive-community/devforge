@@ -1,0 +1,85 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.java-quality"
+name = "plugin.java-quality.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. Its Java code
+# (jvm/quality-runner) runs Checkstyle, PMD and SpotBugs and reports what they find alike.
+runtime = "process"
+entry = "bin/{target}/devforge-java-quality{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[dependencies]
+# The tools run on the JVM Bridge plugin's Java, those checking open files on its sidecar.
+"org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
+
+# The tools themselves are not shipped: each is downloaded from Maven Central the first time it
+# checks a project, unless the machine's Maven repository has it, and checked against the
+# SHA-256 the plugin knows.
+[permissions]
+network = ["repo.maven.apache.org"]
+
+# Check Project runs each tool that applies, one after the other.
+[[extensions."org.devlive.devforge.platform.buildSystem"]]
+id = "checkstyle"
+impl = "checkstyle"
+actions = ["check"]
+
+[[extensions."org.devlive.devforge.platform.buildSystem"]]
+id = "pmd"
+impl = "pmd"
+actions = ["check"]
+
+[[extensions."org.devlive.devforge.platform.buildSystem"]]
+id = "spotbugs"
+impl = "spotbugs"
+actions = ["check"]
+
+# What the runner prints: `/p/src/A.java:3:9: warning: Unused import [UnusedImports]`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "findings"
+pattern = '^(?<link>(?<file>(?:[A-Za-z]:)?[\\/][^:*?"<>|]+\.\w+):(?<line>\d+):(?<column>\d+)): (?:error|(?<warning>warning)): (?<message>.*\S)'
+
+# Open Java files, by the tools the project has rules for.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "java-quality"
+extensions = [".java"]
+impl = "editor"
+
+[settings]
+
+[[settings.properties]]
+key = "checkstyle"
+type = "string"
+enum = ["project", "google", "sun", "off"]
+x-enumTitles = ["settings.checkstyle.project", "settings.checkstyle.google", "settings.checkstyle.sun", "settings.off"]
+default = "project"
+title = "settings.checkstyle"
+description = "settings.checkstyle.hint"
+
+[[settings.properties]]
+key = "pmd"
+type = "string"
+enum = ["auto", "project", "off"]
+x-enumTitles = ["settings.pmd.auto", "settings.pmd.project", "settings.off"]
+default = "auto"
+title = "settings.pmd"
+description = "settings.pmd.hint"
+
+[[settings.properties]]
+key = "spotbugs"
+type = "boolean"
+default = true
+title = "settings.spotbugs"
+description = "settings.spotbugs.hint"
+
+[[settings.properties]]
+key = "openFiles"
+type = "boolean"
+default = true
+title = "settings.openFiles"
+description = "settings.openFiles.hint"

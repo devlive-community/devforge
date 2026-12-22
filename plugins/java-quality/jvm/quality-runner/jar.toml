@@ -1,0 +1,27 @@
+# Runs Checkstyle, PMD and SpotBugs and reports what they find in one form: as a program of its
+# own for a whole project, and in the JVM Bridge plugin's sidecar for an open file. Built into the
+# plugin package as lib/quality-runner.jar.
+release = 21
+main = "org.devlive.devforge.quality.Main"
+# The sidecar's service API; the JVM Bridge plugin puts it on the class path.
+provided = ["org.devlive.devforge.jvm-bridge:sidecar"]
+
+# The tools it is compiled against. None of them ships: the backend downloads them (see
+# backend/src/tools.rs, which names the same versions).
+[[libraries]]
+coordinates = "com.puppycrawl.tools:checkstyle:14.5.0"
+sha256 = "9446483b60cfce75a84c53efad13c921ffbf909fc219f560c4c6fd0b001fc417"
+ship = false
+[[libraries]]
+coordinates = "net.sourceforge.pmd:pmd-core:7.30.0"
+sha256 = "73ed5784d49506129741c00985c118c3c9ea962362d4648a9f5aff402e1afd8d"
+ship = false
+[[libraries]]
+coordinates = "com.github.spotbugs:spotbugs:4.10.5"
+sha256 = "8d0af71a88a5324fbe10909cc2ac4145a358c9af52fd6f796bdc0b0e42c7665f"
+ship = false
+# Only the annotations SpotBugs' classes carry, which the compiler looks up.
+[[libraries]]
+coordinates = "com.google.code.findbugs:jsr305:3.0.2"
+sha256 = "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7"
+ship = false

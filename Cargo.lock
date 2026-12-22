@@ -1725,6 +1725,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-java-quality-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-java-resolve"
 version = "0.1.0"
 dependencies = [

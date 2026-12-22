@@ -574,8 +574,9 @@ fn build_jvm(
             "-encoding".into(),
             "UTF-8".into(),
             // Every warning but the one that an older release (Java 8, for programs running in
-            // the user's JVM) will go away some day.
-            "-Xlint:all,-options".into(),
+            // the user's JVM) will go away some day, and that a library's manifest names jars
+            // that are not next to it.
+            "-Xlint:all,-options,-path".into(),
             "-Werror".into(),
             "-d".into(),
             classes.display().to_string(),
