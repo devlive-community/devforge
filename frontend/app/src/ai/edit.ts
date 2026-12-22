@@ -55,7 +55,7 @@ export async function rewrite(path: string, text: string, from: number, to: numb
     await previewRefactoring({
       title: "ai.edit.changeTitle",
       changes: [{ path, kind: "edit", edits: [{ start: answer.start, end: answer.end, text: answer.text, old: text.slice(from, to) }] }],
-    });
+    }, null, "change");
   } catch (reason) {
     const cancelled = reason instanceof RequestFailed && reason.error.code === "cancelled";
     if (!cancelled) toast({ title: errorText(reason), tone: "danger" });

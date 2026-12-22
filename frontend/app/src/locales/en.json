@@ -1550,8 +1550,10 @@
     "warnings": "{count, plural, one {# thing to look at} other {# things to look at}}",
     "apply": "Refactor",
     "undo": "Undo",
+    "applyChange": "Apply",
+    "changed": "{count, plural, one {Changed # file} other {Changed # files}}",
     "applied": "{count, plural, one {Refactored # file} other {Refactored # files}}",
-    "undone": "{count, plural, one {Took the refactoring back in # file} other {Took the refactoring back in # files}}",
+    "undone": "{count, plural, one {Took the changes back in # file} other {Took the changes back in # files}}",
     "kind": {
       "edit": "Edit",
       "create": "New",

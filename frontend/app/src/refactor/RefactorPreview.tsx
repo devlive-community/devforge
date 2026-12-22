@@ -94,7 +94,7 @@ function Body() {
   const [selected, setSelected] = useState<string | null>(shown?.preview.files[0]?.id ?? null);
   const edits = useMemo(() => (shown ? editsOf(shown.changeSet) : new Map()), [shown]);
   if (!shown) return null;
-  const { preview } = shown;
+  const { preview, wording } = shown;
   const file = preview.files.find((f) => f.id === selected) ?? null;
   const before = file?.before ?? "";
   const after = file && file.kind === "edit" && file.before !== null ? withEdits(file.before, edits.get(file.id) ?? [], excluded.has(file.id) ? new Set(file.edits.map((e) => e.id)) : excluded) : (file?.after ?? "");
@@ -146,7 +146,7 @@ function Body() {
           {t("common.cancel")}
         </Button>
         <Button variant="primary" loading={applying} disabled={!canApply(preview, excluded)} onClick={() => void applyRefactoring()}>
-          {t("refactor.apply")}
+          {t(wording === "change" ? "refactor.applyChange" : "refactor.apply")}
         </Button>
       </div>
     </div>
