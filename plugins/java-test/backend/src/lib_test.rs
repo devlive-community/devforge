@@ -16,9 +16,13 @@ fn a_run_adds_the_launcher_and_the_runner() {
     ];
 
     let none = plugin
-        .classpath(None, vec![PathBuf::from("/c")])
+        .classpath(None, vec!["/c".into(), "/m2/guava-33.0.jar".into()])
         .expect_err("no junit");
     assert_eq!(none.code(), "java-test.no-junit-platform");
+    let unresolved = plugin
+        .classpath(None, vec![PathBuf::from("/c")])
+        .expect_err("no libraries");
+    assert_eq!(unresolved.code(), "java-test.no-libraries");
     let missing = plugin
         .classpath(None, tests.clone())
         .expect_err("no launcher");

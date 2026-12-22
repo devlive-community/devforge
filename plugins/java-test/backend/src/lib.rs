@@ -71,8 +71,15 @@ impl TestPlugin {
         host: Option<&Host>,
         mut classpath: Vec<PathBuf>,
     ) -> Result<Vec<PathBuf>> {
-        let version = launcher::platform_version(&classpath)
-            .ok_or_else(|| Error::new("java-test.no-junit-platform"))?;
+        let version = launcher::platform_version(&classpath).ok_or_else(|| {
+            // Without a single library the build tool has not resolved them (yet).
+            let jar = |path: &PathBuf| path.extension().is_some_and(|e| e == "jar");
+            Error::new(if classpath.iter().any(jar) {
+                "java-test.no-junit-platform"
+            } else {
+                "java-test.no-libraries"
+            })
+        })?;
         if !launcher::has_launcher(&classpath) {
             classpath.push(self.launcher(host, &version)?);
         }

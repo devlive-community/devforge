@@ -31,6 +31,7 @@
   "error.java-test.output-unknown": "The build of module {module} does not say where its test classes go",
   "error.java-test.not-built": "The tests of module {module} have not been compiled ({path} is missing); build the project first",
   "error.java-test.no-junit-platform": "The tests do not use the JUnit Platform: add JUnit 5 or later (for JUnit 4, the Vintage engine) to their dependencies",
+  "error.java-test.no-libraries": "No libraries of the tests are known: the build tool may still be resolving them. Wait for it to finish, or reload the build, then run again. If the project has no test dependencies yet, add JUnit 5 or later",
   "error.java-test.runner-missing": "The plugin's test runner is missing; reinstall the plugin",
   "error.java-test.launcher-version": "{version} is not a JUnit Platform version",
   "error.java-test.launcher-missing": "The JUnit Platform launcher {version} is neither on this machine nor on Maven Central",
