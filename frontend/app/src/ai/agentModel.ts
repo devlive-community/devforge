@@ -59,6 +59,11 @@ export function notRun(outcome: Outcome | undefined): boolean {
   return Boolean(outcome?.isError && outcome.content.startsWith("Not run: "));
 }
 
+/** Whether the user stopped a call while it ran: that is no failure of the call either. */
+export function interrupted(outcome: Outcome | undefined): boolean {
+  return Boolean(outcome?.isError && outcome.content.startsWith("Stopped by the user while it ran."));
+}
+
 /** The calls waiting for the user. */
 export function waitingOf(calls: readonly CallState[]): CallState[] {
   return calls.filter((c) => c.decision === "ask" && !c.answer && !c.outcome);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callsOf, detailOf, editOf, modeAmong, modesListed, notRun, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
+import { callsOf, detailOf, editOf, interrupted, modeAmong, modesListed, notRun, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
 
 const read = { id: "1", name: "read_file", input: { path: "a.rs" }, risk: "read" as const };
 const edit = { id: "2", name: "edit_file", input: { path: "a.rs", oldText: "x", newText: "y" }, risk: "edit" as const };
@@ -25,6 +25,8 @@ test("a call that never ran is told from a failed one", () => {
   assert.equal(notRun({ content: "Error: no such file", isError: true }), false);
   assert.equal(notRun({ content: "Not run: a line of a file" }), false);
   assert.equal(notRun(undefined), false);
+  assert.equal(interrupted({ content: "Stopped by the user while it ran. Error: x", isError: true }), true);
+  assert.equal(interrupted({ content: "Error: no such file", isError: true }), false);
 });
 
 test("calls are summed up by what they act on", () => {

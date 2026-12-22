@@ -1762,6 +1762,7 @@
         "notAllowed": "Not allowed in this mode",
         "declined": "Declined",
         "notRun": "Not run",
+        "stopped": "Stopped",
         "failed": "Failed",
         "approve": "Approve",
         "approveAll": "Approve all {tool} calls",

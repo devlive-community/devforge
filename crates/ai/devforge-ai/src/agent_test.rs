@@ -64,6 +64,9 @@ struct Script {
     ran: Vec<String>,
     steps: Vec<Step>,
     sent: Vec<Request>,
+    /// The call during which the user stops the run.
+    stopped_by: Option<&'static str>,
+    stopped: bool,
 }
 
 impl Host for Script {
@@ -82,6 +85,10 @@ impl Host for Script {
 
     fn run(&mut self, call: &Call) -> Outcome {
         self.ran.push(call.name.clone());
+        if self.stopped_by == Some(call.id.as_str()) {
+            self.stopped = true;
+            return Outcome::error("Error: cancelled");
+        }
         Outcome::ok(format!("ran {}", call.name))
     }
 
@@ -90,7 +97,7 @@ impl Host for Script {
     }
 
     fn cancelled(&self) -> bool {
-        false
+        self.stopped
     }
 }
 
@@ -242,6 +249,28 @@ fn stopping_while_asked_ends_the_run_with_every_call_answered() {
     assert_eq!(
         results(run.messages.last().expect("results")),
         [(STOPPED.to_string(), true), (STOPPED.to_string(), true)]
+    );
+}
+
+#[test]
+fn a_call_stopped_while_it_ran_says_so() {
+    let tools = [tool("read", Risk::Read)];
+    let mut host = Script {
+        answers: VecDeque::from([Ok(calls(&[
+            ("1", "read", json!({ "path": "a" })),
+            ("2", "read", json!({ "path": "b" })),
+        ]))]),
+        stopped_by: Some("1"),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &tools, BUDGET);
+    assert_eq!(run.finish, Finish::Stopped);
+    assert_eq!(
+        results(run.messages.last().expect("results")),
+        [
+            (format!("{INTERRUPTED} Error: cancelled"), true),
+            (STOPPED.to_string(), true)
+        ]
     );
 }
 

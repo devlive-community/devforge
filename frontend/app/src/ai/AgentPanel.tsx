@@ -31,6 +31,7 @@ import {
   editOf,
   isNote,
   modesListed,
+  interrupted,
   notRun,
   onlyResults,
   resultsOf,
@@ -88,6 +89,11 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
     <span className="flex items-center gap-1 text-fg-muted">
       <CircleSlash size={12} />
       {t("ai.agent.call.notRun")}
+    </span>
+  ) : interrupted(outcome) ? (
+    <span className="flex items-center gap-1 text-fg-muted">
+      <CircleSlash size={12} />
+      {t("ai.agent.call.stopped")}
     </span>
   ) : outcome?.isError ? (
     <span className="flex items-center gap-1 text-danger">
@@ -356,7 +362,7 @@ export function AgentPanel() {
           <div className="w-48">
             <Select
               size="sm"
-              value={mode}
+              value={busy && session ? session.mode : mode}
               onValueChange={(next: Mode) => setMode(next)}
               disabled={busy}
               options={modesListed(modes).map((m) => {

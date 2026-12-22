@@ -189,9 +189,10 @@ pub const WRAP_UP: &str = "The budget of this task is nearly spent. Do not call 
 finish now by saying what you did, what is left and anything the user should check.";
 
 const DENIED: &str = "This call is not allowed in the current mode.";
-// The agent view tells calls that never ran from failed ones by "Not run: " (`notRun` in
-// frontend/app/src/ai/agentModel.ts).
+// The agent view tells calls that never ran or were stopped from failed ones by how these start
+// (`notRun` and `interrupted` in frontend/app/src/ai/agentModel.ts).
 const STOPPED: &str = "Not run: the user stopped the task.";
+const INTERRUPTED: &str = "Stopped by the user while it ran.";
 const OUT_OF_BUDGET: &str = "Not run: the budget of the task is spent.";
 
 fn add_usage(total: &mut Usage, more: &Usage) {
@@ -332,6 +333,9 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
                 Outcome::error(OUT_OF_BUDGET)
             } else {
                 match handle(host, tools, id, name, input) {
+                    Handled::Outcome(outcome) if outcome.is_error && host.cancelled() => {
+                        Outcome::error(format!("{INTERRUPTED} {}", outcome.content))
+                    }
                     Handled::Outcome(outcome) => outcome,
                     Handled::Stop => {
                         stopped = true;
