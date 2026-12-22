@@ -27,6 +27,7 @@ import { McpDialog } from "./McpDialog.tsx";
 import { openMcp } from "./mcpStore.ts";
 import {
   callsOf,
+  detailOf,
   editOf,
   isNote,
   modesListed,
@@ -68,6 +69,7 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
   const [denying, setDenying] = useState(false);
   const { call, decision, answer: given, outcome } = state;
   const edit = editOf(call);
+  const detail = detailOf(call);
   const waiting = decision === "ask" && !given && !outcome;
   const status = waiting ? (
     <span className="text-warning">{t("ai.agent.call.waiting")}</span>
@@ -93,12 +95,15 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
   );
   return (
     <div className={cn("rounded-md border border-border bg-bg text-xs", waiting && "border-warning")}>
-      <div className="flex items-center gap-2 px-2 py-1.5">
+      <div className={cn("flex items-center gap-2 px-2 py-1.5", waiting && "flex-wrap")}>
         <span className="text-fg-muted" title={t(`ai.agent.risk.${call.risk}`)}>
           {RISK_ICONS[call.risk]}
         </span>
-        <span className="font-mono text-fg">{call.name}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-fg-muted" title={summary(call.name, call.input)}>
+        <span className={cn("font-mono text-fg", waiting && "flex-1")}>{call.name}</span>
+        <span
+          className={cn("min-w-0 font-mono", waiting ? "order-last basis-full break-words whitespace-pre-wrap text-fg" : "flex-1 truncate text-fg-muted")}
+          title={summary(call.name, call.input)}
+        >
           {summary(call.name, call.input)}
         </span>
         {status}
@@ -108,6 +113,9 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
           <pre className="max-h-40 overflow-auto bg-danger-soft p-2 whitespace-pre-wrap text-fg">{edit.before}</pre>
           <pre className="max-h-40 overflow-auto bg-success-soft p-2 whitespace-pre-wrap text-fg">{edit.after}</pre>
         </div>
+      ) : null}
+      {waiting && detail !== null ? (
+        <pre className="max-h-60 overflow-auto border-t border-border p-2 font-mono text-[11px] break-words whitespace-pre-wrap text-fg">{detail}</pre>
       ) : null}
       {waiting && onAnswer ? (
         <div className="flex flex-col gap-1.5 border-t border-border p-2">

@@ -86,6 +86,21 @@ export function editOf(call: Call): { before: string; after: string } | null {
   return before === undefined || after === undefined ? null : { before, after };
 }
 
+const SAID_BY_LINE = new Set(["terminal_command", "delete_file", "move_file"]);
+
+/**
+ * What a call would do beyond its line (`summary`), for the user to read before approving it: a
+ * new file's text, or all a plugin's tool is given. Null when the line or the comparison of an
+ * edit says it all.
+ */
+export function detailOf(call: Call): string | null {
+  if (editOf(call) || SAID_BY_LINE.has(call.name)) return null;
+  if (call.name === "create_file") return field(call.input, "text") ?? null;
+  const given = call.input;
+  if (given === null || typeof given !== "object" || Object.keys(given).length === 0) return null;
+  return JSON.stringify(given, null, 2);
+}
+
 /** The results of a conversation's tool calls, by call. */
 export function resultsOf(messages: readonly { content: Block[] }[]): Map<string, Outcome> {
   const results = new Map<string, Outcome>();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callsOf, editOf, modeAmong, modesListed, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
+import { callsOf, detailOf, editOf, modeAmong, modesListed, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
 
 const read = { id: "1", name: "read_file", input: { path: "a.rs" }, risk: "read" as const };
 const edit = { id: "2", name: "edit_file", input: { path: "a.rs", oldText: "x", newText: "y" }, risk: "edit" as const };
@@ -52,4 +52,13 @@ test("a mode the settings keep off is listed and taken once they allow it", () =
   assert.equal(modeAmong(modes(true), "auto", "edit"), "auto");
   assert.equal(modeAmong(modes(true), null, "ask"), "ask");
   assert.equal(modeAmong(modes(false), null, "auto"), "edit");
+});
+
+test("what a call would do is told in full before it is approved", () => {
+  const call = (name: string, input: unknown) => ({ id: "1", name, input, risk: "edit" as const });
+  assert.equal(detailOf(call("create_file", { path: "a", text: "one\ntwo\n" })), "one\ntwo\n");
+  assert.equal(detailOf(call("terminal_command", { command: "a command" })), null, "its line shows it whole");
+  assert.equal(detailOf(call("edit_file", { path: "a", oldText: "x", newText: "y" })), null, "shown as a comparison");
+  assert.equal(detailOf(call("plugin_tool", { url: "u" })), '{\n  "url": "u"\n}');
+  assert.equal(detailOf(call("plugin_tool", {})), null);
 });
