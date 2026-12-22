@@ -1470,7 +1470,9 @@
     "temporary": "Temporary",
     "here": {
       "run": "Run “{name}”",
-      "debug": "Debug “{name}”"
+      "debug": "Debug “{name}”",
+      "passed": "Last run passed",
+      "failed": "Last run failed"
     },
     "noEditor": "Open a file to run it"
   },

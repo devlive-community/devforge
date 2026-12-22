@@ -20,7 +20,7 @@ import {
 } from "@codemirror/view";
 
 import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from "./annotations.ts";
-import { runPlaces, setRunPlaces, type RunPlace, type RunPlaceHandlers } from "./runPlaces.ts";
+import { refreshRunResults, runPlaces, setRunPlaces, type RunPlace, type RunPlaceHandlers } from "./runPlaces.ts";
 import { lineMarkers, setLineMarkers, type LineMarkerHandlers, type LineMarkerInfo } from "./lineMarkers.ts";
 import { type ChangeHandlers, changeMarkers, gotoChange, rollbackChanges, rollbackSelected, setChangeBase } from "./changeMarkers.ts";
 import type { LineChange } from "./lineChanges.ts";
@@ -206,6 +206,8 @@ export interface Editor {
   setLineMarkers(markers: LineMarkerInfo[] | null, handlers?: LineMarkerHandlers): void;
   /** Marks the lines that can be run, with `handlers`; `null` takes the marks away. */
   setRunPlaces(places: RunPlace[] | null, handlers?: RunPlaceHandlers): void;
+  /** Asks `setRunPlaces`’ handlers again how the marked lines last ended. */
+  refreshRunResults(): void;
   /** Marks the lines changed since `base` beside the line numbers, opening a change with
    * `handlers`; `null` takes the marks away. */
   setChangeBase(base: string | null, handlers?: ChangeHandlers): void;
@@ -638,6 +640,9 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     setRunPlaces(places, handlers) {
       view?.dispatch({ effects: setRunPlaces.of(places && handlers ? { places, handlers } : null) });
+    },
+    refreshRunResults() {
+      view?.dispatch({ effects: refreshRunResults.of(null) });
     },
     setChangeBase(base, handlers) {
       view?.dispatch({ effects: setChangeBase.of(base !== null && handlers ? { base, handlers } : null) });

@@ -17,3 +17,13 @@ test("places of one line share its icon; ones off the text are left out", () => 
     [20, ["a", "c"]],
   ]);
 });
+
+test("an icon knows how its places last ended", () => {
+  const handlers = { tooltip: () => "", open: () => {}, result: (places: RunPlace[]) => (places[0]?.name === "a" ? ("failed" as const) : null) };
+  const set = runPlaceSet([place(0, "a"), place(1, "b")], handlers, 2, (line) => (line - 1) * 10);
+  const found: unknown[] = [];
+  set.between(0, 100, (_from, _to, icon) => {
+    found.push((icon as unknown as { result: unknown }).result);
+  });
+  assert.deepEqual(found, ["failed", null]);
+});

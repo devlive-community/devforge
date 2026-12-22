@@ -86,6 +86,24 @@ impl Source {
             .find(|m| (m.first..=m.last).contains(&line))
     }
 
+    /// The innermost class around `line`, else the first, as the JVM names it in full.
+    fn full_class_at(&self, line: usize) -> Option<String> {
+        let simple = &self.class_at(line)?.name;
+        Some(match &self.package {
+            Some(package) => format!("{package}.{simple}"),
+            None => simple.clone(),
+        })
+    }
+
+    /// Where line `line` is, as the runner tells it of the tests there.
+    fn location_at(&self, line: usize) -> Option<Value> {
+        let class = self.full_class_at(line)?;
+        Some(match self.method_at(line) {
+            Some(method) => json!({ "class": class, "method": method.name }),
+            None => json!({ "class": class }),
+        })
+    }
+
     fn name_at(&self, line: usize) -> Option<String> {
         let class = self.class_at(line)?.name.replace('$', ".");
         Some(match self.method_at(line) {
@@ -98,11 +116,7 @@ impl Source {
 /// The configuration for line `line` (counted from 0) of the source at `path`, its text `text`.
 pub fn produce(path: &Path, text: &str, line: usize) -> Option<Value> {
     let source = Source::read(path, text)?;
-    let simple = &source.class_at(line)?.name;
-    let class = match &source.package {
-        Some(package) => format!("{package}.{simple}"),
-        None => simple.clone(),
-    };
+    let class = source.full_class_at(line)?;
     let options = match source.method_at(line) {
         Some(method) => {
             json!({ "scope": "method", "className": class, "methodName": method.name })
@@ -112,7 +126,8 @@ pub fn produce(path: &Path, text: &str, line: usize) -> Option<Value> {
     Some(json!({ "name": source.name_at(line)?, "options": options }))
 }
 
-/// The lines of the source at `path` that run tests, with what [`produce`] calls them.
+/// The lines of the source at `path` that run tests, with what [`produce`] calls them and where
+/// the runner says they are.
 pub fn places(path: &Path, text: &str) -> Vec<Value> {
     let Some(source) = Source::read(path, text) else {
         return Vec::new();
@@ -123,7 +138,13 @@ pub fn places(path: &Path, text: &str) -> Vec<Value> {
     lines.dedup();
     lines
         .into_iter()
-        .filter_map(|line| Some(json!({ "line": line, "name": source.name_at(line)? })))
+        .filter_map(|line| {
+            Some(json!({
+                "line": line,
+                "name": source.name_at(line)?,
+                "location": source.location_at(line)?,
+            }))
+        })
         .collect()
 }
 

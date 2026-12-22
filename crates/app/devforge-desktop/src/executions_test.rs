@@ -614,7 +614,7 @@ fn the_lines_that_run_are_told_and_the_type_chosen_runs() {
             Ok(match (method, implementation) {
                 ("places", "broken") => json!({}),
                 ("places", "app") => json!({ "places": [{ "line": 4, "name": "Main" }, { "line": 1, "name": "Main" }] }),
-                ("places", _) => json!({ "places": [{ "line": 1, "name": "All" }] }),
+                ("places", _) => json!({ "places": [{ "line": 1, "name": "All", "location": { "class": "All" } }] }),
                 ("produce", "app") => json!({ "name": "Main" }),
                 ("produce", _) => json!({ "name": "All" }),
                 _ => json!({ "command": "true" }),
@@ -630,6 +630,8 @@ fn the_lines_that_run_are_told_and_the_type_chosen_runs() {
         told,
         [(1, "All", true), (1, "Main", false), (4, "Main", false)]
     );
+    assert_eq!(places[0].location, Some(json!({ "class": "All" })));
+    assert_eq!(places[1].location, None);
     let other = f.dir.path().join("notes.txt");
     assert!(
         f.executions

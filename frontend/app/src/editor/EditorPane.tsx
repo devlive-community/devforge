@@ -54,7 +54,7 @@ import { choosePlace } from "./PlacePicker.tsx";
 import { closeChange, showChange } from "./ChangePopup.tsx";
 import { chooseGeneration } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
-import { runAt } from "../run/store.ts";
+import { onResults, resultAt, runAt } from "../run/store.ts";
 import { openContextMenu, openMenu } from "../chrome/contextMenu.tsx";
 import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, type ExtractTarget } from "./ExtractDialog.tsx";
 import { askInline, type InlineSubject } from "./InlineDialog.tsx";
@@ -986,7 +986,15 @@ export function EditorPane({
     };
     // What the lines with a main method or a test run, from the same pause.
     const placeHandlers: RunPlaceHandlers = {
-      tooltip: (places) => places.map((place) => i18next.t("run.here.run", { name: place.name })).join("\n"),
+      tooltip: (places, result) =>
+        [
+          ...places.map((place) => i18next.t("run.here.run", { name: place.name })),
+          ...(result ? [i18next.t(result === "passed" ? "run.here.passed" : "run.here.failed")] : []),
+        ].join("\n"),
+      result: (places) => {
+        const test = places.find((place) => place.tests && place.location !== undefined);
+        return test ? resultAt(test.location) : null;
+      },
       open: (places, line, anchor) => {
         const box = anchor.getBoundingClientRect();
         const start = (place: RunPlace, debug: boolean) =>
@@ -1035,6 +1043,7 @@ export function EditorPane({
       }, MARKERS_PAUSE_MS);
     };
     const stopMarkers = created.sync.onVersion(askMarkers);
+    const stopResults = onResults(() => created.refreshRunResults());
     askMarkers();
     // The file's base (its version in version control, say), marking the lines changed since
     // beside the line numbers. Asked again after a save, when files' version control state
@@ -1129,6 +1138,7 @@ export function EditorPane({
       clearTimeout(markersTimer);
       clearTimeout(baseTimer);
       stopMarkers();
+      stopResults();
       stopChangeShown();
       stopBaseSaved?.();
       stopBaseMarks?.();

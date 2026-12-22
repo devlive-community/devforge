@@ -16,6 +16,7 @@ import { command as debugCommand } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { connectLinks, forgetPlaces } from "./linkStore.ts";
 import { EMPTY_OUTPUT, append, isActive, upsert, type Execution, type Output, type Stream } from "./model.ts";
+import { lastResults, locationKey, type TestResult } from "./results.ts";
 import { upsertNode, type TestNode } from "./tests.ts";
 
 /** A run configuration type (`run/types`). */
@@ -254,6 +255,32 @@ export async function openTest(id: number, node: TestNode): Promise<void> {
   if (!found?.path) return;
   const line = Math.max((found.line ?? 1) - 1, 0);
   void openFile(found.path, { reveal: { line, from: 0, to: 0 } });
+}
+
+/** How often the marks in the editors follow tests that end, at most. */
+const RESULTS_EVERY_MS = 200;
+let results = new Map<string, TestResult>();
+const resultListeners = new Set<() => void>();
+let resultsTimer: ReturnType<typeof setTimeout> | null = null;
+
+useRun.subscribe((state, before) => {
+  if (state.tests === before.tests || resultsTimer !== null) return;
+  resultsTimer = setTimeout(() => {
+    resultsTimer = null;
+    results = lastResults(useRun.getState().tests);
+    for (const listener of resultListeners) listener();
+  }, RESULTS_EVERY_MS);
+});
+
+/** How the test a runner puts at `location` last ended; null when it has not. */
+export function resultAt(location: unknown): TestResult | null {
+  return results.get(locationKey(location)) ?? null;
+}
+
+/** Calls `listener` whenever [`resultAt`] may answer otherwise; returns how to stop. */
+export function onResults(listener: () => void): () => void {
+  resultListeners.add(listener);
+  return () => resultListeners.delete(listener);
 }
 
 async function reload(): Promise<void> {

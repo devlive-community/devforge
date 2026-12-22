@@ -43,7 +43,8 @@
 //! To show in the editor which lines can be run, such a type lists the file name endings it knows
 //! (`places = [".java"]`); its code is then asked `places` with `{project, path, text}` and
 //! answers `{places: [{line, name}]}`: lines (counted from 0) for which `produce` makes a
-//! configuration, and its name.
+//! configuration, and its name. A type that runs tests adds `location` to a place, the same
+//! value its runner reports for the test there, so that the editor can show how it last ended.
 //!
 //! A type whose programs come from the project's sources says so (`builds = true`): before a run
 //! its code is asked `module` with `{project, configuration}` and answers `{module, tests}`, the

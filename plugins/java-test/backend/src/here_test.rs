@@ -82,10 +82,10 @@ fn tests_of_a_nested_class_run_in_it() {
     assert_eq!(
         places(path, source),
         [
-            json!({ "line": 0, "name": "CartTest" }),
-            json!({ "line": 1, "name": "CartTest.all" }),
-            json!({ "line": 3, "name": "CartTest.Empty" }),
-            json!({ "line": 7, "name": "CartTest.Empty.isEmpty" }),
+            json!({ "line": 0, "name": "CartTest", "location": { "class": "CartTest" } }),
+            json!({ "line": 1, "name": "CartTest.all", "location": { "class": "CartTest", "method": "all" } }),
+            json!({ "line": 3, "name": "CartTest.Empty", "location": { "class": "CartTest$Empty" } }),
+            json!({ "line": 7, "name": "CartTest.Empty.isEmpty", "location": { "class": "CartTest$Empty", "method": "isEmpty" } }),
         ]
     );
 }

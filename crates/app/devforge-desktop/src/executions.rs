@@ -31,9 +31,10 @@
 //! the one made, kept as temporary and listed by `run/configurations` (`temporary`) until saved
 //! (`run/save`) or deleted (`run/delete`); it fails `run.here.nothing` when none applies.
 //!
-//! `run/places` (`{path, text}` → `[{line, name, type, tests, debuggable}]`) tells which lines
+//! `run/places` (`{path, text}` → `[{line, name, type, tests, debuggable, location?}]`) tells which lines
 //! of a file being edited can be run so, for the editor to mark; `run/startHere` takes the
-//! `type` of the one chosen.
+//! `type` of the one chosen. `location` is how the test runner describes what is there (see
+//! `run/test`), for the editor to show how it last ended.
 //!
 //! Before anything runs the project's unsaved files are saved, and what a type builds from the
 //! project's sources is built (unless the user turned that off, see [`Executions::set_before`]):
@@ -334,6 +335,8 @@ struct PlacesParams {
 struct RawPlace {
     line: usize,
     name: String,
+    #[serde(default)]
+    location: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -352,6 +355,9 @@ pub struct Place {
     pub kind: String,
     pub tests: bool,
     pub debuggable: bool,
+    /// What its test runner gives as the location of what is there, if the type says so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -723,6 +729,7 @@ impl Executions {
                     kind: def.id.clone(),
                     tests: def.tests,
                     debuggable,
+                    location: place.location,
                 })),
                 Err(error) => {
                     tracing::warn!(kind = %def.id, %error, "a type could not say which lines run")
