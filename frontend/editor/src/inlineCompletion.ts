@@ -261,6 +261,8 @@ export function inlineCompletion(source: InlineSource, onError: (reason: unknown
     class {
       timer: ReturnType<typeof setTimeout> | undefined;
       asking: AbortController | null = null;
+      /** A suggestion the completion popup, or the wait for it, is in the way of. */
+      waiting = false;
       readonly view: EditorView;
       constructor(view: EditorView) {
         this.view = view;
@@ -269,7 +271,14 @@ export function inlineCompletion(source: InlineSource, onError: (reason: unknown
         const typedHere = update.transactions.some(
           (tr) => tr.isUserEvent("input.type") || tr.isUserEvent("delete") || tr.effects.some((e) => e.is(madeEdit)),
         );
-        if (!update.docChanged && !update.selectionSet) return;
+        if (!update.docChanged && !update.selectionSet) {
+          // The popup had nothing, or was closed: now there is room for a suggestion.
+          if (this.waiting && completionStatus(update.state) === null) {
+            this.waiting = false;
+            this.timer = setTimeout(() => this.ask(), 0);
+          }
+          return;
+        }
         // Going to a suggested edit keeps it, and the question that found it.
         if (!update.docChanged && nextEdit(update.state)) return;
         this.stop();
@@ -280,12 +289,17 @@ export function inlineCompletion(source: InlineSource, onError: (reason: unknown
         clearTimeout(this.timer);
         this.asking?.abort();
         this.asking = null;
+        this.waiting = false;
       }
       ask() {
         const state = this.view.state;
         const main = state.selection.main;
         if (!source.enabled() || state.selection.ranges.length !== 1 || !main.empty) return;
-        if (completionStatus(state) !== null || state.readOnly) return;
+        if (state.readOnly) return;
+        if (completionStatus(state) !== null) {
+          this.waiting = true;
+          return;
+        }
         const asking = new AbortController();
         this.asking = asking;
         const doc = state.doc;
@@ -297,7 +311,10 @@ export function inlineCompletion(source: InlineSource, onError: (reason: unknown
           const now = this.view.state;
           // The text or the cursor moved on: this suggestion is for a place that is gone.
           if (asking.signal.aborted || !suggested || now.doc !== doc || now.selection.main.head !== pos) return;
-          if (completionStatus(now) !== null) return;
+          if (completionStatus(now) !== null) {
+            this.waiting = true;
+            return;
+          }
           const placed = placeSuggestion(suggested, pos, doc.length);
           if (!placed) return;
           this.view.dispatch({ effects: "ghost" in placed ? setGhost.of(placed.ghost) : setEdit.of(placed.edit) });
