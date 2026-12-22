@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { runPlaceSet, type RunPlace } from "./runPlaces.ts";
 
-const place = (line: number, name: string): RunPlace => ({ line, name, type: "t", tests: false, debuggable: false });
+const place = (line: number, name: string): RunPlace => ({ line, name, type: "t", tests: false, debuggable: false, coverable: false });
 
 test("places of one line share its icon; ones off the text are left out", () => {
   const handlers = { tooltip: () => "", open: () => {} };

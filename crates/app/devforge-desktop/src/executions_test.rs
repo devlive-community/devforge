@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use devforge_base::PluginId;
 use serde_json::{Value, json};
 
+#[cfg(unix)]
+use super::Mode;
 use super::{Executions, Launch, command_launch};
 use crate::projects::Shell;
 #[cfg(unix)]
@@ -831,4 +833,69 @@ fn a_check_builds_what_it_needs_compiled_and_runs_every_tool() {
     let id = check();
     assert_eq!(finished(&f, id)["error"]["code"], json!("run.check.failed"));
     assert_eq!(text(&f, id, "stdout"), "built\nstyle\nbugs\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_measured_run_is_reported_once_it_ends() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    f.types.add(
+        type_def(
+            &manifest,
+            &json!({ "id": "app", "title": "t", "impl": "app", "schema": { "type": "object" } }),
+        )
+        .expect("type"),
+    );
+    let kind = f.types.list()[1]["id"].as_str().expect("type").to_string();
+    let configuration = Configuration {
+        name: "Main".into(),
+        kind: kind.clone(),
+        options: json!({}),
+    };
+    save(f.dir.path(), &configuration, None).expect("save");
+    let unmeasured = f.executions.start(WINDOW, "Main", Mode::Coverage, &[]);
+    assert_eq!(
+        unmeasured.expect_err("refused").code(),
+        "run.coverage.unsupported"
+    );
+    let payload = json!({ "id": "c", "impl": "cover", "types": [kind] });
+    let measurer = crate::coverage::measurer(&manifest.plugin.id, &payload);
+    f.types.add_measurer(measurer.expect("measurer"));
+    let source = f.dir.path().join("a.sample");
+    std::fs::write(&source, "x\n").expect("write");
+    let file = source.clone();
+    f.executions
+        .set_caller(move |_plugin, implementation, method, args, _timeout| {
+            Ok(match (implementation, method) {
+                ("cover", "attach") => {
+                    let mut launch = args["launch"].clone();
+                    launch["env"]["MEASURED"] = json!("yes");
+                    json!({ "launch": launch, "data": { "record": 5 } })
+                }
+                ("cover", "report") => {
+                    assert_eq!(args["data"]["record"], 5);
+                    json!({ "files": [{ "path": file, "covered": [1], "missed": [2, 3] }] })
+                }
+                _ => json!({ "command": "sh", "args": ["-c", "echo measured=$MEASURED"] }),
+            })
+        });
+    let started = f
+        .executions
+        .start(WINDOW, "Main", Mode::Coverage, &[])
+        .expect("start");
+    assert_eq!(started["coverage"], true);
+    let id = started["id"].as_u64().expect("id");
+    finished(&f, id);
+    assert_eq!(text(&f, id, "stdout"), "measured=yes\n");
+    until("it is reported", || {
+        !f.executions.coverage.summary(WINDOW).is_null()
+    });
+    let summary = f.executions.coverage.summary(WINDOW);
+    assert_eq!(summary["files"][0]["missed"], 2);
+    let lines = f.executions.coverage.lines(WINDOW, &source);
+    assert_eq!(lines.expect("lines").covered, [1]);
 }

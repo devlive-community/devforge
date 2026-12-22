@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import { PLAIN } from "./ansi.ts";
 import { ConsoleText } from "./ConsoleText.tsx";
-import type { Execution } from "./model.ts";
+import { modeOf, type Execution } from "./model.ts";
 import { openTest, run, useRun } from "./store.ts";
 import { counts, durationText, failedIds, rows, type TestNode, type TestStatus } from "./tests.ts";
 
@@ -61,7 +61,7 @@ export function TestTree({ execution, selected, onSelect }: { execution: Executi
           label={t("run.tests.rerunFailed")}
           icon={<RotateCcw size={13} />}
           disabled={failed.length === 0 || execution.state === "running" || execution.state === "starting"}
-          onClick={() => void run(execution.name, execution.debug ?? false, failed)}
+          onClick={() => void run(execution.name, modeOf(execution), failed)}
         />
       </div>
       <ScrollArea className="min-h-0 flex-1">

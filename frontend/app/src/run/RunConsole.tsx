@@ -10,7 +10,9 @@ import { useTranslation } from "react-i18next";
 import { pluginErrorMessage } from "../errors.ts";
 import { ConsoleText } from "./ConsoleText.tsx";
 import { useLinks } from "./linkStore.ts";
-import { isActive, type Block, type Execution } from "./model.ts";
+import { isActive, modeOf, type Block, type Execution } from "./model.ts";
+import { CoverageList } from "./CoverageList.tsx";
+import { useCoverage } from "./coverageStore.ts";
 import { ProblemList } from "./ProblemList.tsx";
 import { problemsOf } from "./problems.ts";
 import { build, closeExecution, run, sendInput, show, stop, useRun } from "./store.ts";
@@ -155,6 +157,12 @@ function Problems({ execution }: { execution: Execution }) {
   return tested || problems.length === 0 ? null : <ProblemList problems={problems} />;
 }
 
+/** Which lines the shown run went through, once that is known. */
+function Covered({ execution }: { execution: Execution }) {
+  const report = useCoverage((state) => state.report);
+  return report?.execution === execution.id ? <CoverageList report={report} /> : null;
+}
+
 /** The platform's run tool window. */
 export function RunConsole() {
   const { t } = useTranslation();
@@ -207,7 +215,7 @@ export function RunConsole() {
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border py-1.5">
-          <IconButton size="sm" label={t("run.console.rerun")} icon={<Play size={14} />} onClick={() => void (current.build ? build(current.build) : run(current.name, current.debug ?? false))} />
+          <IconButton size="sm" label={t("run.console.rerun")} icon={<Play size={14} />} onClick={() => void (current.build ? build(current.build) : run(current.name, modeOf(current)))} />
           <IconButton
             size="sm"
             label={t("run.console.stop")}
@@ -225,6 +233,7 @@ export function RunConsole() {
           />
         )}
         <Problems key={`problems-${current.id}`} execution={current} />
+        <Covered execution={current} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {current.tests && <TestDetails execution={current} selected={chosen[current.id] ?? null} />}
           <Output key={current.id} execution={current} />

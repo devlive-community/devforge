@@ -15,10 +15,21 @@ export interface Execution {
   stopped: boolean;
   /** Whether it is debugged. */
   debug?: boolean;
+  /** Whether the lines it goes through are measured. */
+  coverage?: boolean;
   /** Whether it runs tests, which it reports as a tree. */
   tests?: boolean;
   /** What it does with the whole project, for one that runs no configuration. */
   build?: BuildAction | null;
+}
+
+/** How a configuration is started. */
+export type RunMode = "run" | "debug" | "coverage";
+
+/** How `execution` was started, to start it so again. */
+export function modeOf(execution: Execution): RunMode {
+  if (execution.debug) return "debug";
+  return execution.coverage ? "coverage" : "run";
 }
 
 export type BuildAction = "build" | "rebuild" | "clean" | "check";

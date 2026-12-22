@@ -14,8 +14,9 @@ import { activeTab } from "../editor/layout.ts";
 import { activeCommands, openFile, useEditor } from "../editor/store.ts";
 import { command as debugCommand } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
+import { connectCoverage } from "./coverageStore.ts";
 import { connectLinks, forgetPlaces } from "./linkStore.ts";
-import { EMPTY_OUTPUT, append, isActive, upsert, type BuildAction, type Execution, type Output, type Stream } from "./model.ts";
+import { EMPTY_OUTPUT, append, isActive, upsert, type BuildAction, type Execution, type Output, type RunMode, type Stream } from "./model.ts";
 import { lastResults, locationKey, type TestResult } from "./results.ts";
 import { upsertNode, type TestNode } from "./tests.ts";
 
@@ -31,6 +32,10 @@ export interface RunType {
   debugger?: string | null;
   /** Whether an installed debugger debugs it. */
   debuggable?: boolean;
+  /** Whether an installed plugin measures the lines it goes through. */
+  coverable?: boolean;
+  /** That plugin. */
+  measurer?: string | null;
   /** Whether it runs tests. */
   tests?: boolean;
 }
@@ -131,7 +136,7 @@ export async function loadTypes(): Promise<void> {
   const types = await attempt<RunType[]>("run/types");
   if (!types) return;
   const client = await core();
-  if (client) await loadNamespaces(client, types.map((type) => type.plugin));
+  if (client) await loadNamespaces(client, types.flatMap((type) => [type.plugin, ...(type.measurer ? [type.measurer] : [])]));
   useRun.setState({ types });
 }
 
@@ -159,9 +164,12 @@ function revealConsole(): void {
   }
 }
 
-/** Runs the configuration called `name`; `debug` debugs it; `tests`, when given, are the only tests to run. */
-export async function run(name: string, debug = false, tests: string[] = []): Promise<void> {
-  const execution = await attempt<Execution>("run/start", { name, debug, tests });
+/** What the core's start requests take for `mode`. */
+const flags = (mode: RunMode) => ({ debug: mode === "debug", coverage: mode === "coverage" });
+
+/** Runs the configuration called `name`; `tests`, when given, are the only tests to run. */
+export async function run(name: string, mode: RunMode = "run", tests: string[] = []): Promise<void> {
+  const execution = await attempt<Execution>("run/start", { name, ...flags(mode), tests });
   if (execution) adopt(execution);
 }
 
@@ -194,12 +202,13 @@ export async function runHere(debug = false): Promise<void> {
     toast({ title: i18next.t("run.noEditor") });
     return;
   }
-  await runAt({ path, text: place.text, line: place.line, debug });
+  await runAt({ path, text: place.text, line: place.line, mode: debug ? "debug" : "run" });
 }
 
 /** Runs what is at `line` (from 0) of the file at `path`: of the run configuration type `type`, if given. */
-export async function runAt(at: { path: string; text: string; line: number; debug: boolean; type?: string }): Promise<void> {
-  const started = await attempt<{ configuration: string; execution: Execution }>("run/startHere", at);
+export async function runAt(at: { path: string; text: string; line: number; mode: RunMode; type?: string }): Promise<void> {
+  const { mode, ...place } = at;
+  const started = await attempt<{ configuration: string; execution: Execution }>("run/startHere", { ...place, ...flags(mode) });
   if (!started) return;
   adopt(started.execution);
   await loadConfigurations();
@@ -210,15 +219,15 @@ export async function runAt(at: { path: string; text: string; line: number; debu
 export async function runSelected(debug = false): Promise<void> {
   await loadConfigurations();
   const { selected } = useRun.getState();
-  if (selected) await run(selected, debug);
+  if (selected) await run(selected, debug ? "debug" : "run");
   else openConfigurations();
 }
 
-/** Whether the configuration called `name` can be debugged. */
-export function debuggable(name: string | null): boolean {
+/** Whether the configuration called `name` can be started in `mode`. */
+export function startable(name: string | null, mode: "debug" | "coverage"): boolean {
   const { configurations, types } = useRun.getState();
   const kind = configurations.find((c) => c.name === name)?.type;
-  return types.some((type) => type.id === kind && type.debuggable === true);
+  return types.some((type) => type.id === kind && (mode === "debug" ? type.debuggable : type.coverable) === true);
 }
 
 export async function stop(id: number): Promise<void> {
@@ -339,6 +348,13 @@ function queueOutput(chunk: Chunk): void {
   drawing ??= setTimeout(drawOutput, OUTPUT_EVERY_MS);
 }
 
+/** The plugin that measures execution `id`, whose messages word what went wrong. */
+function measurerOf(id: number): string | null {
+  const { executions, types } = useRun.getState();
+  const kind = executions.find((e) => e.id === id)?.type;
+  return types.find((type) => type.id === kind)?.measurer ?? null;
+}
+
 /** Follows the window's executions and the menu's run commands. */
 export async function connectRun(): Promise<void> {
   const client = await core();
@@ -376,5 +392,5 @@ export async function connectRun(): Promise<void> {
       void debugCommand(command);
     }
   });
-  await Promise.all([reload(), loadTypes(), loadConfigurations(), connectLinks()]);
+  await Promise.all([reload(), loadTypes(), loadConfigurations(), connectLinks(), connectCoverage(measurerOf)]);
 }

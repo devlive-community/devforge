@@ -31,7 +31,10 @@
 //! the one made, kept as temporary and listed by `run/configurations` (`temporary`) until saved
 //! (`run/save`) or deleted (`run/delete`); it fails `run.here.nothing` when none applies.
 //!
-//! `run/places` (`{path, text}` → `[{line, name, type, tests, debuggable, location?}]`) tells which lines
+//! Both start requests take `coverage: true` to measure which lines the run goes through, for
+//! types a plugin measures (see [`crate::coverage`]).
+//!
+//! `run/places` (`{path, text}` → `[{line, name, type, tests, debuggable, coverable, location?}]`) tells which lines
 //! of a file being edited can be run so, for the editor to mark; `run/startHere` takes the
 //! `type` of the one chosen. `location` is how the test runner describes what is there (see
 //! `run/test`), for the editor to show how it last ended.
@@ -67,6 +70,7 @@ use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::coverage::{ATTACH, Coverage, Measurer, REPORT, ReportAnswer};
 use crate::debugger::{DebugSink, DebugStart, Debugger};
 use crate::projects::Shell;
 use crate::run_configurations::{
@@ -123,6 +127,48 @@ struct MakeAnswer {
 #[derive(Debug, Deserialize)]
 struct BuildParams {
     action: BuildAction,
+}
+
+/// How a configuration is started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Run,
+    Debug,
+    /// Measuring which lines it goes through.
+    Coverage,
+}
+
+impl Mode {
+    fn of(debug: bool, coverage: bool) -> Self {
+        match (debug, coverage) {
+            (true, _) => Self::Debug,
+            (false, true) => Self::Coverage,
+            (false, false) => Self::Run,
+        }
+    }
+}
+
+/// Whether to debug.
+impl From<bool> for Mode {
+    fn from(debug: bool) -> Self {
+        Self::of(debug, false)
+    }
+}
+
+/// What a plugin's code answers when asked to have a run measured.
+#[derive(Debug, Deserialize)]
+struct AttachAnswer {
+    launch: LaunchAnswer,
+    #[serde(default)]
+    data: Value,
+}
+
+/// A run being measured: what to ask once it has ended.
+#[derive(Debug)]
+struct Measured {
+    measurer: Measurer,
+    params: Value,
+    started: SystemTime,
 }
 
 /// What runs.
@@ -260,12 +306,14 @@ struct Execution {
     name: String,
     kind: String,
     started: u64,
-    /// Whether it is debugged.
-    debug: bool,
+    /// How it was started.
+    mode: Mode,
     /// What it does with the whole project, for one that runs no configuration.
     build: Option<BuildAction>,
     /// Its tests, for a type that runs tests.
     tests: Option<Mutex<Tests>>,
+    /// Set as a program whose coverage is measured starts.
+    measured: OnceLock<Measured>,
     inner: Mutex<Inner>,
 }
 
@@ -284,7 +332,8 @@ impl Execution {
             "name": self.name,
             "type": self.kind,
             "started": self.started,
-            "debug": self.debug,
+            "debug": self.mode == Mode::Debug,
+            "coverage": self.mode == Mode::Coverage,
             "tests": self.tests.is_some(),
             "build": self.build,
             "state": inner.phase,
@@ -328,6 +377,8 @@ struct StartParams {
     name: String,
     #[serde(default)]
     debug: bool,
+    #[serde(default)]
+    coverage: bool,
     /// The tests to run, by id; all when empty.
     #[serde(default)]
     tests: Vec<String>,
@@ -342,6 +393,8 @@ struct HereParams {
     line: usize,
     #[serde(default)]
     debug: bool,
+    #[serde(default)]
+    coverage: bool,
     /// Only a configuration of this type.
     #[serde(default, rename = "type")]
     kind: Option<String>,
@@ -378,6 +431,8 @@ pub struct Place {
     pub kind: String,
     pub tests: bool,
     pub debuggable: bool,
+    /// Whether a plugin measures its coverage.
+    pub coverable: bool,
     /// What its test runner gives as the location of what is there, if the type says so.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub location: Option<Value>,
@@ -468,6 +523,7 @@ pub struct Executions {
     windows: Arc<Windows>,
     caller: OnceLock<Box<TimedCaller>>,
     debugger: OnceLock<Arc<Debugger>>,
+    coverage: Arc<Coverage>,
     before: OnceLock<Box<Before>>,
     executions: Mutex<BTreeMap<u64, Arc<Execution>>>,
     /// Configurations made from places of files, by project, newest first.
@@ -522,6 +578,7 @@ impl Executions {
         Arc::new_cyclic(|this| Self {
             types,
             shell,
+            coverage: Arc::new(Coverage::new(Arc::clone(&windows))),
             windows,
             caller: OnceLock::new(),
             debugger: OnceLock::new(),
@@ -616,9 +673,15 @@ impl Executions {
         );
     }
 
-    /// Starts the configuration called `name` of `window`'s project; `debug` debugs it;
-    /// `tests`, when not empty, are the ids of the only tests to run.
-    pub fn start(&self, window: &str, name: &str, debug: bool, tests: &[String]) -> Result<Value> {
+    /// Starts the configuration called `name` of `window`'s project; `tests`, when not empty,
+    /// are the ids of the only tests to run.
+    pub fn start(
+        &self,
+        window: &str,
+        name: &str,
+        mode: impl Into<Mode>,
+        tests: &[String],
+    ) -> Result<Value> {
         let root = self.root(window)?;
         let configuration = match run_configurations::find(&root, name) {
             Err(error) if error.code() == "run.configuration.unknown" => self
@@ -628,7 +691,7 @@ impl Executions {
                 .ok_or(error)?,
             found => found?,
         };
-        self.start_configuration(window, root, configuration, debug, tests)
+        self.start_configuration(window, root, configuration, mode.into(), tests)
     }
 
     /// The temporary configurations of the project at `root`, newest first.
@@ -732,6 +795,7 @@ impl Executions {
             let Starter::Code { implementation } = &def.starter else {
                 continue;
             };
+            let coverable = self.types.measurer_of(&def.id).is_some();
             let debuggable = def
                 .debugger
                 .as_deref()
@@ -752,6 +816,7 @@ impl Executions {
                     kind: def.id.clone(),
                     tests: def.tests,
                     debuggable,
+                    coverable,
                     location: place.location,
                 })),
                 Err(error) => {
@@ -763,7 +828,7 @@ impl Executions {
         Ok(found)
     }
 
-    /// Runs (`debug`: debugs) what is at line `line` of the file at `path`: a saved
+    /// Runs what is at line `line` of the file at `path`: a saved
     /// configuration of the same type and options if there is one, else the configuration
     /// made, kept as temporary. Answers `{configuration, execution}`, the configuration's name.
     pub fn start_here(
@@ -773,7 +838,7 @@ impl Executions {
         text: &str,
         line: usize,
         kind: Option<&str>,
-        debug: bool,
+        mode: impl Into<Mode>,
     ) -> Result<Value> {
         let root = self.root(window)?;
         let made = self
@@ -795,7 +860,7 @@ impl Executions {
             }
         };
         let name = configuration.name.clone();
-        let execution = self.start_configuration(window, root, configuration, debug, &[])?;
+        let execution = self.start_configuration(window, root, configuration, mode.into(), &[])?;
         Ok(json!({ "configuration": name, "execution": execution }))
     }
 
@@ -818,7 +883,13 @@ impl Executions {
             return Err(Error::new("run.type.not-own").with("type", configuration.kind.clone()));
         }
         let root = self.root(&params.window)?;
-        self.start_configuration(&params.window, root, configuration, params.debug, &[])
+        self.start_configuration(
+            &params.window,
+            root,
+            configuration,
+            params.debug.into(),
+            &[],
+        )
     }
 
     fn start_configuration(
@@ -826,7 +897,7 @@ impl Executions {
         window: &str,
         root: PathBuf,
         configuration: Configuration,
-        debug: bool,
+        mode: Mode,
         tests: &[String],
     ) -> Result<Value> {
         let def = self.types.check(&configuration)?;
@@ -835,7 +906,15 @@ impl Executions {
         } else {
             Vec::new()
         };
-        let debugger = if debug {
+        let measurer = if mode == Mode::Coverage {
+            let found = self.types.measurer_of(&def.id);
+            Some(found.ok_or_else(|| {
+                Error::new("run.coverage.unsupported").with("type", def.id.clone())
+            })?)
+        } else {
+            None
+        };
+        let debugger = if mode == Mode::Debug {
             let kind = def
                 .debugger
                 .clone()
@@ -852,7 +931,7 @@ impl Executions {
         } else {
             None
         };
-        let execution = self.open(window, &configuration, debug, def.tests, None);
+        let execution = self.open(window, &configuration, mode, def.tests, None);
         let summary = execution.summary();
         self.announce(&execution);
         let this = self
@@ -876,6 +955,12 @@ impl Executions {
                     ),
                     None => this
                         .launch(&root, &def, &configuration, &only)
+                        .and_then(|launch| match measurer {
+                            Some(measurer) => {
+                                this.measure(&root, &configuration, launch, measurer, &execution)
+                            }
+                            None => Ok(launch),
+                        })
                         .and_then(|launch| this.spawn(&execution, &launch)),
                 };
                 if let Err(error) = outcome {
@@ -893,7 +978,7 @@ impl Executions {
         &self,
         window: &str,
         configuration: &Configuration,
-        debug: bool,
+        mode: Mode,
         tests: bool,
         build: Option<BuildAction>,
     ) -> Arc<Execution> {
@@ -903,9 +988,10 @@ impl Executions {
             name: configuration.name.clone(),
             kind: configuration.kind.clone(),
             started: now_millis(),
-            debug,
+            mode,
             build,
             tests: tests.then(Mutex::default),
+            measured: OnceLock::new(),
             inner: Mutex::new(Inner {
                 phase: Phase::Starting,
                 exit_code: None,
@@ -953,7 +1039,7 @@ impl Executions {
             kind: "platform/build".into(),
             options: Value::Null,
         };
-        let execution = self.open(window, &configuration, false, false, Some(action));
+        let execution = self.open(window, &configuration, Mode::Run, false, Some(action));
         let summary = execution.summary();
         self.announce(&execution);
         let running = Arc::clone(&execution);
@@ -1344,6 +1430,79 @@ impl Executions {
         })
     }
 
+    /// `launch` as `measurer` has it run, to measure which lines it goes through.
+    fn measure(
+        &self,
+        root: &Path,
+        configuration: &Configuration,
+        launch: Launch,
+        measurer: Measurer,
+        execution: &Execution,
+    ) -> Result<Launch> {
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        let mut params = json!({ "project": root, "configuration": configuration });
+        params["launch"] = json!({
+            "command": launch.program,
+            "args": launch.args,
+            "env": launch.env,
+            "cwd": launch.cwd,
+        });
+        let answer = caller(
+            &measurer.plugin,
+            &measurer.implementation,
+            ATTACH,
+            &params,
+            LAUNCH_TIMEOUT,
+        )?;
+        let answer: AttachAnswer = serde_json::from_value(answer).map_err(|e| {
+            Error::new("run.coverage.invalid")
+                .with("plugin", measurer.plugin.as_str())
+                .with("reason", e.to_string())
+        })?;
+        let launch = to_launch(&measurer.plugin, root, answer.launch)?;
+        let params =
+            json!({ "project": root, "configuration": configuration, "data": answer.data });
+        let _ = execution.measured.set(Measured {
+            measurer,
+            params,
+            started: SystemTime::now(),
+        });
+        Ok(launch)
+    }
+
+    /// Asks which lines `execution`, which has ended, went through, if that was measured.
+    fn measured(&self, execution: &Execution) {
+        let (Some(measured), Some(caller)) = (execution.measured.get(), self.caller.get()) else {
+            return;
+        };
+        let measurer = &measured.measurer;
+        let files = caller(
+            &measurer.plugin,
+            &measurer.implementation,
+            REPORT,
+            &measured.params,
+            LAUNCH_TIMEOUT,
+        )
+        .and_then(|answer| {
+            serde_json::from_value::<ReportAnswer>(answer).map_err(|e| {
+                Error::new("run.coverage.invalid")
+                    .with("plugin", measurer.plugin.as_str())
+                    .with("reason", e.to_string())
+            })
+        })
+        .map(|answer| answer.files)
+        .inspect_err(|error| tracing::warn!(%error, "the coverage of a run is not known"));
+        // Its window may have closed meanwhile.
+        if lock(&self.executions).contains_key(&execution.id) {
+            let (window, name) = (&execution.window, &execution.name);
+            self.coverage
+                .take(window, execution.id, name, measured.started, files);
+        }
+    }
+
     fn spawn(&self, execution: &Arc<Execution>, launch: &Launch) -> Result<()> {
         let mut child = self.command(execution, launch, Stdio::piped())?;
         let readers = [
@@ -1435,7 +1594,7 @@ impl Executions {
                     inner.phase = Phase::Exited;
                     inner.stdin = None;
                     inner.pid = None;
-                    if execution.debug
+                    if execution.mode == Mode::Debug
                         && let Some(debugger) = this.debugger.get()
                     {
                         debugger.stop_later(execution.id);
@@ -1457,6 +1616,7 @@ impl Executions {
                     }
                 }
                 this.announce(&execution);
+                this.measured(&execution);
             });
         if let Err(error) = waited {
             tracing::warn!(%error, "an execution is not followed");
@@ -1471,7 +1631,7 @@ impl Executions {
     }
 
     fn stop_execution(&self, execution: &Arc<Execution>, grace: Duration) {
-        if execution.debug
+        if execution.mode == Mode::Debug
             && let Some(debugger) = self.debugger.get()
         {
             debugger.stop_later(execution.id);
@@ -1600,6 +1760,7 @@ impl Executions {
         for execution in gone {
             self.stop_execution(&execution, Duration::ZERO);
         }
+        self.coverage.clear(window);
     }
 
     /// Ends every execution, as the IDE quits.
@@ -1677,6 +1838,7 @@ impl Executions {
 
     /// Adds the `run/*` methods for `window` to `router`.
     pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
+        self.coverage.serve(window, router)?;
         let this = Arc::clone(self);
         router.request("run/types", move |_params, _context| {
             let debugger = this.debugger.get();
@@ -1690,6 +1852,11 @@ impl Executions {
                         .zip(debugger)
                         .is_some_and(|(kind, debugger)| debugger.can_debug(kind));
                     info["debuggable"] = json!(debuggable);
+                    let measurer = info["id"]
+                        .as_str()
+                        .and_then(|id| this.types.measurer_of(id));
+                    info["coverable"] = json!(measurer.is_some());
+                    info["measurer"] = json!(measurer.map(|m| m.plugin));
                     info
                 })
                 .collect();
@@ -1727,7 +1894,8 @@ impl Executions {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/start", move |params, _context| {
             let params: StartParams = from_value(params)?;
-            this.start(&label, &params.name, params.debug, &params.tests)
+            let mode = Mode::of(params.debug, params.coverage);
+            this.start(&label, &params.name, mode, &params.tests)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/startHere", move |params, _context| {
@@ -1738,7 +1906,7 @@ impl Executions {
                 &params.text,
                 params.line,
                 params.kind.as_deref(),
-                params.debug,
+                Mode::of(params.debug, params.coverage),
             )
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());

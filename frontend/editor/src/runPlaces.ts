@@ -14,6 +14,8 @@ export interface RunPlace {
   type: string;
   tests: boolean;
   debuggable: boolean;
+  /** Whether running it can tell which lines it goes through. */
+  coverable: boolean;
   /** How its test runner describes what is there; the editor only hands it back. */
   location?: unknown;
 }

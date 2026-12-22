@@ -79,6 +79,7 @@ use devforge_plugin_manifest::Manifest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::coverage::Measurer;
 use crate::i18n::PLATFORM;
 
 /// The platform's extension point for run configuration types.
@@ -354,6 +355,7 @@ pub struct Listing {
 pub struct RunTypes {
     defs: RwLock<Vec<TypeDef>>,
     build_systems: RwLock<Vec<BuildSystem>>,
+    measurers: RwLock<Vec<Measurer>>,
 }
 
 impl Default for RunTypes {
@@ -361,6 +363,7 @@ impl Default for RunTypes {
         Self {
             defs: RwLock::new(vec![command_type()]),
             build_systems: RwLock::default(),
+            measurers: RwLock::default(),
         }
     }
 }
@@ -381,6 +384,27 @@ impl RunTypes {
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|b| &b.plugin != plugin);
+        self.measurers
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|m| &m.plugin != plugin);
+    }
+
+    pub fn add_measurer(&self, measurer: Measurer) {
+        self.measurers
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(measurer);
+    }
+
+    /// What measures the coverage of configurations of type `id`, if anything does.
+    pub fn measurer_of(&self, id: &str) -> Option<Measurer> {
+        self.measurers
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .find(|m| m.types.iter().any(|t| t == id))
+            .cloned()
     }
 
     pub fn add_build_system(&self, system: BuildSystem) {

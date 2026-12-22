@@ -10,6 +10,7 @@ import {
   type ChangeHandlers,
   type LineMarkerHandlers,
   type LineMarkerInfo,
+  type CoverageLines,
   type RunPlace,
   type RunPlaceHandlers,
   type Completions,
@@ -49,11 +50,14 @@ import {
   editorSource,
   loadDecorations,
   openFile,
+  useEditor,
 } from "./store.ts";
 import { choosePlace } from "./PlacePicker.tsx";
 import { closeChange, showChange } from "./ChangePopup.tsx";
 import { chooseGeneration } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
+import { onCoverage } from "../run/coverageStore.ts";
+import type { RunMode } from "../run/model.ts";
 import { onResults, resultAt, runAt } from "../run/store.ts";
 import { openContextMenu, openMenu } from "../chrome/contextMenu.tsx";
 import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, type ExtractTarget } from "./ExtractDialog.tsx";
@@ -997,19 +1001,29 @@ export function EditorPane({
       },
       open: (places, line, anchor) => {
         const box = anchor.getBoundingClientRect();
-        const start = (place: RunPlace, debug: boolean) =>
-          void runAt({ path: tab.document.path, text: created.view.state.doc.toString(), line, debug, type: place.type });
+        const start = (place: RunPlace, mode: RunMode) =>
+          void runAt({ path: tab.document.path, text: created.view.state.doc.toString(), line, mode, type: place.type });
         openMenu(
           { x: box.right, y: box.bottom },
           places.flatMap((place) => [
-            { kind: "item" as const, id: `run:${place.type}`, label: i18next.t("run.here.run", { name: place.name }), onSelect: () => start(place, false) },
+            { kind: "item" as const, id: `run:${place.type}`, label: i18next.t("run.here.run", { name: place.name }), onSelect: () => start(place, "run") },
             {
               kind: "item" as const,
               id: `debug:${place.type}`,
               label: i18next.t("run.here.debug", { name: place.name }),
               disabled: !place.debuggable,
-              onSelect: () => start(place, true),
+              onSelect: () => start(place, "debug"),
             },
+            ...(place.coverable
+              ? [
+                  {
+                    kind: "item" as const,
+                    id: `coverage:${place.type}`,
+                    label: i18next.t("run.here.coverage", { name: place.name }),
+                    onSelect: () => start(place, "coverage"),
+                  },
+                ]
+              : []),
           ]),
         );
       },
@@ -1043,6 +1057,24 @@ export function EditorPane({
       }, MARKERS_PAUSE_MS);
     };
     const stopMarkers = created.sync.onVersion(askMarkers);
+    // Which lines the latest measured run went through, unless the text changed since.
+    const askCoverage = async () => {
+      try {
+        const client = await core();
+        if (!client || !live) return;
+        const lines = await client.request<CoverageLines | null>("coverage/lines", { path: tab.document.path });
+        if (!live) return;
+        created.setCoverage(useEditor.getState().dirty[id] ? null : lines, {
+          covered: i18next.t("run.coverage.covered"),
+          partly: i18next.t("run.coverage.partly"),
+          missed: i18next.t("run.coverage.missed"),
+        });
+      } catch (reason) {
+        console.warn("coverage/lines", reason);
+      }
+    };
+    const stopCoverage = onCoverage(() => void askCoverage());
+    void askCoverage();
     const stopResults = onResults(() => created.refreshRunResults());
     askMarkers();
     // The file's base (its version in version control, say), marking the lines changed since
@@ -1139,6 +1171,7 @@ export function EditorPane({
       clearTimeout(baseTimer);
       stopMarkers();
       stopResults();
+      stopCoverage();
       stopChangeShown();
       stopBaseSaved?.();
       stopBaseMarks?.();

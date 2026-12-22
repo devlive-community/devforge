@@ -47,6 +47,7 @@ use crate::annotations::{ANNOTATOR_POINT, Annotators, annotator_def};
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
 use crate::change_trackers::{ChangeTrackers, TRACKER_POINT, tracker_def};
 use crate::console_filters::{CONSOLE_FILTER_POINT, ConsoleFilters, console_filter};
+use crate::coverage::{COVERAGE_POINT, measurer};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
 use crate::file_checkers::{FILE_CHECKER_POINT, FileCheckers, checker_def};
@@ -1208,6 +1209,9 @@ impl Plugins {
         for payload in extensions(manifest, BUILD_SYSTEM_POINT) {
             let system = build_system(&id, payload)?;
             self.targets.run_types.add_build_system(system);
+        }
+        for payload in extensions(manifest, COVERAGE_POINT) {
+            self.targets.run_types.add_measurer(measurer(&id, payload)?);
         }
         for payload in extensions(manifest, PROJECT_GENERATOR_POINT) {
             self.targets

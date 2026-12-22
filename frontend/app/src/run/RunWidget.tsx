@@ -1,11 +1,11 @@
 // The title bar's run controls: the configuration to run, Run, Debug and Stop.
 
 import { IconButton, Select } from "@devforge/ui";
-import { Bug, Play, Square } from "lucide-react";
+import { Bug, Play, ShieldCheck, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { isActive } from "./model.ts";
-import { debuggable, openConfigurations, run, select, stop, useRun } from "./store.ts";
+import { openConfigurations, run, select, startable, stop, useRun } from "./store.ts";
 
 /** The value of the entry that opens the configurations dialog. */
 const EDIT = "\u0000edit";
@@ -17,7 +17,8 @@ export function RunWidget() {
   const executions = useRun((state) => state.executions);
   const running = executions.filter((e) => e.name === selected && isActive(e)).at(-1);
   // Follows the types as they load.
-  const canDebug = useRun((state) => (state.types.length > 0 ? debuggable(selected) : false));
+  const canDebug = useRun((state) => (state.types.length > 0 ? startable(selected, "debug") : false));
+  const canCover = useRun((state) => (state.types.length > 0 ? startable(selected, "coverage") : false));
 
   if (configurations.length === 0) {
     return (
@@ -56,7 +57,16 @@ export function RunWidget() {
           label={t("run.widget.debug", { name: selected ?? "" })}
           icon={<Bug size={14} className="text-success" />}
           disabled={!selected}
-          onClick={() => selected && void run(selected, true)}
+          onClick={() => selected && void run(selected, "debug")}
+        />
+      )}
+      {canCover && (
+        <IconButton
+          size="sm"
+          label={t("run.widget.coverage", { name: selected ?? "" })}
+          icon={<ShieldCheck size={14} className="text-success" />}
+          disabled={!selected}
+          onClick={() => selected && void run(selected, "coverage")}
         />
       )}
       <IconButton
