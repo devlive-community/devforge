@@ -228,6 +228,7 @@ export function AgentPanel() {
   const { t } = useTranslation();
   const { sessions, current, messages, steps, task, draft, running, modes, mode, loaded, review } = useAgent();
   const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const busy = current !== null && running.includes(current);
   const session = sessions.find((s) => s.id === current);
@@ -253,8 +254,14 @@ export function AgentPanel() {
     !busy && session?.mode === "plan" && session.finish === "done" && lastAnswer?.content.some((b) => b.type === "text");
 
   const send = async () => {
-    if (!text.trim() || busy) return;
-    if (await startTask(text)) setText("");
+    if (!text.trim() || busy || sending) return;
+    // What the task mentions is gathered first, which can take a while.
+    setSending(true);
+    try {
+      if (await startTask(text)) setText("");
+    } finally {
+      setSending(false);
+    }
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -358,7 +365,7 @@ export function AgentPanel() {
               {t("ai.chat.stop")}
             </Button>
           ) : (
-            <Button size="sm" disabled={!text.trim()} onClick={() => void send()}>
+            <Button size="sm" loading={sending} disabled={!text.trim()} onClick={() => void send()}>
               <Send size={12} />
               {t("ai.agent.start")}
             </Button>

@@ -337,17 +337,15 @@ impl Chat {
         self.egress
             .policy(question.workspace.as_deref())?
             .allows(&route.provider)?;
-        let conversation = match question.conversation {
+        let history = match question.conversation {
             Some(id) => {
                 if lock(&self.running).contains_key(&id) {
                     return Err(Error::new("ai.answer-running"));
                 }
-                self.messages(id)?;
-                id
+                self.messages(id)?
             }
-            None => self.create(question.workspace.as_deref(), &title_of(&text))?,
+            None => Vec::new(),
         };
-        let history = self.messages(conversation)?;
         let (max_tokens, room) = self.room(&route, &history, &text);
         let gathered = self.context.gather(
             &self.egress,
@@ -356,6 +354,11 @@ impl Chat {
             question.items.clone(),
             room,
         )?;
+        // Only now: a question that could not be asked leaves no empty conversation behind.
+        let conversation = match question.conversation {
+            Some(id) => id,
+            None => self.create(question.workspace.as_deref(), &title_of(&text))?,
+        };
         let meta = json!({
             "context": gathered.budgeted.items.iter().map(|item| json!({
                 "kind": item.kind,

@@ -116,6 +116,7 @@ export function ChatPanel() {
   const { t } = useTranslation();
   const { conversations, current, messages, draft, running, mentions, route, loaded, auditOpen } = useChat();
   const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const busy = current !== null && running.includes(current);
 
@@ -127,8 +128,14 @@ export function ChatPanel() {
   }, [messages, draft]);
 
   const send = async () => {
-    if (!text.trim() || busy) return;
-    if (await ask(text)) setText("");
+    if (!text.trim() || busy || sending) return;
+    // What the question mentions is gathered first, which can take a while.
+    setSending(true);
+    try {
+      if (await ask(text)) setText("");
+    } finally {
+      setSending(false);
+    }
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -233,7 +240,7 @@ export function ChatPanel() {
               {t("ai.chat.stop")}
             </Button>
           ) : (
-            <Button size="sm" disabled={!text.trim()} onClick={() => void send()}>
+            <Button size="sm" loading={sending} disabled={!text.trim()} onClick={() => void send()}>
               <Send size={12} />
               {t("ai.chat.send")}
             </Button>

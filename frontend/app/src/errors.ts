@@ -9,10 +9,15 @@ export function errorText(reason: unknown): string {
   return i18n.t("errors.unknown", { code: String(reason) });
 }
 
-/** The message for an error the core reported. */
+/**
+ * The message for an error the core reported: its own, or that of the plugin it came from, when
+ * the error names one (`plugin`) and the plugin has words for it.
+ */
 export function errorMessage({ code, params }: DfpError): string {
   const key = `errors.${code}`;
   if (i18n.exists(key)) return String(i18n.t(key as never, (params ?? {}) as never));
+  const plugin = params?.plugin;
+  if (typeof plugin === "string" && hasPluginText(plugin, `error.${code}`)) return pluginText(plugin, `error.${code}`, params ?? {});
   return i18n.t("errors.unknown", { code });
 }
 

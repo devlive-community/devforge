@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use devforge_ai::{ContextItem, Layer, Origin, Priority};
-use devforge_base::{PluginId, Result};
+use devforge_base::{Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
 use devforge_store::Store;
 use serde_json::{Value, json};
@@ -206,6 +206,9 @@ fn plugin_mentions_are_asked_and_network_ones_follow_the_policy() {
     );
     context.set_caller(|plugin, implementation, method, args: &Value, _timeout| -> Result<Value> {
         assert_eq!((plugin.as_str(), implementation, method), ("com.example.web", "pages", "provide"));
+        if args["argument"] == "nowhere" {
+            return Err(Error::new("web.not-found"));
+        }
         Ok(json!([{ "kind": "web", "title": args["argument"], "text": "page", "priority": "recent" }]))
     });
     let error = context
@@ -219,6 +222,15 @@ fn plugin_mentions_are_asked_and_network_ones_follow_the_policy() {
         .expect_err("web off");
     assert_eq!(error.code(), "ai.web-disabled");
     settings.set(WEB, json!(true)).expect("set");
+    let error = context
+        .gather(&egress, None, &[mention("web", "nowhere")], vec![], 1000)
+        .expect_err("not found");
+    assert_eq!(error.code(), "web.not-found");
+    let told = serde_json::to_value(&error).expect("json");
+    assert_eq!(
+        told["params"]["plugin"], "com.example.web",
+        "whose words to show"
+    );
     let gathered = context
         .gather(
             &egress,

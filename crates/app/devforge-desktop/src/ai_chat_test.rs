@@ -198,7 +198,11 @@ fn mentions_reach_the_model_as_context() {
         argument: Some("a.rs".into()),
         after: None,
     }];
+    let mut unread = asked.clone();
+    unread.mentions[0].argument = Some("missing.rs".into());
+    chat.send(unread).expect_err("no such file");
     let sent = chat.send(asked).expect("sent");
+    assert_eq!(sent["conversation"], 1, "the failed one left nothing");
     assert_eq!(sent["meta"]["context"][0]["title"], "a.rs");
     wait_for(&chat, sent["conversation"].as_i64().expect("id"), 2);
     let seen = parrot.0.lock().expect("seen");

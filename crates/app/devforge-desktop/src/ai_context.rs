@@ -456,7 +456,9 @@ impl AiContext {
             PROVIDE,
             &json!({ "mention": provider.mention, "argument": argument, "workspace": workspace }),
             PROVIDE_TIMEOUT,
-        )?;
+        )
+        // Whose words the page shows for it.
+        .map_err(|error| error.with("plugin", provider.plugin.as_str()))?;
         let mut items: Vec<ContextItem> = serde_json::from_value(answer).map_err(|e| {
             Error::new("ai.context-invalid")
                 .with("plugin", provider.plugin.as_str())
