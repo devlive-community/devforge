@@ -636,9 +636,9 @@ export default function define(sdk) {
             }),
             h(
               "div",
-              { style: { display: "flex", alignItems: "center", gap: 8 } },
-              h(ui.Checkbox, { checked: amend, onCheckedChange: switchAmend, label: sdk.t("commit.amend"), disabled: busy }),
-              h("span", { style: { flex: 1 } }),
+              // In a narrow window the buttons go below the box rather than squeeze its label.
+              { style: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8 } },
+              h("div", { style: { marginRight: "auto", whiteSpace: "nowrap" } }, h(ui.Checkbox, { checked: amend, onCheckedChange: switchAmend, label: sdk.t("commit.amend"), disabled: busy })),
               sdk.ai
                 ? h(
                     ui.Button,

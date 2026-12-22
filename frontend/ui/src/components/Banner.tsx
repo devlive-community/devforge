@@ -35,13 +35,16 @@ export interface BannerProps {
   className?: string | undefined;
 }
 
-/** A full-width line above some content that tells of something to act on, with its buttons. */
+/** A full-width strip above some content that tells of something to act on, with its buttons. */
 export function Banner({ tone = "info", children, actions, closeLabel, onClose, className }: BannerProps) {
   return (
     <div role="status" className={cn(bannerVariants({ tone }), className)}>
       {icons[tone]}
-      <div className="min-w-0 flex-1 truncate">{children}</div>
-      {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+      {/* In a narrow place the text wraps and the buttons go below it: nothing told is cut off. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="max-h-32 min-w-0 flex-1 basis-40 overflow-y-auto break-words whitespace-pre-line">{children}</div>
+        {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+      </div>
       {onClose && (
         <IconButton label={closeLabel ?? ""} noTooltip size="sm" icon={<X size={14} />} onClick={onClose} className="-mr-1" />
       )}
