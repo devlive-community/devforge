@@ -7,7 +7,7 @@ import i18next from "i18next";
 import { errorText } from "../errors.ts";
 import { previewRefactoring } from "../refactor/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
-import { startTask } from "./agentStore.ts";
+import { openSession, startTask, useAgent } from "./agentStore.ts";
 import { ask, call, workspace } from "./store.ts";
 
 const encoder = new TextEncoder();
@@ -76,7 +76,8 @@ export async function explainSelection(): Promise<void> {
 
 /**
  * Has the agent write tests for the file at `path`, or for its lines `first`..`last` (from 1),
- * where the project keeps its tests, in edit mode; a plugin for the language may give it what
+ * where the project keeps its tests, in a session of its own and in edit mode, or auto when
+ * that is the one chosen; a plugin for the language may give it what
  * it needs to run them and fix them until they pass.
  */
 export async function generateTests(path: string, lines?: { first: number; last: number }): Promise<void> {
@@ -86,5 +87,7 @@ export async function generateTests(path: string, lines?: { first: number; last:
     setLayout({ ...layout, [window.anchor]: { ...layout[window.anchor], open: window.id } });
   }
   const file = `@file:${relativePath(path)}${lines ? `:${lines.first}-${lines.last}` : ""}`;
-  await startTask(i18next.t("ai.edit.testsTask", { file }), "edit");
+  const { mode } = useAgent.getState();
+  await openSession(null);
+  await startTask(i18next.t("ai.edit.testsTask", { file }), mode === "auto" ? "auto" : "edit");
 }
