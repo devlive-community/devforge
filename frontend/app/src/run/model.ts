@@ -17,7 +17,11 @@ export interface Execution {
   debug?: boolean;
   /** Whether it runs tests, which it reports as a tree. */
   tests?: boolean;
+  /** What it does with the whole project, for one that runs no configuration. */
+  build?: BuildAction | null;
 }
+
+export type BuildAction = "build" | "rebuild" | "clean";
 
 /** `console` is what a debugger says. */
 export type Stream = "stdout" | "stderr" | "command" | "console";

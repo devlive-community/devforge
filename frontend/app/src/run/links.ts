@@ -12,7 +12,13 @@ export interface Place {
 export type Target =
   | { kind: "url"; url: string }
   /** `line` and `column` from 1. */
-  | { kind: "place"; place: Place; line: number; column: number };
+  | { kind: "place"; place: Place; line: number; column: number; problem?: Complaint };
+
+/** What a compiler says is wrong at a place. */
+export interface Complaint {
+  severity: "error" | "warning";
+  message: string;
+}
 
 export interface Link {
   start: number;
@@ -69,7 +75,8 @@ export function linksOfLine(line: string, filters: readonly RegExp[]): Link[] {
       const file = match.groups?.file;
       if (!file) continue;
       const text = match.groups?.link ?? match[0];
-      const start = match.index + match[0].lastIndexOf(text);
+      const message = match.groups?.message;
+      const start = match.index + match[0].indexOf(text);
       add({
         start,
         end: start + text.length,
@@ -78,6 +85,7 @@ export function linksOfLine(line: string, filters: readonly RegExp[]): Link[] {
           place: { file, package: match.groups?.package ?? null },
           line: number(match.groups?.line),
           column: number(match.groups?.column),
+          ...(message ? { problem: { severity: match.groups?.warning ? ("warning" as const) : ("error" as const), message } } : {}),
         },
       });
     }

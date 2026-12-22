@@ -15,7 +15,7 @@ import { activeCommands, openFile, useEditor } from "../editor/store.ts";
 import { command as debugCommand } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { connectLinks, forgetPlaces } from "./linkStore.ts";
-import { EMPTY_OUTPUT, append, isActive, upsert, type Execution, type Output, type Stream } from "./model.ts";
+import { EMPTY_OUTPUT, append, isActive, upsert, type BuildAction, type Execution, type Output, type Stream } from "./model.ts";
 import { lastResults, locationKey, type TestResult } from "./results.ts";
 import { upsertNode, type TestNode } from "./tests.ts";
 
@@ -177,6 +177,12 @@ function adopt(execution: Execution): void {
     return { executions: upsert(kept, execution), outputs, tests: testsKept, shown: execution.id };
   });
   revealConsole();
+}
+
+/** Builds, rebuilds or cleans the whole project. */
+export async function build(action: BuildAction): Promise<void> {
+  const execution = await attempt<Execution>("run/build", { action });
+  if (execution) adopt(execution);
 }
 
 /** Runs (`debug`: debugs) what is at the cursor of the active editor: its main class, its test. */
@@ -362,6 +368,7 @@ export async function connectRun(): Promise<void> {
     else if (command === "runFile") void runHere();
     else if (command === "debugFile") void runHere(true);
     else if (command === "debug") void runSelected(true);
+    else if (command === "build" || command === "rebuild" || command === "clean") void build(command);
     else if (command === "stop") void stopCurrent();
     else if (command === "edit") openConfigurations(useRun.getState().selected);
     else if (command === "toggleBreakpoint") activeCommands()?.run("toggleBreakpoint");

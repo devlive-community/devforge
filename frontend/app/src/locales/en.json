@@ -317,7 +317,9 @@
       },
       "build": {
         "failed": "The build failed; its output says why",
-        "invalid": "The plugin did not say how to build this module"
+        "invalid": "The plugin did not say how to build this module",
+        "nothing": "No build tool of this project is known. Maven and Gradle projects can be built.",
+        "running": "The project is being built already"
       },
       "launch": {
         "invalid": "The plugin did not say how to run this configuration"
@@ -819,6 +821,9 @@
     "revealInFileManager": "Open Containing Folder",
     "selectInProject": "Select in Project View",
     "runFile": "Run Current File",
+    "buildProject": "Build Project",
+    "rebuildProject": "Rebuild Project",
+    "cleanProject": "Clean Project",
     "debugFile": "Debug Current File",
     "license": "Manage License…",
     "checkUpdates": "Check for Updates…",
@@ -1466,6 +1471,18 @@
         "skipped": "Skipped",
         "aborted": "Did not finish"
       }
+    },
+    "build": {
+      "build": "Build",
+      "rebuild": "Rebuild",
+      "clean": "Clean",
+      "done": "Done"
+    },
+    "problems": {
+      "title": "Problems",
+      "summary": "{errors, plural, one {# error} other {# errors}}, {warnings, plural, one {# warning} other {# warnings}}",
+      "error": "Error",
+      "warning": "Warning"
     },
     "temporary": "Temporary",
     "here": {

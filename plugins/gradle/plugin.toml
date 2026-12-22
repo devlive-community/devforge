@@ -27,7 +27,12 @@ on = ["workspaceContains:build.gradle", "workspaceContains:build.gradle.kts", "w
 # `/project/src/Main.java:12: error: cannot find symbol`.
 [[extensions."org.devlive.devforge.platform.consoleFilter"]]
 id = "compiler"
-pattern = '^(?<link>(?<file>(?:[A-Za-z]:)?[\\/][^:*?"<>|]+\.\w+):(?<line>\d+)): '
+pattern = '^(?<link>(?<file>(?:[A-Za-z]:)?[\\/][^:*?"<>|]+\.\w+):(?<line>\d+)): (?:(?<warning>warning|警告|Warnung)|[^\s:]+): (?<message>.*\S)'
+
+# The Kotlin compiler's: `e: file:///p/src/Main.kt:3:5 Unresolved reference`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "kotlin"
+pattern = '^(?:e|(?<warning>w)): (?<link>(?:file://)?(?<file>/?(?:[A-Za-z]:)?[\\/][^:*?"<>|]+\.kts?):(?<line>\d+):(?<column>\d+)):? (?<message>.*\S)'
 
 # Gradle distributions for the toolchains plugin: the ones on this machine (`detect`), the
 # releases to download (`remoteOptions`, `listRemote`, `resolve`, `verify`) and the version a
@@ -61,6 +66,7 @@ module = "ui/gradle/index.js"
 [[extensions."org.devlive.devforge.platform.buildSystem"]]
 id = "gradle"
 impl = "task"
+actions = ["build", "rebuild", "clean"]
 
 # Gradle tasks as run configurations: the platform asks the implementation `task` for `launch`.
 # The tool window runs a build's tasks the same way, without saving a configuration.

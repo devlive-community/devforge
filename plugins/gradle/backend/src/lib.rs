@@ -392,6 +392,21 @@ impl GradlePlugin {
         self.answer_task(host, &project, &options)
     }
 
+    /// How to build, rebuild or clean the whole project: each of its Gradle builds.
+    fn make(&self, host: &Host, args: &Value) -> Result<Value> {
+        let project = PathBuf::from(args["project"].as_str().unwrap_or_default());
+        let action = args["action"].as_str().unwrap_or_default();
+        let offline = env_dir("DEVFORGE_PLUGIN_DATA")
+            .map(|data| window::load_options(&data, &project).offline)
+            .unwrap_or_default();
+        let steps = import::build_roots(&project, self.read_nested(host))
+            .iter()
+            .filter_map(|root| task::make(root, action, offline))
+            .map(|options| self.answer_task(host, &project, &options))
+            .collect::<Result<Vec<Value>>>()?;
+        Ok(json!({ "steps": steps }))
+    }
+
     fn answer_task(&self, host: &Host, project: &Path, options: &task::Options) -> Result<Value> {
         let folder = task::working_folder(project, options, self.read_nested(host));
         let places = self.places.clone().unwrap_or_else(Places::current);
@@ -477,6 +492,7 @@ impl Plugin for GradlePlugin {
                 self.import(host, &project)
             }
             (task::IMPLEMENTATION, "build") => self.build(host, &args),
+            (task::IMPLEMENTATION, "make") => self.make(host, &args),
             (task::IMPLEMENTATION, "launch") => self.launch_task(host, args),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

@@ -443,6 +443,21 @@ impl MavenPlugin {
         self.answer_goal(&project, &options)
     }
 
+    /// How to build, rebuild or clean the whole project: each of its Maven roots.
+    fn make(&self, host: &Host, args: &Value) -> Result<Value> {
+        let project = PathBuf::from(args["project"].as_str().unwrap_or_default());
+        let action = args["action"].as_str().unwrap_or_default();
+        let choices = env_dir("DEVFORGE_PLUGIN_DATA")
+            .map(|data| window::load_options(&data, &project))
+            .unwrap_or_default();
+        let steps = import::maven_roots(&project, self.read_nested(host))
+            .iter()
+            .filter_map(|root| goal::make(root, action, &choices))
+            .map(|options| self.answer_goal(&project, &options))
+            .collect::<Result<Vec<Value>>>()?;
+        Ok(json!({ "steps": steps }))
+    }
+
     fn answer_goal(&self, project: &Path, options: &goal::Options) -> Result<Value> {
         let folder = goal::working_folder(project, options, *self.nested.lock());
         let places = self.places.clone().unwrap_or_else(Places::current);
@@ -535,6 +550,7 @@ impl Plugin for MavenPlugin {
             }
             (goal::IMPLEMENTATION, "launch") => self.launch_goal(args),
             (goal::IMPLEMENTATION, "build") => self.build(host, &args),
+            (goal::IMPLEMENTATION, "make") => self.make(host, &args),
             (goal::IMPLEMENTATION, "debug") => {
                 let launch = self.launch_goal(args)?;
                 Ok(goal::debug_answer(launch, goal::free_port()?))

@@ -206,6 +206,23 @@ pub fn build(roots: &[PathBuf], path: &str, dir: &Path, tests: bool) -> Options 
     }
 }
 
+/// What does `action` (`build`, `rebuild`, `clean`) with every project of the build at `root`,
+/// tests too; `offline`: from Gradle's caches alone.
+pub fn make(root: &Path, action: &str, offline: bool) -> Option<Options> {
+    let tasks = match action {
+        "build" => "classes testClasses",
+        "rebuild" => "clean classes testClasses",
+        "clean" => "clean",
+        _ => return None,
+    };
+    Some(Options {
+        tasks: tasks.into(),
+        working_directory: root.display().to_string(),
+        offline,
+        ..Options::default()
+    })
+}
+
 /// The launch answer: `gradle` with the options' arguments in `folder`; `java_home` is the JDK
 /// to set when the options name none.
 pub fn answer(

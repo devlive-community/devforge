@@ -12,7 +12,9 @@
 //! crate's regular expressions and the page's have in common. Its groups say what was found:
 //! `file` (required) a path, absolute or in the project, or a file's name; `package` the folders
 //! the file is in where only its name is known, separated by dots (`com.example`); `line` and
-//! `column` from 1; `link` the text to link, else all that matched.
+//! `column` from 1; `link` the text to link, else all that matched. A pattern of what a compiler
+//! complains about also has `message`: the page then lists it as a problem, a warning when the
+//! group `warning` matched, else an error.
 //!
 //! The page asks `console/filters` for the patterns and `console/locate` (`{places: [{file,
 //! package?}]}`) for the files they mean: a path each, or null for one that is not the project's

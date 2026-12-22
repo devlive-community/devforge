@@ -298,6 +298,24 @@ pub fn build(
     }
 }
 
+/// What does `action` (`build`, `rebuild`, `clean`) with everything under the root `root`, tests
+/// too, with the tool window's `choices`.
+pub fn make(root: &Path, action: &str, choices: &crate::window::Options) -> Option<Options> {
+    let goals = match action {
+        "build" => "test-compile",
+        "rebuild" => "clean test-compile",
+        "clean" => "clean",
+        _ => return None,
+    };
+    Some(Options {
+        goals: goals.into(),
+        working_directory: root.display().to_string(),
+        profiles: choices.switches(),
+        offline: choices.offline,
+        ..Options::default()
+    })
+}
+
 /// The answer to `debug`: `launch` with Maven's JVM waiting for a debugger on the local `port`.
 pub fn debug_answer(mut launch: Value, port: u16) -> Value {
     let agent =

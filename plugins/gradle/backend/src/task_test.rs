@@ -182,3 +182,16 @@ fn a_project_is_compiled_from_its_build() {
     let made = build(&roots, ":", Path::new("/p/api"), false);
     assert_eq!(arguments(&made).expect("arguments"), ["-q", ":classes"]);
 }
+
+#[test]
+fn a_whole_build_is_built_rebuilt_and_cleaned() {
+    let args = |action, offline| {
+        let made = make(Path::new("/p"), action, offline).expect("made");
+        assert_eq!(made.working_directory, "/p");
+        arguments(&made).expect("arguments")
+    };
+    assert_eq!(args("build", false), ["classes", "testClasses"]);
+    assert_eq!(args("rebuild", false), ["clean", "classes", "testClasses"]);
+    assert_eq!(args("clean", true), ["--offline", "clean"]);
+    assert!(make(Path::new("/p"), "deploy", false).is_none());
+}

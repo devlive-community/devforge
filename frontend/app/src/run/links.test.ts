@@ -6,12 +6,12 @@ import { PLAIN, type Piece } from "./ansi.ts";
 import { compile, cut, finder, linksOfLine, type Link } from "./links.ts";
 
 /** The patterns the plugins of the repository declare. */
-function declared(plugin: string): RegExp[] {
+function declared(plugin: string, count = 1): RegExp[] {
   const manifest = readFileSync(new URL(`../../../../plugins/${plugin}/plugin.toml`, import.meta.url), "utf8");
   const patterns = [...manifest.matchAll(/^pattern = '(.*)'$/gm)].map((m) => m[1] ?? "");
-  assert.equal(patterns.length, 1, plugin);
+  assert.equal(patterns.length, count, plugin);
   const filters = compile(patterns);
-  assert.equal(filters.length, 1, plugin);
+  assert.equal(filters.length, count, plugin);
   return filters;
 }
 
@@ -38,7 +38,7 @@ test("compiler errors are linked", () => {
   const maven = "[ERROR] /p/a b/src/Main.java:[12,5] cannot find symbol";
   assert.deepEqual(shown(maven, linksOfLine(maven, declared("maven"))), [["/p/a b/src/Main.java:[12,5]", null, "/p/a b/src/Main.java", 12, 5]]);
   const gradle = "C:\\p\\src\\Main.java:9: error: ';' expected";
-  assert.deepEqual(shown(gradle, linksOfLine(gradle, declared("gradle"))), [["C:\\p\\src\\Main.java:9", null, "C:\\p\\src\\Main.java", 9, 1]]);
+  assert.deepEqual(shown(gradle, linksOfLine(gradle, declared("gradle", 2))), [["C:\\p\\src\\Main.java:9", null, "C:\\p\\src\\Main.java", 9, 1]]);
 });
 
 test("web addresses are linked without the sentence around them", () => {

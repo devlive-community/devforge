@@ -6,8 +6,8 @@ use devforge_process_sdk::roots::Nested;
 use serde_json::json;
 
 use super::{
-    Options, answer, arguments, build, debug_answer, fallback_java_home, from_window, maven, words,
-    working_folder, wrapper,
+    Options, answer, arguments, build, debug_answer, fallback_java_home, from_window, make, maven,
+    words, working_folder, wrapper,
 };
 use crate::window;
 
@@ -308,4 +308,21 @@ fn a_module_is_compiled_from_its_root_with_what_it_needs() {
     );
     assert_eq!(made.working_directory, "/p/tools");
     assert_eq!(arguments(&made).expect("arguments"), ["-q", "compile"]);
+}
+
+#[test]
+fn a_whole_project_is_built_rebuilt_and_cleaned() {
+    let choices = window::Options {
+        offline: true,
+        ..window::Options::default()
+    };
+    let args = |action| {
+        let made = make(Path::new("/p"), action, &choices).expect("made");
+        assert_eq!(made.working_directory, "/p");
+        arguments(&made).expect("arguments")
+    };
+    assert_eq!(args("build"), ["--offline", "test-compile"]);
+    assert_eq!(args("rebuild"), ["--offline", "clean", "test-compile"]);
+    assert_eq!(args("clean"), ["--offline", "clean"]);
+    assert!(make(Path::new("/p"), "deploy", &choices).is_none());
 }

@@ -88,13 +88,16 @@ pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 pub const RUN_COMMAND: &str = "run/command";
 
 /// Commands the window's run console carries out: (command id, what the page is told).
-const RUN_COMMANDS: [(&str, &str); 12] = [
+const RUN_COMMANDS: [(&str, &str); 15] = [
     ("platform.run.run", "run"),
     ("platform.run.runFile", "runFile"),
     ("platform.run.debugFile", "debugFile"),
     ("platform.run.stop", "stop"),
     ("platform.run.edit", "edit"),
     ("platform.run.debug", "debug"),
+    ("platform.build.build", "build"),
+    ("platform.build.rebuild", "rebuild"),
+    ("platform.build.clean", "clean"),
     ("platform.debug.resume", "resume"),
     ("platform.debug.pause", "pause"),
     ("platform.debug.stepOver", "stepOver"),
@@ -1024,7 +1027,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 47] = [
+    let groups: [(&str, Option<&str>, bool, &str); 48] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1062,6 +1065,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Refactor.History", None, false, "MainMenu.Refactor"),
         ("MainMenu.Window", Some("menu.window"), true, "MainMenu"),
         ("Run.Run", None, false, "MainMenu.Run"),
+        ("Run.Build", None, false, "MainMenu.Run"),
         ("Run.Debug", None, false, "MainMenu.Run"),
         ("Run.Breakpoints", None, false, "MainMenu.Run"),
         ("Run.Configurations", None, false, "MainMenu.Run"),
@@ -1549,6 +1553,29 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("CmdOrCtrl+F2")
             .when("window.kind == 'project'")
             .in_group("Run.Run"),
+        // The whole project, by its build systems.
+        command(
+            "platform.buildProject",
+            "action.buildProject",
+            "platform.build.build",
+        )
+        .keys("CmdOrCtrl+F9")
+        .when("window.kind == 'project'")
+        .in_group("Run.Build"),
+        command(
+            "platform.rebuildProject",
+            "action.rebuildProject",
+            "platform.build.rebuild",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Run.Build"),
+        command(
+            "platform.cleanProject",
+            "action.cleanProject",
+            "platform.build.clean",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Run.Build"),
         command("platform.resume", "action.resume", "platform.debug.resume")
             .keys("F9")
             .when("window.kind == 'project'")

@@ -52,7 +52,10 @@
 //! build system that module belongs to brings them up to date. Build systems are contributions
 //! to [`BUILD_SYSTEM_POINT`], `{id, impl}`, where `id` is the key of the module's `properties`
 //! their importer writes; asked `build` with `{project, module, tests}` their code answers a
-//! command as `launch` does, or null when there is nothing to build.
+//! command as `launch` does, or null when there is nothing to build. One that also builds whole
+//! projects names what it can do (`actions = ["build", "rebuild", "clean"]`): asked `make` with
+//! `{project, action}` it answers `{steps}`, such commands to run one after the other, none when
+//! the project is not one of its.
 //!
 //! A project keeps its configurations in `.devforge/run/`, one TOML file each, so they can be
 //! shared with the project:
@@ -98,6 +101,8 @@ pub const BUILD_SYSTEM_POINT: &str = "org.devlive.devforge.platform.buildSystem"
 pub const MODULE: &str = "module";
 /// The method a build system's code is asked how to build a module.
 pub const BUILD: &str = "build";
+/// The method a build system's code is asked how to build a project.
+pub const MAKE: &str = "make";
 /// The method a type's code is asked which lines of a file it can run.
 pub const PLACES: &str = "places";
 /// Temporary configurations a project keeps, at most.
@@ -182,6 +187,20 @@ pub struct BuildSystem {
     /// The key of the `properties` of the modules it builds.
     pub id: String,
     pub implementation: String,
+    /// What it does with a whole project.
+    pub actions: Vec<BuildAction>,
+}
+
+/// What a build system does with a whole project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BuildAction {
+    /// Compiles what changed, tests too.
+    Build,
+    /// Compiles everything again.
+    Rebuild,
+    /// Removes what builds made.
+    Clean,
 }
 
 #[derive(Debug, Deserialize)]
@@ -190,6 +209,8 @@ struct BuildSystemPayload {
     id: String,
     #[serde(rename = "impl")]
     implementation: String,
+    #[serde(default)]
+    actions: Vec<BuildAction>,
 }
 
 /// A plugin's contribution `payload` to [`BUILD_SYSTEM_POINT`].
@@ -204,6 +225,7 @@ pub fn build_system(plugin: &PluginId, payload: &Value) -> Result<BuildSystem> {
         plugin: plugin.clone(),
         id: parsed.id,
         implementation: parsed.implementation,
+        actions: parsed.actions,
     })
 }
 
@@ -374,6 +396,17 @@ impl RunTypes {
             .iter()
             .find(|b| module["properties"][&b.id].is_object())
             .cloned()
+    }
+
+    /// The build systems that do `action` with a whole project.
+    pub fn build_systems_for(&self, action: BuildAction) -> Vec<BuildSystem> {
+        self.build_systems
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|b| b.actions.contains(&action))
+            .cloned()
+            .collect()
     }
 
     pub fn get(&self, id: &str) -> Option<TypeDef> {

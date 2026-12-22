@@ -42,7 +42,7 @@ watch = ["**/pom.xml"]
 # `[ERROR] /project/src/Main.java:[12,5] cannot find symbol`.
 [[extensions."org.devlive.devforge.platform.consoleFilter"]]
 id = "compiler"
-pattern = '(?<link>(?<file>/?(?:[A-Za-z]:)?[\\/][^:*?"<>|]+\.\w+):\[(?<line>\d+),(?<column>\d+)\])'
+pattern = '(?:\[(?:ERROR|(?<warning>WARNING))\] )?(?<link>(?<file>/?(?:[A-Za-z]:)?[\\/][^:*?"<>|]+\.\w+):\[(?<line>\d+),(?<column>\d+)\])(?: (?<message>.*\S))?'
 
 # The Maven tool window: the project's profiles and modules, each with its lifecycle, plugins
 # and dependencies, an offline switch and a reload. A UI module of the plugin (ui/maven), which
@@ -77,6 +77,7 @@ module = "ui/analyzer/index.js"
 [[extensions."org.devlive.devforge.platform.buildSystem"]]
 id = "maven"
 impl = "goal"
+actions = ["build", "rebuild", "clean"]
 
 # Maven goals as run configurations: the platform asks the implementation `goal` for `launch`,
 # and for `debug` when the `java` debugger debugs Maven's JVM. The tool window runs a module's

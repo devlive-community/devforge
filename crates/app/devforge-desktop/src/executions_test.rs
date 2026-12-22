@@ -1,3 +1,4 @@
+use crate::run_configurations::BuildAction;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -726,4 +727,65 @@ fn what_runs_is_built_first_and_a_failed_build_ends_the_run() {
     let id = run("off", "echo building");
     finished(&f, id);
     assert_eq!(text(&f, id, "stdout"), "ran\nfresh\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_is_built_by_each_build_system_until_one_fails() {
+    let f = fixture();
+    let plugin = devforge_base::PluginId::parse("com.example.sample").expect("id");
+    let add = |payload: Value| {
+        let system = crate::run_configurations::build_system(&plugin, &payload);
+        f.types.add_build_system(system.expect("build system"));
+    };
+    let failed = |id| finished(&f, id)["error"]["code"].clone();
+    let make = |action| {
+        let made = f.executions.make(WINDOW, action).expect("make");
+        assert_eq!(made["build"], json!(action));
+        made["id"].as_u64().expect("id")
+    };
+    f.executions
+        .set_caller(|_plugin, implementation, method, args, _timeout| {
+            assert_eq!(method, "make");
+            let steps: &[&str] = match (implementation, args["action"].as_str()) {
+                ("one", Some("build")) => &["echo a", "echo b"],
+                ("two", Some("build")) => &["echo c"],
+                ("one", Some("rebuild")) => &["exit 2", "echo never"],
+                ("one", Some("clean")) => &["echo started; sleep 30", "echo never"],
+                _ => return Ok(Value::Null),
+            };
+            let steps: Vec<Value> = steps
+                .iter()
+                .map(|step| json!({ "command": "sh", "args": ["-c", step] }))
+                .collect();
+            Ok(json!({ "steps": steps }))
+        });
+    assert_eq!(failed(make(BuildAction::Build)), "run.build.nothing");
+
+    let all = json!(["build", "rebuild", "clean"]);
+    add(json!({ "id": "one", "impl": "one", "actions": all }));
+    add(json!({ "id": "two", "impl": "two", "actions": ["build"] }));
+    add(json!({ "id": "old", "impl": "old" }));
+    let id = make(BuildAction::Build);
+    assert_eq!(finished(&f, id)["exitCode"], 0);
+    assert_eq!(text(&f, id, "stdout"), "a\nb\nc\n");
+
+    let id = make(BuildAction::Rebuild);
+    assert_eq!(failed(id), "run.build.failed");
+    assert_eq!(text(&f, id, "stdout"), "");
+
+    let id = make(BuildAction::Clean);
+    until("it cleans", || text(&f, id, "stdout") == "started\n");
+    let again = f.executions.make(WINDOW, BuildAction::Build);
+    assert_eq!(
+        again.expect_err("one at a time").code(),
+        "run.build.running"
+    );
+    f.executions.stop(id).expect("stop");
+    let ended = finished(&f, id);
+    assert_eq!(
+        (&ended["error"], &ended["exitCode"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(text(&f, id, "stdout"), "started\n", "the rest did not run");
 }

@@ -31,7 +31,7 @@ function failure(test: TestNode): string {
 }
 
 export function describeRun(execution: Execution, output: Output | undefined, tests: TestNode[] | undefined): string {
-  const parts = [`${execution.name}: ${ending(execution)}`];
+  const parts = [`${execution.build ? `${execution.build} project` : execution.name}: ${ending(execution)}`];
   if (tests && tests.length > 0) {
     const { total, passed, failed, skipped } = counts(tests);
     parts.push(`Tests: ${total}, passed ${passed}, failed ${failed}, skipped ${skipped}`);

@@ -3,19 +3,37 @@
 
 import { Empty, IconButton, Input, Spinner, cn } from "@devforge/ui";
 import { Play, Square, X } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { TFunction } from "i18next";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { pluginErrorMessage } from "../errors.ts";
 import { ConsoleText } from "./ConsoleText.tsx";
+import { useLinks } from "./linkStore.ts";
 import { isActive, type Block, type Execution } from "./model.ts";
-import { closeExecution, run, sendInput, show, stop, useRun } from "./store.ts";
+import { ProblemList } from "./ProblemList.tsx";
+import { problemsOf } from "./problems.ts";
+import { build, closeExecution, run, sendInput, show, stop, useRun } from "./store.ts";
 import { TestDetails, TestTree } from "./TestPanel.tsx";
 
 /** The plugin of a run configuration type (`<plugin>/<id>`), whose messages word its errors. */
 function pluginOf(type: string): string {
   const at = type.lastIndexOf("/");
   return at < 0 ? type : type.slice(0, at);
+}
+
+/** What the user calls `execution`: its configuration's name, or what is done to the project. */
+function titleOf(t: TFunction, execution: Execution): string {
+  switch (execution.build) {
+    case "build":
+      return t("run.build.build");
+    case "rebuild":
+      return t("run.build.rebuild");
+    case "clean":
+      return t("run.build.clean");
+    default:
+      return execution.name;
+  }
 }
 
 function StateDot({ execution }: { execution: Execution }) {
@@ -35,6 +53,10 @@ function Ending({ execution }: { execution: Execution }) {
     );
   }
   if (execution.state === "running") return null;
+  if (execution.build && execution.error) {
+    return <div className="py-1 text-danger">{pluginErrorMessage(pluginOf(execution.type), execution.error)}</div>;
+  }
+  if (execution.build && execution.exitCode === 0) return <div className="py-1 text-success">{t("run.build.done")}</div>;
   if (execution.state === "failed") {
     return (
       <div className="py-1 text-danger">
@@ -122,6 +144,15 @@ function InputLine({ execution }: { execution: Execution }) {
   );
 }
 
+/** What the compiler complained about, beside the console of a run that shows no tests there. */
+function Problems({ execution }: { execution: Execution }) {
+  const blocks = useRun((state) => state.outputs[execution.id]?.blocks);
+  const tested = useRun((state) => (state.tests[execution.id]?.length ?? 0) > 0);
+  const find = useLinks((state) => state.find);
+  const problems = useMemo(() => (blocks ? problemsOf(blocks, find) : []), [blocks, find]);
+  return tested || problems.length === 0 ? null : <ProblemList problems={problems} />;
+}
+
 /** The platform's run tool window. */
 export function RunConsole() {
   const { t } = useTranslation();
@@ -157,7 +188,7 @@ export function RunConsole() {
             )}
           >
             <StateDot execution={execution} />
-            <span className="max-w-48 truncate">{execution.name}</span>
+            <span className="max-w-48 truncate">{titleOf(t, execution)}</span>
             <button
               type="button"
               aria-label={t("run.console.close")}
@@ -174,7 +205,7 @@ export function RunConsole() {
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border py-1.5">
-          <IconButton size="sm" label={t("run.console.rerun")} icon={<Play size={14} />} onClick={() => void run(current.name, current.debug ?? false)} />
+          <IconButton size="sm" label={t("run.console.rerun")} icon={<Play size={14} />} onClick={() => void (current.build ? build(current.build) : run(current.name, current.debug ?? false))} />
           <IconButton
             size="sm"
             label={t("run.console.stop")}
@@ -191,6 +222,7 @@ export function RunConsole() {
             onSelect={(id) => setChosen((all) => ({ ...all, [current.id]: id }))}
           />
         )}
+        <Problems key={`problems-${current.id}`} execution={current} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {current.tests && <TestDetails execution={current} selected={chosen[current.id] ?? null} />}
           <Output key={current.id} execution={current} />

@@ -40,6 +40,11 @@
 //! project's sources is built (unless the user turned that off, see [`Executions::set_before`]):
 //! the build writes to the run's own output, and one that fails is the end of the run.
 //!
+//! `run/build` (`{action}`, one of `build`, `rebuild`, `clean`) does that with the whole project,
+//! as an execution whose summary names the `build` action: every build system that knows the
+//! project (see [`crate::run_configurations::BUILD_SYSTEM_POINT`]) in turn, its commands one
+//! after the other until one fails. A window builds one thing at a time (`run.build.running`).
+//!
 //! The configuration form offers choices: `run/choices` (`{type, key, options}`) lists those
 //! of a field whose schema says `"x-choices": "provider"`, from the type's code, and
 //! `run/pick` (`{kind}`: `directory` or `file`) asks the user for a path, relative to the
@@ -65,8 +70,8 @@ use serde_json::{Value, json};
 use crate::debugger::{DebugSink, DebugStart, Debugger};
 use crate::projects::Shell;
 use crate::run_configurations::{
-    self, BUILD, Configuration, DEBUG, LAUNCH, LOCATE, MODULE, PLACES, PRODUCE, RunTypes, Starter,
-    TypeDef,
+    self, BUILD, BuildAction, Configuration, DEBUG, LAUNCH, LOCATE, MAKE, MODULE, PLACES, PRODUCE,
+    RunTypes, Starter, TypeDef,
 };
 use crate::sessions::{Windows, from_value, lock, to_value};
 use crate::test_events::{Node, Splitter, TestTree};
@@ -103,6 +108,18 @@ struct BuildTarget {
     module: Value,
     #[serde(default)]
     tests: bool,
+}
+
+/// What a build system's code answers when asked to build a project.
+#[derive(Debug, Default, Deserialize)]
+struct MakeAnswer {
+    #[serde(default)]
+    steps: Vec<LaunchAnswer>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BuildParams {
+    action: BuildAction,
 }
 
 /// What runs.
@@ -242,6 +259,8 @@ struct Execution {
     started: u64,
     /// Whether it is debugged.
     debug: bool,
+    /// What it does with the whole project, for one that runs no configuration.
+    build: Option<BuildAction>,
     /// Its tests, for a type that runs tests.
     tests: Option<Mutex<Tests>>,
     inner: Mutex<Inner>,
@@ -264,6 +283,7 @@ impl Execution {
             "started": self.started,
             "debug": self.debug,
             "tests": self.tests.is_some(),
+            "build": self.build,
             "state": inner.phase,
             "exitCode": inner.exit_code,
             "signal": inner.signal,
@@ -806,7 +826,6 @@ impl Executions {
         debug: bool,
         tests: &[String],
     ) -> Result<Value> {
-        let name = configuration.name.clone();
         let def = self.types.check(&configuration)?;
         let only: Vec<String> = if def.tests {
             tests.to_vec()
@@ -830,31 +849,7 @@ impl Executions {
         } else {
             None
         };
-        // Its finished runs in this window make way.
-        lock(&self.executions)
-            .retain(|_, e| !(e.window == window && e.name == *name && e.finished()));
-        let execution = Arc::new(Execution {
-            id: self.next.fetch_add(1, Ordering::Relaxed),
-            window: window.to_string(),
-            name: configuration.name.clone(),
-            kind: configuration.kind.clone(),
-            started: now_millis(),
-            debug,
-            tests: def.tests.then(Mutex::default),
-            inner: Mutex::new(Inner {
-                phase: Phase::Starting,
-                exit_code: None,
-                signal: None,
-                error: None,
-                stopped: false,
-                pid: None,
-                stdin: None,
-                output: VecDeque::new(),
-                size: 0,
-                trimmed: false,
-            }),
-        });
-        lock(&self.executions).insert(execution.id, Arc::clone(&execution));
+        let execution = self.open(window, &configuration, debug, def.tests, None);
         let summary = execution.summary();
         self.announce(&execution);
         let this = self
@@ -881,18 +876,146 @@ impl Executions {
                         .and_then(|launch| this.spawn(&execution, &launch)),
                 };
                 if let Err(error) = outcome {
-                    {
-                        let mut inner = lock(&execution.inner);
-                        inner.phase = Phase::Failed;
-                        inner.error = Some(error);
-                    }
-                    this.announce(&execution);
+                    this.fail(&execution, error);
                 }
             });
         if let Err(error) = started {
             return Err(Error::new("run.start.failed").with("reason", error.to_string()));
         }
         Ok(summary)
+    }
+
+    /// A new execution of `window`, starting; the finished ones of its name make way.
+    fn open(
+        &self,
+        window: &str,
+        configuration: &Configuration,
+        debug: bool,
+        tests: bool,
+        build: Option<BuildAction>,
+    ) -> Arc<Execution> {
+        let execution = Arc::new(Execution {
+            id: self.next.fetch_add(1, Ordering::Relaxed),
+            window: window.to_string(),
+            name: configuration.name.clone(),
+            kind: configuration.kind.clone(),
+            started: now_millis(),
+            debug,
+            build,
+            tests: tests.then(Mutex::default),
+            inner: Mutex::new(Inner {
+                phase: Phase::Starting,
+                exit_code: None,
+                signal: None,
+                error: None,
+                stopped: false,
+                pid: None,
+                stdin: None,
+                output: VecDeque::new(),
+                size: 0,
+                trimmed: false,
+            }),
+        });
+        let mut executions = lock(&self.executions);
+        executions.retain(|_, e| !(e.window == window && e.name == execution.name && e.finished()));
+        executions.insert(execution.id, Arc::clone(&execution));
+        execution
+    }
+
+    fn fail(&self, execution: &Execution, error: Error) {
+        {
+            let mut inner = lock(&execution.inner);
+            inner.phase = Phase::Failed;
+            inner.error = Some(error);
+        }
+        self.announce(execution);
+    }
+
+    /// Does `action` with the whole project of `window`; answers the execution.
+    pub fn make(&self, window: &str, action: BuildAction) -> Result<Value> {
+        let root = self.root(window)?;
+        let building = lock(&self.executions)
+            .values()
+            .any(|e| e.window == window && e.build.is_some() && !e.finished());
+        if building {
+            return Err(Error::new("run.build.running"));
+        }
+        let this = self
+            .this
+            .upgrade()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        // No configuration has a name with a line end.
+        let configuration = Configuration {
+            name: "\nbuild".into(),
+            kind: "platform/build".into(),
+            options: Value::Null,
+        };
+        let execution = self.open(window, &configuration, false, false, Some(action));
+        let summary = execution.summary();
+        self.announce(&execution);
+        let running = Arc::clone(&execution);
+        let started =
+            std::thread::Builder::new()
+                .name("run-build".into())
+                .spawn(move || match this.make_all(&root, action, &running) {
+                    Ok(()) => {
+                        {
+                            let mut inner = lock(&running.inner);
+                            inner.phase = Phase::Exited;
+                            inner.exit_code = (!inner.stopped).then_some(0);
+                        }
+                        this.announce(&running);
+                    }
+                    Err(error) => this.fail(&running, error),
+                });
+        if let Err(error) = started {
+            let error = Error::new("run.start.failed").with("reason", error.to_string());
+            self.fail(&execution, error.clone());
+            return Err(error);
+        }
+        Ok(summary)
+    }
+
+    /// Runs what the build systems answer for `action`, to the end or until the user stops it.
+    fn make_all(&self, root: &Path, action: BuildAction, execution: &Arc<Execution>) -> Result<()> {
+        if let Some(before) = self.before.get() {
+            before(root)?;
+        }
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        let params = json!({ "project": root, "action": action });
+        let mut launches = Vec::new();
+        for system in self.types.build_systems_for(action) {
+            let answer = caller(
+                &system.plugin,
+                &system.implementation,
+                MAKE,
+                &params,
+                LAUNCH_TIMEOUT,
+            )?;
+            let answer: Option<MakeAnswer> = serde_json::from_value(answer).map_err(|e| {
+                Error::new("run.build.invalid")
+                    .with("plugin", system.plugin.as_str())
+                    .with("reason", e.to_string())
+            })?;
+            for step in answer.unwrap_or_default().steps {
+                launches.push(to_launch(&system.plugin, root, step)?);
+            }
+        }
+        if launches.is_empty() {
+            return Err(Error::new("run.build.nothing"));
+        }
+        lock(&execution.inner).phase = Phase::Running;
+        self.announce(execution);
+        for launch in &launches {
+            if lock(&execution.inner).stopped {
+                break;
+            }
+            self.build(execution, launch)?;
+        }
+        Ok(())
     }
 
     /// What runs before each run.
@@ -1588,6 +1711,11 @@ impl Executions {
         router.request("run/places", move |params, _context| {
             let params: PlacesParams = from_value(params)?;
             to_value(&this.places(&label, &params.path, &params.text)?)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/build", move |params, _context| {
+            let params: BuildParams = from_value(params)?;
+            this.make(&label, params.action)
         })?;
         let this = Arc::clone(self);
         router.request("run/tests", move |params, _context| {
