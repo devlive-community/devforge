@@ -94,3 +94,32 @@ fn types_are_found_by_binary_name() {
     let found: Vec<String> = project.named(&names).into_iter().map(|t| t.name).collect();
     assert_eq!(found, ["app.Outer$Inner"]);
 }
+
+#[test]
+fn types_below_a_class_tell_their_type_arguments_for_it() {
+    let project = project(&[
+        (
+            "/p/fw/Store.java",
+            "package fw;\npublic interface Store<T, K> {}\n",
+        ),
+        (
+            "/p/fw/Paged.java",
+            "package fw;\npublic interface Paged<K, E> extends Store<E, K> {}\n",
+        ),
+        (
+            "/p/app/Users.java",
+            "package app;\nimport fw.Paged;\npublic interface Users extends Paged<String, User> {}\n",
+        ),
+        (
+            "/p/app/User.java",
+            "package app;\npublic class User extends Object {}\n",
+        ),
+    ]);
+    let found = project.extending(&["fw.Store".to_string()]);
+    let seen: Vec<(&str, &str)> = found
+        .iter()
+        .map(|t| (t.name.as_str(), t.seen_as["fw.Store"].as_str()))
+        .collect();
+    assert_eq!(seen[1], ("app.Users", "fw.Store<app.User, String>"));
+    assert_eq!(seen.len(), 2);
+}

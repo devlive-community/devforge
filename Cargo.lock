@@ -1688,6 +1688,7 @@ dependencies = [
  "devforge-java-resolve",
  "devforge-java-stubs",
  "devforge-java-syntax",
+ "devforge-java-types",
  "devforge-parser-kit",
  "devforge-syntax",
  "serde",

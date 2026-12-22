@@ -66,6 +66,7 @@ devforge-refactor = { path = "crates/lang/devforge-refactor" }
 devforge-shadow = { path = "crates/lang/devforge-shadow" }
 devforge-index = { path = "crates/lang/devforge-index" }
 devforge-java-syntax = { path = "plugins/java/java-syntax" }
+devforge-java-types = { path = "plugins/java/java-types" }
 devforge-java-lexer = { path = "plugins/java/java-lexer" }
 devforge-java-stubs = { path = "plugins/java/java-stubs" }
 devforge-java-hir = { path = "plugins/java/java-hir" }

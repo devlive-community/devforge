@@ -1,4 +1,4 @@
-//! The project's annotated types, for plugins that read what frameworks make of annotations
+//! The project's annotated types, those with given names and those below given classes, for plugins that read what frameworks make of annotations
 //! (beans, entities, mappers): each type of the sources with a wanted annotation on it, on a
 //! field, method, constructor, parameter or record component, described with its names
 //! resolved. An annotation counts as wanted when it is, or when one of its meta-annotations
@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use devforge_java_hir::{ItemTree, TypeId};
 use devforge_java_resolve::{ClassPath, FileScope, Members, Resolution, binding_name};
 use devforge_java_stubs::{Annotation, AnnotationValue, Modifiers, TypeRef};
+use devforge_java_types::{Ty, TypeSystem, TypeVars};
 use serde::Serialize;
 
 use super::{Project, SourceFile};
@@ -43,6 +44,10 @@ pub struct TypeModel {
     pub annotations: Vec<AnnotationModel>,
     /// Every supertype, nearest first.
     pub supertypes: Vec<String>,
+    /// The type as each class asked for (see [`Project::extending`]), written with its type
+    /// arguments, by that class: `UserRepository` as `Repository` is `Repository<User, Long>`.
+    #[serde(rename = "as", skip_serializing_if = "BTreeMap::is_empty")]
+    pub seen_as: BTreeMap<String, String>,
     pub fields: Vec<VariableModel>,
     pub methods: Vec<MethodModel>,
     /// The class it is a member of.
@@ -309,6 +314,7 @@ impl Reader<'_> {
         }
         TypeModel {
             supertypes: Members::new(&self.project.classes).ancestors(&binary),
+            seen_as: BTreeMap::new(),
             outer: item.outer.map(|outer| self.scope.binary_name(outer)),
             name: binary,
             path: self.file.path.clone(),
@@ -359,6 +365,57 @@ impl Project {
             for id in ids {
                 if reader.carries(id, wanted) {
                     found.push(reader.type_model(id));
+                }
+            }
+        }
+        found
+    }
+
+    /// [`Project::extending`] with `file` as it is now.
+    pub fn extending_as_of(&self, file: &SourceFile, classes: &[String]) -> Vec<TypeModel> {
+        self.as_of(file, |project| project.extending(classes))
+    }
+
+    /// The types of the sources below a class or interface among `classes` (binary names), with
+    /// their type arguments for it (see [`TypeModel::seen_as`]).
+    pub fn extending(&self, classes: &[String]) -> Vec<TypeModel> {
+        let vars = TypeVars::new();
+        let generics = TypeSystem::new(&self.classes, &vars);
+        let mut meta = HashMap::new();
+        let mut found = Vec::new();
+        for file in &self.files {
+            // Files that name no supertype at all are passed over unread.
+            if !file.text.contains("extends") && !file.text.contains("implements") {
+                continue;
+            }
+            let mut reader = Reader {
+                project: self,
+                file,
+                scope: FileScope::new(&file.tree, &self.classes),
+                meta: &mut meta,
+            };
+            let ids: Vec<TypeId> = reader
+                .tree()
+                .types()
+                .filter(|(_, item)| item.ast.is_some())
+                .map(|(id, _)| id)
+                .collect();
+            for id in ids {
+                let binary = reader.scope.binary_name(id);
+                let above = Members::new(&self.classes).ancestors(&binary);
+                let seen_as: BTreeMap<String, String> = classes
+                    .iter()
+                    .filter(|class| above.contains(class))
+                    .map(|class| {
+                        let seen = generics.as_super(&Ty::class(&binary), class);
+                        let written = seen.map_or_else(|| class.clone(), |ty| ty.to_string());
+                        (class.clone(), written)
+                    })
+                    .collect();
+                if !seen_as.is_empty() {
+                    let mut model = reader.type_model(id);
+                    model.seen_as = seen_as;
+                    found.push(model);
                 }
             }
         }

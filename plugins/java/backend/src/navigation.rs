@@ -910,6 +910,35 @@ impl Navigation {
         Ok(serde_json::json!({ "types": types }))
     }
 
+    /// The model service's `extending` (`{path, classes, text?}`): the types of the sources of
+    /// the project `path` is in below one of `classes` (see [`Project::extending`]), `{types}`,
+    /// the file at `path` read from `text` when given; none when `path` is in no open project.
+    ///
+    /// [`Project::extending`]: devforge_java_ide::Project::extending
+    pub fn extending(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct Args {
+            path: PathBuf,
+            classes: Vec<String>,
+            text: Option<String>,
+        }
+        let Args {
+            path,
+            classes,
+            text,
+        } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(serde_json::json!({ "types": [] }));
+        };
+        let project = self.project(&root, sources)?;
+        let types = match text {
+            Some(text) => project.extending_as_of(&self.parse(path, text), &classes),
+            None => project.extending(&classes),
+        };
+        Ok(serde_json::json!({ "types": types }))
+    }
+
     /// The open project `path` is in: the innermost.
     fn root_of(&self, path: &Path) -> Option<PathBuf> {
         lock(&self.opened)

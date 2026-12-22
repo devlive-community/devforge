@@ -28,7 +28,9 @@
 //! annotations, directly or by a meta-annotation (see
 //! [`devforge_java_ide::Project::annotated`]); `types` (`{path, names, text?}`) answers
 //! `{types}`, the types of the sources with binary names among `names` (see
-//! [`devforge_java_ide::Project::named`]).
+//! [`devforge_java_ide::Project::named`]); `extending` (`{path, classes, text?}`) answers
+//! `{types}`, the types of the sources below one of `classes`, each with `as`, how it extends
+//! them with their type arguments (see [`devforge_java_ide::Project::extending`]).
 //!
 //! Its implementation `inspector` of `org.devlive.devforge.platform.inspector` answers
 //! `inspect` for `devforge-cli inspect` (see [`inspect`]).
@@ -227,7 +229,7 @@ impl Plugin for JavaPlugin {
 
     fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
         self.augment_through(cx.host());
-        let known = matches!(call.method.as_str(), "annotated" | "types");
+        let known = matches!(call.method.as_str(), "annotated" | "types" | "extending");
         if call.implementation != "model" || !known {
             reply.send(Err(Error::new("plugin.service.unsupported")
                 .with("implementation", call.implementation)
@@ -239,10 +241,10 @@ impl Plugin for JavaPlugin {
         let spawned = std::thread::Builder::new()
             .name("java-model".into())
             .spawn(move || {
-                reply.send(if call.method == "types" {
-                    navigation.types(call.args, &sources)
-                } else {
-                    navigation.annotated(call.args, &sources)
+                reply.send(match call.method.as_str() {
+                    "types" => navigation.types(call.args, &sources),
+                    "extending" => navigation.extending(call.args, &sources),
+                    _ => navigation.annotated(call.args, &sources),
                 })
             });
         if let Err(error) = spawned {
