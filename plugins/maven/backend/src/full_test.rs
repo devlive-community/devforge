@@ -83,7 +83,7 @@ fn the_sidecar_gets_the_packages_jars() {
 #[test]
 fn foreign_failures_are_told_in_the_plugins_words() {
     assert_eq!(
-        failure(Error::new("bridge.runtime-missing")).code(),
+        failure(Error::new("bridge.runtime-undecided")).code(),
         "maven.full-import-failed"
     );
     assert_eq!(failure(Error::new("maven.io")).code(), "maven.io");

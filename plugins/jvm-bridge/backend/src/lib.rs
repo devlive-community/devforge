@@ -131,13 +131,14 @@ impl JvmBridgePlugin {
     }
 
     /// A running sidecar for `purpose`, with `services` (jars) on its class path; started on
-    /// the runtime in use when none runs. Fails with `bridge.runtime-missing` before a runtime
-    /// is installed (see [`Self::prepare`]) and `bridge.sidecar-missing` (`path`) when the
-    /// package lacks the sidecar.
-    pub fn sidecar(&self, purpose: &str, services: &[PathBuf]) -> Result<Arc<Sidecar>> {
-        let runtime = self
-            .in_use()
-            .ok_or_else(|| Error::new("bridge.runtime-missing"))?;
+    /// `runtime` (see [`Self::ensure_runtime`]; the one in use may be decided anew any time) when
+    /// none runs. Fails with `bridge.sidecar-missing` (`path`) when the package lacks the sidecar.
+    pub fn sidecar(
+        &self,
+        runtime: &Runtime,
+        purpose: &str,
+        services: &[PathBuf],
+    ) -> Result<Arc<Sidecar>> {
         let jar = self
             .dir
             .as_deref()
@@ -420,12 +421,12 @@ impl JvmBridgePlugin {
                     self.cancels_lock()
                         .insert(entry.clone(), Arc::clone(&cancelled));
                 }
-                let outcome = self.ensure_runtime(host).and_then(|_| {
+                let outcome = self.ensure_runtime(host).and_then(|runtime| {
                     if cancelled.load(Ordering::SeqCst) {
                         return Err(Error::cancelled());
                     }
                     let purpose = service::purpose_of(&call.caller.plugin, &args.purpose);
-                    let sidecar = self.sidecar(&purpose, &classpath)?;
+                    let sidecar = self.sidecar(&runtime, &purpose, &classpath)?;
                     // What the service tells about a call with a key (its log among it) goes
                     // to the caller, which shows it with that key's task.
                     let listener = entry.clone().map(|(caller, key)| -> Notes {

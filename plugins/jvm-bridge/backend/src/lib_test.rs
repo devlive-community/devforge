@@ -36,30 +36,15 @@ fn the_recorded_runtime_is_the_one_in_use() {
 }
 
 #[test]
-fn a_sidecar_needs_the_runtime_and_the_jar() {
-    let empty = JvmBridgePlugin::with_dirs(None, None);
-    assert_eq!(
-        empty.sidecar("test", &[]).expect_err("no runtime").code(),
-        "bridge.runtime-missing"
-    );
-
-    let temp = tempfile::tempdir().expect("temp");
-    let home = temp.path().join("runtime/jdk-25-jre");
-    std::fs::create_dir_all(home.join("bin")).expect("bin");
-    std::fs::write(home.join("bin").join(JAVA), "").expect("java");
+fn a_sidecar_needs_the_jar() {
     let runtime = Runtime {
         name: "jdk-25.0.2.1+4".into(),
         version: "25.0.2.1+4".into(),
-        home: home.clone(),
-        java: home.join("bin").join(JAVA),
+        home: PathBuf::from("/jdk-25"),
+        java: PathBuf::from("/jdk-25/bin/java"),
     };
-    std::fs::write(
-        temp.path().join("runtime/current.json"),
-        serde_json::to_string(&runtime).expect("json"),
-    )
-    .expect("write");
-    let package = temp.path().join("package");
-    let plugin = JvmBridgePlugin::with_dirs(Some(temp.path().to_path_buf()), Some(package.clone()));
-    let error = plugin.sidecar("test", &[]).expect_err("no jar");
+    // The runtime is the caller's: that none is in use (any more) does not matter.
+    let plugin = JvmBridgePlugin::with_dirs(None, Some(PathBuf::from("/nowhere")));
+    let error = plugin.sidecar(&runtime, "test", &[]).expect_err("no jar");
     assert_eq!(error.code(), "bridge.sidecar-missing");
 }

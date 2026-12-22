@@ -16,7 +16,6 @@
   "error.bridge.archive-invalid": "无法读取压缩包（{reason}）",
   "error.bridge.archive-entry": "压缩包里有不安全的条目：{path}",
   "error.bridge.io": "{path}：{reason}",
-  "error.bridge.runtime-missing": "构建工具使用的 Java 运行时尚未安装",
   "error.bridge.sidecar-missing": "插件包里缺少 JVM sidecar（{path}）",
   "error.bridge.sidecar-start": "JVM sidecar 无法启动（{reason}）",
   "error.bridge.sidecar-exited": "JVM sidecar 意外退出",
