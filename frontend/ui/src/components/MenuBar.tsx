@@ -77,11 +77,13 @@ interface ListProps {
 }
 
 function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRight, autoFocus }: ListProps) {
+  // One opened at a point may cover it, so a tall one stays whole when neither side has room.
+  const atPoint = !(anchor instanceof HTMLElement);
   const { refs, floatingStyles } = useFloating({
     placement,
     strategy: "fixed",
     whileElementsMounted: autoUpdate,
-    middleware: [offset(placement.startsWith("right") ? 4 : 2), flip(), shift({ padding: 6 })],
+    middleware: [offset(placement.startsWith("right") ? 4 : 2), flip(), shift({ padding: 6, crossAxis: atPoint })],
   });
   // A point (a context menu) only positions it; an element also scrolls and resizes with it.
   useLayoutEffect(() => {
@@ -138,7 +140,7 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
         {...{ [MENU_ATTRIBUTE]: "" }}
         style={floatingStyles}
         onKeyDown={onKeyDown}
-        className={cn(popupPanel, "min-w-52 overflow-visible")}
+        className={cn(popupPanel, "max-h-[calc(100vh-12px)] min-w-52 overflow-y-auto")}
       >
         {entries.map((entry, index) => {
           if (entry.kind === "separator") {
