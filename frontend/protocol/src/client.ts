@@ -25,6 +25,15 @@ export class RequestFailed extends Error {
     this.name = "RequestFailed";
     this.error = error;
   }
+
+  // Plugins' UI modules read a failed call as `{ code, params }`.
+  get code(): string {
+    return this.error.code;
+  }
+
+  get params(): DfpError["params"] {
+    return this.error.params;
+  }
 }
 
 export interface RequestOptions {

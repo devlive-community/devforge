@@ -1,4 +1,5 @@
 import { PluginErrorBoundary, loadModule, type ModuleError, type BackendApi, type PluginUiSdk } from "@devforge/plugin-ui";
+import { RequestFailed } from "@devforge/protocol";
 import * as ui from "@devforge/ui";
 import { Spinner } from "@devforge/ui";
 import * as React from "react";
@@ -23,7 +24,7 @@ export function pluginFileUrl(plugin: string, path: string, version: string): st
 
 async function call<T>(method: string, params: unknown): Promise<T> {
   const client = await core();
-  if (!client) throw new Error("no core");
+  if (!client) throw new RequestFailed({ code: "protocol.transport.closed" });
   return client.request<T>(method, params);
 }
 

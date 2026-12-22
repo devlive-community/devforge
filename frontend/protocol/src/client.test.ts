@@ -150,6 +150,11 @@ test("close fails waiting requests", async () => {
   await rejects(waiting, RequestFailed);
 });
 
+test("a failure reads as { code, params }, as plugins are promised", () => {
+  const { code, params } = new RequestFailed({ code: "git.failed", params: { reason: "no" } });
+  deepEqual({ code, params }, { code: "git.failed", params: { reason: "no" } });
+});
+
 test("splits bulk frames", () => {
   deepEqual(
     (({ id, bytes }) => ({ id, bytes: [...bytes] }))(splitBulk(bulk(258, [1, 2]))!),
