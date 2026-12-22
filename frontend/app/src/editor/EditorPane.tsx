@@ -10,6 +10,8 @@ import {
   type ChangeHandlers,
   type LineMarkerHandlers,
   type LineMarkerInfo,
+  type RunPlace,
+  type RunPlaceHandlers,
   type Completions,
   type DocumentInfo,
   type DocumentView,
@@ -52,7 +54,8 @@ import { choosePlace } from "./PlacePicker.tsx";
 import { closeChange, showChange } from "./ChangePopup.tsx";
 import { chooseGeneration } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
-import { openContextMenu } from "../chrome/contextMenu.tsx";
+import { runAt } from "../run/store.ts";
+import { openContextMenu, openMenu } from "../chrome/contextMenu.tsx";
 import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, type ExtractTarget } from "./ExtractDialog.tsx";
 import { askInline, type InlineSubject } from "./InlineDialog.tsx";
 import { askMembers, type MembersSubject } from "./MembersDialog.tsx";
@@ -981,9 +984,44 @@ export function EditorPane({
         else choosePlace(marker.targets, "definition", showTarget, pluginText(marker.plugin, marker.tooltip, marker.params));
       },
     };
+    // What the lines with a main method or a test run, from the same pause.
+    const placeHandlers: RunPlaceHandlers = {
+      tooltip: (places) => places.map((place) => i18next.t("run.here.run", { name: place.name })).join("\n"),
+      open: (places, line, anchor) => {
+        const box = anchor.getBoundingClientRect();
+        const start = (place: RunPlace, debug: boolean) =>
+          void runAt({ path: tab.document.path, text: created.view.state.doc.toString(), line, debug, type: place.type });
+        openMenu(
+          { x: box.right, y: box.bottom },
+          places.flatMap((place) => [
+            { kind: "item" as const, id: `run:${place.type}`, label: i18next.t("run.here.run", { name: place.name }), onSelect: () => start(place, false) },
+            {
+              kind: "item" as const,
+              id: `debug:${place.type}`,
+              label: i18next.t("run.here.debug", { name: place.name }),
+              disabled: !place.debuggable,
+              onSelect: () => start(place, true),
+            },
+          ]),
+        );
+      },
+    };
+    const fetchPlaces = async () => {
+      try {
+        const client = await core();
+        if (!client || !live) return;
+        const text = created.view.state.doc.toString();
+        const places = await client.request<RunPlace[]>("run/places", { path: tab.document.path, text });
+        // Typed on meanwhile: asked again after the pause.
+        if (live && created.view.state.doc.toString() === text) created.setRunPlaces(places, placeHandlers);
+      } catch (reason) {
+        console.warn("run/places", reason);
+      }
+    };
     const askMarkers = () => {
       clearTimeout(markersTimer);
       markersTimer = setTimeout(async () => {
+        void fetchPlaces();
         try {
           const client = await core();
           if (!client || !live) return;

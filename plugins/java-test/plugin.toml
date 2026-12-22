@@ -32,6 +32,10 @@ debugger = "java"
 tests = true
 # Run Current File in a test class makes one: of the method on that line, else of the class.
 produces = true
+# Marks those lines in the editor.
+places = [".java"]
+# The project's build system compiles the module first.
+builds = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

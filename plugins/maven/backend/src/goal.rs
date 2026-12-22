@@ -268,6 +268,36 @@ pub fn answer(
     Ok(json!({ "command": mvn, "args": args, "env": env, "cwd": folder }))
 }
 
+/// What compiles the module whose POM is `pom` (`tests`: and its tests) with the modules it
+/// needs: run from the one of `roots` the module is under, with the tool window's `choices`.
+pub fn build(
+    roots: &[PathBuf],
+    pom: &Path,
+    tests: bool,
+    choices: &crate::window::Options,
+) -> Options {
+    let folder = pom.parent().unwrap_or(pom);
+    let root = roots
+        .iter()
+        .filter(|root| folder.starts_with(root))
+        .max_by_key(|root| root.components().count())
+        .map_or(folder, PathBuf::as_path);
+    let phase = if tests { "test-compile" } else { "compile" };
+    let goals = match folder.strip_prefix(root) {
+        Ok(module) if !module.as_os_str().is_empty() => {
+            format!("-q -pl \"{}\" -am {phase}", module.display())
+        }
+        _ => format!("-q {phase}"),
+    };
+    Options {
+        goals,
+        working_directory: root.display().to_string(),
+        profiles: choices.switches(),
+        offline: choices.offline,
+        ..Options::default()
+    }
+}
+
 /// The answer to `debug`: `launch` with Maven's JVM waiting for a debugger on the local `port`.
 pub fn debug_answer(mut launch: Value, port: u16) -> Value {
     let agent =
@@ -307,18 +337,13 @@ pub fn from_window(
         .strip_prefix(project)
         .map(|path| path.display().to_string())
         .unwrap_or_else(|_| folder.display().to_string());
-    let profiles: Vec<String> = choices
-        .profiles
-        .iter()
-        .map(|(id, on)| if *on { id.clone() } else { format!("!{id}") })
-        .collect();
     json!({
         "name": format!("{module} [{goals}]"),
         "type": TYPE,
         "options": {
             "goals": goals,
             "workingDirectory": relative,
-            "profiles": profiles,
+            "profiles": choices.switches(),
             "offline": choices.offline,
         },
     })

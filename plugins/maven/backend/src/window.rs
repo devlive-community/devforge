@@ -35,6 +35,14 @@ pub struct Options {
 }
 
 impl Options {
+    /// The profiles switched, as Maven's `-P` takes them: `id`, or `!id` for one switched off.
+    pub fn switches(&self) -> Vec<String> {
+        self.profiles
+            .iter()
+            .map(|(id, on)| if *on { id.clone() } else { format!("!{id}") })
+            .collect()
+    }
+
     /// Switches profile `id` on, off, or (`None`) back to Maven's choice.
     pub fn set_profile(&mut self, id: &str, chosen: Option<bool>) {
         match chosen {

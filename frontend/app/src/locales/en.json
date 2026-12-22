@@ -315,6 +315,10 @@
       "start": {
         "failed": "{program} could not be started: {reason}"
       },
+      "build": {
+        "failed": "The build failed; its output says why",
+        "invalid": "The plugin did not say how to build this module"
+      },
       "launch": {
         "invalid": "The plugin did not say how to run this configuration"
       },
@@ -1011,7 +1015,9 @@
       "confirmQuitHint": "Unsaved changes are always asked about.",
       "reopenProjects": "Reopen projects at startup",
       "hotExit": "Keep unsaved changes when quitting",
-      "hotExitHint": "Quitting or closing a window never asks to save; open files and their unsaved changes come back next time."
+      "hotExitHint": "Quitting or closing a window never asks to save; open files and their unsaved changes come back next time.",
+      "buildBeforeRun": "Build before running",
+      "buildBeforeRunHint": "Compiles what a program or test needs before it runs, with the project’s own build tool. Off: runs what was last compiled."
     },
     "indexes": {
       "sharedUrl": "Shared index server",
@@ -1462,6 +1468,10 @@
       }
     },
     "temporary": "Temporary",
+    "here": {
+      "run": "Run “{name}”",
+      "debug": "Debug “{name}”"
+    },
     "noEditor": "Open a file to run it"
   },
   "debug": {

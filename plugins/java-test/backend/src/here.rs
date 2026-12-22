@@ -1,6 +1,7 @@
 //! The JUnit configuration of a source being edited (`produce` of the implementation
 //! `tests`): on a line of a test method, that method; elsewhere in a class with tests, the
-//! class; nothing in a class without tests.
+//! innermost class around it with tests; nothing in a source without tests. `places` lists the
+//! lines of those classes and methods.
 //!
 //! The source is read as text, not parsed: comments, strings and character literals are
 //! blanked first (lines kept), then each test annotation is followed to the method it marks
@@ -24,37 +25,152 @@ const TEST_ANNOTATIONS: [&str; 6] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestMethod {
     pub name: String,
+    /// The line its name is on.
+    pub line: usize,
     pub first: usize,
     pub last: usize,
 }
 
+/// A class (or interface, enum, record) and its lines, counted from 0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Class {
+    /// With the classes around it, as the JVM names it: `CartTest$Empty`.
+    name: String,
+    first: usize,
+    last: usize,
+}
+
+/// The classes with tests in a source and its test methods.
+struct Source {
+    package: Option<String>,
+    /// Outer ones before those in them.
+    classes: Vec<Class>,
+    methods: Vec<TestMethod>,
+}
+
+impl Source {
+    /// `None` for a file that is no Java source with tests.
+    fn read(path: &Path, text: &str) -> Option<Self> {
+        if path.extension().is_none_or(|e| e != "java") {
+            return None;
+        }
+        let code = blank(text);
+        let methods = test_methods(&code);
+        if methods.is_empty() {
+            return None;
+        }
+        let mut classes = classes_of(&code);
+        classes.retain(|class| {
+            methods
+                .iter()
+                .any(|m| (class.first..=class.last).contains(&m.line))
+        });
+        Some(Self {
+            package: package_of(&code),
+            classes,
+            methods,
+        })
+    }
+
+    /// The innermost class around `line`, else the first.
+    fn class_at(&self, line: usize) -> Option<&Class> {
+        self.classes
+            .iter()
+            .rfind(|class| (class.first..=class.last).contains(&line))
+            .or(self.classes.first())
+    }
+
+    fn method_at(&self, line: usize) -> Option<&TestMethod> {
+        self.methods
+            .iter()
+            .find(|m| (m.first..=m.last).contains(&line))
+    }
+
+    fn name_at(&self, line: usize) -> Option<String> {
+        let class = self.class_at(line)?.name.replace('$', ".");
+        Some(match self.method_at(line) {
+            Some(method) => format!("{class}.{}", method.name),
+            None => class,
+        })
+    }
+}
+
 /// The configuration for line `line` (counted from 0) of the source at `path`, its text `text`.
 pub fn produce(path: &Path, text: &str, line: usize) -> Option<Value> {
-    if path.extension().is_none_or(|e| e != "java") {
-        return None;
-    }
-    let code = blank(text);
-    let methods = test_methods(&code);
-    if methods.is_empty() {
-        return None;
-    }
-    let stem = path.file_stem()?.to_str()?;
-    let class = match package_of(&code) {
-        Some(package) => format!("{package}.{stem}"),
-        None => stem.to_string(),
+    let source = Source::read(path, text)?;
+    let simple = &source.class_at(line)?.name;
+    let class = match &source.package {
+        Some(package) => format!("{package}.{simple}"),
+        None => simple.clone(),
     };
-    Some(
-        match methods.iter().find(|m| (m.first..=m.last).contains(&line)) {
-            Some(method) => json!({
-                "name": format!("{stem}.{}", method.name),
-                "options": { "scope": "method", "className": class, "methodName": method.name },
-            }),
-            None => json!({
-                "name": stem,
-                "options": { "scope": "class", "className": class },
-            }),
-        },
-    )
+    let options = match source.method_at(line) {
+        Some(method) => {
+            json!({ "scope": "method", "className": class, "methodName": method.name })
+        }
+        None => json!({ "scope": "class", "className": class }),
+    };
+    Some(json!({ "name": source.name_at(line)?, "options": options }))
+}
+
+/// The lines of the source at `path` that run tests, with what [`produce`] calls them.
+pub fn places(path: &Path, text: &str) -> Vec<Value> {
+    let Some(source) = Source::read(path, text) else {
+        return Vec::new();
+    };
+    let mut lines: Vec<usize> = source.classes.iter().map(|class| class.first).collect();
+    lines.extend(source.methods.iter().map(|method| method.line));
+    lines.sort_unstable();
+    lines.dedup();
+    lines
+        .into_iter()
+        .filter_map(|line| Some(json!({ "line": line, "name": source.name_at(line)? })))
+        .collect()
+}
+
+/// The classes `code` (blanked) declares, in the order they start.
+fn classes_of(code: &str) -> Vec<Class> {
+    let line_of = |at: usize| code[..at].matches('\n').count();
+    let mut found: Vec<(Class, usize)> = Vec::new();
+    let mut at = 0;
+    while let Some(start) = code[at..].find(is_word).map(|offset| at + offset) {
+        let end = code[start..]
+            .find(|c: char| !is_word(c))
+            .map_or(code.len(), |offset| start + offset);
+        at = end;
+        // `Cart.class` is no declaration.
+        if !matches!(&code[start..end], "class" | "interface" | "enum" | "record")
+            || code[..start].ends_with('.')
+        {
+            continue;
+        }
+        let rest = code[end..].trim_start();
+        let name: String = rest.chars().take_while(|c| is_word(*c)).collect();
+        if name.is_empty() {
+            continue;
+        }
+        let Some(open) = code[end..].find(['{', ';', '=']).map(|offset| end + offset) else {
+            continue;
+        };
+        if code.as_bytes()[open] != b'{' {
+            continue;
+        }
+        let Some(close) = closing_brace(code, open) else {
+            continue;
+        };
+        let name = match found.iter().rfind(|(_, outer)| *outer > close) {
+            Some((outer, _)) => format!("{}${name}", outer.name),
+            None => name,
+        };
+        found.push((
+            Class {
+                name,
+                first: line_of(start),
+                last: line_of(close),
+            },
+            close,
+        ));
+    }
+    found.into_iter().map(|(class, _)| class).collect()
 }
 
 /// `text` with comments, strings and character literals turned into spaces; line breaks stay.
@@ -203,7 +319,7 @@ pub fn test_methods(code: &str) -> Vec<TestMethod> {
         if !TEST_ANNOTATIONS.contains(&simple) {
             continue;
         }
-        let Some((name, body)) = method_after(code, name_end) else {
+        let Some((name, name_at, body)) = method_after(code, name_end) else {
             continue;
         };
         let Some(end) = closing_brace(code, body) else {
@@ -211,6 +327,7 @@ pub fn test_methods(code: &str) -> Vec<TestMethod> {
         };
         found.push(TestMethod {
             name,
+            line: line_of(name_at),
             first: line_of(at),
             last: line_of(end),
         });
@@ -219,9 +336,9 @@ pub fn test_methods(code: &str) -> Vec<TestMethod> {
     found
 }
 
-/// The name of the method declared after `at` and where its body's `{` is: the first word
+/// The name of the method declared after `at`, where it is and where its body's `{` is: the first word
 /// followed by `(`, past other annotations and modifiers, then the `{` after its `)`.
-fn method_after(code: &str, at: usize) -> Option<(String, usize)> {
+fn method_after(code: &str, at: usize) -> Option<(String, usize, usize)> {
     let bytes = code.as_bytes();
     let mut i = at;
     // The annotation's own arguments.
@@ -261,7 +378,7 @@ fn method_after(code: &str, at: usize) -> Option<(String, usize)> {
                 }
                 let close = matching(code, i, b'(', b')')?;
                 let body = close + code[close..].find(['{', ';'])?;
-                return (bytes[body] == b'{').then(|| (name.to_string(), body));
+                return (bytes[body] == b'{').then(|| (name.to_string(), name_start, body));
             }
             _ => i += 1,
         }

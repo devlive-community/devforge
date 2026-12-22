@@ -185,12 +185,12 @@ export async function runHere(debug = false): Promise<void> {
     toast({ title: i18next.t("run.noEditor") });
     return;
   }
-  const started = await attempt<{ configuration: string; execution: Execution }>("run/startHere", {
-    path,
-    text: place.text,
-    line: place.line,
-    debug,
-  });
+  await runAt({ path, text: place.text, line: place.line, debug });
+}
+
+/** Runs what is at `line` (from 0) of the file at `path`: of the run configuration type `type`, if given. */
+export async function runAt(at: { path: string; text: string; line: number; debug: boolean; type?: string }): Promise<void> {
+  const started = await attempt<{ configuration: string; execution: Execution }>("run/startHere", at);
   if (!started) return;
   adopt(started.execution);
   await loadConfigurations();

@@ -377,26 +377,41 @@ impl GradlePlugin {
             project,
             configuration,
         } = parse(args)?;
-        let options = configuration.options;
-        let folder = task::working_folder(&project, &options, self.read_nested(host));
+        self.answer_task(host, &project, &configuration.options)
+    }
+
+    /// How to compile a module before it runs; null for one Gradle does not know.
+    fn build(&self, host: &Host, args: &Value) -> Result<Value> {
+        let project = PathBuf::from(args["project"].as_str().unwrap_or_default());
+        let gradle = &args["module"]["properties"]["gradle"];
+        let (Some(path), Some(dir)) = (gradle["path"].as_str(), gradle["dir"].as_str()) else {
+            return Ok(Value::Null);
+        };
+        let roots = import::build_roots(&project, self.read_nested(host));
+        let options = task::build(&roots, path, Path::new(dir), args["tests"] == true);
+        self.answer_task(host, &project, &options)
+    }
+
+    fn answer_task(&self, host: &Host, project: &Path, options: &task::Options) -> Result<Value> {
+        let folder = task::working_folder(project, options, self.read_nested(host));
         let places = self.places.clone().unwrap_or_else(Places::current);
-        let gradle = task::gradle(&project, &folder, &options, || {
+        let gradle = task::gradle(project, &folder, options, || {
             detect(&places)
                 .into_iter()
                 .find_map(|found| found.executables.get("gradle").cloned())
         })?;
         // The JDK the build is imported with, from the build whose wrapper runs.
-        let build = task::wrapper(&project, &folder)
+        let build = task::wrapper(project, &folder)
             .and_then(|script| script.parent().map(Path::to_path_buf))
             .unwrap_or_else(|| folder.clone());
         let java_home = if options.jdk.trim().is_empty() {
-            self.runner_for(host, &project, &build)
+            self.runner_for(host, project, &build)
                 .ok()
                 .and_then(|(_, _, java)| java)
         } else {
             None
         };
-        task::answer(&options, &gradle, &folder, java_home.as_deref())
+        task::answer(options, &gradle, &folder, java_home.as_deref())
     }
 
     fn releases(&self, host: &Host) -> Result<Vec<catalog::Release>> {
@@ -461,6 +476,7 @@ impl Plugin for GradlePlugin {
                 let ProjectArgs { project } = parse(args)?;
                 self.import(host, &project)
             }
+            (task::IMPLEMENTATION, "build") => self.build(host, &args),
             (task::IMPLEMENTATION, "launch") => self.launch_task(host, args),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

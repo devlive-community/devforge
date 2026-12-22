@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use super::{blank, produce, test_methods};
+use super::{blank, places, produce, test_methods};
 
 const SOURCE: &str = r#"package com.shop;
 
@@ -68,4 +68,34 @@ fn sources_without_tests_make_nothing() {
         None
     );
     assert_eq!(produce(Path::new("/w/notes.txt"), SOURCE, 9), None);
+}
+
+#[test]
+fn tests_of_a_nested_class_run_in_it() {
+    let source = "class CartTest {\n  @Test void all() {}\n  @Nested\n  class Empty {\n    Class<?> c = Cart.class;\n\n    @Test\n    void isEmpty() {}\n  }\n  record Item(int n) {}\n}\n";
+    let path = Path::new("/w/CartTest.java");
+    let at = |line| produce(path, source, line).expect("made");
+    assert_eq!(at(7)["options"]["className"], "CartTest$Empty");
+    assert_eq!(at(7)["name"], "CartTest.Empty.isEmpty");
+    assert_eq!(at(3)["options"]["className"], "CartTest$Empty");
+    assert_eq!(at(9)["options"]["className"], "CartTest");
+    assert_eq!(
+        places(path, source),
+        [
+            json!({ "line": 0, "name": "CartTest" }),
+            json!({ "line": 1, "name": "CartTest.all" }),
+            json!({ "line": 3, "name": "CartTest.Empty" }),
+            json!({ "line": 7, "name": "CartTest.Empty.isEmpty" }),
+        ]
+    );
+}
+
+#[test]
+fn a_test_is_marked_on_the_line_of_its_name() {
+    let lines: Vec<Option<u64>> = places(file(), SOURCE)
+        .iter()
+        .map(|place| place["line"].as_u64())
+        .collect();
+    assert_eq!(lines, [Some(4), Some(8), Some(14)]);
+    assert!(places(Path::new("/w/App.java"), "class App {}").is_empty());
 }

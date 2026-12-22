@@ -51,6 +51,11 @@ title = "toolwindow.gradle"
 icon = "package"
 module = "ui/gradle/index.js"
 
+# Compiles a Gradle project's classes before a program or test of it runs.
+[[extensions."org.devlive.devforge.platform.buildSystem"]]
+id = "gradle"
+impl = "task"
+
 # Gradle tasks as run configurations: the platform asks the implementation `task` for `launch`.
 # The tool window runs a build's tasks the same way, without saving a configuration.
 [[extensions."org.devlive.devforge.platform.runConfigurationType"]]

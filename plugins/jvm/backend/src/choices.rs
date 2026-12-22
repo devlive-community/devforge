@@ -5,7 +5,8 @@
 //! - `module`: the project's Java modules;
 //! - `jdk`: the JDKs on this machine, by folder, with their vendor and version.
 //!
-//! It also makes the application configuration of a source being edited (see [`produce`]).
+//! It also makes the application configuration of a source being edited (see [`produce`]), and says which
+//! of its lines run it (see [`places`]).
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
@@ -120,14 +121,62 @@ pub fn produce(path: &Path, text: &str) -> Option<Value> {
     Some(json!({ "name": stem, "options": { "mainClass": class } }))
 }
 
+/// The lines (counted from 0) of the Java source at `path` that run it: its class's and its main
+/// method's; none when it declares no main method.
+pub fn places(path: &Path, text: &str) -> Vec<Value> {
+    let code = without_comments(text);
+    let (Some(stem), Some(main)) = (
+        path.file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|_| path.extension().is_some_and(|e| e == "java")),
+        main_at(&code),
+    ) else {
+        return Vec::new();
+    };
+    let line_of = |at: usize| code[..at].matches('\n').count();
+    let mut lines = vec![line_of(main)];
+    lines.extend(class_at(&code, stem).map(line_of));
+    lines.sort_unstable();
+    lines.dedup();
+    lines
+        .into_iter()
+        .map(|line| json!({ "line": line, "name": stem }))
+        .collect()
+}
+
+/// Where `code` (without comments) declares the class `name`.
+fn class_at(code: &str, name: &str) -> Option<usize> {
+    ["class", "interface", "enum", "record"]
+        .iter()
+        .flat_map(|keyword| code.match_indices(keyword))
+        .find(|(at, keyword)| {
+            let rest = &code[at + keyword.len()..];
+            code[..*at]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !is_word(c) && c != '.')
+                && rest.starts_with(char::is_whitespace)
+                && rest
+                    .trim_start()
+                    .strip_prefix(name)
+                    .is_some_and(|after| !after.starts_with(is_word))
+        })
+        .map(|(at, _)| at)
+}
+
 /// Whether a Java source declares a main method: `static void main(String…)`, or an instance
 /// `void main(` as later Javas allow.
 pub fn declares_main(text: &str) -> bool {
-    let code = without_comments(text);
-    let mut rest = code.as_str();
-    while let Some(at) = rest.find("void") {
-        let before = &rest[..at];
-        let tail = &rest[at + 4..];
+    main_at(&without_comments(text)).is_some()
+}
+
+/// Where `code` (without comments) declares its main method.
+fn main_at(code: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(offset) = code[from..].find("void") {
+        let at = from + offset;
+        let before = &code[..at];
+        let tail = &code[at + 4..];
         let word_start = before.chars().next_back().is_none_or(|c| !is_word(c));
         let word_end = tail.starts_with(char::is_whitespace);
         if word_start
@@ -135,11 +184,11 @@ pub fn declares_main(text: &str) -> bool {
             && let Some(args) = tail.trim_start().strip_prefix("main")
             && args.trim_start().starts_with('(')
         {
-            return true;
+            return Some(at);
         }
-        rest = &rest[at + 4..];
+        from = at + 4;
     }
-    false
+    None
 }
 
 fn is_word(c: char) -> bool {
@@ -195,7 +244,7 @@ fn skip_annotations(mut text: &str) -> &str {
 }
 
 /// `text` with its comments blanked out and its string and character literals emptied, so
-/// neither is taken for code.
+/// neither is taken for code; its lines stay where they were.
 fn without_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -216,6 +265,9 @@ fn without_comments(text: &str) -> String {
                     if last == '*' && next == '/' {
                         break;
                     }
+                    if next == '\n' {
+                        out.push('\n');
+                    }
                     last = next;
                 }
                 out.push(' ');
@@ -226,6 +278,9 @@ fn without_comments(text: &str) -> String {
                 for next in chars.by_ref() {
                     if escaped {
                         escaped = false;
+                        if next == '\n' {
+                            out.push('\n');
+                        }
                     } else if next == '\\' {
                         escaped = true;
                     } else if next == c || next == '\n' {

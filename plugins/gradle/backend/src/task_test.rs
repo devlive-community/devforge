@@ -169,3 +169,16 @@ fn the_window_runs_a_task_of_a_build_in_its_folder() {
     assert_eq!(configuration["options"]["workingDirectory"], "server");
     assert_eq!(configuration["options"]["offline"], true);
 }
+
+#[test]
+fn a_project_is_compiled_from_its_build() {
+    let roots = [PathBuf::from("/p/api")];
+    let made = build(&roots, ":core", Path::new("/p/api/core"), true);
+    assert_eq!(made.working_directory, "/p/api");
+    assert_eq!(
+        arguments(&made).expect("arguments"),
+        ["-q", ":core:testClasses"]
+    );
+    let made = build(&roots, ":", Path::new("/p/api"), false);
+    assert_eq!(arguments(&made).expect("arguments"), ["-q", ":classes"]);
+}

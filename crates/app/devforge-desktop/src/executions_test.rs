@@ -529,7 +529,7 @@ fn what_is_at_a_place_runs_as_a_temporary_configuration_until_saved() {
     let file = f.dir.path().join("Main.java");
     let started = f
         .executions
-        .start_here(WINDOW, &file, "main", 0, false)
+        .start_here(WINDOW, &file, "main", 0, None, false)
         .expect("runs");
     assert_eq!(started["configuration"], "Main");
     assert_eq!(
@@ -552,7 +552,7 @@ fn what_is_at_a_place_runs_as_a_temporary_configuration_until_saved() {
     // Inside a test the test type wins.
     let test = f
         .executions
-        .start_here(WINDOW, &file, "main", 3, false)
+        .start_here(WINDOW, &file, "main", 3, None, false)
         .expect("test");
     assert_eq!(test["configuration"], "MainTest");
     let names: Vec<String> = f
@@ -573,7 +573,7 @@ fn what_is_at_a_place_runs_as_a_temporary_configuration_until_saved() {
     .expect("save");
     let again = f
         .executions
-        .start_here(WINDOW, &file, "main", 0, false)
+        .start_here(WINDOW, &file, "main", 0, None, false)
         .expect("again");
     assert_eq!(again["configuration"], "Main");
     let listing = f.executions.listing(f.dir.path());
@@ -588,7 +588,140 @@ fn nothing_to_run_at_a_place_says_so() {
         .set_caller(|_plugin, _implementation, _method, _args, _timeout| Ok(Value::Null));
     let refused = f
         .executions
-        .start_here(WINDOW, &f.dir.path().join("notes.txt"), "", 0, false)
+        .start_here(WINDOW, &f.dir.path().join("notes.txt"), "", 0, None, false)
         .expect_err("nothing");
     assert_eq!(refused.code(), "run.here.nothing");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_lines_that_run_are_told_and_the_type_chosen_runs() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    let payload = |id: &str, tests: bool| json!({ "id": id, "title": "t", "impl": id, "schema": { "type": "object" }, "produces": true, "places": [".java"], "tests": tests });
+    for (id, tests) in [("app", false), ("check", true), ("broken", false)] {
+        f.types
+            .add(type_def(&manifest, &payload(id, tests)).expect("type"));
+    }
+    let mut lone = payload("lone", false);
+    lone["produces"] = json!(false);
+    assert!(type_def(&manifest, &lone).is_err(), "places needs produces");
+    f.executions
+        .set_caller(|_plugin, implementation, method, _args, _timeout| {
+            Ok(match (method, implementation) {
+                ("places", "broken") => json!({}),
+                ("places", "app") => json!({ "places": [{ "line": 4, "name": "Main" }, { "line": 1, "name": "Main" }] }),
+                ("places", _) => json!({ "places": [{ "line": 1, "name": "All" }] }),
+                ("produce", "app") => json!({ "name": "Main" }),
+                ("produce", _) => json!({ "name": "All" }),
+                _ => json!({ "command": "true" }),
+            })
+        });
+    let file = f.dir.path().join("Main.JAVA");
+    let places = f.executions.places(WINDOW, &file, "").expect("places");
+    let told: Vec<(usize, &str, bool)> = places
+        .iter()
+        .map(|p| (p.line, p.name.as_str(), p.tests))
+        .collect();
+    assert_eq!(
+        told,
+        [(1, "All", true), (1, "Main", false), (4, "Main", false)]
+    );
+    let other = f.dir.path().join("notes.txt");
+    assert!(
+        f.executions
+            .places(WINDOW, &other, "")
+            .expect("other")
+            .is_empty()
+    );
+
+    let started = f
+        .executions
+        .start_here(WINDOW, &file, "", 1, Some(&places[1].kind), false)
+        .expect("runs");
+    assert_eq!(
+        started["configuration"], "Main",
+        "though the test type is first"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn what_runs_is_built_first_and_a_failed_build_ends_the_run() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    f.types.add(
+        type_def(
+            &manifest,
+            &json!({ "id": "app", "title": "t", "impl": "app", "schema": { "type": "object" }, "builds": true }),
+        )
+        .expect("type"),
+    );
+    let system = crate::run_configurations::build_system(
+        &manifest.plugin.id,
+        &json!({ "id": "make", "impl": "make" }),
+    );
+    f.types.add_build_system(system.expect("build system"));
+    f.executions
+        .set_caller(|_plugin, implementation, method, args, _timeout| {
+            let script = |script: &str| json!({ "command": "sh", "args": ["-c", script] });
+            let options = &args["configuration"]["options"];
+            Ok(match (implementation, method) {
+                ("app", "module") => json!({
+                    "module": { "properties": { "make": { "script": options["build"] } } },
+                    "tests": true,
+                }),
+                ("make", "build") => {
+                    assert_eq!(args["tests"], true);
+                    script(
+                        args["module"]["properties"]["make"]["script"]
+                            .as_str()
+                            .unwrap_or_default(),
+                    )
+                }
+                _ => script("echo ran; cat built"),
+            })
+        });
+    let build = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let chosen = Arc::clone(&build);
+    f.executions
+        .set_before(move |_project| Ok(chosen.load(std::sync::atomic::Ordering::SeqCst)));
+    let run = |name: &str, script: &str| {
+        let configuration = Configuration {
+            name: name.into(),
+            kind: f.types.list()[1]["id"].as_str().expect("type").into(),
+            options: json!({ "build": script }),
+        };
+        save(f.dir.path(), &configuration, None).expect("save");
+        let started = f.executions.start(WINDOW, name, false, &[]).expect("start");
+        started["id"].as_u64().expect("id")
+    };
+
+    let id = run("good", "echo building; echo fresh > built");
+    assert_eq!(finished(&f, id)["exitCode"], 0);
+    assert_eq!(text(&f, id, "stdout"), "building\nran\nfresh\n");
+
+    let id = run("bad", "echo broken >&2; exit 3");
+    let ended = finished(&f, id);
+    assert_eq!(ended["error"]["code"], "run.build.failed");
+    assert_eq!(text(&f, id, "stderr"), "broken\n");
+    assert_eq!(text(&f, id, "stdout"), "", "nothing ran");
+
+    let id = run("slow", "echo started; sleep 30");
+    until("it builds", || text(&f, id, "stdout") == "started\n");
+    f.executions.stop(id).expect("stop");
+    let ended = finished(&f, id);
+    assert_eq!(ended["error"], Value::Null, "stopped, not failed");
+    assert_eq!(text(&f, id, "stdout"), "started\n", "nothing ran");
+
+    build.store(false, std::sync::atomic::Ordering::SeqCst);
+    let id = run("off", "echo building");
+    finished(&f, id);
+    assert_eq!(text(&f, id, "stdout"), "ran\nfresh\n");
 }

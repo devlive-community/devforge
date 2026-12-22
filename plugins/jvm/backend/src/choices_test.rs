@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 
-use super::{declares_main, jdks, main_classes, modules, package_of, produce};
+use super::{declares_main, jdks, main_classes, modules, package_of, places, produce};
 use crate::detect::{FoundJdk, Source};
 
 #[test]
@@ -118,4 +118,22 @@ fn a_class_with_a_main_method_makes_an_application_configuration() {
         None
     );
     assert_eq!(produce(std::path::Path::new("/w/notes.txt"), main), None);
+}
+
+#[test]
+fn the_class_and_its_main_method_are_the_lines_that_run() {
+    let source = "/*\n * class App {}\n */\npackage a;\n\n// void main()\npublic class App {\n    Class<?> c = App.class;\n\n    public static void main(String[] args) {}\n}\n";
+    let app = std::path::Path::new("/w/App.java");
+    assert_eq!(
+        places(app, source),
+        [
+            json!({ "line": 6, "name": "App" }),
+            json!({ "line": 9, "name": "App" }),
+        ]
+    );
+    assert_eq!(
+        places(app, "void main() {}"),
+        [json!({ "line": 0, "name": "App" })]
+    );
+    assert!(places(app, "class App {}").is_empty());
 }

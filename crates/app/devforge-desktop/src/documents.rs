@@ -699,6 +699,20 @@ impl Documents {
         Ok(dirty.len())
     }
 
+    /// Saves the documents under `folder` with unsaved changes.
+    pub fn save_under(&self, folder: &Path) -> Result<()> {
+        for id in self.manager.dirty_documents() {
+            let inside = self
+                .manager
+                .snapshot(id)
+                .is_some_and(|snapshot| Path::new(&info(&snapshot).path).starts_with(folder));
+            if inside {
+                self.save(id)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Releases one open of `id` by `window`.
     pub fn close(&self, window: &str, id: DocumentId) -> Result<()> {
         {

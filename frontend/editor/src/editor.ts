@@ -20,6 +20,7 @@ import {
 } from "@codemirror/view";
 
 import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from "./annotations.ts";
+import { runPlaces, setRunPlaces, type RunPlace, type RunPlaceHandlers } from "./runPlaces.ts";
 import { lineMarkers, setLineMarkers, type LineMarkerHandlers, type LineMarkerInfo } from "./lineMarkers.ts";
 import { type ChangeHandlers, changeMarkers, gotoChange, rollbackChanges, rollbackSelected, setChangeBase } from "./changeMarkers.ts";
 import type { LineChange } from "./lineChanges.ts";
@@ -203,6 +204,8 @@ export interface Editor {
   /** Puts plugins' line markers in the gutter, shown and opened with `handlers`; `null`
    * takes them away. */
   setLineMarkers(markers: LineMarkerInfo[] | null, handlers?: LineMarkerHandlers): void;
+  /** Marks the lines that can be run, with `handlers`; `null` takes the marks away. */
+  setRunPlaces(places: RunPlace[] | null, handlers?: RunPlaceHandlers): void;
   /** Marks the lines changed since `base` beside the line numbers, opening a change with
    * `handlers`; `null` takes the marks away. */
   setChangeBase(base: string | null, handlers?: ChangeHandlers): void;
@@ -438,6 +441,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     annotations(),
     // The user's settings: font size, tabs, wrapping, line numbers (the first gutter).
     settings.of(optionExtensions(options.options ?? DEFAULT_OPTIONS)),
+    // What can be run, right of the line numbers.
+    runPlaces(),
     // Plugins' markers leading elsewhere, right of the line numbers.
     lineMarkers(),
     options.breakpoints ? breakpoints(options.breakpoints) : [],
@@ -630,6 +635,9 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     setLineMarkers(markers, handlers) {
       view?.dispatch({ effects: setLineMarkers.of(markers && handlers ? { markers, handlers } : null) });
+    },
+    setRunPlaces(places, handlers) {
+      view?.dispatch({ effects: setRunPlaces.of(places && handlers ? { places, handlers } : null) });
     },
     setChangeBase(base, handlers) {
       view?.dispatch({ effects: setChangeBase.of(base !== null && handlers ? { base, handlers } : null) });

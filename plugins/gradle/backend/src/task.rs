@@ -190,6 +190,22 @@ fn environment(lines: &[String]) -> Result<Map<String, Value>> {
     Ok(env)
 }
 
+/// What compiles the Gradle project `path` (`:app`; `tests`: and its tests), whose folder is
+/// `dir`, run from the one of `roots` it is under.
+pub fn build(roots: &[PathBuf], path: &str, dir: &Path, tests: bool) -> Options {
+    let root = roots
+        .iter()
+        .filter(|root| dir.starts_with(root))
+        .max_by_key(|root| root.components().count())
+        .map_or(dir, PathBuf::as_path);
+    let task = if tests { "testClasses" } else { "classes" };
+    Options {
+        tasks: format!("-q \"{}:{task}\"", path.trim_end_matches(':')),
+        working_directory: root.display().to_string(),
+        ..Options::default()
+    }
+}
+
 /// The launch answer: `gradle` with the options' arguments in `folder`; `java_home` is the JDK
 /// to set when the options name none.
 pub fn answer(

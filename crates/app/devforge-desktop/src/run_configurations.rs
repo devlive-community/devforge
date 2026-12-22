@@ -40,6 +40,19 @@
 //! that inside a test the test runs. Such a configuration is not written to the project: it
 //! is kept, as temporary, until the user saves it or [`TEMPORARY_LIMIT`] newer ones push it out.
 //!
+//! To show in the editor which lines can be run, such a type lists the file name endings it knows
+//! (`places = [".java"]`); its code is then asked `places` with `{project, path, text}` and
+//! answers `{places: [{line, name}]}`: lines (counted from 0) for which `produce` makes a
+//! configuration, and its name.
+//!
+//! A type whose programs come from the project's sources says so (`builds = true`): before a run
+//! its code is asked `module` with `{project, configuration}` and answers `{module, tests}`, the
+//! module (as in the project model) whose classes run and whether its tests do, or null. The
+//! build system that module belongs to brings them up to date. Build systems are contributions
+//! to [`BUILD_SYSTEM_POINT`], `{id, impl}`, where `id` is the key of the module's `properties`
+//! their importer writes; asked `build` with `{project, module, tests}` their code answers a
+//! command as `launch` does, or null when there is nothing to build.
+//!
 //! A project keeps its configurations in `.devforge/run/`, one TOML file each, so they can be
 //! shared with the project:
 //!
@@ -78,6 +91,14 @@ pub const DEBUG: &str = "debug";
 pub const LOCATE: &str = "locate";
 /// The method a type's code is asked for a configuration of what is at a place of a file.
 pub const PRODUCE: &str = "produce";
+/// Build systems: what compiles a module before it runs.
+pub const BUILD_SYSTEM_POINT: &str = "org.devlive.devforge.platform.buildSystem";
+/// The method a type's code is asked which module a configuration runs.
+pub const MODULE: &str = "module";
+/// The method a build system's code is asked how to build a module.
+pub const BUILD: &str = "build";
+/// The method a type's code is asked which lines of a file it can run.
+pub const PLACES: &str = "places";
 /// Temporary configurations a project keeps, at most.
 pub const TEMPORARY_LIMIT: usize = 5;
 
@@ -107,6 +128,10 @@ pub struct TypeDef {
     pub tests: bool,
     /// Whether its code makes configurations from a place of a file ([`PRODUCE`]).
     pub produces: bool,
+    /// The endings of the files whose lines its code says it can run ([`PLACES`]).
+    pub places: Vec<String>,
+    /// Whether what it runs is built from the project's sources first ([`MODULE`]).
+    pub builds: bool,
 }
 
 impl TypeDef {
@@ -143,6 +168,42 @@ struct TypePayload {
     tests: bool,
     #[serde(default)]
     produces: bool,
+    #[serde(default)]
+    places: Vec<String>,
+    #[serde(default)]
+    builds: bool,
+}
+
+/// A build system a plugin contributes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildSystem {
+    pub plugin: PluginId,
+    /// The key of the `properties` of the modules it builds.
+    pub id: String,
+    pub implementation: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BuildSystemPayload {
+    id: String,
+    #[serde(rename = "impl")]
+    implementation: String,
+}
+
+/// A plugin's contribution `payload` to [`BUILD_SYSTEM_POINT`].
+pub fn build_system(plugin: &PluginId, payload: &Value) -> Result<BuildSystem> {
+    let parsed: BuildSystemPayload = serde_json::from_value(payload.clone()).map_err(|e| {
+        Error::new("plugin.contribution.invalid")
+            .with("plugin", plugin.as_str())
+            .with("contribution", BUILD_SYSTEM_POINT)
+            .with("reason", e.to_string())
+    })?;
+    Ok(BuildSystem {
+        plugin: plugin.clone(),
+        id: parsed.id,
+        implementation: parsed.implementation,
+    })
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -166,6 +227,9 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
     if parsed.schema.get("type") != Some(&json!("object")) {
         return Err(invalid(plugin, "schema must be an object schema"));
     }
+    if !parsed.places.is_empty() && !parsed.produces {
+        return Err(invalid(plugin, "places needs produces"));
+    }
     Ok(TypeDef {
         plugin: plugin.clone(),
         id: format!("{plugin}/{}", parsed.id),
@@ -179,6 +243,8 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
         debugger: parsed.debugger.filter(|d| !d.trim().is_empty()),
         tests: parsed.tests,
         produces: parsed.produces,
+        places: parsed.places,
+        builds: parsed.builds,
     })
 }
 
@@ -220,6 +286,8 @@ pub fn command_type() -> TypeDef {
         debugger: None,
         tests: false,
         produces: false,
+        places: Vec::new(),
+        builds: false,
     }
 }
 
@@ -260,12 +328,14 @@ pub struct Listing {
 #[derive(Debug)]
 pub struct RunTypes {
     defs: RwLock<Vec<TypeDef>>,
+    build_systems: RwLock<Vec<BuildSystem>>,
 }
 
 impl Default for RunTypes {
     fn default() -> Self {
         Self {
             defs: RwLock::new(vec![command_type()]),
+            build_systems: RwLock::default(),
         }
     }
 }
@@ -282,6 +352,27 @@ impl RunTypes {
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|d| &d.plugin != plugin || d.starter == Starter::Command);
+        self.build_systems
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|b| &b.plugin != plugin);
+    }
+
+    pub fn add_build_system(&self, system: BuildSystem) {
+        self.build_systems
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(system);
+    }
+
+    /// The build system of `module`, an entity of the project model.
+    pub fn build_system_of(&self, module: &Value) -> Option<BuildSystem> {
+        self.build_systems
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .find(|b| module["properties"][&b.id].is_object())
+            .cloned()
     }
 
     pub fn get(&self, id: &str) -> Option<TypeDef> {
@@ -314,6 +405,17 @@ impl RunTypes {
             .cloned()
             .collect();
         found.sort_by_key(|d| !d.tests);
+        found
+    }
+
+    /// Of [`Self::producers`], those that say which lines of the file at `path` they can run.
+    pub fn placers(&self, path: &Path) -> Vec<TypeDef> {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let mut found = self.producers();
+        found.retain(|d| d.places.iter().any(|e| name.ends_with(&e.to_lowercase())));
         found
     }
 

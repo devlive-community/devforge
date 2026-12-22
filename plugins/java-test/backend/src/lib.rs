@@ -136,6 +136,19 @@ impl TestPlugin {
         launch::answer(&options, &java, &classpath, runner)
     }
 
+    /// The module a configuration tests, for the platform to build before it runs.
+    fn module(host: &Host, args: LaunchArgs) -> Result<Value> {
+        let options = args.configuration.options;
+        let model = Self::model(host, &args.project)?;
+        let name = model::module_of(
+            &model,
+            &options.module,
+            &options.class_name,
+            &options.package_name,
+        )?;
+        Ok(json!({ "module": model["modules"][&name], "tests": true }))
+    }
+
     /// Where the test at `location` is written.
     fn locate(host: &Host, args: &Value) -> Result<Value> {
         let project = args["project"]
@@ -162,6 +175,7 @@ impl Plugin for TestPlugin {
                 let launch = self.launch(host, parse(args)?)?;
                 Ok(launch::debug_answer(launch, launch::free_port()?))
             }
+            (IMPLEMENTATION, "module") => Self::module(host, parse(args)?),
             (IMPLEMENTATION, "locate") => Self::locate(host, &args),
             (IMPLEMENTATION, "produce") => {
                 let path = args["path"].as_str().unwrap_or_default();
@@ -171,6 +185,11 @@ impl Plugin for TestPlugin {
                     .and_then(|l| usize::try_from(l).ok())
                     .unwrap_or(0);
                 Ok(here::produce(Path::new(path), text, line).unwrap_or(Value::Null))
+            }
+            (IMPLEMENTATION, "places") => {
+                let path = args["path"].as_str().unwrap_or_default();
+                let text = args["text"].as_str().unwrap_or_default();
+                Ok(json!({ "places": here::places(Path::new(path), text) }))
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

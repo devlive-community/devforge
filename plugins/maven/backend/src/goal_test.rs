@@ -6,7 +6,7 @@ use devforge_process_sdk::roots::Nested;
 use serde_json::json;
 
 use super::{
-    Options, answer, arguments, debug_answer, fallback_java_home, from_window, maven, words,
+    Options, answer, arguments, build, debug_answer, fallback_java_home, from_window, maven, words,
     working_folder, wrapper,
 };
 use crate::window;
@@ -277,4 +277,35 @@ fn without_a_working_folder_maven_runs_in_the_maven_project_below() {
         working_folder(dir.path(), &Options::default(), Nested::default()),
         dir.path().to_path_buf()
     );
+}
+
+#[test]
+fn a_module_is_compiled_from_its_root_with_what_it_needs() {
+    let roots = [PathBuf::from("/p/backend"), PathBuf::from("/p/tools")];
+    let choices = window::Options {
+        offline: true,
+        profiles: BTreeMap::from([("dev".to_string(), true), ("prod".to_string(), false)]),
+    };
+    let made = build(&roots, Path::new("/p/backend/core/pom.xml"), true, &choices);
+    assert_eq!(made.working_directory, "/p/backend");
+    assert_eq!(
+        arguments(&made).expect("arguments"),
+        [
+            "--offline",
+            "-Pdev,!prod",
+            "-q",
+            "-pl",
+            "core",
+            "-am",
+            "test-compile"
+        ]
+    );
+    let made = build(
+        &roots,
+        Path::new("/p/tools/pom.xml"),
+        false,
+        &window::Options::default(),
+    );
+    assert_eq!(made.working_directory, "/p/tools");
+    assert_eq!(arguments(&made).expect("arguments"), ["-q", "compile"]);
 }

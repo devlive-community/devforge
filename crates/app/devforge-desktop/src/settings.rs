@@ -40,6 +40,8 @@ pub const LANGUAGE: &str = "appearance.language";
 pub const CONFIRM_QUIT: &str = "system.confirmQuit";
 /// Whether unsaved changes are kept when quitting or closing a window (see `hot_exit.rs`).
 pub const HOT_EXIT: &str = "system.hotExit";
+/// Whether what runs is built from the project's sources first (see `executions.rs`).
+pub const BUILD_BEFORE_RUN: &str = "system.buildBeforeRun";
 /// Whether the projects open at quit open again at start.
 pub const REOPEN_PROJECTS: &str = "system.reopenProjects";
 /// The network section: proxy, certificates and mirrors for downloads (see `downloads.rs`).
@@ -245,6 +247,11 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "type": "boolean", "default": true,
                         "title": "settings.system.hotExit",
                         "description": "settings.system.hotExitHint", "x-order": 3
+                    },
+                    "buildBeforeRun": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.system.buildBeforeRun",
+                        "description": "settings.system.buildBeforeRunHint", "x-order": 4
                     }
                 }
             }),

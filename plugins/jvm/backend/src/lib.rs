@@ -202,6 +202,15 @@ impl JvmPlugin {
         };
         run::answer(kind, &options, &java, &classpath)
     }
+
+    /// The module of an `application` configuration, for the platform to build before it runs.
+    fn module(host: &Host, args: LaunchArgs) -> Result<Value> {
+        let options = args.configuration.options;
+        let info = host.request("workspace/get", json!({ "project": args.project }))?;
+        let model = &info["project"];
+        let name = run::module_of(model, options.main_class.trim(), &options.module)?;
+        Ok(json!({ "module": model["modules"][&name], "tests": false }))
+    }
 }
 
 impl Plugin for JvmPlugin {
@@ -215,11 +224,17 @@ impl Plugin for JvmPlugin {
         match (implementation, method) {
             ("jdk", "detect") => Ok(json!({ "toolchains": detect(&self.places()) })),
             (run::IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
+            (run::IMPLEMENTATION, "module") => Self::module(host, parse(args)?),
             (run::IMPLEMENTATION, "choices") => self.choices(host, parse(args)?),
             (run::IMPLEMENTATION, "produce") => {
                 let path = args["path"].as_str().unwrap_or_default();
                 let text = args["text"].as_str().unwrap_or_default();
                 Ok(choices::produce(std::path::Path::new(path), text).unwrap_or(Value::Null))
+            }
+            (run::IMPLEMENTATION, "places") => {
+                let path = args["path"].as_str().unwrap_or_default();
+                let text = args["text"].as_str().unwrap_or_default();
+                Ok(json!({ "places": choices::places(std::path::Path::new(path), text) }))
             }
             (run::IMPLEMENTATION, "debug") => {
                 let launch = self.launch(host, parse(args)?)?;
@@ -274,6 +289,9 @@ impl Plugin for JvmPlugin {
                 let launch = self.launch(cx, args.into())?;
                 Ok(run::debug_answer(launch, run::free_port()?))
             }),
+            (LAUNCHER, "module") => {
+                parse::<LauncherArgs>(call.args).and_then(|args| Self::module(cx, args.into()))
+            }
             (LAUNCHER, "choices") => {
                 parse::<ChoicesArgs>(call.args).and_then(|args| self.choices(cx, args))
             }

@@ -425,17 +425,35 @@ impl MavenPlugin {
             project,
             configuration,
         } = parse(args)?;
-        let options = configuration.options;
-        let folder = goal::working_folder(&project, &options, *self.nested.lock());
+        self.answer_goal(&project, &configuration.options)
+    }
+
+    /// How to compile a module before it runs; null for one Maven does not know.
+    fn build(&self, host: &Host, args: &Value) -> Result<Value> {
+        let project = PathBuf::from(args["project"].as_str().unwrap_or_default());
+        let Some(pom) = args["module"]["properties"]["maven"]["pom"].as_str() else {
+            return Ok(Value::Null);
+        };
+        let choices = env_dir("DEVFORGE_PLUGIN_DATA")
+            .map(|data| window::load_options(&data, &project))
+            .unwrap_or_default();
+        let roots = import::maven_roots(&project, self.read_nested(host));
+        let tests = args["tests"] == true;
+        let options = goal::build(&roots, Path::new(pom), tests, &choices);
+        self.answer_goal(&project, &options)
+    }
+
+    fn answer_goal(&self, project: &Path, options: &goal::Options) -> Result<Value> {
+        let folder = goal::working_folder(project, options, *self.nested.lock());
         let places = self.places.clone().unwrap_or_else(Places::current);
-        let mvn = goal::maven(&project, &folder, &options, || {
+        let mvn = goal::maven(project, &folder, options, || {
             detect(&places)
                 .into_iter()
                 .find_map(|found| found.executables.get("mvn").cloned())
         })?;
         let inherited = env_dir("JAVA_HOME");
         let java_home = goal::fallback_java_home(inherited.as_deref(), goal::located_java_home);
-        goal::answer(&options, &mvn, &folder, java_home.as_deref())
+        goal::answer(options, &mvn, &folder, java_home.as_deref())
     }
 
     /// Runs `goals` of the module whose POM is `pom` in `window`.
@@ -516,6 +534,7 @@ impl Plugin for MavenPlugin {
                 Ok(json!({ "toolchain": detect::verify(&dir)? }))
             }
             (goal::IMPLEMENTATION, "launch") => self.launch_goal(args),
+            (goal::IMPLEMENTATION, "build") => self.build(host, &args),
             (goal::IMPLEMENTATION, "debug") => {
                 let launch = self.launch_goal(args)?;
                 Ok(goal::debug_answer(launch, goal::free_port()?))

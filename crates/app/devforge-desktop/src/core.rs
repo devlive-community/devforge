@@ -780,6 +780,15 @@ impl Core {
             Arc::clone(&tasks),
             Arc::clone(&hot_exit),
         );
+        let (saver, chosen) = (Arc::clone(&documents), Arc::clone(&settings));
+        executions.set_before(move |project| {
+            saver.save_under(project)?;
+            Ok(chosen
+                .settings()
+                .get(crate::settings::BUILD_BEFORE_RUN)
+                .and_then(|value| value.as_bool())
+                .unwrap_or(true))
+        });
         let saver = Arc::clone(&documents);
         let quit = Arc::new(QuitGuard::new(
             Arc::clone(projects.shell()),

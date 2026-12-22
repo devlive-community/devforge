@@ -53,6 +53,11 @@ export async function openContextMenu(
   }
 }
 
+/** Opens a menu of the page's own `entries` at `at`. */
+export function openMenu(at: { x: number; y: number }, entries: MenuEntry[]): void {
+  useContextMenu.setState({ open: { at, entries, keyboard: false } });
+}
+
 /** Where a context menu opens for `event`: the pointer, or the target's corner from the keyboard. */
 export function menuPoint(event: { clientX: number; clientY: number; currentTarget: EventTarget | null }): {
   x: number;

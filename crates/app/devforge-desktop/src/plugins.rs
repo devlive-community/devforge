@@ -62,7 +62,9 @@ use crate::new_projects::{NewProjects, PROJECT_GENERATOR_POINT, generator_def};
 use crate::plugin_files::PluginFiles;
 use crate::plugin_resources::PluginResources;
 use crate::projects::Shell;
-use crate::run_configurations::{RUN_CONFIGURATION_TYPE_POINT, RunTypes, type_def};
+use crate::run_configurations::{
+    BUILD_SYSTEM_POINT, RUN_CONFIGURATION_TYPE_POINT, RunTypes, build_system, type_def,
+};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::{PageInfo, PageModule, SettingsService};
 use crate::structure::{STRUCTURE_POINT, Structures, file_provider, provider_def};
@@ -1198,6 +1200,10 @@ impl Plugins {
         }
         for payload in extensions(manifest, RUN_CONFIGURATION_TYPE_POINT) {
             self.targets.run_types.add(type_def(manifest, payload)?);
+        }
+        for payload in extensions(manifest, BUILD_SYSTEM_POINT) {
+            let system = build_system(&id, payload)?;
+            self.targets.run_types.add_build_system(system);
         }
         for payload in extensions(manifest, PROJECT_GENERATOR_POINT) {
             self.targets

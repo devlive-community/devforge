@@ -67,6 +67,11 @@ title = "toolwindow.analyzer"
 icon = "list-tree"
 module = "ui/analyzer/index.js"
 
+# Compiles a Maven module, with the modules it needs, before a program or test of it runs.
+[[extensions."org.devlive.devforge.platform.buildSystem"]]
+id = "maven"
+impl = "goal"
+
 # Maven goals as run configurations: the platform asks the implementation `goal` for `launch`,
 # and for `debug` when the `java` debugger debugs Maven's JVM. The tool window runs a module's
 # phases and goals the same way, without saving a configuration.

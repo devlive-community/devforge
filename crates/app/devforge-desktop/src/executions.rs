@@ -31,6 +31,14 @@
 //! the one made, kept as temporary and listed by `run/configurations` (`temporary`) until saved
 //! (`run/save`) or deleted (`run/delete`); it fails `run.here.nothing` when none applies.
 //!
+//! `run/places` (`{path, text}` → `[{line, name, type, tests, debuggable}]`) tells which lines
+//! of a file being edited can be run so, for the editor to mark; `run/startHere` takes the
+//! `type` of the one chosen.
+//!
+//! Before anything runs the project's unsaved files are saved, and what a type builds from the
+//! project's sources is built (unless the user turned that off, see [`Executions::set_before`]):
+//! the build writes to the run's own output, and one that fails is the end of the run.
+//!
 //! The configuration form offers choices: `run/choices` (`{type, key, options}`) lists those
 //! of a field whose schema says `"x-choices": "provider"`, from the type's code, and
 //! `run/pick` (`{kind}`: `directory` or `file`) asks the user for a path, relative to the
@@ -41,7 +49,7 @@
 //! Every execution of a window stops when the window closes, and every one when the IDE quits.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -56,7 +64,8 @@ use serde_json::{Value, json};
 use crate::debugger::{DebugSink, DebugStart, Debugger};
 use crate::projects::Shell;
 use crate::run_configurations::{
-    self, Configuration, DEBUG, LAUNCH, LOCATE, PRODUCE, RunTypes, Starter, TypeDef,
+    self, BUILD, Configuration, DEBUG, LAUNCH, LOCATE, MODULE, PLACES, PRODUCE, RunTypes, Starter,
+    TypeDef,
 };
 use crate::sessions::{Windows, from_value, lock, to_value};
 use crate::test_events::{Node, Splitter, TestTree};
@@ -83,6 +92,17 @@ pub const LAUNCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// How a plugin's code is reached, waiting at most the given time.
 pub type TimedCaller =
     dyn Fn(&PluginId, &str, &str, &Value, Duration) -> Result<Value> + Send + Sync;
+
+/// Saves the unsaved files of the project at a folder, and tells whether to build before a run.
+pub type Before = dyn Fn(&Path) -> Result<bool> + Send + Sync;
+
+/// What a type's code answers when asked for a configuration's module.
+#[derive(Debug, Deserialize)]
+struct BuildTarget {
+    module: Value,
+    #[serde(default)]
+    tests: bool,
+}
 
 /// What runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -298,6 +318,40 @@ struct HereParams {
     line: usize,
     #[serde(default)]
     debug: bool,
+    /// Only a configuration of this type.
+    #[serde(default, rename = "type")]
+    kind: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PlacesParams {
+    path: PathBuf,
+    text: String,
+}
+
+/// A line that can be run, as a type's code tells it.
+#[derive(Debug, Deserialize)]
+struct RawPlace {
+    line: usize,
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawPlaces {
+    places: Vec<RawPlace>,
+}
+
+/// A line that can be run, as the page marks it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Place {
+    /// Counted from 0.
+    pub line: usize,
+    /// The name of the configuration it makes.
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub tests: bool,
+    pub debuggable: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -385,6 +439,7 @@ pub struct Executions {
     windows: Arc<Windows>,
     caller: OnceLock<Box<TimedCaller>>,
     debugger: OnceLock<Arc<Debugger>>,
+    before: OnceLock<Box<Before>>,
     executions: Mutex<BTreeMap<u64, Arc<Execution>>>,
     /// Configurations made from places of files, by project, newest first.
     temporary: Mutex<BTreeMap<PathBuf, Vec<Configuration>>>,
@@ -441,6 +496,7 @@ impl Executions {
             windows,
             caller: OnceLock::new(),
             debugger: OnceLock::new(),
+            before: OnceLock::new(),
             executions: Mutex::default(),
             temporary: Mutex::default(),
             next: AtomicU64::new(1),
@@ -580,13 +636,14 @@ impl Executions {
     }
 
     /// A configuration of what is at line `line` of the file at `path` (its text `text`), from
-    /// the first type that makes one; `None` when none does.
+    /// the first type that makes one, or the type `kind`; `None` when none does.
     pub fn produce(
         &self,
         root: &Path,
         path: &Path,
         text: &str,
         line: usize,
+        kind: Option<&str>,
     ) -> Result<Option<Configuration>> {
         let caller = self
             .caller
@@ -594,6 +651,9 @@ impl Executions {
             .ok_or_else(|| Error::new("run.unavailable"))?;
         let params = json!({ "project": root, "path": path, "text": text, "line": line });
         for def in self.types.producers() {
+            if kind.is_some_and(|kind| kind != def.id) {
+                continue;
+            }
             let Starter::Code { implementation } = &def.starter else {
                 continue;
             };
@@ -629,6 +689,50 @@ impl Executions {
         Ok(None)
     }
 
+    /// The lines of the file at `path` (its text `text`) that can be run, in order; tests before
+    /// other types on one line. A type that fails is left out.
+    pub fn places(&self, window: &str, path: &Path, text: &str) -> Result<Vec<Place>> {
+        let defs = self.types.placers(path);
+        let Some(caller) = self.caller.get().filter(|_| !defs.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        let root = self.root(window)?;
+        let params = json!({ "project": root, "path": path, "text": text });
+        let mut found = Vec::new();
+        for def in defs {
+            let Starter::Code { implementation } = &def.starter else {
+                continue;
+            };
+            let debuggable = def
+                .debugger
+                .as_deref()
+                .zip(self.debugger.get())
+                .is_some_and(|(kind, debugger)| debugger.can_debug(kind));
+            let answer = caller(
+                &def.plugin,
+                implementation,
+                PLACES,
+                &params,
+                PRODUCE_TIMEOUT,
+            )
+            .and_then(from_value::<RawPlaces>);
+            match answer {
+                Ok(answer) => found.extend(answer.places.into_iter().map(|place| Place {
+                    line: place.line,
+                    name: place.name,
+                    kind: def.id.clone(),
+                    tests: def.tests,
+                    debuggable,
+                })),
+                Err(error) => {
+                    tracing::warn!(kind = %def.id, %error, "a type could not say which lines run")
+                }
+            }
+        }
+        found.sort_by_key(|place| place.line);
+        Ok(found)
+    }
+
     /// Runs (`debug`: debugs) what is at line `line` of the file at `path`: a saved
     /// configuration of the same type and options if there is one, else the configuration
     /// made, kept as temporary. Answers `{configuration, execution}`, the configuration's name.
@@ -638,11 +742,12 @@ impl Executions {
         path: &Path,
         text: &str,
         line: usize,
+        kind: Option<&str>,
         debug: bool,
     ) -> Result<Value> {
         let root = self.root(window)?;
         let made = self
-            .produce(&root, path, text, line)?
+            .produce(&root, path, text, line, kind)?
             .ok_or_else(|| Error::new("run.here.nothing"))?;
         let saved = run_configurations::list(&root)
             .configurations
@@ -752,7 +857,9 @@ impl Executions {
         let started = std::thread::Builder::new()
             .name("run-start".into())
             .spawn(move || {
+                let ready = this.prepare(&root, &def, &configuration, &execution);
                 let outcome = match debugger {
+                    _ if !matches!(ready, Ok(true)) => ready.map(|_| ()),
                     Some((debugger, kind)) => this.debug(
                         &root,
                         &def,
@@ -779,6 +886,125 @@ impl Executions {
             return Err(Error::new("run.start.failed").with("reason", error.to_string()));
         }
         Ok(summary)
+    }
+
+    /// What runs before each run.
+    pub fn set_before(&self, before: impl Fn(&Path) -> Result<bool> + Send + Sync + 'static) {
+        let _ = self.before.set(Box::new(before));
+    }
+
+    /// Saves what is unsaved and builds what `configuration` runs; `false` when the user stopped
+    /// the run meanwhile, which has then ended.
+    fn prepare(
+        &self,
+        root: &Path,
+        def: &TypeDef,
+        configuration: &Configuration,
+        execution: &Arc<Execution>,
+    ) -> Result<bool> {
+        let build = self.before.get().map_or(Ok(true), |before| before(root))?;
+        if build && let Some(launch) = self.build_launch(root, def, configuration)? {
+            self.build(execution, &launch)?;
+        }
+        {
+            let mut inner = lock(&execution.inner);
+            if !inner.stopped {
+                return Ok(true);
+            }
+            inner.phase = Phase::Exited;
+        }
+        self.announce(execution);
+        Ok(false)
+    }
+
+    /// The command that builds what `configuration` runs, if there is something to build.
+    fn build_launch(
+        &self,
+        root: &Path,
+        def: &TypeDef,
+        configuration: &Configuration,
+    ) -> Result<Option<Launch>> {
+        let (Starter::Code { implementation }, true, Some(caller)) =
+            (&def.starter, def.builds, self.caller.get())
+        else {
+            return Ok(None);
+        };
+        let params = Self::arguments(root, configuration, &[]);
+        let target = caller(&def.plugin, implementation, MODULE, &params, LAUNCH_TIMEOUT)
+            .and_then(from_value::<Option<BuildTarget>>);
+        let target = match target {
+            Ok(Some(target)) => target,
+            Ok(None) => return Ok(None),
+            // `launch` tells the user what is wrong with the configuration.
+            Err(error) => {
+                tracing::warn!(kind = %def.id, %error, "what to build before a run is not known");
+                return Ok(None);
+            }
+        };
+        let Some(system) = self.types.build_system_of(&target.module) else {
+            return Ok(None);
+        };
+        let params = json!({ "project": root, "module": target.module, "tests": target.tests });
+        let answer = caller(
+            &system.plugin,
+            &system.implementation,
+            BUILD,
+            &params,
+            LAUNCH_TIMEOUT,
+        )?;
+        let answer: Option<LaunchAnswer> = serde_json::from_value(answer).map_err(|e| {
+            Error::new("run.build.invalid")
+                .with("plugin", system.plugin.as_str())
+                .with("reason", e.to_string())
+        })?;
+        answer
+            .map(|answer| to_launch(&system.plugin, root, answer))
+            .transpose()
+    }
+
+    /// Runs the build `launch` to its end, its output going to `execution`'s; fails when the
+    /// build does, unless the user stopped it.
+    fn build(&self, execution: &Arc<Execution>, launch: &Launch) -> Result<()> {
+        let mut child = self.command(execution, launch, Stdio::null())?;
+        let stopped = {
+            let mut inner = lock(&execution.inner);
+            inner.pid = Some(child.id());
+            inner.stopped
+        };
+        if stopped {
+            terminate(child.id(), true);
+        }
+        let (out, err) = (child.stdout.take(), child.stderr.take());
+        std::thread::scope(|scope| {
+            scope.spawn(|| self.copy(execution, "stdout", out));
+            scope.spawn(|| self.copy(execution, "stderr", err));
+        });
+        let status = child.wait();
+        let stopped = {
+            let mut inner = lock(&execution.inner);
+            inner.pid = None;
+            inner.stopped
+        };
+        let status =
+            status.map_err(|e| Error::new("run.wait.failed").with("reason", e.to_string()))?;
+        if stopped || status.success() {
+            Ok(())
+        } else {
+            Err(Error::new("run.build.failed"))
+        }
+    }
+
+    /// Sends the lines of `source` as `stream` until it ends.
+    fn copy(&self, execution: &Execution, stream: &'static str, source: Option<impl Read>) {
+        let Some(source) = source else {
+            return;
+        };
+        let mut source = BufReader::new(source);
+        let mut line = Vec::new();
+        while matches!(source.read_until(b'\n', &mut line), Ok(count) if count > 0) {
+            self.emit(execution, stream, &String::from_utf8_lossy(&line));
+            line.clear();
+        }
     }
 
     /// What the type's code is asked about `configuration`: with `tests`, the ids of the only
@@ -818,7 +1044,7 @@ impl Executions {
                         .with("plugin", def.plugin.as_str())
                         .with("reason", e.to_string())
                 })?;
-                to_launch(def, root, answer)
+                to_launch(&def.plugin, root, answer)
             }
         }
     }
@@ -857,7 +1083,7 @@ impl Executions {
         })?;
         let owns_process = answer.launch.is_some();
         if let Some(launch) = answer.launch {
-            let launch = to_launch(def, root, launch)?;
+            let launch = to_launch(&def.plugin, root, launch)?;
             self.spawn(execution, &launch)?;
             if let Some(text) = answer.wait_for.as_deref().filter(|t| !t.is_empty()) {
                 self.wait_for(execution, text, READY_TIMEOUT)?;
@@ -928,13 +1154,14 @@ impl Executions {
         }
     }
 
-    fn spawn(&self, execution: &Arc<Execution>, launch: &Launch) -> Result<()> {
+    /// Starts `launch`, showing its command line in `execution`'s output.
+    fn command(&self, execution: &Execution, launch: &Launch, stdin: Stdio) -> Result<Child> {
         let mut command = Command::new(&launch.program);
         command
             .args(&launch.args)
             .current_dir(&launch.cwd)
             .envs(&launch.env)
-            .stdin(Stdio::piped())
+            .stdin(stdin)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         // Its own group, so stopping it reaches what it starts.
@@ -945,12 +1172,16 @@ impl Executions {
             "command",
             &format!("{}\n", launch.command_line()),
         );
-        let mut child = command.spawn().map_err(|e| {
+        command.spawn().map_err(|e| {
             Error::new("run.start.failed")
                 .with("program", launch.program.clone())
                 .with("directory", launch.cwd.display().to_string())
                 .with("reason", e.to_string())
-        })?;
+        })
+    }
+
+    fn spawn(&self, execution: &Arc<Execution>, launch: &Launch) -> Result<()> {
+        let mut child = self.command(execution, launch, Stdio::piped())?;
         let readers = [
             child
                 .stdout
@@ -1342,8 +1573,14 @@ impl Executions {
                 &params.path,
                 &params.text,
                 params.line,
+                params.kind.as_deref(),
                 params.debug,
             )
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/places", move |params, _context| {
+            let params: PlacesParams = from_value(params)?;
+            to_value(&this.places(&label, &params.path, &params.text)?)
         })?;
         let this = Arc::clone(self);
         router.request("run/tests", move |params, _context| {
@@ -1397,10 +1634,10 @@ impl Executions {
 }
 
 /// The launch `answer` of a type's code, in the project at `root`.
-fn to_launch(def: &TypeDef, root: &Path, answer: LaunchAnswer) -> Result<Launch> {
+fn to_launch(plugin: &PluginId, root: &Path, answer: LaunchAnswer) -> Result<Launch> {
     if answer.command.trim().is_empty() {
         return Err(Error::new("run.launch.invalid")
-            .with("plugin", def.plugin.as_str())
+            .with("plugin", plugin.as_str())
             .with("reason", "no command"));
     }
     Ok(Launch {
