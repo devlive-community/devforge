@@ -1,4 +1,8 @@
-use super::{last_lines, plain};
+use super::last_lines;
+
+fn plain(output: &str) -> String {
+    super::plain(output, 80)
+}
 
 #[test]
 fn colors_titles_and_rewritten_lines_leave_only_the_text() {
@@ -16,8 +20,24 @@ fn colors_titles_and_rewritten_lines_leave_only_the_text() {
 }
 
 #[test]
+fn a_command_reads_as_it_was_typed() {
+    // A shell writes a word again in color as it is recognized, and erases.
+    assert_eq!(
+        plain("$ echo\u{8}\u{8}\u{8}\u{8}\u{1b}[32mecho\u{1b}[39m hi"),
+        "$ echo hi"
+    );
+    assert_eq!(plain("$ rm x\u{1b}[4D\u{1b}[Kls"), "$ ls");
+    // At the edge it begins the next row by writing its first character twice.
+    assert_eq!(
+        super::plain("$ echo from-th\rhe-end\r\nok", 13),
+        "$ echo from-the-end\nok"
+    );
+    assert_eq!(super::plain("a\u{1b}[99999999999Cb", 5), "a   b");
+}
+
+#[test]
 fn the_last_lines_that_say_something_are_kept() {
-    assert_eq!(last_lines("one\ntwo  \nthree\n\n  \n", 2), "two\nthree");
-    assert_eq!(last_lines("one", 5), "one");
-    assert_eq!(last_lines("\n\n", 5), "");
+    assert_eq!(last_lines("one\ntwo  \nthree\n\n  \n", 80, 2), "two\nthree");
+    assert_eq!(last_lines("one", 80, 5), "one");
+    assert_eq!(last_lines("\n\n", 80, 5), "");
 }

@@ -274,17 +274,21 @@ impl Terminals {
         })
     }
 
-    /// The title and kept output of the terminal opened in `project` that said something last.
-    pub fn latest(&self, project: &Path) -> Option<(String, String)> {
+    /// The title, columns and kept output of the terminal opened in `project` that said
+    /// something last.
+    pub fn latest(&self, project: &Path) -> Option<(String, usize, String)> {
         let open: Vec<Arc<Terminal>> = lock(&self.terminals).values().cloned().collect();
         let terminal = open
             .into_iter()
             .filter(|terminal| terminal.cwd.starts_with(project))
             .max_by_key(|terminal| (lock(&terminal.output).last, terminal.id))?;
+        let columns = lock(&terminal.master)
+            .get_size()
+            .map_or(80, |size| usize::from(size.cols));
         let output = lock(&terminal.output);
         let (front, back) = output.scrollback.as_slices();
         let text = String::from_utf8_lossy(&[front, back].concat()).into_owned();
-        Some((terminal.title.clone(), text))
+        Some((terminal.title.clone(), columns, text))
     }
 
     /// Types `data` into terminal `id`.

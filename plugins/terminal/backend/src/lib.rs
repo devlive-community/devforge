@@ -191,7 +191,7 @@ impl Plugin for TerminalPlugin {
             .and_then(|project| self.terminals(host).latest(Path::new(project)));
         let (title, text) = latest.map_or_else(
             || ("terminal".into(), String::new()),
-            |(title, output)| (title, last_lines(&output, CONTEXT_LINES)),
+            |(title, columns, output)| (title, last_lines(&output, columns, CONTEXT_LINES)),
         );
         let text = if text.is_empty() {
             "(no terminal of the project shows anything)".to_string()

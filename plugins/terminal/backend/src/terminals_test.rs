@@ -187,8 +187,8 @@ fn the_latest_is_the_terminal_of_the_project_that_said_something_last() {
     };
     say(first, "ours");
     say(elsewhere, "theirs");
-    let (title, text) = terminals.latest(project.path()).expect("latest");
-    assert_eq!(title, "cat");
+    let (title, columns, text) = terminals.latest(project.path()).expect("latest");
+    assert_eq!((title.as_str(), columns), ("cat", 80));
     assert!(text.contains("ours") && !text.contains("theirs"), "{text}");
     drop(events);
     let nowhere = tempfile::tempdir().expect("nowhere");
