@@ -14,6 +14,7 @@ import { activeTab } from "../editor/layout.ts";
 import { activeCommands, openFile, useEditor } from "../editor/store.ts";
 import { command as debugCommand } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
+import { connectLinks, forgetPlaces } from "./linkStore.ts";
 import { EMPTY_OUTPUT, append, isActive, upsert, type Execution, type Output, type Stream } from "./model.ts";
 import { upsertNode, type TestNode } from "./tests.ts";
 
@@ -165,6 +166,7 @@ export async function run(name: string, debug = false, tests: string[] = []): Pr
 
 /** Shows a run that just started, here or by a plugin (a goal of its tool window). */
 function adopt(execution: Execution): void {
+  forgetPlaces();
   useRun.setState((state) => {
     // A finished run of it made way in the core.
     const kept = state.executions.filter((e) => e.id === execution.id || e.name !== execution.name || isActive(e));
@@ -340,5 +342,5 @@ export async function connectRun(): Promise<void> {
       void debugCommand(command);
     }
   });
-  await Promise.all([reload(), loadTypes(), loadConfigurations()]);
+  await Promise.all([reload(), loadTypes(), loadConfigurations(), connectLinks()]);
 }

@@ -24,6 +24,7 @@ mod backends;
 mod bridge;
 mod capability_routes;
 mod change_trackers;
+mod console_filters;
 mod core;
 mod debugger;
 mod declared_indexes;

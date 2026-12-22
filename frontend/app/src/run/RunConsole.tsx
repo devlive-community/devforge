@@ -3,39 +3,14 @@
 
 import { Empty, IconButton, Input, Spinner, cn } from "@devforge/ui";
 import { Play, Square, X } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { pluginErrorMessage } from "../errors.ts";
-import type { Style } from "./ansi.ts";
+import { ConsoleText } from "./ConsoleText.tsx";
 import { isActive, type Block, type Execution } from "./model.ts";
 import { closeExecution, run, sendInput, show, stop, useRun } from "./store.ts";
 import { TestDetails, TestTree } from "./TestPanel.tsx";
-
-const ANSI_NAMES = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
-
-function ansiColor(color: number | string): string {
-  if (typeof color === "string") return color;
-  const name = ANSI_NAMES[color % 8] ?? "white";
-  return `var(--df-ansi-${color >= 8 ? "bright-" : ""}${name})`;
-}
-
-function css(style: Style): CSSProperties | undefined {
-  if (style.fg === null && style.bg === null && !style.bold && !style.dim && !style.italic && !style.underline && !style.inverse) {
-    return undefined;
-  }
-  let fg = style.fg === null ? null : ansiColor(style.fg);
-  let bg = style.bg === null ? null : ansiColor(style.bg);
-  if (style.inverse) [fg, bg] = [bg ?? "var(--df-bg)", fg ?? "var(--df-fg)"];
-  return {
-    ...(fg ? { color: fg } : {}),
-    ...(bg ? { backgroundColor: bg } : {}),
-    ...(style.bold ? { fontWeight: 600 } : {}),
-    ...(style.dim ? { opacity: 0.7 } : {}),
-    ...(style.italic ? { fontStyle: "italic" } : {}),
-    ...(style.underline ? { textDecoration: "underline" } : {}),
-  };
-}
 
 /** The plugin of a run configuration type (`<plugin>/<id>`), whose messages word its errors. */
 function pluginOf(type: string): string {
@@ -87,11 +62,7 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
         block.stream === "console" && "text-info",
       )}
     >
-      {block.pieces.map((piece, p) => (
-        <span key={p} style={css(piece.style)}>
-          {piece.text}
-        </span>
-      ))}
+      <ConsoleText pieces={block.pieces} />
     </span>
   );
 });

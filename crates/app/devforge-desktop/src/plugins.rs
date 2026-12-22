@@ -46,6 +46,7 @@ use crate::accounts::{ACCOUNT_POINT, Accounts, provider_def as account_def};
 use crate::annotations::{ANNOTATOR_POINT, Annotators, annotator_def};
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
 use crate::change_trackers::{ChangeTrackers, TRACKER_POINT, tracker_def};
+use crate::console_filters::{CONSOLE_FILTER_POINT, ConsoleFilters, console_filter};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
@@ -116,6 +117,7 @@ pub struct Targets {
     pub change_trackers: Arc<ChangeTrackers>,
     pub accounts: Arc<Accounts>,
     pub markers: Arc<Markers>,
+    pub console_filters: Arc<ConsoleFilters>,
     pub new_projects: Arc<NewProjects>,
     pub generators: Arc<Generators>,
     pub templates: Arc<Templates>,
@@ -1250,6 +1252,11 @@ impl Plugins {
         for payload in extensions(manifest, MARKER_POINT) {
             self.targets.markers.add(marker_def(&id, payload)?);
         }
+        for payload in extensions(manifest, CONSOLE_FILTER_POINT) {
+            self.targets
+                .console_filters
+                .add(console_filter(&id, payload)?);
+        }
         for payload in extensions(manifest, FORMATTER_POINT) {
             self.targets
                 .formatters
@@ -1314,6 +1321,7 @@ impl Plugins {
         self.targets.change_trackers.remove_plugin(plugin);
         self.targets.accounts.remove_plugin(plugin);
         self.targets.markers.remove_plugin(plugin);
+        self.targets.console_filters.remove_plugin(plugin);
         self.targets.new_projects.remove_plugin(plugin);
         self.targets.generators.remove_plugin(plugin);
         self.targets.templates.remove_plugin(plugin);

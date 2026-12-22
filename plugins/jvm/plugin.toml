@@ -40,6 +40,12 @@ network = [
     "cache-redirector.jetbrains.com", # df-allow: forbidden-words the vendor's download host
 ]
 
+# The frames of a stack trace, linked in the console: `at com.example.Main.run(Main.java:12)`,
+# with a class loader's or module's name before the class or not.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "stack-trace"
+pattern = '\bat (?:[^\s()/]*/)*(?<package>(?:[^\s()./]+\.)*)[^\s()./]+\.[^\s()./]+\((?<link>(?<file>[^\s():/]+\.\w+):(?<line>\d+))\)'
+
 # Main classes started for plugins that depend on this one, from run configuration types of
 # their own: the command (or debug command) of an `application` configuration's options, and
 # the form's choices for its fields.

@@ -23,6 +23,12 @@ on = ["workspaceContains:build.gradle", "workspaceContains:build.gradle.kts", "w
 # sidecar.
 "org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
 
+# The compiler's errors in a build's output, linked in the console:
+# `/project/src/Main.java:12: error: cannot find symbol`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "compiler"
+pattern = '^(?<link>(?<file>(?:[A-Za-z]:)?[\\/][^:*?"<>|]+\.\w+):(?<line>\d+)): '
+
 # Gradle distributions for the toolchains plugin: the ones on this machine (`detect`), the
 # releases to download (`remoteOptions`, `listRemote`, `resolve`, `verify`) and the version a
 # project asks for (`requirements`).

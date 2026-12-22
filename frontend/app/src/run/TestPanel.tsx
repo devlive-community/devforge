@@ -7,6 +7,8 @@ import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, RotateCcw
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { PLAIN } from "./ansi.ts";
+import { ConsoleText } from "./ConsoleText.tsx";
 import type { Execution } from "./model.ts";
 import { openTest, run, useRun } from "./store.ts";
 import { counts, durationText, failedIds, rows, type TestNode, type TestStatus } from "./tests.ts";
@@ -112,6 +114,8 @@ export function TestTree({ execution, selected, onSelect }: { execution: Executi
 export function TestDetails({ execution, selected }: { execution: Execution; selected: string | null }) {
   const { t } = useTranslation();
   const node = useRun((state) => (selected ? state.tests[execution.id]?.find((n) => n.id === selected) : undefined));
+  const said = node?.trace;
+  const trace = useMemo(() => (said ? [{ text: said, style: PLAIN }] : null), [said]);
   if (!node || (!node.message && !node.trace)) return null;
   return (
     <div className="max-h-[45%] shrink-0 overflow-auto border-b border-border px-3 py-2 text-xs select-text">
@@ -128,7 +132,11 @@ export function TestDetails({ execution, selected }: { execution: Execution; sel
           </div>
         </div>
       )}
-      {node.trace && <pre className="font-mono break-all whitespace-pre-wrap text-fg-muted">{node.trace}</pre>}
+      {trace && (
+        <pre className="font-mono break-all whitespace-pre-wrap text-fg-muted">
+          <ConsoleText pieces={trace} />
+        </pre>
+      )}
     </div>
   );
 }

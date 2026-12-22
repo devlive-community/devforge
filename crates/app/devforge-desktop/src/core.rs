@@ -16,6 +16,7 @@ use crate::accounts::Accounts;
 use crate::annotations::Annotators;
 use crate::backends::{BackendEvents, BackendProviders, Backends};
 use crate::change_trackers::ChangeTrackers;
+use crate::console_filters::ConsoleFilters;
 use crate::debugger::{DebugAdapters, Debugger};
 use crate::declared_indexes::DeclaredIndexes;
 use crate::decorations::Decorations;
@@ -129,6 +130,7 @@ pub struct Core {
     change_trackers: Arc<ChangeTrackers>,
     accounts: Arc<Accounts>,
     markers: Arc<Markers>,
+    console_filters: Arc<ConsoleFilters>,
     new_projects: Arc<NewProjects>,
     generators: Arc<Generators>,
     templates: Arc<Templates>,
@@ -323,6 +325,7 @@ impl Core {
         let change_trackers = Arc::new(ChangeTrackers::default());
         let accounts = Arc::new(Accounts::default());
         let markers = Arc::new(Markers::default());
+        let console_filters = Arc::new(ConsoleFilters::default());
         // Plugins that make new projects; they go in the user's home folder by default.
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .map(std::path::PathBuf::from);
@@ -366,6 +369,7 @@ impl Core {
             change_trackers: Arc::clone(&change_trackers),
             accounts: Arc::clone(&accounts),
             markers: Arc::clone(&markers),
+            console_filters: Arc::clone(&console_filters),
             new_projects: Arc::clone(&new_projects),
             generators: Arc::clone(&generators),
             templates: Arc::clone(&templates),
@@ -1020,6 +1024,7 @@ impl Core {
             change_trackers,
             accounts,
             markers,
+            console_filters,
             new_projects,
             generators,
             templates,
@@ -1278,6 +1283,8 @@ impl Core {
         self.change_trackers.serve(&self.documents, &mut router)?;
         self.accounts.serve(&mut router)?;
         self.markers.serve(&self.documents, &mut router)?;
+        self.console_filters
+            .serve(window, &self.search, &mut router)?;
         self.new_projects.serve(&mut router)?;
         self.generators.serve(&self.documents, &mut router)?;
         self.templates.serve(&self.documents, &mut router)?;

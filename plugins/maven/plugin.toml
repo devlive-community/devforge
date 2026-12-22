@@ -38,6 +38,12 @@ impl = "maven-import"
 patterns = ["pom.xml", "**/pom.xml"]
 watch = ["**/pom.xml"]
 
+# The compiler's errors as Maven writes them, linked in the console:
+# `[ERROR] /project/src/Main.java:[12,5] cannot find symbol`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "compiler"
+pattern = '(?<link>(?<file>/?(?:[A-Za-z]:)?[\\/][^:*?"<>|]+\.\w+):\[(?<line>\d+),(?<column>\d+)\])'
+
 # The Maven tool window: the project's profiles and modules, each with its lifecycle, plugins
 # and dependencies, an offline switch and a reload. A UI module of the plugin (ui/maven), which
 # asks the plugin's code what to show.
