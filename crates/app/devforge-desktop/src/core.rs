@@ -921,9 +921,9 @@ impl Core {
             &documents,
             &decorations,
             &refactorings,
-            &indexing,
-            &declared_indexes,
-            agent_symbols,
+            (&indexing, &declared_indexes, agent_symbols),
+            &structures,
+            &translations,
         ));
         ai_agents.add_tools(crate::ai_ide_tools::tools(&ide));
         ai_context.set_problems(move |root, ignore| {
@@ -1301,9 +1301,9 @@ fn agent_ide(
     documents: &Arc<Documents>,
     decorations: &Arc<Decorations>,
     refactorings: &Arc<Refactorings>,
-    indexing: &Arc<Indexing>,
-    declared: &Arc<DeclaredIndexes>,
-    symbols: Arc<SymbolSources>,
+    (indexing, declared, symbols): (&Arc<Indexing>, &Arc<DeclaredIndexes>, Arc<SymbolSources>),
+    structures: &Arc<Structures>,
+    translations: &Arc<Translations>,
 ) -> crate::ai_ide_tools::Ide {
     use crate::ai_ide_tools::{Ide, Problem};
     let text_of = |documents: &Documents, path: &std::path::Path| {
@@ -1338,6 +1338,7 @@ fn agent_ide(
             .collect()
     };
     let (docs, marks) = (Arc::downgrade(documents), Arc::downgrade(decorations));
+    let (parsed, words) = (Arc::downgrade(structures), Arc::downgrade(translations));
     let problems = move |path: &std::path::Path| {
         let (documents, decorations) = (docs.upgrade()?, marks.upgrade()?);
         let (id, _, _) = documents.open_state(path)?;
@@ -1356,7 +1357,31 @@ fn agent_ide(
                 source: diagnostic.source,
             })
             .collect();
+        // Those a quick parse finds go to the page with the structure: they are asked for here.
+        if let (Some(structures), Some(translations), Some(snapshot)) = (
+            parsed.upgrade(),
+            words.upgrade(),
+            documents.manager().snapshot(id),
+        ) && let Ok(structure) = structures.analyze(&snapshot)
+        {
+            for diagnostic in structure.diagnostics {
+                let plugin = diagnostic.plugin.as_ref().or(structure.plugin.as_ref());
+                let message = plugin
+                    .and_then(|plugin| translations.messages(plugin).remove(&diagnostic.key))
+                    .unwrap_or_else(|| diagnostic.key.clone());
+                found.push(Problem {
+                    line: utf16_line(&text, diagnostic.from),
+                    severity: serde_json::to_value(diagnostic.severity)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_string))
+                        .unwrap_or_default(),
+                    message: with_params(&message, &diagnostic.params),
+                    source: None,
+                });
+            }
+        }
         found.sort_by_key(|p| p.line);
+        found.dedup_by(|a, b| a.line == b.line && a.message == b.message);
         Some(found)
     };
     let docs = Arc::downgrade(documents);
@@ -1387,6 +1412,19 @@ fn agent_ide(
         open_files: Box::new(open_files),
         apply: Box::new(apply),
     }
+}
+
+/// `message` with the values of its `{name}` places; what plurals and choices it has stay as
+/// they are written, for a model to read.
+fn with_params(message: &str, params: &serde_json::Map<String, serde_json::Value>) -> String {
+    params
+        .iter()
+        .fold(message.to_string(), |text, (name, value)| {
+            let shown = value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_string);
+            text.replace(&format!("{{{name}}}"), &shown)
+        })
 }
 
 /// The 1-based line of UTF-16 offset `offset` of `text`.
