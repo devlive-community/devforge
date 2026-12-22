@@ -1761,6 +1761,7 @@
         "waiting": "等待你批准",
         "notAllowed": "当前模式不允许",
         "declined": "已拒绝",
+        "notRun": "未运行",
         "failed": "失败",
         "approve": "批准",
         "approveAll": "批准所有 {tool} 调用",
