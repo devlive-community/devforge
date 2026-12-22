@@ -4,13 +4,12 @@
 import { toast } from "@devforge/ui";
 import { create } from "zustand";
 
-import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
-import { activeTab } from "../editor/layout.ts";
-import { activeCommands, useEditor } from "../editor/store.ts";
-import { EMPTY_DRAFT, apply, mentionsOf, type Block, type Delta, type Draft } from "./model.ts";
+import { contextOf, type MentionKind } from "./context.ts";
+import { call, workspace } from "./host.ts";
+import { EMPTY_DRAFT, apply, type Block, type Delta, type Draft } from "./model.ts";
 
 export interface Conversation {
   id: number;
@@ -27,14 +26,8 @@ export interface ChatMessage {
   at: number;
 }
 
-export interface MentionKind {
-  mention: string;
-  title: string;
-  plugin?: string;
-  client: boolean;
-  argument?: string;
-  network: boolean;
-}
+export { call, workspace };
+export type { MentionKind };
 
 export interface Route {
   provider: string;
@@ -71,17 +64,6 @@ export const useChat = create<ChatStore>()(() => ({
   auditOpen: false,
 }));
 
-export function workspace(): string | null {
-  const view = boot().view;
-  return view.kind === "project" ? view.project.path : null;
-}
-
-export async function call<T>(method: string, params: unknown = null): Promise<T> {
-  const client = await core();
-  if (!client) throw new Error("no core");
-  return client.request<T>(method, params);
-}
-
 async function attempt<T>(method: string, params: unknown = null): Promise<T | undefined> {
   try {
     return await call<T>(method, params);
@@ -89,6 +71,14 @@ async function attempt<T>(method: string, params: unknown = null): Promise<T | u
     toast({ title: errorText(reason), tone: "danger" });
     return undefined;
   }
+}
+
+/** The mentions there are, with the texts of the plugins answering them loaded. */
+export async function mentionKinds(): Promise<MentionKind[]> {
+  const kinds = (await attempt<MentionKind[]>("ai/mentions")) ?? [];
+  const client = await core();
+  if (client) await loadNamespaces(client, [...new Set(kinds.flatMap((m) => (m.plugin ? [m.plugin] : [])))]);
+  return kinds;
 }
 
 let subscribed = false;
@@ -122,14 +112,11 @@ export async function loadChat(): Promise<void> {
     });
   }
   const [mentions, route] = await Promise.all([
-    attempt<MentionKind[]>("ai/mentions"),
+    mentionKinds(),
     attempt<Route | null>("aiChat/route", { workspace: workspace() }),
   ]);
-  if (mentions) {
-    await loadNamespaces(client, [...new Set(mentions.flatMap((m) => (m.plugin ? [m.plugin] : [])))]);
-  }
   await refreshConversations();
-  useChat.setState({ mentions: mentions ?? [], route: route ?? null, loaded: true });
+  useChat.setState({ mentions, route: route ?? null, loaded: true });
 }
 
 export async function refreshConversations(): Promise<void> {
@@ -151,38 +138,16 @@ export async function openConversation(id: number | null): Promise<void> {
   if (messages) useChat.setState({ current: id, messages, draft: null });
 }
 
-/** The active editor's selection as a piece of context, if there is one. */
-function selectionItem(): Record<string, unknown> | null {
-  const tab = activeTab(useEditor.getState().layout);
-  const selection = activeCommands()?.selection();
-  const path = tab?.document.path;
-  if (!selection || !path) return null;
-  const root = workspace();
-  const relative = root && path.startsWith(root) ? path.slice(root.length).replace(/^[\\/]+/, "") : path;
-  return {
-    kind: "selection",
-    title: relative,
-    text: selection.text,
-    origin: { path: relative, lines: [selection.from + 1, selection.to + 1] },
-    priority: "focus",
-  };
-}
-
 /** Asks `text` in the conversation shown. Returns whether it was sent. */
 export async function ask(text: string): Promise<boolean> {
   const { current, mentions } = useChat.getState();
-  const known = mentions.filter((m) => !m.client).map((m) => m.mention);
-  const items: Record<string, unknown>[] = [];
-  if (mentionsOf(text, ["selection"]).length > 0) {
-    const selection = selectionItem();
-    if (selection) items.push(selection);
-  }
+  const context = contextOf(text, mentions);
+  if (!context) return false;
   const sent = await attempt<{ conversation: number; message: number; meta: Record<string, unknown> }>("aiChat/send", {
     conversation: current,
     workspace: workspace(),
     text,
-    mentions: mentionsOf(text, known),
-    items,
+    ...context,
   });
   if (!sent) return false;
   const question: ChatMessage = {

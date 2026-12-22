@@ -1662,10 +1662,10 @@
       "symbolArgument": "类名或符号名",
       "selection": "选区",
       "problems": "问题",
-      "terminal": "终端输出",
       "run": "运行与测试结果"
     },
     "chat": {
+      "nothingSelected": "请先选中代码：问题里用了 @selection",
       "thinking": "思考过程",
       "truncated": "已截断",
       "dropped": "{count, plural, other {有 # 段上下文未发送}}",

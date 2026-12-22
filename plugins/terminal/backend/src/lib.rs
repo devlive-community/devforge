@@ -11,6 +11,7 @@
 //! `write {id, data}`, `resize {id, cols, rows}`, `close {id}`. Errors: `pty.unknown`
 //! (`pty`), `pty.spawn-failed` (`program`), `pty.io` (`pty`).
 
+mod plain;
 mod shell;
 mod terminals;
 
@@ -18,11 +19,17 @@ pub use shell::ShellCommand;
 pub use terminals::{SCROLLBACK_BYTES, TerminalInfo, Terminals};
 
 use devforge_base::{Error, Result};
+use std::path::Path;
 use std::sync::Arc;
 
 use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, UiCaller};
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+use crate::plain::last_lines;
+
+/// The lines of a terminal `@terminal` brings at most.
+const CONTEXT_LINES: usize = 200;
 
 /// The terminal plugin as the IDE runs it.
 #[derive(Debug)]
@@ -164,6 +171,34 @@ impl Plugin for TerminalPlugin {
             }
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }
+    }
+
+    /// `@terminal` in a question to the AI.
+    fn call_extension(
+        &self,
+        host: &Cx,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        if (implementation, method) != ("context", "provide") {
+            return Err(Error::new("plugin.extension.unsupported")
+                .with("implementation", implementation)
+                .with("method", method));
+        }
+        let latest = args["workspace"]
+            .as_str()
+            .and_then(|project| self.terminals(host).latest(Path::new(project)));
+        let (title, text) = latest.map_or_else(
+            || ("terminal".into(), String::new()),
+            |(title, output)| (title, last_lines(&output, CONTEXT_LINES)),
+        );
+        let text = if text.is_empty() {
+            "(no terminal of the project shows anything)".to_string()
+        } else {
+            text
+        };
+        Ok(json!([{ "kind": "terminal", "title": title, "text": text }]))
     }
 }
 

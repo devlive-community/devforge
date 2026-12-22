@@ -917,14 +917,18 @@ impl Core {
                 undoing.undo_kept_elsewhere(&documents, kept)
             }),
         });
-        ai_agents.add_tools(crate::ai_ide_tools::tools(&Arc::new(agent_ide(
+        let ide = Arc::new(agent_ide(
             &documents,
             &decorations,
             &refactorings,
             &indexing,
             &declared_indexes,
             agent_symbols,
-        ))));
+        ));
+        ai_agents.add_tools(crate::ai_ide_tools::tools(&ide));
+        ai_context.set_problems(move |root, ignore| {
+            crate::ai_ide_tools::open_problems(&ide, root, ignore)
+        });
         let telemetry = Arc::new(Telemetry::built_in(
             Arc::clone(&settings),
             Arc::clone(&store),

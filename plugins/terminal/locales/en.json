@@ -6,6 +6,7 @@
   "terminal.close": "Close Terminal",
   "terminal.none": "No terminals are open",
   "terminal.exited": "Process exited with code {code}",
+  "terminal.context": "Terminal output",
   "error.unknown": "Something went wrong ({code})",
   "error.plugin.activation.failed": "The terminal's process could not be started",
   "error.pty.unknown": "This terminal has been closed",

@@ -8,10 +8,11 @@ import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
-import { EMPTY_DRAFT, apply, mentionsOf, type Block, type Delta, type Draft } from "./model.ts";
+import { EMPTY_DRAFT, apply, type Block, type Delta, type Draft } from "./model.ts";
 import { openSettings } from "../settings/store.ts";
 import { modeAmong, type Answer, type Mode, type ModeInfo, type Step } from "./agentModel.ts";
-import { call, workspace } from "./store.ts";
+import { contextOf } from "./context.ts";
+import { call, mentionKinds, workspace } from "./store.ts";
 
 export type { Mode, ModeInfo };
 
@@ -186,13 +187,14 @@ export async function startTask(text: string, mode: Mode = useAgent.getState().m
     return false;
   }
   const { current } = useAgent.getState();
-  const known = ["file", "folder", "symbol"];
+  const context = contextOf(text, await mentionKinds());
+  if (!context) return false;
   const started = await attempt<{ session: number; mode: Mode }>("aiAgent/start", {
     session: current,
     workspace: root,
     text,
     mode,
-    mentions: mentionsOf(text, known),
+    ...context,
   });
   if (!started) return false;
   if (current !== started.session) await openSession(started.session);

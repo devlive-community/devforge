@@ -6,6 +6,7 @@
   "terminal.close": "关闭终端",
   "terminal.none": "没有打开的终端",
   "terminal.exited": "进程已退出，退出码 {code}",
+  "terminal.context": "终端输出",
   "error.unknown": "出了点问题（{code}）",
   "error.plugin.activation.failed": "无法启动终端进程",
   "error.pty.unknown": "此终端已关闭",

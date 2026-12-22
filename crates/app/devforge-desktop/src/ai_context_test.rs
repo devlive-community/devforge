@@ -81,15 +81,14 @@ fn providers_declare_new_mentions_only() {
             "file",
             "folder",
             "symbol",
-            "selection",
             "problems",
-            "terminal",
+            "selection",
             "run",
             "web"
         ]
     );
     context.remove_plugin(manifest.id());
-    assert_eq!(context.mentions().len(), 7);
+    assert_eq!(context.mentions().len(), 6);
 }
 
 #[test]
@@ -105,6 +104,10 @@ fn files_folders_and_symbols_are_read_and_ignored_files_kept_home() {
     context.set_open_text(|path| {
         path.ends_with("src/deep/b.rs")
             .then(|| "fn b() { /* unsaved */ }\n".to_string())
+    });
+    context.set_problems(|_root, ignore| {
+        assert!(ignore.ignores(".env"), "the rules are handed on");
+        "src/a.rs:1: error: no".into()
     });
     let b = root.join("src/deep/b.rs");
     context.set_symbols(move |_root, query, _limit| {
@@ -123,13 +126,16 @@ fn files_folders_and_symbols_are_read_and_ignored_files_kept_home() {
                 mention("file", "src/a.rs:2-3"),
                 mention("folder", ""),
                 mention("symbol", "b"),
+                mention("problems", ""),
             ],
             vec![],
             10_000,
         )
         .expect("gathered");
     let items = &gathered.budgeted.items;
-    assert_eq!(items.len(), 3);
+    assert_eq!(items.len(), 4);
+    let problems = items.iter().find(|i| i.kind == "problems");
+    assert_eq!(problems.expect("problems").text, "src/a.rs:1: error: no");
     let file = items.iter().find(|i| i.kind == "file").expect("file");
     assert_eq!(file.text, "two\nthree");
     assert_eq!(

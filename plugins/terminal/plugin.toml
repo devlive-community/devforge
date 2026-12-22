@@ -24,3 +24,10 @@ anchor = "bottom"
 title = "toolwindow.terminal"
 icon = "terminal"
 module = "ui/terminal.js"
+
+# @terminal in the AI chat or agent: what the terminal used last shows.
+[[extensions."org.devlive.devforge.platform.aiContextProvider"]]
+id = "terminal"
+mention = "terminal"
+title = "terminal.context"
+impl = "context"

@@ -1,6 +1,6 @@
 //! Context for AI requests: what mentions bring (`@file`, `@folder`, `@symbol` and those plugins
 //! add through `aiContextProvider`), with what the editor sends itself (`@selection`,
-//! `@problems`, `@terminal`, `@run`), kept home by the ignore rules and cut to the budget.
+//! `@run`), kept home by the ignore rules and cut to the budget.
 //!
 //! A plugin's provider declares `{id, mention, title, impl, argument?, network?}`; its code
 //! answers `provide {mention, argument, workspace}` (the argument is the rest of the line when
@@ -36,8 +36,8 @@ const SYMBOL_LINES: usize = 40;
 const SYMBOL_MATCHES: usize = 3;
 
 /// The mentions the platform answers, and those the editor fills in itself.
-const CORE_MENTIONS: [&str; 3] = ["file", "folder", "symbol"];
-const CLIENT_MENTIONS: [&str; 4] = ["selection", "problems", "terminal", "run"];
+const CORE_MENTIONS: [&str; 4] = ["file", "folder", "symbol", "problems"];
+const CLIENT_MENTIONS: [&str; 2] = ["selection", "run"];
 
 /// A context provider a plugin declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,6 +160,8 @@ type Caller = dyn Fn(&PluginId, &str, &str, &Value, Duration) -> Result<Value> +
 type Reader = dyn Fn(&Path) -> Option<String> + Send + Sync;
 /// A declaration's file (absolute) and byte offset, for a name.
 pub type SymbolFinder = dyn Fn(&Path, &str, usize) -> Vec<(String, PathBuf, u32)> + Send + Sync;
+/// The problems of a project's open files as text, those of ignored files left out.
+type ProblemTeller = dyn Fn(&Path, &devforge_ai::Ignore) -> String + Send + Sync;
 
 /// The context providers, and the resolving of mentions.
 #[derive(Default)]
@@ -169,6 +171,7 @@ pub struct AiContext {
     /// The text of a file open in an editor, unsaved changes included.
     open_text: OnceLock<Box<Reader>>,
     symbols: OnceLock<Box<SymbolFinder>>,
+    problems: OnceLock<Box<ProblemTeller>>,
 }
 
 impl std::fmt::Debug for AiContext {
@@ -279,6 +282,13 @@ impl AiContext {
         let _ = self.symbols.set(Box::new(finder));
     }
 
+    pub fn set_problems(
+        &self,
+        teller: impl Fn(&Path, &devforge_ai::Ignore) -> String + Send + Sync + 'static,
+    ) {
+        let _ = self.problems.set(Box::new(teller));
+    }
+
     pub fn add(&self, def: ContextProviderDef) {
         read_write(&self.providers).push(def);
     }
@@ -301,6 +311,7 @@ impl AiContext {
             own("file", false, Some("ai.mentions.fileArgument")),
             own("folder", false, Some("ai.mentions.folderArgument")),
             own("symbol", false, Some("ai.mentions.symbolArgument")),
+            own("problems", false, None),
         ];
         kinds.extend(CLIENT_MENTIONS.iter().map(|m| own(m, true, None)));
         let providers = self
@@ -522,6 +533,22 @@ impl AiContext {
                         .or_else(|| mention.next_word())
                         .ok_or_else(|| missing("@symbol:Main"))?;
                     all.extend(self.symbol(needs_root()?, &ignore, argument)?);
+                }
+                "problems" => {
+                    let root = needs_root()?;
+                    all.push(ContextItem {
+                        kind: "problems".into(),
+                        title: "problems".into(),
+                        text: self
+                            .problems
+                            .get()
+                            .map(|tell| tell(root, &ignore))
+                            .unwrap_or_default(),
+                        origin: None,
+                        priority: Priority::Mentioned,
+                        weight: 1.0,
+                        truncated: false,
+                    });
                 }
                 other => {
                     let provider = self

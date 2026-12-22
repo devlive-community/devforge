@@ -156,3 +156,41 @@ fn there_is_a_default_shell() {
     let command = ShellCommand::user_default();
     assert!(!command.program.is_empty());
 }
+
+#[test]
+fn the_latest_is_the_terminal_of_the_project_that_said_something_last() {
+    let (project, other) = (
+        tempfile::tempdir().expect("project"),
+        tempfile::tempdir().expect("other"),
+    );
+    let (terminals, events) = terminals("/bin/cat", &[]);
+    let open = |dir: &tempfile::TempDir| {
+        let cwd = Some(dir.path().to_path_buf());
+        terminals.create("w1", cwd, 80, 24).expect("create").id
+    };
+    let (first, _second, elsewhere) = (open(&project), open(&project), open(&other));
+    let say = |id: u64, word: &str| {
+        terminals
+            .write("w1", id, &format!("{word}\n"))
+            .expect("write");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let replay = terminals.replay("w1", id).expect("replay");
+            let shown = STANDARD.decode(replay.data).expect("base64");
+            // Echoed as typed, then printed.
+            if String::from_utf8_lossy(&shown).matches(word).count() >= 2 {
+                break;
+            }
+            assert!(Instant::now() < deadline, "timed out");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    say(first, "ours");
+    say(elsewhere, "theirs");
+    let (title, text) = terminals.latest(project.path()).expect("latest");
+    assert_eq!(title, "cat");
+    assert!(text.contains("ours") && !text.contains("theirs"), "{text}");
+    drop(events);
+    let nowhere = tempfile::tempdir().expect("nowhere");
+    assert!(terminals.latest(nowhere.path()).is_none());
+}

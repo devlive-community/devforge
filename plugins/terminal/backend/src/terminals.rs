@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -54,6 +54,8 @@ struct Output {
     /// Bytes produced since the start.
     total: u64,
     exit_code: Option<u32>,
+    /// Which output of any terminal was its last, counted from 1.
+    last: u64,
 }
 
 struct Terminal {
@@ -65,6 +67,8 @@ struct Terminal {
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     output: Mutex<Output>,
+    /// Counts the output of all terminals, to know which said something last.
+    outputs: Arc<AtomicU64>,
 }
 
 impl std::fmt::Debug for Terminal {
@@ -94,6 +98,7 @@ impl Terminal {
         let excess = output.scrollback.len().saturating_sub(SCROLLBACK_BYTES);
         output.scrollback.drain(..excess);
         output.total += bytes.len() as u64;
+        output.last = self.outputs.fetch_add(1, Ordering::Relaxed) + 1;
         // Sent under the lock, so a replay never overlaps an event it does not cover.
         emit(
             &self.window,
@@ -131,6 +136,7 @@ pub struct Terminals {
     command: ShellCommand,
     emit: Emit,
     next: AtomicU64,
+    outputs: Arc<AtomicU64>,
     terminals: Mutex<HashMap<u64, Arc<Terminal>>>,
 }
 
@@ -150,6 +156,7 @@ impl Terminals {
             command,
             emit,
             next: AtomicU64::new(1),
+            outputs: Arc::default(),
             terminals: Mutex::new(HashMap::new()),
         }
     }
@@ -216,6 +223,7 @@ impl Terminals {
             writer: Mutex::new(writer),
             killer: Mutex::new(child.clone_killer()),
             output: Mutex::new(Output::default()),
+            outputs: Arc::clone(&self.outputs),
         });
         let weak = Arc::downgrade(&terminal);
         let emit = Arc::clone(&self.emit);
@@ -264,6 +272,19 @@ impl Terminals {
             offset: output.total,
             exit_code: output.exit_code,
         })
+    }
+
+    /// The title and kept output of the terminal opened in `project` that said something last.
+    pub fn latest(&self, project: &Path) -> Option<(String, String)> {
+        let open: Vec<Arc<Terminal>> = lock(&self.terminals).values().cloned().collect();
+        let terminal = open
+            .into_iter()
+            .filter(|terminal| terminal.cwd.starts_with(project))
+            .max_by_key(|terminal| (lock(&terminal.output).last, terminal.id))?;
+        let output = lock(&terminal.output);
+        let (front, back) = output.scrollback.as_slices();
+        let text = String::from_utf8_lossy(&[front, back].concat()).into_owned();
+        Some((terminal.title.clone(), text))
     }
 
     /// Types `data` into terminal `id`.

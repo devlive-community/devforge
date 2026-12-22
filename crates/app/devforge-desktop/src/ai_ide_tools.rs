@@ -412,49 +412,61 @@ impl AgentTool for GetDiagnostics {
 
     fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
         let DiagnosticsInput { path } = input(value)?;
-        let files: Vec<(PathBuf, String)> = match path {
-            Some(path) => vec![resolve(cx, &path)?],
-            None => (self.0.open_files)()
-                .into_iter()
-                .filter_map(|file| {
-                    let relative = file
-                        .strip_prefix(cx.root)
-                        .ok()?
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    (!cx.ignore.ignores(&relative)).then_some((file, relative))
-                })
-                .collect(),
-        };
-        let mut lines = Vec::new();
-        for (file, relative) in &files {
-            match (self.0.problems)(file) {
-                None if files.len() == 1 => {
-                    lines.push(format!("{relative}: not open in an editor"))
-                }
-                None => {}
-                Some(problems) => {
-                    for problem in problems {
-                        lines.push(format!(
-                            "{relative}:{}: {}: {}{}",
-                            problem.line,
-                            problem.severity,
-                            problem.message,
-                            problem
-                                .source
-                                .map(|s| format!(" ({s})"))
-                                .unwrap_or_default()
-                        ));
-                    }
+        Ok(answer(match path {
+            Some(path) => {
+                let (file, relative) = resolve(cx, &path)?;
+                match (self.0.problems)(&file) {
+                    None => format!("{relative}: not open in an editor"),
+                    Some(problems) => told(problem_lines(&relative, problems)),
                 }
             }
-        }
-        Ok(answer(if lines.is_empty() {
-            "(no problems)".to_string()
-        } else {
-            lines.join("\n")
+            None => open_problems(&self.0, cx.root, cx.ignore),
         }))
     }
+}
+
+fn problem_lines(relative: &str, problems: Vec<Problem>) -> Vec<String> {
+    problems
+        .into_iter()
+        .map(|problem| {
+            format!(
+                "{relative}:{}: {}: {}{}",
+                problem.line,
+                problem.severity,
+                problem.message,
+                problem
+                    .source
+                    .map(|s| format!(" ({s})"))
+                    .unwrap_or_default()
+            )
+        })
+        .collect()
+}
+
+fn told(lines: Vec<String>) -> String {
+    if lines.is_empty() {
+        "(no problems)".to_string()
+    } else {
+        lines.join("\n")
+    }
+}
+
+/// The problems of the files of `root` open in editors, those `ignore` keeps home left out.
+pub fn open_problems(ide: &Ide, root: &Path, ignore: &devforge_ai::Ignore) -> String {
+    let mut lines = Vec::new();
+    for file in (ide.open_files)() {
+        let Ok(relative) = file.strip_prefix(root) else {
+            continue;
+        };
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        if !ignore.ignores(&relative) {
+            lines.extend(problem_lines(
+                &relative,
+                (ide.problems)(&file).unwrap_or_default(),
+            ));
+        }
+    }
+    told(lines)
 }
 
 fn protected(relative: &str) -> Result<()> {

@@ -1662,10 +1662,10 @@
       "symbolArgument": "Class or symbol name",
       "selection": "Selection",
       "problems": "Problems",
-      "terminal": "Terminal output",
       "run": "Run and test results"
     },
     "chat": {
+      "nothingSelected": "Select some code first: the question mentions @selection",
       "thinking": "Thinking",
       "truncated": "cut",
       "dropped": "{count, plural, one {# piece of context left out} other {# pieces of context left out}}",
