@@ -4,6 +4,7 @@ import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.io.UnsupportedEncodingException;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -35,6 +36,32 @@ import org.junit.platform.launcher.core.LauncherFactory;
 public final class Runner {
     private Runner() {}
 
+    /**
+     * Adds the methods called {@code name} of the class, whatever they take, as a parameterized
+     * test takes arguments: its own, else those of the nearest class it inherits them from.
+     */
+    private static void addMethods(List<DiscoverySelector> selectors, String className, String name) {
+        try {
+            Class<?> test = Class.forName(className, false, Thread.currentThread().getContextClassLoader());
+            for (Class<?> type = test; type != null; type = type.getSuperclass()) {
+                int before = selectors.size();
+                for (Method method : type.getDeclaredMethods()) {
+                    if (method.getName().equals(name) && !method.isSynthetic()) {
+                        selectors.add(DiscoverySelectors.selectMethod(test, method));
+                    }
+                }
+                if (selectors.size() > before) {
+                    return;
+                }
+            }
+        } catch (ClassNotFoundException e) {
+            // Selected by name below, for JUnit to report.
+        } catch (LinkageError e) {
+            // The same.
+        }
+        selectors.add(DiscoverySelectors.selectMethod(className, name));
+    }
+
     public static void main(String[] args) throws UnsupportedEncodingException {
         List<DiscoverySelector> selectors = new ArrayList<DiscoverySelector>();
         Set<Path> roots = new LinkedHashSet<Path>();
@@ -46,7 +73,7 @@ public final class Runner {
                 selectors.add(DiscoverySelectors.selectClass(value));
             } else if ("--method".equals(option)) {
                 int hash = value.indexOf('#');
-                selectors.add(DiscoverySelectors.selectMethod(value.substring(0, hash), value.substring(hash + 1)));
+                addMethods(selectors, value.substring(0, hash), value.substring(hash + 1));
             } else if ("--package".equals(option)) {
                 packages.add(value);
             } else if ("--root".equals(option)) {
