@@ -51,6 +51,13 @@ pub trait Steps {
     fn check(&self, java: &Path) -> Result<()>;
 }
 
+/// Whether the runtime at `home` is a JDK. Told by its compiler: the `release` file of a JRE may
+/// list the modules of the JDK it was made from.
+pub fn is_jdk(home: &Path) -> bool {
+    let javac = if cfg!(windows) { "javac.exe" } else { "javac" };
+    home.join("bin").join(javac).is_file()
+}
+
 fn runtimes(data: &Path) -> PathBuf {
     data.join("runtime")
 }
@@ -59,13 +66,16 @@ fn current_file(data: &Path) -> PathBuf {
     runtimes(data).join("current.json")
 }
 
-/// The runtime in use, if it is still there.
+/// The runtime in use, if it is still there; not a JRE an earlier version downloaded.
 pub fn installed(data: &Path) -> Option<Runtime> {
     let text = fs::read_to_string(current_file(data)).ok()?;
     let runtime: Runtime = serde_json::from_str(&text).ok()?;
     let inside = runtime.home.starts_with(runtimes(data));
-    (inside && runtime.java.is_file() && feature_of(&runtime.version) == Some(FEATURE))
-        .then_some(runtime)
+    (inside
+        && runtime.java.is_file()
+        && is_jdk(&runtime.home)
+        && feature_of(&runtime.version) == Some(FEATURE))
+    .then_some(runtime)
 }
 
 /// The Java version `version` starts with: `25.0.2.1+4` → 25.
@@ -108,7 +118,7 @@ pub fn release_version(home: &Path) -> Option<String> {
     value("JAVA_RUNTIME_VERSION").or_else(|| value("JAVA_VERSION"))
 }
 
-/// A folder name for release `name`: `jdk-25.0.2.1+4` → `jdk-25.0.2.1-4-jre`.
+/// A folder name for release `name`: `jdk-25.0.2.1+4` → `jdk-25.0.2.1-4-jdk`.
 pub fn folder_name(name: &str) -> String {
     let safe: String = name
         .chars()
@@ -120,7 +130,7 @@ pub fn folder_name(name: &str) -> String {
             }
         })
         .collect();
-    format!("{}-jre", safe.trim_start_matches('.'))
+    format!("{}-jdk", safe.trim_start_matches('.'))
 }
 
 fn write_current(data: &Path, runtime: &Runtime) -> Result<()> {
@@ -158,7 +168,7 @@ pub fn provision(steps: &dyn Steps, data: &Path) -> Result<Runtime> {
     let folder = root.join(folder_name(&release.name));
     if let Ok(home) = find_home(&folder) {
         // Already unpacked by an earlier run that did not finish recording it.
-        if steps.check(&home.join("bin").join(JAVA)).is_ok() {
+        if is_jdk(&home) && steps.check(&home.join("bin").join(JAVA)).is_ok() {
             return finish(data, &release, &folder, &home, None);
         }
     }
@@ -204,6 +214,9 @@ fn unpack_and_check(
     if feature_of(&version) != Some(FEATURE) {
         return Err(Error::new("bridge.runtime-broken")
             .with("reason", format!("release {version}, not Java {FEATURE}")));
+    }
+    if !is_jdk(&home) {
+        return Err(Error::new("bridge.runtime-broken").with("reason", "a JRE, not a JDK"));
     }
     steps.check(&home.join("bin").join(JAVA))?;
     let inner = home

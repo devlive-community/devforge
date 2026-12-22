@@ -4,10 +4,13 @@ use std::path::{Path, PathBuf};
 use super::{feature_of, find_in, inspect};
 use crate::runtime::JAVA;
 
-/// A runtime at `home` with these `release` lines.
+const JAVAC: &str = if cfg!(windows) { "javac.exe" } else { "javac" };
+
+/// A JDK at `home` with these `release` lines.
 fn runtime(home: &Path, release: &str) {
     fs::create_dir_all(home.join("bin")).expect("bin");
     fs::write(home.join("bin").join(JAVA), "").expect("java");
+    fs::write(home.join("bin").join(JAVAC), "").expect("javac");
     fs::write(home.join("release"), release).expect("release");
 }
 
@@ -48,6 +51,13 @@ fn a_runtime_is_known_by_its_release_file() {
     let old = temp.path().join("old");
     runtime(&old, "JAVA_VERSION=\"21.0.8\"\n");
     assert_eq!(inspect(&old), None, "too old");
+    let jre = temp.path().join("jre");
+    runtime(
+        &jre,
+        "JAVA_VERSION=\"25.0.5\"\nMODULES=\"java.base jdk.jdi\"\n",
+    );
+    fs::remove_file(jre.join("bin").join(JAVAC)).expect("javac");
+    assert_eq!(inspect(&jre), None, "a JRE, whatever its release file says");
     let launcherless = temp.path().join("launcherless");
     fs::create_dir_all(&launcherless).expect("dir");
     fs::write(launcherless.join("release"), "JAVA_VERSION=\"25\"\n").expect("release");

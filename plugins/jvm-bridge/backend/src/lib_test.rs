@@ -19,6 +19,8 @@ fn the_recorded_runtime_is_the_one_in_use() {
     let home = temp.path().join("runtime/jdk-25-jre");
     std::fs::create_dir_all(home.join("bin")).expect("bin");
     std::fs::write(home.join("bin").join(JAVA), "").expect("java");
+    let javac = if cfg!(windows) { "javac.exe" } else { "javac" };
+    std::fs::write(home.join("bin").join(javac), "").expect("javac");
     let runtime = Runtime {
         name: "jdk-25.0.2.1+4".into(),
         version: "25.0.2.1+4".into(),

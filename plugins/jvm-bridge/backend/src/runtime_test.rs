@@ -7,6 +7,8 @@ use devforge_base::{Error, Result};
 use super::{JAVA, Runtime, Steps, find_home, folder_name, installed, provision};
 use crate::adoptium::Release;
 
+const JAVAC: &str = if cfg!(windows) { "javac.exe" } else { "javac" };
+
 /// Writes a `.tar.gz` holding `files` (path, text) to `path`.
 fn tar_gz(path: &Path, files: &[(&str, &str)]) {
     let file = File::create(path).expect("create");
@@ -51,9 +53,15 @@ impl Fake {
         Self {
             data: data.to_path_buf(),
             release: release("jdk-25.0.2.1+4"),
+            // A JDK: a compiler beside each launcher.
             files: files
                 .iter()
-                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .flat_map(|(path, text)| {
+                    let compiler = path
+                        .strip_suffix(JAVA)
+                        .map(|bin| (format!("{bin}{JAVAC}"), text.to_string()));
+                    std::iter::once((path.to_string(), text.to_string())).chain(compiler)
+                })
                 .collect(),
             broken: false,
             cancel: false,
@@ -262,6 +270,21 @@ fn homes_are_found_plain_or_in_a_mac_bundle() {
     assert_eq!(find_home(&temp.path().join("plain")).expect("plain"), plain);
     let error = find_home(temp.path()).expect_err("none");
     assert_eq!(error.code(), "bridge.runtime-invalid");
-    assert_eq!(folder_name("jdk-25.0.2.1+4"), "jdk-25.0.2.1-4-jre");
-    assert_eq!(folder_name("../x"), "-x-jre");
+    assert_eq!(folder_name("jdk-25.0.2.1+4"), "jdk-25.0.2.1-4-jdk");
+    assert_eq!(folder_name("../x"), "-x-jdk");
+}
+
+#[test]
+fn a_jre_is_neither_kept_nor_installed() {
+    let temp = tempfile::tempdir().expect("temp");
+    let data = temp.path();
+    let files = mac_files();
+    let runtime = provision(&Fake::new(data, &borrowed(&files)), data).expect("first");
+    fs::remove_file(runtime.home.join("bin").join(JAVAC)).expect("a JRE now");
+    assert_eq!(installed(data), None);
+
+    let mut jre = Fake::new(data, &borrowed(&files));
+    jre.files.retain(|(path, _)| !path.ends_with(JAVAC));
+    let error = provision(&jre, data).expect_err("a JRE");
+    assert_eq!(error.code(), "bridge.runtime-broken");
 }

@@ -25,7 +25,7 @@ impl = "sidecar"
 interface = "devforge:jvm-bridge/runtime@1.0.0"
 impl = "runtime"
 
-# The sidecar's Java runtime is the latest Eclipse Temurin JRE of one Java version, found
+# The sidecar's Java runtime is the latest Eclipse Temurin JDK of one Java version, found
 # through the Adoptium API and downloaded from the GitHub releases it points at.
 [permissions]
 network = ["api.adoptium.net", "github.com"]

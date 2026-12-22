@@ -1,9 +1,9 @@
-//! Where the sidecar's Java runtime comes from: the latest Eclipse Temurin JRE of [`FEATURE`]
+//! Where the sidecar's Java runtime comes from: the latest Eclipse Temurin JDK of [`FEATURE`]
 //! for this machine, as the Adoptium API lists it.
 //!
 //! The Java version is the plugin's, not the user's: it moves with the plugin, so a new
-//! version of the plugin may ask for a newer runtime. A JRE is enough to run the sidecar and
-//! about a quarter of a JDK's size.
+//! version of the plugin may ask for a newer runtime. It is a JDK, though a JRE would run the
+//! sidecar: the Java language server debugs programs through `jdk.jdi`, which only JDKs have.
 //!
 //! Errors: `bridge.catalog-invalid` (`reason`) when the answer is unreadable and
 //! `bridge.runtime-unavailable` (`os`, `arch`) when nothing is published for this machine.
@@ -62,10 +62,10 @@ pub struct Release {
     pub size: Option<u64>,
 }
 
-/// The address listing the latest JRE of `feature` for `machine`.
+/// The address listing the latest JDK of `feature` for `machine`.
 pub fn latest_url(feature: u32, machine: &Machine) -> String {
     format!(
-        "{API}/assets/latest/{feature}/hotspot?architecture={}&image_type=jre&os={}&vendor=eclipse",
+        "{API}/assets/latest/{feature}/hotspot?architecture={}&image_type=jdk&os={}&vendor=eclipse",
         machine.arch, machine.os
     )
 }

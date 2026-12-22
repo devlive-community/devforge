@@ -1,6 +1,6 @@
 //! The JVM Bridge plugin's code. For now: the Java runtime the JVM sidecar runs on, a Java of
 //! [`FEATURE`] or later already on this machine (see [`local`]) or the latest Eclipse Temurin
-//! JRE of that version (see [`adoptium`]), downloaded into the plugin's data folder
+//! JDK of that version (see [`adoptium`]), downloaded into the plugin's data folder
 //! (`DEVFORGE_PLUGIN_DATA`) apart from the user's JDKs (see [`runtime`]). Which one is the
 //! user's choice, kept in the plugin's settings (see [`choice`]).
 //!

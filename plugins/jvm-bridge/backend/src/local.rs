@@ -1,5 +1,5 @@
 //! Java runtimes already on this machine that the plugin may run on instead of downloading its
-//! own: a JDK or JRE of [`FEATURE`] or later, found where installers and version managers put
+//! own: a JDK (see [`is_jdk`]) of [`FEATURE`] or later, found where installers and version managers put
 //! them, recognised by its `release` file.
 //!
 //! Looked for in `JAVA_HOME`; on macOS `/Library/Java/JavaVirtualMachines` and
@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::adoptium::FEATURE;
-use crate::runtime::{JAVA, Runtime};
+use crate::runtime::{JAVA, Runtime, is_jdk};
 
 /// A Java runtime on this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,8 +70,8 @@ pub fn feature_of(version: &str) -> Option<u32> {
     Some(first)
 }
 
-/// The runtime whose home is `home` (or `home/Contents/Home`), when it has a `java` launcher
-/// and is of [`FEATURE`] or later.
+/// The runtime whose home is `home` (or `home/Contents/Home`), when it is a JDK with a `java`
+/// launcher and is of [`FEATURE`] or later.
 pub fn inspect(home: &Path) -> Option<LocalJava> {
     let bundle = home.join("Contents").join("Home");
     let home = if bundle.join("release").is_file() {
@@ -83,7 +83,7 @@ pub fn inspect(home: &Path) -> Option<LocalJava> {
     let version = values.get("JAVA_VERSION")?.clone();
     let feature = feature_of(&version)?;
     let java = home.join("bin").join(JAVA);
-    if feature < FEATURE || !java.is_file() {
+    if feature < FEATURE || !java.is_file() || !is_jdk(&home) {
         return None;
     }
     let product = if values.contains_key("GRAALVM_VERSION") {
