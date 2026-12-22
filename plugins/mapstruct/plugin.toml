@@ -1,0 +1,33 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.mapstruct"
+name = "plugin.mapstruct.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-mapstruct{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The Java plugin's model of the sources: the mappers and the classes they map.
+[dependencies]
+"org.devlive.devforge.java" = ">=0.1.0, <1.0.0"
+
+# In the `target` and `source` of @Mapping: complete properties and go to their declarations.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "mapstruct"
+language = "java"
+impl = "paths"
+extensions = [".java"]
+capabilities = ["completion", "definition"]
+triggers = [".", "\""]
+adds = true
+
+# Properties those name that the mapped classes do not have.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "mapstruct"
+extensions = [".java"]
+impl = "mappings"

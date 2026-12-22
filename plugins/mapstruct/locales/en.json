@@ -1,0 +1,8 @@
+{
+  "plugin.mapstruct.name": "MapStruct",
+  "error.unknown": "Something went wrong ({code})",
+  "mapping.unknown-target": "{type} has no property {name} to map to",
+  "mapping.unknown-source": "No source of this mapping has a property {name}",
+  "mapping.unknown-property": "{type} has no property {name}",
+  "error.mapstruct.model-invalid": "The Java model’s answer could not be read: {reason}"
+}
