@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::{
     DEVELOPMENT, JarSpec, Library, Options, PackageManifest, is_development, jdk_tool, jvm_order,
-    parse_jar_spec, parse_manifest, parse_options, resolve_entry,
+    parse_jar_spec, parse_manifest, parse_options, provided_jar, resolve_entry,
 };
 
 #[test]
@@ -183,4 +183,22 @@ fn options_name_the_build_and_the_repository() {
     assert!(parse_options(&args(&["--from"])).is_err());
     assert!(parse_options(&args(&["--release", "--release"])).is_err());
     assert!(parse_options(&args(&["--fast"])).is_err());
+}
+
+#[test]
+fn a_provided_jar_may_come_from_this_repositorys_plugins() {
+    let folder = std::env::temp_dir().join(format!("devforge-provided-{}", std::process::id()));
+    let (output, own) = (folder.join("output"), folder.join("own"));
+    let jar = |root: &std::path::Path| root.join("org.example.host/lib/api.jar");
+    let write = |path: &std::path::Path| {
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        std::fs::write(path, "jar").expect("jar");
+    };
+    let find = || provided_jar(&output, &own, "org.example.host", "api");
+    assert_eq!(find(), None);
+    write(&jar(&own));
+    assert_eq!(find(), Some(jar(&own)));
+    write(&jar(&output));
+    assert_eq!(find(), Some(jar(&output)));
+    std::fs::remove_dir_all(&folder).expect("removed");
 }

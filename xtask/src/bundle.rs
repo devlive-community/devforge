@@ -110,6 +110,15 @@ pub fn run_command(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// The jar `name` of the bundled plugin `plugin`: from this run's `output`, else, for plugins of
+/// another repository (`--from`), from this repository's bundled plugins, built before.
+pub fn provided_jar(output: &Path, own: &Path, plugin: &str, name: &str) -> Option<PathBuf> {
+    [output, own]
+        .iter()
+        .map(|folder| folder.join(plugin).join("lib").join(format!("{name}.jar")))
+        .find(|path| path.is_file())
+}
+
 /// The plugins (ids) whose jars `specs` are compiled against.
 fn provided_plugins(specs: &[(String, PathBuf, JarSpec)]) -> Vec<String> {
     let mut ids: Vec<String> = specs
@@ -599,16 +608,13 @@ fn build_jvm(
         let mut provided = Vec::new();
         for entry in &spec.provided {
             let (plugin, jar_name) = entry.split_once(':').unwrap_or_default();
-            let path = output
-                .join(plugin)
-                .join("lib")
-                .join(format!("{jar_name}.jar"));
-            if !path.is_file() {
+            let Some(path) = provided_jar(output, &repo_root().join(OUTPUT), plugin, jar_name)
+            else {
                 return Err(format!(
                     "{name}.jar needs {entry}, but {} is not there (is the plugin bundled?)",
-                    path.display()
+                    output.join(plugin).display()
                 ));
-            }
+            };
             provided.push(path);
         }
         if !built.is_empty() || !provided.is_empty() || !compile_only.is_empty() {
