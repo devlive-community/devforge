@@ -12,9 +12,11 @@
 //!
 //! When a file is opened in a project's window, and each time it is saved, the core calls the
 //! checker's `check` method with `{project, path}`, off the thread that opened it. It answers
-//! `{findings: [{line, column?, severity?, message, source?, code?}]}` (`line` and `column`
-//! from 1, `severity` `error`, `warning`, the default, or `info`, `message` as shown), or
-//! `null` when it does not check the file. A finding marks the word at its column, or its line.
+//! `{findings: [{line, column?, length?, severity?, message, source?, code?}]}` (`line` and `column`
+//! from 1, `severity` `error`, `warning`, the default, or `info`, `message` as shown, or
+//! instead `key`, a message of the plugin, and its `params`), or `null` when it does not check
+//! the file. A finding marks `length` characters
+//! from its column, by default the word there, or without a column its line.
 //! Findings for a text edited since are not shown: saving it checks it again.
 
 use std::collections::HashMap;
@@ -25,10 +27,11 @@ use devforge_base::{PluginId, Result};
 use devforge_core::{DocumentId, DocumentSnapshot};
 use devforge_text::{TextRange, TextSize};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::decorations::{ByteDiagnostic, Decorations, Severity};
 use crate::documents::Documents;
+use crate::i18n::Translations;
 use crate::sessions::lock;
 use crate::structure::{Caller, ProviderDef, file_provider};
 
@@ -51,8 +54,15 @@ struct Finding {
     #[serde(default)]
     column: Option<usize>,
     #[serde(default)]
+    length: Option<usize>,
+    #[serde(default)]
     severity: Option<Severity>,
+    #[serde(default)]
     message: String,
+    #[serde(default)]
+    key: Option<String>,
+    #[serde(default)]
+    params: Map<String, Value>,
     #[serde(default)]
     source: Option<String>,
     #[serde(default)]
@@ -75,6 +85,8 @@ struct Checked {
 pub struct FileCheckers {
     documents: Arc<Documents>,
     decorations: Arc<Decorations>,
+    /// The messages findings name by key.
+    translations: Arc<Translations>,
     defs: RwLock<Vec<ProviderDef>>,
     caller: OnceLock<Box<Caller>>,
     open: Mutex<HashMap<DocumentId, Checked>>,
@@ -93,10 +105,15 @@ fn layer(def: &ProviderDef) -> String {
 }
 
 impl FileCheckers {
-    pub fn new(documents: Arc<Documents>, decorations: Arc<Decorations>) -> Arc<Self> {
+    pub fn new(
+        documents: Arc<Documents>,
+        decorations: Arc<Decorations>,
+        translations: Arc<Translations>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             documents,
             decorations,
+            translations,
             defs: RwLock::default(),
             caller: OnceLock::new(),
             open: Mutex::default(),
@@ -191,12 +208,20 @@ impl FileCheckers {
         if checkers.is_empty() || snapshot.dirty {
             return;
         }
+        let checked = {
+            let mut open = lock(&self.open);
+            let Some(checked) = open.get_mut(&id) else {
+                return;
+            };
+            checked.round += 1;
+            checked.clone()
+        };
         let this = Arc::clone(self);
         let started = std::thread::Builder::new()
             .name("file-checker".into())
             .spawn(move || {
                 for def in &checkers {
-                    if let Err(error) = this.check(def, &snapshot, &path) {
+                    if let Err(error) = this.check(def, &checked, &snapshot, &path) {
                         tracing::warn!(plugin = %def.plugin, code = error.code(), %error, "a file was not checked");
                     }
                 }
@@ -208,26 +233,24 @@ impl FileCheckers {
 
     /// Has `def` check the file of `snapshot` and shows its findings, unless the text changed or
     /// a later check began meanwhile.
-    fn check(&self, def: &ProviderDef, snapshot: &DocumentSnapshot, path: &Path) -> Result<()> {
+    fn check(
+        &self,
+        def: &ProviderDef,
+        checked: &Checked,
+        snapshot: &DocumentSnapshot,
+        path: &Path,
+    ) -> Result<()> {
         let Some(caller) = self.caller.get() else {
             return Ok(());
         };
-        let (project, round) = {
-            let mut open = lock(&self.open);
-            let Some(checked) = open.get_mut(&snapshot.id) else {
-                return Ok(());
-            };
-            checked.round += 1;
-            (checked.project.clone(), checked.round)
-        };
-        let args = json!({ "project": project, "path": path });
+        let args = json!({ "project": checked.project, "path": path });
         let answer = caller(&def.plugin, &def.implementation, CHECK, &args)?;
         let answer: Option<Answer> = serde_json::from_value(answer).map_err(|e| {
             devforge_base::Error::new("plugin.result.invalid").with("reason", e.to_string())
         })?;
         let newest = lock(&self.open)
             .get(&snapshot.id)
-            .is_some_and(|checked| checked.round == round);
+            .is_some_and(|now| now.round == checked.round);
         let current = self.documents.manager().snapshot(snapshot.id);
         if !newest || current.is_none_or(|now| now.version != snapshot.version) {
             return Ok(());
@@ -239,13 +262,21 @@ impl FileCheckers {
         }
         let text = snapshot.text.to_string();
         let lines = line_ranges(&text);
+        let messages = if findings.iter().any(|f| f.key.is_some()) {
+            self.translations.messages(&def.plugin)
+        } else {
+            Default::default()
+        };
         let diagnostics: Vec<ByteDiagnostic> = findings
             .into_iter()
             .take(MAX_FINDINGS)
             .map(|finding| ByteDiagnostic {
-                range: place(&text, &lines, finding.line, finding.column),
+                range: place(&text, &lines, finding.line, finding.column, finding.length),
                 severity: finding.severity.unwrap_or(Severity::Warning),
-                message: finding.message,
+                message: match &finding.key {
+                    Some(key) => with_params(messages.get(key).unwrap_or(key), &finding.params),
+                    None => finding.message,
+                },
                 source: finding.source.or_else(|| Some(def.language.clone())),
                 code: finding.code,
             })
@@ -253,6 +284,19 @@ impl FileCheckers {
         self.decorations
             .set(snapshot, &layer(def), &[], &diagnostics)
     }
+}
+
+/// `message` with the values of its `{name}` places; what plurals and choices it has stay as
+/// they are written, for a model to read.
+pub fn with_params(message: &str, params: &Map<String, Value>) -> String {
+    params
+        .iter()
+        .fold(message.to_string(), |text, (name, value)| {
+            let shown = value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_string);
+            text.replace(&format!("{{{name}}}"), &shown)
+        })
 }
 
 /// The start and end of each line of `text`, without its line end.
@@ -267,8 +311,15 @@ fn line_ranges(text: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
-/// What a finding at `line` and `column` marks: the word there, else what the line says.
-fn place(text: &str, lines: &[(usize, usize)], line: usize, column: Option<usize>) -> TextRange {
+/// What a finding at `line` and `column` marks: `chars` characters or the word there, else what
+/// the line says.
+fn place(
+    text: &str,
+    lines: &[(usize, usize)],
+    line: usize,
+    column: Option<usize>,
+    chars: Option<usize>,
+) -> TextRange {
     let last = lines.len().saturating_sub(1);
     let (start, end) = lines[line.saturating_sub(1).min(last)];
     let words = &text[start..end];
@@ -285,7 +336,13 @@ fn place(text: &str, lines: &[(usize, usize)], line: usize, column: Option<usize
     match at {
         Some(at) => {
             let rest = &text[at..end];
-            let length = rest.find(|c| !word(c)).unwrap_or(rest.len());
+            let length = match chars {
+                Some(chars) => rest
+                    .char_indices()
+                    .nth(chars)
+                    .map_or(rest.len(), |(offset, _)| offset),
+                None => rest.find(|c| !word(c)).unwrap_or(rest.len()),
+            };
             let one = rest.chars().next().map_or(0, char::len_utf8);
             marked(at, length.max(one))
         }

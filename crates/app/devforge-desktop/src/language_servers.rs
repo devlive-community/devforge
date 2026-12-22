@@ -417,6 +417,11 @@ impl Answerer {
         }
     }
 
+    /// Whether it is a service that adds to the others (see [`ServiceDef::adds`]).
+    fn adds(&self) -> bool {
+        matches!(self, Self::Code(def, _) if def.adds)
+    }
+
     fn text(&self) -> &str {
         match self {
             Self::Server(_, document) => document.text(),
@@ -1136,11 +1141,9 @@ impl LanguageServers {
             .and_then(|settings| settings.settings().get(capability_routes::ROUTES));
         let chosen = capability_routes::choice(routes.as_ref(), &language, capability);
         let defaults = self.routes.defaults(&language, capability);
-        Ok(capability_routes::order(
-            candidates,
-            &defaults,
-            chosen.as_deref(),
-        ))
+        let mut routed = capability_routes::order(candidates, &defaults, chosen.as_deref());
+        routed.sort_by_key(|(_, answerer)| !answerer.adds());
+        Ok(routed)
     }
 
     /// The plugins' services that answer `capability` for document `id`, with the document as
@@ -1439,11 +1442,12 @@ impl LanguageServers {
         trigger: Option<&str>,
     ) -> Result<Completions> {
         let routed = self.routed(id, Some(version), Some("completionProvider"), "completion")?;
+        let (adding, routed): (Vec<Routed>, Vec<Routed>) = routed
+            .into_iter()
+            .partition(|(_, answerer)| answerer.adds());
         let trigger = trigger.map(str::to_string);
         let this = self.this.clone();
-        let found = self.ask(
-            routed,
-            "completion",
+        let question: Arc<Question<Completions>> =
             Arc::new(move |answerer: &Answerer| match answerer {
                 Answerer::Server(running, document) => {
                     // A character only some servers take does not ask the others.
@@ -1488,18 +1492,46 @@ impl LanguageServers {
                     )?;
                     language_services::completions(&def.plugin, document, offset, &answer)
                 }
-            }),
+            });
+        let mut added = Completions {
+            items: Vec::new(),
+            incomplete: false,
+        };
+        for (provider, answerer) in &adding {
+            match question(answerer) {
+                Ok(more) => {
+                    added.incomplete |= more.incomplete;
+                    added.items.extend(more.items.into_iter().map(|mut item| {
+                        // Above the others', in the service's order.
+                        item.sort = format!(" {}", item.sort);
+                        item
+                    }));
+                }
+                Err(error) => {
+                    tracing::debug!(provider, %error, "a service had no completions to add");
+                }
+            }
+        }
+        let found = self.ask(
+            routed,
+            "completion",
+            question,
             |found: &Completions| found.items.is_empty() && !found.incomplete,
             |found: &Completions| {
                 let mut labels: Vec<&str> = found.items.iter().map(|i| i.label.as_str()).collect();
                 labels.sort_unstable();
                 json!({ "count": labels.len(), "labels": labels.into_iter().take(50).collect::<Vec<_>>() })
             },
-        )?;
-        Ok(found.unwrap_or(Completions {
-            items: Vec::new(),
-            incomplete: false,
-        }))
+        );
+        let found = match found {
+            Err(_) if !added.items.is_empty() => None,
+            found => found?,
+        };
+        if let Some(found) = found {
+            added.incomplete |= found.incomplete;
+            added.items.extend(found.items);
+        }
+        Ok(added)
     }
 
     pub fn hover(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {

@@ -167,7 +167,12 @@ pub fn fake_debug_adapter() -> &'static std::path::Path {
 /// File checkers of no documents.
 pub fn file_checkers() -> Arc<crate::file_checkers::FileCheckers> {
     let documents = crate::documents::Documents::new().expect("documents");
-    crate::file_checkers::FileCheckers::new(Arc::new(documents), Arc::default())
+    let translations = crate::i18n::Translations::new(Vec::new()).expect("translations");
+    crate::file_checkers::FileCheckers::new(
+        Arc::new(documents),
+        Arc::default(),
+        Arc::new(translations),
+    )
 }
 
 /// New projects over a shell that picks nothing.

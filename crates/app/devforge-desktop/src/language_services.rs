@@ -14,8 +14,10 @@
 //! ```
 //!
 //! Its name among providers is `<plugin>/<id>`; unless a route says otherwise it comes after
-//! the language servers of its language. For a capability the core calls the code's method of
-//! that name, every offset in UTF-8 bytes:
+//! the language servers of its language. One with `adds = true` knows a few places others know
+//! nothing special of, such as a name a framework reads: it is asked before all others, and
+//! its completions are shown above theirs rather than instead of them. For a capability the
+//! core calls the code's method of that name, every offset in UTF-8 bytes:
 //!
 //! - `definition` with `{path, version, text, offset}`: the declarations of what is at
 //!   `offset`, `[{path, start, end}]` (`start` and `end` of the declaration's name in the file
@@ -157,6 +159,8 @@ pub struct ServiceDef {
     pub triggers: Vec<String>,
     /// The characters that ask it for signature help as they are typed.
     pub signature_triggers: Vec<String>,
+    /// Whether it is asked first, its completions joining the others'.
+    pub adds: bool,
     /// Its plugin's name, a key of the plugin's messages.
     pub plugin_name: String,
 }
@@ -200,6 +204,8 @@ struct ServicePayload {
     triggers: Vec<String>,
     #[serde(default, rename = "signatureTriggers")]
     signature_triggers: Vec<String>,
+    #[serde(default)]
+    adds: bool,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -240,6 +246,7 @@ pub fn service_def(manifest: &Manifest, payload: &Value) -> Result<ServiceDef> {
         capabilities: parsed.capabilities,
         triggers: parsed.triggers,
         signature_triggers: parsed.signature_triggers,
+        adds: parsed.adds,
         plugin_name: manifest.plugin.name.clone(),
     })
 }

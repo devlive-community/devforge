@@ -1736,3 +1736,52 @@ platform = ">=0.1.0"
         .expect("fix");
     assert_eq!(fixed["changeSet"]["fix"], "remove");
 }
+
+#[test]
+fn a_service_that_adds_is_asked_first_and_its_completions_join_the_others() {
+    let f = fixture();
+    let service = |name: &str, adds: bool| {
+        let manifest = Manifest::parse(&format!(
+            "schema = 1\n[plugin]\nid = \"com.example.{name}\"\nname = \"n\"\nversion = \"1.0.0\"\n\
+             [compatibility]\nplatform = \">=0.1.0\"\n"
+        ))
+        .expect("manifest");
+        let payload = json!({
+            "id": "svc", "language": "plaintext", "impl": name, "extensions": [".txt"],
+            "capabilities": ["completion", "definition"], "adds": adds,
+        });
+        crate::language_services::service_def(&manifest, &payload).expect("service")
+    };
+    f.servers.add_service(service("usual", false));
+    f.servers.add_service(service("special", true));
+    f.servers
+        .set_caller(|_plugin, implementation, method, args| {
+            let special = args["offset"] == json!(1);
+            Ok(match (implementation, method) {
+                ("special", _) if !special => json!(null),
+                (_, "definition") => {
+                    let start = if implementation == "special" { 4 } else { 8 };
+                    json!([{ "path": args["path"], "start": start, "end": start + 1 }])
+                }
+                _ => json!({ "items": [{ "label": format!("o{implementation}") }] }),
+            })
+        });
+    let file = f.dir.path().join("a.md");
+    std::fs::write(&file, "x").expect("write");
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "o two one\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    f.servers.remove_plugin(&def().plugin);
+    let complete = |offset| {
+        let found = f
+            .servers
+            .completion(info.id, info.version, offset, None)
+            .expect("completion");
+        let mut items = found.items;
+        items.sort_by(|a, b| a.sort.cmp(&b.sort));
+        items.into_iter().map(|i| i.label).collect::<Vec<_>>()
+    };
+    assert_eq!(complete(1), ["ospecial", "ousual"]);
+    assert_eq!(complete(0), ["ousual"]);
+}

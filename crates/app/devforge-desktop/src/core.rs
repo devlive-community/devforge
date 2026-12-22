@@ -23,7 +23,7 @@ use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::downloads::Downloads;
 use crate::executions::Executions;
-use crate::file_checkers::FileCheckers;
+use crate::file_checkers::{FileCheckers, with_params};
 use crate::file_systems::FileSystems;
 use crate::files::Files;
 use crate::find_in_files::FindInFiles;
@@ -321,7 +321,11 @@ impl Core {
         // The names in those indexes goto class and goto symbol search.
         let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
-        let file_checkers = FileCheckers::new(Arc::clone(&documents), Arc::clone(&decorations));
+        let file_checkers = FileCheckers::new(
+            Arc::clone(&documents),
+            Arc::clone(&decorations),
+            Arc::clone(&translations),
+        );
         let inline_completions = Arc::new(crate::inline_completions::InlineCompletions::default());
         let annotators = Arc::new(Annotators::default());
         let change_trackers = Arc::new(ChangeTrackers::default());
@@ -1440,19 +1444,6 @@ fn agent_ide(
         open_files: Box::new(open_files),
         apply: Box::new(apply),
     }
-}
-
-/// `message` with the values of its `{name}` places; what plurals and choices it has stay as
-/// they are written, for a model to read.
-fn with_params(message: &str, params: &serde_json::Map<String, serde_json::Value>) -> String {
-    params
-        .iter()
-        .fold(message.to_string(), |text, (name, value)| {
-            let shown = value
-                .as_str()
-                .map_or_else(|| value.to_string(), str::to_string);
-            text.replace(&format!("{{{name}}}"), &shown)
-        })
 }
 
 /// The 1-based line of UTF-16 offset `offset` of `text`.
