@@ -3,11 +3,12 @@
 //! `@problems`, `@terminal`, `@run`), kept home by the ignore rules and cut to the budget.
 //!
 //! A plugin's provider declares `{id, mention, title, impl, argument?, network?}`; its code
-//! answers `provide {mention, argument, workspace}` with pieces of context
+//! answers `provide {mention, argument, workspace}` (the argument is the rest of the line when
+//! the mention was written without a colon) with pieces of context
 //! ([`devforge_ai::ContextItem`]). A provider reaching the network (as `@web`) works only where
 //! the AI policy lets AI fetch pages.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -129,6 +130,30 @@ pub struct Mention {
     pub mention: String,
     #[serde(default)]
     pub argument: Option<String>,
+    /// The rest of the line after a mention written without an argument: people write
+    /// `@file a.yml` too, and only what names something is taken for one.
+    #[serde(default)]
+    pub after: Option<String>,
+}
+
+impl Mention {
+    /// The first word after it, without the punctuation closing a sentence.
+    fn next_word(&self) -> Option<&str> {
+        let word = self
+            .after
+            .as_deref()?
+            .split(|c: char| c.is_whitespace() || "，。、；：！？（）【】「」『』".contains(c))
+            .next()?
+            .trim_end_matches([',', '.', ';', ':', '!', '?', ')', ']']);
+        (!word.is_empty()).then_some(word)
+    }
+}
+
+/// Whether `path` stays below the folder it is taken from.
+fn stays_inside(path: &str) -> bool {
+    Path::new(path)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
 type Caller = dyn Fn(&PluginId, &str, &str, &Value, Duration) -> Result<Value> + Send + Sync;
@@ -302,9 +327,13 @@ impl AiContext {
                 .with("path", path.to_string_lossy().as_ref())
                 .with("reason", reason)
         };
-        let size = std::fs::metadata(path)
-            .map_err(|e| unreadable(e.to_string()))?
-            .len();
+        let meta = std::fs::metadata(path).map_err(|e| unreadable(e.to_string()))?;
+        if meta.is_dir() {
+            return Err(
+                Error::new("ai.context-is-folder").with("path", path.to_string_lossy().as_ref())
+            );
+        }
+        let size = meta.len();
         if size > FILE_LIMIT {
             return Err(Error::new("ai.context-too-large")
                 .with("path", path.to_string_lossy().as_ref())
@@ -440,7 +469,8 @@ impl AiContext {
     }
 
     /// The pieces `mentions` bring, with the editor's `items`, cut to `limit` tokens. Errors:
-    /// `ai.policy-blocked` for a mentioned file kept home, `ai.mention-unknown`,
+    /// `ai.policy-blocked` for a mentioned file kept home, `ai.mention-argument` (`example`) for
+    /// one that does not say what it means, `ai.context-is-folder` (`path`), `ai.mention-unknown`,
     /// `ai.workspace-required`, `ai.web-disabled`, and the providers' own.
     pub fn gather(
         &self,
@@ -462,11 +492,35 @@ impl AiContext {
                 .argument
                 .as_deref()
                 .map(str::trim)
-                .unwrap_or_default();
+                .filter(|argument| !argument.is_empty());
+            let missing =
+                |example: &str| Error::new("ai.mention-argument").with("example", example);
+            // What follows names a file or folder only when the project has it.
+            let named = |root: &Path, is: fn(&Path) -> bool| {
+                mention.next_word().filter(|word| {
+                    let path = file_argument(word).0;
+                    stays_inside(path) && is(&root.join(path))
+                })
+            };
             match mention.mention.as_str() {
-                "file" => all.push(self.file(needs_root()?, &ignore, argument)?),
-                "folder" => all.push(Self::folder(needs_root()?, &ignore, argument)?),
-                "symbol" => all.extend(self.symbol(needs_root()?, &ignore, argument)?),
+                "file" => {
+                    let root = needs_root()?;
+                    let argument = argument
+                        .or_else(|| named(root, Path::is_file))
+                        .ok_or_else(|| missing("@file:src/main.rs"))?;
+                    all.push(self.file(root, &ignore, argument)?);
+                }
+                "folder" => {
+                    let root = needs_root()?;
+                    let argument = argument.or_else(|| named(root, Path::is_dir));
+                    all.push(Self::folder(root, &ignore, argument.unwrap_or_default())?);
+                }
+                "symbol" => {
+                    let argument = argument
+                        .or_else(|| mention.next_word())
+                        .ok_or_else(|| missing("@symbol:Main"))?;
+                    all.extend(self.symbol(needs_root()?, &ignore, argument)?);
+                }
                 other => {
                     let provider = self
                         .providers
@@ -479,7 +533,13 @@ impl AiContext {
                     if provider.network && !policy.web {
                         return Err(Error::new("ai.web-disabled").with("mention", other));
                     }
-                    all.extend(self.plugin(&provider, workspace, mention.argument.as_deref())?);
+                    let after = || {
+                        mention
+                            .after
+                            .as_deref()
+                            .filter(|_| provider.argument.is_some())
+                    };
+                    all.extend(self.plugin(&provider, workspace, argument.or_else(after))?);
                 }
             }
         }

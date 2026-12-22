@@ -41,6 +41,7 @@ fn mention(mention: &str, argument: &str) -> Mention {
     Mention {
         mention: mention.into(),
         argument: Some(argument.into()),
+        after: None,
     }
 }
 
@@ -244,4 +245,64 @@ fn plugin_mentions_are_asked_and_network_ones_follow_the_policy() {
             .code(),
         "ai.disabled"
     );
+}
+
+#[test]
+fn a_mention_written_with_a_space_finds_what_the_project_has() {
+    let (egress, _settings) = egress();
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("project");
+    std::fs::create_dir_all(root.join("src")).expect("dir");
+    std::fs::write(root.join("docker-compose.yml"), "services:\n").expect("write");
+    std::fs::write(root.join("src/a.rs"), "one\ntwo\n").expect("write");
+    std::fs::write(root.join(".env"), "KEY=1").expect("write");
+    std::fs::write(dir.path().join("outside.txt"), "private").expect("write");
+    let context = AiContext::default();
+    let asked = |kind: &str, after: Option<&str>| {
+        let mention = Mention {
+            mention: kind.into(),
+            argument: None,
+            after: after.map(str::to_string),
+        };
+        context
+            .gather(&egress, Some(&root), &[mention], vec![], 10_000)
+            .map(|gathered| gathered.budgeted.items[0].text.clone())
+            .map_err(|error| error.code().to_string())
+    };
+    let ok = |text: &str| Ok(text.to_string());
+    let failed = |code: &str| Err(code.to_string());
+    assert_eq!(
+        asked("file", Some("docker-compose.yml 完善吗")),
+        ok("services:\n")
+    );
+    assert_eq!(
+        asked("file", Some("docker-compose.yml，完善吗")),
+        ok("services:\n")
+    );
+    assert_eq!(asked("file", Some("src/a.rs:2-2 ok?")), ok("two"));
+    assert_eq!(asked("folder", Some("src please")), ok("a.rs"));
+    // Not a name of the project's: a folder is the project, a file must be said.
+    assert!(
+        asked("folder", Some("explain"))
+            .expect("root")
+            .contains("src/")
+    );
+    assert_eq!(asked("file", Some("完善吗")), failed("ai.mention-argument"));
+    assert_eq!(asked("file", None), failed("ai.mention-argument"));
+    assert_eq!(asked("symbol", None), failed("ai.mention-argument"));
+    assert_eq!(
+        asked("file", Some("../outside.txt")),
+        failed("ai.mention-argument")
+    );
+    assert_eq!(asked("file", Some(".env")), failed("ai.policy-blocked"));
+    let folder = context
+        .gather(
+            &egress,
+            Some(&root),
+            &[mention("file", "src")],
+            vec![],
+            10_000,
+        )
+        .expect_err("a folder");
+    assert_eq!(folder.code(), "ai.context-is-folder");
 }

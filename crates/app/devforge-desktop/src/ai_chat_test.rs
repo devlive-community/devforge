@@ -196,6 +196,7 @@ fn mentions_reach_the_model_as_context() {
     asked.mentions = vec![Mention {
         mention: "file".into(),
         argument: Some("a.rs".into()),
+        after: None,
     }];
     let sent = chat.send(asked).expect("sent");
     assert_eq!(sent["meta"]["context"][0]["title"], "a.rs");

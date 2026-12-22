@@ -32,6 +32,14 @@ test("mentions are read from the question", () => {
     { mention: "file", argument: "src/a.rs:3-9" },
     { mention: "selection" },
   ]);
+  // Written with a space, or a Chinese colon.
+  assert.deepEqual(mentionsOf("@file docker-compose.yml 完善吗", known), [{ mention: "file", after: "docker-compose.yml 完善吗" }]);
+  assert.deepEqual(mentionsOf("@file: a.yml @symbol Foo\n@file", known), [
+    { mention: "file", after: "a.yml" },
+    { mention: "symbol", after: "Foo" },
+    { mention: "file" },
+  ]);
+  assert.deepEqual(mentionsOf("@file：a.yml，好吗", known), [{ mention: "file", argument: "a.yml" }]);
   assert.deepEqual(mentionsOf("@symbol:Foo", known), [{ mention: "symbol", argument: "Foo" }]);
   // After Chinese text or punctuation, with no space; closing punctuation left out.
   assert.deepEqual(mentionsOf("解释这段代码的作用。@selection", known), [{ mention: "selection" }]);

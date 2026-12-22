@@ -80,6 +80,8 @@ export function draftBlocks(draft: Draft): Block[] {
 export interface Mention {
   mention: string;
   argument?: string;
+  /** What follows a mention written without an argument: `@file a.yml ok?` may mean `a.yml`. */
+  after?: string;
 }
 
 /**
@@ -87,14 +89,18 @@ export interface Mention {
  * `@selection`. The question keeps them as written. A mention may follow any text but a word
  * written in Latin letters or a path (so `me@file` is no mention, `看看@selection` and
  * `地方。@selection` are), and punctuation closing a sentence is not part of its argument.
+ * The colon may be a Chinese one. Without an argument, the rest of the line up to the next
+ * mention is told as `after`: only the core knows whether it names something.
  */
 export function mentionsOf(text: string, known: readonly string[]): Mention[] {
   const found: Mention[] = [];
-  for (const match of text.matchAll(/(?<![A-Za-z0-9_.\-/@])@([a-z][a-z0-9-]*)(?::([^\s，。、；：！？（）【】「」『』]+))?/g)) {
-    const [, mention, written] = match;
+  const pattern = /(?<![A-Za-z0-9_.\-/@])@([a-z][a-z0-9-]*)(?:[:：]([^\s，。、；：！？（）【】「」『』]+)|[:：]?[ \t]+([^\n@]+))?/g;
+  for (const match of text.matchAll(pattern)) {
+    const [, mention, written, rest] = match;
     if (!mention || !known.includes(mention)) continue;
     const argument = written?.replace(/[,.;:!?)\]]+$/, "");
-    found.push(argument ? { mention, argument } : { mention });
+    const after = rest?.trim();
+    found.push({ mention, ...(argument ? { argument } : {}), ...(after ? { after } : {}) });
   }
   return found;
 }

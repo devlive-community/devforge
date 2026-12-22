@@ -574,6 +574,8 @@
       "provider-not-allowed": "The AI policy does not allow {provider}",
       "host-not-allowed": "The AI policy does not allow {url}: models are reached only through the organization’s gateway",
       "policy-invalid": "{path} cannot be read: {reason}",
+      "mention-argument": "Say what the mention means right after it, such as {example}",
+      "context-is-folder": "{path} is a folder: mention it with @folder",
       "context-unreadable": "{path} cannot be read: {reason}",
       "context-too-large": "{path} is too large to send to a model",
       "context-unavailable": "Context cannot be gathered now",

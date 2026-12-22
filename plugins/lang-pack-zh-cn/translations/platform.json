@@ -574,6 +574,8 @@
       "provider-not-allowed": "AI 策略不允许使用 {provider}",
       "host-not-allowed": "AI 策略不允许访问 {url}：模型只能经组织的网关访问",
       "policy-invalid": "无法读取 {path}：{reason}",
+      "mention-argument": "请在提及后写明具体内容，例如 {example}",
+      "context-is-folder": "{path} 是文件夹，请改用 @folder",
       "context-unreadable": "无法读取 {path}：{reason}",
       "context-too-large": "{path} 太大，无法发送给模型",
       "context-unavailable": "现在无法收集上下文",
