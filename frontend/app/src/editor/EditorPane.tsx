@@ -903,7 +903,7 @@ export function EditorPane({
         else if (command === "aiEdit") void aiEdit();
         else if (command === "aiDocument") void aiDocument();
         else if (command === "aiFix") void aiFix();
-      else if (command === "aiTests") void aiTests();
+        else if (command === "aiTests") void aiTests();
         else if (command === "aiExplain") void aiExplain();
         else if (command === "pullUp") void moveMembers(true);
         else if (command === "pushDown") void moveMembers(false);

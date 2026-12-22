@@ -369,42 +369,13 @@ export async function connectEditor(): Promise<void> {
       void splitActive("row");
     } else if (command === "splitDown") {
       void splitActive("column");
-    } else if (
-      command === "expandSelection" ||
-      command === "shrinkSelection" ||
-      command === "reformatCode" ||
-      command === "generate" ||
-      command === "quickFixes" ||
-      command === "aiEdit" ||
-      command === "aiExplain" ||
-      command === "aiDocument" ||
-      command === "aiFix" ||
-      command === "rename" ||
-      command === "move" ||
-      command === "inline" ||
-      command === "changeSignature" ||
-      command === "safeDelete" ||
-      command === "pullUp" ||
-      command === "pushDown" ||
-      command === "extractVariable" ||
-      command === "extractConstant" ||
-      command === "extractField" ||
-      command === "extractParameter" ||
-      command === "extractMethod" ||
-      command === "gotoDeclaration" ||
-      command === "gotoImplementation" ||
-      command === "gotoTypeDeclaration" ||
-      command === "findUsages" ||
-      command === "typeHierarchy" ||
-      command === "callHierarchy" ||
-      command === "quickDocumentation" ||
-      command === "parameterInfo"
-    ) {
-      activeCommands()?.run(command);
     } else if (command === "fileStructure") {
       showFileStructure();
     } else if (command === "undoRefactoring") {
       void undoRefactoring();
+    } else if (typeof command === "string") {
+      // Every other command is the active editor's: it knows which ones it carries out.
+      activeCommands()?.run(command);
     }
   });
   // A file moved to the trash: its tabs close (the core refuses it while changes are unsaved).
