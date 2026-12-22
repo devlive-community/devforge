@@ -15,6 +15,7 @@ mod ai_egress;
 mod ai_eval;
 mod ai_ide_tools;
 mod ai_mcp;
+mod ai_paths;
 mod ai_plugin_tools;
 mod ai_providers;
 mod ai_tools;

@@ -175,6 +175,26 @@ fn edits_become_change_sets() {
             ),
             "ai.tool-protected"
         );
+        let create = CreateFile(Arc::clone(&fake.ide));
+        assert_eq!(
+            code(
+                &create,
+                json!({ "path": ".devforge/AIIGNORE", "text": "!.env" })
+            ),
+            "ai.tool-protected"
+        );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(".devforge/ai.toml", temp.path().join("rules.toml"))
+                .expect("link");
+            assert_eq!(
+                code(
+                    &edit,
+                    json!({ "path": "rules.toml", "oldText": "true", "newText": "x" })
+                ),
+                "ai.tool-protected"
+            );
+        }
         let done = edit
             .run(
                 cx,

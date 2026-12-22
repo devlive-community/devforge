@@ -19,6 +19,7 @@ use devforge_refactor::{ChangeSet, FileChange, Operation, TextChange, Undo};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::ai_paths::{Place, kept_home, place};
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx, resolve};
 use crate::find_in_files::{FindQuery, Scope, find};
 
@@ -459,7 +460,7 @@ pub fn open_problems(ide: &Ide, root: &Path, ignore: &devforge_ai::Ignore) -> St
             continue;
         };
         let relative = relative.to_string_lossy().replace('\\', "/");
-        if !ignore.ignores(&relative) {
+        if !kept_home(ignore, root, &relative) {
             lines.extend(problem_lines(
                 &relative,
                 (ide.problems)(&file).unwrap_or_default(),
@@ -469,8 +470,12 @@ pub fn open_problems(ide: &Ide, root: &Path, ignore: &devforge_ai::Ignore) -> St
     told(lines)
 }
 
-fn protected(relative: &str) -> Result<()> {
-    if PROTECTED.contains(&relative) {
+/// Refuses to change `file` (`relative` in the project at `root`) when it is, or leads to, one
+/// of [`PROTECTED`]. Errors: `ai.tool-protected` (`path`).
+pub fn protected(root: &Path, file: &Path, relative: &str) -> Result<()> {
+    // Whatever the case: a file yet to be made is not told apart where names have none.
+    let is_one = |path: &str| PROTECTED.iter().any(|p| p.eq_ignore_ascii_case(path));
+    if is_one(relative) || matches!(place(root, file), Place::Inside(real) if is_one(&real)) {
         return Err(Error::new("ai.tool-protected").with("path", relative));
     }
     Ok(())
@@ -541,7 +546,7 @@ impl AgentTool for EditFile {
             replace_all,
         } = input(value)?;
         let (file, relative) = resolve(cx, &path)?;
-        protected(&relative)?;
+        protected(cx.root, &file, &relative)?;
         let text = current_text(cx, &file, &relative)?;
         let found: Vec<usize> = text.match_indices(&old_text).map(|(at, _)| at).collect();
         match found.len() {
@@ -609,7 +614,7 @@ impl AgentTool for CreateFile {
     fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
         let CreateInput { path, text } = input(value)?;
         let (file, relative) = resolve(cx, &path)?;
-        protected(&relative)?;
+        protected(cx.root, &file, &relative)?;
         if file.exists() {
             return Err(Error::new("ai.tool-exists").with("path", relative));
         }
@@ -653,8 +658,8 @@ impl AgentTool for MoveFile {
         let MoveInput { from, to } = input(value)?;
         let (source, from) = resolve(cx, &from)?;
         let (target, to) = resolve(cx, &to)?;
-        protected(&from)?;
-        protected(&to)?;
+        protected(cx.root, &source, &from)?;
+        protected(cx.root, &target, &to)?;
         if !source.is_file() {
             return Err(Error::new("ai.tool-not-found").with("path", from));
         }
@@ -696,7 +701,7 @@ impl AgentTool for DeleteFile {
     fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
         let DeleteInput { path } = input(value)?;
         let (file, relative) = resolve(cx, &path)?;
-        protected(&relative)?;
+        protected(cx.root, &file, &relative)?;
         if !file.is_file() {
             return Err(Error::new("ai.tool-not-found").with("path", relative));
         }

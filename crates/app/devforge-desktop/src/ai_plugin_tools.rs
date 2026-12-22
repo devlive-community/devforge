@@ -28,6 +28,7 @@ use devforge_plugin_manifest::Manifest;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::ai_paths::kept_home;
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
 
 pub const AI_TOOL_POINT: &str = "org.devlive.devforge.platform.aiTool";
@@ -214,7 +215,10 @@ impl AgentTool for PluginTool {
                     .map_or(file.clone(), |p| p.to_string_lossy().replace('\\', "/"))
             })
             .collect();
-        if let Some(blocked) = files.iter().find(|file| cx.ignore.ignores(file)) {
+        if let Some(blocked) = files
+            .iter()
+            .find(|file| kept_home(cx.ignore, cx.root, file))
+        {
             return Err(Error::new("ai.policy-blocked").with("path", blocked.clone()));
         }
         Ok(ToolAnswer {

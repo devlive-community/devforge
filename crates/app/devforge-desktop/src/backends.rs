@@ -401,7 +401,7 @@ impl HostHandler for BackendEvents {
             let ignored: Vec<&String> = args
                 .paths
                 .iter()
-                .filter(|path| ignore.ignores(path.as_str()))
+                .filter(|path| crate::ai_paths::kept_home(&ignore, &args.workspace, path))
                 .collect();
             return Ok(serde_json::json!({ "ignored": ignored }));
         }

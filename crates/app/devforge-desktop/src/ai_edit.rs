@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::ai_egress::{Egress, Exchange};
+use crate::ai_paths::kept_home;
 use crate::sessions::{from_value, lock, to_value};
 
 /// The most an edit's answer may take.
@@ -176,10 +177,12 @@ impl Edits {
         let mut exchange = exchange;
         let mut lead = String::new();
         for (other, text) in context.into_iter().take(FILL_CONTEXT_FILES) {
-            let (Some(relative), Some(ignore)) = (relative_of(&other), ignore.as_ref()) else {
+            let (Some(relative), Some(ignore), Some(root)) =
+                (relative_of(&other), ignore.as_ref(), workspace)
+            else {
                 continue;
             };
-            if ignore.ignores(&relative) || Some(&relative) == file.as_ref() {
+            if kept_home(ignore, root, &relative) || Some(&relative) == file.as_ref() {
                 continue;
             }
             let text: String = text.chars().take(FILL_CONTEXT_CHARS).collect();

@@ -13,6 +13,8 @@ use devforge_base::{CancellationToken, Error, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::ai_paths::{Place, place};
+
 /// The most lines `read_file` answers at once.
 const READ_LINES: usize = 500;
 /// The most entries `list_dir` answers.
@@ -62,7 +64,7 @@ fn input<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T> {
 }
 
 /// `path` (relative to `root`, or absolute inside it) as a file of the workspace and its relative
-/// form. Errors: `ai.tool-path-outside`, `ai.policy-blocked`.
+/// form; a folder's is the one links lead to, so what is in it goes by its real name. Errors: `ai.tool-path-outside`, `ai.policy-blocked`.
 pub fn resolve(cx: &ToolCx<'_>, path: &str) -> Result<(PathBuf, String)> {
     let outside = || Error::new("ai.tool-path-outside").with("path", path);
     let given = Path::new(path);
@@ -82,13 +84,24 @@ pub fn resolve(cx: &ToolCx<'_>, path: &str) -> Result<(PathBuf, String)> {
             Component::RootDir | Component::Prefix(_) => return Err(outside()),
         }
     }
-    let relative = parts.join("/");
-    if !relative.is_empty() && (cx.ignore.ignores(&relative) || parts.iter().any(|p| p == ".git")) {
-        return Err(Error::new("ai.policy-blocked").with("path", relative));
+    let blocked = |relative: &str| {
+        !relative.is_empty()
+            && (cx.ignore.ignores(relative) || relative.split('/').any(|part| part == ".git"))
+    };
+    let named = parts.join("/");
+    if blocked(&named) {
+        return Err(Error::new("ai.policy-blocked").with("path", named));
     }
     let absolute = parts
         .iter()
         .fold(cx.root.to_path_buf(), |p, part| p.join(part));
+    let Place::Inside(real) = place(cx.root, &absolute) else {
+        return Err(outside());
+    };
+    if blocked(&real) {
+        return Err(Error::new("ai.policy-blocked").with("path", named));
+    }
+    let relative = if absolute.is_dir() { real } else { named };
     Ok((
         absolute,
         if relative.is_empty() {

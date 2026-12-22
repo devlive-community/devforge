@@ -112,3 +112,41 @@ fn folders_are_listed_without_ignored_entries() {
         );
     });
 }
+
+#[cfg(unix)]
+#[test]
+fn links_lead_neither_out_of_the_project_nor_to_ignored_files() {
+    use std::os::unix::fs::symlink;
+
+    let (temp, other) = (project(), tempfile::tempdir().expect("other"));
+    let root = temp.path();
+    std::fs::write(other.path().join("private.txt"), "private\n").expect("private");
+    symlink(other.path(), root.join("out")).expect("link");
+    symlink(".env", root.join("settings.txt")).expect("link");
+    symlink("a.rs", root.join("src/same.rs")).expect("link");
+    symlink("src", root.join("code")).expect("link");
+    with(root, |cx| {
+        let code = |path: &str| {
+            ReadFile
+                .run(cx, &json!({ "path": path }))
+                .expect_err(path)
+                .code()
+                .to_string()
+        };
+        assert_eq!(code("out/private.txt"), "ai.tool-path-outside");
+        assert_eq!(code("settings.txt"), "ai.policy-blocked");
+        assert_eq!(
+            ListDir
+                .run(cx, &json!({ "path": "out" }))
+                .expect_err("out")
+                .code(),
+            "ai.tool-path-outside"
+        );
+        let same = ReadFile
+            .run(cx, &json!({ "path": "src/same.rs" }))
+            .expect("a link in the project");
+        assert_eq!(same.files, ["src/same.rs"]);
+        // What a linked folder holds goes by its real name, as the ignore rules know it.
+        assert_eq!(resolve(cx, "code").expect("folder").1, "src");
+    });
+}

@@ -33,6 +33,7 @@ use devforge_store::{Migration, Store, sql_error};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::ai_paths::kept_home;
 use crate::sessions::{from_value, to_value};
 use crate::settings::SettingsService;
 
@@ -311,7 +312,7 @@ impl Egress {
                         file.as_str()
                     }
                 });
-            if ignore.ignores(path) {
+            if kept_home(&ignore, root, path) {
                 return Err(Error::new("ai.policy-blocked").with("path", path));
             }
         }
@@ -586,7 +587,7 @@ pub fn serve(egress: &Arc<Egress>, router: &mut Router) -> Result<()> {
             &params
                 .paths
                 .iter()
-                .map(|p| ignore.ignores(p))
+                .map(|p| kept_home(&ignore, &params.workspace, p))
                 .collect::<Vec<_>>(),
         )
     })?;

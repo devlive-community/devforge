@@ -32,6 +32,8 @@ use serde_json::{Value, json};
 
 use crate::acp::{self, Incoming, Launch, Peer};
 use crate::ai_egress::Egress;
+use crate::ai_ide_tools::protected;
+use crate::ai_paths::{Place, place};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::SettingsService;
 
@@ -447,10 +449,17 @@ impl ExternalAgents {
         let (file, relative) = inside(&live.workspace, path).ok_or_else(|| {
             Error::new("ai.tool-path-outside").with("path", path.display().to_string())
         })?;
-        if Egress::ignore(&live.workspace).ignores(&relative) {
+        let ignore = Egress::ignore(&live.workspace);
+        if ignore.ignores(&relative) {
             return Err(Error::new("ai.policy-blocked").with("path", relative));
         }
-        Ok((file, relative))
+        match place(&live.workspace, &file) {
+            Place::Outside(_) => Err(Error::new("ai.tool-path-outside").with("path", relative)),
+            Place::Inside(real) if ignore.ignores(&real) => {
+                Err(Error::new("ai.policy-blocked").with("path", relative))
+            }
+            Place::Inside(_) => Ok((file, relative)),
+        }
     }
 
     fn read(&self, live: &Live, params: Value) -> Result<Value> {
@@ -472,9 +481,7 @@ impl ExternalAgents {
             return Err(Error::new("ai.mode-not-allowed"));
         }
         let (file, relative) = Self::file(live, &params.path)?;
-        if crate::ai_ide_tools::PROTECTED.contains(&relative.as_str()) {
-            return Err(Error::new("ai.tool-protected").with("path", relative));
-        }
+        protected(&live.workspace, &file, &relative)?;
         let files = self
             .files
             .get()

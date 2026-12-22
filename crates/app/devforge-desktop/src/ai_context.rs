@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ai_egress::Egress;
+use crate::ai_paths::kept_home;
 use crate::sessions::{from_value, to_value};
 
 pub const AI_CONTEXT_POINT: &str = "org.devlive.devforge.platform.aiContextProvider";
@@ -362,7 +363,7 @@ impl AiContext {
         let (path, lines) = file_argument(argument);
         let absolute = root.join(path);
         let name = relative(root, &absolute);
-        if egress_ignore.ignores(&name) {
+        if kept_home(egress_ignore, root, &name) {
             return Err(Error::new("ai.policy-blocked").with("path", name));
         }
         let text = self.read(&absolute)?;
@@ -384,7 +385,7 @@ impl AiContext {
     fn folder(root: &Path, ignore: &devforge_ai::Ignore, argument: &str) -> Result<ContextItem> {
         let start = root.join(argument.trim_matches('/'));
         let name = relative(root, &start);
-        if !name.is_empty() && ignore.ignores(&name) {
+        if !name.is_empty() && kept_home(ignore, root, &name) {
             return Err(Error::new("ai.policy-blocked").with("path", name));
         }
         let mut lines = Vec::new();
@@ -421,7 +422,7 @@ impl AiContext {
             find(root, query, SYMBOL_MATCHES).into_iter().enumerate()
         {
             let shown = relative(root, &path);
-            if ignore.ignores(&shown) {
+            if kept_home(ignore, root, &shown) {
                 continue;
             }
             let Ok(text) = self.read(&path) else {
