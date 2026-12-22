@@ -32,6 +32,7 @@ mod decorations;
 mod documents;
 mod downloads;
 mod executions;
+mod file_checkers;
 mod file_decorations;
 mod file_systems;
 mod file_templates;

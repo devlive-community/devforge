@@ -789,3 +789,46 @@ fn a_project_is_built_by_each_build_system_until_one_fails() {
     );
     assert_eq!(text(&f, id, "stdout"), "started\n", "the rest did not run");
 }
+
+#[test]
+fn a_check_builds_what_it_needs_compiled_and_runs_every_tool() {
+    let f = fixture();
+    let plugin = devforge_base::PluginId::parse("com.example.sample").expect("id");
+    let add = |payload: Value| {
+        let system = crate::run_configurations::build_system(&plugin, &payload);
+        f.types.add_build_system(system.expect("build system"));
+    };
+    f.executions
+        .set_caller(|_plugin, implementation, _method, _args, _timeout| {
+            let (step, compiled) = match implementation {
+                "maven" => ("echo built", false),
+                "style" => ("echo style; exit 1", false),
+                "bugs" => ("echo bugs", true),
+                _ => return Ok(json!({ "steps": [], "compiled": true })),
+            };
+            Ok(json!({
+                "steps": [{ "command": "sh", "args": ["-c", step] }],
+                "compiled": compiled,
+            }))
+        });
+    let check = || {
+        let made = f.executions.make(WINDOW, BuildAction::Check).expect("make");
+        made["id"].as_u64().expect("id")
+    };
+    add(json!({ "id": "maven", "impl": "maven", "actions": ["build"] }));
+    add(json!({ "id": "off", "impl": "off", "actions": ["check"] }));
+    assert_eq!(
+        finished(&f, check())["error"]["code"],
+        json!("run.check.nothing")
+    );
+
+    add(json!({ "id": "style", "impl": "style", "actions": ["check"] }));
+    let id = check();
+    assert_eq!(finished(&f, id)["error"]["code"], json!("run.check.failed"));
+    assert_eq!(text(&f, id, "stdout"), "style\n", "nothing to compile for");
+
+    add(json!({ "id": "bugs", "impl": "bugs", "actions": ["check"] }));
+    let id = check();
+    assert_eq!(finished(&f, id)["error"]["code"], json!("run.check.failed"));
+    assert_eq!(text(&f, id, "stdout"), "built\nstyle\nbugs\n");
+}

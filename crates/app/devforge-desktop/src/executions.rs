@@ -115,6 +115,9 @@ struct BuildTarget {
 struct MakeAnswer {
     #[serde(default)]
     steps: Vec<LaunchAnswer>,
+    /// Whether what it checks is the compiled project, which is then built before.
+    #[serde(default)]
+    compiled: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -981,12 +984,52 @@ impl Executions {
         if let Some(before) = self.before.get() {
             before(root)?;
         }
+        let (steps, compiled) = self.steps(root, action)?;
+        let checks = action == BuildAction::Check;
+        if steps.is_empty() {
+            return Err(Error::new(if checks {
+                "run.check.nothing"
+            } else {
+                "run.build.nothing"
+            }));
+        }
+        let builds = if checks && compiled {
+            self.steps(root, BuildAction::Build)?.0
+        } else {
+            Vec::new()
+        };
+        lock(&execution.inner).phase = Phase::Running;
+        self.announce(execution);
+        for launch in &builds {
+            if lock(&execution.inner).stopped {
+                return Ok(());
+            }
+            self.build(execution, launch)?;
+        }
+        // One tool that cannot check does not keep the others from it.
+        let mut failed = None;
+        for launch in &steps {
+            if lock(&execution.inner).stopped {
+                break;
+            }
+            match self.build(execution, launch) {
+                Err(_) if checks => failed = Some(Error::new("run.check.failed")),
+                other => other?,
+            }
+        }
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// The steps of `action` for the project at `root`, of every plugin that does it, and
+    /// whether one of them needs the project compiled.
+    fn steps(&self, root: &Path, action: BuildAction) -> Result<(Vec<Launch>, bool)> {
         let caller = self
             .caller
             .get()
             .ok_or_else(|| Error::new("run.unavailable"))?;
         let params = json!({ "project": root, "action": action });
         let mut launches = Vec::new();
+        let mut compiled = false;
         for system in self.types.build_systems_for(action) {
             let answer = caller(
                 &system.plugin,
@@ -1000,22 +1043,13 @@ impl Executions {
                     .with("plugin", system.plugin.as_str())
                     .with("reason", e.to_string())
             })?;
-            for step in answer.unwrap_or_default().steps {
+            let answer = answer.unwrap_or_default();
+            compiled |= answer.compiled && !answer.steps.is_empty();
+            for step in answer.steps {
                 launches.push(to_launch(&system.plugin, root, step)?);
             }
         }
-        if launches.is_empty() {
-            return Err(Error::new("run.build.nothing"));
-        }
-        lock(&execution.inner).phase = Phase::Running;
-        self.announce(execution);
-        for launch in &launches {
-            if lock(&execution.inner).stopped {
-                break;
-            }
-            self.build(execution, launch)?;
-        }
-        Ok(())
+        Ok((launches, compiled))
     }
 
     /// What runs before each run.

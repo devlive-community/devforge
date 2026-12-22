@@ -179,7 +179,7 @@ function adopt(execution: Execution): void {
   revealConsole();
 }
 
-/** Builds, rebuilds or cleans the whole project. */
+/** Builds, rebuilds, cleans or checks the whole project. */
 export async function build(action: BuildAction): Promise<void> {
   const execution = await attempt<Execution>("run/build", { action });
   if (execution) adopt(execution);
@@ -368,7 +368,7 @@ export async function connectRun(): Promise<void> {
     else if (command === "runFile") void runHere();
     else if (command === "debugFile") void runHere(true);
     else if (command === "debug") void runSelected(true);
-    else if (command === "build" || command === "rebuild" || command === "clean") void build(command);
+    else if (command === "build" || command === "rebuild" || command === "clean" || command === "check") void build(command);
     else if (command === "stop") void stopCurrent();
     else if (command === "edit") openConfigurations(useRun.getState().selected);
     else if (command === "toggleBreakpoint") activeCommands()?.run("toggleBreakpoint");

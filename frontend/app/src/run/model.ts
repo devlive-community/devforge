@@ -21,7 +21,7 @@ export interface Execution {
   build?: BuildAction | null;
 }
 
-export type BuildAction = "build" | "rebuild" | "clean";
+export type BuildAction = "build" | "rebuild" | "clean" | "check";
 
 /** `console` is what a debugger says. */
 export type Stream = "stdout" | "stderr" | "command" | "console";

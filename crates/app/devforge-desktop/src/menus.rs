@@ -88,7 +88,7 @@ pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 pub const RUN_COMMAND: &str = "run/command";
 
 /// Commands the window's run console carries out: (command id, what the page is told).
-const RUN_COMMANDS: [(&str, &str); 15] = [
+const RUN_COMMANDS: [(&str, &str); 16] = [
     ("platform.run.run", "run"),
     ("platform.run.runFile", "runFile"),
     ("platform.run.debugFile", "debugFile"),
@@ -98,6 +98,7 @@ const RUN_COMMANDS: [(&str, &str); 15] = [
     ("platform.build.build", "build"),
     ("platform.build.rebuild", "rebuild"),
     ("platform.build.clean", "clean"),
+    ("platform.build.check", "check"),
     ("platform.debug.resume", "resume"),
     ("platform.debug.pause", "pause"),
     ("platform.debug.stepOver", "stepOver"),
@@ -1573,6 +1574,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.cleanProject",
             "action.cleanProject",
             "platform.build.clean",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Run.Build"),
+        // Its code, by the code quality tools plugins bring.
+        command(
+            "platform.checkProject",
+            "action.checkProject",
+            "platform.build.check",
         )
         .when("window.kind == 'project'")
         .in_group("Run.Build"),

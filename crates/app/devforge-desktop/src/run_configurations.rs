@@ -201,6 +201,8 @@ pub enum BuildAction {
     Rebuild,
     /// Removes what builds made.
     Clean,
+    /// Looks for problems in the code, as a code quality tool does.
+    Check,
 }
 
 #[derive(Debug, Deserialize)]

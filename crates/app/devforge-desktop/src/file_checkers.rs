@@ -1,0 +1,298 @@
+//! File checkers: tools that look for problems in a file as it is on disk, such as a code style
+//! checker, whose findings are shown in the editor beside the language's own problems.
+//!
+//! A plugin checks files by contributing to [`FILE_CHECKER_POINT`] with code:
+//!
+//! ```toml
+//! [[extensions."org.devlive.devforge.platform.fileChecker"]]
+//! id = "sample"
+//! extensions = [".sample"]
+//! impl = "checker"
+//! ```
+//!
+//! When a file is opened in a project's window, and each time it is saved, the core calls the
+//! checker's `check` method with `{project, path}`, off the thread that opened it. It answers
+//! `{findings: [{line, column?, severity?, message, source?, code?}]}` (`line` and `column`
+//! from 1, `severity` `error`, `warning`, the default, or `info`, `message` as shown), or
+//! `null` when it does not check the file. A finding marks the word at its column, or its line.
+//! Findings for a text edited since are not shown: saving it checks it again.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+
+use devforge_base::{PluginId, Result};
+use devforge_core::{DocumentId, DocumentSnapshot};
+use devforge_text::{TextRange, TextSize};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::decorations::{ByteDiagnostic, Decorations, Severity};
+use crate::documents::Documents;
+use crate::sessions::lock;
+use crate::structure::{Caller, ProviderDef, file_provider};
+
+/// The platform's extension point for file checkers.
+pub const FILE_CHECKER_POINT: &str = "org.devlive.devforge.platform.fileChecker";
+/// The method a checker answers.
+pub const CHECK: &str = "check";
+/// The most findings of one checker shown in a file.
+pub const MAX_FINDINGS: usize = 1000;
+
+#[derive(Debug, Default, Deserialize)]
+struct Answer {
+    #[serde(default)]
+    findings: Vec<Finding>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Finding {
+    line: usize,
+    #[serde(default)]
+    column: Option<usize>,
+    #[serde(default)]
+    severity: Option<Severity>,
+    message: String,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    code: Option<String>,
+}
+
+/// A checker extension of `plugin`.
+pub fn checker_def(plugin: &PluginId, payload: &Value) -> Result<ProviderDef> {
+    file_provider(FILE_CHECKER_POINT, plugin, payload)
+}
+
+/// An open file that checkers look at.
+#[derive(Debug, Clone)]
+struct Checked {
+    project: PathBuf,
+    /// Counts its checks: only the newest one's findings are shown.
+    round: u64,
+}
+
+pub struct FileCheckers {
+    documents: Arc<Documents>,
+    decorations: Arc<Decorations>,
+    defs: RwLock<Vec<ProviderDef>>,
+    caller: OnceLock<Box<Caller>>,
+    open: Mutex<HashMap<DocumentId, Checked>>,
+}
+
+impl std::fmt::Debug for FileCheckers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileCheckers")
+            .field("defs", &self.defs)
+            .finish_non_exhaustive()
+    }
+}
+
+fn layer(def: &ProviderDef) -> String {
+    format!("checker:{}/{}", def.plugin, def.language)
+}
+
+impl FileCheckers {
+    pub fn new(documents: Arc<Documents>, decorations: Arc<Decorations>) -> Arc<Self> {
+        Arc::new(Self {
+            documents,
+            decorations,
+            defs: RwLock::default(),
+            caller: OnceLock::new(),
+            open: Mutex::default(),
+        })
+    }
+
+    /// How checkers' code is reached; set once.
+    pub fn set_caller(
+        &self,
+        caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
+    ) {
+        let _ = self.caller.set(Box::new(caller));
+    }
+
+    pub fn add(&self, def: ProviderDef) {
+        self.defs
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(def);
+    }
+
+    /// Forgets the checkers of `plugin` and what they found.
+    pub fn remove_plugin(&self, plugin: &PluginId) {
+        let mut defs = self.defs.write().unwrap_or_else(|p| p.into_inner());
+        for def in defs.iter().filter(|d| &d.plugin == plugin) {
+            for id in lock(&self.open).keys() {
+                self.decorations.clear(*id, &layer(def));
+            }
+        }
+        defs.retain(|d| &d.plugin != plugin);
+    }
+
+    /// Checks files as they are opened and saved; `project_of` names a window's project.
+    pub fn follow(
+        self: &Arc<Self>,
+        project_of: impl Fn(&str) -> Option<PathBuf> + Send + Sync + 'static,
+    ) {
+        let this = Arc::downgrade(self);
+        self.documents.on_opened(move |window, snapshot| {
+            if let (Some(this), Some(project)) = (this.upgrade(), project_of(window)) {
+                let first = Checked { project, round: 0 };
+                lock(&this.open).entry(snapshot.id).or_insert(first);
+                this.check_later(snapshot.id);
+            }
+        });
+        let this = Arc::downgrade(self);
+        self.documents.on_saved(move |path| {
+            let Some(this) = this.upgrade() else {
+                return;
+            };
+            let saved: Vec<DocumentId> = lock(&this.open)
+                .keys()
+                .copied()
+                .filter(|id| {
+                    this.documents
+                        .manager()
+                        .snapshot(*id)
+                        .and_then(|s| s.path.to_local())
+                        .is_some_and(|open| open == path)
+                })
+                .collect();
+            for id in saved {
+                this.check_later(id);
+            }
+        });
+        let this = Arc::downgrade(self);
+        self.documents.on_closed(move |id| {
+            if let Some(this) = this.upgrade() {
+                lock(&this.open).remove(&id);
+            }
+        });
+    }
+
+    fn checkers_of(&self, path: &Path) -> Vec<ProviderDef> {
+        self.defs
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|def| crate::structure::pick(std::slice::from_ref(def), path).is_some())
+            .cloned()
+            .collect()
+    }
+
+    fn check_later(self: &Arc<Self>, id: DocumentId) {
+        let Some(snapshot) = self.documents.manager().snapshot(id) else {
+            return;
+        };
+        let Some(path) = snapshot.path.to_local() else {
+            return;
+        };
+        let checkers = self.checkers_of(&path);
+        if checkers.is_empty() || snapshot.dirty {
+            return;
+        }
+        let this = Arc::clone(self);
+        let started = std::thread::Builder::new()
+            .name("file-checker".into())
+            .spawn(move || {
+                for def in &checkers {
+                    if let Err(error) = this.check(def, &snapshot, &path) {
+                        tracing::warn!(plugin = %def.plugin, code = error.code(), %error, "a file was not checked");
+                    }
+                }
+            });
+        if let Err(error) = started {
+            tracing::warn!(%error, "a file was not checked");
+        }
+    }
+
+    /// Has `def` check the file of `snapshot` and shows its findings, unless the text changed or
+    /// a later check began meanwhile.
+    fn check(&self, def: &ProviderDef, snapshot: &DocumentSnapshot, path: &Path) -> Result<()> {
+        let Some(caller) = self.caller.get() else {
+            return Ok(());
+        };
+        let (project, round) = {
+            let mut open = lock(&self.open);
+            let Some(checked) = open.get_mut(&snapshot.id) else {
+                return Ok(());
+            };
+            checked.round += 1;
+            (checked.project.clone(), checked.round)
+        };
+        let args = json!({ "project": project, "path": path });
+        let answer = caller(&def.plugin, &def.implementation, CHECK, &args)?;
+        let answer: Option<Answer> = serde_json::from_value(answer).map_err(|e| {
+            devforge_base::Error::new("plugin.result.invalid").with("reason", e.to_string())
+        })?;
+        let newest = lock(&self.open)
+            .get(&snapshot.id)
+            .is_some_and(|checked| checked.round == round);
+        let current = self.documents.manager().snapshot(snapshot.id);
+        if !newest || current.is_none_or(|now| now.version != snapshot.version) {
+            return Ok(());
+        }
+        let findings = answer.unwrap_or_default().findings;
+        if findings.is_empty() {
+            self.decorations.clear(snapshot.id, &layer(def));
+            return Ok(());
+        }
+        let text = snapshot.text.to_string();
+        let lines = line_ranges(&text);
+        let diagnostics: Vec<ByteDiagnostic> = findings
+            .into_iter()
+            .take(MAX_FINDINGS)
+            .map(|finding| ByteDiagnostic {
+                range: place(&text, &lines, finding.line, finding.column),
+                severity: finding.severity.unwrap_or(Severity::Warning),
+                message: finding.message,
+                source: finding.source.or_else(|| Some(def.language.clone())),
+                code: finding.code,
+            })
+            .collect();
+        self.decorations
+            .set(snapshot, &layer(def), &[], &diagnostics)
+    }
+}
+
+/// The start and end of each line of `text`, without its line end.
+fn line_ranges(text: &str) -> Vec<(usize, usize)> {
+    let mut start = 0;
+    text.split('\n')
+        .map(|line| {
+            let range = (start, start + line.trim_end_matches('\r').len());
+            start += line.len() + 1;
+            range
+        })
+        .collect()
+}
+
+/// What a finding at `line` and `column` marks: the word there, else what the line says.
+fn place(text: &str, lines: &[(usize, usize)], line: usize, column: Option<usize>) -> TextRange {
+    let last = lines.len().saturating_sub(1);
+    let (start, end) = lines[line.saturating_sub(1).min(last)];
+    let words = &text[start..end];
+    let from = start + (words.len() - words.trim_start().len());
+    let at = column
+        .and_then(|column| words.char_indices().nth(column.saturating_sub(1)))
+        .map(|(offset, _)| start + offset)
+        .filter(|at| *at > from);
+    let marked = |start: usize, length: usize| {
+        let size = |at: usize| TextSize::new(u32::try_from(at).unwrap_or(u32::MAX));
+        TextRange::new(size(start), size(start + length))
+    };
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    match at {
+        Some(at) => {
+            let rest = &text[at..end];
+            let length = rest.find(|c| !word(c)).unwrap_or(rest.len());
+            let one = rest.chars().next().map_or(0, char::len_utf8);
+            marked(at, length.max(one))
+        }
+        None => marked(from, words.trim().len()),
+    }
+}
+
+#[cfg(test)]
+#[path = "file_checkers_test.rs"]
+mod tests;

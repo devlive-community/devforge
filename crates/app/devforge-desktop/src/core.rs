@@ -23,6 +23,7 @@ use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::downloads::Downloads;
 use crate::executions::Executions;
+use crate::file_checkers::FileCheckers;
 use crate::file_systems::FileSystems;
 use crate::files::Files;
 use crate::find_in_files::FindInFiles;
@@ -320,6 +321,7 @@ impl Core {
         // The names in those indexes goto class and goto symbol search.
         let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
+        let file_checkers = FileCheckers::new(Arc::clone(&documents), Arc::clone(&decorations));
         let inline_completions = Arc::new(crate::inline_completions::InlineCompletions::default());
         let annotators = Arc::new(Annotators::default());
         let change_trackers = Arc::new(ChangeTrackers::default());
@@ -364,6 +366,7 @@ impl Core {
             settings: Arc::clone(&settings),
             structures: Arc::clone(&structures),
             formatters: Arc::clone(&formatters),
+            file_checkers: Arc::clone(&file_checkers),
             inline_completions: Arc::clone(&inline_completions),
             annotators: Arc::clone(&annotators),
             change_trackers: Arc::clone(&change_trackers),
@@ -464,6 +467,15 @@ impl Core {
                 .ok_or_else(|| devforge_base::Error::new("workspace.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
+        let reach = Arc::downgrade(&plugins);
+        file_checkers.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("plugin.not-running"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        let shell = Arc::clone(projects.shell());
+        file_checkers.follow(move |window| shell.project_of(window));
         // Plugins hear of files opened in editors and saved, such as to keep their history.
         let told = Arc::downgrade(&plugins);
         documents.on_opened(move |window, snapshot| {

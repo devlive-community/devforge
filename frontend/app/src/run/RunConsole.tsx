@@ -31,6 +31,8 @@ function titleOf(t: TFunction, execution: Execution): string {
       return t("run.build.rebuild");
     case "clean":
       return t("run.build.clean");
+    case "check":
+      return t("run.build.check");
     default:
       return execution.name;
   }

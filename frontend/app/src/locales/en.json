@@ -321,6 +321,10 @@
         "nothing": "No build tool of this project is known. Maven and Gradle projects can be built.",
         "running": "The project is being built already"
       },
+      "check": {
+        "failed": "A tool could not check the project; its output says why",
+        "nothing": "No code quality tool applies to this project. They check Java sources and can be set up in Settings, under Java Code Quality."
+      },
       "launch": {
         "invalid": "The plugin did not say how to run this configuration"
       },
@@ -824,6 +828,7 @@
     "buildProject": "Build Project",
     "rebuildProject": "Rebuild Project",
     "cleanProject": "Clean Project",
+    "checkProject": "Check Project",
     "debugFile": "Debug Current File",
     "license": "Manage License…",
     "checkUpdates": "Check for Updates…",
@@ -1476,6 +1481,7 @@
       "build": "Build",
       "rebuild": "Rebuild",
       "clean": "Clean",
+      "check": "Check",
       "done": "Done"
     },
     "problems": {

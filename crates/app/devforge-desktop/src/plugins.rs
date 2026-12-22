@@ -49,6 +49,7 @@ use crate::change_trackers::{ChangeTrackers, TRACKER_POINT, tracker_def};
 use crate::console_filters::{CONSOLE_FILTER_POINT, ConsoleFilters, console_filter};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
+use crate::file_checkers::{FILE_CHECKER_POINT, FileCheckers, checker_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
 use crate::formatters::{FORMATTER_POINT, Formatters, formatter_def};
 use crate::generators::{GENERATOR_POINT, Generators};
@@ -112,6 +113,7 @@ pub struct Targets {
     pub settings: Arc<SettingsService>,
     pub structures: Arc<Structures>,
     pub formatters: Arc<Formatters>,
+    pub file_checkers: Arc<FileCheckers>,
     pub inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     pub annotators: Arc<Annotators>,
     pub change_trackers: Arc<ChangeTrackers>,
@@ -1257,6 +1259,9 @@ impl Plugins {
                 .console_filters
                 .add(console_filter(&id, payload)?);
         }
+        for payload in extensions(manifest, FILE_CHECKER_POINT) {
+            self.targets.file_checkers.add(checker_def(&id, payload)?);
+        }
         for payload in extensions(manifest, FORMATTER_POINT) {
             self.targets.formatters.add(formatter_def(&id, payload)?);
         }
@@ -1314,6 +1319,7 @@ impl Plugins {
         self.targets.ai_tools.remove_plugin(plugin);
         self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
+        self.targets.file_checkers.remove_plugin(plugin);
         self.targets.inline_completions.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
         self.targets.change_trackers.remove_plugin(plugin);
