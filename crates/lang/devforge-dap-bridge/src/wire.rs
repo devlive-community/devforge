@@ -2,7 +2,7 @@
 //! Server Protocol frames them; but requests, responses and events of the debug protocol's own
 //! shape (`seq`, `type`, `command` / `event`).
 
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, ErrorKind, Read, Write};
 
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
@@ -16,17 +16,24 @@ fn malformed(reason: &str) -> Error {
     Error::new("dap.wire.malformed").with("reason", reason)
 }
 
-/// The next message; `None` at the end of the stream between messages.
+/// The next message; `None` at the end of the stream between messages. An adapter that ends may
+/// reset its connection instead of closing it: between messages that is the end too.
 pub fn read_message(reader: &mut impl BufRead) -> Result<Option<Value>> {
     let mut length = None;
     let mut first = true;
     loop {
         let mut line = Vec::new();
-        reader
+        let read = reader
             .by_ref()
             .take(MAX_HEADER_LINE as u64)
-            .read_until(b'\n', &mut line)
-            .map_err(|e| Error::new("dap.wire.io").with("reason", e.to_string()))?;
+            .read_until(b'\n', &mut line);
+        match read {
+            Ok(_) => {}
+            Err(e) if first && line.is_empty() && e.kind() == ErrorKind::ConnectionReset => {
+                return Ok(None);
+            }
+            Err(e) => return Err(Error::new("dap.wire.io").with("reason", e.to_string())),
+        }
         if line.is_empty() {
             return if first {
                 Ok(None)
