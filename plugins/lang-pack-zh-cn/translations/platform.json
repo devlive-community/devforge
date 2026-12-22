@@ -317,7 +317,9 @@
       },
       "build": {
         "failed": "构建失败，原因见上面的输出",
-        "invalid": "插件没有给出构建该模块的方法"
+        "invalid": "插件没有给出构建该模块的方法",
+        "nothing": "没有找到这个项目的构建工具。支持构建 Maven 和 Gradle 项目。",
+        "running": "项目正在构建中"
       },
       "launch": {
         "invalid": "插件没有说明如何运行这个配置"
@@ -819,6 +821,9 @@
     "revealInFileManager": "打开所在文件夹",
     "selectInProject": "在项目视图中定位",
     "runFile": "运行当前文件",
+    "buildProject": "构建项目",
+    "rebuildProject": "重新构建项目",
+    "cleanProject": "清理项目",
     "debugFile": "调试当前文件",
     "license": "管理许可证…",
     "checkUpdates": "检查更新…",
@@ -1466,6 +1471,18 @@
         "skipped": "已跳过",
         "aborted": "未完成"
       }
+    },
+    "build": {
+      "build": "构建",
+      "rebuild": "重新构建",
+      "clean": "清理",
+      "done": "已完成"
+    },
+    "problems": {
+      "title": "问题",
+      "summary": "{errors} 个错误，{warnings} 个警告",
+      "error": "错误",
+      "warning": "警告"
     },
     "temporary": "临时",
     "here": {
