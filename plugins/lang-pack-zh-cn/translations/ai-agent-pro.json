@@ -48,6 +48,8 @@
   "error.ai-agent-pro.not-a-repository": "{path} 不在 Git 仓库中",
   "error.ai-agent-pro.no-commit": "仓库还没有可以作为起点的提交",
   "error.ai-agent-pro.git": "Git 执行失败：{reason}",
+  "error.ai-agent-pro.apply-conflicts": "改动已合并到项目，但这些文件里有标记出的冲突：{files}。请在文件中解决，之后可以丢弃这个任务",
+  "error.ai-agent-pro.apply-in-the-way": "没有应用任何改动：项目里这些文件有尚未提交的改动：{files}。请先提交或移开它们再应用，或者把任务提交到分支",
   "error.ai-agent-pro.apply-failed": "无法把改动应用到项目：{reason}",
   "error.ai.mode-not-allowed": "后台任务会自主执行：请在 设置 › AI 中把「Agent 最高模式」设为「自主执行」（项目或组织可能设得更低）",
   "error.ai.not-configured": "请先在 设置 › AI 中为 Agent 或对话角色选择模型",
