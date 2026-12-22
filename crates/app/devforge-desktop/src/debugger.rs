@@ -250,6 +250,8 @@ struct Live {
     root: PathBuf,
     name: String,
     session: OnceLock<Arc<Session>>,
+    /// Held while its state is told to the window.
+    announcing: Mutex<()>,
 }
 
 impl Live {
@@ -451,6 +453,8 @@ impl Debugger {
     }
 
     fn announce(&self, live: &Live) {
+        // One at a time: an older summary must not arrive after a newer one.
+        let _turn = lock(&live.announcing);
         self.windows.notify(&live.window, SESSION, live.summary());
     }
 
@@ -656,6 +660,7 @@ impl Debugger {
             root: root.to_path_buf(),
             name: name.to_string(),
             session: OnceLock::new(),
+            announcing: Mutex::default(),
         });
         lock(&self.sessions).insert(id, Arc::clone(&live));
         self.announce(&live);

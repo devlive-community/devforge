@@ -21,6 +21,9 @@ use crate::wire::{self, read_message, write_message};
 const STDERR_LINES: usize = 50;
 /// How often reaching a port is tried again while the adapter starts listening.
 const CONNECT_RETRY: Duration = Duration::from_millis(100);
+/// How long a started or reached adapter may take to answer `initialize`, which asks nothing of
+/// the program: one that is silent for longer is broken.
+const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
@@ -282,7 +285,7 @@ impl DebugAdapter {
         match adapter.request(
             "initialize",
             initialize_arguments(&options.adapter_id),
-            left.max(Duration::from_millis(10)),
+            left.clamp(Duration::from_millis(10), INITIALIZE_TIMEOUT),
         ) {
             Ok(capabilities) => {
                 adapter.capabilities = capabilities;
