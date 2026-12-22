@@ -17,12 +17,13 @@ function useMessage(plugin: string | null) {
 
 /** The file before and after the edits kept, side by side. */
 function Comparison({ before, after }: { before: string; after: string }) {
+  const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!host.current) return;
-    const view = createDiffView(host.current, before, after);
+    const view = createDiffView(host.current, before, after, t("diff.unchanged", { count: "$" }));
     return () => view.destroy();
-  }, [before, after]);
+  }, [before, after, t]);
   return <div ref={host} className="relative min-h-0 flex-1 overflow-auto [&_.cm-mergeView]:h-full" />;
 }
 

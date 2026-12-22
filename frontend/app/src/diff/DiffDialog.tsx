@@ -12,10 +12,10 @@ function Comparison({ request }: { request: DiffRequest }) {
 
   useEffect(() => {
     if (!host.current) return;
-    const view = createDiffView(host.current, request.left.text, request.right.text);
+    const view = createDiffView(host.current, request.left.text, request.right.text, t("diff.unchanged", { count: "$" }));
     setChunks(view.chunks);
     return () => view.destroy();
-  }, [request]);
+  }, [request, t]);
 
   return (
     <div className="flex h-[min(640px,calc(100vh-120px))] flex-col">

@@ -23,8 +23,9 @@ const diffTheme = EditorView.theme({
   },
 });
 
-function readOnly(): Extension[] {
+function readOnly(unchanged: string): Extension[] {
   return [
+    EditorState.phrases.of({ "$ unchanged lines": unchanged }),
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
     lineNumbers(),
@@ -41,12 +42,15 @@ export interface DiffView {
   destroy(): void;
 }
 
-/** Shows `before` (left) and `after` (right) in `parent`. */
-export function createDiffView(parent: HTMLElement, before: string, after: string): DiffView {
+/**
+ * Shows `before` (left) and `after` (right) in `parent`. `unchanged` is what a folded stretch
+ * says, with `$` where the number of its lines goes.
+ */
+export function createDiffView(parent: HTMLElement, before: string, after: string, unchanged: string): DiffView {
   const view = new MergeView({
     parent,
-    a: { doc: before, extensions: readOnly() },
-    b: { doc: after, extensions: readOnly() },
+    a: { doc: before, extensions: readOnly(unchanged) },
+    b: { doc: after, extensions: readOnly(unchanged) },
     highlightChanges: true,
     gutter: true,
     collapseUnchanged: { margin: 3, minSize: 6 },

@@ -1500,7 +1500,8 @@
   },
   "diff": {
     "title": "比较",
-    "identical": "两侧内容相同"
+    "identical": "两侧内容相同",
+    "unchanged": "{count} 行未改动"
   },
   "merge": {
     "title": "合并",

@@ -1500,7 +1500,8 @@
   },
   "diff": {
     "title": "Compare",
-    "identical": "The two sides are the same"
+    "identical": "The two sides are the same",
+    "unchanged": "{count} unchanged lines"
   },
   "merge": {
     "title": "Merge",
