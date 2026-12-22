@@ -1,0 +1,8 @@
+{
+  "plugin.mapstruct.name": "MapStruct",
+  "error.unknown": "出现问题（{code}）",
+  "mapping.unknown-target": "{type} 没有可映射的属性 {name}",
+  "mapping.unknown-source": "这个映射的来源都没有属性 {name}",
+  "mapping.unknown-property": "{type} 没有属性 {name}",
+  "error.mapstruct.model-invalid": "无法读取 Java 模型的回答：{reason}"
+}

@@ -1,0 +1,7 @@
+{
+  "plugin.spring-data.name": "Spring Data",
+  "query.unknown-property": "{type} 没有属性 {name}",
+  "query.no-property": "这个查询方法没有写明属性",
+  "query.arguments": "这个查询方法的条件需要 {expected} 个参数，但方法上有 {actual} 个",
+  "error.spring-data.model-invalid": "无法读取 Java 模型的回答：{reason}"
+}
