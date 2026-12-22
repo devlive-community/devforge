@@ -1550,8 +1550,10 @@
     "warnings": "{count, plural, other {有 # 处需要留意}}",
     "apply": "重构",
     "undo": "撤销",
+    "applyChange": "应用",
+    "changed": "已修改 {count} 个文件",
     "applied": "{count, plural, other {已重构 # 个文件}}",
-    "undone": "{count, plural, other {已在 # 个文件中撤销重构}}",
+    "undone": "{count, plural, other {已撤销 # 个文件中的修改}}",
     "kind": {
       "edit": "修改",
       "create": "新建",
@@ -1713,7 +1715,7 @@
       "changeTitle": "AI 修改",
       "documentInstruction": "按该语言的惯用风格为这段代码添加文档注释，代码本身保持不变。",
       "fixInstruction": "修复这个问题：{problem}",
-      "noProblem": "光标处没有问题",
+      "noProblem": "这一行或选中的代码里没有问题",
       "selectFirst": "请先选中要解释的代码",
       "explainQuestion": "解释这段代码的作用以及值得注意的地方。@selection",
       "testsTask": "为 {file} 编写单元测试。使用项目的测试框架与约定，放在项目存放测试的位置，覆盖主要路径与边界情况。"
