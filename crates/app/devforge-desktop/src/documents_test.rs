@@ -247,6 +247,7 @@ fn open_files_changed_on_disk_show_what_is_there_unless_unsaved() {
     assert!(!reloaded.dirty);
     let pushed = next_change(&f.page);
     assert_eq!(pushed.version, reloaded.version);
+    assert!(!pushed.dirty, "the windows hear it has no unsaved changes");
 
     // Unsaved changes are kept.
     f.documents

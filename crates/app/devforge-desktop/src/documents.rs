@@ -854,7 +854,8 @@ fn forward(
             origin: change.origin,
             // Only a window's own typing comes from it; undo and the like come from the core.
             source: source.filter(|_| change.origin == EditOrigin::User),
-            dirty: after.dirty,
+            // A reload is announced before the document counts as unchanged.
+            dirty: after.dirty && change.origin != EditOrigin::Reload,
         }
     };
     for hook in lock(&hooks.0).iter() {
