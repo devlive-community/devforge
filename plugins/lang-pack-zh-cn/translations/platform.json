@@ -321,6 +321,10 @@
         "nothing": "没有找到这个项目的构建工具。支持构建 Maven 和 Gradle 项目。",
         "running": "项目正在构建中"
       },
+      "check": {
+        "failed": "有工具无法检查这个项目，原因见上面的输出",
+        "nothing": "没有适用于这个项目的代码质量工具。它们检查 Java 源码，可以在“设置 › Java 代码质量”中配置。"
+      },
       "launch": {
         "invalid": "插件没有说明如何运行这个配置"
       },
@@ -824,6 +828,7 @@
     "buildProject": "构建项目",
     "rebuildProject": "重新构建项目",
     "cleanProject": "清理项目",
+    "checkProject": "检查项目",
     "debugFile": "调试当前文件",
     "license": "管理许可证…",
     "checkUpdates": "检查更新…",
@@ -1476,6 +1481,7 @@
       "build": "构建",
       "rebuild": "重新构建",
       "clean": "清理",
+      "check": "检查",
       "done": "已完成"
     },
     "problems": {

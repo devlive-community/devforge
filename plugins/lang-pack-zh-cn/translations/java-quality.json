@@ -1,0 +1,22 @@
+{
+  "plugin.java-quality.name": "Java 代码质量",
+  "error.unknown": "出现问题（{code}）",
+  "error.quality.incomplete": "插件安装不完整",
+  "error.quality.io": "无法写入 {path}（{reason}）",
+  "error.quality.classpath": "工具所在的文件夹 Java 无法使用（{reason}）",
+  "task.download": "正在下载 {tool}",
+  "settings.off": "关闭",
+  "settings.checkstyle": "Checkstyle",
+  "settings.checkstyle.hint": "检查 Java 文件的代码风格。项目自己的配置是项目文件夹或 config/checkstyle 中的 checkstyle.xml。",
+  "settings.checkstyle.project": "项目的配置（没有则不检查）",
+  "settings.checkstyle.google": "Google 风格",
+  "settings.checkstyle.sun": "Sun 风格",
+  "settings.pmd": "PMD",
+  "settings.pmd.hint": "按规则查找常见错误。项目自己的规则是项目文件夹或 config/pmd 中的 pmd.xml 或 ruleset.xml。",
+  "settings.pmd.auto": "项目的规则，没有则用 PMD 快速入门规则",
+  "settings.pmd.project": "项目的规则（没有则不检查）",
+  "settings.spotbugs": "SpotBugs",
+  "settings.spotbugs.hint": "在编译后的类中查找缺陷；“检查项目”会先构建项目。项目文件夹中 spotbugs-exclude.xml 列出的内容不检查。",
+  "settings.openFiles": "检查打开的文件",
+  "settings.openFiles.hint": "打开和保存 Java 文件时，也按为项目选定的 Checkstyle 和 PMD 规则检查。先运行一次“检查项目”下载这些工具后才会开始。"
+}
