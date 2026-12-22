@@ -29,6 +29,7 @@ import {
   callsOf,
   editOf,
   isNote,
+  modesListed,
   onlyResults,
   resultsOf,
   summary,
@@ -215,8 +216,6 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
   );
 }
 
-const MODES: Mode[] = ["ask", "plan", "edit", "auto"];
-
 export function AgentPanel() {
   const { t } = useTranslation();
   const { sessions, current, messages, steps, task, draft, running, modes, mode, loaded, review } = useAgent();
@@ -333,13 +332,16 @@ export function AgentPanel() {
           aria-label={t("ai.agent.task")}
         />
         <div className="flex items-center justify-between gap-2">
-          <div className="w-36">
+          <div className="w-48">
             <Select
               size="sm"
               value={mode}
               onValueChange={(next: Mode) => setMode(next)}
               disabled={busy}
-              options={MODES.filter((m) => available.includes(m)).map((m) => ({ value: m, label: t(`ai.agent.modes.${m}`) }))}
+              options={modesListed(modes).map((m) => {
+                const label = t(`ai.agent.modes.${m.mode}`);
+                return { value: m.mode, label: m.available ? label : t("ai.agent.modeOff", { mode: label }) };
+              })}
             />
           </div>
           {busy ? (

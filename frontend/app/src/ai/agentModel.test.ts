@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callsOf, editOf, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
+import { callsOf, editOf, modeAmong, modesListed, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
 
 const read = { id: "1", name: "read_file", input: { path: "a.rs" }, risk: "read" as const };
 const edit = { id: "2", name: "edit_file", input: { path: "a.rs", oldText: "x", newText: "y" }, risk: "edit" as const };
@@ -37,4 +37,19 @@ test("results are found by call and result-only messages are told apart", () => 
   assert.deepEqual(resultsOf(messages).get("1"), { content: "ok", isError: false });
   assert.equal(onlyResults(messages[0]!.content), true);
   assert.equal(onlyResults(messages[1]!.content), false);
+});
+
+test("a mode the settings keep off is listed and taken once they allow it", () => {
+  const policy = { plugin: "p", title: "t" };
+  const modes = (auto: boolean, decided = true) => [
+    { mode: "ask" as const, available: true },
+    { mode: "edit" as const, available: true },
+    { mode: "auto" as const, available: auto, policy: decided ? policy : null },
+  ];
+  assert.deepEqual(modesListed(modes(false)).map((m) => m.mode), ["ask", "edit", "auto"]);
+  assert.deepEqual(modesListed(modes(false, false)).map((m) => m.mode), ["ask", "edit"], "no plugin decides it");
+  assert.equal(modeAmong(modes(false), "auto", "edit"), "edit");
+  assert.equal(modeAmong(modes(true), "auto", "edit"), "auto");
+  assert.equal(modeAmong(modes(true), null, "ask"), "ask");
+  assert.equal(modeAmong(modes(false), null, "auto"), "edit");
 });

@@ -1731,6 +1731,7 @@
       "carryOutTask": "Carry out the plan above.",
       "rolledBack": "{count, plural, one {Took back # step} other {Took back # steps}}",
       "changeTitle": "AI agent change",
+      "modeOff": "{mode} (turn on in Settings…)",
       "modes": {
         "ask": "Ask",
         "plan": "Plan",

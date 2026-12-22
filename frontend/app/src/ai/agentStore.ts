@@ -9,10 +9,11 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { EMPTY_DRAFT, apply, mentionsOf, type Block, type Delta, type Draft } from "./model.ts";
-import type { Answer, Step } from "./agentModel.ts";
+import { openSettings } from "../settings/store.ts";
+import { modeAmong, type Answer, type Mode, type ModeInfo, type Step } from "./agentModel.ts";
 import { call, workspace } from "./store.ts";
 
-export type Mode = "ask" | "plan" | "edit" | "auto";
+export type { Mode, ModeInfo };
 
 export interface Session {
   id: number;
@@ -22,12 +23,6 @@ export interface Session {
   finish: string | null;
   updated: number;
   running: boolean;
-}
-
-export interface ModeInfo {
-  mode: Mode;
-  available: boolean;
-  policy?: { plugin: string; title: string };
 }
 
 export interface AgentMessage {
@@ -117,6 +112,7 @@ export async function loadAgent(): Promise<void> {
       const { session, step } = params as { session: number; step: Step };
       useAgent.setState((state) => (state.current === session ? { steps: [...state.steps, step] } : {}));
     });
+    client.subscribe("settings/changed", () => void refreshModes());
     client.subscribe("aiAgent/done", (params) => {
       const { session, finish, error } = params as { session: number; finish: string; error: unknown };
       useAgent.setState((state) => ({ running: state.running.filter((id) => id !== session) }));
@@ -126,14 +122,21 @@ export async function loadAgent(): Promise<void> {
       void refreshSessions();
     });
   }
-  const modes = await attempt<ModeInfo[]>("aiAgent/modes", { workspace: workspace() });
+  await refreshModes();
   await refreshSessions();
-  const available = (modes ?? []).filter((m) => m.available).map((m) => m.mode);
-  useAgent.setState((state) => ({
-    modes: modes ?? [],
-    mode: available.includes(state.mode) ? state.mode : (available[available.length - 1] ?? "ask"),
-    loaded: true,
-  }));
+  useAgent.setState({ loaded: true });
+}
+
+/** A mode chosen before the settings allowed it: taken once they do. */
+let wanted: Mode | null = null;
+
+async function refreshModes(): Promise<void> {
+  const modes = (await attempt<ModeInfo[]>("aiAgent/modes", { workspace: workspace() })) ?? [];
+  useAgent.setState((state) => {
+    const mode = modeAmong(modes, wanted, state.mode);
+    if (mode === wanted) wanted = null;
+    return { modes, mode };
+  });
 }
 
 export async function refreshSessions(): Promise<void> {
@@ -164,7 +167,14 @@ export async function openSession(id: number | null): Promise<void> {
   }));
 }
 
+/** Chooses `mode`; one the settings keep off opens the page that allows it. */
 export function setMode(mode: Mode): void {
+  if (useAgent.getState().modes.some((m) => m.mode === mode && !m.available)) {
+    wanted = mode;
+    openSettings("ai");
+    return;
+  }
+  wanted = null;
   useAgent.setState({ mode });
 }
 

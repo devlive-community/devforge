@@ -1731,6 +1731,7 @@
       "carryOutTask": "执行上面的计划。",
       "rolledBack": "已撤回 {count} 步",
       "changeTitle": "AI Agent 修改",
+      "modeOff": "{mode}（去设置中开启…）",
       "modes": {
         "ask": "问答",
         "plan": "计划",

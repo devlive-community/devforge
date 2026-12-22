@@ -108,3 +108,24 @@ export function onlyResults(content: readonly Block[]): boolean {
 export function isNote(text: string): boolean {
   return text.startsWith("The budget of this task") || text.startsWith("The user took back");
 }
+
+export type Mode = "ask" | "plan" | "edit" | "auto";
+
+export interface ModeInfo {
+  mode: Mode;
+  available: boolean;
+  /** The plugin's policy deciding the mode's calls; only `auto` needs one. */
+  policy?: { plugin: string; title: string } | null;
+}
+
+/** The modes to list: those available, and those only the settings keep off. */
+export function modesListed(modes: readonly ModeInfo[]): ModeInfo[] {
+  return modes.filter((m) => m.available || m.mode !== "auto" || Boolean(m.policy));
+}
+
+/** The mode to work in: the one `wanted` once available, else `current`, else the furthest. */
+export function modeAmong(modes: readonly ModeInfo[], wanted: Mode | null, current: Mode): Mode {
+  const available = modes.filter((m) => m.available).map((m) => m.mode);
+  if (wanted && available.includes(wanted)) return wanted;
+  return available.includes(current) ? current : (available[available.length - 1] ?? "ask");
+}
