@@ -161,6 +161,19 @@ impl Core {
         settings: SettingsService,
         store: Arc<Store>,
     ) -> Result<Self> {
+        let secrets = Arc::new(devforge_settings::KeyringSecretStore::new());
+        Self::with_secrets(translations, workbench, projects, settings, store, secrets)
+    }
+
+    /// [`Self::new`], keeping plugins' secrets in `secrets` rather than the system's keyring.
+    pub fn with_secrets(
+        translations: Translations,
+        workbench: Workbench,
+        projects: Projects,
+        settings: SettingsService,
+        store: Arc<Store>,
+        secrets: Arc<dyn devforge_settings::SecretStore>,
+    ) -> Result<Self> {
         let settings = Arc::new(settings);
         let translations = Arc::new(translations);
         let projects = Arc::new(projects);
@@ -717,7 +730,7 @@ impl Core {
             )
             .with_network(network)
             .with_documents(Arc::clone(&documents))
-            .with_secrets(Arc::new(devforge_settings::KeyringSecretStore::new()))
+            .with_secrets(secrets)
             .with_notices(Arc::clone(&notices))
             .with_workspaces(Arc::clone(&workspaces))
             .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))

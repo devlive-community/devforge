@@ -1,0 +1,181 @@
+//! The desktop's core without its windows, for trying plugins against the real host: plugins
+//! run as they do in the application, and a test asks what a window's page would.
+//!
+//! Everything is kept under one folder and secrets stay in memory, so nothing of the user's is
+//! read or changed. Built only with the feature `headless`, which the application never has.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use devforge_base::{Error, Result};
+use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
+use devforge_protocol::{Client, INITIALIZE, Message, in_proc_pair, serve};
+use devforge_settings::MemorySecretStore;
+use devforge_store::Store;
+use serde_json::{Value, json};
+
+use crate::i18n::{self, Translations};
+use crate::projects::{ProjectInfo, Projects, Shell};
+use crate::recent::RecentProjects;
+use crate::settings::SettingsService;
+use crate::{Core, Workbench};
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// A shell with nobody at it: it knows which project a window shows, and refuses the rest.
+#[derive(Debug, Default)]
+struct NoShell {
+    projects: Mutex<HashMap<String, PathBuf>>,
+}
+
+fn unavailable() -> Error {
+    Error::new("shell.unavailable")
+}
+
+impl Shell for NoShell {
+    fn pick_folder(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn pick_file(&self, _directory: Option<&Path>) -> Option<PathBuf> {
+        None
+    }
+
+    fn save_file(&self, _name: &str) -> Option<PathBuf> {
+        None
+    }
+
+    fn show_project(&self, _project: &ProjectInfo) -> Result<()> {
+        Err(unavailable())
+    }
+
+    fn project_of(&self, window: &str) -> Option<PathBuf> {
+        lock(&self.projects).get(window).cloned()
+    }
+
+    fn close_window(&self, _window: &str) -> Result<()> {
+        Err(unavailable())
+    }
+
+    fn quit(&self) {}
+
+    fn open_url(&self, _url: &str) -> Result<()> {
+        Err(unavailable())
+    }
+
+    fn reveal(&self, _path: &Path) -> Result<()> {
+        Err(unavailable())
+    }
+
+    fn trash(&self, _paths: &[PathBuf]) -> Result<()> {
+        Err(unavailable())
+    }
+}
+
+/// A running core without windows.
+#[derive(Debug)]
+pub struct Headless {
+    core: Arc<Core>,
+    shell: Arc<NoShell>,
+}
+
+impl Headless {
+    /// Starts the core with the user's `settings` (`{"ai.roles": …}`) and the plugin packages in
+    /// each folder of `plugins` (`<folder>/<plugin id>/`), keeping everything under `home`.
+    /// Also gives the plugins that were not loaded, and why.
+    pub fn start(home: &Path, plugins: &[PathBuf], settings: &Value) -> Result<(Self, Vec<Error>)> {
+        let failed = |e: std::io::Error| Error::new("headless.home").with("reason", e.to_string());
+        std::fs::create_dir_all(home).map_err(failed)?;
+        let file = home.join("settings.json");
+        std::fs::write(&file, settings.to_string()).map_err(failed)?;
+        let store = Arc::new(Store::open(&home.join("app.db"))?);
+        let shell = Arc::new(NoShell::default());
+        let core = Core::with_secrets(
+            Translations::new(vec!["en".into()])?,
+            Workbench::new(),
+            Projects::new(
+                RecentProjects::new(Arc::clone(&store), None)?,
+                Arc::clone(&shell) as Arc<dyn Shell>,
+            ),
+            SettingsService::new(&devforge_base::PluginId::parse(i18n::PLATFORM)?, Some(file))?,
+            store,
+            Arc::new(MemorySecretStore::new()),
+        )?;
+        core.plugins().set_cache_root(home.join("plugin-cache"));
+        core.plugins().set_data_root(home.join("plugin-data"));
+        core.indexing().set_root(home.join("index"));
+        core.use_resources(home.join("resources"))?;
+        let roots: Vec<_> = plugins
+            .iter()
+            .map(|folder| (PluginDirs::new(folder.clone()), Origin::Bundled))
+            .collect();
+        let problems = core.load_plugins(&roots, &DisabledList::default());
+        let core = Arc::new(core);
+        Ok((Self { core, shell }, problems))
+    }
+
+    pub fn core(&self) -> &Arc<Core> {
+        &self.core
+    }
+
+    /// A window labelled `label` showing `project`; what the core tells it unasked goes to
+    /// `heard`.
+    pub fn window(
+        &self,
+        label: &str,
+        project: &Path,
+        heard: impl Fn(&str, &Value) + Send + 'static,
+    ) -> Result<Window> {
+        lock(&self.shell.projects).insert(label.to_string(), project.to_path_buf());
+        let (page, host) = in_proc_pair();
+        let (session, router) = self.core.session(label, &host);
+        serve(host, session, router);
+        let client = Client::new(
+            page,
+            Box::new(move |message| {
+                if let Message::Notification { method, params } = message {
+                    heard(&method, &params);
+                }
+            }),
+        );
+        client.request(
+            INITIALIZE,
+            json!({
+                "protocolVersion": "1.0",
+                "clientName": "headless",
+                "clientVersion": env!("CARGO_PKG_VERSION"),
+                "locale": "en",
+            }),
+            None,
+        )?;
+        Ok(Window { client })
+    }
+}
+
+/// A window's end of its session with the core.
+#[derive(Debug)]
+pub struct Window {
+    client: Client,
+}
+
+impl Window {
+    /// Asks the core what the window's page would.
+    pub fn request(&self, method: &str, params: Value) -> Result<Value> {
+        self.client.request(method, params, None)
+    }
+
+    /// Asks `plugin`'s code, as its UI modules do.
+    pub fn plugin(&self, plugin: &str, method: &str, params: Value) -> Result<Value> {
+        self.request(
+            "pluginBackend/call",
+            json!({ "plugin": plugin, "method": method, "params": params }),
+        )
+    }
+}
+
+#[cfg(test)]
+#[path = "headless_test.rs"]
+mod tests;

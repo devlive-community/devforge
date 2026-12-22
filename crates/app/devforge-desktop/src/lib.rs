@@ -39,6 +39,8 @@ mod formatters;
 mod fuzzy;
 mod generators;
 mod grammars;
+#[cfg(any(test, feature = "headless"))]
+pub mod headless;
 mod hot_exit;
 mod i18n;
 mod indexing;

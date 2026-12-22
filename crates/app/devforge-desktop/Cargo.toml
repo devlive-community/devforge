@@ -17,6 +17,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "devforge"
 path = "src/main.rs"
 
+[features]
+# The core without windows, for tests of plugins against the real host (src/headless.rs).
+headless = []
+
 [build-dependencies]
 tauri-build.workspace = true
 
