@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 
 import { ItemIcon } from "./icons.tsx";
 import { isWithin, onReveal } from "./reveal.ts";
+import { openMatches } from "./searchTree.ts";
 import { keptTree } from "./treeState.ts";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
@@ -15,6 +16,8 @@ const ROW_HEIGHT = 26;
 
 interface Loaded {
   items: Item[];
+  /** The query the items were found for; `null` before any came. */
+  query: string | null;
   total: number;
   loading: boolean;
   error: unknown;
@@ -22,7 +25,7 @@ interface Loaded {
 
 /** The items of collection `node` (under `parent`) matching `query`, loaded page by page. */
 function usePages(host: ViewHost, node: string, parent: string | null, query: string, refresh: number) {
-  const [state, setState] = useState<Loaded>({ items: [], total: 0, loading: true, error: null });
+  const [state, setState] = useState<Loaded>({ items: [], query: null, total: 0, loading: true, error: null });
   const generation = useRef(0);
 
   const load = useCallback(
@@ -34,6 +37,7 @@ function usePages(host: ViewHost, node: string, parent: string | null, query: st
         if (current !== generation.current) return;
         setState((s) => ({
           items: offset === 0 ? page.items : [...s.items, ...page.items],
+          query,
           total: page.total,
           loading: false,
           error: null,
@@ -436,6 +440,31 @@ export function TreeView({
       live = false;
     };
   }, [ready, query, host, id]);
+
+  // A search opens the folders its matches are in, once: what the user closes then stays
+  // closed. After a moment, as each letter typed is a search of its own.
+  const searched = useRef("");
+  useEffect(() => {
+    if (query.trim() === "") {
+      searched.current = "";
+      return undefined;
+    }
+    if (top.query !== query || searched.current === query) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      const load = async (key: string) => (await host.page(id, key, query, 0, 500)).items;
+      void openMatches(top.items, keyOf, load, () => live).then((opened) => {
+        if (!live) return;
+        searched.current = query;
+        setChildren((known) => new Map([...known, ...opened]));
+        setExpanded((now) => new Set([...now, ...opened.keys()]));
+      });
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [top.items, top.query, query, host, id, item.text]);
 
   const toggle = async (entry: Item, open: boolean) => {
     const key = keyOf(entry);
