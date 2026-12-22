@@ -1470,7 +1470,9 @@
     "temporary": "临时",
     "here": {
       "run": "运行“{name}”",
-      "debug": "调试“{name}”"
+      "debug": "调试“{name}”",
+      "passed": "上次运行通过",
+      "failed": "上次运行失败"
     },
     "noEditor": "先打开要运行的文件"
   },
