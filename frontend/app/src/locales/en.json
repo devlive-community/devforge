@@ -1761,6 +1761,7 @@
         "waiting": "Waiting for you",
         "notAllowed": "Not allowed in this mode",
         "declined": "Declined",
+        "notRun": "Not run",
         "failed": "Failed",
         "approve": "Approve",
         "approveAll": "Approve all {tool} calls",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callsOf, detailOf, editOf, modeAmong, modesListed, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
+import { callsOf, detailOf, editOf, modeAmong, modesListed, notRun, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
 
 const read = { id: "1", name: "read_file", input: { path: "a.rs" }, risk: "read" as const };
 const edit = { id: "2", name: "edit_file", input: { path: "a.rs", oldText: "x", newText: "y" }, risk: "edit" as const };
@@ -18,6 +18,13 @@ test("steps fold into calls with what became of them", () => {
   assert.deepEqual(waitingOf(calls).map((c) => c.call.id), ["2"]);
   const answered = callsOf([...steps, { kind: "answered", id: "2", answer: { answer: "deny", reason: "no" } }]);
   assert.deepEqual(waitingOf(answered), []);
+});
+
+test("a call that never ran is told from a failed one", () => {
+  assert.equal(notRun({ content: "Not run: the user stopped the task.", isError: true }), true);
+  assert.equal(notRun({ content: "Error: no such file", isError: true }), false);
+  assert.equal(notRun({ content: "Not run: a line of a file" }), false);
+  assert.equal(notRun(undefined), false);
 });
 
 test("calls are summed up by what they act on", () => {

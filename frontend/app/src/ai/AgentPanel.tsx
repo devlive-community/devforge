@@ -31,6 +31,7 @@ import {
   editOf,
   isNote,
   modesListed,
+  notRun,
   onlyResults,
   resultsOf,
   summary,
@@ -82,6 +83,11 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
     <span className="flex items-center gap-1 text-fg-muted">
       <X size={12} />
       {t("ai.agent.call.declined")}
+    </span>
+  ) : notRun(outcome) ? (
+    <span className="flex items-center gap-1 text-fg-muted">
+      <CircleSlash size={12} />
+      {t("ai.agent.call.notRun")}
     </span>
   ) : outcome?.isError ? (
     <span className="flex items-center gap-1 text-danger">

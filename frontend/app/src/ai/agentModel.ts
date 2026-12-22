@@ -51,6 +51,14 @@ export function callsOf(steps: readonly Step[]): CallState[] {
   return calls;
 }
 
+/**
+ * Whether a call never ran, as the task was stopped or its budget spent (the outcomes
+ * crates/ai/devforge-ai/src/agent.rs gives then): that is no failure of the call.
+ */
+export function notRun(outcome: Outcome | undefined): boolean {
+  return Boolean(outcome?.isError && outcome.content.startsWith("Not run: "));
+}
+
 /** The calls waiting for the user. */
 export function waitingOf(calls: readonly CallState[]): CallState[] {
   return calls.filter((c) => c.decision === "ask" && !c.answer && !c.outcome);

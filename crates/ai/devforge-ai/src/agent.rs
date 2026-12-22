@@ -189,6 +189,8 @@ pub const WRAP_UP: &str = "The budget of this task is nearly spent. Do not call 
 finish now by saying what you did, what is left and anything the user should check.";
 
 const DENIED: &str = "This call is not allowed in the current mode.";
+// The agent view tells calls that never ran from failed ones by "Not run: " (`notRun` in
+// frontend/app/src/ai/agentModel.ts).
 const STOPPED: &str = "Not run: the user stopped the task.";
 const OUT_OF_BUDGET: &str = "Not run: the budget of the task is spent.";
 
