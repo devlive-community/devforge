@@ -315,6 +315,10 @@
       "start": {
         "failed": "无法启动 {program}：{reason}"
       },
+      "build": {
+        "failed": "构建失败，原因见上面的输出",
+        "invalid": "插件没有给出构建该模块的方法"
+      },
       "launch": {
         "invalid": "插件没有说明如何运行这个配置"
       },
@@ -1011,7 +1015,9 @@
       "confirmQuitHint": "有未保存的更改时总会询问。",
       "reopenProjects": "启动时重新打开上次的项目",
       "hotExit": "退出时保留未保存的更改",
-      "hotExitHint": "退出或关闭窗口时不再要求保存；下次打开时恢复打开的文件和未保存的更改。"
+      "hotExitHint": "退出或关闭窗口时不再要求保存；下次打开时恢复打开的文件和未保存的更改。",
+      "buildBeforeRun": "运行前先构建",
+      "buildBeforeRunHint": "运行程序或测试前，用项目自己的构建工具编译所需的代码。关闭后直接运行上次编译的结果。"
     },
     "indexes": {
       "sharedUrl": "共享索引服务器",
@@ -1462,6 +1468,10 @@
       }
     },
     "temporary": "临时",
+    "here": {
+      "run": "运行“{name}”",
+      "debug": "调试“{name}”"
+    },
     "noEditor": "先打开要运行的文件"
   },
   "debug": {
