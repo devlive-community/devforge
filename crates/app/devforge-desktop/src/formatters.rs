@@ -15,6 +15,10 @@
 //! `{reason}` when it does not format this text (such as a file with syntax errors), `reason`
 //! a message of its own. The core replaces the document's text with the answer as one
 //! undoable change (see [`Documents::replace_text`]).
+//!
+//! A formatter of another style for files that have one already says `first = true`: it is
+//! asked before the others and answers `{pass: true}` to leave the file to them, such as when
+//! its settings do not turn it on.
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -27,7 +31,7 @@ use serde_json::json;
 
 use crate::documents::Documents;
 use crate::sessions::{from_value, to_value};
-use crate::structure::{Caller, ProviderDef, pick};
+use crate::structure::{Caller, ProviderDef, file_provider, pick};
 
 /// The platform's extension point for formatters.
 pub const FORMATTER_POINT: &str = "org.devlive.devforge.platform.formatter";
@@ -51,11 +55,28 @@ pub struct Formatted {
 struct Answer {
     text: Option<String>,
     reason: Option<String>,
+    pass: bool,
+}
+
+/// A formatter as its plugin declares it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormatterDef {
+    pub provider: ProviderDef,
+    /// Whether it is asked before the others, which it may leave a file to.
+    pub first: bool,
+}
+
+/// A formatter extension of `plugin`.
+pub fn formatter_def(plugin: &PluginId, payload: &serde_json::Value) -> Result<FormatterDef> {
+    Ok(FormatterDef {
+        provider: file_provider(FORMATTER_POINT, plugin, payload)?,
+        first: payload["first"].as_bool().unwrap_or(false),
+    })
 }
 
 #[derive(Default)]
 pub struct Formatters {
-    providers: RwLock<Vec<ProviderDef>>,
+    providers: RwLock<Vec<FormatterDef>>,
     caller: OnceLock<Box<Caller>>,
 }
 
@@ -79,7 +100,7 @@ impl Formatters {
         let _ = self.caller.set(Box::new(caller));
     }
 
-    pub fn add(&self, def: ProviderDef) {
+    pub fn add(&self, def: FormatterDef) {
         self.providers
             .write()
             .unwrap_or_else(|p| p.into_inner())
@@ -90,15 +111,24 @@ impl Formatters {
         self.providers
             .write()
             .unwrap_or_else(|p| p.into_inner())
-            .retain(|d| &d.plugin != plugin);
+            .retain(|d| &d.provider.plugin != plugin);
     }
 
-    /// The formatter for the file at `path`.
-    pub fn provider_for(&self, path: &Path) -> Option<ProviderDef> {
-        pick(
-            &self.providers.read().unwrap_or_else(|p| p.into_inner()),
-            path,
-        )
+    /// The formatters to ask for the file at `path`, in this order: the best match of those
+    /// that come first, then that of the others.
+    pub fn providers_for(&self, path: &Path) -> Vec<ProviderDef> {
+        let providers = self.providers.read().unwrap_or_else(|p| p.into_inner());
+        [true, false]
+            .into_iter()
+            .filter_map(|first| {
+                let of: Vec<ProviderDef> = providers
+                    .iter()
+                    .filter(|d| d.first == first)
+                    .map(|d| d.provider.clone())
+                    .collect();
+                pick(&of, path)
+            })
+            .collect()
     }
 
     /// Formats document `id` of `documents` with the formatter for its file.
@@ -111,38 +141,41 @@ impl Formatters {
             .path
             .to_local()
             .unwrap_or_else(|| Path::new(snapshot.path.path()).to_path_buf());
-        let Some(provider) = self.provider_for(&path) else {
-            return Ok(Formatted {
-                changed: false,
-                plugin: None,
-                reason: None,
-            });
-        };
-        let caller = self
-            .caller
-            .get()
-            .ok_or_else(|| Error::new("format.unavailable"))?;
         let args = json!({
             "path": path.display().to_string(),
             "version": snapshot.version,
             "text": snapshot.text.to_string(),
         });
-        let answer = caller(&provider.plugin, &provider.implementation, FORMAT, &args)?;
-        let answer: Answer = serde_json::from_value(answer).map_err(|e| {
-            Error::new("format.answer-invalid")
-                .with("plugin", provider.plugin.as_str())
-                .with("reason", e.to_string())
-        })?;
-        let changed = match answer.text {
-            Some(text) => documents
-                .replace_text(id, snapshot.version, &text)?
-                .is_some(),
-            None => false,
-        };
+        for provider in self.providers_for(&path) {
+            let caller = self
+                .caller
+                .get()
+                .ok_or_else(|| Error::new("format.unavailable"))?;
+            let answer = caller(&provider.plugin, &provider.implementation, FORMAT, &args)?;
+            let answer: Answer = serde_json::from_value(answer).map_err(|e| {
+                Error::new("format.answer-invalid")
+                    .with("plugin", provider.plugin.as_str())
+                    .with("reason", e.to_string())
+            })?;
+            if answer.pass {
+                continue;
+            }
+            let changed = match answer.text {
+                Some(text) => documents
+                    .replace_text(id, snapshot.version, &text)?
+                    .is_some(),
+                None => false,
+            };
+            return Ok(Formatted {
+                changed,
+                plugin: Some(provider.plugin),
+                reason: answer.reason,
+            });
+        }
         Ok(Formatted {
-            changed,
-            plugin: Some(provider.plugin),
-            reason: answer.reason,
+            changed: false,
+            plugin: None,
+            reason: None,
         })
     }
 

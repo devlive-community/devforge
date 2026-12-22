@@ -1,17 +1,20 @@
 use devforge_base::{Error, PluginId};
 use serde_json::json;
 
-use super::{FORMAT, Formatters};
+use super::{FORMAT, FormatterDef, Formatters, formatter_def};
 use crate::documents::Documents;
 use crate::structure::ProviderDef;
 
-fn def(extensions: &[&str]) -> ProviderDef {
-    ProviderDef {
-        plugin: PluginId::parse("com.example.sample").expect("id"),
-        language: String::new(),
-        implementation: "format".into(),
-        extensions: extensions.iter().map(|e| e.to_string()).collect(),
-        filenames: Vec::new(),
+fn def(extensions: &[&str]) -> FormatterDef {
+    FormatterDef {
+        provider: ProviderDef {
+            plugin: PluginId::parse("com.example.sample").expect("id"),
+            language: String::new(),
+            implementation: "format".into(),
+            extensions: extensions.iter().map(|e| e.to_string()).collect(),
+            filenames: Vec::new(),
+        },
+        first: false,
     }
 }
 
@@ -76,4 +79,34 @@ fn a_failing_formatter_passes_its_error_on() {
     formatters.set_caller(|_, _, _, _| Err(Error::new("plugin.not-running")));
     let error = formatters.format(&documents, id).expect_err("fails");
     assert_eq!(error.code(), "plugin.not-running");
+}
+
+#[test]
+fn a_formatter_that_comes_first_may_leave_the_file_to_the_others() {
+    let (_dir, documents, id) = open("a.sample", "x");
+    let formatters = Formatters::default();
+    formatters.add(def(&[".sample"]));
+    let other = PluginId::parse("com.example.other").expect("id");
+    formatters.add(
+        formatter_def(
+            &other,
+            &json!({"id": "other", "impl": "other", "extensions": [".sample"], "first": true}),
+        )
+        .expect("def"),
+    );
+    formatters.set_caller(|plugin, _, _, args| {
+        Ok(match (plugin.as_str(), args["text"].as_str()) {
+            ("com.example.other", Some("x")) => json!({"pass": true}),
+            ("com.example.other", _) => json!({"text": "by the other"}),
+            _ => json!({"text": "by the sample"}),
+        })
+    });
+    let passed = formatters.format(&documents, id).expect("formats");
+    assert_eq!(
+        passed.plugin.map(|p| p.to_string()).as_deref(),
+        Some("com.example.sample")
+    );
+    let taken = formatters.format(&documents, id).expect("formats");
+    assert_eq!(taken.plugin, Some(other));
+    assert_eq!(documents.get(id).expect("doc").text, "by the other");
 }

@@ -50,7 +50,7 @@ use crate::console_filters::{CONSOLE_FILTER_POINT, ConsoleFilters, console_filte
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
-use crate::formatters::{FORMATTER_POINT, Formatters};
+use crate::formatters::{FORMATTER_POINT, Formatters, formatter_def};
 use crate::generators::{GENERATOR_POINT, Generators};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
@@ -1258,9 +1258,7 @@ impl Plugins {
                 .add(console_filter(&id, payload)?);
         }
         for payload in extensions(manifest, FORMATTER_POINT) {
-            self.targets
-                .formatters
-                .add(file_provider(FORMATTER_POINT, &id, payload)?);
+            self.targets.formatters.add(formatter_def(&id, payload)?);
         }
         for payload in extensions(manifest, crate::inline_completions::INLINE_COMPLETION_POINT) {
             self.targets
