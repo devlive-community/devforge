@@ -9,7 +9,7 @@ import {
   type VirtualElement,
 } from "@floating-ui/react";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "../cn.ts";
 import { popupItem, popupMuted, popupPanel, popupSeparator } from "../popup.ts";
@@ -74,9 +74,11 @@ interface ListProps {
   onRight(): void;
   /** Focus the first item once shown (keyboard opening). */
   autoFocus: boolean;
+  /** Without `autoFocus`, still take the keys once shown, no item chosen yet. */
+  takeKeys?: boolean;
 }
 
-function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRight, autoFocus }: ListProps) {
+function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRight, autoFocus, takeKeys = false }: ListProps) {
   // One opened at a point may cover it, so a tall one stays whole when neither side has room.
   const atPoint = !(anchor instanceof HTMLElement);
   const { refs, floatingStyles } = useFloating({
@@ -91,15 +93,19 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
     else refs.setPositionReference(anchor);
   }, [anchor, refs]);
   const list = useRef<HTMLDivElement | null>(null);
+  // The portal puts the list in the page after the first render, so focus waits for it.
+  const [shown, setShown] = useState(false);
   const [openSub, setOpenSub] = useState<{ id: string; element: HTMLElement; keyboard: boolean } | null>(null);
 
   useEffect(() => {
+    if (!shown) return;
     if (autoFocus) focusable(list.current)[0]?.focus();
-  }, [autoFocus]);
+    else if (takeKeys) list.current?.focus({ preventScroll: true });
+  }, [shown, autoFocus, takeKeys]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Keys belong to the innermost open list only.
-    if (event.target instanceof HTMLElement && event.target.parentElement !== list.current) return;
+    if (event.target instanceof HTMLElement && event.target !== list.current && event.target.parentElement !== list.current) return;
     switch (event.key) {
       case "ArrowDown":
         moveFocus(list.current, 1);
@@ -127,20 +133,25 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
     event.stopPropagation();
   };
 
-  const setList = (element: HTMLDivElement | null) => {
-    list.current = element;
-    refs.setFloating(element);
-  };
+  const setList = useCallback(
+    (element: HTMLDivElement | null) => {
+      list.current = element;
+      refs.setFloating(element);
+      setShown(element !== null);
+    },
+    [refs],
+  );
 
   return (
     <FloatingPortal>
       <div
         ref={setList}
         role="menu"
+        tabIndex={-1}
         {...{ [MENU_ATTRIBUTE]: "" }}
         style={floatingStyles}
         onKeyDown={onKeyDown}
-        className={cn(popupPanel, "max-h-[calc(100vh-12px)] min-w-52 overflow-y-auto")}
+        className={cn(popupPanel, "max-h-[calc(100vh-12px)] min-w-52 overflow-y-auto outline-none")}
       >
         {entries.map((entry, index) => {
           if (entry.kind === "separator") {
@@ -228,8 +239,9 @@ export interface ContextMenuProps {
 
 /**
  * A menu opened at a point, as by a right click: the entries of the menu bar's menus, with
- * the same keys. A click outside, Escape or the window losing focus closes it; choosing an
- * item closes it first, so the item acts on what had focus.
+ * the same keys, which it takes while open: none reaches what is behind it. A click outside,
+ * Escape or the window losing focus closes it; choosing an item closes it first, so the item
+ * acts on what had focus.
  */
 export function ContextMenu({ entries, at, keyboard, onClose }: ContextMenuProps): ReactNode {
   const anchor = useMemo<VirtualElement>(
@@ -239,21 +251,26 @@ export function ContextMenu({ entries, at, keyboard, onClose }: ContextMenuProps
     [at.x, at.y],
   );
   const previous = useRef<Element | null>(document.activeElement);
+  const refocus = useCallback(() => {
+    if (previous.current instanceof HTMLElement) previous.current.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest(`[${MENU_ATTRIBUTE}]`)) onClose();
+    // Focus goes back first; the click then takes it where it leads.
+    const dismiss = () => {
+      onClose();
+      refocus();
     };
-    const onBlur = () => onClose();
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest(`[${MENU_ATTRIBUTE}]`)) dismiss();
+    };
+    const onBlur = () => dismiss();
     document.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("blur", onBlur);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [onClose]);
-  const refocus = () => {
-    if (previous.current instanceof HTMLElement) previous.current.focus();
-  };
+  }, [onClose, refocus]);
   if (entries.length === 0) return null;
   return (
     <MenuList
@@ -272,6 +289,7 @@ export function ContextMenu({ entries, at, keyboard, onClose }: ContextMenuProps
       onLeft={() => {}}
       onRight={() => {}}
       autoFocus={keyboard ?? true}
+      takeKeys
     />
   );
 }
