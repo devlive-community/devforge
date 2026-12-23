@@ -20,6 +20,8 @@
 
 TextMate 语法负责着色，直到结构提供者自己为文件着色。更深入的能力来自各语言的提供者。Java 插件用 DevForge 自研的解析器读取 Java 文件，提供着色、语法错误、折叠、括号配对、大纲和格式化。启用过渡用的 JDT LS 插件后，JDT LS 为 Java 文件提供补全、悬停、跳转定义和诊断。XML 插件同样用 DevForge 自研的解析器读取 XML 文件，提供着色、格式错误、折叠、标签配对和大纲。Properties 插件为 `.properties` 文件提供着色、折叠、键的大纲，并提示错误的 `\u` 转义和重复的键。YAML 插件读取 `.yaml` 和 `.yml` 文件，提供着色、语法错误、折叠、键和列表项的大纲，并提示重复的键和找不到锚点的别名。JSON 插件以同样的方式读取 `.json` 和 `.jsonc` 文件，并按 JSON Schema 校验内容：文件用 `"$schema"` 声明的 schema、在 `json.schemas` 设置里映射到这些文件的 schema，或者 schemastore.org 公共目录为 `package.json` 等常见文件列出的 schema。远程 schema 在后台下载并缓存一周；关闭 `json.schemaDownload` 设置后插件不会访问网络。YAML 文件里嵌着的 JSON 也会按 JSON 读取，有自己的着色和错误提示：一是名字像 JSON 文件的键的值，例如 Kubernetes ConfigMap 里的 `config.json: |`；二是 kubectl 记在 `kubectl.kubernetes.io/last-applied-configuration` 注解里的配置。
 
+SQL 插件读取 `.sql`、`.ddl` 和 `.dml` 脚本，支持 MySQL、MariaDB、PostgreSQL、SQLite、Oracle 和 SQL Server。它为脚本着色、折叠语句，在大纲里列出脚本创建的表、视图和例程，并提示没有闭合的字符串、注释和括号，以及重复的列。它不判断语句对您的数据库是否有效。补全提供表、列、类型和关键字；跳转到定义和悬停可用于表和列。表和列来自项目里已保存的脚本，所以迁移脚本里的 `CREATE TABLE` 和 `ALTER TABLE ... ADD` 在各处都能识别，但已删除的列仍会出现在补全里。方言按文件自动识别，也可以用 `sql.dialect` 设置指定。
+
 选择 **编辑 > 重新格式化代码**（`Cmd/Ctrl+Alt+L`）用插件提供的格式化器格式化当前文件；没有已安装的插件能格式化这类文件时会给出提示。
 
 选择 **编辑 > 生成…**（macOS 上为 `Ctrl+Enter`，Windows 和 Linux 上为 `Alt+Insert`），可在光标处添加文件所用语言能为你编写的代码，例如构造函数或 getter。先选要生成的内容，再选它针对的字段或方法：方向键移动，`Space` 勾选或取消，`Enter` 生成。生成的代码作为一次修改加入，撤销一次即可全部撤回。
