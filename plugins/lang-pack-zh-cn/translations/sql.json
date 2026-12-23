@@ -27,5 +27,13 @@
   "settings.format.lineWidth": "行宽",
   "settings.format.lineWidth.hint": "列表和条件超过此列时，“重新格式化代码”会换行",
   "format.unclosed": "未格式化：脚本里有没闭合的字符串、注释或括号",
-  "format.not-safe": "未格式化：格式化后脚本的含义可能会变"
+  "format.not-safe": "未格式化：格式化后脚本的含义可能会变",
+  "rename.title": "将 {from} 重命名为 {to}",
+  "rename.not-in-scripts": "项目里没有创建此表的脚本，无法重命名",
+  "rename.invalid-name": "此名称需要加引号，而脚本里没有加",
+  "rename.table-exists": "已经有名为 {name} 的表",
+  "rename.column-exists": "{table} 已经有名为 {name} 的列",
+  "rename.alias-exists": "此语句已经使用了名称 {name}",
+  "rename.migration": "{file} 看起来是迁移脚本：已经执行过它的数据库仍使用旧名称，会检查脚本改动的工具也可能拒绝执行",
+  "rename.shared": "USING 按两个表中同名的列 {name} 连接，另一个表的列名不会改变"
 }
