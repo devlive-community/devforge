@@ -305,19 +305,27 @@ export function MenuBar({ menus, label, className }: MenuBarProps): ReactNode {
   // Where focus was before the menu opened: editing items (copy, paste) act there.
   const previous = useRef<HTMLElement | null>(null);
 
+  /** Closes the menu and gives focus back to where it was before. */
+  const dismiss = useCallback(() => {
+    setOpen(null);
+    previous.current?.focus({ preventScroll: true });
+    previous.current = null;
+  }, []);
+
   useEffect(() => {
     if (!open) return;
+    // Focus goes back first; the click then takes it where it leads.
     const onPointerDown = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest(`[${MENU_ATTRIBUTE}]`)) setOpen(null);
+      if (!(event.target instanceof Element) || !event.target.closest(`[${MENU_ATTRIBUTE}]`)) dismiss();
     };
-    const onBlur = () => setOpen(null);
+    const onBlur = () => dismiss();
     document.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("blur", onBlur);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [open]);
+  }, [open, dismiss]);
 
   const show = (index: number, keyboard: boolean) => {
     const count = menus.length;
@@ -329,16 +337,15 @@ export function MenuBar({ menus, label, className }: MenuBarProps): ReactNode {
     if (keyboard) buttons.current[wrapped]?.focus();
   };
 
-  const close = (refocus: boolean) => {
-    const index = open?.index;
+  /** Escape: a menu opened from the keyboard leaves focus in the bar, to go on from there. */
+  const close = () => {
+    if (!open?.keyboard) return dismiss();
     setOpen(null);
-    if (refocus && index !== undefined) buttons.current[index]?.focus();
+    buttons.current[open.index]?.focus();
   };
 
   const choose = (select: () => void) => {
-    setOpen(null);
-    previous.current?.focus();
-    previous.current = null;
+    dismiss();
     select();
   };
 
@@ -363,7 +370,7 @@ export function MenuBar({ menus, label, className }: MenuBarProps): ReactNode {
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             event.preventDefault();
-            if (open?.index === index) close(false);
+            if (open?.index === index) dismiss();
             else show(index, false);
           }}
           onPointerEnter={() => {
@@ -373,7 +380,7 @@ export function MenuBar({ menus, label, className }: MenuBarProps): ReactNode {
             if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") show(index, true);
             else if (event.key === "ArrowRight") buttons.current[(index + 1) % menus.length]?.focus();
             else if (event.key === "ArrowLeft") buttons.current[(index - 1 + menus.length) % menus.length]?.focus();
-            else if (event.key === "Escape") close(true);
+            else if (event.key === "Escape") close();
             else return;
             event.preventDefault();
           }}
@@ -387,11 +394,12 @@ export function MenuBar({ menus, label, className }: MenuBarProps): ReactNode {
           entries={current.children}
           anchor={buttons.current[open.index] ?? null}
           placement="bottom-start"
-          onClose={() => close(open.keyboard)}
+          onClose={close}
           onChoose={choose}
           onLeft={() => show(open.index - 1, true)}
           onRight={() => show(open.index + 1, true)}
           autoFocus={open.keyboard}
+          takeKeys
         />
       )}
     </div>
