@@ -3,11 +3,18 @@
 use std::path::PathBuf;
 
 use devforge_sql_parser::parse;
-use devforge_sql_syntax::SyntaxToken;
-use devforge_sql_syntax::kinds::{ALIAS, COLUMN_DEF, NAME, QUOTED_NAME, TABLE_REF, WORD};
+use devforge_sql_syntax::kinds::{
+    ALIAS, ALTER_TABLE, COLUMN_DEF, CREATE_OBJECT, CREATE_TABLE, CTE, L_PAREN, NAME, NUMBER,
+    PARENS, QUOTED_NAME, R_PAREN, TABLE_CONSTRAINT, TABLE_REF, WHITESPACE, WORD,
+};
+use devforge_sql_syntax::{SyntaxNode, SyntaxToken};
+use devforge_syntax::NodeOrToken;
 
-use crate::schema::{Catalog, Column, parts, unquoted};
-use crate::scope::{cte, cte_name, sources};
+use crate::schema::{Catalog, Named, child, creates, parts, unquoted};
+use crate::scope::{
+    Held, Output, Source, beside, cte, cte_name, is_word, of_table, outputs, query_at, scopes,
+    source, sources,
+};
 use crate::{Dialect, Span};
 
 /// A name's declaration; no path for the script being read.
@@ -18,22 +25,33 @@ pub struct Target {
 }
 
 /// What a name stands for.
-enum Meaning {
+pub enum Meaning {
     Table {
         schema: Option<String>,
         name: String,
     },
-    /// Something the script itself names: an alias or a query of `WITH`.
+    /// Something the script itself names: an alias, a query of `WITH`, or a value of a
+    /// query's list.
     Here(Span),
     Column {
+        /// The table as the query calls it.
         table: String,
-        path: Option<PathBuf>,
-        column: Column,
+        held: Held,
     },
 }
 
+/// Whether the brackets `list` hold nothing but a number, such as the length in an index.
+fn is_length(list: &SyntaxNode) -> bool {
+    list.children_with_tokens()
+        .all(|e| matches!(e.kind(), L_PAREN | R_PAREN | NUMBER | WHITESPACE))
+}
+
 /// The name at byte `offset`, its place among the names around its dots, and those.
-fn name_at(text: &str, dialect: Dialect, offset: usize) -> Option<(SyntaxToken, Vec<SyntaxToken>)> {
+pub fn name_at(
+    text: &str,
+    dialect: Dialect,
+    offset: usize,
+) -> Option<(SyntaxToken, Vec<SyntaxToken>)> {
     let root = parse(text, dialect).syntax();
     let at = root.token_at_offset(u32::try_from(offset).ok()?.into());
     let named = |t: &SyntaxToken| {
@@ -48,52 +66,164 @@ fn name_at(text: &str, dialect: Dialect, offset: usize) -> Option<(SyntaxToken, 
     Some((token, parts))
 }
 
-fn meaning(token: &SyntaxToken, parts: &[SyntaxToken], catalog: &Catalog) -> Option<Meaning> {
+/// What the name `token`, one of `parts`, stands for.
+pub fn meaning(token: &SyntaxToken, parts: &[SyntaxToken], catalog: &Catalog) -> Option<Meaning> {
     let index = parts.iter().position(|t| t == token)?;
     let name = unquoted(token.text());
     let before = index.checked_sub(1).map(|at| unquoted(parts[at].text()));
-    match token.parent().parent().map(|p| p.kind()) {
-        Some(TABLE_REF) => {
-            if index + 1 < parts.len() {
+    let last = index + 1 == parts.len();
+    let here = || Meaning::Here(token.text_range().into());
+    let table = |before: Option<String>| Meaning::Table {
+        schema: before,
+        name: name.clone(),
+    };
+    let node = token.parent();
+    let around = node.parent()?;
+    match around.kind() {
+        TABLE_REF => {
+            if !last {
                 return None;
             }
             if before.is_none()
-                && let Some(query) = cte(token, &name).and_then(|c| cte_name(&c))
+                && let Some(query) = cte(&node, &name, catalog).and_then(|c| cte_name(&c))
             {
                 return Some(Meaning::Here(query.span));
             }
-            return Some(Meaning::Table {
-                schema: before,
-                name,
-            });
+            return Some(table(before));
         }
-        Some(ALIAS | COLUMN_DEF) => return None,
+        ALIAS | CTE => return Some(here()),
+        PARENS if around.parent().is_some_and(|p| p.kind() == CTE) => return Some(here()),
+        CREATE_TABLE | CREATE_OBJECT if child(&around, NAME).as_ref() == Some(&node) => {
+            let holds =
+                around.kind() == CREATE_TABLE || creates(&around).as_deref() == Some("VIEW");
+            return (holds && last).then(|| table(before));
+        }
+        // What a key or constraint is called.
+        TABLE_CONSTRAINT => return None,
         _ => {}
     }
-    let sources = sources(token, catalog);
-    let source = |name: &str| sources.iter().find(|s| s.name.is(name));
-    let column = |s: &crate::scope::Source| {
-        let (path, column) = s.columns.iter().find(|(_, c)| c.name.is(&name))?;
+    let column = |s: &Source| {
+        let held = s.columns.iter().find(|h| h.column.name.is(&name))?;
         Some(Meaning::Column {
             table: s.name.name.clone(),
-            path: path.clone(),
-            column: column.clone(),
+            held: held.clone(),
         })
     };
-    if let Some(qualifier) = before {
-        return column(source(&qualifier)?);
+    if around.kind() == COLUMN_DEF {
+        let statement = around
+            .ancestors()
+            .find(|n| matches!(n.kind(), CREATE_TABLE | ALTER_TABLE))?;
+        let named = if statement.kind() == CREATE_TABLE {
+            statement
+        } else {
+            child(&statement, TABLE_REF)?
+        };
+        let names = crate::schema::parts(&child(&named, NAME)?);
+        let (of, schema) = names.split_last()?;
+        let schema = schema.last().map(|t| unquoted(t.text()));
+        let of = unquoted(of.text());
+        let held = of_table(schema.as_deref(), &of, catalog)
+            .into_iter()
+            .find(|h| h.column.name.is(&name))?;
+        return Some(Meaning::Column { table: of, held });
     }
-    // `t.` before a column, or a column alone.
-    if parts.len() == 1
-        && let Some(found) = sources.iter().find_map(column)
+    if last
+        && let Some(NodeOrToken::Node(list)) = beside(&node, true)
+        && list.kind() == PARENS
+        && !is_length(&list)
     {
-        return Some(found);
+        // A function.
+        return None;
     }
-    let source = source(&name)?;
-    Some(if source.aliased {
-        Meaning::Here(source.name.span)
-    } else {
-        Meaning::Table { schema: None, name }
+    // `INSERT INTO t (a)`, `REFERENCES t (a)`, `INDEX i ON t (a)`: the columns are `t`'s.
+    let listed = node
+        .ancestors()
+        .skip(1)
+        .find_map(|n| (n.kind() == PARENS).then(|| beside(&n, false)).flatten());
+    if let Some(NodeOrToken::Node(of)) = listed
+        && of.kind() == TABLE_REF
+        && child(&of, ALIAS).is_none()
+        && parts.len() == 1
+    {
+        return column(&source(&of, catalog, 0, 0)?);
+    }
+    let sources = sources(token, catalog);
+    let called = |name: &str| sources.iter().find(|s| s.name.is(name));
+    if !last {
+        // `t.` before a column.
+        let source = called(&name).filter(|_| index + 2 == parts.len())?;
+        return Some(if source.aliased {
+            Meaning::Here(source.name.span)
+        } else if before.is_none()
+            && let Some(query) = cte(&node, &name, catalog).and_then(|c| cte_name(&c))
+        {
+            Meaning::Here(query.span)
+        } else {
+            table(before)
+        });
+    }
+    if let Some(qualifier) = before {
+        if let Some(source) = called(&qualifier) {
+            return column(source);
+        }
+        // The row a trigger is for.
+        if !["NEW", "OLD"]
+            .iter()
+            .any(|w| qualifier.eq_ignore_ascii_case(w))
+        {
+            return None;
+        }
+        let trigger = node
+            .ancestors()
+            .find(|n| n.kind() == CREATE_OBJECT && creates(n).as_deref() == Some("TRIGGER"))?;
+        return column(&source(&child(&trigger, TABLE_REF)?, catalog, 0, 0)?);
+    }
+    // What the list of the query around gives a name, which `ORDER BY` sorts by first.
+    let at = usize::from(token.text_range().start());
+    let query = scopes(&node)
+        .first()
+        .filter(|scope| **scope == around)
+        .map(|scope| query_at(scope, at))
+        .unwrap_or_default();
+    let new: Vec<Named> = outputs(&query)
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::One { name: given, new } if new && given.is(&name) => Some(given),
+            _ => None,
+        })
+        .collect();
+    let own = Span::from(token.text_range());
+    if new.iter().any(|n| n.span == own) {
+        return Some(here());
+    }
+    let sorts = query
+        .iter()
+        .take_while(|e| usize::from(e.text_range().start()) < at)
+        .any(|e| is_word(e, "ORDER"));
+    let given = new.first().map(|n| Meaning::Here(n.span));
+    if sorts && given.is_some() {
+        return given;
+    }
+    // A table whose columns are not known may have this one: what is further out is not it.
+    let mut unknown = None;
+    for source in &sources {
+        if unknown.is_some_and(|depth| source.depth > depth) {
+            break;
+        }
+        if let Some(found) = column(source) {
+            return Some(found);
+        }
+        if source.columns.is_empty() {
+            unknown = unknown.or(Some(source.depth));
+        }
+    }
+    given.or_else(|| {
+        let source = called(&name)?;
+        Some(if source.aliased {
+            Meaning::Here(source.name.span)
+        } else {
+            table(None)
+        })
     })
 }
 
@@ -108,11 +238,17 @@ pub fn define(
     let Some((token, parts)) = name_at(text, dialect, offset) else {
         return Vec::new();
     };
+    // A declaration leads nowhere.
+    let around = token.parent().parent().map(|p| p.kind());
+    if around.is_some_and(|kind| matches!(kind, ALIAS | COLUMN_DEF)) {
+        return Vec::new();
+    }
     match meaning(&token, &parts, catalog) {
+        Some(Meaning::Here(span)) if span == token.text_range().into() => Vec::new(),
         Some(Meaning::Here(span)) => vec![Target { path: None, span }],
-        Some(Meaning::Column { path, column, .. }) => vec![Target {
-            path,
-            span: column.name.span,
+        Some(Meaning::Column { held, .. }) => vec![Target {
+            path: held.of.map(|(_, _, path)| path),
+            span: held.column.name.span,
         }],
         Some(Meaning::Table { schema, name }) => {
             let mut found: Vec<_> = catalog.named(schema.as_deref(), &name).collect();
@@ -142,10 +278,13 @@ pub fn hover(
     let (token, parts) = name_at(text, dialect, offset)?;
     let shown = match meaning(&token, &parts, catalog)? {
         Meaning::Here(_) => return None,
-        Meaning::Column { table, column, .. } => format!(
+        Meaning::Column { table, held } => format!(
             "{table}.{}{}",
-            column.name.name,
-            column.ty.map(|ty| format!(" {ty}")).unwrap_or_default()
+            held.column.name.name,
+            held.column
+                .ty
+                .map(|ty| format!(" {ty}"))
+                .unwrap_or_default()
         ),
         Meaning::Table { schema, name } => {
             catalog.named(schema.as_deref(), &name).next()?;

@@ -215,7 +215,7 @@ pub fn complete(
         return items.items;
     }
     if tables_follow(&previous) {
-        for query in ctes(&previous) {
+        for query in ctes(&previous.parent()) {
             if let Some(name) = cte_name(&query) {
                 items.name(&name, "class", None);
             }
@@ -241,8 +241,8 @@ pub fn complete(
     }
     let sources = sources(&previous, catalog);
     for source in &sources {
-        for (_, column) in &source.columns {
-            items.column(column, &source.name.name);
+        for held in &source.columns {
+            items.column(&held.column, &source.name.name);
         }
     }
     if previous
@@ -320,8 +320,8 @@ fn after_dot(dot: &SyntaxToken, catalog: &Catalog, items: &mut Items) {
         .ancestors()
         .any(|n| n.kind() == TABLE_REF && n.children().any(|c| c.kind() == NAME));
     if !in_table && let Some(source) = sources(dot, catalog).iter().find(|s| s.name.is(&name)) {
-        for (_, column) in &source.columns {
-            items.column(column, &source.name.name);
+        for held in &source.columns {
+            items.column(&held.column, &source.name.name);
         }
         return;
     }

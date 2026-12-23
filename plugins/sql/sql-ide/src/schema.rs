@@ -37,6 +37,7 @@ impl Named {
     pub fn of_database(name: &str, quote: &str) -> Self {
         let raw = match quote.trim() {
             "" => name.to_string(),
+            "[" => format!("[{}]", name.replace(']', "]]")),
             quote => format!(
                 "{quote}{}{quote}",
                 name.replace(quote, &format!("{quote}{quote}"))
@@ -61,7 +62,13 @@ impl Named {
 
     /// Databases compare names without quotes in any case.
     pub fn is(&self, name: &str) -> bool {
-        self.name.to_lowercase() == name.to_lowercase()
+        let lower = |text: &str| {
+            text.chars()
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        };
+        self.name.eq_ignore_ascii_case(name)
+            || !(self.name.is_ascii() && name.is_ascii()) && lower(&self.name) == lower(name)
     }
 }
 

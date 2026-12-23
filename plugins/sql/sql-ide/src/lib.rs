@@ -4,6 +4,7 @@
 //!   and problems (strings, comments and brackets not closed, a column given twice).
 //! - [`complete`], [`define`] and [`hover`]: tables and columns, from the scripts of the
 //!   project that create them (see [`Catalog`]).
+//! - [`symbol`] and [`usages`]: everywhere a table, column or alias is named.
 //! - [`format`]: the script laid out anew.
 //!
 //! A database's own tables serve as well ([`Catalog::of_database`]); [`tables_named`] says whose
@@ -16,6 +17,7 @@ mod format;
 mod navigate;
 mod schema;
 mod scope;
+mod usages;
 mod words;
 
 use std::collections::BTreeMap;
@@ -25,6 +27,7 @@ pub use devforge_sql_parser::Dialect;
 pub use format::{Case, Style, format};
 pub use navigate::{Target, define, hover};
 pub use schema::{Catalog, Column, Named, Script, Table, TableKind};
+pub use usages::{Symbol, Usage, is_called, mentions, renamed, symbol, usages, words};
 
 use devforge_sql_parser::parse;
 use devforge_sql_syntax::kinds::{

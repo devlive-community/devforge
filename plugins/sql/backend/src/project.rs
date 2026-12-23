@@ -9,7 +9,9 @@ use devforge_process_sdk::roots::{MAX_FOLDERS, SKIPPED};
 use devforge_sql_ide::{Catalog, Dialect, Script};
 
 /// The endings of scripts.
-const ENDINGS: [&str; 3] = ["sql", "ddl", "dml"];
+const ENDINGS: &[&str] = &["sql", "ddl", "dml"];
+/// The endings of files that may hold SQL among other things.
+const HOSTS: &[&str] = &["java", "kt", "kts", "groovy", "xml"];
 /// A larger script holds data rather than tables.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// The most scripts read.
@@ -38,9 +40,33 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// The scripts in and below `root`, sorted. Hidden folders and build output are not looked in,
+fn ends(path: &Path, endings: &[&str]) -> bool {
+    path.extension()
+        .is_some_and(|e| endings.iter().any(|ending| e.eq_ignore_ascii_case(ending)))
+}
+
+/// Whether the file at `path` is a script or may mention what scripts create.
+pub fn may_hold_sql(path: &Path) -> bool {
+    ends(path, ENDINGS) || ends(path, HOSTS)
+}
+
+/// The files in and below `root` that may mention a table or column outside scripts.
+pub fn hosts(root: &Path) -> Vec<PathBuf> {
+    list(root, HOSTS)
+}
+
+/// The text of the file at `path`; none when it is not text or too large to be written by hand.
+pub fn read(path: &Path) -> Option<String> {
+    let length = std::fs::metadata(path).ok()?.len();
+    if length > MAX_BYTES {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+/// The files with one of `endings` in and below `root`, sorted. Hidden folders and build output are not looked in,
 /// and links are not followed.
-fn list(root: &Path) -> Vec<PathBuf> {
+fn list(root: &Path, endings: &[&str]) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     let mut looked = 0;
@@ -59,11 +85,7 @@ fn list(root: &Path) -> Vec<PathBuf> {
                 if !name.starts_with('.') && !SKIPPED.contains(&name.as_ref()) {
                     pending.push(entry.path());
                 }
-            } else if kind.is_file()
-                && Path::new(name.as_ref())
-                    .extension()
-                    .is_some_and(|e| ENDINGS.iter().any(|ending| e.eq_ignore_ascii_case(ending)))
-            {
+            } else if kind.is_file() && ends(Path::new(name.as_ref()), endings) {
                 found.push(entry.path());
             }
         }
@@ -83,7 +105,7 @@ impl Project {
             .listed
             .is_none_or(|at| now.duration_since(at) >= LISTED)
         {
-            self.paths = list(root);
+            self.paths = list(root, ENDINGS);
             self.listed = Some(now);
             let paths = &self.paths;
             self.scripts

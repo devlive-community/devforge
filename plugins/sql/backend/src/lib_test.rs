@@ -16,6 +16,7 @@ fn a_table_leads_to_the_projects_script() {
                 json!({ "path": root.join("q/a.sql"), "text": text, "offset": offset }),
                 None,
                 |folder| folder == root,
+                &Default::default(),
             )
             .expect("an answer")
     };
@@ -62,6 +63,7 @@ fn injected_text_takes_its_tables_from_the_project() {
             }),
             None,
             |folder| folder == root,
+            &Default::default(),
         )
         .expect("an answer");
     let labels: Vec<_> = items["items"]

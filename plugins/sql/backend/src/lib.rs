@@ -3,7 +3,8 @@
 //! - `languageStructure` (`sql`), whose `analyze` (`{path, version, text}`) answers what the
 //!   editor shows of a script from its syntax tree (see [`devforge_sql_ide::analyze`]);
 //! - `languageService` (`sql`): `completion`, `definition` and `hover` of tables and columns,
-//!   which the scripts of the project create (see [`project::Projects`]);
+//!   which the scripts of the project create (see [`project::Projects`]), and `references`,
+//!   `prepareRename` and `rename` of those and of aliases (see [`refactor`]);
 //! - `formatter` (`sql`), whose `format` (`{text}`) answers the script laid out by the plugin's
 //!   settings (`{text}`), or why it was not (`{reason}`, a message key).
 //!
@@ -17,18 +18,22 @@
 //! tells by what it holds.
 
 pub mod project;
+pub mod refactor;
 pub mod service;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Cx, Plugin, Reply, ServiceCall};
-use devforge_sql_ide::{Case, Dialect, Style, Target, analyze, complete, define, format, hover};
+use devforge_sql_ide::{
+    Case, Dialect, Script, Style, Target, analyze, complete, define, format, hover,
+};
 use serde_json::{Value, json};
 
 use crate::project::Projects;
+use crate::refactor::Asked;
 
 /// The setting naming the database.
 const DIALECT: &str = "sql.dialect";
@@ -36,6 +41,9 @@ const DIALECT: &str = "sql.dialect";
 const WORDS: &str = "sql.formatWords";
 const INDENT: &str = "sql.formatIndentSize";
 const WIDTH: &str = "sql.formatLineWidth";
+
+/// Texts of files by path.
+pub type Texts = HashMap<PathBuf, String>;
 
 /// The SQL plugin as the IDE runs it.
 #[derive(Debug, Default)]
@@ -55,6 +63,11 @@ struct Args {
     /// Whether the text is inside a file of another language, `path` being `<file>#<n>`.
     #[serde(default)]
     injected: bool,
+    #[serde(default, rename = "newName")]
+    new_name: String,
+    /// Whether to rename mentions outside SQL too.
+    #[serde(default, rename = "textOccurrences")]
+    text_occurrences: bool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -104,28 +117,51 @@ impl SqlPlugin {
         Some(root)
     }
 
-    /// Answers `method` of the language service.
+    /// Answers `method` of the language service. `unsaved` is what the editor has of files that
+    /// may differ from the disk.
     pub fn answer(
         &self,
         method: &str,
         args: Value,
         dialect: Option<Dialect>,
         opened: impl Fn(&Path) -> bool,
+        unsaved: &Texts,
     ) -> Result<Value> {
         let Args {
             path,
             mut text,
             offset,
             injected,
+            new_name,
+            text_occurrences,
         } = parsed(args)?;
         if injected {
             text = as_sql(&text);
         }
         let root = self.root(&path, opened);
-        let catalog = self
+        let mut catalog = self
             .projects
             .catalog(root.as_deref(), &path, &text, dialect);
+        for script in catalog.scripts.iter_mut().skip(1) {
+            if let Some(text) = unsaved.get(&script.path) {
+                *script = Arc::new(Script::read(&script.path, text, dialect));
+            }
+        }
+        let asked = Asked {
+            unsaved,
+            path: &path,
+            text: &text,
+            offset,
+            dialect,
+            catalog: &catalog,
+        };
         Ok(match method {
+            "references" => asked.references(),
+            "prepareRename" => asked.prepare_rename(),
+            "rename" => asked.rename(
+                new_name.trim(),
+                root.as_deref().filter(|_| text_occurrences),
+            ),
             "completion" => {
                 let mut items = complete(&text, dialect, offset, &catalog);
                 if injected && in_java(&path) {
@@ -161,6 +197,19 @@ impl SqlPlugin {
 fn parsed<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))
+}
+
+/// The texts of the files open in editors that may hold SQL.
+fn open_texts(cx: &Cx) -> Texts {
+    let mut texts = Texts::new();
+    for path in cx.host().open_documents().unwrap_or_default() {
+        if project::may_hold_sql(&path)
+            && let Ok(Some(text)) = cx.host().editor_text(&path)
+        {
+            texts.insert(path, text);
+        }
+    }
+    texts
 }
 
 /// The database the setting names; none to tell by each script.
@@ -226,10 +275,18 @@ impl Plugin for SqlPlugin {
                     .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
             }
             ("sql", "format") => formatted(args, dialect(cx), &style(cx)),
-            ("sql", _) => self.answer(method, args, dialect(cx), |folder| {
-                cx.request("workspace/get", json!({ "project": folder }))
-                    .is_ok_and(|project| !project.is_null())
-            }),
+            ("sql", _) => {
+                let opened = |folder: &Path| {
+                    cx.request("workspace/get", json!({ "project": folder }))
+                        .is_ok_and(|project| !project.is_null())
+                };
+                let unsaved = if matches!(method, "references" | "rename") {
+                    open_texts(cx)
+                } else {
+                    Texts::new()
+                };
+                self.answer(method, args, dialect(cx), opened, &unsaved)
+            }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),

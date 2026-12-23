@@ -40,7 +40,7 @@ id = "sql"
 language = "sql"
 impl = "sql"
 extensions = [".sql", ".ddl", ".dml"]
-capabilities = ["completion", "definition", "hover"]
+capabilities = ["completion", "definition", "references", "hover", "rename"]
 triggers = ["."]
 # SQL in files of other languages too, where injectors say it is.
 injected = true

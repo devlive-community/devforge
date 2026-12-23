@@ -27,5 +27,13 @@
   "settings.format.lineWidth": "Line width",
   "settings.format.lineWidth.hint": "Reformat Code breaks lists and conditions that would go past this column",
   "format.unclosed": "The script was not formatted: a string, comment or parenthesis in it is not closed",
-  "format.not-safe": "The script was not formatted: its meaning could have changed"
+  "format.not-safe": "The script was not formatted: its meaning could have changed",
+  "rename.title": "Rename {from} to {to}",
+  "rename.not-in-scripts": "No script of the project creates this table, so it cannot be renamed",
+  "rename.invalid-name": "This name needs quotes, which the script does not write",
+  "rename.table-exists": "There is a table named {name} already",
+  "rename.column-exists": "{table} already has a column named {name}",
+  "rename.alias-exists": "The statement already uses the name {name}",
+  "rename.migration": "{file} looks like a migration: databases it has run on keep the old name, and tools that check for changes may refuse it",
+  "rename.shared": "USING joins by a column named {name} in both tables; the other table keeps its name"
 }
