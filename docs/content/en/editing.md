@@ -22,6 +22,8 @@ TextMate grammars handle syntax highlighting until a structure provider colors t
 
 The SQL plugin reads `.sql`, `.ddl`, and `.dml` scripts for MySQL, MariaDB, PostgreSQL, SQLite, Oracle, and SQL Server. It colors them, folds statements, lists the tables, views, and routines they create, and marks strings, comments, and parentheses that are never closed, and columns given twice. It does not judge whether a statement is valid for your database. Completion offers tables, columns, types, and keywords; Go to Definition and hover work on tables and columns. Tables and columns come from the scripts in the project as saved on disk, so a migration's `CREATE TABLE` and `ALTER TABLE ... ADD` are known everywhere, while a dropped column is still offered. The dialect is detected in each file; set `sql.dialect` to choose one.
 
+Strings in Java code that read like SQL statements, such as `"select ... from ..."`, are treated as SQL as well, including strings joined with `+` and text blocks. They get the same colors, completion, hover, and Go to Definition. Problems are not marked in them, because a string may hold only part of a statement.
+
 Choose **Edit > Reformat Code** (`Cmd/Ctrl+Alt+L`) to format the current file with the formatter its plugin provides; the IDE says so when no installed plugin formats that kind of file.
 
 Choose **Edit > Generate…** (`Ctrl+Enter` on macOS, `Alt+Insert` on Windows and Linux) to add code that the file's language can write for you at the cursor, such as a constructor or getters. Pick what to generate, then the fields or methods it is for: arrow keys move, `Space` ticks or clears one, and `Enter` generates. The code is added as one change, which a single undo takes back.

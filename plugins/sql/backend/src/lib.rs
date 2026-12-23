@@ -8,6 +8,9 @@
 //! Plugins that depend on this one color and complete SQL of their own through its service (see
 //! [`service`]).
 //!
+//! SQL inside files of other languages comes with `injected: true` (see [`as_sql`]): it is put
+//! together from pieces, so its problems are not reported, and its tables are the project's.
+//!
 //! The setting `sql.dialect` says which database the scripts are for; by default each script
 //! tells by what it holds.
 
@@ -43,10 +46,44 @@ struct Args {
     text: String,
     #[serde(default)]
     offset: usize,
+    /// Whether the text is inside a file of another language, `path` being `<file>#<n>`.
+    #[serde(default)]
+    injected: bool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// SQL as a string of another language writes it, its escapes (`\\n`, `\\"`) as the white space
+/// and quotes they stand for. Every place stays where it is.
+fn as_sql(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let next = if c == '\\' {
+            chars.peek().copied()
+        } else {
+            None
+        };
+        match next {
+            Some('n' | 'r' | 't' | 's') => out.push_str("  "),
+            Some('"') => out.push_str(" \""),
+            _ => {
+                out.push(c);
+                continue;
+            }
+        }
+        chars.next();
+    }
+    out
+}
+
+/// Whether injected text at `path` is in a string of Java.
+fn in_java(path: &Path) -> bool {
+    path.to_string_lossy()
+        .rsplit_once('#')
+        .is_some_and(|(host, _)| host.to_ascii_lowercase().ends_with(".java"))
 }
 
 impl SqlPlugin {
@@ -69,13 +106,29 @@ impl SqlPlugin {
         dialect: Option<Dialect>,
         opened: impl Fn(&Path) -> bool,
     ) -> Result<Value> {
-        let Args { path, text, offset } = parsed(args)?;
+        let Args {
+            path,
+            mut text,
+            offset,
+            injected,
+        } = parsed(args)?;
+        if injected {
+            text = as_sql(&text);
+        }
         let root = self.root(&path, opened);
         let catalog = self
             .projects
             .catalog(root.as_deref(), &path, &text, dialect);
         Ok(match method {
-            "completion" => json!({ "items": complete(&text, dialect, offset, &catalog) }),
+            "completion" => {
+                let mut items = complete(&text, dialect, offset, &catalog);
+                if injected && in_java(&path) {
+                    for item in &mut items {
+                        item.insert = item.insert.replace('"', "\\\"");
+                    }
+                }
+                json!({ "items": items })
+            }
             "definition" => define(&text, dialect, offset, &catalog)
                 .into_iter()
                 .map(|Target { path: at, span }| {
@@ -124,8 +177,15 @@ impl Plugin for SqlPlugin {
     ) -> Result<Value> {
         match (implementation, method) {
             ("sql", "analyze") => {
-                let Args { text, .. } = parsed(args)?;
-                serde_json::to_value(analyze(&text, dialect(cx)))
+                let Args { text, injected, .. } = parsed(args)?;
+                let structure = if injected {
+                    let mut structure = analyze(&as_sql(&text), dialect(cx));
+                    structure.diagnostics.clear();
+                    structure
+                } else {
+                    analyze(&text, dialect(cx))
+                };
+                serde_json::to_value(structure)
                     .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
             }
             ("sql", _) => self.answer(method, args, dialect(cx), |folder| {

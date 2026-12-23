@@ -42,6 +42,66 @@ impl = "sql"
 extensions = [".sql", ".ddl", ".dml"]
 capabilities = ["completion", "definition", "hover"]
 triggers = ["."]
+# SQL in files of other languages too, where injectors say it is.
+injected = true
+
+# Statements in the strings of Java code, by how they read; those of JPA's queries are another
+# language.
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "java-select"
+host = "java"
+language = "sql"
+place = "string"
+pattern = "select * from *!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
+
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "java-insert"
+host = "java"
+language = "sql"
+place = "string"
+pattern = "insert into *!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
+
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "java-update"
+host = "java"
+language = "sql"
+place = "string"
+pattern = "update * set *!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
+
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "java-delete"
+host = "java"
+language = "sql"
+place = "string"
+pattern = "delete from *!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
+
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "java-with"
+host = "java"
+language = "sql"
+place = "string"
+pattern = "with * as (*!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
+
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "java-merge"
+host = "java"
+language = "sql"
+place = "string"
+pattern = "merge into *!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
+
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "java-create-table"
+host = "java"
+language = "sql"
+place = "string"
+pattern = "create table *!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
+
+[[extensions."org.devlive.devforge.platform.languageInjector"]]
+id = "java-alter-table"
+host = "java"
+language = "sql"
+place = "string"
+pattern = "alter table *!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
 
 [settings]
 

@@ -31,3 +31,44 @@ fn a_table_leads_to_the_projects_script() {
     assert_eq!(items["items"][0]["label"], "id");
     assert_eq!(items["items"][0]["detail"], "int · users");
 }
+
+#[test]
+fn escapes_of_a_string_keep_their_place() {
+    let text = r#"select \"a\"\n  from t where x like 'a\%'"#;
+    let sql = super::as_sql(text);
+    assert_eq!(sql, r#"select  "a "    from t where x like 'a\%'"#);
+    assert_eq!(sql.len(), text.len());
+}
+
+#[test]
+fn injected_text_takes_its_tables_from_the_project() {
+    let dir = tempfile::tempdir().expect("temp");
+    let root = dir.path();
+    std::fs::write(
+        root.join("schema.sql"),
+        "CREATE TABLE users (id int, name text);",
+    )
+    .expect("write");
+    // As a mapper's tags leave it: no WHERE, and a bracket another piece closes.
+    let text = "select * from users u   and u. = #{id} and id in (";
+    let items = SqlPlugin::default()
+        .answer(
+            "completion",
+            json!({
+                "path": root.join("UserMapper.xml#0"),
+                "text": text,
+                "offset": text.find(" = ").expect("place"),
+                "injected": true,
+            }),
+            None,
+            |folder| folder == root,
+        )
+        .expect("an answer");
+    let labels: Vec<_> = items["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|i| i["label"].clone())
+        .collect();
+    assert_eq!(labels, ["id", "name"]);
+}
