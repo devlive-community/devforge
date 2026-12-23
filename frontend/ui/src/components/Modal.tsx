@@ -92,7 +92,8 @@ function ModalNode({
   return <FloatingNode id={nodeId}>{open && (
     <FloatingPortal>
       {/* The page never scrolls, so the overlay leaves the body's overflow alone. The dialog fits
-          the window (max-h-full) and scrolls inside, so the overlay never scrolls either. */}
+          the window and scrolls inside, so the overlay never scrolls either. Its height is told
+          from the window's: the grid's row grows with the dialog, so max-h-full would not limit it. */}
       <FloatingOverlay className="z-modal grid animate-fade-in place-items-center bg-overlay p-6" style={{ overflow: "clip" }}>
         <FloatingFocusManager context={context} initialFocus={-1} returnFocus>
           <div
@@ -102,12 +103,12 @@ function ModalNode({
             aria-modal="true"
             {...getFloatingProps()}
             className={cn(
-              "flex max-h-full max-w-full animate-pop-in flex-col rounded-card bg-elevated shadow-modal outline-none",
+              "flex max-h-[calc(100dvh-48px)] max-w-full animate-pop-in flex-col rounded-card bg-elevated shadow-modal outline-none",
               widths[size],
               className,
             )}
           >
-            <header className="flex items-start gap-3 px-5 pt-4 pb-2">
+            <header className="flex shrink-0 items-start gap-3 px-5 pt-4 pb-2">
               <div className="min-w-0 flex-1">
                 <h2 id={titleId} className="text-sm font-semibold text-fg">
                   {title}
@@ -129,7 +130,7 @@ function ModalNode({
               />
             </header>
             {children !== undefined && <div className="min-h-0 overflow-auto px-5 py-2 text-[13px] text-fg">{children}</div>}
-            {footer && <footer className="flex justify-end gap-2 px-5 pt-3 pb-4">{footer}</footer>}
+            {footer && <footer className="flex shrink-0 justify-end gap-2 px-5 pt-3 pb-4">{footer}</footer>}
           </div>
         </FloatingFocusManager>
       </FloatingOverlay>

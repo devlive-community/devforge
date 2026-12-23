@@ -243,7 +243,7 @@ export function Onboarding() {
         </div>
       }
     >
-      <div className="flex h-[400px] flex-col gap-3">
+      <div className="flex h-[min(400px,calc(100dvh-180px))] flex-col gap-3">
         <div className="flex flex-col gap-1.5">
           <p className="text-xs text-fg-subtle">{t("onboarding.step", { current: index + 1, total: steps.length })}</p>
           <Progress value={(index + 1) / steps.length} label={t("onboarding.step", { current: index + 1, total: steps.length })} />

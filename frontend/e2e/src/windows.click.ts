@@ -51,3 +51,27 @@ test("every settings page opens", async () => {
     await app.close();
   }
 });
+
+test("a dialog fits the smallest window, its buttons included", async () => {
+  const app = await open({ "notes.txt": "one\n" });
+  const { page } = app;
+  try {
+    const height = 480;
+    await page.getByRole("navigation", { name: "Right tool windows" }).getByRole("button", { name: "AI Agent", exact: true }).click();
+    await page.getByRole("button", { name: "MCP servers" }).click();
+    const dialog = page.getByRole("dialog", { name: "MCP servers" });
+    await dialog.waitFor();
+    // The welcome window's smallest size.
+    await page.setViewportSize({ width: 720, height });
+    await settled(page);
+    for (const [what, part] of [
+      ["the dialog", dialog],
+      ["its button", dialog.getByRole("button", { name: "Connect all" })],
+    ] as const) {
+      const box = await part.boundingBox();
+      assert.ok(box && box.y >= 0 && box.y + box.height <= height, `${what} is cut off: ${JSON.stringify(box)}`);
+    }
+  } finally {
+    await app.close();
+  }
+});
