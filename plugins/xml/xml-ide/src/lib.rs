@@ -80,10 +80,18 @@ pub struct Structure {
     pub ranges: Vec<Span>,
     pub diagnostics: Vec<Diagnostic>,
     pub highlights: Vec<Highlight>,
+    /// Pieces of other languages, where injectors ask for them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub injections: Vec<Injection>,
 }
 
 /// The structure of `text`.
 pub fn analyze(text: &str) -> Structure {
+    analyze_with(text, &[])
+}
+
+/// [`analyze`], with the pieces of other languages `injectors` ask for.
+pub fn analyze_with(text: &str, injectors: &[Injector]) -> Structure {
     let parse = devforge_xml_parser::parse(text);
     let root = parse.syntax();
     let mut reader = Reader {
@@ -120,6 +128,7 @@ pub fn analyze(text: &str) -> Structure {
     let mut diagnostics = problems(text, &root, &parse.errors);
     diagnostics.sort_by_key(|d| (d.start, d.end));
     structure.diagnostics = diagnostics;
+    structure.injections = injections(&root, injectors);
     structure
 }
 
@@ -346,6 +355,9 @@ fn detail(text: &str, element: &SyntaxNode) -> Option<String> {
             .map(|value| format!("{wanted}={}", value.text()))
     })
 }
+
+mod injection;
+pub use injection::{Injection, Injector, injections};
 
 mod problems;
 use problems::problems;
