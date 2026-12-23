@@ -319,7 +319,8 @@
         "failed": "构建失败，原因见上面的输出",
         "invalid": "插件没有给出构建该模块的方法",
         "nothing": "没有找到这个项目的构建工具。支持构建 Maven 和 Gradle 项目。",
-        "running": "项目正在构建中"
+        "running": "项目正在构建中",
+        "no-module": "该文件不属于项目的任何模块"
       },
       "check": {
         "failed": "有工具无法检查这个项目，原因见上面的输出",
@@ -848,7 +849,8 @@
     "aiDocument": "用 AI 生成文档注释",
     "aiFix": "用 AI 修复",
     "aiTests": "用 AI 生成测试",
-    "reloadClasses": "重新加载已修改的代码"
+    "reloadClasses": "重新加载已修改的代码",
+    "buildModule": "构建当前文件所在模块"
   },
   "appMenu": {
     "services": "服务",
@@ -1493,7 +1495,8 @@
       "rebuild": "重新构建",
       "clean": "清理",
       "check": "检查",
-      "done": "已完成"
+      "done": "已完成",
+      "module": "构建模块"
     },
     "problems": {
       "title": "问题",
@@ -1518,7 +1521,8 @@
       "failed": "无法得到覆盖率",
       "covered": "这一行运行过",
       "partly": "这一行只运行了一部分",
-      "missed": "这一行没有运行"
+      "missed": "这一行没有运行",
+      "past": "覆盖率：{name}"
     }
   },
   "debug": {
