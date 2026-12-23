@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { ChangeSet } from "@codemirror/state";
 
-import { admission, highlightClass, mapLayer, type LayerParams } from "./decorations.ts";
+import { admission, highlightClass, highlightMarks, mapLayer, type LayerParams } from "./decorations.ts";
 
 const layer = (highlights: [number, number][], diagnostics: [number, number][] = []): LayerParams => ({
   id: 1,
@@ -52,4 +52,10 @@ test("keeps ranges as they are without local changes and drops impossible ones",
 test("names highlight classes safely", () => {
   assert.equal(highlightClass("keyword"), "cm-df-hl-keyword");
   assert.equal(highlightClass("Type.Param<x>"), "cm-df-hl-type-param-x-");
+});
+
+test("a highlight whose text was deleted before it came is left out", () => {
+  const deleted = ChangeSet.of([{ from: 6, to: 9 }], 12);
+  const { highlights } = mapLayer(layer([[0, 5], [6, 9]]), deleted);
+  assert.equal(highlightMarks(highlights).size, 1);
 });

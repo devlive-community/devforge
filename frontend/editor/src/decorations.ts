@@ -71,6 +71,15 @@ export function highlightClass(style: string): string {
   return `cm-df-hl-${style.toLowerCase().replace(/[^a-z-]/g, "-")}`;
 }
 
+/** The marks of `highlights`, without those whose text was deleted before they came. */
+export function highlightMarks(highlights: readonly Highlight[]): DecorationSet {
+  const marks = highlights
+    .filter((h) => h.from < h.to)
+    .sort((a, b) => a.from - b.from || a.to - b.to)
+    .map((h) => Decoration.mark({ class: highlightClass(h.style) }).range(h.from, h.to));
+  return Decoration.set(marks, true);
+}
+
 interface Layer {
   highlights: DecorationSet;
   diagnostics: Diagnostic[];
@@ -98,11 +107,7 @@ const layers = StateField.define<ReadonlyMap<string, Layer>>({
       if (!effect.is(setLayer)) continue;
       next ??= new Map(value);
       const { layer, highlights, diagnostics } = effect.value;
-      const marks = highlights
-        .slice()
-        .sort((a, b) => a.from - b.from || a.to - b.to)
-        .map((h) => Decoration.mark({ class: highlightClass(h.style) }).range(h.from, h.to));
-      next.set(layer, { highlights: Decoration.set(marks, true), diagnostics });
+      next.set(layer, { highlights: highlightMarks(highlights), diagnostics });
     }
     return next ?? value;
   },
