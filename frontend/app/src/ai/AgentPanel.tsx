@@ -349,7 +349,7 @@ export function AgentPanel() {
               {draftBlocks(draft)
                 .filter((b) => b.type === "text")
                 .map((b, i) => (b.type === "text" && b.text.trim() ? <Prose key={i} text={b.text} /> : null))}
-              {!waiting.length ? <Spinner className="size-3" /> : null}
+              {!waiting.length && !summarizing(steps) ? <Spinner className="size-3" /> : null}
             </div>
           ) : null}
           {busy && summarizing(steps) ? (
