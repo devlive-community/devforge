@@ -17,9 +17,11 @@ test("every tool window opens and closes", async () => {
         if ((await region.count()) === 0) await button.click();
         await region.waitFor();
         await settled(page);
-        const text = (await region.innerText()).replace(title, "").trim();
-        const controls = await region.getByRole("button").count();
-        assert.ok(text !== "" || controls > 1, `${title} is empty`);
+        // A plugin's window may still load its module.
+        const filled = async () =>
+          (await region.innerText()).replace(title, "").trim() !== "" || (await region.getByRole("button").count()) > 1;
+        for (let i = 0; i < 100 && !(await filled()); i += 1) await page.waitForTimeout(100);
+        assert.ok(await filled(), `${title} is empty`);
         await button.click();
         await region.waitFor({ state: "detached" });
       }
