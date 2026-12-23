@@ -2206,6 +2206,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-sql-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "devforge-sql-ide",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "devforge-sql-ide"
+version = "0.1.0"
+dependencies = [
+ "devforge-sql-parser",
+ "devforge-sql-syntax",
+ "devforge-syntax",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "devforge-sql-parser"
+version = "0.1.0"
+dependencies = [
+ "devforge-parser-kit",
+ "devforge-sql-syntax",
+ "devforge-syntax",
+]
+
+[[package]]
+name = "devforge-sql-syntax"
+version = "0.1.0"
+dependencies = [
+ "devforge-syntax",
+]
+
+[[package]]
 name = "devforge-store"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,49 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.sql"
+name = "plugin.sql.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. The front end
+# of SQL scripts (sql-syntax, sql-parser, sql-ide) is compiled into it.
+runtime = "process"
+entry = "bin/{target}/devforge-sql{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# How SQL writes strings and comments, for the id index.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "sql"
+extensions = [".sql", ".ddl", ".dml"]
+lineComments = ["--"]
+blockComments = [["/*", "*/"]]
+strings = ["'"]
+
+# The structure of scripts for the editor, from their syntax tree: token colors, folds, the
+# outline of what they create, selection ranges, and strings, comments and brackets left open.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "sql"
+impl = "sql"
+extensions = [".sql", ".ddl", ".dml"]
+
+# Tables and columns, as the project's own scripts create them.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "sql"
+language = "sql"
+impl = "sql"
+extensions = [".sql", ".ddl", ".dml"]
+capabilities = ["completion", "definition", "hover"]
+triggers = ["."]
+
+[settings]
+
+[[settings.properties]]
+key = "dialect"
+type = "string"
+default = "auto"
+enum = ["auto", "generic", "mysql", "postgresql", "sqlite", "oracle", "sqlserver"]
+x-enumTitles = ["settings.dialect.auto", "settings.dialect.generic", "settings.dialect.mysql", "settings.dialect.postgresql", "settings.dialect.sqlite", "settings.dialect.oracle", "settings.dialect.sqlserver"]
+title = "settings.dialect"
+description = "settings.dialect.hint"

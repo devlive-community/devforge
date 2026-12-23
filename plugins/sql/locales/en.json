@@ -1,0 +1,20 @@
+{
+  "plugin.sql.name": "SQL",
+  "error.unknown": "Something went wrong ({code})",
+  "settings.dialect": "SQL dialect",
+  "settings.dialect.hint": "The database the project’s scripts are written for: it decides how strings, comments and statements end, and which types are offered",
+  "settings.dialect.auto": "Detect in each file",
+  "settings.dialect.generic": "Standard SQL",
+  "settings.dialect.mysql": "MySQL and MariaDB",
+  "settings.dialect.postgresql": "PostgreSQL",
+  "settings.dialect.sqlite": "SQLite",
+  "settings.dialect.oracle": "Oracle",
+  "settings.dialect.sqlserver": "SQL Server",
+  "sql.unterminated-string": "The string is missing its closing quote",
+  "sql.unterminated-name": "The name is missing its closing quote",
+  "sql.unterminated-comment": "The comment is never closed",
+  "sql.unclosed-parenthesis": "The parenthesis is never closed",
+  "sql.unexpected-parenthesis": "Nothing opens this parenthesis",
+  "sql.too-deep": "The parentheses nest too deeply to be read",
+  "sql.duplicate-column": "Column {name} is given again in this table"
+}

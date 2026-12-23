@@ -1,0 +1,20 @@
+[package]
+name = "devforge-sql-ide"
+description = "What the editor shows and offers in SQL scripts, from their syntax tree"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-sql-parser.workspace = true
+devforge-sql-syntax.workspace = true
+devforge-syntax.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

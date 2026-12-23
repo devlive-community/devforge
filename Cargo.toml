@@ -9,6 +9,7 @@ members = [
     "plugins/properties/properties-*",
     "plugins/yaml/yaml-*",
     "plugins/json/json-*",
+    "plugins/sql/sql-*",
     "xtask",
 ]
 
@@ -87,6 +88,9 @@ devforge-properties-ide = { path = "plugins/properties/properties-ide" }
 devforge-yaml-syntax = { path = "plugins/yaml/yaml-syntax" }
 devforge-yaml-parser = { path = "plugins/yaml/yaml-parser" }
 devforge-yaml-ide = { path = "plugins/yaml/yaml-ide" }
+devforge-sql-syntax = { path = "plugins/sql/sql-syntax" }
+devforge-sql-parser = { path = "plugins/sql/sql-parser" }
+devforge-sql-ide = { path = "plugins/sql/sql-ide" }
 devforge-json-syntax = { path = "plugins/json/json-syntax" }
 devforge-json-parser = { path = "plugins/json/json-parser" }
 devforge-json-schema = { path = "plugins/json/json-schema" }

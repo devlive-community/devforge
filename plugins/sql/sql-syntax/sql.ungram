@@ -1,0 +1,66 @@
+// SQL, read the same way whatever the database: a script is statements, and in them only
+// what the editor needs has a node of its own. Comments and white space are trivia. Which
+// words are keywords depends on the database and the place, so all are `word` tokens.
+// `terminator` ends a statement (a `;`, or what `DELIMITER` made of it); a semicolon in a
+// routine's body is `;`.
+
+Script =
+  (Statement | 'terminator' | 'command' | 'data')*
+
+Statement =
+  CreateTable
+| CreateObject
+| AlterTable
+| OtherStatement
+
+CreateTable =
+  'word'* Name TableBody? Subquery?
+
+// The columns and constraints of a table, between its brackets.
+TableBody =
+  '(' (TableItem (',' TableItem)*)? ')'
+
+TableItem =
+  ColumnDef
+| TableConstraint
+
+ColumnDef =
+  Name DataType? 'word'* Parens*
+
+DataType =
+  'word'* Parens?
+
+TableConstraint =
+  'word'* Name? Parens*
+
+// Views, indexes, routines, triggers and anything else that is created.
+CreateObject =
+  ('word' | ';')* Name TableRef* Subquery*
+
+AlterTable =
+  'word'* TableRef ColumnDef* TableBody?
+
+OtherStatement =
+  Cte* TableRef* Name* Parens* Subquery*
+
+// A named query of `WITH`.
+Cte =
+  Name Parens? 'word'* Subquery?
+
+// A table a statement reads or writes, with the name it has there.
+TableRef =
+  (Name | Subquery)? Alias?
+
+Alias =
+  'word'? Name
+
+// `schema.table`, `alias.column`, or one name.
+Name =
+  ('word' | 'quoted_name') ('.' ('word' | 'quoted_name'))*
+
+Parens =
+  '(' Name* Parens* Subquery* ')'
+
+// A query between brackets.
+Subquery =
+  '(' Cte* TableRef* Name* ')'

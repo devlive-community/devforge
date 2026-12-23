@@ -121,6 +121,7 @@ fn the_official_plugins_declare_valid_languages() {
             "json",
             "kotlin",
             "properties",
+            "sql",
             "xml",
             "yaml"
         ]
