@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(unix)]
 #[test]
 fn only_the_systems_folders_make_a_short_path() {
     assert!(is_short(None));

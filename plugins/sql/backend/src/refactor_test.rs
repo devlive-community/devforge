@@ -99,7 +99,7 @@ fn references_are_found_in_every_script() {
         found,
         json!([
             { "path": project.root.join("q.sql"), "start": 9, "end": 13 },
-            { "path": project.root.join("db/migration/V1__users.sql"), "start": 28, "end": 32 },
+            { "path": project.root.join("db").join("migration").join("V1__users.sql"), "start": 28, "end": 32 },
         ])
     );
 }
