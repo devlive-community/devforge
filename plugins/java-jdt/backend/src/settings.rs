@@ -294,6 +294,9 @@ impl Model {
                 },
                 "project": project,
                 "autobuild": { "enabled": true },
+                // A method comes with empty parentheses, the cursor in them: names of
+                // parameters written as arguments would have to be deleted.
+                "completion": { "guessMethodArguments": "off" },
                 "configuration": configuration,
             }
         })

@@ -68,6 +68,7 @@ fn java_source_folders_and_used_jars_reach_the_server() {
 
     let settings = model.settings();
     let java = &settings["java"];
+    assert_eq!(java["completion"]["guessMethodArguments"], json!("off"));
     assert_eq!(java["import"]["maven"]["enabled"], json!(false));
     assert_eq!(java["import"]["gradle"]["enabled"], json!(false));
     assert_eq!(
