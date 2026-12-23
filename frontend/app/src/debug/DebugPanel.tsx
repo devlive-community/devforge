@@ -2,11 +2,12 @@
 // the stepping commands, and every breakpoint of the project.
 
 import { Checkbox, Empty, IconButton, Input, Select, Spinner, cn } from "@devforge/ui";
-import { ArrowDownToLine, ArrowUpFromLine, Bug, ChevronRight, Pause, Play, Redo2, Square, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Bug, ChevronRight, Pause, Play, Redo2, RefreshCw, Square, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { openFile } from "../editor/store.ts";
+import { pluginText } from "../i18n.ts";
 import { stop } from "../run/store.ts";
 import {
   type Breakpoint,
@@ -14,9 +15,11 @@ import {
   type Variable,
   command,
   evaluate,
+  reloadClasses,
   selectFrame,
   selectSession,
   selectThread,
+  stopAtExceptions,
   toggleNode,
   updateBreakpoint,
   useDebug,
@@ -32,6 +35,7 @@ function Toolbar({ session }: { session: Session | undefined }) {
   const { t } = useTranslation();
   const stopped = session?.state === "stopped";
   const running = session?.state === "running";
+  const reloading = useDebug((state) => state.reloading !== null);
   return (
     <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border py-1.5">
       <IconButton size="sm" label={t("action.resume")} icon={<Play size={14} className="text-success" />} disabled={!stopped} onClick={() => void command("resume")} />
@@ -39,6 +43,15 @@ function Toolbar({ session }: { session: Session | undefined }) {
       <IconButton size="sm" label={t("action.stepOver")} icon={<Redo2 size={14} />} disabled={!stopped} onClick={() => void command("stepOver")} />
       <IconButton size="sm" label={t("action.stepInto")} icon={<ArrowDownToLine size={14} />} disabled={!stopped} onClick={() => void command("stepInto")} />
       <IconButton size="sm" label={t("action.stepOut")} icon={<ArrowUpFromLine size={14} />} disabled={!stopped} onClick={() => void command("stepOut")} />
+      {session?.canReload && (
+        <IconButton
+          size="sm"
+          label={t("action.reloadClasses")}
+          icon={reloading ? <Spinner className="size-3.5" /> : <RefreshCw size={14} />}
+          disabled={reloading || !(stopped || running)}
+          onClick={() => void reloadClasses()}
+        />
+      )}
       <IconButton
         size="sm"
         label={t("action.stop")}
@@ -84,7 +97,7 @@ function Frames() {
             >
               <span className="truncate font-mono">{f.name}</span>
               <span className="shrink-0 truncate text-fg-muted">
-                {f.path ? `${fileName(f.path)}:${f.line}` : (f.source ?? "")}
+                {f.path ? `${f.source ?? fileName(f.path)}:${f.line}` : (f.source ?? "")}
               </span>
             </button>
           </li>
@@ -266,21 +279,59 @@ function BreakpointRow({ path, breakpoint }: { path: string; breakpoint: Breakpo
   );
 }
 
+/** Which exceptions stop a program, by the debuggers that can. */
+function Exceptions() {
+  const { t } = useTranslation();
+  const exceptions = useDebug((state) => state.exceptions);
+  if (exceptions.length === 0) return null;
+  return (
+    <div role="group" aria-label={t("debug.exceptions.title")} className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-2.5 py-1.5 text-xs">
+      <span className="text-fg-muted">{t("debug.exceptions.title")}</span>
+      {exceptions.flatMap(({ type, plugin, filters }) =>
+        filters.map((filter) => (
+          <Checkbox
+            key={`${type}/${filter.id}`}
+            checked={filter.enabled}
+            onCheckedChange={(enabled) => void stopAtExceptions(type, filter.id, enabled)}
+            label={pluginText(plugin, filter.title)}
+          />
+        )),
+      )}
+    </div>
+  );
+}
+
 function Breakpoints() {
   const { t } = useTranslation();
   const files = useDebug((state) => state.breakpoints);
   const listed = Object.entries(files).filter(([, list]) => list.length > 0);
-  if (listed.length === 0) {
-    return (
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <Empty title={t("debug.breakpoints.empty")} />
-      </div>
-    );
-  }
   return (
-    <ul aria-label={t("debug.panel.breakpoints")} className="min-h-0 flex-1 overflow-auto py-1 text-xs">
-      {listed.flatMap(([path, list]) => list.map((breakpoint) => <BreakpointRow key={`${path}:${breakpoint.line}`} path={path} breakpoint={breakpoint} />))}
-    </ul>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <Exceptions />
+      {listed.length === 0 ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <Empty title={t("debug.breakpoints.empty")} />
+        </div>
+      ) : (
+        <ul aria-label={t("debug.panel.breakpoints")} className="min-h-0 flex-1 overflow-auto py-1 text-xs">
+          {listed.flatMap(([path, list]) => list.map((breakpoint) => <BreakpointRow key={`${path}:${breakpoint.line}`} path={path} breakpoint={breakpoint} />))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The exception the program stopped at. */
+function ExceptionBar() {
+  const { t } = useTranslation();
+  const exception = useDebug((state) => state.exception);
+  if (!exception) return null;
+  return (
+    <div role="status" title={exception.stack} className="flex shrink-0 items-center gap-1.5 border-b border-border bg-danger-soft px-2.5 py-1 text-xs text-fg">
+      <TriangleAlert size={13} className="shrink-0 text-danger" aria-label={t("debug.panel.exception")} />
+      <span className="shrink-0 font-mono">{exception.id}</span>
+      {exception.description && <span className="truncate text-fg-muted">{exception.description}</span>}
+    </div>
   );
 }
 
@@ -335,10 +386,13 @@ export function DebugPanel() {
         {view === "breakpoints" ? (
           <Breakpoints />
         ) : session?.state === "stopped" && frames.length > 0 ? (
-          <div className="flex min-h-0 flex-1">
-            <Frames />
-            <Variables />
-          </div>
+          <>
+            <ExceptionBar />
+            <div className="flex min-h-0 flex-1">
+              <Frames />
+              <Variables />
+            </div>
+          </>
         ) : (
           <div className="flex min-h-0 flex-1 items-center justify-center">
             <StateText session={session} />

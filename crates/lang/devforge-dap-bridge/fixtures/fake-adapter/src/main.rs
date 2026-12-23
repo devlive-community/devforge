@@ -5,7 +5,8 @@
 //! Spoken to over standard input and output, or, with `--listen <port>`, over the first
 //! connection to that port. `launch` takes `{program, stopOnEntry?, fail?}`; `fail` makes it
 //! refuse. `evaluate` knows `line` (the current line) and `filters` (the exception filters
-//! set); `boom` fails; anything else evaluates to itself reversed.
+//! set); `boom` fails; anything else evaluates to itself reversed. `swap` is a request of its
+//! own: it answers the classes it was given as `changedClasses`, or `errorMessage`.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -117,6 +118,7 @@ impl<W: Write> Adapter<W> {
             "initialize" => self.respond(seq, &command, json!({
                 "supportsConfigurationDoneRequest": true,
                 "supportsTerminateRequest": true,
+                "supportsExceptionInfoRequest": true,
                 "exceptionBreakpointFilters": [
                     { "filter": "uncaught", "label": "Uncaught", "default": true },
                     { "filter": "all", "label": "All", "default": false },
@@ -178,6 +180,16 @@ impl<W: Write> Adapter<W> {
                     .filter_map(|f| f.as_str().map(str::to_string))
                     .collect();
                 self.respond(seq, &command, json!({}));
+            }
+            "exceptionInfo" => self.respond(seq, &command, json!({
+                "exceptionId": "Oops", "description": "it broke", "breakMode": "always",
+                "details": { "stackTrace": "Oops: it broke\n\tat line" },
+            })),
+            "swap" => {
+                let body = json!({
+                    "changedClasses": args["classes"], "errorMessage": args["fail"],
+                });
+                self.respond(seq, &command, body);
             }
             "configurationDone" => {
                 self.respond(seq, &command, json!({}));

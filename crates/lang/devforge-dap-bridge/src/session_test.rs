@@ -72,6 +72,7 @@ fn options(program: &Path, extra: serde_json::Value) -> SessionOptions {
         },
         request: Request::Launch,
         arguments,
+        exceptions: None,
         start_timeout: Duration::from_secs(30),
     }
 }
@@ -231,9 +232,28 @@ fn a_refused_launch_fails_the_start() {
         Arc::new(Heard::default()),
     )
     .expect_err("refused");
-    assert_eq!(error.code(), "dap.start-failed");
+    assert_eq!(error.code(), "dap.start-refused");
+    assert_eq!(error.params()["reason"], "cannot launch it".into());
     assert_eq!(
         error.cause().expect("cause").params()["message"],
         "cannot launch it".into()
+    );
+}
+
+#[test]
+fn an_exceptions_message_is_told_once() {
+    let id = "java.lang.NumberFormatException";
+    let said = |description: &str| super::message(id, description);
+    let expected = Some("For input string: \"x\"".to_string());
+    assert_eq!(
+        said(&format!("\"{id}: For input string: \"x\"\"")),
+        expected
+    );
+    assert_eq!(said("For input string: \"x\""), expected);
+    assert_eq!(said(id), None);
+    assert_eq!(said(" "), None);
+    assert_eq!(
+        said(&format!("{id}s: other")),
+        Some(format!("{id}s: other"))
     );
 }

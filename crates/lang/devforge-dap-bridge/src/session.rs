@@ -49,8 +49,38 @@ pub struct SessionOptions {
     pub request: Request,
     /// The adapter's own `launch` / `attach` arguments.
     pub arguments: Value,
+    /// The exception filters to stop at; without, those the adapter turns on by itself.
+    pub exceptions: Option<Vec<String>>,
     /// How long `launch` / `attach` and the handshake may take.
     pub start_timeout: Duration,
+}
+
+/// The exception a thread stopped at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExceptionInfo {
+    /// What it is, such as the name of its class.
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Where it was thrown, as the program would write it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stack: Option<String>,
+}
+
+/// What `description` says beyond the exception's `id`: some adapters quote it and put the id
+/// in front.
+pub(crate) fn message(id: &str, description: &str) -> Option<String> {
+    let mut said = description.trim();
+    if let Some(inner) = said.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        said = inner.trim();
+    }
+    if let Some(rest) = said.strip_prefix(id)
+        && (rest.is_empty() || rest.starts_with(':'))
+    {
+        said = rest.trim_start_matches(':').trim();
+    }
+    (!said.is_empty()).then(|| said.to_string())
 }
 
 /// A line breakpoint as the user set it.
@@ -195,6 +225,8 @@ struct Status {
     threads: BTreeMap<i64, Thread>,
     /// By file: what the user set and what the adapter made of it, in the same order.
     breakpoints: BTreeMap<PathBuf, (Vec<Breakpoint>, Vec<BreakpointState>)>,
+    /// The exception filters the user chose, when they did.
+    exceptions: Option<Vec<String>>,
     exit_code: Option<i64>,
     /// How many times the program stopped, so an answer that comes after a newer stop does
     /// not undo it.
@@ -391,6 +423,7 @@ impl Session {
                         (path, (list, states))
                     })
                     .collect(),
+                exceptions: options.exceptions.clone(),
                 exit_code: None,
                 stops: 0,
                 initialized: false,
@@ -412,7 +445,16 @@ impl Session {
             Ok(()) => Ok(session),
             Err(error) => {
                 session.adapter.close();
-                Err(Error::new("dap.start-failed")
+                // What the adapter said tells more than that it did not start.
+                let reason = (error.code() == "dap.request-failed")
+                    .then(|| error.param("message").cloned())
+                    .flatten()
+                    .filter(|reason| *reason != "".into());
+                let failed = match reason {
+                    Some(reason) => Error::new("dap.start-refused").with("reason", reason),
+                    None => Error::new("dap.start-failed"),
+                };
+                Err(failed
                     .with("adapter", options.adapter.name.as_str())
                     .caused_by(error))
             }
@@ -449,13 +491,14 @@ impl Session {
                 .changed
                 .wait_timeout(status, left.min(Duration::from_millis(50)));
         }
-        let files: Vec<(PathBuf, Vec<Breakpoint>)> = self.shared.update(|status| {
+        let (files, exceptions) = self.shared.update(|status| {
             status.configured = true;
-            status
+            let files: Vec<(PathBuf, Vec<Breakpoint>)> = status
                 .breakpoints
                 .iter()
                 .map(|(path, (list, _))| (path.clone(), list.clone()))
-                .collect()
+                .collect();
+            (files, status.exceptions.clone())
         });
         for (path, list) in files {
             if let Err(error) = self.send_breakpoints(&path, &list) {
@@ -464,16 +507,14 @@ impl Session {
         }
         let filters = self.adapter.capabilities()["exceptionBreakpointFilters"].as_array();
         if let Some(filters) = filters {
-            let on: Vec<&Value> = filters
-                .iter()
-                .filter(|f| f["default"].as_bool().unwrap_or(false))
-                .map(|f| &f["filter"])
-                .collect();
-            self.adapter.request(
-                "setExceptionBreakpoints",
-                json!({ "filters": on }),
-                REQUEST_TIMEOUT,
-            )?;
+            let on = exceptions.unwrap_or_else(|| {
+                filters
+                    .iter()
+                    .filter(|f| f["default"].as_bool().unwrap_or(false))
+                    .filter_map(|f| text(&f["filter"]))
+                    .collect()
+            });
+            self.send_exceptions(&on)?;
         }
         if self.adapter.supports("supportsConfigurationDoneRequest") {
             self.adapter
@@ -571,6 +612,52 @@ impl Session {
         } else {
             Ok(unverified(&list))
         }
+    }
+
+    fn send_exceptions(&self, filters: &[String]) -> Result<()> {
+        self.adapter
+            .request(
+                "setExceptionBreakpoints",
+                json!({ "filters": filters }),
+                REQUEST_TIMEOUT,
+            )
+            .map(drop)
+    }
+
+    /// Stops at the exceptions `filters` name from now on; before the adapter is ready they
+    /// are kept and sent once it is.
+    pub fn set_exceptions(&self, filters: Vec<String>) -> Result<()> {
+        let send = self.shared.update(|status| {
+            status.exceptions = Some(filters.clone());
+            status.configured && !status.ended
+        });
+        if send {
+            self.send_exceptions(&filters)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// The exception `thread` stopped at; none when the adapter cannot say.
+    pub fn exception(&self, thread: i64) -> Result<Option<ExceptionInfo>> {
+        if !self.adapter.supports("supportsExceptionInfoRequest") {
+            return Ok(None);
+        }
+        let answer = self.adapter.request(
+            "exceptionInfo",
+            json!({ "threadId": thread }),
+            REQUEST_TIMEOUT,
+        )?;
+        Ok(text(&answer["exceptionId"]).map(|id| ExceptionInfo {
+            description: text(&answer["description"]).and_then(|d| message(&id, &d)),
+            id,
+            stack: text(&answer["details"]["stackTrace"]).filter(|s| !s.trim().is_empty()),
+        }))
+    }
+
+    /// Asks the adapter `command`, one of its own that the protocol does not know.
+    pub fn custom(&self, command: &str, arguments: Value, timeout: Duration) -> Result<Value> {
+        self.adapter.request(command, arguments, timeout)
     }
 
     /// The program's threads, asked of the adapter.

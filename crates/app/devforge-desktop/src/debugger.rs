@@ -13,6 +13,10 @@
 //! # …or the plugin's code, asked `adapter` (`{project, type}`) for `{command, args?, env?,
 //! # cwd?}` (`command` an absolute path) or `{host, port}` of an adapter that listens.
 //! # impl = "adapter"
+//! # The exceptions it can stop at, by the filters of its protocol; `title` a message key.
+//! exceptions = [{ id = "uncaught", title = "sample.uncaught", default = true }]
+//! # Whether it can put changed code into the running program (with `impl` only).
+//! reloads = true
 //! ```
 //!
 //! The code may take up to [`ADAPTER_TIMEOUT`] to answer: an adapter may need a language
@@ -29,6 +33,13 @@
 //! Breakpoints are the user's, per project, in the application database (ADR-007): the page
 //! lists them with `debug/breakpoints` and sets a file's with `debug/setBreakpoints` (`{path,
 //! breakpoints}`), which reach the project's running sessions at once. Lines are 1-based.
+//! Which exceptions stop a program is kept the same way, by debugger type: `debug/exceptions`
+//! lists the filters of every adapter, `debug/setExceptions` (`{type, filters}`) chooses.
+//!
+//! `debug/reload` (`{session}`) puts changed code into the running program: the project's files
+//! are saved, the plugin's code is asked `reload` (`{project}`), builds what changed and
+//! answers `{request, arguments?}`, a request of the adapter's own; the adapter answers that
+//! with `{changedClasses, errorMessage?}`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -42,7 +53,7 @@ use devforge_dap_bridge::{
 };
 use devforge_plugin_manifest::Manifest;
 use devforge_protocol::Router;
-use devforge_store::rusqlite::params;
+use devforge_store::rusqlite::{OptionalExtension, params};
 use devforge_store::{Migration, Store, sql_error};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -63,20 +74,35 @@ pub const THREADS: &str = "debug/threads";
 /// Sent to a window when its project's breakpoints, or what an adapter made of them, change:
 /// `{path}`.
 pub const BREAKPOINTS: &str = "debug/breakpoints";
+/// The method of a plugin's code that builds what changed and says how the adapter takes it.
+pub const RELOAD: &str = "reload";
+/// How long an adapter may take to put changed code into the program.
+const RELOAD_TIMEOUT: Duration = Duration::from_secs(120);
 /// How long an adapter may take to be reached and to start debugging.
 pub const START_TIMEOUT: Duration = Duration::from_secs(120);
 
 const NAMESPACE: &str = "debugger";
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: "CREATE TABLE breakpoints (
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: "CREATE TABLE breakpoints (
               project TEXT NOT NULL,
               path    TEXT NOT NULL,
               items   TEXT NOT NULL,
               PRIMARY KEY (project, path)
           );",
-}];
+    },
+    Migration {
+        version: 2,
+        sql: "CREATE TABLE exception_filters (
+              project TEXT NOT NULL,
+              kind    TEXT NOT NULL,
+              filters TEXT NOT NULL,
+              PRIMARY KEY (project, kind)
+          );",
+    },
+];
 
 /// How an adapter is reached.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +121,23 @@ pub struct AdapterDef {
     /// The debugger type it serves, such as `java`.
     pub kind: String,
     pub launch: AdapterLaunch,
+    /// The exceptions it can stop at.
+    pub exceptions: Vec<ExceptionFilter>,
+    /// Whether changed code can be put into the program it debugs ([`RELOAD`]).
+    pub reloads: bool,
+}
+
+/// Exceptions an adapter can stop at.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExceptionFilter {
+    /// The filter's name in the adapter's protocol.
+    pub id: String,
+    /// A key of the plugin's messages.
+    pub title: String,
+    /// Whether it is on until the user chooses.
+    #[serde(default)]
+    pub default: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -109,6 +152,10 @@ struct AdapterPayload {
     args: Vec<String>,
     #[serde(default, rename = "impl")]
     implementation: Option<String>,
+    #[serde(default)]
+    exceptions: Vec<ExceptionFilter>,
+    #[serde(default)]
+    reloads: bool,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -151,11 +198,16 @@ pub fn adapter_def(manifest: &Manifest, location: &Path, payload: &Value) -> Res
             ));
         }
     };
+    if parsed.reloads && !matches!(launch, AdapterLaunch::Code { .. }) {
+        return Err(invalid(plugin, "reloads needs impl"));
+    }
     Ok(AdapterDef {
         plugin: plugin.clone(),
         id: parsed.id,
         kind: parsed.kind.trim().to_string(),
         launch,
+        exceptions: parsed.exceptions,
+        reloads: parsed.reloads,
     })
 }
 
@@ -177,6 +229,17 @@ impl DebugAdapters {
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|d| &d.plugin != plugin);
+    }
+
+    /// The adapters that debug: the first declared of each type.
+    fn all(&self) -> Vec<AdapterDef> {
+        let mut found: Vec<AdapterDef> = Vec::new();
+        for def in self.defs.read().unwrap_or_else(|p| p.into_inner()).iter() {
+            if !found.iter().any(|d| d.kind == def.kind) {
+                found.push(def.clone());
+            }
+        }
+        found
     }
 
     /// The adapter of debugger type `kind`: the first declared.
@@ -220,6 +283,16 @@ impl UserBreakpoint {
     }
 }
 
+/// Where the IDE opens the source an adapter names: a file as it is, a library's class by the
+/// path its language server's plugin serves it under.
+fn source_path(path: PathBuf) -> Option<PathBuf> {
+    let text = path.to_string_lossy();
+    if text.contains("://") {
+        return devforge_lsp_bridge::uri::location_path(&text).map(PathBuf::from);
+    }
+    Some(path)
+}
+
 /// What the adapters are told of a file's breakpoints: the enabled ones.
 fn enabled(list: &[UserBreakpoint]) -> Vec<Breakpoint> {
     list.iter()
@@ -249,6 +322,7 @@ struct Live {
     window: String,
     root: PathBuf,
     name: String,
+    def: AdapterDef,
     session: OnceLock<Arc<Session>>,
     /// Held while its state is told to the window.
     announcing: Mutex<()>,
@@ -259,7 +333,6 @@ impl Live {
         let Some(session) = self.session.get() else {
             return json!({ "id": self.id, "name": self.name, "state": State::Starting });
         };
-        let capabilities = session.capabilities();
         json!({
             "id": self.id,
             "name": self.name,
@@ -267,13 +340,16 @@ impl Live {
             "stopped": session.stopped(),
             "exitCode": session.exit_code(),
             "canPause": true,
-            "exceptionFilters": capabilities["exceptionBreakpointFilters"],
+            "canReload": self.def.reloads,
         })
     }
 }
 
 /// How a plugin's code is reached: (plugin, implementation, method, arguments).
 pub type Caller = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync;
+
+/// Saves the unsaved files of a project.
+type Saver = dyn Fn(&Path) -> Result<()> + Send + Sync;
 
 /// Breakpoints by file.
 type Files = BTreeMap<String, Vec<UserBreakpoint>>;
@@ -285,6 +361,7 @@ pub struct Debugger {
     shell: Arc<dyn Shell>,
     windows: Arc<Windows>,
     caller: OnceLock<Box<Caller>>,
+    saver: OnceLock<Box<Saver>>,
     sessions: Mutex<BTreeMap<u64, Arc<Live>>>,
     this: Weak<Self>,
 }
@@ -352,6 +429,30 @@ struct SetParams {
 #[serde(rename_all = "camelCase")]
 struct SessionParams {
     session: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExceptionParams {
+    #[serde(rename = "type")]
+    kind: String,
+    filters: Vec<String>,
+}
+
+/// What a plugin's code answers [`RELOAD`].
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReloadAnswer {
+    request: String,
+    #[serde(default)]
+    arguments: Value,
+}
+
+/// What an adapter made of changed code.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Reloaded {
+    changed_classes: Option<Vec<String>>,
+    error_message: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -434,6 +535,7 @@ impl Debugger {
             shell,
             windows,
             caller: OnceLock::new(),
+            saver: OnceLock::new(),
             sessions: Mutex::default(),
             this: this.clone(),
         }))
@@ -445,6 +547,11 @@ impl Debugger {
         caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
     ) {
         let _ = self.caller.set(Box::new(caller));
+    }
+
+    /// How a project's unsaved files are saved; set once.
+    pub fn set_saver(&self, saver: impl Fn(&Path) -> Result<()> + Send + Sync + 'static) {
+        let _ = self.saver.set(Box::new(saver));
     }
 
     /// Whether an adapter debugs `kind`.
@@ -591,7 +698,119 @@ impl Debugger {
         Ok(json!({ "files": listed }))
     }
 
+    // Exceptions.
+
+    /// The exception filters the user chose for debugger type `kind` in the project at `root`.
+    fn chosen_exceptions(&self, root: &Path, kind: &str) -> Result<Option<Vec<String>>> {
+        let project = Self::key(root);
+        let kept = self.store.with(|db| {
+            db.query_row(
+                "SELECT filters FROM exception_filters WHERE project = ?1 AND kind = ?2",
+                params![project, kind],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| sql_error(&e))
+        })?;
+        Ok(kept.and_then(|filters| serde_json::from_str(&filters).ok()))
+    }
+
+    /// The filters that stop a program `def` debugs; none when its plugin declares none, which
+    /// leaves it to the adapter.
+    fn exceptions_of(&self, root: &Path, def: &AdapterDef) -> Result<Option<Vec<String>>> {
+        if def.exceptions.is_empty() {
+            return Ok(None);
+        }
+        let chosen = self.chosen_exceptions(root, &def.kind)?;
+        let on = |filter: &&ExceptionFilter| match &chosen {
+            Some(chosen) => chosen.contains(&filter.id),
+            None => filter.default,
+        };
+        let filters = def.exceptions.iter().filter(on);
+        Ok(Some(filters.map(|f| f.id.clone()).collect()))
+    }
+
+    /// The exceptions each adapter can stop at, as the page shows them.
+    fn exceptions(&self, window: &str) -> Result<Value> {
+        let root = self.project(window)?;
+        let mut listed = Vec::new();
+        for def in self.adapters.all() {
+            let Some(on) = self.exceptions_of(&root, &def)? else {
+                continue;
+            };
+            let filters: Vec<Value> = def
+                .exceptions
+                .iter()
+                .map(|f| json!({ "id": f.id, "title": f.title, "enabled": on.contains(&f.id) }))
+                .collect();
+            listed.push(json!({ "type": def.kind, "plugin": def.plugin, "filters": filters }));
+        }
+        Ok(Value::Array(listed))
+    }
+
+    /// Stops the programs debugger type `kind` debugs in the project at `root` at the
+    /// exceptions `filters` name, those that run now too.
+    pub fn set_exceptions(&self, root: &Path, kind: &str, filters: &[String]) -> Result<()> {
+        let project = Self::key(root);
+        let text = json!(filters).to_string();
+        self.store.with(|db| {
+            db.execute(
+                "INSERT INTO exception_filters (project, kind, filters) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(project, kind) DO UPDATE SET filters = ?3",
+                params![project, kind, text],
+            )
+            .map(drop)
+            .map_err(|e| sql_error(&e))
+        })?;
+        let sessions: Vec<Arc<Session>> = lock(&self.sessions)
+            .values()
+            .filter(|live| live.root == root && live.def.kind == kind)
+            .filter_map(|live| live.session.get().cloned())
+            .collect();
+        for session in sessions {
+            session.set_exceptions(filters.to_vec())?;
+        }
+        Ok(())
+    }
+
     // Sessions.
+
+    /// Puts the project's changed code into the program session `id` debugs; answers the names
+    /// of the classes that changed.
+    pub fn reload(&self, id: u64) -> Result<Vec<String>> {
+        let session = self.session(id)?;
+        let (def, root) = lock(&self.sessions)
+            .get(&id)
+            .map(|live| (live.def.clone(), live.root.clone()))
+            .ok_or_else(|| Error::new("debug.session.unknown").with("session", id))?;
+        let (true, AdapterLaunch::Code { implementation }) = (def.reloads, &def.launch) else {
+            return Err(Error::new("debug.reload.unsupported"));
+        };
+        if let Some(save) = self.saver.get() {
+            save(&root)?;
+        }
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("debug.unavailable"))?;
+        let answer = caller(
+            &def.plugin,
+            implementation,
+            RELOAD,
+            &json!({ "project": root }),
+        )?;
+        let answer: ReloadAnswer = serde_json::from_value(answer).map_err(|e| {
+            Error::new("debug.adapter.invalid")
+                .with("plugin", def.plugin.as_str())
+                .with("reason", e.to_string())
+        })?;
+        let made = session.custom(&answer.request, answer.arguments, RELOAD_TIMEOUT)?;
+        let made: Reloaded = serde_json::from_value(made).unwrap_or_default();
+        match made.error_message.filter(|m| !m.trim().is_empty()) {
+            Some(reason) => Err(Error::new("debug.reload.refused").with("reason", reason)),
+            None => Ok(made.changed_classes.unwrap_or_default()),
+        }
+    }
 
     fn connection(&self, def: &AdapterDef, root: &Path, kind: &str) -> Result<Connection> {
         match &def.launch {
@@ -654,11 +873,13 @@ impl Debugger {
             .for_kind(&start.kind)
             .ok_or_else(|| Error::new("debug.adapter.none").with("type", start.kind.clone()))?;
         let connection = self.connection(&def, root, &start.kind)?;
+        let exceptions = self.exceptions_of(root, &def)?;
         let live = Arc::new(Live {
             id,
             window: window.to_string(),
             root: root.to_path_buf(),
             name: name.to_string(),
+            def: def.clone(),
             session: OnceLock::new(),
             announcing: Mutex::default(),
         });
@@ -679,6 +900,7 @@ impl Debugger {
             },
             request: start.request,
             arguments: start.arguments,
+            exceptions,
             start_timeout: START_TIMEOUT,
         };
         let relay = Arc::new(Relay {
@@ -776,6 +998,27 @@ impl Debugger {
             this.listing(&label)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("debug/exceptions", move |_params, _context| {
+            this.exceptions(&label)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("debug/setExceptions", move |params, _context| {
+            let params: ExceptionParams = from_value(params)?;
+            let root = this.project(&label)?;
+            this.set_exceptions(&root, &params.kind, &params.filters)?;
+            this.exceptions(&label)
+        })?;
+        let this = Arc::clone(self);
+        router.request("debug/exception", move |params, _context| {
+            let params: ThreadParams = from_value(params)?;
+            to_value(&this.session(params.session)?.exception(params.thread)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("debug/reload", move |params, _context| {
+            let params: SessionParams = from_value(params)?;
+            Ok(json!({ "classes": this.reload(params.session)? }))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("debug/sessions", move |_params, _context| {
             let summaries: Vec<Value> = lock(&this.sessions)
                 .values()
@@ -792,11 +1035,12 @@ impl Debugger {
         let this = Arc::clone(self);
         router.request("debug/stack", move |params, _context| {
             let params: StackParams = from_value(params)?;
-            to_value(
-                &this
-                    .session(params.session)?
-                    .stack(params.thread, params.levels)?,
-            )
+            let session = this.session(params.session)?;
+            let mut frames = session.stack(params.thread, params.levels)?;
+            for frame in &mut frames {
+                frame.path = frame.path.take().and_then(source_path);
+            }
+            to_value(&frames)
         })?;
         let this = Arc::clone(self);
         router.request("debug/scopes", move |params, _context| {

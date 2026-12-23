@@ -801,6 +801,8 @@ impl Core {
             Arc::clone(&tasks),
             Arc::clone(&hot_exit),
         );
+        let saver = Arc::clone(&documents);
+        debugger.set_saver(move |project| saver.save_under(project).map(drop));
         let (saver, chosen) = (Arc::clone(&documents), Arc::clone(&settings));
         executions.set_before(move |project| {
             saver.save_under(project)?;

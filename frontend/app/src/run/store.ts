@@ -12,7 +12,7 @@ import i18next from "i18next";
 
 import { activeTab } from "../editor/layout.ts";
 import { activeCommands, openFile, useEditor } from "../editor/store.ts";
-import { command as debugCommand } from "../debug/store.ts";
+import { command as debugCommand, reloadClasses } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { connectCoverage } from "./coverageStore.ts";
 import { connectLinks, forgetPlaces } from "./linkStore.ts";
@@ -390,7 +390,7 @@ export async function connectRun(): Promise<void> {
     else if (command === "toggleBreakpoint") activeCommands()?.run("toggleBreakpoint");
     else if (command === "resume" || command === "pause" || command === "stepOver" || command === "stepInto" || command === "stepOut") {
       void debugCommand(command);
-    }
+    } else if (command === "reload") void reloadClasses();
   });
   await Promise.all([reload(), loadTypes(), loadConfigurations(), connectLinks(), connectCoverage(measurerOf)]);
 }

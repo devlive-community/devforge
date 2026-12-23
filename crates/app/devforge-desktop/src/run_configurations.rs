@@ -26,6 +26,9 @@
 //! shape, a program the platform starts first, such as one waiting for a debugger, and
 //! `waitFor`, text the program writes once the adapter can be reached.
 //!
+//! A type whose programs already run elsewhere, which a debugger only attaches to, says so
+//! (`attaches = true`): starting a configuration of it always debugs it, `launch` is not asked.
+//!
 //! A type that runs tests says so (`tests = true`): its program reports them as it runs them
 //! (see [`crate::test_events`]) and the console shows them as a tree. `launch` and `debug` are
 //! then also given `tests`, the ids of the tests to run again (the failed ones of a previous
@@ -139,6 +142,8 @@ pub struct TypeDef {
     pub places: Vec<String>,
     /// Whether what it runs is built from the project's sources first ([`MODULE`]).
     pub builds: bool,
+    /// Whether its programs run already and are only debugged.
+    pub attaches: bool,
 }
 
 impl TypeDef {
@@ -153,6 +158,7 @@ impl TypeDef {
             "debugger": self.debugger,
             "tests": self.tests,
             "produces": self.produces,
+            "attaches": self.attaches,
         })
     }
 }
@@ -179,6 +185,8 @@ struct TypePayload {
     places: Vec<String>,
     #[serde(default)]
     builds: bool,
+    #[serde(default)]
+    attaches: bool,
 }
 
 /// A build system a plugin contributes.
@@ -256,6 +264,9 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
     if !parsed.places.is_empty() && !parsed.produces {
         return Err(invalid(plugin, "places needs produces"));
     }
+    if parsed.attaches && parsed.debugger.is_none() {
+        return Err(invalid(plugin, "attaches needs debugger"));
+    }
     Ok(TypeDef {
         plugin: plugin.clone(),
         id: format!("{plugin}/{}", parsed.id),
@@ -271,6 +282,7 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
         produces: parsed.produces,
         places: parsed.places,
         builds: parsed.builds,
+        attaches: parsed.attaches,
     })
 }
 
@@ -314,6 +326,7 @@ pub fn command_type() -> TypeDef {
         produces: false,
         places: Vec::new(),
         builds: false,
+        attaches: false,
     }
 }
 

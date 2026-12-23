@@ -71,6 +71,9 @@ fn declarations_are_checked() {
         json!({ "id": "a", "type": "t", "impl": "x", "command": "c" }),
         json!({ "id": "a", "type": "t" }),
         json!({ "id": "a", "type": "t", "impl": "x", "extra": 1 }),
+        json!({ "id": "a", "type": "t", "impl": "x", "exceptions": [{ "id": "e" }] }),
+        json!({ "id": "a", "type": "sample", "command": "bin/{target}/adapter{exe}",
+                "reloads": true }),
     ] {
         assert_eq!(
             adapter_def(&granted, at, &bad).expect_err("bad").code(),
@@ -191,7 +194,11 @@ fn debuggable(f: &Fixture, program: &Path, answer: Value) {
         adapter_def(
             &manifest,
             Path::new("/p"),
-            &json!({ "id": "a", "type": "fake", "impl": "adapter" }),
+            &json!({ "id": "a", "type": "fake", "impl": "adapter", "reloads": true,
+                     "exceptions": [
+                         { "id": "uncaught", "title": "t.uncaught", "default": true },
+                         { "id": "all", "title": "t.all" },
+                     ] }),
         )
         .expect("adapter"),
     );
@@ -201,6 +208,12 @@ fn debuggable(f: &Fixture, program: &Path, answer: Value) {
                        method: &str,
                        _: &Value| match (implementation, method) {
         ("adapter", "adapter") => Ok(json!({ "command": fake_debug_adapter() })),
+        ("adapter", "reload") => {
+            let kept = std::fs::read_to_string(program.with_file_name("reload.json"));
+            let arguments: Value =
+                serde_json::from_str(&kept.unwrap_or_else(|_| "{}".into())).expect("json");
+            Ok(json!({ "request": "swap", "arguments": arguments }))
+        }
         ("runner", "debug") => {
             let mut answer = answer.clone();
             answer["arguments"]["program"] = json!(program);
@@ -340,4 +353,146 @@ fn types_without_a_debugger_are_not_debugged() {
             .code(),
         "run.debug.unsupported"
     );
+}
+
+/// Debugs the program of `f`, stopped before its first line.
+fn stopped_on_entry(f: &Fixture) -> u64 {
+    let path = program(f.dir.path());
+    debuggable(
+        f,
+        &path,
+        json!({ "request": "launch", "arguments": { "stopOnEntry": true } }),
+    );
+    let id = f.executions.start(WINDOW, "App", true, &[]).expect("start")["id"]
+        .as_u64()
+        .expect("id");
+    until("it stops on entry", || {
+        f.debugger
+            .session(id)
+            .is_ok_and(|s| s.state() == State::Stopped)
+    });
+    id
+}
+
+#[test]
+fn the_exceptions_that_stop_a_program_are_chosen_per_project() {
+    let f = fixture();
+    let id = stopped_on_entry(&f);
+    let session = f.debugger.session(id).expect("session");
+    let filters = || {
+        session
+            .evaluate("filters", None, "watch")
+            .expect("filters")
+            .value
+    };
+    // Until the user chooses, the plugin's defaults.
+    assert_eq!(filters(), "uncaught");
+    f.debugger
+        .set_exceptions(f.dir.path(), "fake", &["all".into()])
+        .expect("choose");
+    assert_eq!(filters(), "all");
+    assert_eq!(
+        f.debugger.exceptions(WINDOW).expect("listing"),
+        json!([{ "type": "fake", "plugin": "com.example.sample", "filters": [
+            { "id": "uncaught", "title": "t.uncaught", "enabled": false },
+            { "id": "all", "title": "t.all", "enabled": true },
+        ] }])
+    );
+    // None at all is a choice too, and the next session starts with it.
+    f.debugger
+        .set_exceptions(f.dir.path(), "fake", &[])
+        .expect("none");
+    f.executions.stop(id).expect("stop");
+    until("the session ends", || f.debugger.session(id).is_err());
+    let again = f.executions.start(WINDOW, "App", true, &[]).expect("start")["id"]
+        .as_u64()
+        .expect("id");
+    until("it stops on entry", || {
+        f.debugger
+            .session(again)
+            .is_ok_and(|s| s.state() == State::Stopped)
+    });
+    let session = f.debugger.session(again).expect("session");
+    let kept = session.evaluate("filters", None, "watch").expect("filters");
+    assert_eq!(kept.value, "");
+    let exception = session.exception(1).expect("asked").expect("told");
+    assert_eq!(exception.id, "Oops");
+    assert_eq!(exception.description.as_deref(), Some("it broke"));
+}
+
+#[test]
+fn changed_code_is_saved_built_and_put_into_the_program() {
+    let f = fixture();
+    let id = stopped_on_entry(&f);
+    let saved = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = Arc::clone(&saved);
+    f.debugger.set_saver(move |project| {
+        heard.lock().expect("lock").push(project.to_path_buf());
+        Ok(())
+    });
+    let answer = |value: Value| {
+        std::fs::write(f.dir.path().join("reload.json"), value.to_string()).expect("write");
+    };
+    answer(json!({ "classes": ["a.B", "a.C"] }));
+    assert_eq!(f.debugger.reload(id).expect("reload"), ["a.B", "a.C"]);
+    assert_eq!(*saved.lock().expect("lock"), [f.dir.path().to_path_buf()]);
+    answer(json!({}));
+    assert!(f.debugger.reload(id).expect("nothing changed").is_empty());
+    answer(json!({ "fail": "add method not implemented" }));
+    assert_eq!(
+        f.debugger.reload(id).expect_err("refused").code(),
+        "debug.reload.refused"
+    );
+    assert_eq!(
+        f.debugger.reload(id + 1).expect_err("no session").code(),
+        "debug.session.unknown"
+    );
+}
+
+#[test]
+fn what_already_runs_is_debugged_even_when_run() {
+    let f = fixture();
+    let path = program(f.dir.path());
+    debuggable(
+        &f,
+        &path,
+        json!({ "request": "launch", "arguments": { "stopOnEntry": true } }),
+    );
+    let attaching = |debugger: Value| {
+        type_def(
+            &manifest(""),
+            &json!({ "id": "app", "title": "t", "impl": "runner", "debugger": debugger,
+                     "attaches": true, "schema": { "type": "object" } }),
+        )
+    };
+    assert_eq!(
+        attaching(Value::Null)
+            .expect_err("nothing to attach")
+            .code(),
+        "plugin.contribution.invalid"
+    );
+    f.types.add(attaching(json!("fake")).expect("type"));
+    let started = f
+        .executions
+        .start(WINDOW, "App", false, &[])
+        .expect("start");
+    assert_eq!(started["debug"], json!(true));
+    let id = started["id"].as_u64().expect("id");
+    until("it is debugged", || {
+        f.debugger
+            .session(id)
+            .is_ok_and(|s| s.state() == State::Stopped)
+    });
+}
+
+#[test]
+fn a_librarys_source_opens_through_its_plugin() {
+    let path = |text: &str| {
+        super::source_path(text.into()).map(|path| path.to_string_lossy().into_owned())
+    };
+    assert_eq!(path("/p/A.java").as_deref(), Some("/p/A.java"));
+    assert_eq!(path("C:\\p\\A.java").as_deref(), Some("C:\\p\\A.java"));
+    let class = path("jdt://contents/java.base/java.lang/Integer.class?=demo").expect("a class");
+    assert!(class.starts_with("jdt:///jdt%3A%2F%2Fcontents"));
+    assert!(class.ends_with("/Integer.java"));
 }

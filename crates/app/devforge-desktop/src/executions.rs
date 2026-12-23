@@ -901,6 +901,12 @@ impl Executions {
         tests: &[String],
     ) -> Result<Value> {
         let def = self.types.check(&configuration)?;
+        // What runs elsewhere can only be debugged.
+        let mode = if def.attaches && mode == Mode::Run {
+            Mode::Debug
+        } else {
+            mode
+        };
         let only: Vec<String> = if def.tests {
             tests.to_vec()
         } else {

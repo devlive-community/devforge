@@ -370,6 +370,10 @@
       },
       "breakpoints": {
         "invalid": "The breakpoints could not be saved"
+      },
+      "reload": {
+        "unsupported": "The debugger cannot put changed code into a running program",
+        "refused": "The running program did not take the changes: {reason}. It can take new method bodies; start it again after adding, removing or changing methods or fields."
       }
     },
     "dap": {
@@ -377,6 +381,7 @@
       "connect-failed": "The debugger {adapter} could not be reached at {address}",
       "initialize-failed": "The debugger {adapter} failed to start",
       "start-failed": "The debugger {adapter} could not start debugging",
+      "start-refused": "Debugging did not start: {reason}",
       "exited": "The debugger {adapter} has stopped",
       "timeout": "The debugger {adapter} took too long to answer",
       "request-failed": "The debugger {adapter} could not do that: {message}",
@@ -842,7 +847,8 @@
     "aiExplain": "Explain with AI",
     "aiDocument": "Write Documentation with AI",
     "aiFix": "Fix with AI",
-    "aiTests": "Generate Tests with AI"
+    "aiTests": "Generate Tests with AI",
+    "reloadClasses": "Reload Changed Code"
   },
   "appMenu": {
     "services": "Services",
@@ -1528,7 +1534,8 @@
       "variables": "Variables",
       "evaluate": "Evaluate an expression; Enter evaluates it",
       "loading": "Loading…",
-      "noVariables": "Nothing here"
+      "noVariables": "Nothing here",
+      "exception": "Stopped at an exception"
     },
     "breakpoints": {
       "empty": "No breakpoints. Click left of a line's code in the editor to add one.",
@@ -1540,6 +1547,14 @@
       "disabled": "Disabled",
       "when": "Stops when {condition}",
       "logs": "Logs: {message}"
+    },
+    "exceptions": {
+      "title": "Stop at exceptions"
+    },
+    "reload": {
+      "done": "The running program has the changed code",
+      "nothing": "No compiled code changed since the program started or was last reloaded",
+      "failed": "The changed code was not reloaded"
     }
   },
   "index": {

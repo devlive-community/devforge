@@ -3,10 +3,12 @@
 // variables asked for as the user looks at them.
 
 import { toast } from "@devforge/ui";
+import i18next from "i18next";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import { loadNamespaces } from "../i18n.ts";
 import { openFile } from "../editor/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 
@@ -38,6 +40,24 @@ export interface Session {
   state: "starting" | "running" | "stopped" | "terminated";
   stopped?: Stopped | null;
   exitCode?: number | null;
+  /** Whether changed code can be put into the running program. */
+  canReload?: boolean;
+}
+
+/** The exception the program stopped at. */
+export interface ExceptionInfo {
+  id: string;
+  description?: string;
+  stack?: string;
+}
+
+/** The exceptions a debugger can stop at. */
+export interface ExceptionFilters {
+  /** The debugger's type, such as `java`. */
+  type: string;
+  /** The plugin whose messages word the titles. */
+  plugin: string;
+  filters: { id: string; title: string; enabled: boolean }[];
 }
 
 export interface Thread {
@@ -81,6 +101,9 @@ interface Evaluation {
 interface DebugStore {
   /** By file. */
   breakpoints: Record<string, Breakpoint[]>;
+  exceptions: ExceptionFilters[];
+  /** The session whose changed code is being reloaded. */
+  reloading: number | null;
   sessions: Session[];
   /** The session the tool window shows. */
   current: number | null;
@@ -94,6 +117,7 @@ interface DebugStore {
   /** Open nodes of the variables tree, by their path of names. */
   open: Record<string, boolean>;
   evaluation: Evaluation | null;
+  exception: ExceptionInfo | null;
   /** Where the program stopped, for the editors: 1-based. */
   location: { path: string; line: number } | null;
 }
@@ -107,11 +131,14 @@ const EMPTY_STOP = {
   children: {},
   open: {},
   evaluation: null,
+  exception: null,
   location: null,
 } satisfies Partial<DebugStore>;
 
 export const useDebug = create<DebugStore>()(() => ({
   breakpoints: {},
+  exceptions: [],
+  reloading: null,
   sessions: [],
   current: null,
   ...EMPTY_STOP,
@@ -189,6 +216,27 @@ export function removeAllBreakpoints(): void {
   for (const path of Object.keys(useDebug.getState().breakpoints)) setFileBreakpoints(path, []);
 }
 
+// Exceptions.
+
+export async function loadExceptions(): Promise<void> {
+  const client = await core();
+  const exceptions = await call<ExceptionFilters[]>("debug/exceptions").catch(() => undefined);
+  if (client && exceptions) {
+    await loadNamespaces(client, exceptions.map((e) => e.plugin)).catch(() => {});
+    useDebug.setState({ exceptions });
+  }
+}
+
+/** Stops, or no longer stops, the programs debugger `type` debugs at the exceptions `id` names. */
+export async function stopAtExceptions(type: string, id: string, enabled: boolean): Promise<void> {
+  const before = useDebug.getState().exceptions;
+  const exceptions = before.map((e) => (e.type === type ? { ...e, filters: e.filters.map((f) => (f.id === id ? { ...f, enabled } : f)) } : e));
+  useDebug.setState({ exceptions });
+  const filters = exceptions.find((e) => e.type === type)?.filters.filter((f) => f.enabled) ?? [];
+  const kept = await attempt<ExceptionFilters[]>("debug/setExceptions", { type, filters: filters.map((f) => f.id) });
+  if (kept === undefined) await loadExceptions();
+}
+
 // Sessions.
 
 function currentSession(): Session | undefined {
@@ -231,7 +279,13 @@ async function showStop(session: Session): Promise<void> {
   const threads = (await attempt<Thread[]>("debug/threads", { session: session.id })) ?? [];
   if (useDebug.getState().current !== session.id) return;
   const thread = session.stopped?.thread ?? threads[0]?.id ?? null;
-  useDebug.setState({ threads, thread });
+  useDebug.setState({ threads, thread, exception: null });
+  if (session.stopped?.reason === "exception" && thread !== null) {
+    void call<ExceptionInfo | null>("debug/exception", { session: session.id, thread }).then(
+      (exception) => useDebug.getState().current === session.id && currentSession()?.state === "stopped" && useDebug.setState({ exception }),
+      () => {},
+    );
+  }
   if (thread !== null) await selectThread(thread);
 }
 
@@ -336,12 +390,35 @@ export async function command(name: Command): Promise<void> {
   }
 }
 
+/** Puts the project's changed code into the program that is debugged. */
+export async function reloadClasses(): Promise<void> {
+  const session = currentSession();
+  if (!session?.canReload || useDebug.getState().reloading !== null) return;
+  useDebug.setState({ reloading: session.id });
+  try {
+    const { classes } = await call<{ classes: string[] }>("debug/reload", { session: session.id });
+    toast(
+      classes.length > 0
+        ? { title: i18next.t("debug.reload.done"), tone: "success" }
+        : { title: i18next.t("debug.reload.nothing") },
+    );
+    // The stopped thread's frames may have been left and entered again.
+    const now = currentSession();
+    if (now?.id === session.id && now.state === "stopped") void showStop(now);
+  } catch (reason) {
+    toast({ title: i18next.t("debug.reload.failed"), description: errorText(reason), tone: "danger" });
+  } finally {
+    useDebug.setState({ reloading: null });
+  }
+}
+
 /** Follows the window's breakpoints and debug sessions. */
 export async function connectDebug(): Promise<void> {
   const client = await core();
   if (!client) return;
   client.subscribe("debug/session", (params) => takeSession(params as Session));
   client.subscribe("debug/breakpoints", () => void loadBreakpoints());
+  client.subscribe("plugins/changed", () => void loadExceptions());
   client.subscribe("debug/threads", (params) => {
     const { session } = params as { session: number };
     if (useDebug.getState().current !== session) return;
@@ -352,5 +429,5 @@ export async function connectDebug(): Promise<void> {
   });
   const sessions = await call<Session[]>("debug/sessions").catch(() => []);
   for (const session of sessions) takeSession(session);
-  await loadBreakpoints();
+  await Promise.all([loadBreakpoints(), loadExceptions()]);
 }
