@@ -13,6 +13,12 @@ DevForge 是一款跨平台 IDE，内核使用 Rust 构建，所有能力都以�
 - **深度代码智能。** 基于 Rust 构建的容错增量解析器、持久化索引与语义模型，支撑补全、导航、检查与重构。
 - **开箱即用。** 缺少的 JDK、Maven 或 Gradle 可以按指定厂商和版本下载，并支持镜像，适用于受限网络环境。
 
+## 下载
+
+macOS（Apple 芯片和 Intel）、Windows 和 Linux 的安装包都在 [Releases 页面](https://github.com/devlive-community/devforge/releases)，校验值见其中的 `SHA256SUMS`。
+
+安装包暂时没有 Apple 或 Microsoft 的证书签名。macOS 首次打开被拦下后，到“系统设置 › 隐私与安全性”里放行；Windows 提示时点“更多信息 › 仍要运行”。
+
 ## 版本
 
 DevForge 只有一个下载包。未激活时就是免费的 Community 版；激活许可证（在线登录、许可证密钥或文件、离线激活）后，在同一个安装中解锁 Ultimate 功能。

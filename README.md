@@ -22,6 +22,16 @@ the same depth of code intelligence.
 - **Ready to code.** Missing JDKs, Maven or Gradle distributions can be downloaded from the
   vendor of your choice, with mirror support for restricted networks.
 
+## Download
+
+Installers for macOS (Apple silicon and Intel), Windows and Linux are on the
+[releases page](https://github.com/devlive-community/devforge/releases), with their checksums
+in `SHA256SUMS`.
+
+They are not signed with an Apple or Microsoft certificate yet. On macOS, allow the application
+in System Settings > Privacy & Security after opening it once; on Windows, choose More info >
+Run anyway.
+
 ## Editions
 
 There is a single DevForge download. Without a license it runs as the free Community edition;
