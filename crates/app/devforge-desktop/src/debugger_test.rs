@@ -273,7 +273,10 @@ fn a_configuration_is_debugged_through_its_adapter() {
             .session(id)
             .is_ok_and(|s| s.state() == State::Stopped)
     });
-    assert_eq!(summary(&f, id)["state"], json!("running"));
+    // The session may stop before the call that started it has returned.
+    until("it is running", || {
+        summary(&f, id)["state"] == json!("running")
+    });
     let session = f.debugger.session(id).expect("session");
     assert_eq!(session.stack(1, 1).expect("stack")[0].line, 2);
     let listing = f.debugger.listing(WINDOW).expect("listing");
