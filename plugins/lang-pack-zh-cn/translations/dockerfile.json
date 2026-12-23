@@ -1,0 +1,9 @@
+{
+  "plugin.dockerfile.name": "Dockerfile",
+  "error.unknown": "出了点问题（{code}）",
+  "dockerfile.unknown-instruction": "没有 {name} 这个指令",
+  "dockerfile.no-arguments": "{name} 缺少参数",
+  "dockerfile.before-stage": "{name} 写在了第一个 FROM 之前，那里只能写 ARG",
+  "dockerfile.duplicate-stage": "已有另一个构建阶段叫 {name}",
+  "dockerfile.open-heredoc": "这段文本没有结束：缺少只写着 {name} 的一行"
+}

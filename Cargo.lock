@@ -1508,6 +1508,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-dockerfile-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-download"
 version = "0.2.0"
 dependencies = [

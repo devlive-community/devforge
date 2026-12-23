@@ -1,0 +1,9 @@
+{
+  "plugin.dockerfile.name": "Dockerfile",
+  "error.unknown": "Something went wrong ({code})",
+  "dockerfile.unknown-instruction": "There is no instruction {name}",
+  "dockerfile.no-arguments": "{name} needs arguments",
+  "dockerfile.before-stage": "{name} comes before the first FROM; only ARG may",
+  "dockerfile.duplicate-stage": "Another stage is already called {name}",
+  "dockerfile.open-heredoc": "Nothing ends this text: a line with only {name} is missing"
+}

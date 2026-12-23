@@ -116,6 +116,7 @@ fn the_official_plugins_declare_valid_languages() {
     assert_eq!(
         ids,
         [
+            "dockerfile",
             "groovy",
             "java",
             "json",

@@ -1,0 +1,39 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.dockerfile"
+name = "plugin.dockerfile.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-dockerfile{exe}"
+
+[compatibility]
+# File names with any ending (`Dockerfile.*`).
+platform = ">=0.2.0, <2.0.0"
+
+# How Dockerfiles write comments and strings, for the id index.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "dockerfile"
+filenames = ["Dockerfile", "Dockerfile.*", "Containerfile", "Containerfile.*"]
+extensions = [".dockerfile", ".containerfile"]
+lineComments = ["#"]
+strings = ['"', "'"]
+
+# Token colors, folds, the outline of stages and instructions, selection ranges and problems.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "dockerfile"
+impl = "dockerfile"
+filenames = ["Dockerfile", "Dockerfile.*", "Containerfile", "Containerfile.*"]
+extensions = [".dockerfile", ".containerfile"]
+
+# Instructions, their options, build stages and variables.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "dockerfile"
+language = "dockerfile"
+impl = "dockerfile"
+filenames = ["Dockerfile", "Dockerfile.*", "Containerfile", "Containerfile.*"]
+extensions = [".dockerfile", ".containerfile"]
+capabilities = ["completion", "definition", "references", "hover"]
+triggers = ["$", "{", "=", "-"]
