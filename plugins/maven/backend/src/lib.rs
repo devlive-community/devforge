@@ -34,6 +34,8 @@
 //!
 //! Its run configuration type `goal` (implementation `goal`) runs Maven goals: the platform
 //! asks `launch` and `debug` (`{project, configuration}`) for the command (see [`goal`]).
+//!
+//! It makes new Java projects too (see [`new_project`]).
 
 pub mod analyze;
 pub mod catalog;
@@ -42,6 +44,7 @@ pub mod detect;
 pub mod full;
 pub mod goal;
 pub mod import;
+pub mod new_project;
 pub mod pom;
 pub mod requirements;
 pub mod sources;
@@ -558,6 +561,10 @@ impl Plugin for MavenPlugin {
             (POM_SERVICE, "completion") => {
                 let CompletionArgs { text, offset } = parse(args)?;
                 Ok(completion::complete(&text, offset, &HostRepository(host)))
+            }
+            (new_project::IMPLEMENTATION, "generate") => {
+                new_project::generate(&parse(args)?)?;
+                Ok(Value::Null)
             }
             ("maven-import", "import") => {
                 let ProjectArgs { project } = parse(args)?;

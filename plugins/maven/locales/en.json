@@ -84,5 +84,14 @@
   "analyzer.managed": "managed from {version}",
   "analyzer.direct": "Declared in the module's POM",
   "analyzer.via": "Through {path}",
-  "error.maven.no-module": "No module of the project has the POM {pom}"
+  "error.maven.no-module": "No module of the project has the POM {pom}",
+  "newProject.title": "Java",
+  "newProject.description": "A Java project built with Maven",
+  "newProject.groupId": "Group",
+  "newProject.groupIdHint": "Also the package of its classes, such as com.example",
+  "newProject.javaVersion": "Java version",
+  "newProject.javaVersionHint": "The JDK used must be this version or newer",
+  "newProject.sample": "Add a sample program and a test",
+  "error.maven.group-invalid": "“{group}” cannot be a group: use names of letters, digits and _ separated by dots, such as com.example",
+  "error.maven.new-project-failed": "{path} could not be written: {reason}"
 }

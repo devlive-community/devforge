@@ -84,5 +84,14 @@
   "analyzer.managed": "由 {version} 被依赖管理改写",
   "analyzer.direct": "在模块的 POM 中声明",
   "analyzer.via": "经由 {path}",
-  "error.maven.no-module": "项目中没有 POM 为 {pom} 的模块"
+  "error.maven.no-module": "项目中没有 POM 为 {pom} 的模块",
+  "newProject.title": "Java",
+  "newProject.description": "用 Maven 构建的 Java 项目",
+  "newProject.groupId": "组",
+  "newProject.groupIdHint": "也是类所在的包，例如 com.example",
+  "newProject.javaVersion": "Java 版本",
+  "newProject.javaVersionHint": "使用的 JDK 必须是这个版本或更新",
+  "newProject.sample": "添加示例程序和测试",
+  "error.maven.group-invalid": "“{group}”不能作为组：请使用由点分隔的字母、数字和下划线，例如 com.example",
+  "error.maven.new-project-failed": "无法写入 {path}：{reason}"
 }

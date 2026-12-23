@@ -79,6 +79,23 @@ id = "maven"
 impl = "goal"
 actions = ["build", "rebuild", "clean"]
 
+# New Java projects in the welcome window.
+[[extensions."org.devlive.devforge.platform.projectGenerator"]]
+id = "java"
+title = "newProject.title"
+description = "newProject.description"
+icon = "package"
+impl = "new-project"
+
+[extensions."org.devlive.devforge.platform.projectGenerator".schema]
+type = "object"
+required = ["groupId"]
+
+[extensions."org.devlive.devforge.platform.projectGenerator".schema.properties]
+groupId = { type = "string", minLength = 1, default = "org.example", title = "newProject.groupId", description = "newProject.groupIdHint", "x-order" = 1 }
+javaVersion = { type = "string", enum = ["8", "11", "17", "21", "25"], default = "21", title = "newProject.javaVersion", description = "newProject.javaVersionHint", "x-order" = 2 }
+sample = { type = "boolean", default = true, title = "newProject.sample", "x-order" = 3 }
+
 # Maven goals as run configurations: the platform asks the implementation `goal` for `launch`,
 # and for `debug` when the `java` debugger debugs Maven's JVM. The tool window runs a module's
 # phases and goals the same way, without saving a configuration.
