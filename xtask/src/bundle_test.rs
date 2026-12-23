@@ -202,3 +202,23 @@ fn a_provided_jar_may_come_from_this_repositorys_plugins() {
     assert_eq!(find(), Some(jar(&output)));
     std::fs::remove_dir_all(&folder).expect("removed");
 }
+
+#[test]
+fn every_plugin_of_the_repository_can_be_loaded() {
+    let plugins = crate::shell::repo_root().join("plugins");
+    let mut checked = 0;
+    for folder in std::fs::read_dir(plugins).expect("plugins").flatten() {
+        let path = folder.path().join("plugin.toml");
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            assert_eq!(super::refuse_invalid(&text), Ok(()), "{}", path.display());
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+    let dotted = "schema = 1\n[plugin]\nid = \"org.devlive.devforge.a\"\nname = \"a\"\nversion = \"1.0.0\"\n[[settings.properties]]\nkey = \"a.b\"\ntype = \"string\"\n";
+    let refused = super::refuse_invalid(dotted).expect_err("a dotted key");
+    assert!(
+        refused.contains("manifest.settings.invalid-key"),
+        "{refused}"
+    );
+}

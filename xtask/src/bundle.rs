@@ -173,9 +173,22 @@ pub struct PackageManifest {
 
 fn read_manifest(folder: &Path) -> Result<PackageManifest, String> {
     let path = folder.join("plugin.toml");
-    let text =
-        fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    refuse_invalid(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     parse_manifest(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The first reason the IDE would not load a plugin with the manifest `text`, as an error.
+pub fn refuse_invalid(text: &str) -> Result<(), String> {
+    use devforge_plugin_manifest::{Manifest, Severity, validate};
+    let manifest = Manifest::parse(text).map_err(|e| e.to_string())?;
+    match validate(&manifest)
+        .into_iter()
+        .find(|d| d.severity == Severity::Error)
+    {
+        Some(found) => Err(found.problem.to_string()),
+        None => Ok(()),
+    }
 }
 
 pub fn parse_manifest(text: &str) -> Result<PackageManifest, String> {

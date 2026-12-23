@@ -8306,6 +8306,7 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "devforge-plugin-manifest",
  "devforge-plugin-repository",
  "devforge-plugin-sign",
  "devforge-protocol",

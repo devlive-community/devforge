@@ -9,6 +9,7 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
+devforge-plugin-manifest.workspace = true
 devforge-plugin-repository.workspace = true
 devforge-plugin-sign.workspace = true
 devforge-protocol = { workspace = true, features = ["ts"] }
