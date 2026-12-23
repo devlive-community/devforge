@@ -144,6 +144,8 @@ pub fn launch(
         "-Declipse.application=org.eclipse.jdt.ls.core.id1".to_string(),
         "-Dosgi.bundles.defaultStartLevel=4".to_string(),
         "-Declipse.product=org.eclipse.jdt.ls.core.product".to_string(),
+        // `.project`, `.classpath` and `.settings` go to the workspace, not into the project.
+        "-Djava.import.generatesMetadataFilesAtProjectRoot=false".to_string(),
         // The unpacked server stays as downloaded: its configuration is read from there,
         // what the server writes goes to the plugin's data folder.
         "-Dosgi.checkConfiguration=true".to_string(),

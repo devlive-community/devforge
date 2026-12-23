@@ -102,6 +102,11 @@ fn each_project_gets_a_workspace_of_its_own_in_the_data_folder() {
             .any(|a| a.starts_with("-Dosgi.sharedConfiguration.area=")
                 && a.ends_with(config_name().expect("config")))
     );
+    // The project's folder stays the user's own.
+    assert!(
+        args.iter()
+            .any(|a| a == "-Djava.import.generatesMetadataFilesAtProjectRoot=false")
+    );
 }
 
 #[test]
