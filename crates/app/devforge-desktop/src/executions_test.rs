@@ -1,4 +1,3 @@
-use crate::run_configurations::BuildAction;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,7 +11,7 @@ use super::Mode;
 use super::{Executions, Launch, command_launch};
 use crate::projects::Shell;
 #[cfg(unix)]
-use crate::run_configurations::type_def;
+use crate::run_configurations::{BuildAction, type_def};
 use crate::run_configurations::{COMMAND_TYPE, Configuration, RunTypes, save};
 use crate::sessions::Windows;
 use crate::testing::FakeShell;
@@ -792,6 +791,7 @@ fn a_project_is_built_by_each_build_system_until_one_fails() {
     assert_eq!(text(&f, id, "stdout"), "started\n", "the rest did not run");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_check_builds_what_it_needs_compiled_and_runs_every_tool() {
     let f = fixture();
