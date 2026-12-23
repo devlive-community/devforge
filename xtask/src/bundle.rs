@@ -68,7 +68,8 @@ pub fn run_command(args: &[String]) -> Result<(), String> {
     let Options { release, from } = parse_options(args)?;
     let (root, list) = match from {
         Some(from) => {
-            let from = fs::canonicalize(&from)
+            // Not canonicalize: on Windows its `\\?\` paths are none that javac reads.
+            let from = std::path::absolute(&from)
                 .map_err(|e| format!("cannot find {}: {e}", from.display()))?;
             let list = from.join("bundled-plugins.toml");
             (from, list)
