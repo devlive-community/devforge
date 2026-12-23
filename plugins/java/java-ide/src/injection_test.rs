@@ -72,3 +72,48 @@ fn flags_leave_annotations_out() {
         ["select a from A a"]
     );
 }
+
+#[test]
+fn a_flag_can_be_asked_for_and_arrays_are_spaced() {
+    let text = "import a.Query;\nclass A {\n  @Query(value = \"select * from t\", nativeQuery = true) void f();\n  @Query(\"select a from A a\") void g();\n  @Query({\"select *\", \"from u\"}) void h();\n}\n";
+    assert_eq!(
+        texts(text, &[injector("a.Query#value?nativeQuery")]),
+        ["select * from t"]
+    );
+    let root = devforge_java_parser::parse(text).syntax();
+    let found = injections(&root, &[injector("a.Query!nativeQuery")]);
+    let separators: Vec<&str> = found.iter().map(|i| i.separator).collect();
+    assert_eq!(separators, ["", " "]);
+}
+
+#[test]
+fn strings_that_read_like_the_pattern_are_injected() {
+    let text = r#"class A {
+    static final String ALL = "SELECT id, name\n" + "FROM users " + (WHERE + "ORDER BY id");
+    String text = """
+        select *
+          from orders""";
+    void f() {
+        jdbc.query("select * from " + table("select 1 from x") + " where id = ?", x);
+        em.createQuery("select u from User u");
+        label("Select a file from the list");
+        label("selected from here");
+    }
+    @Named("select n from N n")
+    void g() {}
+}
+"#;
+    let strings = Injector {
+        language: "sql".into(),
+        place: "string".into(),
+        pattern: Some("select * from *!createQuery,createNamedQuery".into()),
+    };
+    assert_eq!(
+        texts(text, &[strings]),
+        [
+            "SELECT id, name\\nFROM users ORDER BY id",
+            "        select *\n          from orders",
+            "select * from  where id = ?",
+        ]
+    );
+}
