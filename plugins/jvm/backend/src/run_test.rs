@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::{
     DEBUG_READY, Options, Wanted, answer, choose, classpath, debug_answer, free_port, module_of,
-    wanted,
+    remote_answer, wanted,
 };
 use crate::detect::{FoundJdk, Places, describe, detect};
 use crate::requirements::{Requirement, Source};
@@ -313,4 +313,24 @@ fn a_debugged_jvm_waits_for_the_debugger_on_a_free_port() {
         [json!("-Xmx1g"), json!("-cp"), json!("out"), json!("a.Main")]
     );
     assert_eq!(answer["launch"]["command"], json!("/jdk/bin/java"));
+}
+
+#[test]
+fn a_remote_jvm_is_attached_to_where_it_listens() {
+    let answer = remote_answer(&json!({ "host": " build.example ", "port": 5005 })).expect("ok");
+    assert_eq!(answer["request"], "attach");
+    assert_eq!(answer["arguments"]["hostName"], "build.example");
+    assert_eq!(answer["arguments"]["port"], 5005);
+    assert!(answer.get("launch").is_none());
+    for wrong in [
+        json!({ "host": " ", "port": 5005 }),
+        json!({ "host": "x", "port": 0 }),
+        json!({ "host": "x", "port": 70000 }),
+        json!({}),
+    ] {
+        assert_eq!(
+            remote_answer(&wrong).expect_err("wrong").code(),
+            "run.remote-invalid"
+        );
+    }
 }

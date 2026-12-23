@@ -46,5 +46,13 @@
   "error.run.no-jar": "Name the JAR file to run",
   "error.run.classpath-invalid": "The classpath cannot be passed on ({reason})",
   "error.run.type-unknown": "This plugin cannot run configurations of type {type}",
-  "error.run.debug.no-port": "No free local port for the debugger: {reason}"
+  "error.run.debug.no-port": "No free local port for the debugger: {reason}",
+  "run.remote.title": "Remote JVM",
+  "run.remote.description": "Debugs a JVM that is already running, here or on another machine. Start it with -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005",
+  "run.remote.host": "Host",
+  "run.remote.hostHint": "The name or address of the machine it runs on",
+  "run.remote.port": "Port",
+  "run.remote.portHint": "The port in its address= option",
+  "error.run.remote-invalid": "The host and port of the remote JVM are needed: {reason}",
+  "error.run.recompile-failed": "The changed classes could not be compiled again: {reason}"
 }

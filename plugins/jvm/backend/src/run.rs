@@ -18,6 +18,9 @@
 //! The types are debugged by a `java` debugger (any plugin's debug adapter of that type): asked
 //! `debug`, the plugin answers the same command with the JVM waiting for a debugger on a free
 //! local port (JDWP), and the debugger attaches to it once the JVM says it listens.
+//!
+//! A `remote` configuration (`{host, port}`) is a JVM that runs already: only `debug` is asked,
+//! and the debugger attaches there.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -328,6 +331,29 @@ pub fn debug_answer(mut launch: Value, port: u16) -> Value {
         "launch": launch,
         "waitFor": DEBUG_READY,
     })
+}
+
+/// The type of the configurations of JVMs that run already.
+pub const REMOTE: &str = "remote";
+
+#[derive(Debug, Deserialize)]
+struct RemoteOptions {
+    host: String,
+    port: u16,
+}
+
+/// The answer to `debug` for a `remote` configuration's `options`.
+pub fn remote_answer(options: &Value) -> Result<Value> {
+    let remote: RemoteOptions = serde_json::from_value(options.clone())
+        .map_err(|e| Error::new("run.remote-invalid").with("reason", e.to_string()))?;
+    let host = remote.host.trim();
+    if host.is_empty() || remote.port == 0 {
+        return Err(Error::new("run.remote-invalid").with("reason", "host, port"));
+    }
+    Ok(json!({
+        "request": "attach",
+        "arguments": { "hostName": host, "port": remote.port, "timeout": ATTACH_TIMEOUT_MS },
+    }))
 }
 
 /// A local port nobody listens on now.

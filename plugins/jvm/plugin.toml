@@ -53,6 +53,12 @@ pattern = '\bat (?:[^\s()/]*/)*(?<package>(?:[^\s()./]+\.)*)[^\s()./]+\.[^\s()./
 interface = "devforge:jvm/launcher@1.0.0"
 impl = "launcher"
 
+# For debuggers that replace classes in a running JVM: keeps the classes compiled the way those
+# it loaded were.
+[[services]]
+interface = "devforge:jvm/classes@1.0.0"
+impl = "classes"
+
 # Run configurations: a main class of the project and a JAR file. The platform asks the
 # implementation `run` for `launch`, and for `debug` when a `java` debugger (a debug adapter any
 # plugin declares) debugs one; the form is drawn from each schema.
@@ -102,3 +108,21 @@ vmOptions = { type = "array", items = { type = "string" }, default = [], title =
 workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.workingDirectory", description = "run.workingDirectoryHint", "x-order" = 5 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
 jdk = { type = "string", default = "", "x-choices" = "provider", title = "run.jdk", description = "run.jdkHint", "x-order" = 7 }
+
+# A JVM that runs already, here or on another machine, which a `java` debugger attaches to.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "remote"
+title = "run.remote.title"
+description = "run.remote.description"
+icon = "plug"
+impl = "run"
+debugger = "java"
+attaches = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["host", "port"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+host = { type = "string", minLength = 1, default = "localhost", title = "run.remote.host", description = "run.remote.hostHint", "x-order" = 1 }
+port = { type = "integer", minimum = 1, maximum = 65535, default = 5005, title = "run.remote.port", description = "run.remote.portHint", "x-order" = 2 }

@@ -21,9 +21,13 @@
 //! for plugins that depend on it, with their own run configuration types: `launch` and `debug`
 //! (`{project, options}`, the options of an `application` configuration) answer as the
 //! platform's `launch` and `debug` do, `choices` (`{project, key}`) as the form's.
+//!
+//! Its service `devforge:jvm/classes@1.0.0` (implementation `classes`) is for debuggers that
+//! replace classes in a running JVM (see [`classes`]).
 
 pub mod catalog;
 pub mod choices;
+pub mod classes;
 pub mod detect;
 pub mod release;
 pub mod requirements;
@@ -42,6 +46,8 @@ pub struct JvmPlugin {
     /// Where to look; this machine's unless a test says otherwise.
     places: Option<Places>,
     catalog: PluginMutex<Cache>,
+    /// The classes of the projects being debugged.
+    classes: PluginMutex<std::collections::BTreeMap<std::path::PathBuf, classes::Remembered>>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -161,6 +167,39 @@ impl JvmPlugin {
         Ok(json!({ "choices": choices }))
     }
 
+    /// The JDK the project at `project` runs with, a module of language level `level`.
+    fn jdk(&self, project: &std::path::Path, level: Option<&str>) -> Result<detect::FoundJdk> {
+        let places = self.places();
+        let found = detect(&places);
+        let wanted = run::wanted(&requirements::read(project), level);
+        let java_home = places.var("JAVA_HOME");
+        run::choose(&found, wanted, java_home.as_deref())
+            .cloned()
+            .ok_or_else(|| wanted.missing())
+    }
+
+    /// What the classes service is asked.
+    fn classes(&self, host: &Host, method: &str, args: Value) -> Result<Value> {
+        let ProjectArgs { project } = parse(args)?;
+        let info = host.request("workspace/get", json!({ "project": project }))?;
+        let model = &info["project"];
+        if method == "remember" {
+            let remembered = classes::remember(model);
+            self.classes.lock().insert(project, remembered);
+            return Ok(Value::Null);
+        }
+        let Some(mut remembered) = self.classes.lock().get(&project).cloned() else {
+            return Ok(json!({ "classes": 0 }));
+        };
+        let count = classes::recompile(model, &mut remembered, |level| {
+            let jdk = self.jdk(&project, level).ok()?;
+            let javac = jdk.executables.get("javac").cloned()?;
+            Some((javac, requirements::major(&jdk.version)?))
+        })?;
+        self.classes.lock().insert(project, remembered);
+        Ok(json!({ "classes": count }))
+    }
+
     /// How to run a configuration of one of this plugin's types (see [`run`]).
     fn launch(&self, host: &Host, args: LaunchArgs) -> Result<Value> {
         let LaunchArgs {
@@ -190,13 +229,11 @@ impl JvmPlugin {
             (Vec::new(), None)
         };
         let java = if options.jdk.trim().is_empty() {
-            let places = self.places();
-            let found = detect(&places);
-            let wanted = run::wanted(&requirements::read(&project), level.as_deref());
-            let java_home = places.var("JAVA_HOME");
-            run::choose(&found, wanted, java_home.as_deref())
-                .and_then(|jdk| jdk.executables.get("java").cloned())
-                .ok_or_else(|| wanted.missing())?
+            self.jdk(&project, level.as_deref())?
+                .executables
+                .get("java")
+                .cloned()
+                .ok_or_else(|| Error::new("run.no-jdk"))?
         } else {
             run::named_jdk(&options.jdk)?
         };
@@ -235,6 +272,13 @@ impl Plugin for JvmPlugin {
                 let path = args["path"].as_str().unwrap_or_default();
                 let text = args["text"].as_str().unwrap_or_default();
                 Ok(json!({ "places": choices::places(std::path::Path::new(path), text) }))
+            }
+            (run::IMPLEMENTATION, "debug")
+                if args["configuration"]["type"]
+                    .as_str()
+                    .is_some_and(|kind| kind.rsplit('/').next() == Some(run::REMOTE)) =>
+            {
+                run::remote_answer(&args["configuration"]["options"])
             }
             (run::IMPLEMENTATION, "debug") => {
                 let launch = self.launch(host, parse(args)?)?;
@@ -294,6 +338,9 @@ impl Plugin for JvmPlugin {
             }
             (LAUNCHER, "choices") => {
                 parse::<ChoicesArgs>(call.args).and_then(|args| self.choices(cx, args))
+            }
+            (classes::IMPLEMENTATION, method @ ("remember" | "recompile")) => {
+                self.classes(cx, method, call.args)
             }
             _ => Err(Error::new("plugin.service.unsupported")
                 .with("implementation", call.implementation)
