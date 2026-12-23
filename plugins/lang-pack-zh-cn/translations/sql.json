@@ -16,5 +16,16 @@
   "sql.unclosed-parenthesis": "括号没有闭合",
   "sql.unexpected-parenthesis": "没有与此括号对应的左括号",
   "sql.too-deep": "括号嵌套过深，无法读取",
-  "sql.duplicate-column": "列 {name} 在此表中重复出现"
+  "sql.duplicate-column": "列 {name} 在此表中重复出现",
+  "settings.format.words": "格式化时的关键字",
+  "settings.format.words.hint": "“重新格式化代码”如何书写 SELECT 等关键字；名称保持原样",
+  "settings.format.words.keep": "保持原样",
+  "settings.format.words.upper": "大写",
+  "settings.format.words.lower": "小写",
+  "settings.format.indentSize": "缩进大小",
+  "settings.format.indentSize.hint": "“重新格式化代码”每一级缩进的空格数",
+  "settings.format.lineWidth": "行宽",
+  "settings.format.lineWidth.hint": "列表和条件超过此列时，“重新格式化代码”会换行",
+  "format.unclosed": "未格式化：脚本里有没闭合的字符串、注释或括号",
+  "format.not-safe": "未格式化：格式化后脚本的含义可能会变"
 }
