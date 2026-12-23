@@ -111,3 +111,24 @@ test("search everywhere opens the file it finds", async () => {
     await app.close();
   }
 });
+
+test("elements and brackets are deleted with all that is in them", async () => {
+  const app = await open({ "page.xml": "<a>\n  <b>one</b>\n  <c>two</c>\n</a>\n" });
+  const { page } = app;
+  try {
+    await openFile(page, "page.xml", 2);
+    // Both names of a pair are marked, so its structure has arrived.
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowRight");
+    await page.locator(".cm-df-matchingTag").nth(1).waitFor();
+    await page.locator(".cm-line").nth(2).click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Shift+ArrowUp");
+    await page.keyboard.press("Shift+ArrowUp");
+    await page.keyboard.press("Backspace");
+    await page.locator(".cm-line").nth(3).waitFor({ state: "detached" });
+    assert.deepEqual(await page.locator(".cm-line").allTextContents(), ["<a>", "</a>", ""]);
+  } finally {
+    await app.close();
+  }
+});

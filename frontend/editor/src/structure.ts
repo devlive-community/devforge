@@ -199,17 +199,20 @@ export function grow(candidates: Span[], from: number, to: number): Span | null 
 
 const matchingTag = Decoration.mark({ class: "cm-df-matchingTag" });
 
+/** The marks of the pair at `head`, without a name whose text was deleted: a mark may not be empty. */
+export function pairMarks(pairs: Pair[], head: number): DecorationSet {
+  const pair = pairAt(pairs, head);
+  const names = pair ? [pair.open, pair.close].filter((name) => name.from < name.to) : [];
+  return Decoration.set(
+    names.map((name) => matchingTag.range(name.from, name.to)),
+    true,
+  );
+}
+
 const tagMarks = EditorView.decorations.compute([structureField, "selection"], (state): DecorationSet => {
   const selection = state.selection.main;
   if (!selection.empty) return Decoration.none;
-  const pair = pairAt(currentStructure(state).pairs, selection.head);
-  if (!pair) return Decoration.none;
-  return Decoration.set(
-    [matchingTag.range(pair.open.from, pair.open.to), matchingTag.range(pair.close.from, pair.close.to)].filter(
-      (range) => range.from < range.to,
-    ),
-    true,
-  );
+  return pairMarks(currentStructure(state).pairs, selection.head);
 });
 
 /** Marks selections made by expanding, so shrinking can retrace them. */

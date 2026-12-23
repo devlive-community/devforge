@@ -9,7 +9,9 @@ import {
   grow,
   highlightList,
   outlinePath,
+  mapStructure,
   pairAt,
+  pairMarks,
   samePath,
   type StructureParams,
 } from "./structure.ts";
@@ -40,6 +42,15 @@ test("the innermost pair at the cursor wins", () => {
   assert.equal(pairAt([outer, inner], 2), inner);
   assert.equal(pairAt([outer], 20), outer);
   assert.equal(pairAt([outer], 5), null);
+});
+
+test("a pair whose text is deleted has no marks", () => {
+  const structure = { folds: [], outline: [], ranges: [], pairs: params().pairs };
+  assert.equal(pairMarks(structure.pairs, 1).size, 2);
+  const all = mapStructure(structure, ChangeSet.of({ from: 0, to: 15 }, 15));
+  assert.equal(pairMarks(all.pairs, 0).size, 0);
+  const closing = mapStructure(structure, ChangeSet.of({ from: 11, to: 15 }, 15));
+  assert.equal(pairMarks(closing.pairs, 1).size, 1, "the name that is left");
 });
 
 test("selection grows to the smallest larger range", () => {
