@@ -16,7 +16,12 @@
 //! Its name among providers is `<plugin>/<id>`; unless a route says otherwise it comes after
 //! the language servers of its language. One with `adds = true` knows a few places others know
 //! nothing special of, such as a name a framework reads: it is asked before all others, and
-//! its completions are shown above theirs rather than instead of them. For a capability the
+//! its completions are shown above theirs rather than instead of them. One with
+//! `injected = true` also answers for its language inside files of others (see
+//! [`crate::injection`]), before the providers of those files: `completion`, `hover` and the
+//! places such as `definition`. It then gets the injected text, `injected: true` and the path
+//! `<host path>#<n>`, and answers in offsets of that text; places at that path are in it. For
+//! a capability the
 //! core calls the code's method of that name, every offset in UTF-8 bytes:
 //!
 //! - `definition` with `{path, version, text, offset}`: the declarations of what is at
@@ -102,6 +107,7 @@
 //!   set, titled as the fix; `{problem}` or `null`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_lsp_bridge::features::{
@@ -112,6 +118,8 @@ use devforge_lsp_bridge::lines::LineIndex;
 use devforge_plugin_manifest::Manifest;
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+use crate::injection::Fragment;
 
 /// The platform's extension point for language services.
 pub const SERVICE_POINT: &str = "org.devlive.devforge.platform.languageService";
@@ -161,6 +169,8 @@ pub struct ServiceDef {
     pub signature_triggers: Vec<String>,
     /// Whether it is asked first, its completions joining the others'.
     pub adds: bool,
+    /// Whether it answers for its language inside files of others.
+    pub injected: bool,
     /// Its plugin's name, a key of the plugin's messages.
     pub plugin_name: String,
 }
@@ -206,6 +216,8 @@ struct ServicePayload {
     signature_triggers: Vec<String>,
     #[serde(default)]
     adds: bool,
+    #[serde(default)]
+    injected: bool,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -247,6 +259,7 @@ pub fn service_def(manifest: &Manifest, payload: &Value) -> Result<ServiceDef> {
         triggers: parsed.triggers,
         signature_triggers: parsed.signature_triggers,
         adds: parsed.adds,
+        injected: parsed.injected,
         plugin_name: manifest.plugin.name.clone(),
     })
 }
@@ -257,6 +270,82 @@ pub struct ServedDocument {
     pub path: PathBuf,
     pub version: u64,
     pub text: String,
+    /// For text injected in another file: that file and how the text lies in it. Offsets of
+    /// the page are the file's; the plugin is sent, and answers, the text's.
+    pub host: Option<Arc<Host>>,
+}
+
+/// The file an injected text is in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Host {
+    pub document: ServedDocument,
+    pub fragment: Fragment,
+}
+
+/// `[start, end]` of the bytes `value` names with these keys.
+fn span_of(value: &Value) -> Option<(u32, u32)> {
+    let at = |key: &str| u32::try_from(value.get(key)?.as_u64()?).ok();
+    Some((at("start")?, at("end")?))
+}
+
+impl Host {
+    /// Moves the range of `value` onto the file; `false` when it is not in one piece of it.
+    fn place(&self, value: &mut Value) -> bool {
+        let Some((start, end)) = span_of(value).and_then(|span| self.fragment.within(span)) else {
+            return false;
+        };
+        value["start"] = json!(start);
+        value["end"] = json!(end);
+        true
+    }
+
+    /// The completions `answer` for `offset` of the injected `text`, on the file.
+    fn completions(&self, text: &str, offset: usize, answer: &Value) -> Value {
+        let mut answer = answer.clone();
+        let word = word_before(text, offset);
+        if let Some(items) = answer.get_mut("items").and_then(Value::as_array_mut) {
+            items.retain_mut(|item| {
+                for (key, default) in [("start", word), ("end", offset)] {
+                    if item.get(key).is_none_or(Value::is_null) {
+                        item[key] = json!(default);
+                    }
+                }
+                let edits = item.get_mut("edits").and_then(Value::as_array_mut);
+                let moved = edits.is_none_or(|edits| edits.iter_mut().all(|e| self.place(e)));
+                moved && self.place(item)
+            });
+        }
+        answer
+    }
+
+    /// The places `answer`, those in the injected text at `path` on the file.
+    fn places(&self, path: &Path, answer: &Value) -> Value {
+        let mut answer = answer.clone();
+        if let Some(places) = answer.as_array_mut() {
+            places.retain_mut(|place| {
+                let here = place
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .is_some_and(|p| Path::new(p) == path);
+                if !here {
+                    return true;
+                }
+                place["path"] = json!(self.document.path);
+                self.place(place)
+            });
+        }
+        answer
+    }
+}
+
+/// Where the word that ends at byte `at` of `text` starts.
+fn word_before(text: &str, at: usize) -> usize {
+    text[..at]
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| c.is_alphanumeric() || *c == '_' || *c == '$')
+        .last()
+        .map_or(at, |(start, _)| start)
 }
 
 /// The byte offset of the UTF-16 `offset` of `text`; past the end is the end, inside a
@@ -340,9 +429,31 @@ pub fn extract_prepared(
     Ok(answer)
 }
 
+/// The byte offset of the text `document` is sent as, for the page's `offset`.
+fn sent_offset(document: &ServedDocument, offset: usize) -> usize {
+    let Some(host) = &document.host else {
+        return byte_offset(&document.text, offset);
+    };
+    let at = byte_offset(&host.document.text, offset);
+    u32::try_from(at)
+        .ok()
+        .and_then(|at| host.fragment.inside(at))
+        .and_then(|at| usize::try_from(at).ok())
+        .unwrap_or(document.text.len())
+}
+
 /// What `definition`, `implementation` and `typeDefinition` are sent for the UTF-16 `offset`
 /// of `document`.
 pub fn place_params(document: &ServedDocument, offset: usize) -> Value {
+    if document.host.is_some() {
+        return json!({
+            "path": document.path,
+            "version": document.version,
+            "text": document.text,
+            "offset": sent_offset(document, offset),
+            "injected": true,
+        });
+    }
     json!({
         "path": document.path,
         "version": document.version,
@@ -375,6 +486,13 @@ pub fn hover(
     })?;
     if raw.markdown.trim().is_empty() {
         return Ok(None);
+    }
+    if let Some(host) = &document.host {
+        let mut answer = answer.clone();
+        if !host.place(&mut answer) {
+            answer = json!({ "markdown": raw.markdown });
+        }
+        return hover(plugin, &host.document, &answer);
     }
     let text = &document.text;
     let (from, to) = match (raw.start, raw.end) {
@@ -554,6 +672,11 @@ pub fn completions(
     offset: usize,
     answer: &Value,
 ) -> Result<Completions> {
+    if let Some(host) = &document.host {
+        let at = sent_offset(document, offset);
+        let answer = host.completions(&document.text, at, answer);
+        return completions(plugin, &host.document, offset, &answer);
+    }
     let raw: RawCompletions = serde_json::from_value(answer.clone()).map_err(|e| {
         Error::new("language.service.answer")
             .with("plugin", plugin.as_str())
@@ -561,12 +684,7 @@ pub fn completions(
     })?;
     let text = &document.text;
     let at = byte_offset(text, offset);
-    let word = text[..at]
-        .char_indices()
-        .rev()
-        .take_while(|(_, c)| c.is_alphanumeric() || *c == '_' || *c == '$')
-        .last()
-        .map_or(at, |(start, _)| start);
+    let word = word_before(text, at);
     let width = raw.items.len().to_string().len();
     let mut items = Vec::new();
     for (index, item) in raw.items.into_iter().enumerate() {
@@ -619,6 +737,14 @@ struct RawTarget {
     path: PathBuf,
     start: usize,
     end: usize,
+}
+
+/// The places `answer` names, those in a text injected in a file as places of that file.
+pub fn on_host(document: &ServedDocument, answer: Value) -> Value {
+    match &document.host {
+        Some(host) => host.places(&document.path, &answer),
+        None => answer,
+    }
 }
 
 /// The places of a `definition` answer, each in the text `text_of` gives for its file (the

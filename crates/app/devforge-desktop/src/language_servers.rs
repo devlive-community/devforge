@@ -87,6 +87,7 @@ use crate::language_services::{self, ServedDocument, ServiceDef};
 use crate::projects::Shell;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::SettingsService;
+use crate::structure::Structures;
 
 /// The platform's extension point for language servers.
 pub const LANGUAGE_SERVER_POINT: &str = "org.devlive.devforge.platform.languageServer";
@@ -451,6 +452,8 @@ pub struct LanguageServers {
     defs: RwLock<Vec<ServerDef>>,
     /// The plugins' language services (see [`crate::language_services`]).
     services: RwLock<Vec<Arc<ServiceDef>>>,
+    /// Which texts of other languages files hold; set once.
+    structures: OnceLock<Weak<Structures>>,
     state: Mutex<State>,
     documents: Arc<Documents>,
     decorations: Arc<Decorations>,
@@ -528,6 +531,7 @@ impl LanguageServers {
         Arc::new_cyclic(|this| Self {
             defs: RwLock::default(),
             services: RwLock::default(),
+            structures: OnceLock::new(),
             state: Mutex::default(),
             documents,
             decorations,
@@ -1190,11 +1194,93 @@ impl LanguageServers {
             path,
             version: info.version,
             text: info.text,
+            host: None,
         };
         Ok(services
             .into_iter()
             .map(|def| (def.provider(), Answerer::Code(def, document.clone())))
             .collect())
+    }
+
+    /// Where the texts of other languages in files are known from; set once.
+    pub fn set_structures(&self, structures: Weak<Structures>) {
+        let _ = self.structures.set(structures);
+    }
+
+    /// The services that answer for text of their language injected in the file at `path`.
+    fn injected_services(&self, path: &Path) -> Vec<Arc<ServiceDef>> {
+        let mut services: Vec<Arc<ServiceDef>> = self
+            .services
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|def| def.injected)
+            .cloned()
+            .collect();
+        if services.is_empty() {
+            return services;
+        }
+        let languages = self
+            .structures
+            .get()
+            .and_then(Weak::upgrade)
+            .map(|structures| structures.injected_languages(path))
+            .unwrap_or_default();
+        services.retain(|def| languages.contains(&def.language));
+        services
+    }
+
+    /// The services that answer `capability` at the UTF-16 `offset` of document `id` because
+    /// text of their language is injected there; asked before the file's own providers.
+    fn injected(&self, id: DocumentId, offset: usize, capability: &str) -> Vec<Routed> {
+        let Ok(info) = self.documents.get(id) else {
+            return Vec::new();
+        };
+        let path = PathBuf::from(&info.path);
+        if !path.is_absolute() || info.text.len() > language_services::MAX_BYTES {
+            return Vec::new();
+        }
+        let mut services = self.injected_services(&path);
+        services.retain(|def| def.answers(capability));
+        if services.is_empty() {
+            return Vec::new();
+        }
+        let Some(structures) = self.structures.get().and_then(Weak::upgrade) else {
+            return Vec::new();
+        };
+        let texts = match structures.injected(&path, info.version, &info.text) {
+            Ok(texts) => texts,
+            Err(error) => {
+                tracing::debug!(%error, "injected text could not be read");
+                return Vec::new();
+            }
+        };
+        let at = language_services::byte_offset(&info.text, offset);
+        let Some(text) = u32::try_from(at)
+            .ok()
+            .and_then(|at| texts.iter().find(|t| t.fragment.inside(at).is_some()))
+        else {
+            return Vec::new();
+        };
+        let document = ServedDocument {
+            path: PathBuf::from(&text.path),
+            version: info.version,
+            text: text.fragment.text.clone(),
+            host: Some(Arc::new(language_services::Host {
+                document: ServedDocument {
+                    path,
+                    version: info.version,
+                    text: info.text,
+                    host: None,
+                },
+                fragment: text.fragment.clone(),
+            })),
+        };
+        services
+            .into_iter()
+            .filter(|def| def.language == text.language)
+            .map(|def| (def.provider(), Answerer::Code(def, document.clone())))
+            .collect()
     }
 
     /// Whether `running` is the first of `servers` that problems are routed to: before them,
@@ -1380,6 +1466,13 @@ impl LanguageServers {
             .map(|(provider, _)| provider.clone())
             .collect();
         let completion = routed("completionProvider", "completion");
+        // Text of other languages in the file has services of its own.
+        let injected = self
+            .documents
+            .get(id)
+            .map(|info| self.injected_services(Path::new(&info.path)))
+            .unwrap_or_default();
+        let inside = |capability: &str| injected.iter().any(|def| def.answers(capability));
         let mut triggers: Vec<String> = Vec::new();
         for (_, answerer) in &completion {
             let characters = match answerer {
@@ -1391,6 +1484,13 @@ impl LanguageServers {
             for character in characters {
                 if !triggers.contains(&character) {
                     triggers.push(character);
+                }
+            }
+        }
+        for def in injected.iter().filter(|def| def.answers("completion")) {
+            for character in &def.triggers {
+                if !triggers.contains(character) {
+                    triggers.push(character.clone());
                 }
             }
         }
@@ -1411,9 +1511,10 @@ impl LanguageServers {
         }
         json!({
             "servers": servers,
-            "completion": !completion.is_empty(),
-            "hover": !routed("hoverProvider", "hover").is_empty(),
-            "definition": !routed("definitionProvider", "definition").is_empty(),
+            "completion": !completion.is_empty() || inside("completion"),
+            "hover": !routed("hoverProvider", "hover").is_empty() || inside("hover"),
+            "definition": !routed("definitionProvider", "definition").is_empty()
+                || inside("definition"),
             "implementation": !routed("implementationProvider", "implementation").is_empty(),
             "typeDefinition": !routed("typeDefinitionProvider", "typeDefinition").is_empty(),
             "references": !routed("referencesProvider", "references").is_empty(),
@@ -1441,7 +1542,9 @@ impl LanguageServers {
         offset: usize,
         trigger: Option<&str>,
     ) -> Result<Completions> {
-        let routed = self.routed(id, Some(version), Some("completionProvider"), "completion")?;
+        let mut routed =
+            self.routed(id, Some(version), Some("completionProvider"), "completion")?;
+        routed.splice(0..0, self.injected(id, offset, "completion"));
         let (adding, routed): (Vec<Routed>, Vec<Routed>) = routed
             .into_iter()
             .partition(|(_, answerer)| answerer.adds());
@@ -1535,7 +1638,8 @@ impl LanguageServers {
     }
 
     pub fn hover(&self, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
-        let routed = self.routed(id, Some(version), Some("hoverProvider"), "hover")?;
+        let mut routed = self.routed(id, Some(version), Some("hoverProvider"), "hover")?;
+        routed.splice(0..0, self.injected(id, offset, "hover"));
         let this = self.this.clone();
         let found = self.ask(
             routed,
@@ -2345,7 +2449,9 @@ impl LanguageServers {
     /// The places `kind` asks for about what is at `offset`, from the first provider that knows.
     fn places(&self, kind: Places, id: DocumentId, version: u64, offset: usize) -> Result<Value> {
         let capability = kind.capability();
-        let routed = self.routed(id, Some(version), Some(kind.server_provider()), capability)?;
+        let mut routed =
+            self.routed(id, Some(version), Some(kind.server_provider()), capability)?;
+        routed.splice(0..0, self.injected(id, offset, capability));
         let this = self.this.clone();
         let found = self.ask(
             routed,
@@ -2376,6 +2482,7 @@ impl LanguageServers {
                         capability,
                         &language_services::place_params(document, offset),
                     )?;
+                    let answer = language_services::on_host(document, answer);
                     language_services::targets(&def.plugin, &answer, |path| {
                         servers
                             .documents

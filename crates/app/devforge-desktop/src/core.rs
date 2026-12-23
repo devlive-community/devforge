@@ -536,6 +536,7 @@ impl Core {
         language_servers.set_scheme_owner(move |scheme| served.upgrade()?.owner(scheme));
         // A plugin routed the problems of its language gives them with its structure.
         let routing = Arc::downgrade(&language_servers);
+        language_servers.set_structures(Arc::downgrade(&structures));
         structures.set_problems_from(move |plugin, path| {
             routing
                 .upgrade()

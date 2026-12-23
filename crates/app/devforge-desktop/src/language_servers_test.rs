@@ -1785,3 +1785,118 @@ fn a_service_that_adds_is_asked_first_and_its_completions_join_the_others() {
     assert_eq!(complete(1), ["ospecial", "ousual"]);
     assert_eq!(complete(0), ["ousual"]);
 }
+
+#[test]
+fn a_service_answers_for_its_language_inside_files_of_others() {
+    use crate::structure::{ProviderDef, Structures};
+
+    let f = fixture();
+    let manifest = |name: &str| {
+        Manifest::parse(&format!(
+            "schema = 1\n[plugin]\nid = \"com.example.{name}\"\nname = \"n\"\nversion = \"1.0.0\"\n\
+             [compatibility]\nplatform = \">=0.1.0\"\n"
+        ))
+        .expect("manifest")
+    };
+    let structures = Arc::new(Structures::new());
+    structures.add(ProviderDef {
+        plugin: manifest("host").id().clone(),
+        language: "host".into(),
+        implementation: "host".into(),
+        extensions: vec![".host".into()],
+        filenames: Vec::new(),
+    });
+    structures.add_injector(
+        crate::injection::injector_def(
+            manifest("guest").id(),
+            &json!({ "host": "host", "language": "guest", "place": "any" }),
+        )
+        .expect("injector"),
+    );
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&reads);
+    structures.set_caller(move |_, _, _, _| {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        // `é[one][two]`: what is between the brackets.
+        Ok(json!({ "injections": [
+            { "language": "guest", "pieces": [[3, 6], [8, 11]], "separator": " " }
+        ] }))
+    });
+    f.servers.set_structures(Arc::downgrade(&structures));
+    f.servers.add_service(
+        crate::language_services::service_def(
+            &manifest("guest"),
+            &json!({
+                "id": "svc", "language": "guest", "impl": "guest", "extensions": [".guest"],
+                "capabilities": ["completion", "definition", "hover"], "triggers": ["."],
+                "injected": true,
+            }),
+        )
+        .expect("service"),
+    );
+    let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let heard = Arc::clone(&asked);
+    f.servers.set_caller(move |_, _, method, args| {
+        heard.lock().expect("asked").push(args.clone());
+        Ok(match method {
+            "completion" => json!({ "items": [
+                { "label": "twice" },
+                { "label": "over both", "start": 0, "end": 6 },
+            ] }),
+            "hover" => json!({ "markdown": "two", "start": 4, "end": 7 }),
+            _ => json!([{ "path": args["path"], "start": 0, "end": 3 }]),
+        })
+    });
+    let file = f.dir.path().join("a.host");
+    std::fs::write(&file, "é[one][two]\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+
+    let what = f.servers.info(info.id);
+    assert_eq!(what["completion"], json!(true));
+    assert_eq!(what["definition"], json!(true));
+    assert_eq!(what["triggerCharacters"], json!(["."]));
+
+    // After `tw`: page offset 9, byte 10, and byte 6 of `one two`.
+    let found = f
+        .servers
+        .completion(info.id, info.version, 9, None)
+        .expect("completion");
+    assert_eq!(found.items.len(), 1, "one that is over a tag is left out");
+    assert_eq!((found.items[0].from, found.items[0].to), (7, 9));
+    {
+        let asked = asked.lock().expect("asked");
+        assert_eq!(asked[0]["text"], json!("one two"));
+        assert_eq!(asked[0]["offset"], json!(6));
+        assert_eq!(asked[0]["injected"], json!(true));
+        assert!(
+            asked[0]["path"]
+                .as_str()
+                .is_some_and(|p| p.ends_with("a.host#0"))
+        );
+    }
+    let hover = f.servers.hover(info.id, info.version, 8).expect("hover");
+    assert_eq!((&hover["from"], &hover["to"]), (&json!(7), &json!(10)));
+    let place = f
+        .servers
+        .definition(info.id, info.version, 8)
+        .expect("definition");
+    assert_eq!(place[0]["range"]["start"]["character"], json!(2));
+    assert_eq!(
+        place[0]["path"].as_str().map(std::path::PathBuf::from),
+        Some(file)
+    );
+    assert_eq!(
+        reads.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "the text did not change"
+    );
+
+    // Outside the pieces nobody is asked.
+    let before = asked.lock().expect("asked").len();
+    let found = f
+        .servers
+        .completion(info.id, info.version, 0, None)
+        .expect("completion");
+    assert!(found.items.is_empty());
+    assert_eq!(asked.lock().expect("asked").len(), before);
+}

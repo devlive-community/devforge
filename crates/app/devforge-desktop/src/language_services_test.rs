@@ -90,6 +90,7 @@ fn offsets_go_between_the_page_and_bytes() {
         path: PathBuf::from("/p/A.java"),
         version: 3,
         text: text.to_string(),
+        host: None,
     };
     let params = place_params(&document, 4);
     assert_eq!(params["offset"], json!(7));
@@ -131,6 +132,7 @@ fn hovers_say_what_they_are_about_in_the_page_s_offsets() {
         path: PathBuf::from("/p/A.java"),
         version: 1,
         text: "héllo wörld".to_string(),
+        host: None,
     };
     // "wörld": bytes 7 to 13, UTF-16 6 to 11.
     let found = hover(
@@ -177,6 +179,7 @@ fn completions_replace_the_word_before_the_offset_unless_they_say() {
         path: PathBuf::from("/p/A.java"),
         version: 2,
         text: "é.siz x".to_string(),
+        host: None,
     };
     // After "siz": UTF-16 5, byte 6.
     let params = completion_params(&document, 5, Some("."));

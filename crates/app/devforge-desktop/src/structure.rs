@@ -44,8 +44,9 @@
 //! with offsets outside the text are left out. Files larger than [`MAX_BYTES`] get no
 //! structure.
 
+use std::hash::{Hash, Hasher};
 use std::path::Path;
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{DocumentId, DocumentSnapshot};
@@ -240,10 +241,32 @@ pub struct Structures {
     injectors: RwLock<Vec<InjectorDef>>,
     caller: OnceLock<Box<Caller>>,
     problems_from: OnceLock<Box<ProblemsFrom>>,
+    injected: Mutex<Vec<KeptInjected>>,
 }
 
 /// Whether a plugin gives the problems of a file (see [`Structures::set_problems_from`]).
 type ProblemsFrom = dyn Fn(&PluginId, &Path) -> bool + Send + Sync;
+
+/// How many files' injected texts are kept.
+const KEPT_INJECTED: usize = 8;
+
+/// A piece of another language in a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InjectedText {
+    pub language: String,
+    /// `<host path>#<n>`.
+    pub path: String,
+    pub fragment: Fragment,
+}
+
+/// The injected texts of a file, by its path and what its text hashes to.
+type KeptInjected = (String, u64, Arc<Vec<InjectedText>>);
+
+fn hash_of(text: &str) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
 
 impl std::fmt::Debug for Structures {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -302,6 +325,101 @@ impl Structures {
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .push(def);
+        self.forget_injected();
+    }
+
+    fn kept_injected(&self) -> std::sync::MutexGuard<'_, Vec<KeptInjected>> {
+        self.injected.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn forget_injected(&self) {
+        self.kept_injected().clear();
+    }
+
+    /// Keeps the injected texts `injections` mark in the file at `path` of `text`.
+    fn keep_injected(
+        &self,
+        path: &str,
+        text: &str,
+        injections: &[RawInjection],
+    ) -> Arc<Vec<InjectedText>> {
+        let texts: Vec<InjectedText> = injections
+            .iter()
+            .take(MAX_INJECTIONS)
+            .enumerate()
+            .filter_map(|(n, injection)| {
+                Some(InjectedText {
+                    language: injection.language.clone(),
+                    path: format!("{path}#{n}"),
+                    fragment: Fragment::new(text, injection)?,
+                })
+            })
+            .collect();
+        let texts = Arc::new(texts);
+        let mut kept = self.kept_injected();
+        kept.retain(|(known, _, _)| known != path);
+        if kept.len() >= KEPT_INJECTED {
+            kept.remove(0);
+        }
+        kept.push((path.to_string(), hash_of(text), Arc::clone(&texts)));
+        texts
+    }
+
+    /// The languages injectors put in the file at `path`.
+    pub fn injected_languages(&self, path: &Path) -> Vec<String> {
+        let Some(provider) = self.provider_for(path) else {
+            return Vec::new();
+        };
+        let mut languages: Vec<String> = self
+            .injectors
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|d| !provider.language.is_empty() && d.host == provider.language)
+            .map(|d| d.language.clone())
+            .collect();
+        languages.sort();
+        languages.dedup();
+        languages
+    }
+
+    /// The pieces of other languages in the file at `path` of `text`: those its structure was
+    /// last read with, else as its provider marks them now.
+    pub fn injected(
+        &self,
+        path: &Path,
+        version: u64,
+        text: &str,
+    ) -> Result<Arc<Vec<InjectedText>>> {
+        let Some(provider) = self.provider_for(path) else {
+            return Ok(Arc::default());
+        };
+        let injectors = self.injectors_for(&provider.language);
+        if injectors.is_empty() || text.len() > MAX_BYTES {
+            return Ok(Arc::default());
+        }
+        let path = path.display().to_string();
+        let hash = hash_of(text);
+        if let Some((_, _, texts)) = self
+            .kept_injected()
+            .iter()
+            .find(|(known, of, _)| *known == path && *of == hash)
+        {
+            return Ok(Arc::clone(texts));
+        }
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("structure.unavailable"))?;
+        let args = json!({
+            "path": path,
+            "version": version,
+            "text": text,
+            "injectors": injectors,
+        });
+        let answer = caller(&provider.plugin, &provider.implementation, ANALYZE, &args)?;
+        let raw = parse_answer(&provider.plugin, answer)?;
+        Ok(self.keep_injected(&path, text, &raw.injections))
     }
 
     pub fn remove_plugin(&self, plugin: &PluginId) {
@@ -313,6 +431,7 @@ impl Structures {
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|d| &d.plugin != plugin);
+        self.forget_injected();
     }
 
     /// The provider of `language`, the first added.
@@ -385,15 +504,17 @@ impl Structures {
         let mut raw = parse_answer(&provider.plugin, answer)?;
         let mut injected = Vec::new();
         let injections = std::mem::take(&mut raw.injections);
-        for (n, injection) in injections.iter().take(MAX_INJECTIONS).enumerate() {
-            let Some(target) = self.provider_of(&injection.language) else {
-                continue;
-            };
-            let Some(fragment) = Fragment::new(&text, injection) else {
+        for InjectedText {
+            language,
+            path,
+            fragment,
+        } in self.keep_injected(&path, &text, &injections).iter()
+        {
+            let Some(target) = self.provider_of(language) else {
                 continue;
             };
             let args = json!({
-                "path": format!("{path}#{n}"),
+                "path": path,
                 "version": snapshot.version,
                 "text": fragment.text,
                 "injected": true,
@@ -405,7 +526,7 @@ impl Structures {
             let Ok(answer) = parse_answer(&target.plugin, answer) else {
                 continue;
             };
-            merge(&mut raw, &fragment, &target.plugin, answer);
+            merge(&mut raw, fragment, &target.plugin, answer);
             if !injected.contains(&target.plugin) {
                 injected.push(target.plugin);
             }

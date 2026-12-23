@@ -16,13 +16,17 @@
 //!
 //! The host provider hears the injectors meant for it as `injectors`
 //! (`[{language, place, pattern}]`) in its `analyze` arguments, and may answer, beside its
-//! structure, `injections`: `[{language, pieces, prefix?, suffix?}]`. `pieces` are `[start,
-//! end]` byte ranges of the host's text, in order and apart; the injected text is `prefix`,
-//! the pieces one after another, then `suffix`. A host may mark injections of its own accord
+//! structure, `injections`: `[{language, pieces, prefix?, suffix?, separator?}]`. `pieces` are
+//! `[start, end]` byte ranges of the host's text, in order and apart; the injected text is
+//! `prefix`, the pieces one after another with `separator` between them, then `suffix`. A host
+//! may mark injections of its own accord
 //! too. Each injected text goes to the structure provider whose language it names, with the
 //! path `<host path>#<n>` and `injected: true`; its folds, selection ranges, pairs, problems
 //! and colors come back on the host's text. Its outline does not, and injections inside
 //! injected text are not followed.
+//!
+//! Language services that say `injected = true` complete, explain and navigate injected text of
+//! their language the same way (see [`crate::language_services`]).
 
 use devforge_base::{Error, PluginId, Result};
 use serde::Deserialize;
@@ -33,7 +37,7 @@ use crate::structure::{RawDiagnostic, RawHighlight, RawPair, RawSpan, RawStructu
 /// The platform's extension point for injectors.
 pub const INJECTOR_POINT: &str = "org.devlive.devforge.platform.languageInjector";
 /// The most injections followed in one file.
-pub const MAX_INJECTIONS: usize = 64;
+pub const MAX_INJECTIONS: usize = 256;
 
 /// One injector, as its plugin's manifest contributes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +85,8 @@ pub struct RawInjection {
     pub pieces: Vec<RawSpan>,
     pub prefix: String,
     pub suffix: String,
+    /// What stands between two pieces.
+    pub separator: String,
 }
 
 /// The injected text of one injection and how its offsets map onto the host's.
@@ -102,6 +108,9 @@ impl Fragment {
             if start < last || end < start {
                 return None;
             }
+            if !pieces.is_empty() {
+                text.push_str(&injection.separator);
+            }
             let piece = host.get(usize::try_from(start).ok()?..usize::try_from(end).ok()?)?;
             pieces.push((start, end, u32::try_from(text.len()).ok()?));
             text.push_str(piece);
@@ -115,8 +124,8 @@ impl Fragment {
     }
 
     /// The host offset of `offset` of the text. At the seam of two pieces, a start goes to the
-    /// later piece and an end to the earlier; in the prefix or the suffix it goes to the
-    /// nearest piece.
+    /// later piece and an end to the earlier; in the prefix, a separator or the suffix it goes
+    /// to a piece next to it.
     fn point(&self, offset: u32, start: bool) -> u32 {
         let (first, last) = (self.pieces[0], self.pieces[self.pieces.len() - 1]);
         if offset <= first.2 {
@@ -124,6 +133,9 @@ impl Fragment {
         }
         for &(from, to, at) in &self.pieces {
             let end = at + (to - from);
+            if offset < at {
+                return from;
+            }
             if offset < end || (offset == end && !start) {
                 return from + (offset - at);
             }
@@ -154,6 +166,22 @@ impl Fragment {
                 (lo < hi).then(|| (from + (lo - at), from + (hi - at)))
             })
             .collect()
+    }
+
+    /// The offset in the text of the host's `offset`, in a piece or at either end of one.
+    pub fn inside(&self, offset: u32) -> Option<u32> {
+        self.pieces
+            .iter()
+            .find(|&&(from, to, _)| from <= offset && offset <= to)
+            .map(|&(from, _, at)| at + (offset - from))
+    }
+
+    /// The host range of `[start, end]` of the text when one piece holds all of it.
+    pub fn within(&self, (start, end): RawSpan) -> Option<RawSpan> {
+        self.pieces
+            .iter()
+            .find(|&&(from, to, at)| at <= start && start <= end && end <= at + (to - from))
+            .map(|&(from, _, at)| (from + (start - at), from + (end - at)))
     }
 
     /// The host ranges of the pieces.

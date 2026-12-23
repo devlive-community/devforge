@@ -14,6 +14,7 @@ fn injection(pieces: &[(u32, u32)], prefix: &str, suffix: &str) -> RawInjection 
         pieces: pieces.to_vec(),
         prefix: prefix.into(),
         suffix: suffix.into(),
+        ..RawInjection::default()
     }
 }
 
@@ -131,4 +132,22 @@ fn an_injected_answer_lands_on_the_host_text() {
     // The host's string keeps its quotes; the piece takes the injected colors.
     assert_eq!(of("string"), Some(vec![3, 4, 10, 11, 8, 9]));
     assert_eq!(of("number"), Some(vec![5, 6]));
+}
+
+#[test]
+fn pieces_are_kept_apart_by_the_separator_and_found_from_the_host() {
+    let host = "<a>x y</a><b>z</b>";
+    let mut raw = injection(&[(3, 6), (13, 14)], "", "");
+    raw.separator = " ".into();
+    let fragment = Fragment::new(host, &raw).expect("text");
+    assert_eq!(fragment.text, "x y z");
+    assert_eq!(fragment.inside(3), Some(0));
+    assert_eq!(fragment.inside(6), Some(3), "at the end of a piece");
+    assert_eq!(fragment.inside(14), Some(5));
+    assert_eq!(fragment.inside(8), None);
+    assert_eq!(fragment.within((2, 3)), Some((5, 6)));
+    assert_eq!(fragment.within((4, 5)), Some((13, 14)));
+    assert_eq!(fragment.within((2, 5)), None, "over the tags");
+    assert_eq!(fragment.span((4, 5)), Some((13, 14)));
+    assert_eq!(fragment.span((2, 5)), Some((5, 14)));
 }
