@@ -5,31 +5,37 @@
 import { type EditorState, type Extension, StateField } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
-/** Where the end written starts and stops. */
-type Range = { from: number; to: number } | null;
+/** Where an end written starts and stops. */
+interface Range {
+  from: number;
+  to: number;
+}
 
-const written = StateField.define<Range>({
-  create: () => null,
-  update(range, tr) {
-    const head = tr.state.selection.main.head;
-    if (tr.isUserEvent("input.complete") && tr.docChanged) {
-      const end = tr.state.sliceDoc(head - 1, head + 2).match(/^\((\);?)/)?.[1];
-      return end && tr.state.selection.main.empty ? { from: head, to: head + end.length } : null;
+/** The ends still to come, the innermost last: an argument may be completed as well. */
+const written = StateField.define<Range[]>({
+  create: () => [],
+  update(ranges, tr) {
+    if (ranges.length === 0 && !tr.isUserEvent("input.complete")) return ranges;
+    const { main } = tr.state.selection;
+    const line = tr.state.doc.lineAt(main.head);
+    const kept = ranges.flatMap((range): Range[] => {
+      const from = tr.changes.mapPos(range.from, 1);
+      const to = tr.changes.mapPos(range.to, -1);
+      // Changed, left for another line or gone over: it is the user's own now.
+      if (to - from !== range.to - range.from || from < line.from || to > line.to || main.head >= to) return [];
+      return [{ from: Math.max(from, main.head), to }];
+    });
+    if (tr.isUserEvent("input.complete") && tr.docChanged && main.empty) {
+      const end = tr.state.sliceDoc(main.head - 1, main.head + 2).match(/^\((\);?)/)?.[1];
+      if (end) kept.push({ from: main.head, to: main.head + end.length });
     }
-    if (!range) return null;
-    const from = tr.changes.mapPos(range.from, 1);
-    const to = tr.changes.mapPos(range.to, -1);
-    // Changed, or left for another line: it is the user's own now.
-    if (to - from !== range.to - range.from) return null;
-    if (tr.state.doc.lineAt(head).number !== tr.state.doc.lineAt(from).number) return null;
-    // What was gone over is no longer to come.
-    return head > from ? (head < to ? { from: head, to } : null) : { from, to };
+    return kept;
   },
 });
 
 /** Whether typing `text` at the cursor goes over what a completion wrote there. */
 export function goesOver(state: EditorState, text: string): boolean {
-  const range = state.field(written, false);
+  const range = state.field(written, false)?.at(-1);
   const main = state.selection.main;
   if (!range || !main.empty || main.head !== range.from || text.length !== 1) return false;
   return state.sliceDoc(main.head, main.head + 1) === text;

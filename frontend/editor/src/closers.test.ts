@@ -32,3 +32,17 @@ test("what the user left or wrote is typed as ever", () => {
   const left = completed("println()", 8).update({ selection: { anchor: 16 } }).state;
   assert.equal(goesOver(left.update({ selection: { anchor: 12 } }).state, ")"), false);
 });
+
+test("an argument completed as well leaves the end around it", () => {
+  let state = completed("println();", 8);
+  state = state.update({ changes: { from: 12, insert: "sub()" }, selection: { anchor: 16 }, userEvent: "input.complete" }).state;
+  assert.equal(goesOver(state, ")"), true, "the argument's own");
+  state = state.update({ selection: { anchor: 17 } }).state;
+  assert.equal(goesOver(state, ")"), true, "the one around it");
+  state = state.update({ selection: { anchor: 18 } }).state;
+  assert.equal(goesOver(state, ";"), true);
+  // One without arguments has no end of its own.
+  state = completed("println();", 8);
+  state = state.update({ changes: { from: 12, insert: "size()" }, selection: { anchor: 18 }, userEvent: "input.complete" }).state;
+  assert.equal(goesOver(state, ")"), true);
+});
