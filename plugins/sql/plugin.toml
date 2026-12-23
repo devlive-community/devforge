@@ -121,7 +121,7 @@ title = "settings.dialect"
 description = "settings.dialect.hint"
 
 [[settings.properties]]
-key = "format.words"
+key = "formatWords"
 type = "string"
 default = "keep"
 enum = ["keep", "upper", "lower"]
@@ -130,7 +130,7 @@ title = "settings.format.words"
 description = "settings.format.words.hint"
 
 [[settings.properties]]
-key = "format.indentSize"
+key = "formatIndentSize"
 type = "integer"
 minimum = 1
 maximum = 16
@@ -139,7 +139,7 @@ title = "settings.format.indentSize"
 description = "settings.format.indentSize.hint"
 
 [[settings.properties]]
-key = "format.lineWidth"
+key = "formatLineWidth"
 type = "integer"
 minimum = 40
 maximum = 400

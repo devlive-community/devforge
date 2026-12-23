@@ -33,9 +33,9 @@ use crate::project::Projects;
 /// The setting naming the database.
 const DIALECT: &str = "sql.dialect";
 /// The settings of the layout.
-const WORDS: &str = "sql.format.words";
-const INDENT: &str = "sql.format.indentSize";
-const WIDTH: &str = "sql.format.lineWidth";
+const WORDS: &str = "sql.formatWords";
+const INDENT: &str = "sql.formatIndentSize";
+const WIDTH: &str = "sql.formatLineWidth";
 
 /// The SQL plugin as the IDE runs it.
 #[derive(Debug, Default)]
