@@ -723,6 +723,7 @@ pub fn completions(
             filter: item.filter.unwrap_or_else(|| item.label.clone()),
             deprecated: item.deprecated,
             snippet: item.snippet,
+            select: None,
             label: item.label,
         });
     }

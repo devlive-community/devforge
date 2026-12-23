@@ -19,6 +19,7 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 
+import { completionClosers } from "./closers.ts";
 import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from "./annotations.ts";
 import { coverage, setCoverage, type CoverageLines } from "./coverage.ts";
 import { refreshRunResults, runPlaces, setRunPlaces, type RunPlace, type RunPlaceHandlers } from "./runPlaces.ts";
@@ -466,6 +467,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),
     bracketMatching(),
+    completionClosers(),
     closeBrackets(),
     rectangularSelection(),
     crosshairCursor(),

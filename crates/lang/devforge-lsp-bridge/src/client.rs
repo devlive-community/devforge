@@ -133,8 +133,8 @@ impl std::fmt::Debug for LanguageServer {
     }
 }
 
-/// What the IDE can do, as `initialize` tells the server. Snippets are not taken: inserted
-/// text is plain.
+/// What the IDE can do, as `initialize` tells the server. Of a snippet the text is taken and
+/// where its first stop is, so that a method comes with its parentheses.
 pub fn client_capabilities() -> Value {
     json!({
         "general": { "positionEncodings": ["utf-16"] },
@@ -148,7 +148,7 @@ pub fn client_capabilities() -> Value {
             "completion": {
                 "contextSupport": true,
                 "completionItem": {
-                    "snippetSupport": false,
+                    "snippetSupport": true,
                     "documentationFormat": ["markdown", "plaintext"],
                     "deprecatedSupport": true,
                     "labelDetailsSupport": true,

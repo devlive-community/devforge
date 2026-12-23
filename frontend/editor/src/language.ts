@@ -105,6 +105,8 @@ export interface CompletionItem extends TextEdit {
   sort: string;
   filter: string;
   deprecated: boolean;
+  /** What to select in `insert` once it is in, from its start; its end without it. */
+  select?: [number, number];
   /** `insert` is a template with fields to fill in (`${name}`, `${1:name}`, `${0}`). */
   snippet?: boolean;
 }
@@ -247,7 +249,7 @@ export function completionResult(answer: Completions, offset: number): Completio
   }
   const options: Completion[] = answer.items.map((item, index) => {
     const extra = item.additionalEdits ?? [];
-    const own = item.from === from && item.to === offset && extra.length === 0;
+    const own = item.from === from && item.to === offset && extra.length === 0 && !item.select && !item.insert.endsWith(";");
     const type = completionType(item.kind);
     const documentation = item.documentation;
     if (item.snippet) {
@@ -278,13 +280,22 @@ export function completionResult(answer: Completions, offset: number): Completio
         : (view: EditorView, _completion: Completion, applyFrom: number, applyTo: number) => {
             // Typing since the question moves the end of the replaced word.
             const end = item.to + (applyTo - offset);
+            const start = item.from === from ? applyFrom : item.from;
+            // A statement whose semicolon is there already does not get a second one.
+            const after = Math.max(end, applyTo);
+            const insert =
+              item.insert.endsWith(";") && view.state.sliceDoc(after, after + 1) === ";" ? item.insert.slice(0, -1) : item.insert;
             const changes: ChangeSpec[] = [
-              { from: item.from === from ? applyFrom : item.from, to: Math.max(end, applyTo), insert: item.insert },
+              { from: start, to: after, insert },
               ...extra.filter((e) => e.to <= from || e.from >= item.to).map((e) => ({ ...e })),
             ];
             const main = view.state.changes(changes);
-            const cursor = main.mapPos(Math.max(end, applyTo), 1);
-            view.dispatch({ changes: main, selection: { anchor: cursor }, userEvent: "input.complete", scrollIntoView: true });
+            const cursor = main.mapPos(after, 1);
+            const written = cursor - insert.length;
+            const selection = item.select
+              ? { anchor: written + item.select[0], head: written + item.select[1] }
+              : { anchor: cursor };
+            view.dispatch({ changes: main, selection, userEvent: "input.complete", scrollIntoView: true });
           },
     };
   });

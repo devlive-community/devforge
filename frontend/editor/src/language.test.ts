@@ -230,3 +230,20 @@ test("a hierarchy is shown when the provider has its top, and said when not", as
   assert.deepEqual(shown, [["type", 1]]);
   assert.deepEqual(none, ["typeHierarchy", "callHierarchy"]);
 });
+
+test("a method comes with its parentheses, the cursor between them", () => {
+  const result = completionResult(
+    { version: 1, incomplete: false, items: [item("println", 4, 7, { insert: "println();", select: [8, 8] })] },
+    7,
+  );
+  const option = result?.options[0];
+  // One more letter was typed since.
+  const view = headless(EditorState.create({ doc: "out.prin", selection: EditorSelection.cursor(8) }));
+  (option?.apply as (view: EditorView, completion: unknown, from: number, to: number) => void)(view, option, 4, 8);
+  assert.equal(view.state.doc.toString(), "out.println();");
+  assert.equal(view.state.selection.main.head, 12);
+  // The semicolon there already is the statement's.
+  const ended = headless(EditorState.create({ doc: "out.pri;", selection: EditorSelection.cursor(7) }));
+  (option?.apply as (view: EditorView, completion: unknown, from: number, to: number) => void)(ended, option, 4, 7);
+  assert.equal(ended.state.doc.toString(), "out.println();");
+});

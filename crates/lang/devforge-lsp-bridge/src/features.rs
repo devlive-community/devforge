@@ -75,6 +75,9 @@ pub struct CompletionItem {
     /// or `${1:name}` in that order, `${0}` the last stop; `\{` and `\}` are braces.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub snippet: bool,
+    /// What to select in `insert` once it is in, in UTF-16 from its start; its end without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub select: Option<(usize, usize)>,
 }
 
 /// The server's completions.
@@ -144,9 +147,24 @@ fn word_start(text: &str, lines: &LineIndex, offset: usize) -> usize {
     offset - word
 }
 
-/// The text a snippet inserts: placeholders keep their default text, tab stops go.
-pub fn plain_snippet(snippet: &str) -> String {
+/// The text a snippet inserts: placeholders keep their default text, tab stops go. With it,
+/// what its first stop covers in UTF-16 of the text (`$0` when there is no other), or `None`
+/// without a stop.
+pub fn plain_snippet(snippet: &str) -> (String, Option<(usize, usize)>) {
     let mut out = String::with_capacity(snippet.len());
+    let mut stops = Vec::new();
+    expand(snippet, &mut out, &mut stops);
+    // `$0` is where the cursor goes last.
+    let first = stops
+        .into_iter()
+        .min_by_key(|(number, ..)| number.checked_sub(1).unwrap_or(u32::MAX));
+    let units = |text: &str| text.encode_utf16().count();
+    let covers = first.map(|(_, from, to)| (units(&out[..from]), units(&out[..to])));
+    (out, covers)
+}
+
+/// Writes the text of `snippet` to `out` and its stops, by number and bytes of `out`.
+fn expand(snippet: &str, out: &mut String, stops: &mut Vec<(u32, usize, usize)>) {
     let mut chars = snippet.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -174,21 +192,28 @@ pub fn plain_snippet(snippet: &str) -> String {
                     inner.push(next);
                 }
                 let rest = inner.trim_start_matches(|c: char| c.is_ascii_digit());
+                let from = out.len();
                 if let Some(text) = rest.strip_prefix(':') {
-                    out.push_str(&plain_snippet(text));
+                    expand(text, out, stops);
                 } else if let Some(choices) = rest.strip_prefix('|') {
                     out.push_str(choices.split([',', '|']).next().unwrap_or_default());
                 }
+                if let Ok(number) = inner[..inner.len() - rest.len()].parse() {
+                    stops.push((number, from, out.len()));
+                }
             }
             '$' if chars.peek().is_some_and(char::is_ascii_digit) => {
-                while chars.peek().is_some_and(char::is_ascii_digit) {
-                    chars.next();
+                let mut number = String::new();
+                while let Some(digit) = chars.next_if(char::is_ascii_digit) {
+                    number.push(digit);
+                }
+                if let Ok(number) = number.parse() {
+                    stops.push((number, out.len(), out.len()));
                 }
             }
             _ => out.push(c),
         }
     }
-    out
 }
 
 fn text_edit(lines: &LineIndex, value: &Value) -> Option<TextEdit> {
@@ -278,10 +303,10 @@ pub fn completions(document: &SyncedDocument, offset: usize, answer: &Value) -> 
                 to: offset,
                 insert: item["insertText"].as_str().unwrap_or(&label).to_string(),
             });
-            let insert = if snippet {
+            let (insert, select) = if snippet {
                 plain_snippet(&insert)
             } else {
-                insert
+                (insert, None)
             };
             let mut detail = item["detail"].as_str().map(str::to_string);
             if let Some(more) = item["labelDetails"]["description"].as_str()
@@ -295,6 +320,7 @@ pub fn completions(document: &SyncedDocument, offset: usize, answer: &Value) -> 
                     .is_some_and(|tags| tags.contains(&json!(1)));
             Some(CompletionItem {
                 snippet: false,
+                select,
                 sort: item["sortText"].as_str().unwrap_or(&label).to_string(),
                 filter: item["filterText"].as_str().unwrap_or(&label).to_string(),
                 kind: kind(&item["kind"]),

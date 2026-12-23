@@ -45,6 +45,7 @@ fn completions_replace_the_word_typed_unless_they_say_otherwise() {
     assert_eq!(print.sort, "b");
     let macro_item = &got.items[1];
     assert_eq!(macro_item.insert, "println!(fmt)");
+    assert_eq!(macro_item.select, Some((9, 12)));
     assert!(macro_item.deprecated);
     assert_eq!(macro_item.kind, None);
     let private = &got.items[2];
@@ -66,10 +67,16 @@ fn a_list_can_give_every_item_its_range() {
 fn snippets_become_plain_text() {
     assert_eq!(
         plain_snippet("for ${1:i} in ${2:iter} {\n\t$0\n}"),
-        "for i in iter {\n\t\n}"
+        ("for i in iter {\n\t\n}".into(), Some((4, 5)))
     );
-    assert_eq!(plain_snippet("${1|public,private|} \\$x"), "public $x");
-    assert_eq!(plain_snippet("${1:a ${2:b}}"), "a b");
+    assert_eq!(
+        plain_snippet("${1|public,private|} \\$x"),
+        ("public $x".into(), Some((0, 6)))
+    );
+    assert_eq!(plain_snippet("${1:a ${2:b}}"), ("a b".into(), Some((0, 3))));
+    // A method's cursor goes between its parentheses, counted as the page counts.
+    assert_eq!(plain_snippet("值𝄞(${0});"), ("值𝄞();".into(), Some((4, 4))));
+    assert_eq!(plain_snippet("size()"), ("size()".into(), None));
 }
 
 #[test]
