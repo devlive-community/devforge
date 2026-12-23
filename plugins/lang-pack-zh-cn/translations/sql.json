@@ -1,0 +1,20 @@
+{
+  "plugin.sql.name": "SQL",
+  "error.unknown": "出了点问题（{code}）",
+  "settings.dialect": "SQL 方言",
+  "settings.dialect.hint": "项目脚本所用的数据库：决定字符串、注释和语句在哪里结束，以及提供哪些类型",
+  "settings.dialect.auto": "按文件自动识别",
+  "settings.dialect.generic": "标准 SQL",
+  "settings.dialect.mysql": "MySQL 和 MariaDB",
+  "settings.dialect.postgresql": "PostgreSQL",
+  "settings.dialect.sqlite": "SQLite",
+  "settings.dialect.oracle": "Oracle",
+  "settings.dialect.sqlserver": "SQL Server",
+  "sql.unterminated-string": "字符串缺少结束引号",
+  "sql.unterminated-name": "名称缺少结束引号",
+  "sql.unterminated-comment": "注释没有结束",
+  "sql.unclosed-parenthesis": "括号没有闭合",
+  "sql.unexpected-parenthesis": "没有与此括号对应的左括号",
+  "sql.too-deep": "括号嵌套过深，无法读取",
+  "sql.duplicate-column": "列 {name} 在此表中重复出现"
+}
