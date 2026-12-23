@@ -98,6 +98,14 @@ fn serves_app_info_after_the_handshake() {
         .request("project/pickAndOpen", Value::Null, None)
         .expect("pick");
     assert_eq!(picked, serde_json::json!({"project": null}));
+    // What plugin windows ask for; nobody chose anything.
+    for (method, params) in [
+        ("shell/pickFile", Value::Null),
+        ("shell/saveFile", serde_json::json!({ "name": "rows.csv" })),
+    ] {
+        let chosen = client.request(method, params, None).expect("dialog");
+        assert_eq!(chosen, serde_json::json!({"path": null}), "{method}");
+    }
 }
 
 #[test]

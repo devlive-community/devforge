@@ -29,6 +29,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Debug, Default)]
 struct NoShell {
     projects: Mutex<HashMap<String, PathBuf>>,
+    /// Where files are saved when a dialog asks; `None` cancels every dialog.
+    saves: Mutex<Option<PathBuf>>,
+    /// The file saved last, which is the one chosen next.
+    saved: Mutex<Option<PathBuf>>,
 }
 
 fn unavailable() -> Error {
@@ -41,11 +45,13 @@ impl Shell for NoShell {
     }
 
     fn pick_file(&self, _directory: Option<&Path>) -> Option<PathBuf> {
-        None
+        lock(&self.saved).clone()
     }
 
-    fn save_file(&self, _name: &str) -> Option<PathBuf> {
-        None
+    fn save_file(&self, name: &str) -> Option<PathBuf> {
+        let path = lock(&self.saves).as_ref()?.join(name);
+        *lock(&self.saved) = Some(path.clone());
+        Some(path)
     }
 
     fn show_project(&self, _project: &ProjectInfo) -> Result<()> {
@@ -119,6 +125,12 @@ impl Headless {
 
     pub fn core(&self) -> &Arc<Core> {
         &self.core
+    }
+
+    /// Answers the dialogs that ask for a file as a user would who saves each in `folder`, and
+    /// then chooses the one saved last. Without this they are cancelled.
+    pub fn save_files_in(&self, folder: &Path) {
+        *lock(&self.shell.saves) = Some(folder.to_path_buf());
     }
 
     /// A window labelled `label` showing `project`; what the core tells it unasked goes to

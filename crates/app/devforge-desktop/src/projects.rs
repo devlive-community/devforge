@@ -128,7 +128,7 @@ impl Projects {
     }
 
     /// Adds the `project/*` and `recentProjects/*` methods to `router`.
-    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let this = Arc::clone(self);
         router.request("recentProjects/list", move |params, _context| {
             let params: ListParams = if params.is_null() {
@@ -170,6 +170,21 @@ impl Projects {
             let Args { url } = from_value(params)?;
             this.open_url(&url)?;
             Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        let shown = window.to_string();
+        router.request("shell/pickFile", move |_params, _context| {
+            let project = this.shell.project_of(&shown);
+            Ok(json!({ "path": this.shell.pick_file(project.as_deref()) }))
+        })?;
+        let this = Arc::clone(self);
+        router.request("shell/saveFile", move |params, _context| {
+            #[derive(Deserialize)]
+            struct Args {
+                name: String,
+            }
+            let Args { name } = from_value(params)?;
+            Ok(json!({ "path": this.shell.save_file(&name) }))
         })?;
         Ok(())
     }

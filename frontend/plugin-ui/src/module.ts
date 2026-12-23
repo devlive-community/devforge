@@ -64,6 +64,13 @@ export interface PluginUiSdk {
   openFile(path: string, at?: { line: number; from: number; to: number }): void;
   /** Opens an `http` or `https` address in the user's browser. */
   openUrl(url: string): Promise<void>;
+  /** Lets the user choose a file in the system's dialog; its full path, or null when they cancel. */
+  pickFile(): Promise<string | null>;
+  /**
+   * Lets the user say in the system's dialog where a file is saved, offering `name`; its full
+   * path, or null when they cancel. The plugin's code writes the file.
+   */
+  saveFile(name: string): Promise<string | null>;
   /** The file of the editor the user works in (the active tab of the active group), or null. */
   activeFile(): string | null;
   /** Calls `listener` with the active editor's file each time it changes; returns a stop. */

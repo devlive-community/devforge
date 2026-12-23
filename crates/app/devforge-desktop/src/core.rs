@@ -1271,7 +1271,7 @@ impl Core {
         })?;
         self.translations.serve(&mut router)?;
         self.workbench.serve(window, &mut router)?;
-        self.projects.serve(&mut router)?;
+        self.projects.serve(window, &mut router)?;
         self.menus.serve(window, &mut router)?;
         self.documents.serve(window, &mut router)?;
         self.hot_exit.serve(window, &mut router)?;

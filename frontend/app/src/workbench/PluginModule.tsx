@@ -64,6 +64,8 @@ function sdkFor(plugin: string): PluginUiSdk {
     showMerge,
     openFile: (path, at) => void openFile(path, at ? { reveal: { line: at.line, from: at.from, to: at.to } } : {}),
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
+    pickFile: () => call<{ path: string | null }>("shell/pickFile", null).then((answer) => answer.path),
+    saveFile: (name) => call<{ path: string | null }>("shell/saveFile", { name }).then((answer) => answer.path),
     activeFile: () => activeFile(useEditor.getState().layout),
     ai: {
       commitMessage: (diff, root) =>
