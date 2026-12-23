@@ -160,7 +160,8 @@ function AccountTab({ trial, busy, run }: { trial: boolean; busy: boolean; run: 
                   {t("license.seats", { id: license.licenseId, used: license.used, seats: license.seats })}
                 </div>
               </div>
-              <Button size="sm" disabled={busy || license.used >= license.seats} onClick={() => void run(() => licenseCall("lease", { licenseId: license.licenseId }))}>
+              {/* Also with every seat taken: one may be this machine's, and the service says when none is. */}
+              <Button size="sm" disabled={busy} onClick={() => void run(async () => (await licenseCall("lease", { licenseId: license.licenseId }), await list()))}>
                 {t("license.activateHere")}
               </Button>
             </li>
