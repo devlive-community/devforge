@@ -17,6 +17,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "devforge"
 path = "src/main.rs"
 
+# Serves the pages to a browser (src/headless_site.rs), for the click tests.
+[[example]]
+name = "page_host"
+required-features = ["headless"]
+
 [features]
 # The core without windows, for tests of plugins against the real host (src/headless.rs).
 headless = []

@@ -188,6 +188,9 @@ impl Window {
     }
 }
 
+#[path = "headless_site.rs"]
+pub mod site;
+
 #[cfg(test)]
 #[path = "headless_test.rs"]
 mod tests;

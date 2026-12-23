@@ -1,0 +1,102 @@
+// Opening, changing and saving files with the mouse and the keyboard.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { choose, open, openFile, slow } from "./app.ts";
+
+test("a typed change is undone, redone, saved, and there after opening the project again", async () => {
+  const app = await open({ "notes.txt": "one\ntwo\n" });
+  const { page } = app;
+  try {
+    await openFile(page, "notes.txt");
+    const text = page.locator(".cm-content");
+    await page.keyboard.type("zero ");
+    await text.getByText("zero").waitFor();
+    await choose(page, "Edit", "Undo");
+    await text.getByText("zero").waitFor({ state: "detached" });
+    await choose(page, "Edit", "Redo");
+    await text.getByText("zero").waitFor();
+    await choose(page, "File", "Save All");
+    const saved = () => readFileSync(join(app.project, "notes.txt"), "utf8");
+    for (let i = 0; i < 100 && !saved().includes("zero"); i += 1) await page.waitForTimeout(50);
+    assert.match(saved(), /zero/);
+    await app.reload();
+    await text.getByText("zero").waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test("what was typed just before saving is saved too", async () => {
+  const app = await open({ "notes.txt": "one\n" });
+  const { page } = app;
+  try {
+    await openFile(page, "notes.txt");
+    await slow(page, 100);
+    const saved = () => readFileSync(join(app.project, "notes.txt"), "utf8");
+    for (const [word, save] of [
+      ["menu", () => choose(page, "File", "Save All")],
+      ["keys", () => page.keyboard.press("ControlOrMeta+s")],
+    ] as const) {
+      await page.keyboard.type(word);
+      await save();
+      for (let i = 0; i < 100 && !saved().includes(word); i += 1) await page.waitForTimeout(50);
+      assert.match(saved(), new RegExp(word));
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test("closing a tab right after typing asks about the change", async () => {
+  const app = await open({ "notes.txt": "one\n" });
+  const { page } = app;
+  try {
+    await openFile(page, "notes.txt");
+    await slow(page, 100);
+    await page.keyboard.type("typed");
+    await page.getByRole("button", { name: "Close notes.txt" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("tab", { name: "notes.txt" }).waitFor({ state: "detached" });
+    assert.match(readFileSync(join(app.project, "notes.txt"), "utf8"), /typed/);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a menu opened with the mouse takes the keys, and gives them back", async () => {
+  const app = await open({ "notes.txt": "one\n" });
+  const { page } = app;
+  try {
+    await openFile(page, "notes.txt");
+    const edit = page.getByRole("menubar").getByRole("menuitem", { name: "Edit", exact: true });
+    await edit.click();
+    await page.getByRole("menu").waitFor();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.keyboard.type("typed ");
+    await page.locator(".cm-content").getByText("typed").waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test("search everywhere opens the file it finds", async () => {
+  const app = await open({ "src/deep/Hidden.sql": "select 1;\n" });
+  const { page } = app;
+  try {
+    await choose(page, "Navigate", "File…");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").fill("hidden");
+    await dialog.getByText("Hidden.sql").first().waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByRole("tab", { name: "Hidden.sql" }).first().waitFor();
+    await page.locator(".cm-content").getByText("select").waitFor();
+  } finally {
+    await app.close();
+  }
+});
