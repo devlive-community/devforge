@@ -5,7 +5,8 @@
 // component. Everything the panel needs is in this plugin; it styles itself with the host's
 // components and design variables, and talks to its process through `sdk.backend`:
 // calls `create`, `list`, `replay`, `write`, `resize`, `close`, and events `output`
-// (`{id, offset, data}`, data in base64) and `exit` (`{id, code}`).
+// (`{id, offset, data}`, data in base64), `exit` (`{id, code}`) and `opened` (a terminal another
+// plugin opened).
 
 import { FitAddon } from "./vendor/addon-fit.mjs";
 import { Terminal } from "./vendor/xterm.mjs";
@@ -104,18 +105,24 @@ export default function define(sdk) {
     }
   }
 
+  /** Shows the last of `terminals` that is not listed yet. @param {PtyInfo[]} terminals */
+  function add(terminals) {
+    store.set((state) => {
+      const added = terminals.filter((info) => !state.terminals.some((known) => known.id === info.id));
+      return { terminals: [...state.terminals, ...added], active: added.at(-1)?.id ?? state.active };
+    });
+  }
+
+  /** Lists the window's terminals: other plugins may have opened some while the panel was hidden. */
   async function load() {
-    if (store.get().loaded) return;
+    const first = !store.get().loaded;
     store.set({ loaded: true });
     try {
       const terminals = /** @type {PtyInfo[]} */ (await backend.call("list"));
-      if (terminals.length === 0) return newTerminal();
-      store.set((state) => ({
-        terminals,
-        active: terminals.some((info) => info.id === state.active) ? state.active : (terminals.at(-1)?.id ?? null),
-      }));
+      if (first && terminals.length === 0) return newTerminal();
+      add(terminals);
     } catch (reason) {
-      store.set({ loaded: false });
+      if (first) store.set({ loaded: false });
       report(reason);
     }
   }
@@ -332,7 +339,9 @@ export default function define(sdk) {
     const state = React.useSyncExternalStore(store.subscribe, store.get);
 
     React.useEffect(() => {
+      const stop = backend.on("opened", (info) => add([/** @type {PtyInfo} */ (info)]));
       void load();
+      return stop;
     }, []);
 
     const { terminals, active, loaded } = state;

@@ -18,6 +18,12 @@ platform = ">=0.1.0, <2.0.0"
 process = ["@shell"]
 ui = ["toolwindow", "ui-module"]
 
+# Plugins that depend on this one run a program in a terminal of a window, such as a shell in a
+# container: `open {window, title, program, args?, cwd?}` (see backend/src/lib.rs).
+[[services]]
+interface = "devforge:terminal/terminals@1.0.0"
+impl = "terminals"
+
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "terminal"
 anchor = "bottom"

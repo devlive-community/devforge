@@ -8,7 +8,9 @@
 //! its window ends its shell; so does stopping the plugin.
 //!
 //! Calls from the panel: `create {cols?, rows?, cwd?}`, `list`, `replay {id}`,
-//! `write {id, data}`, `resize {id, cols, rows}`, `close {id}`. Errors: `pty.unknown`
+//! `write {id, data}`, `resize {id, cols, rows}`, `close {id}`. Other plugins run a program in a
+//! terminal with the service method `open {window, title, program, args?, cwd?}`; the panel
+//! then gets the event `opened` (what `create` answers). Errors: `pty.unknown`
 //! (`pty`), `pty.spawn-failed` (`program`), `pty.io` (`pty`).
 
 mod plain;
@@ -22,7 +24,7 @@ use devforge_base::{Error, Result};
 use std::path::Path;
 use std::sync::Arc;
 
-use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, UiCaller};
+use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, Reply, ServiceCall, UiCaller};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -51,6 +53,18 @@ struct CreateParams {
     cols: u16,
     #[serde(default = "default_rows")]
     rows: u16,
+    #[serde(default)]
+    cwd: Option<std::path::PathBuf>,
+}
+
+/// What another plugin has run in a terminal.
+#[derive(Debug, Deserialize)]
+struct OpenParams {
+    window: String,
+    title: String,
+    program: String,
+    #[serde(default)]
+    args: Vec<String>,
     #[serde(default)]
     cwd: Option<std::path::PathBuf>,
 }
@@ -171,6 +185,24 @@ impl Plugin for TerminalPlugin {
             }
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }
+    }
+
+    fn call_service(&self, host: &Cx, call: ServiceCall, reply: Reply) {
+        let open = |args| {
+            let p: OpenParams = params(args)?;
+            let command = ShellCommand {
+                program: p.program,
+                args: p.args,
+            };
+            to_value(
+                self.terminals(host)
+                    .open(&p.window, &command, p.title, p.cwd)?,
+            )
+        };
+        reply.send(match call.method.as_str() {
+            "open" => open(call.args),
+            other => Err(Error::new("process.rpc.method-not-found").with("method", other)),
+        });
     }
 
     /// `@terminal` in a question to the AI.

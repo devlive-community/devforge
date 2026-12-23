@@ -112,6 +112,29 @@ fn takes_input_and_stops_when_closed() {
 }
 
 #[test]
+fn another_program_opens_in_a_terminal_of_its_own() {
+    let (terminals, events) = terminals("/bin/cat", &[]);
+    let command = ShellCommand {
+        program: "/bin/echo".into(),
+        args: vec!["from a container".into()],
+    };
+    let info = terminals
+        .open("w1", &command, "web-1".into(), None)
+        .expect("open");
+    assert_eq!(info.title, "web-1");
+    assert_eq!(terminals.list("w1").len(), 1);
+    wait(&events, |events| exited(events).is_some());
+    let events = events.lock().expect("events");
+    let opened = events.iter().find(|(_, topic, _)| topic == "opened");
+    let (window, _, data) = opened.expect("told");
+    assert_eq!(
+        (window.as_str(), data["id"].as_u64()),
+        ("w1", Some(info.id))
+    );
+    assert!(output(&events).contains("from a container"));
+}
+
+#[test]
 fn terminals_belong_to_their_window() {
     let (terminals, _events) = terminals("/bin/cat", &[]);
     let id = terminals.create("w1", None, 80, 24).expect("create").id;

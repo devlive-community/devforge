@@ -189,17 +189,48 @@ impl Terminals {
         cols: u16,
         rows: u16,
     ) -> Result<TerminalInfo> {
+        self.start(
+            window,
+            &self.command,
+            self.command.title(),
+            cwd,
+            (cols, rows),
+        )
+    }
+
+    /// Starts `command` for `window` in a terminal called `title`, and tells the panel about it
+    /// with the event `opened` (its [`TerminalInfo`]). The panel gives it its size.
+    pub fn open(
+        &self,
+        window: &str,
+        command: &ShellCommand,
+        title: String,
+        cwd: Option<PathBuf>,
+    ) -> Result<TerminalInfo> {
+        let info = self.start(window, command, title, cwd, (80, 24))?;
+        (self.emit)(window, "opened", json!(info));
+        Ok(info)
+    }
+
+    fn start(
+        &self,
+        window: &str,
+        shell: &ShellCommand,
+        title: String,
+        cwd: Option<PathBuf>,
+        (cols, rows): (u16, u16),
+    ) -> Result<TerminalInfo> {
         let cwd = cwd
             .filter(|dir| dir.is_dir())
             .or_else(home)
             .unwrap_or_else(|| PathBuf::from("/"));
-        let program = &self.command.program;
+        let program = &shell.program;
         let failed = || Error::new("pty.spawn-failed").with("program", program.as_str());
         let pair = native_pty_system()
             .openpty(size(cols, rows))
             .map_err(|_| failed())?;
         let mut command = CommandBuilder::new(program);
-        command.args(&self.command.args);
+        command.args(&shell.args);
         command.cwd(&cwd);
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
@@ -217,7 +248,7 @@ impl Terminals {
         let terminal = Arc::new(Terminal {
             id,
             window: window.to_string(),
-            title: self.command.title(),
+            title,
             cwd,
             master: Mutex::new(pair.master),
             writer: Mutex::new(writer),
