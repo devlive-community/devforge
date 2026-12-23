@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    DEVELOPMENT, JarSpec, Library, Options, PackageManifest, is_development, jdk_tool, jvm_order,
-    parse_jar_spec, parse_manifest, parse_options, provided_jar, resolve_entry,
+    DEVELOPMENT, JarSpec, Library, Options, PackageManifest, exe_suffix, is_development, jdk_tool,
+    jvm_order, other_target, parse_jar_spec, parse_manifest, parse_options, provided_jar,
+    resolve_entry,
 };
 
 #[test]
@@ -27,6 +28,18 @@ fn fills_in_the_target_and_suffix() {
         resolve_entry("bin/{target}/a{exe}", "x86_64-pc-windows-msvc", ".exe"),
         "bin/x86_64-pc-windows-msvc/a.exe"
     );
+}
+
+#[test]
+fn builds_for_the_machine_the_application_is_packed_for() {
+    let host = "aarch64-apple-darwin";
+    let intel = "x86_64-apple-darwin";
+    assert_eq!(other_target(None, host), None);
+    assert_eq!(other_target(Some(String::new()), host), None);
+    assert_eq!(other_target(Some(host.into()), host), None);
+    assert_eq!(other_target(Some(intel.into()), host), Some(intel.into()));
+    assert_eq!(exe_suffix(intel), "");
+    assert_eq!(exe_suffix("x86_64-pc-windows-msvc"), ".exe");
 }
 
 #[test]

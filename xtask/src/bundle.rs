@@ -10,7 +10,8 @@
 //! without the cargo packages it holds (the crates its code is built from). A
 //! plugin with code of its own in `backend/` (a cargo package of the workspace) gets it
 //! compiled to the `entry` its manifest names, with `{target}` and `{exe}` filled in for
-//! this machine. A plugin with Java code gets each `jvm/<name>/` compiled into `lib/<name>.jar`
+//! this machine, or for the one Tauri names in `TAURI_ENV_TARGET_TRIPLE` when it packs an
+//! application for another (an Intel Mac's, on Apple silicon). A plugin with Java code gets each `jvm/<name>/` compiled into `lib/<name>.jar`
 //! (see [`build_jvm`]). Nothing here knows any plugin by name.
 
 use std::fs;
@@ -258,6 +259,20 @@ fn host_triple() -> Result<String, String> {
         .ok_or_else(|| "rustc did not name its host".into())
 }
 
+/// What Tauri asks to build for, when that is not this machine (`host`).
+pub fn other_target(asked: Option<String>, host: &str) -> Option<String> {
+    asked.filter(|triple| !triple.is_empty() && triple != host)
+}
+
+/// What the programs built for `triple` end in.
+pub fn exe_suffix(triple: &str) -> &'static str {
+    if triple.contains("-windows-") {
+        ".exe"
+    } else {
+        ""
+    }
+}
+
 /// `entry` with `{target}` and `{exe}` filled in.
 pub fn resolve_entry(entry: &str, triple: &str, exe: &str) -> String {
     entry.replace("{target}", triple).replace("{exe}", exe)
@@ -294,13 +309,20 @@ fn build_backend(
     if release {
         args.push("--release");
     }
+    let host = host_triple()?;
+    let other = other_target(std::env::var("TAURI_ENV_TARGET_TRIPLE").ok(), &host);
+    let mut folder = root.join("target");
+    if let Some(triple) = &other {
+        args.extend(["--target", triple.as_str()]);
+        folder.push(triple);
+    }
     run_in(root, "cargo", &args)?;
-    let resolved = resolve_entry(entry, &host_triple()?, std::env::consts::EXE_SUFFIX);
+    let triple = other.unwrap_or(host);
+    let resolved = resolve_entry(entry, &triple, exe_suffix(&triple));
     let built_name = Path::new(&resolved)
         .file_name()
         .ok_or_else(|| format!("{}: entry {entry} names no file", manifest.id))?;
-    let built: PathBuf = root
-        .join("target")
+    let built: PathBuf = folder
         .join(if release { "release" } else { "debug" })
         .join(built_name);
     let destination = target.join(&resolved);
