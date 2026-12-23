@@ -10,7 +10,17 @@
 //! IDE then speaks the Debug Adapter Protocol with it there; the server finds the sources of the
 //! program's frames in the project.
 //!
-//! Errors: `java-debug.no-project`, `java-debug.no-port`, and those of the service.
+//! To replace changed classes in the running JVM the IDE asks `reload` (`{project}`): the
+//! plugin has the server compile what changed ([`BUILD`]) and names java-debug's own request
+//! [`REDEFINE`], which hands the JVM the classes compiled since the last time.
+//!
+//! The JVM takes only classes shaped like those it loaded, which may be another compiler's: the
+//! service [`CLASSES`] looks at them before the program loads any and compiles the changed ones
+//! the same way. java-debug notices only changes of classes the server knows, so the server
+//! looks at them before the program starts, too.
+//!
+//! Errors: `java-debug.no-project`, `java-debug.no-port`, `java-debug.build-errors`,
+//! `java-debug.build-failed`, and those of the service.
 
 use std::time::Duration;
 
@@ -24,8 +34,18 @@ pub const IMPLEMENTATION: &str = "adapter";
 pub const ADAPTER: &str = "adapter";
 /// The service running the language server's commands.
 pub const COMMANDS: &str = "devforge:java-jdt/commands@1.0.0";
+/// The service keeping changed classes such that a JVM takes them.
+pub const CLASSES: &str = "devforge:jvm/classes@1.0.0";
 /// The server's command starting a debug session, answering its port.
 pub const START_SESSION: &str = "vscode.java.startDebugSession"; // df-allow: forbidden-words java-debug's command name
+/// The method the IDE asks to put changed code into the program.
+pub const RELOAD: &str = "reload";
+/// The server's command compiling what changed, answering how that went.
+pub const BUILD: &str = "vscode.java.buildWorkspace"; // df-allow: forbidden-words java-debug's command name
+/// java-debug's request replacing the changed classes of the program.
+pub const REDEFINE: &str = "redefineClasses";
+/// How long the server may take to compile what changed.
+const BUILD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// How long the server may take, preparing and starting it included; a little less than the
 /// IDE waits for the answer.
 const START_TIMEOUT: Duration = Duration::from_secs(14 * 60);
@@ -40,22 +60,69 @@ pub fn port_of(answer: &Value) -> Result<u16> {
         .ok_or_else(|| Error::new("java-debug.no-port"))
 }
 
+/// Whether the server's answer to [`BUILD`] says that everything compiled: a status, 1 for
+/// success and 2 for errors in the code.
+pub fn built(answer: &Value) -> Result<()> {
+    match answer.as_u64() {
+        Some(1) => Ok(()),
+        Some(2) => Err(Error::new("java-debug.build-errors")),
+        _ => Err(Error::new("java-debug.build-failed")),
+    }
+}
+
+fn project(args: &Value) -> Result<&str> {
+    args["project"]
+        .as_str()
+        .filter(|project| !project.is_empty())
+        .ok_or_else(|| Error::new("java-debug.no-project"))
+}
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DebugPlugin;
 
 impl DebugPlugin {
+    /// Has the server compile what changed; answers how that went.
+    fn build(host: &Host, project: &str) -> Result<Value> {
+        // The command takes its parameters as JSON text.
+        let parameters = json!({ "isFullBuild": false }).to_string();
+        host.call_service(
+            COMMANDS,
+            "execute",
+            json!({ "project": project, "command": BUILD, "arguments": [parameters] }),
+            BUILD_TIMEOUT,
+        )
+    }
+
+    /// Asks the classes service `method`; without it, or when it fails, the server's classes
+    /// are used as they are.
+    fn classes(host: &Host, method: &str, project: &str) {
+        let _ = host.call_service(
+            CLASSES,
+            method,
+            json!({ "project": project }),
+            BUILD_TIMEOUT,
+        );
+    }
+
     fn adapter(host: &Host, args: &Value) -> Result<Value> {
-        let project = args["project"]
-            .as_str()
-            .filter(|project| !project.is_empty())
-            .ok_or_else(|| Error::new("java-debug.no-project"))?;
+        let project = project(args)?;
         let answer = host.call_service(
             COMMANDS,
             "execute",
             json!({ "project": project, "command": START_SESSION }),
             START_TIMEOUT,
         )?;
+        // Errors in the code do not keep what was built from being debugged.
+        let _ = Self::build(host, project);
+        Self::classes(host, "remember", project);
         Ok(json!({ "host": "127.0.0.1", "port": port_of(&answer)? }))
+    }
+
+    fn reload(host: &Host, args: &Value) -> Result<Value> {
+        let project = project(args)?;
+        built(&Self::build(host, project)?)?;
+        Self::classes(host, "recompile", project);
+        Ok(json!({ "request": REDEFINE }))
     }
 }
 
@@ -67,12 +134,12 @@ impl Plugin for DebugPlugin {
         method: &str,
         args: Value,
     ) -> Result<Value> {
-        if implementation == IMPLEMENTATION && method == ADAPTER {
-            Self::adapter(host, &args)
-        } else {
-            Err(Error::new("plugin.extension.unsupported")
+        match (implementation, method) {
+            (IMPLEMENTATION, ADAPTER) => Self::adapter(host, &args),
+            (IMPLEMENTATION, RELOAD) => Self::reload(host, &args),
+            _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
-                .with("method", method))
+                .with("method", method)),
         }
     }
 }

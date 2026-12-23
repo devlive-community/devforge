@@ -1,5 +1,9 @@
 {
   "plugin.java-debug.name": "Java Debugger",
   "error.java-debug.no-project": "The debugger was not told which project it debugs",
-  "error.java-debug.no-port": "The Java language server did not start a debug session; is the Java Debugger loaded into it? Restart the IDE after installing the plugin"
+  "error.java-debug.no-port": "The Java language server did not start a debug session; is the Java Debugger loaded into it? Restart the IDE after installing the plugin",
+  "debug.exceptions.uncaught": "Java exceptions nothing catches",
+  "debug.exceptions.caught": "Java exceptions the code catches",
+  "error.java-debug.build-errors": "The code has errors; correct them first",
+  "error.java-debug.build-failed": "The Java language server could not compile the changes"
 }

@@ -18,6 +18,10 @@ platform = ">=0.1.0, <2.0.0"
 [dependencies]
 "org.devlive.devforge.java-jdt" = ">=0.1.0, <1.0.0"
 
+# Its service devforge:jvm/classes@1.0.0 keeps changed classes such that a JVM takes them.
+[optional-dependencies]
+"org.devlive.devforge.jvm" = ">=0.1.0, <1.0.0"
+
 # Microsoft's java-debug, an OSGi bundle JDT LS loads.
 [[extensions."org.devlive.devforge.java-jdt.bundles"]]
 id = "debug"
@@ -30,6 +34,13 @@ resource = "debug"
 id = "java"
 type = "java"
 impl = "adapter"
+exceptions = [
+    { id = "uncaught", title = "debug.exceptions.uncaught" },
+    { id = "caught", title = "debug.exceptions.caught" },
+]
+# Asked `reload`, the code has the language server compile what changed; java-debug then
+# replaces the classes in the running JVM.
+reloads = true
 
 # java-debug from Maven Central, downloaded with the language server the first time it is
 # prepared, not shipped with the plugin.
