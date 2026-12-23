@@ -370,6 +370,10 @@
       },
       "breakpoints": {
         "invalid": "断点无法保存"
+      },
+      "reload": {
+        "unsupported": "调试器不能把修改后的代码放进正在运行的程序",
+        "refused": "正在运行的程序没有接受这些修改：{reason}。它只能换上新的方法体；增删或修改了方法、字段之后，请重新启动程序。"
       }
     },
     "dap": {
@@ -377,6 +381,7 @@
       "connect-failed": "无法在 {address} 连接调试器 {adapter}",
       "initialize-failed": "调试器 {adapter} 启动失败",
       "start-failed": "调试器 {adapter} 无法开始调试",
+      "start-refused": "未能开始调试：{reason}",
       "exited": "调试器 {adapter} 已停止",
       "timeout": "调试器 {adapter} 响应超时",
       "request-failed": "调试器 {adapter} 无法完成该操作：{message}",
@@ -842,7 +847,8 @@
     "aiExplain": "用 AI 解释",
     "aiDocument": "用 AI 生成文档注释",
     "aiFix": "用 AI 修复",
-    "aiTests": "用 AI 生成测试"
+    "aiTests": "用 AI 生成测试",
+    "reloadClasses": "重新加载已修改的代码"
   },
   "appMenu": {
     "services": "服务",
@@ -1528,7 +1534,8 @@
       "variables": "变量",
       "evaluate": "输入表达式，按回车求值",
       "loading": "正在加载…",
-      "noVariables": "无内容"
+      "noVariables": "无内容",
+      "exception": "因异常而停下"
     },
     "breakpoints": {
       "empty": "没有断点。在编辑器中点击代码行左侧即可添加。",
@@ -1540,6 +1547,14 @@
       "disabled": "已禁用",
       "when": "当 {condition} 时停下",
       "logs": "记录：{message}"
+    },
+    "exceptions": {
+      "title": "遇到异常时停下"
+    },
+    "reload": {
+      "done": "正在运行的程序已换上修改后的代码",
+      "nothing": "自程序启动或上次重新加载以来，编译后的代码没有变化",
+      "failed": "修改后的代码没有重新加载"
     }
   },
   "index": {

@@ -46,5 +46,13 @@
   "error.run.no-jar": "请填写要运行的 JAR 文件",
   "error.run.classpath-invalid": "无法传递类路径（{reason}）",
   "error.run.type-unknown": "这个插件不能运行 {type} 类型的配置",
-  "error.run.debug.no-port": "没有可供调试器使用的本地端口：{reason}"
+  "error.run.debug.no-port": "没有可供调试器使用的本地端口：{reason}",
+  "run.remote.title": "远程 JVM",
+  "run.remote.description": "调试已经在运行的 JVM，可以在本机或其他机器上。启动它时加上 -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005",
+  "run.remote.host": "主机",
+  "run.remote.hostHint": "它所在机器的名称或地址",
+  "run.remote.port": "端口",
+  "run.remote.portHint": "它的 address= 选项里的端口",
+  "error.run.remote-invalid": "需要填写远程 JVM 的主机和端口：{reason}",
+  "error.run.recompile-failed": "无法重新编译修改过的类：{reason}"
 }
