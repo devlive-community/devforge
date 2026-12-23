@@ -423,12 +423,12 @@ impl MavenPlugin {
     }
 
     /// How to run a goal configuration.
-    fn launch_goal(&self, args: Value) -> Result<Value> {
+    fn launch_goal(&self, host: &Host, args: Value) -> Result<Value> {
         let goal::LaunchArgs {
             project,
             configuration,
         } = parse(args)?;
-        self.answer_goal(&project, &configuration.options)
+        self.answer_goal(host, &project, &configuration.options)
     }
 
     /// How to compile a module before it runs; null for one Maven does not know.
@@ -443,7 +443,7 @@ impl MavenPlugin {
         let roots = import::maven_roots(&project, self.read_nested(host));
         let tests = args["tests"] == true;
         let options = goal::build(&roots, Path::new(pom), tests, &choices);
-        self.answer_goal(&project, &options)
+        self.answer_goal(host, &project, &options)
     }
 
     /// How to build, rebuild or clean the whole project: each of its Maven roots.
@@ -456,12 +456,12 @@ impl MavenPlugin {
         let steps = import::maven_roots(&project, self.read_nested(host))
             .iter()
             .filter_map(|root| goal::make(root, action, &choices))
-            .map(|options| self.answer_goal(&project, &options))
+            .map(|options| self.answer_goal(host, &project, &options))
             .collect::<Result<Vec<Value>>>()?;
         Ok(json!({ "steps": steps }))
     }
 
-    fn answer_goal(&self, project: &Path, options: &goal::Options) -> Result<Value> {
+    fn answer_goal(&self, host: &Host, project: &Path, options: &goal::Options) -> Result<Value> {
         let folder = goal::working_folder(project, options, *self.nested.lock());
         let places = self.places.clone().unwrap_or_else(Places::current);
         let mvn = goal::maven(project, &folder, options, || {
@@ -470,7 +470,17 @@ impl MavenPlugin {
                 .find_map(|found| found.executables.get("mvn").cloned())
         })?;
         let inherited = env_dir("JAVA_HOME");
-        let java_home = goal::fallback_java_home(inherited.as_deref(), goal::located_java_home);
+        // A configuration that names its JDK needs none looked for.
+        let java_home = if options.jdk.trim().is_empty() {
+            goal::java_home_for(
+                bound_jdk(host, project),
+                inherited.as_deref(),
+                goal::located_java_home,
+                || known_jdks(host),
+            )
+        } else {
+            None
+        };
         goal::answer(options, &mvn, &folder, java_home.as_deref())
     }
 
@@ -506,6 +516,34 @@ impl MavenPlugin {
         };
         catalog::parse_versions(&text)
     }
+}
+
+/// The registry of the toolchains plugin, which knows the JDKs of this machine and of projects.
+const TOOLCHAINS: &str = "devforge:toolchains/registry@1.0.0";
+const TOOLCHAINS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+fn home_of(entry: &Value) -> Option<PathBuf> {
+    entry["home"].as_str().map(PathBuf::from)
+}
+
+/// The JDK `project` was given; none when it has none or the registry cannot say.
+fn bound_jdk(host: &Host, project: &Path) -> Option<PathBuf> {
+    let args = json!({ "project": project, "kind": "jdk" });
+    let bound = host.call_service(TOOLCHAINS, "bound", args, TOOLCHAINS_TIMEOUT);
+    bound.ok().as_ref().and_then(home_of)
+}
+
+/// The JDKs the toolchains plugin knows; none when it cannot say.
+fn known_jdks(host: &Host) -> Vec<PathBuf> {
+    let args = json!({ "kind": "jdk" });
+    let listed = host.call_service(TOOLCHAINS, "list", args, TOOLCHAINS_TIMEOUT);
+    let listed = listed.ok().and_then(|listed| listed.as_array().cloned());
+    listed
+        .unwrap_or_default()
+        .iter()
+        .filter(|entry| entry["missing"] != json!(true))
+        .filter_map(home_of)
+        .collect()
 }
 
 impl Plugin for MavenPlugin {
@@ -551,11 +589,11 @@ impl Plugin for MavenPlugin {
                 let DirArgs { dir } = parse(args)?;
                 Ok(json!({ "toolchain": detect::verify(&dir)? }))
             }
-            (goal::IMPLEMENTATION, "launch") => self.launch_goal(args),
+            (goal::IMPLEMENTATION, "launch") => self.launch_goal(host, args),
             (goal::IMPLEMENTATION, "build") => self.build(host, &args),
             (goal::IMPLEMENTATION, "make") => self.make(host, &args),
             (goal::IMPLEMENTATION, "debug") => {
-                let launch = self.launch_goal(args)?;
+                let launch = self.launch_goal(host, args)?;
                 Ok(goal::debug_answer(launch, goal::free_port()?))
             }
             (POM_SERVICE, "completion") => {

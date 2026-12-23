@@ -219,6 +219,25 @@ pub fn fallback_java_home(
     located().filter(|home| is_jdk(home))
 }
 
+/// The `JAVA_HOME` to run a project's Maven with: the JDK `bound` to the project, if it was given
+/// one; else none while the inherited one is a JDK; else this machine's, or one of the `known`
+/// (the toolchains plugin's, such as a JDK the IDE downloaded).
+pub fn java_home_for(
+    bound: Option<PathBuf>,
+    inherited: Option<&Path>,
+    located: impl FnOnce() -> Option<PathBuf>,
+    known: impl FnOnce() -> Vec<PathBuf>,
+) -> Option<PathBuf> {
+    if let Some(home) = bound.filter(|home| is_jdk(home)) {
+        return Some(home);
+    }
+    fallback_java_home(inherited, || {
+        located()
+            .filter(|home| is_jdk(home))
+            .or_else(|| known().into_iter().find(|home| is_jdk(home)))
+    })
+}
+
 /// The JDK this machine uses: macOS's choice, else the one behind `java` on the `PATH`.
 pub fn located_java_home() -> Option<PathBuf> {
     if cfg!(target_os = "macos")

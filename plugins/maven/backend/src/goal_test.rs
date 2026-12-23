@@ -6,8 +6,8 @@ use devforge_process_sdk::roots::Nested;
 use serde_json::json;
 
 use super::{
-    Options, answer, arguments, build, debug_answer, fallback_java_home, from_window, make, maven,
-    words, working_folder, wrapper,
+    Options, answer, arguments, build, debug_answer, fallback_java_home, from_window,
+    java_home_for, make, maven, words, working_folder, wrapper,
 };
 use crate::window;
 
@@ -325,4 +325,38 @@ fn a_whole_project_is_built_rebuilt_and_cleaned() {
     assert_eq!(args("rebuild"), ["--offline", "clean", "test-compile"]);
     assert_eq!(args("clean"), ["--offline", "clean"]);
     assert!(make(Path::new("/p"), "deploy", &choices).is_none());
+}
+
+#[test]
+fn a_projects_own_jdk_comes_first_and_a_downloaded_one_is_enough() {
+    let dir = tempfile::tempdir().expect("temp");
+    let jdk = |name: &str| {
+        let home = dir.path().join(name);
+        std::fs::create_dir_all(home.join("bin")).expect("bin");
+        let java = if cfg!(windows) { "java.exe" } else { "java" };
+        std::fs::write(home.join("bin").join(java), "").expect("java");
+        home
+    };
+    let (bound, inherited, system, downloaded) = (
+        jdk("bound"),
+        jdk("inherited"),
+        jdk("system"),
+        jdk("downloaded"),
+    );
+    let gone = dir.path().join("gone");
+    let choose = |own: Option<&PathBuf>, env: Option<&PathBuf>, machine: Option<&PathBuf>| {
+        java_home_for(
+            own.cloned(),
+            env.map(PathBuf::as_path),
+            || machine.cloned(),
+            || vec![gone.clone(), downloaded.clone()],
+        )
+    };
+    assert_eq!(
+        choose(Some(&bound), Some(&inherited), Some(&system)),
+        Some(bound)
+    );
+    assert_eq!(choose(Some(&gone), Some(&inherited), Some(&system)), None);
+    assert_eq!(choose(None, None, Some(&system)), Some(system));
+    assert_eq!(choose(None, None, None), Some(downloaded.clone()));
 }
