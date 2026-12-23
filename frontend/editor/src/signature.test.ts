@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
+import { outdated } from "./outdated.ts";
 import {
   type SignatureHelpAnswer,
   type SignatureSource,
@@ -88,4 +89,21 @@ test("a language without parameter info says so when asked", async () => {
   const view = headless(EditorState.create({ doc: "f()", extensions: signatureHelp(source, () => {}) }));
   assert.equal(await showSignatures(view, source), false);
   assert.equal(nothing, 1);
+});
+
+test("an answer that comes too late is no error, and what the user asked for says so", async () => {
+  const late = { error: { code: "language.outdated" } };
+  const heard: unknown[] = [];
+  const source: SignatureSource = {
+    triggers: () => ["("],
+    enabled: () => true,
+    ask: () => Promise.reject(late),
+    settled: () => Promise.resolve(1),
+  };
+  assert.equal(outdated(late), true);
+  assert.equal(outdated({ error: { code: "lsp.timeout" } }), false);
+  assert.equal(outdated(new Error("x")), false);
+  const view = headless(EditorState.create({ doc: "f()", extensions: signatureHelp(source, (reason) => heard.push(reason)) }));
+  await assert.rejects(showSignatures(view, source), (reason) => reason === late);
+  assert.deepEqual(heard, []);
 });

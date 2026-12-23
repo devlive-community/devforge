@@ -6,6 +6,8 @@
 import { type EditorState, type Extension, Prec, StateEffect, StateField } from "@codemirror/state";
 import { EditorView, type Tooltip, type ViewUpdate, ViewPlugin, keymap, showTooltip } from "@codemirror/view";
 
+import { outdated } from "./outdated.ts";
+
 /** One signature a call may mean; ranges in UTF-16 of its label. */
 export interface Signature {
   label: string;
@@ -117,11 +119,20 @@ function render(help: SignatureHelpAnswer): HTMLElement {
 /** How long the cursor rests before the signatures follow it. */
 const FOLLOW_MS = 120;
 
+/** How often in a row it asks again when the user typed on. */
+const MAX_LATE = 20;
+
 /**
  * Asks for the signatures at the cursor and shows them; `trigger` the character typed that
- * asked, `asked` whether the user asked. False when there were none.
+ * asked, `asked` whether the user asked. False when there were none, `null` when the user
+ * typed on before the answer came.
  */
-async function ask(view: EditorView, source: SignatureSource, trigger: string | null, asked: boolean): Promise<boolean> {
+async function ask(
+  view: EditorView,
+  source: SignatureSource,
+  trigger: string | null,
+  asked: boolean,
+): Promise<boolean | null> {
   if (!source.enabled()) {
     if (asked) source.none?.();
     return false;
@@ -129,9 +140,14 @@ async function ask(view: EditorView, source: SignatureSource, trigger: string | 
   const version = await source.settled();
   if (version === null) return false;
   const head = view.state.selection.main.head;
-  const help = await source.ask(version, head, trigger);
-  // The user moved on while it was asked.
-  if (view.state.selection.main.head !== head) return false;
+  let help: SignatureHelpAnswer | null;
+  try {
+    help = await source.ask(version, head, trigger);
+  } catch (reason) {
+    if (!asked && outdated(reason)) return null;
+    throw reason;
+  }
+  if (view.state.selection.main.head !== head) return null;
   const shown = view.state.field(signatures, false);
   if (!help || help.signatures.length === 0) {
     if (shown) view.dispatch({ effects: setSignatures.of(null) });
@@ -144,8 +160,8 @@ async function ask(view: EditorView, source: SignatureSource, trigger: string | 
 }
 
 /** Shows the parameters of the call at the cursor (parameter info). */
-export function showSignatures(view: EditorView, source: SignatureSource): Promise<boolean> {
-  return ask(view, source, null, true);
+export async function showSignatures(view: EditorView, source: SignatureSource): Promise<boolean> {
+  return (await ask(view, source, null, true)) === true;
 }
 
 /** Hides the signatures shown, if any. */
@@ -178,6 +194,9 @@ export function signatureHelp(source: SignatureSource, onError: (reason: unknown
   const follow = ViewPlugin.fromClass(
     class {
       timer: ReturnType<typeof setTimeout> | undefined;
+      gone = false;
+      /** Times in a row an answer came too late. */
+      late = 0;
       readonly view: EditorView;
       constructor(view: EditorView) {
         this.view = view;
@@ -186,15 +205,28 @@ export function signatureHelp(source: SignatureSource, onError: (reason: unknown
         const character = typed(update);
         if (character !== null && source.triggers().includes(character)) {
           clearTimeout(this.timer);
-          void ask(this.view, source, character, false).catch(onError);
+          this.late = 0;
+          this.ask(character);
           return;
         }
         if (update.state.field(signatures, false) && (update.docChanged || update.selectionSet)) {
           clearTimeout(this.timer);
-          this.timer = setTimeout(() => void ask(this.view, source, null, false).catch(onError), FOLLOW_MS);
+          this.later();
         }
       }
+      ask(trigger: string | null) {
+        ask(this.view, source, trigger, false).then((shown) => {
+          // Typed on meanwhile, as one does after `(`: asked again for where the cursor is now.
+          this.late = shown === null ? this.late + 1 : 0;
+          if (shown === null && !this.gone && this.late <= MAX_LATE) this.later();
+        }, onError);
+      }
+      later() {
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.ask(null), FOLLOW_MS);
+      }
       destroy() {
+        this.gone = true;
         clearTimeout(this.timer);
       }
     },

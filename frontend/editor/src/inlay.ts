@@ -12,6 +12,9 @@ import {
   WidgetType,
 } from "@codemirror/view";
 
+
+import { outdated } from "./outdated.ts";
+
 /** One hint, `offset` in UTF-16 of the version it was asked at. */
 export interface InlayHint {
   offset: number;
@@ -125,7 +128,14 @@ export function inlayHints(source: InlaySource, onError: (reason: unknown) => vo
       schedule(delay: number) {
         if (!this.shown) return;
         clearTimeout(this.timer);
-        this.timer = setTimeout(() => void this.ask().catch(onError), delay);
+        this.timer = setTimeout(
+          () =>
+            void this.ask().catch((reason: unknown) => {
+              // The text moved on: the next answer will be for it.
+              if (!outdated(reason)) onError(reason);
+            }),
+          delay,
+        );
       }
       clear() {
         if (this.view.state.field(hints).size > 0) this.view.dispatch({ effects: setHints.of(Decoration.none) });

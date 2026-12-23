@@ -12,6 +12,9 @@ import { completionStatus } from "@codemirror/autocomplete";
 import { type ChangeDesc, type ChangeSet, type EditorState, type Extension, Prec, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 
+
+import { outdated } from "./outdated.ts";
+
 /** What inline completions need of the page. */
 export interface InlineSource {
   /** Whether to ask at all. */
@@ -319,7 +322,7 @@ export function inlineCompletion(source: InlineSource, onError: (reason: unknown
           if (!placed) return;
           this.view.dispatch({ effects: "ghost" in placed ? setGhost.of(placed.ghost) : setEdit.of(placed.edit) });
         })().catch((reason: unknown) => {
-          if (!asking.signal.aborted) onError(reason);
+          if (!asking.signal.aborted && !outdated(reason)) onError(reason);
         });
       }
       destroy() {
