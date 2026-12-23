@@ -367,7 +367,10 @@ export type Command = "resume" | "pause" | "stepOver" | "stepInto" | "stepOut";
 /** Carries out a stepping command on the current session, when it applies. */
 export async function command(name: Command): Promise<void> {
   const session = currentSession();
-  if (!session) return;
+  if (!session) {
+    toast({ title: i18next.t("debug.none") });
+    return;
+  }
   const stopped = session.state === "stopped";
   if (name === "pause") {
     if (session.state !== "running") return;
@@ -393,7 +396,11 @@ export async function command(name: Command): Promise<void> {
 /** Puts the project's changed code into the program that is debugged. */
 export async function reloadClasses(): Promise<void> {
   const session = currentSession();
-  if (!session?.canReload || useDebug.getState().reloading !== null) return;
+  if (!session?.canReload) {
+    toast({ title: i18next.t(session ? "errors.debug.reload.unsupported" : "debug.none") });
+    return;
+  }
+  if (useDebug.getState().reloading !== null) return;
   useDebug.setState({ reloading: session.id });
   try {
     await sendTyping();

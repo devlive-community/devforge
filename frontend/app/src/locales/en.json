@@ -872,6 +872,9 @@
     "languageFailed": "{name} did not start",
     "breadcrumbs": "Where the cursor is",
     "noFormatter": "No formatter is installed for this file",
+    "formatted": "The file is formatted already",
+    "noEditor": "Open a file first",
+    "noChanges": "The file has no uncommitted changes",
     "noGenerator": "No installed plugin generates code in this file",
     "generate": {
       "title": "Generate",
@@ -1426,6 +1429,7 @@
     "aiExternalAgent": "External Agent"
   },
   "run": {
+    "notRunning": "Nothing is running",
     "command": {
       "title": "Command Line",
       "description": "Runs a program with arguments.",
@@ -1526,6 +1530,8 @@
     "noEditor": "Open a file to run it"
   },
   "debug": {
+    "none": "Nothing is being debugged",
+    "noBreakpoints": "Breakpoints cannot be set here",
     "panel": {
       "empty": "Nothing is being debugged. Debug a run configuration to see its threads and variables here.",
       "starting": "Starting the debugger…",

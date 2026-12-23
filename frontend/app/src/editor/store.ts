@@ -5,6 +5,7 @@ import { undoRefactoring } from "../refactor/store.ts";
 import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams, OutlineNode } from "@devforge/editor";
 import type { DfpError } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
+import i18next from "i18next";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
@@ -179,6 +180,9 @@ export async function sendTyping(keys?: readonly string[]): Promise<Set<string>>
   await Promise.all(waiting.map(([, editor]) => editor.settle()));
   return new Set(waiting.map(([key]) => key));
 }
+
+/** Commands on the file's uncommitted changes, which say so when it has none. */
+const CHANGE_COMMANDS = new Set(["nextChange", "previousChange", "rollbackChanges"]);
 
 /** The commands of the editor of the active tab, if it has one on screen. */
 export function activeCommands(): EditorCommands | undefined {
@@ -407,7 +411,9 @@ export async function connectEditor(): Promise<void> {
       void undoRefactoring();
     } else if (typeof command === "string") {
       // Every other command is the active editor's: it knows which ones it carries out.
-      activeCommands()?.run(command);
+      const editor = activeCommands();
+      if (!editor) toast({ title: i18next.t("editor.noEditor") });
+      else if (!editor.run(command) && CHANGE_COMMANDS.has(command)) toast({ title: i18next.t("editor.noChanges") });
     }
   });
   // A file moved to the trash: its tabs close (the core refuses it while changes are unsaved).

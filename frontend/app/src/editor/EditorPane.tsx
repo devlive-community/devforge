@@ -380,6 +380,8 @@ export function EditorPane({
             title: pluginText(answer.plugin, answer.reason),
             tone: "warning",
           });
+        } else if (!answer.changed) {
+          toast({ title: i18next.t("editor.formatted") });
         }
       } catch (reason) {
         toast({ title: errorText(reason), tone: "danger" });

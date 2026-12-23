@@ -13,7 +13,7 @@ test("every editor command the core sends is carried out by the page", () => {
   const window = read("./store.ts");
   const editor = read("./EditorPane.tsx") + read("../../../editor/src/editor.ts");
   // What the window does not do itself goes to the active editor, whatever its name.
-  assert.match(window, /typeof command === "string"\) \{[^}]*activeCommands\(\)\?\.run\(command\)/);
+  assert.match(window, /typeof command === "string"\) \{[^}]*activeCommands\(\);[\s\S]{0,200}editor\.run\(command\)/);
   const handled = (source: string, command: string) =>
     source.includes(`command === "${command}"`) || new RegExp(`^\\s+${command}: `, "m").test(source);
   const dropped = sent.filter((command) => command && !handled(window, command) && !handled(editor, command));

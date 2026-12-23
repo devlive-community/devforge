@@ -257,6 +257,7 @@ export async function stopCurrent(): Promise<void> {
   const { executions, shown } = useRun.getState();
   const current = executions.find((e) => e.id === shown && isActive(e)) ?? [...executions].reverse().find(isActive);
   if (current) await stop(current.id);
+  else toast({ title: i18next.t("run.notRunning") });
 }
 
 export async function closeExecution(id: number): Promise<void> {
@@ -418,7 +419,9 @@ export async function connectRun(): Promise<void> {
     else if (command === "module") void buildModule();
     else if (command === "stop") void stopCurrent();
     else if (command === "edit") openConfigurations(useRun.getState().selected);
-    else if (command === "toggleBreakpoint") activeCommands()?.run("toggleBreakpoint");
+    else if (command === "toggleBreakpoint") {
+      if (!activeCommands()?.run("toggleBreakpoint")) toast({ title: i18next.t("debug.noBreakpoints") });
+    }
     else if (command === "resume" || command === "pause" || command === "stepOver" || command === "stepInto" || command === "stepOut") {
       void debugCommand(command);
     } else if (command === "reload") void reloadClasses();
