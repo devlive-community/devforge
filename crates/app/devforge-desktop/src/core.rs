@@ -50,6 +50,7 @@ use crate::projects::Projects;
 use crate::quit::{Pending, QuitGuard};
 use crate::refactorings::Refactorings;
 use crate::run_configurations::RunTypes;
+use crate::run_history::RunHistory;
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
@@ -804,6 +805,14 @@ impl Core {
         let saver = Arc::clone(&documents);
         debugger.set_saver(move |project| saver.save_under(project).map(drop));
         let (saver, chosen) = (Arc::clone(&documents), Arc::clone(&settings));
+        executions.set_history(Arc::new(RunHistory::new(Arc::clone(&store))?));
+        let modules = Arc::clone(&workspaces);
+        executions.set_modules(move |project, path| {
+            let model = modules.get(project)?.project;
+            let path = devforge_vfs::VfsPath::from_local(path).ok()?;
+            let (module, _) = model.locate(&path)?;
+            serde_json::to_value(module).ok()
+        });
         executions.set_before(move |project| {
             saver.save_under(project)?;
             Ok(chosen

@@ -74,6 +74,7 @@ mod quit;
 mod recent;
 mod refactorings;
 mod run_configurations;
+mod run_history;
 mod search;
 mod sessions;
 mod settings;

@@ -212,6 +212,9 @@ pub enum BuildAction {
     Clean,
     /// Looks for problems in the code, as a code quality tool does.
     Check,
+    /// Compiles one module and those it depends on. Not declared: a system that builds modules
+    /// before they run does it.
+    Module,
 }
 
 #[derive(Debug, Deserialize)]

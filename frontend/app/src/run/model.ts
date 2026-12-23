@@ -32,7 +32,7 @@ export function modeOf(execution: Execution): RunMode {
   return execution.coverage ? "coverage" : "run";
 }
 
-export type BuildAction = "build" | "rebuild" | "clean" | "check";
+export type BuildAction = "build" | "rebuild" | "clean" | "check" | "module";
 
 /** `console` is what a debugger says. */
 export type Stream = "stdout" | "stderr" | "command" | "console";

@@ -741,7 +741,7 @@ fn a_project_is_built_by_each_build_system_until_one_fails() {
     };
     let failed = |id| finished(&f, id)["error"]["code"].clone();
     let make = |action| {
-        let made = f.executions.make(WINDOW, action).expect("make");
+        let made = f.executions.make(WINDOW, action, None).expect("make");
         assert_eq!(made["build"], json!(action));
         made["id"].as_u64().expect("id")
     };
@@ -777,7 +777,7 @@ fn a_project_is_built_by_each_build_system_until_one_fails() {
 
     let id = make(BuildAction::Clean);
     until("it cleans", || text(&f, id, "stdout") == "started\n");
-    let again = f.executions.make(WINDOW, BuildAction::Build);
+    let again = f.executions.make(WINDOW, BuildAction::Build, None);
     assert_eq!(
         again.expect_err("one at a time").code(),
         "run.build.running"
@@ -814,7 +814,10 @@ fn a_check_builds_what_it_needs_compiled_and_runs_every_tool() {
             }))
         });
     let check = || {
-        let made = f.executions.make(WINDOW, BuildAction::Check).expect("make");
+        let made = f
+            .executions
+            .make(WINDOW, BuildAction::Check, None)
+            .expect("make");
         made["id"].as_u64().expect("id")
     };
     add(json!({ "id": "maven", "impl": "maven", "actions": ["build"] }));
@@ -898,4 +901,35 @@ fn a_measured_run_is_reported_once_it_ends() {
     assert_eq!(summary["files"][0]["missed"], 2);
     let lines = f.executions.coverage.lines(WINDOW, &source);
     assert_eq!(lines.expect("lines").covered, [1]);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_module_of_a_file_is_built_by_its_build_system() {
+    let f = fixture();
+    let plugin = devforge_base::PluginId::parse("com.example.sample").expect("id");
+    let payload = json!({ "id": "sample", "impl": "one" });
+    let system = crate::run_configurations::build_system(&plugin, &payload);
+    f.types.add_build_system(system.expect("build system"));
+    f.executions.set_modules(|_root, path| {
+        path.ends_with("A.java")
+            .then(|| json!({ "name": "core", "properties": { "sample": {} } }))
+    });
+    f.executions
+        .set_caller(|_plugin, _implementation, method, args, _timeout| {
+            assert_eq!((method, &args["tests"]), ("build", &json!(true)));
+            let step = format!("echo {}", args["module"]["name"].as_str().expect("name"));
+            Ok(json!({ "command": "sh", "args": ["-c", step] }))
+        });
+    let make = |path: &str| {
+        f.executions
+            .make(WINDOW, BuildAction::Module, Some(Path::new(path)))
+    };
+    let made = make("/p/A.java").expect("made");
+    assert_eq!(made["build"], "module");
+    let id = made["id"].as_u64().expect("id");
+    assert_eq!(finished(&f, id)["exitCode"], 0);
+    assert_eq!(text(&f, id, "stdout"), "core\n");
+    let error = make("/p/B.txt").expect_err("of no module");
+    assert_eq!(error.code(), "run.build.no-module");
 }

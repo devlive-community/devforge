@@ -77,6 +77,7 @@ use crate::run_configurations::{
     self, BUILD, BuildAction, Configuration, DEBUG, LAUNCH, LOCATE, MAKE, MODULE, PLACES, PRODUCE,
     RunTypes, Starter, TypeDef,
 };
+use crate::run_history::RunHistory;
 use crate::sessions::{Windows, from_value, lock, to_value};
 use crate::test_events::{Node, Splitter, TestTree};
 
@@ -106,6 +107,9 @@ pub type TimedCaller =
 /// Saves the unsaved files of the project at a folder, and tells whether to build before a run.
 pub type Before = dyn Fn(&Path) -> Result<bool> + Send + Sync;
 
+/// The module of the project at a folder that a path is in.
+pub type FindModule = dyn Fn(&Path, &Path) -> Option<Value> + Send + Sync;
+
 /// What a type's code answers when asked for a configuration's module.
 #[derive(Debug, Deserialize)]
 struct BuildTarget {
@@ -127,6 +131,8 @@ struct MakeAnswer {
 #[derive(Debug, Deserialize)]
 struct BuildParams {
     action: BuildAction,
+    /// A file or folder of the module to build.
+    path: Option<PathBuf>,
 }
 
 /// How a configuration is started.
@@ -312,6 +318,8 @@ struct Execution {
     build: Option<BuildAction>,
     /// Its tests, for a type that runs tests.
     tests: Option<Mutex<Tests>>,
+    /// Whether only some of the tests run.
+    partial: bool,
     /// Set as a program whose coverage is measured starts.
     measured: OnceLock<Measured>,
     inner: Mutex<Inner>,
@@ -525,6 +533,8 @@ pub struct Executions {
     debugger: OnceLock<Arc<Debugger>>,
     coverage: Arc<Coverage>,
     before: OnceLock<Box<Before>>,
+    modules: OnceLock<Box<FindModule>>,
+    history: OnceLock<Arc<RunHistory>>,
     executions: Mutex<BTreeMap<u64, Arc<Execution>>>,
     /// Configurations made from places of files, by project, newest first.
     temporary: Mutex<BTreeMap<PathBuf, Vec<Configuration>>>,
@@ -577,12 +587,14 @@ impl Executions {
     pub fn new(types: Arc<RunTypes>, shell: Arc<dyn Shell>, windows: Arc<Windows>) -> Arc<Self> {
         Arc::new_cyclic(|this| Self {
             types,
+            coverage: Arc::new(Coverage::new(Arc::clone(&windows), Arc::clone(&shell))),
             shell,
-            coverage: Arc::new(Coverage::new(Arc::clone(&windows))),
             windows,
             caller: OnceLock::new(),
             debugger: OnceLock::new(),
             before: OnceLock::new(),
+            modules: OnceLock::new(),
+            history: OnceLock::new(),
             executions: Mutex::default(),
             temporary: Mutex::default(),
             next: AtomicU64::new(1),
@@ -937,7 +949,14 @@ impl Executions {
         } else {
             None
         };
-        let execution = self.open(window, &configuration, mode, def.tests, None);
+        let execution = self.open(
+            window,
+            &configuration,
+            mode,
+            def.tests,
+            !only.is_empty(),
+            None,
+        );
         let summary = execution.summary();
         self.announce(&execution);
         let this = self
@@ -986,6 +1005,7 @@ impl Executions {
         configuration: &Configuration,
         mode: Mode,
         tests: bool,
+        partial: bool,
         build: Option<BuildAction>,
     ) -> Arc<Execution> {
         let execution = Arc::new(Execution {
@@ -997,6 +1017,7 @@ impl Executions {
             mode,
             build,
             tests: tests.then(Mutex::default),
+            partial,
             measured: OnceLock::new(),
             inner: Mutex::new(Inner {
                 phase: Phase::Starting,
@@ -1026,9 +1047,16 @@ impl Executions {
         self.announce(execution);
     }
 
-    /// Does `action` with the whole project of `window`; answers the execution.
-    pub fn make(&self, window: &str, action: BuildAction) -> Result<Value> {
+    /// Does `action` with the whole project of `window`, or with the module `path` is in;
+    /// answers the execution.
+    pub fn make(&self, window: &str, action: BuildAction, path: Option<&Path>) -> Result<Value> {
         let root = self.root(window)?;
+        let module = if action == BuildAction::Module {
+            let found = path.and_then(|path| self.modules.get()?(&root, path));
+            Some(found.ok_or_else(|| Error::new("run.build.no-module"))?)
+        } else {
+            None
+        };
         let building = lock(&self.executions)
             .values()
             .any(|e| e.window == window && e.build.is_some() && !e.finished());
@@ -1045,24 +1073,33 @@ impl Executions {
             kind: "platform/build".into(),
             options: Value::Null,
         };
-        let execution = self.open(window, &configuration, Mode::Run, false, Some(action));
+        let execution = self.open(
+            window,
+            &configuration,
+            Mode::Run,
+            false,
+            false,
+            Some(action),
+        );
         let summary = execution.summary();
         self.announce(&execution);
         let running = Arc::clone(&execution);
         let started =
             std::thread::Builder::new()
                 .name("run-build".into())
-                .spawn(move || match this.make_all(&root, action, &running) {
-                    Ok(()) => {
-                        {
-                            let mut inner = lock(&running.inner);
-                            inner.phase = Phase::Exited;
-                            inner.exit_code = (!inner.stopped).then_some(0);
+                .spawn(
+                    move || match this.make_all(&root, action, module, &running) {
+                        Ok(()) => {
+                            {
+                                let mut inner = lock(&running.inner);
+                                inner.phase = Phase::Exited;
+                                inner.exit_code = (!inner.stopped).then_some(0);
+                            }
+                            this.announce(&running);
                         }
-                        this.announce(&running);
-                    }
-                    Err(error) => this.fail(&running, error),
-                });
+                        Err(error) => this.fail(&running, error),
+                    },
+                );
         if let Err(error) = started {
             let error = Error::new("run.start.failed").with("reason", error.to_string());
             self.fail(&execution, error.clone());
@@ -1072,11 +1109,27 @@ impl Executions {
     }
 
     /// Runs what the build systems answer for `action`, to the end or until the user stops it.
-    fn make_all(&self, root: &Path, action: BuildAction, execution: &Arc<Execution>) -> Result<()> {
+    fn make_all(
+        &self,
+        root: &Path,
+        action: BuildAction,
+        module: Option<Value>,
+        execution: &Arc<Execution>,
+    ) -> Result<()> {
         if let Some(before) = self.before.get() {
             before(root)?;
         }
-        let (steps, compiled) = self.steps(root, action)?;
+        let (steps, compiled) = match module {
+            Some(module) => {
+                let target = BuildTarget {
+                    module,
+                    tests: true,
+                };
+                let step = self.module_launch(root, &target)?;
+                (step.into_iter().collect(), false)
+            }
+            None => self.steps(root, action)?,
+        };
         let checks = action == BuildAction::Check;
         if steps.is_empty() {
             return Err(Error::new(if checks {
@@ -1144,6 +1197,38 @@ impl Executions {
         Ok((launches, compiled))
     }
 
+    /// How the module (an entity of the project model) a path of a project is in is found; set
+    /// once.
+    pub fn set_modules(
+        &self,
+        modules: impl Fn(&Path, &Path) -> Option<Value> + Send + Sync + 'static,
+    ) {
+        let _ = self.modules.set(Box::new(modules));
+    }
+
+    /// Where what runs leave behind is kept for the next time a project is opened; set once.
+    pub fn set_history(&self, history: Arc<RunHistory>) {
+        self.coverage.set_history(Arc::clone(&history));
+        let _ = self.history.set(history);
+    }
+
+    /// Keeps how the tests of `execution`, which has ended, did.
+    fn keep_tests(&self, execution: &Execution) {
+        let (Some(tests), Some(history)) = (&execution.tests, self.history.get()) else {
+            return;
+        };
+        let nodes = lock(tests).tree.nodes().to_vec();
+        let Some(root) = self.shell.project_of(&execution.window) else {
+            return;
+        };
+        if nodes.is_empty() {
+            return;
+        }
+        if let Err(error) = history.keep_tests(&root, &execution.name, execution.partial, &nodes) {
+            tracing::warn!(%error, "the results of tests are not kept");
+        }
+    }
+
     /// What runs before each run.
     pub fn set_before(&self, before: impl Fn(&Path) -> Result<bool> + Send + Sync + 'static) {
         let _ = self.before.set(Box::new(before));
@@ -1197,6 +1282,15 @@ impl Executions {
                 return Ok(None);
             }
         };
+        self.module_launch(root, &target)
+    }
+
+    /// The command that builds the module `target` names, if a build system knows it.
+    fn module_launch(&self, root: &Path, target: &BuildTarget) -> Result<Option<Launch>> {
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
         let Some(system) = self.types.build_system_of(&target.module) else {
             return Ok(None);
         };
@@ -1622,6 +1716,7 @@ impl Executions {
                     }
                 }
                 this.announce(&execution);
+                this.keep_tests(&execution);
                 this.measured(&execution);
             });
         if let Err(error) = waited {
@@ -1766,7 +1861,7 @@ impl Executions {
         for execution in gone {
             self.stop_execution(&execution, Duration::ZERO);
         }
-        self.coverage.clear(window);
+        self.coverage.window_closed(window);
     }
 
     /// Ends every execution, as the IDE quits.
@@ -1921,9 +2016,15 @@ impl Executions {
             to_value(&this.places(&label, &params.path, &params.text)?)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/pastTests", move |_params, _context| {
+            let history = this.history.get();
+            let runs = history.map(|history| history.tests(&this.root(&label)?));
+            Ok(Value::Array(runs.transpose()?.unwrap_or_default()))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/build", move |params, _context| {
             let params: BuildParams = from_value(params)?;
-            this.make(&label, params.action)
+            this.make(&label, params.action, params.path.as_deref())
         })?;
         let this = Arc::clone(self);
         router.request("run/tests", move |params, _context| {

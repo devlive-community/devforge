@@ -17,10 +17,12 @@ export function locationKey(location: unknown): string {
 /**
  * How what is at each location (by its [`locationKey`]) last ended. What holds tests, such as a
  * class or a test with parameters, failed when any of them did, in whichever run that was. What
- * is still running, was skipped or never finished has no result.
+ * is still running, was skipped or never finished has no result. `past` holds the tests of runs
+ * before those in `tests`, the latest last.
  */
-export function lastResults(tests: Record<number, TestNode[]>): Map<string, TestResult> {
+export function lastResults(tests: Record<number, TestNode[]>, past: readonly TestNode[][] = []): Map<string, TestResult> {
   const latest = new Map<string, TestNode>();
+  for (const nodes of past) for (const node of nodes) latest.set(node.id, node);
   const ids = Object.keys(tests)
     .map(Number)
     .sort((a, b) => a - b);

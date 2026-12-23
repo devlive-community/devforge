@@ -88,7 +88,7 @@ pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 pub const RUN_COMMAND: &str = "run/command";
 
 /// Commands the window's run console carries out: (command id, what the page is told).
-const RUN_COMMANDS: [(&str, &str); 17] = [
+const RUN_COMMANDS: [(&str, &str); 18] = [
     ("platform.run.run", "run"),
     ("platform.run.runFile", "runFile"),
     ("platform.run.debugFile", "debugFile"),
@@ -96,6 +96,7 @@ const RUN_COMMANDS: [(&str, &str); 17] = [
     ("platform.run.edit", "edit"),
     ("platform.run.debug", "debug"),
     ("platform.build.build", "build"),
+    ("platform.build.module", "module"),
     ("platform.build.rebuild", "rebuild"),
     ("platform.build.clean", "clean"),
     ("platform.build.check", "check"),
@@ -1562,6 +1563,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.build.build",
         )
         .keys("CmdOrCtrl+F9")
+        .when("window.kind == 'project'")
+        .in_group("Run.Build"),
+        // The module of the active editor's file.
+        command(
+            "platform.buildModule",
+            "action.buildModule",
+            "platform.build.module",
+        )
         .when("window.kind == 'project'")
         .in_group("Run.Build"),
         command(

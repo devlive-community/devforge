@@ -35,6 +35,8 @@ function titleOf(t: TFunction, execution: Execution): string {
       return t("run.build.clean");
     case "check":
       return t("run.build.check");
+    case "module":
+      return t("run.build.module");
     default:
       return execution.name;
   }
@@ -163,6 +165,9 @@ function Covered({ execution }: { execution: Execution }) {
   return report?.execution === execution.id ? <CoverageList report={report} /> : null;
 }
 
+const TAB =
+  "group flex h-7 shrink-0 cursor-default items-center gap-1.5 rounded-t-control border-b-2 px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 /** The platform's run tool window. */
 export function RunConsole() {
   const { t } = useTranslation();
@@ -171,8 +176,14 @@ export function RunConsole() {
   const current = executions.find((e) => e.id === shown) ?? executions[executions.length - 1];
   // The chosen test, per execution.
   const [chosen, setChosen] = useState<Record<number, string>>({});
+  // The coverage of a run before the project was opened has a tab of its own.
+  const report = useCoverage((state) => state.report);
+  const past = report !== null && report.execution === null ? report : null;
+  const [pastChosen, setPastChosen] = useState(false);
+  const showsPast = past !== null && (pastChosen || !current);
+  useEffect(() => setPastChosen(false), [shown]);
 
-  if (!current) {
+  if (!current && !past) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <Empty icon={<Play size={24} strokeWidth={1.5} />} title={t("run.console.empty")} />
@@ -182,19 +193,35 @@ export function RunConsole() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" className="flex h-8 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-border px-2">
+        {past && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showsPast}
+            onClick={() => setPastChosen(true)}
+            className={cn(TAB, showsPast ? "border-primary text-fg" : "border-transparent text-fg-muted hover:text-fg")}
+          >
+            <span className="max-w-48 truncate">{t("run.coverage.past", { name: past.name })}</span>
+          </button>
+        )}
         {executions.map((execution) => (
           <div
             key={execution.id}
             role="tab"
-            aria-selected={execution.id === current.id}
+            aria-selected={!showsPast && execution.id === current?.id}
             tabIndex={0}
-            onClick={() => show(execution.id)}
+            onClick={() => {
+              setPastChosen(false);
+              show(execution.id);
+            }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") show(execution.id);
+              if (event.key !== "Enter" && event.key !== " ") return;
+              setPastChosen(false);
+              show(execution.id);
             }}
             className={cn(
-              "group flex h-7 shrink-0 cursor-default items-center gap-1.5 rounded-t-control border-b-2 px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              execution.id === current.id ? "border-primary text-fg" : "border-transparent text-fg-muted hover:text-fg",
+              TAB,
+              !showsPast && execution.id === current?.id ? "border-primary text-fg" : "border-transparent text-fg-muted hover:text-fg",
             )}
           >
             <StateDot execution={execution} />
@@ -213,6 +240,12 @@ export function RunConsole() {
           </div>
         ))}
       </div>
+      {showsPast && (
+        <div className="flex min-h-0 flex-1">
+          <CoverageList report={past} />
+        </div>
+      )}
+      {!showsPast && current && (
       <div className="flex min-h-0 flex-1">
         <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border py-1.5">
           <IconButton size="sm" label={t("run.console.rerun")} icon={<Play size={14} />} onClick={() => void (current.build ? build(current.build) : run(current.name, modeOf(current)))} />
@@ -240,6 +273,7 @@ export function RunConsole() {
           <InputLine execution={current} />
         </div>
       </div>
+      )}
     </div>
   );
 }

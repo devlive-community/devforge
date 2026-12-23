@@ -319,7 +319,8 @@
         "failed": "The build failed; its output says why",
         "invalid": "The plugin did not say how to build this module",
         "nothing": "No build tool of this project is known. Maven and Gradle projects can be built.",
-        "running": "The project is being built already"
+        "running": "The project is being built already",
+        "no-module": "This file belongs to no module of the project"
       },
       "check": {
         "failed": "A tool could not check the project; its output says why",
@@ -848,7 +849,8 @@
     "aiDocument": "Write Documentation with AI",
     "aiFix": "Fix with AI",
     "aiTests": "Generate Tests with AI",
-    "reloadClasses": "Reload Changed Code"
+    "reloadClasses": "Reload Changed Code",
+    "buildModule": "Build Module of Current File"
   },
   "appMenu": {
     "services": "Services",
@@ -1493,7 +1495,8 @@
       "rebuild": "Rebuild",
       "clean": "Clean",
       "check": "Check",
-      "done": "Done"
+      "done": "Done",
+      "module": "Build Module"
     },
     "problems": {
       "title": "Problems",
@@ -1509,7 +1512,8 @@
       "failed": "Coverage is not known",
       "covered": "This line ran",
       "partly": "Only a part of this line ran",
-      "missed": "This line did not run"
+      "missed": "This line did not run",
+      "past": "Coverage: {name}"
     },
     "temporary": "Temporary",
     "here": {

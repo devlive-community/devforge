@@ -11,7 +11,8 @@ export interface FileCoverage {
 
 /** The window's latest report. */
 export interface CoverageReport {
-  execution: number;
+  /** Null for a run before the project was opened. */
+  execution: number | null;
   name: string;
   files: FileCoverage[];
 }

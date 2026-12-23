@@ -187,9 +187,24 @@ function adopt(execution: Execution): void {
   revealConsole();
 }
 
-/** Builds, rebuilds, cleans or checks the whole project. */
+/** A file of the module built last, to build it again. */
+let builtPath: string | null = null;
+
+/** Builds the module of the active editor's file. */
+async function buildModule(): Promise<void> {
+  const path = activeTab(useEditor.getState().layout)?.document.path;
+  if (!path) {
+    toast({ title: i18next.t("run.noEditor") });
+    return;
+  }
+  builtPath = path;
+  await build("module");
+}
+
+/** Builds, rebuilds, cleans or checks the whole project; `module`: the module built last. */
 export async function build(action: BuildAction): Promise<void> {
-  const execution = await attempt<Execution>("run/build", { action });
+  if (action === "module" && builtPath === null) return buildModule();
+  const execution = await attempt<Execution>("run/build", action === "module" ? { action, path: builtPath } : { action });
   if (execution) adopt(execution);
 }
 
@@ -275,6 +290,8 @@ export async function openTest(id: number, node: TestNode): Promise<void> {
 /** How often the marks in the editors follow tests that end, at most. */
 const RESULTS_EVERY_MS = 200;
 let results = new Map<string, TestResult>();
+/** The tests of runs before the project was opened, the latest last. */
+let pastTests: TestNode[][] = [];
 const resultListeners = new Set<() => void>();
 let resultsTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -282,10 +299,20 @@ useRun.subscribe((state, before) => {
   if (state.tests === before.tests || resultsTimer !== null) return;
   resultsTimer = setTimeout(() => {
     resultsTimer = null;
-    results = lastResults(useRun.getState().tests);
-    for (const listener of resultListeners) listener();
+    updateResults();
   }, RESULTS_EVERY_MS);
 });
+
+function updateResults(): void {
+  results = lastResults(useRun.getState().tests, pastTests);
+  for (const listener of resultListeners) listener();
+}
+
+async function loadPastTests(): Promise<void> {
+  const client = await core();
+  pastTests = (await client?.request<TestNode[][]>("run/pastTests", null)) ?? [];
+  if (pastTests.length > 0) updateResults();
+}
 
 /** How the test a runner puts at `location` last ended; null when it has not. */
 export function resultAt(location: unknown): TestResult | null {
@@ -385,6 +412,7 @@ export async function connectRun(): Promise<void> {
     else if (command === "debugFile") void runHere(true);
     else if (command === "debug") void runSelected(true);
     else if (command === "build" || command === "rebuild" || command === "clean" || command === "check") void build(command);
+    else if (command === "module") void buildModule();
     else if (command === "stop") void stopCurrent();
     else if (command === "edit") openConfigurations(useRun.getState().selected);
     else if (command === "toggleBreakpoint") activeCommands()?.run("toggleBreakpoint");
@@ -392,5 +420,5 @@ export async function connectRun(): Promise<void> {
       void debugCommand(command);
     } else if (command === "reload") void reloadClasses();
   });
-  await Promise.all([reload(), loadTypes(), loadConfigurations(), connectLinks(), connectCoverage(measurerOf)]);
+  await Promise.all([reload(), loadTypes(), loadConfigurations(), connectLinks(), connectCoverage(measurerOf), loadPastTests().catch((reason: unknown) => console.warn("run/pastTests", reason))]);
 }

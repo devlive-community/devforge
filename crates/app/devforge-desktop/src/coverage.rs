@@ -20,11 +20,12 @@
 //! tells its page of a new one, or of why there is none. `coverage/get` answers `null` or
 //! `{execution, name, files: [{path, covered, partly, missed}]}` with the counts of lines,
 //! `coverage/lines` (`{path}`) the lines of one file, or `null` when the report does not have it
-//! or the file changed since the run, and `coverage/clear` forgets the report.
+//! or the file changed since the run, and `coverage/clear` forgets the report. The project's
+//! latest report is there again the next time it is opened, its `execution` then `null`.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
 use devforge_base::{Error, PluginId, Result};
@@ -32,6 +33,8 @@ use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::projects::Shell;
+use crate::run_history::{PastCoverage, RunHistory};
 use crate::sessions::{Windows, from_value, lock, to_value};
 
 /// The platform's extension point for what measures coverage.
@@ -97,7 +100,8 @@ pub struct ReportAnswer {
 
 #[derive(Debug)]
 struct Report {
-    execution: u64,
+    /// None for a run of an earlier session.
+    execution: Option<u64>,
     name: String,
     /// When the program started: a file written later is not the one that ran.
     started: SystemTime,
@@ -109,18 +113,65 @@ struct PathParams {
     path: PathBuf,
 }
 
+impl Report {
+    fn new(execution: Option<u64>, past: PastCoverage) -> Self {
+        Self {
+            execution,
+            name: past.name,
+            started: past.started,
+            files: past
+                .files
+                .into_iter()
+                .map(|f| (f.path.clone(), f))
+                .collect(),
+        }
+    }
+}
+
 /// The latest report of each window.
-#[derive(Debug)]
 pub struct Coverage {
     windows: Arc<Windows>,
+    shell: Arc<dyn Shell>,
+    history: OnceLock<Arc<RunHistory>>,
     reports: Mutex<BTreeMap<String, Report>>,
 }
 
 impl Coverage {
-    pub fn new(windows: Arc<Windows>) -> Self {
+    pub fn new(windows: Arc<Windows>, shell: Arc<dyn Shell>) -> Self {
         Self {
             windows,
+            shell,
+            history: OnceLock::new(),
             reports: Mutex::default(),
+        }
+    }
+
+    /// Where reports are kept for the next time a project is opened; set once.
+    pub fn set_history(&self, history: Arc<RunHistory>) {
+        let _ = self.history.set(history);
+    }
+
+    /// Does `work` with what is kept of the project of `window`.
+    fn past<T>(
+        &self,
+        window: &str,
+        work: impl FnOnce(&RunHistory, &Path) -> Result<T>,
+    ) -> Option<T> {
+        let (history, root) = (self.history.get()?, self.shell.project_of(window)?);
+        work(history, &root)
+            .inspect_err(|error| tracing::warn!(%error, "the kept coverage is out of reach"))
+            .ok()
+    }
+
+    /// Takes up the report an earlier session left when `window` has none.
+    fn restore(&self, window: &str) {
+        if lock(&self.reports).contains_key(window) {
+            return;
+        }
+        if let Some(Some(past)) = self.past(window, RunHistory::coverage) {
+            lock(&self.reports)
+                .entry(window.to_string())
+                .or_insert_with(|| Report::new(None, past));
         }
     }
 
@@ -136,12 +187,13 @@ impl Coverage {
     ) {
         let error = match files {
             Ok(files) => {
-                let report = Report {
-                    execution,
+                let past = PastCoverage {
                     name: name.to_string(),
                     started,
-                    files: files.into_iter().map(|f| (f.path.clone(), f)).collect(),
+                    files,
                 };
+                self.past(window, |history, root| history.keep_coverage(root, &past));
+                let report = Report::new(Some(execution), past);
                 lock(&self.reports).insert(window.to_string(), report);
                 None
             }
@@ -156,6 +208,7 @@ impl Coverage {
 
     /// What `coverage/get` answers.
     pub fn summary(&self, window: &str) -> Value {
+        self.restore(window);
         let reports = lock(&self.reports);
         let Some(report) = reports.get(window) else {
             return Value::Null;
@@ -184,8 +237,14 @@ impl Coverage {
         (written <= report.started).then(|| file.clone())
     }
 
-    /// Forgets the report of `window`.
+    /// Forgets the report of `window` for good.
     pub fn clear(&self, window: &str) -> bool {
+        self.past(window, RunHistory::forget_coverage);
+        self.window_closed(window)
+    }
+
+    /// Lets go of the report of `window`; it is there again when its project is.
+    pub fn window_closed(&self, window: &str) -> bool {
         lock(&self.reports).remove(window).is_some()
     }
 
@@ -208,6 +267,12 @@ impl Coverage {
             Ok(Value::Null)
         })?;
         Ok(())
+    }
+}
+
+impl std::fmt::Debug for Coverage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Coverage").finish_non_exhaustive()
     }
 }
 

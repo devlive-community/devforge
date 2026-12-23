@@ -35,3 +35,10 @@ test("tests with parameters share a place, and what did not finish has no result
   const open = [node("C", null, "running", type), node("a", "C", "running", adds), node("d", "C", "skipped", drops)];
   assert.equal(lastResults({ 1: open }).size, 0);
 });
+
+test("runs of an earlier session count until a test runs again", () => {
+  const past = [[node("C", null, "passed", type), node("a", "C", "passed", adds)], [node("a", "C", "failed", adds)]];
+  assert.equal(lastResults({}, past).get(locationKey(adds)), "failed");
+  const now = { 1: [node("C", null, "passed", type), node("a", "C", "passed", adds)] };
+  assert.equal(lastResults(now, past).get(locationKey(adds)), "passed");
+});
