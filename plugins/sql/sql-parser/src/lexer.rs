@@ -307,13 +307,15 @@ impl<'a> Lexer<'a> {
         false
     }
 
-    /// MySQL takes `--` for a comment only before white space: `5--3` is 8 there.
+    /// MySQL takes `--` for a comment only before white space: `5--3` is 8 there. `-->` marks
+    /// where a migration tool cuts its scripts.
     fn dashes_comment(&self, rest: &str) -> bool {
         self.dialect != Dialect::MySql
             || rest[2..]
                 .chars()
                 .next()
                 .is_none_or(|c| c.is_whitespace() || c.is_control())
+            || rest.starts_with("-->")
             || self.first_on_line()
     }
 

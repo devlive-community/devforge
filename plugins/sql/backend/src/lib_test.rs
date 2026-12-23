@@ -72,3 +72,16 @@ fn injected_text_takes_its_tables_from_the_project() {
         .collect();
     assert_eq!(labels, ["id", "name"]);
 }
+
+#[test]
+fn a_script_is_formatted_or_the_reason_given() {
+    let style = devforge_sql_ide::Style::default();
+    assert_eq!(
+        super::formatted(json!({ "text": "select  1" }), None, &style).expect("an answer"),
+        json!({ "text": "select 1\n" })
+    );
+    assert_eq!(
+        super::formatted(json!({ "text": "select (1" }), None, &style).expect("an answer"),
+        json!({ "reason": "format.unclosed" })
+    );
+}

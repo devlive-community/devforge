@@ -16,5 +16,16 @@
   "sql.unclosed-parenthesis": "The parenthesis is never closed",
   "sql.unexpected-parenthesis": "Nothing opens this parenthesis",
   "sql.too-deep": "The parentheses nest too deeply to be read",
-  "sql.duplicate-column": "Column {name} is given again in this table"
+  "sql.duplicate-column": "Column {name} is given again in this table",
+  "settings.format.words": "Keywords when formatting",
+  "settings.format.words.hint": "How Reformat Code writes keywords such as SELECT; names keep their case",
+  "settings.format.words.keep": "As written",
+  "settings.format.words.upper": "Upper case",
+  "settings.format.words.lower": "Lower case",
+  "settings.format.indentSize": "Indent size",
+  "settings.format.indentSize.hint": "Spaces for each level Reformat Code indents by",
+  "settings.format.lineWidth": "Line width",
+  "settings.format.lineWidth.hint": "Reformat Code breaks lists and conditions that would go past this column",
+  "format.unclosed": "The script was not formatted: a string, comment or parenthesis in it is not closed",
+  "format.not-safe": "The script was not formatted: its meaning could have changed"
 }

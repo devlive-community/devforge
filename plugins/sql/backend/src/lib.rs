@@ -3,7 +3,9 @@
 //! - `languageStructure` (`sql`), whose `analyze` (`{path, version, text}`) answers what the
 //!   editor shows of a script from its syntax tree (see [`devforge_sql_ide::analyze`]);
 //! - `languageService` (`sql`): `completion`, `definition` and `hover` of tables and columns,
-//!   which the scripts of the project create (see [`project::Projects`]).
+//!   which the scripts of the project create (see [`project::Projects`]);
+//! - `formatter` (`sql`), whose `format` (`{text}`) answers the script laid out by the plugin's
+//!   settings (`{text}`), or why it was not (`{reason}`, a message key).
 //!
 //! Plugins that depend on this one color and complete SQL of their own through its service (see
 //! [`service`]).
@@ -23,13 +25,17 @@ use std::sync::{Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Cx, Plugin, Reply, ServiceCall};
-use devforge_sql_ide::{Dialect, Target, analyze, complete, define, hover};
+use devforge_sql_ide::{Case, Dialect, Style, Target, analyze, complete, define, format, hover};
 use serde_json::{Value, json};
 
 use crate::project::Projects;
 
 /// The setting naming the database.
 const DIALECT: &str = "sql.dialect";
+/// The settings of the layout.
+const WORDS: &str = "sql.format.words";
+const INDENT: &str = "sql.format.indentSize";
+const WIDTH: &str = "sql.format.lineWidth";
 
 /// The SQL plugin as the IDE runs it.
 #[derive(Debug, Default)]
@@ -163,6 +169,37 @@ fn dialect(cx: &Cx) -> Option<Dialect> {
     Dialect::named(setting.as_str()?)
 }
 
+/// The layout the settings ask for.
+fn style(cx: &Cx) -> Style {
+    let default = Style::default();
+    let size = |key: &str, default: usize| {
+        cx.setting(key)
+            .ok()
+            .flatten()
+            .and_then(|v| usize::try_from(v.as_u64()?).ok())
+            .unwrap_or(default)
+    };
+    let words = cx.setting(WORDS).ok().flatten();
+    Style {
+        indent: size(INDENT, default.indent),
+        width: size(WIDTH, default.width),
+        words: match words.as_ref().and_then(Value::as_str) {
+            Some("upper") => Case::Upper,
+            Some("lower") => Case::Lower,
+            _ => Case::Keep,
+        },
+    }
+}
+
+/// `format` of the formatter point.
+fn formatted(args: Value, dialect: Option<Dialect>, style: &Style) -> Result<Value> {
+    let Args { text, .. } = parsed(args)?;
+    Ok(match format(&text, dialect, style) {
+        Ok(text) => json!({ "text": text }),
+        Err(reason) => json!({ "reason": reason }),
+    })
+}
+
 impl Plugin for SqlPlugin {
     fn call_service(&self, _cx: &Cx, call: ServiceCall, reply: Reply) {
         reply.send(service::answer(&call.method, call.args));
@@ -188,6 +225,7 @@ impl Plugin for SqlPlugin {
                 serde_json::to_value(structure)
                     .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
             }
+            ("sql", "format") => formatted(args, dialect(cx), &style(cx)),
             ("sql", _) => self.answer(method, args, dialect(cx), |folder| {
                 cx.request("workspace/get", json!({ "project": folder }))
                     .is_ok_and(|project| !project.is_null())

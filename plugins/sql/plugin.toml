@@ -103,6 +103,12 @@ language = "sql"
 place = "string"
 pattern = "alter table *!createQuery,createNamedQuery,createSelectionQuery,createMutationQuery"
 
+# Lays scripts out anew (Edit > Reformat Code) by the settings below.
+[[extensions."org.devlive.devforge.platform.formatter"]]
+id = "sql"
+impl = "sql"
+extensions = [".sql", ".ddl", ".dml"]
+
 [settings]
 
 [[settings.properties]]
@@ -113,3 +119,30 @@ enum = ["auto", "generic", "mysql", "postgresql", "sqlite", "oracle", "sqlserver
 x-enumTitles = ["settings.dialect.auto", "settings.dialect.generic", "settings.dialect.mysql", "settings.dialect.postgresql", "settings.dialect.sqlite", "settings.dialect.oracle", "settings.dialect.sqlserver"]
 title = "settings.dialect"
 description = "settings.dialect.hint"
+
+[[settings.properties]]
+key = "format.words"
+type = "string"
+default = "keep"
+enum = ["keep", "upper", "lower"]
+x-enumTitles = ["settings.format.words.keep", "settings.format.words.upper", "settings.format.words.lower"]
+title = "settings.format.words"
+description = "settings.format.words.hint"
+
+[[settings.properties]]
+key = "format.indentSize"
+type = "integer"
+minimum = 1
+maximum = 16
+default = 4
+title = "settings.format.indentSize"
+description = "settings.format.indentSize.hint"
+
+[[settings.properties]]
+key = "format.lineWidth"
+type = "integer"
+minimum = 40
+maximum = 400
+default = 100
+title = "settings.format.lineWidth"
+description = "settings.format.lineWidth.hint"
