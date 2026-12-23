@@ -386,6 +386,15 @@ function measurerOf(id: number): string | null {
   return types.find((type) => type.id === kind)?.measurer ?? null;
 }
 
+/** Loads the words of the plugin whose failure ended `execution`, then draws it again with them. */
+async function loadWords(execution: Execution): Promise<void> {
+  const plugin = execution.error?.params?.plugin;
+  const client = typeof plugin === "string" ? await core() : null;
+  if (!client) return;
+  await loadNamespaces(client, [plugin as string]);
+  useRun.setState((state) => ({ executions: state.executions.map((e) => (e.id === execution.id ? { ...e } : e)) }));
+}
+
 /** Follows the window's executions and the menu's run commands. */
 export async function connectRun(): Promise<void> {
   const client = await core();
@@ -403,6 +412,7 @@ export async function connectRun(): Promise<void> {
     } else {
       adopt(execution);
     }
+    void loadWords(execution).catch(() => {});
   });
   client.subscribe("run/output", (params) => queueOutput(params as Chunk));
   client.subscribe("run/test", (params) => {

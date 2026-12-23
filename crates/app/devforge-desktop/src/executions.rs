@@ -603,7 +603,8 @@ impl Executions {
     }
 
     /// How plugins' code is reached (plugin, implementation, method, arguments, how long it
-    /// may take); set once.
+    /// may take); set once. A failure names the plugin it came from, whose words tell the user
+    /// about it: a run asks other plugins than the one of its type, such as a build system's.
     pub fn set_caller(
         &self,
         caller: impl Fn(&PluginId, &str, &str, &Value, Duration) -> Result<Value>
@@ -611,7 +612,17 @@ impl Executions {
         + Sync
         + 'static,
     ) {
-        let _ = self.caller.set(Box::new(caller));
+        let _ = self.caller.set(Box::new(
+            move |plugin: &PluginId, implementation: &str, method: &str, args: &Value, timeout| {
+                caller(plugin, implementation, method, args, timeout).map_err(|error| {
+                    if error.param("plugin").is_some() {
+                        error
+                    } else {
+                        error.with("plugin", plugin.as_str())
+                    }
+                })
+            },
+        ));
     }
 
     /// The debugger that debugs configurations; set once.

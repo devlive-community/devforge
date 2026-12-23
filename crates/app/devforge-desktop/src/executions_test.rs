@@ -683,6 +683,9 @@ fn what_runs_is_built_first_and_a_failed_build_ends_the_run() {
                 }),
                 ("make", "build") => {
                     assert_eq!(args["tests"], true);
+                    if args["module"]["properties"]["make"]["script"] == "no make" {
+                        return Err(devforge_base::Error::new("make.not-installed"));
+                    }
                     script(
                         args["module"]["properties"]["make"]["script"]
                             .as_str()
@@ -716,6 +719,12 @@ fn what_runs_is_built_first_and_a_failed_build_ends_the_run() {
     assert_eq!(ended["error"]["code"], "run.build.failed");
     assert_eq!(text(&f, id, "stderr"), "broken\n");
     assert_eq!(text(&f, id, "stdout"), "", "nothing ran");
+
+    let id = run("without", "no make");
+    let ended = finished(&f, id);
+    assert_eq!(ended["error"]["code"], "make.not-installed");
+    let speaker = &ended["error"]["params"]["plugin"];
+    assert_eq!(speaker, "com.example.sample", "whose words to show");
 
     let id = run("slow", "echo started; sleep 30");
     until("it builds", || text(&f, id, "stdout") == "started\n");
