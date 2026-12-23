@@ -23,6 +23,7 @@ jobs:
       conventions: ${{ steps.detect.outputs.conventions }}
       rust: ${{ steps.detect.outputs.rust }}
       web: ${{ steps.detect.outputs.web }}
+      click: ${{ steps.detect.outputs.click }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -115,10 +116,44 @@ jobs:
       - run: pnpm -r --if-present test
       - run: pnpm -r --if-present build
 
+  # The real pages, core and plugins in a browser, clicked through (frontend/e2e).
+  click:
+    needs: changes
+    if: needs.changes.outputs.click == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install desktop shell libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @devforge/app build
+      - run: cargo xtask bundle-plugins
+      - run: cargo build -p devforge-desktop --features headless --example page_host --locked
+      - run: pnpm --filter @devforge/e2e click
+        env:
+          # The runner has it installed.
+          CLICK_BROWSER: chrome
+
   # The only required status check.
   ci-ok:
     if: always()
-    needs: [changes, conventions, rust, web]
+    needs: [changes, conventions, rust, web, click]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
