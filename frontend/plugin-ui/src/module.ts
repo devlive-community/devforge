@@ -40,7 +40,11 @@ export interface PluginUiSdk {
   plugin: string;
   /** The host's React. */
   React: typeof import("react");
-  /** The host's components. */
+  /**
+   * The host's components. Among them `CodeField`, a small code editor for a text that is no
+   * file (see `CodeFieldProps` in the app's workbench/CodeField.tsx): the module gives it the
+   * colors and the completions.
+   */
   ui: Record<string, unknown>;
   /** Translates a key of the plugin. */
   t(key: string, values?: Record<string, unknown>): string;

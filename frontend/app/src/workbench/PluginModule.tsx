@@ -13,6 +13,7 @@ import { openFile, useEditor } from "../editor/store.ts";
 import { showMerge } from "../merge/store.ts";
 import { core } from "../dfp.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
+import { CodeField } from "./CodeField.tsx";
 import { onPluginCommand } from "./pluginCommands.ts";
 
 /** Where the page loads a plugin's file from (crates/app/devforge-desktop/src/plugin_files.rs). */
@@ -55,7 +56,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     apiVersion: 1,
     plugin,
     React,
-    ui: { ...ui },
+    ui: { ...ui, CodeField },
     t: (key, values) => pluginTextOrPlatform(plugin, key, values ?? {}),
     run: (command, args) => call("commands/run", { command, args: args ?? null }),
     backend: backendFor(plugin),

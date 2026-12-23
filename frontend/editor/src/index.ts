@@ -101,6 +101,7 @@ export type {
   StructureParams,
   StyleSpans,
 } from "./structure.ts";
+export { createCodeField, type CodeField, type CodeFieldOptions, type FieldCompletion } from "./codeField.ts";
 export { displayPath } from "./markdown.ts";
 export { problemsAt, type ProblemAt } from "./problems.ts";
 export { createDiffView, type DiffView } from "./diffView.ts";
