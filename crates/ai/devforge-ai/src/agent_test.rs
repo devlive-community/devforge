@@ -64,6 +64,8 @@ struct Script {
     ran: Vec<String>,
     steps: Vec<Step>,
     sent: Vec<Request>,
+    summaries: VecDeque<Result<Response>>,
+    summarized: Vec<Request>,
     /// The call during which the user stops the run.
     stopped_by: Option<&'static str>,
     stopped: bool,
@@ -73,6 +75,13 @@ impl Host for Script {
     fn send(&mut self, request: &Request) -> Result<Response> {
         self.sent.push(request.clone());
         self.answers.pop_front().unwrap_or_else(|| Ok(done("end")))
+    }
+
+    fn summarize(&mut self, request: &Request) -> Result<Response> {
+        self.summarized.push(request.clone());
+        self.summaries
+            .pop_front()
+            .unwrap_or_else(|| Ok(done("summary")))
     }
 
     fn decide(&mut self, call: &Call) -> Decision {
@@ -117,6 +126,7 @@ fn task() -> Request {
 const BUDGET: Budget = Budget {
     turns: 10,
     tokens: 1_000_000,
+    compact_at: None,
 };
 
 fn results(message: &Message) -> Vec<(String, bool)> {
@@ -289,6 +299,7 @@ fn the_budget_asks_the_model_to_finish_then_ends() {
         Budget {
             turns: 2,
             tokens: 1_000_000,
+            compact_at: None,
         },
     );
     assert_eq!(run.finish, Finish::Budget);
@@ -319,4 +330,116 @@ fn failures_and_refusals_end_the_run() {
         ..Script::default()
     };
     assert_eq!(run(&mut host, task(), &[], BUDGET).finish, Finish::Refused);
+}
+
+fn reads(turns: usize) -> VecDeque<Result<Response>> {
+    (0..turns)
+        .map(|i| {
+            let id = format!("r{i}");
+            Ok(calls(&[(id.as_str(), "read_file", json!({ "path": "a" }))]))
+        })
+        .chain([Ok(done("end"))])
+        .collect()
+}
+
+/// A budget whose summaries are due once an answer took its 110 tokens.
+const SMALL: Budget = Budget {
+    compact_at: Some(110),
+    ..BUDGET
+};
+
+#[test]
+fn a_long_conversation_goes_on_from_a_summary() {
+    let mut host = Script {
+        answers: reads(1),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &[tool("read_file", Risk::Read)], SMALL);
+    assert_eq!(run.finish, Finish::Done);
+    // Asked for with the conversation as it was, and the wish for a summary at its end.
+    assert_eq!(host.summarized.len(), 1);
+    let asked = &host.summarized[0];
+    assert_eq!(asked.messages[..2], run.earlier[..2]);
+    assert_eq!(asked.messages[2].content.len(), 2);
+    assert_eq!(asked.tools, host.sent[0].tools);
+    // What was replaced is kept apart, calls with their results.
+    assert_eq!(run.earlier.len(), 3);
+    assert_eq!(results(&run.earlier[2]).len(), 1);
+    // The run went on from the summary and the task in the user's words, in one block.
+    let went_on = &host.sent[1].messages;
+    assert_eq!(went_on.len(), 1);
+    assert_eq!(went_on[0].content.len(), 1);
+    let text = went_on[0].text();
+    assert!(text.starts_with(compact::SUMMARY_START), "{text}");
+    assert!(
+        text.contains("summary") && text.ends_with("do it"),
+        "{text}"
+    );
+    assert_eq!(run.messages.len(), 2);
+    assert!(host.steps.contains(&Step::Compacting));
+    assert!(host.steps.contains(&Step::Compacted { ok: true }));
+    // Two answers and the summary.
+    assert_eq!(run.usage.input, 300);
+    assert_eq!(run.turns, 2);
+}
+
+#[test]
+fn a_failed_summary_leaves_the_conversation() {
+    let cut = answer(vec![Block::text("half")], StopReason::MaxTokens);
+    let mut host = Script {
+        answers: reads(4),
+        summaries: VecDeque::from([Err(Error::new("ai.overloaded")), Ok(cut)]),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &[tool("read_file", Risk::Read)], SMALL);
+    assert_eq!(run.finish, Finish::Done);
+    assert_eq!(host.summarized.len(), 2, "it is not tried for ever");
+    assert!(run.earlier.is_empty());
+    assert_eq!(run.messages.len(), 10);
+}
+
+#[test]
+fn stopping_during_a_summary_stops_the_run() {
+    let mut host = Script {
+        answers: reads(1),
+        summaries: VecDeque::from([Err(Error::cancelled())]),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &[tool("read_file", Risk::Read)], SMALL);
+    assert_eq!(run.finish, Finish::Stopped);
+    assert_eq!(run.messages.len(), 3);
+}
+
+#[test]
+fn a_task_too_long_for_summaries_is_summarized_once() {
+    let mut request = task();
+    request.messages[0].content = vec![Block::text("word ".repeat(200))];
+    let mut host = Script {
+        answers: reads(4),
+        ..Script::default()
+    };
+    run(&mut host, request, &[tool("read_file", Risk::Read)], SMALL);
+    assert_eq!(host.summarized.len(), 1);
+}
+
+#[test]
+fn a_session_gone_on_with_is_measured_before_its_first_request() {
+    let mut request = task();
+    request.messages = vec![
+        Message::user("word ".repeat(400)),
+        done("yes").message,
+        Message::user("next"),
+    ];
+    let mut host = Script::default();
+    let run = run(&mut host, request, &[], SMALL);
+    assert_eq!(host.summarized.len(), 1);
+    assert!(host.sent[0].messages[0].text().ends_with("next"));
+    assert_eq!(run.earlier.len(), 3);
+}
+
+#[test]
+fn the_limit_leaves_room_for_the_answer() {
+    assert_eq!(compact::limit(128_000, 16_000), 96_000);
+    assert_eq!(compact::limit(32_000, 16_000), 16_000);
+    assert_eq!(compact::limit(1_000_000, 16_000), 200_000);
 }

@@ -78,6 +78,11 @@ const MIGRATIONS: &[Migration] = &[
           );
           CREATE INDEX ai_agent_checkpoint_session ON ai_agent_checkpoint (session, id);",
     },
+    // The messages summaries took the place of: shown, no longer sent.
+    Migration {
+        version: 3,
+        sql: "ALTER TABLE ai_agent_session ADD COLUMN earlier TEXT NOT NULL DEFAULT '[]';",
+    },
 ];
 
 pub const DELTA: &str = "aiAgent/delta";
@@ -98,6 +103,7 @@ const RESULT_CHARS: usize = 40_000;
 const BUDGET: Budget = Budget {
     turns: 40,
     tokens: 4_000_000,
+    compact_at: None,
 };
 /// How often a wait for the user looks whether the run was stopped.
 const WAIT_TICK: Duration = Duration::from_millis(200);
@@ -842,6 +848,8 @@ impl Agents {
     /// Session `id`: its messages and steps. Errors: `ai.session-unknown`.
     pub fn open(&self, id: i64) -> Result<Value> {
         let (workspace, messages) = self.load(id)?;
+        let mut shown = self.earlier(id)?;
+        shown.extend(messages);
         let steps: Vec<Value> = self.store.with(|db| {
             let mut query = db
                 .prepare("SELECT step FROM ai_agent_step WHERE session = ?1 ORDER BY id")
@@ -862,7 +870,7 @@ impl Agents {
         Ok(json!({
             "id": id,
             "workspace": workspace,
-            "messages": messages,
+            "messages": shown,
             "steps": steps,
             "waiting": waiting,
             "running": lock(&self.live).contains_key(&id),
@@ -884,6 +892,21 @@ impl Agents {
         let messages = serde_json::from_str(&messages)
             .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))?;
         Ok((workspace, messages))
+    }
+
+    /// The messages of session `id` that summaries took the place of.
+    fn earlier(&self, id: i64) -> Result<Vec<Message>> {
+        let earlier: Option<String> = self.store.with(|db| {
+            db.query_row(
+                "SELECT earlier FROM ai_agent_session WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| sql_error(&e))
+        })?;
+        serde_json::from_str(earlier.as_deref().unwrap_or("[]"))
+            .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))
     }
 
     /// Deletes session `id`. Errors: `ai.answer-running`.
@@ -1020,13 +1043,17 @@ impl Agents {
             .into_iter()
             .filter(|tool| tool.risk != Risk::Network || policy.web)
             .collect();
-        let max_tokens = self
+        let (context, max_output) = self
             .ai
             .models(&route.provider)
             .ok()
             .and_then(|models| models.into_iter().find(|m| m.id == route.model))
-            .map_or(8_192, |m| m.max_output)
-            .min(ANSWER_TOKENS);
+            .map_or((128_000, 8_192), |m| (m.context, m.max_output));
+        let max_tokens = max_output.min(ANSWER_TOKENS);
+        let budget = Budget {
+            compact_at: Some(devforge_ai::compact::limit(context, max_tokens)),
+            ..BUDGET
+        };
         let prompt = match mode {
             AgentMode::Ask => ASK_PROMPT,
             AgentMode::Plan => PLAN_PROMPT,
@@ -1075,7 +1102,7 @@ impl Agents {
         let agents = Arc::clone(self);
         std::thread::Builder::new()
             .name(format!("ai-agent-{session}"))
-            .spawn(move || agents.carry_out(host, request, &tools))
+            .spawn(move || agents.carry_out(host, request, &tools, budget))
             .map_err(|e| Error::new("ai.provider-unavailable").with("reason", e.to_string()))?;
         Ok(json!({ "session": session, "mode": mode }))
     }
@@ -1110,24 +1137,39 @@ impl Agents {
             .notify(STEP, json!({ "session": session, "step": step }));
     }
 
-    fn carry_out(&self, mut host: RunHost, request: Request, tools: &[ToolSpec]) {
+    fn carry_out(&self, mut host: RunHost, request: Request, tools: &[ToolSpec], budget: Budget) {
         let session = host.session;
         let mode = host.mode;
         let workspace = host.workspace.clone();
-        let run = devforge_ai::agent::run(&mut host, request, tools, BUDGET);
+        let run = devforge_ai::agent::run(&mut host, request, tools, budget);
         lock(&self.live).remove(&session);
         let finish = serde_json::to_value(run.finish)
             .ok()
             .and_then(|v| v.as_str().map(str::to_string))
             .unwrap_or_default();
-        let saved = serde_json::to_string(&run.messages)
-            .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))
-            .and_then(|messages| {
+        let text = |messages: &[Message]| {
+            serde_json::to_string(messages)
+                .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))
+        };
+        let saved = self
+            .earlier(session)
+            .and_then(|mut earlier| {
+                earlier.extend(run.earlier);
+                Ok((text(&run.messages)?, text(&earlier)?))
+            })
+            .and_then(|(messages, earlier)| {
                 self.store.with(|db| {
                     db.execute(
                         "UPDATE ai_agent_session SET messages = ?2, finish = ?3, mode = ?4,
-                         updated = ?5 WHERE id = ?1",
-                        params![session, messages, finish, mode_name(mode), now_ms()],
+                         updated = ?5, earlier = ?6 WHERE id = ?1",
+                        params![
+                            session,
+                            messages,
+                            finish,
+                            mode_name(mode),
+                            now_ms(),
+                            earlier
+                        ],
                     )
                     .map(|_| ())
                     .map_err(|e| sql_error(&e))
@@ -1186,15 +1228,13 @@ fn cut(mut text: String) -> String {
     text
 }
 
-impl Host for RunHost {
-    fn send(&mut self, request: &Request) -> Result<Response> {
+impl RunHost {
+    fn exchange(&mut self, request: &Request, sink: &mut dyn FnMut(&Delta)) -> Result<Response> {
         let exchange = Exchange {
             workspace: Some(self.workspace.clone()),
             role: ROLE.into(),
             files: self.files.iter().cloned().collect(),
         };
-        let listeners = Arc::clone(&self.agents.listeners);
-        let session = self.session;
         self.agents
             .egress
             .send(
@@ -1203,11 +1243,23 @@ impl Host for RunHost {
                 &self.route,
                 request,
                 &self.token,
-                &mut |delta: &Delta| {
-                    listeners.notify(DELTA, json!({ "session": session, "delta": delta }));
-                },
+                sink,
             )
             .map(|sent| sent.response)
+    }
+}
+
+impl Host for RunHost {
+    fn send(&mut self, request: &Request) -> Result<Response> {
+        let listeners = Arc::clone(&self.agents.listeners);
+        let session = self.session;
+        self.exchange(request, &mut |delta: &Delta| {
+            listeners.notify(DELTA, json!({ "session": session, "delta": delta }));
+        })
+    }
+
+    fn summarize(&mut self, request: &Request) -> Result<Response> {
+        self.exchange(request, &mut |_| {})
     }
 
     fn decide(&mut self, call: &Call) -> Decision {

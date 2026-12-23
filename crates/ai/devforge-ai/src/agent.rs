@@ -11,6 +11,7 @@ use devforge_base::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::compact;
 use crate::model::{Block, Message, Request, Response, Role, StopReason, ToolDef, Usage};
 use crate::policy::AgentMode;
 use crate::schema;
@@ -128,6 +129,10 @@ pub enum Step {
     Result { id: String, outcome: Outcome },
     /// The budget is nearly spent: the model is asked to finish.
     WrapUp,
+    /// The conversation became long: the model is asked for a summary to go on from.
+    Compacting,
+    /// The summary took the conversation's place, or with `ok` false it stays as it is.
+    Compacted { ok: bool },
 }
 
 /// Why a run ended.
@@ -155,12 +160,16 @@ pub struct Budget {
     pub turns: u32,
     /// Input and output tokens over all requests.
     pub tokens: u64,
+    /// The size from which the conversation is replaced by a summary; none never does.
+    pub compact_at: Option<u64>,
 }
 
 /// What the loop needs: the model, the decisions, the user and the tools.
 pub trait Host {
     /// Sends `request` to the model; streams it to wherever the run is shown.
     fn send(&mut self, request: &Request) -> Result<Response>;
+    /// Sends `request` for a summary of the conversation, which is not shown as an answer.
+    fn summarize(&mut self, request: &Request) -> Result<Response>;
     /// What becomes of `call` in the run's mode.
     fn decide(&mut self, call: &Call) -> Decision;
     /// Asks the user about `call`; waits for the answer. A cancelled error stops the run.
@@ -177,6 +186,8 @@ pub trait Host {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Run {
     pub messages: Vec<Message>,
+    /// The messages summaries took the place of, oldest first.
+    pub earlier: Vec<Message>,
     pub usage: Usage,
     pub turns: u32,
     pub finish: Finish,
@@ -274,6 +285,89 @@ fn handle<H: Host>(
     }
 }
 
+/// Summaries that may fail before a run goes on without any.
+const SUMMARY_TRIES: u32 = 2;
+
+/// The conversation's size, and summaries in its place.
+struct Compactor {
+    limit: Option<u64>,
+    /// The user's task, kept word for word.
+    task: String,
+    /// What the last request and its answer took, and the messages that covers.
+    known: Option<(u64, usize)>,
+    failed: u32,
+    earlier: Vec<Message>,
+}
+
+impl Compactor {
+    fn new(request: &Request, limit: Option<u64>) -> Self {
+        Self {
+            limit,
+            task: compact::task_of(request),
+            known: None,
+            failed: 0,
+            earlier: Vec::new(),
+        }
+    }
+
+    fn due(&self, request: &Request) -> bool {
+        let Some(limit) = self.limit.filter(|_| self.failed < SUMMARY_TRIES) else {
+            return false;
+        };
+        // An answer the provider paused goes on first.
+        if request.messages.len() < 3 || request.messages.last().map(|m| m.role) != Some(Role::User)
+        {
+            return false;
+        }
+        let size = match self.known {
+            Some((tokens, covered)) => tokens + compact::tokens_of(&request.messages[covered..]),
+            None => compact::size_of(request),
+        };
+        size >= limit
+    }
+
+    /// Puts a summary in place of `request`'s messages; what goes wrong leaves them as they
+    /// are. Errors: only a cancelled one.
+    fn compact<H: Host>(
+        &mut self,
+        host: &mut H,
+        request: &mut Request,
+        usage: &mut Usage,
+    ) -> Result<()> {
+        host.note(&Step::Compacting);
+        let summary = match host.summarize(&compact::ask(request)) {
+            Ok(response) => {
+                add_usage(usage, &response.usage);
+                compact::summary(&response, &self.task)
+            }
+            Err(error) if error.is_cancelled() => {
+                host.note(&Step::Compacted { ok: false });
+                return Err(error);
+            }
+            Err(_) => None,
+        };
+        host.note(&Step::Compacted {
+            ok: summary.is_some(),
+        });
+        match summary {
+            Some(summary) => {
+                self.earlier.append(&mut request.messages);
+                request.messages.push(summary);
+                self.known = None;
+                // With a task this long, summaries cannot make enough room.
+                if self
+                    .limit
+                    .is_some_and(|l| compact::size_of(request) >= l / 4 * 3)
+                {
+                    self.limit = None;
+                }
+            }
+            None => self.failed += 1,
+        }
+        Ok(())
+    }
+}
+
 /// Runs `request` (its messages ending with the user's task) with `tools` until the model is
 /// done, the user stops it or `budget` is spent.
 pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budget: Budget) -> Run {
@@ -281,8 +375,10 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
     let mut usage = Usage::default();
     let mut turns = 0;
     let mut wrapping = false;
-    let finish = |request: Request, usage, turns, finish, error| Run {
+    let mut compactor = Compactor::new(&request, budget.compact_at);
+    let finish = |request: Request, compactor: Compactor, usage, turns, finish, error| Run {
         messages: request.messages,
+        earlier: compactor.earlier,
         usage,
         turns,
         finish,
@@ -290,14 +386,30 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
     };
     loop {
         if host.cancelled() {
-            return finish(request, usage, turns, Finish::Stopped, None);
+            return finish(request, compactor, usage, turns, Finish::Stopped, None);
+        }
+        // The last request must keep what it was told about the budget.
+        if !wrapping
+            && compactor.due(&request)
+            && compactor.compact(host, &mut request, &mut usage).is_err()
+        {
+            return finish(request, compactor, usage, turns, Finish::Stopped, None);
         }
         let response = match host.send(&request) {
             Ok(response) => response,
             Err(error) if error.is_cancelled() => {
-                return finish(request, usage, turns, Finish::Stopped, None);
+                return finish(request, compactor, usage, turns, Finish::Stopped, None);
             }
-            Err(error) => return finish(request, usage, turns, Finish::Failed, Some(error)),
+            Err(error) => {
+                return finish(
+                    request,
+                    compactor,
+                    usage,
+                    turns,
+                    Finish::Failed,
+                    Some(error),
+                );
+            }
         };
         turns += 1;
         add_usage(&mut usage, &response.usage);
@@ -309,6 +421,8 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
         if !response.message.content.is_empty() {
             request.messages.push(response.message.clone());
         }
+        let taken = spent(&response.usage);
+        compactor.known = (taken > 0).then_some((taken, request.messages.len()));
         let ended = match response.stop {
             StopReason::ToolUse => None,
             StopReason::PauseTurn => continue,
@@ -320,7 +434,14 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
             }
         };
         if calls.is_empty() {
-            return finish(request, usage, turns, ended.unwrap_or(Finish::Done), None);
+            return finish(
+                request,
+                compactor,
+                usage,
+                turns,
+                ended.unwrap_or(Finish::Done),
+                None,
+            );
         }
         // Every call gets a result, so the conversation can go on later.
         let mut results = Vec::new();
@@ -365,13 +486,13 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
             content: results,
         });
         if stopped {
-            return finish(request, usage, turns, Finish::Stopped, None);
+            return finish(request, compactor, usage, turns, Finish::Stopped, None);
         }
         if out_of_budget || turns >= budget.turns {
-            return finish(request, usage, turns, Finish::Budget, None);
+            return finish(request, compactor, usage, turns, Finish::Budget, None);
         }
         if let Some(ended) = ended {
-            return finish(request, usage, turns, ended, None);
+            return finish(request, compactor, usage, turns, ended, None);
         }
     }
 }

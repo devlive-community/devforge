@@ -31,6 +31,17 @@ impl Backend for Caller {
         self.0.lock().expect("seen").push(request.clone());
         sink(Delta::Start { model: "m".into() });
         let last = request.messages.last().expect("message");
+        if last.text().contains("Write only the summary") {
+            sink(Delta::Text {
+                index: 0,
+                text: "what happened".into(),
+            });
+            sink(Delta::BlockEnd { index: 0 });
+            sink(Delta::Stop {
+                reason: StopReason::EndTurn,
+            });
+            return Ok(());
+        }
         let has_text = last.content.iter().any(|b| matches!(b, Block::Text { .. }));
         let answered = last.content.iter().find_map(|block| match block {
             Block::ToolResult { content, .. } => Some(content.clone()),
@@ -305,6 +316,49 @@ fn read_tools_run_and_the_session_keeps_the_run() {
     let mut names: Vec<&str> = seen[0].tools.iter().map(|t| t.name.as_str()).collect();
     names.sort_unstable();
     assert_eq!(names, ["list_dir", "read_file", "touch"]);
+}
+
+#[test]
+fn a_long_session_is_summarized_and_still_shown_whole() {
+    let fixture = configured();
+    // More than three quarters of the model's 200,000 tokens.
+    let long = format!("{} call read_file a.txt", "word ".repeat(130_000));
+    let id = session_of(
+        &fixture
+            .agents
+            .start(task(&fixture, &long, None))
+            .expect("start"),
+    );
+    assert_eq!(finished(&fixture, id), "done");
+    let mut next = task(&fixture, "call read_file a.txt", None);
+    next.session = Some(id);
+    fixture.agents.start(next).expect("go on");
+    assert_eq!(finished(&fixture, id), "done");
+    let sent = fixture.backend.0.lock().expect("seen").clone();
+    let first = sent
+        .iter()
+        .find(|r| {
+            r.messages[0]
+                .text()
+                .starts_with(devforge_ai::compact::SUMMARY_START)
+        })
+        .expect("a request from the summary");
+    assert_eq!(first.messages.len(), 1);
+    let opened = fixture.agents.open(id).expect("open");
+    let messages = opened["messages"].as_array().expect("messages");
+    assert_eq!(messages[0]["content"][0]["text"], long.trim());
+    assert!(
+        messages.iter().any(|m| m["content"][0]["text"]
+            .as_str()
+            .is_some_and(|t| t.starts_with(devforge_ai::compact::SUMMARY_START))),
+        "the summary is where it took over"
+    );
+    let steps = opened["steps"].as_array().expect("steps");
+    assert!(
+        steps
+            .iter()
+            .any(|s| s["kind"] == "compacted" && s["ok"] == true)
+    );
 }
 
 #[test]

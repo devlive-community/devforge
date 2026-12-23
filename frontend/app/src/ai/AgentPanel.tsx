@@ -19,7 +19,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AgentReview } from "./AgentReview.tsx";
@@ -30,11 +30,13 @@ import {
   detailOf,
   editOf,
   isNote,
+  isSummary,
   modesListed,
   interrupted,
   notRun,
   onlyResults,
   resultsOf,
+  summarizing,
   summary,
   waitingOf,
   type CallState,
@@ -207,10 +209,21 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
       {messages.map((message, i) => {
         if (message.role === "user") {
           const texts = message.content.flatMap((b) => (b.type === "text" && !b.text.startsWith("<context ") ? [b.text] : []));
+          const summaries = texts.filter(isSummary);
           const notes = texts.filter(isNote);
-          const task = texts.filter((text) => !isNote(text)).join("\n");
+          const task = texts.filter((text) => !isNote(text) && !isSummary(text)).join("\n");
           if (onlyResults(message.content) && !notes.length) return null;
-          return <Task key={i} text={task} notes={notes} />;
+          return (
+            <Fragment key={i}>
+              {summaries.map((text, j) => (
+                <details key={j} className="rounded-md bg-hover px-2 py-1 text-xs text-fg-muted">
+                  <summary className="cursor-pointer select-none">{t("ai.agent.summarized")}</summary>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{text}</p>
+                </details>
+              ))}
+              {task || notes.length ? <Task text={task} notes={notes} /> : null}
+            </Fragment>
+          );
         }
         return (
           <div key={i} className="flex flex-col gap-2 text-[13px] text-fg">
@@ -338,6 +351,12 @@ export function AgentPanel() {
                 .map((b, i) => (b.type === "text" && b.text.trim() ? <Prose key={i} text={b.text} /> : null))}
               {!waiting.length ? <Spinner className="size-3" /> : null}
             </div>
+          ) : null}
+          {busy && summarizing(steps) ? (
+            <p role="status" className="flex items-center gap-2 text-xs text-fg-muted">
+              <Spinner className="size-3" />
+              {t("ai.agent.summarizing")}
+            </p>
           ) : null}
           {planned && available.includes("edit") ? (
             <div className="flex justify-start">

@@ -7,6 +7,7 @@
 //!   for (chat, agent, edit, completion, embedding, commit), routing a role to a provider and
 //!   model, and running a request with retries through a [`Backend`] that reaches the provider.
 //! - [`agent`]: the agent loop, tool risks, the built-in modes' decisions and run budgets.
+//! - [`compact`]: summaries that take the place of long conversations.
 //!
 //! Errors are codes: `ai.not-configured` (`role`), `ai.provider-unknown` (`provider`),
 //! `ai.model-unknown` (`provider`, `model`), `ai.tool-input-invalid` (`tool`, `reason`),
@@ -15,6 +16,7 @@
 //! `ai.rate-limited` with `retryAfterMs`, `ai.overloaded`, `ai.provider-unavailable`, …).
 
 pub mod agent;
+pub mod compact;
 pub mod context;
 pub mod ignore;
 pub mod model;

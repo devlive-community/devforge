@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callsOf, detailOf, editOf, interrupted, modeAmong, modesListed, notRun, onlyResults, resultsOf, summary, waitingOf, type Step } from "./agentModel.ts";
+import { callsOf, detailOf, editOf, interrupted, isSummary, modeAmong, modesListed, notRun, onlyResults, resultsOf, summarizing, summary, waitingOf, type Step } from "./agentModel.ts";
 
 const read = { id: "1", name: "read_file", input: { path: "a.rs" }, risk: "read" as const };
 const edit = { id: "2", name: "edit_file", input: { path: "a.rs", oldText: "x", newText: "y" }, risk: "edit" as const };
@@ -70,4 +70,12 @@ test("what a call would do is told in full before it is approved", () => {
   assert.equal(detailOf(call("edit_file", { path: "a", oldText: "x", newText: "y" })), null, "shown as a comparison");
   assert.equal(detailOf(call("plugin_tool", { url: "u" })), '{\n  "url": "u"\n}');
   assert.equal(detailOf(call("plugin_tool", {})), null);
+});
+
+test("a run is summarizing until its steps tell how that went", () => {
+  assert.equal(summarizing([]), false);
+  assert.equal(summarizing([{ kind: "compacting" }]), true);
+  assert.equal(summarizing([{ kind: "compacting" }, { kind: "compacted", ok: false }]), false);
+  assert.equal(isSummary("The conversation so far was replaced by this summary of it.\n\nx"), true);
+  assert.equal(isSummary("Summarize the conversation"), false);
 });

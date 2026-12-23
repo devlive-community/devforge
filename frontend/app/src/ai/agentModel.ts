@@ -24,7 +24,9 @@ export type Step =
   | { kind: "call"; call: Call; decision: Decision }
   | { kind: "answered"; id: string; answer: Answer }
   | { kind: "result"; id: string; outcome: Outcome }
-  | { kind: "wrapUp" };
+  | { kind: "wrapUp" }
+  | { kind: "compacting" }
+  | { kind: "compacted"; ok: boolean };
 
 /** A call as far as it went. */
 export interface CallState {
@@ -130,6 +132,16 @@ export function resultsOf(messages: readonly { content: Block[] }[]): Map<string
 /** Whether a user message holds only tool results (and notes), not a task of the user's. */
 export function onlyResults(content: readonly Block[]): boolean {
   return content.some((b) => b.type === "toolResult") && !content.some((b) => b.type === "text" && !isNote(b.text));
+}
+
+/** Whether `text` is the summary that took the place of the messages before it. */
+export function isSummary(text: string): boolean {
+  return text.startsWith("The conversation so far was replaced by this summary of it.");
+}
+
+/** Whether the run is summarizing its conversation: the last its steps tell of. */
+export function summarizing(steps: readonly Step[]): boolean {
+  return steps[steps.length - 1]?.kind === "compacting";
 }
 
 /** Text the platform adds to a user message: the budget's wrap-up, a rollback's note. */
