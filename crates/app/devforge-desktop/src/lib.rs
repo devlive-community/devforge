@@ -185,11 +185,20 @@ impl TauriShell {
 }
 
 impl TauriShell {
+    /// The window menu commands go to: the one last worked in, or while that one is gone (none
+    /// has the focus right after starting in the background) the project opened last.
     fn focused(&self) -> String {
-        self.focused
+        let focused = self
+            .focused
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .clone()
+            .clone();
+        if self.app.get_webview_window(&focused).is_some() {
+            return focused;
+        }
+        let last = self.open_projects().pop();
+        last.and_then(|path| self.lock().get(&path).cloned())
+            .unwrap_or(focused)
     }
 
     fn set_focused(&self, label: &str) {
