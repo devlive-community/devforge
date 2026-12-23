@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+use devforge_base::path::file_name_is;
 use devforge_base::{FileId, Result};
 use sha2::{Digest, Sha256};
 
@@ -60,7 +61,7 @@ pub struct IdSyntax {
 pub struct IdLanguage {
     /// File name endings, such as `.java`, matched ignoring ASCII case.
     pub extensions: Vec<String>,
-    /// Whole file names, matched ignoring ASCII case.
+    /// Whole file names (`Dockerfile`, or `Dockerfile.*`), matched ignoring ASCII case.
     pub filenames: Vec<String>,
     pub syntax: IdSyntax,
 }
@@ -92,7 +93,7 @@ impl IdIndexer {
     fn syntax_of(&self, path: &Path) -> Option<&Prepared> {
         let name = path.file_name()?.to_str()?.to_ascii_lowercase();
         self.languages.iter().find(|language| {
-            language.filenames.contains(&name)
+            language.filenames.iter().any(|f| file_name_is(f, &name))
                 || language
                     .extensions
                     .iter()

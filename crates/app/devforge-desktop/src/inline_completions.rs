@@ -32,6 +32,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
+use devforge_base::path::file_name_is;
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_core::DocumentId;
 use devforge_protocol::Router;
@@ -72,7 +73,7 @@ impl InlineProviderDef {
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
             return false;
         };
-        self.filenames.iter().any(|f| f.to_lowercase() == name)
+        self.filenames.iter().any(|f| file_name_is(f, &name))
             || self.extensions.iter().any(|e| {
                 let e = e.to_lowercase();
                 name.len() > e.len() && name.ends_with(&e)

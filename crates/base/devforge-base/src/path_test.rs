@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{canonical, plain};
+use super::{canonical, file_name_is, plain};
 
 #[test]
 fn canonical_paths_are_absolute_and_plain() {
@@ -32,5 +32,15 @@ fn only_verbatim_prefixes_are_rewritten() {
             plain(Path::new(r"\\.\pipe\x")),
             PathBuf::from(r"\\.\pipe\x")
         );
+    }
+}
+
+#[test]
+fn declared_names_are_whole_or_have_any_ending() {
+    assert!(file_name_is("Dockerfile", "dockerfile"));
+    assert!(!file_name_is("Dockerfile", "Dockerfile.dev"));
+    assert!(file_name_is("Dockerfile.*", "Dockerfile.dev"));
+    for other in ["Dockerfile", "Dockerfile.", "MyDockerfile.dev"] {
+        assert!(!file_name_is("Dockerfile.*", other), "{other}");
     }
 }

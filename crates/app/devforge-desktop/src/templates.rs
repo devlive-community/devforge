@@ -35,6 +35,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
 
+use devforge_base::path::file_name_is;
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{DocumentId, DocumentSnapshot};
 use devforge_protocol::Router;
@@ -291,7 +292,7 @@ impl Templates {
             .unwrap_or_else(|p| p.into_inner())
             .iter()
             .filter(|set| {
-                set.filenames.iter().any(|f| f.to_lowercase() == name)
+                set.filenames.iter().any(|f| file_name_is(f, &name))
                     || set.extensions.iter().any(|e| {
                         let e = e.to_lowercase();
                         name.ends_with(&e) && name.len() > e.len()

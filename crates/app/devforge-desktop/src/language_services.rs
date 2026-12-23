@@ -109,6 +109,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use devforge_base::path::file_name_is;
 use devforge_base::{Error, PluginId, Result};
 use devforge_lsp_bridge::features::{
     self, CompletionItem, Completions, HierarchyItem, Hover, InlayHint, Signature, SignatureHelp,
@@ -190,7 +191,7 @@ impl ServiceDef {
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
             return false;
         };
-        self.filenames.iter().any(|f| f.to_lowercase() == name)
+        self.filenames.iter().any(|f| file_name_is(f, &name))
             || self.extensions.iter().any(|e| {
                 let e = e.to_lowercase();
                 name.ends_with(&e) && name.len() > e.len()

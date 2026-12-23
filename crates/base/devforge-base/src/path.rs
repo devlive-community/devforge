@@ -35,6 +35,17 @@ pub fn plain(path: &Path) -> PathBuf {
     plain
 }
 
+/// Whether a file called `name` is one a plugin declares as `declared`: a whole name such as
+/// `Dockerfile`, or with `.*` at its end one with any further ending, such as `Dockerfile.*` for
+/// `Dockerfile.dev`. Case does not matter.
+pub fn file_name_is(declared: &str, name: &str) -> bool {
+    let (declared, name) = (declared.to_lowercase(), name.to_lowercase());
+    match declared.strip_suffix('*') {
+        Some(start) if start.ends_with('.') => name.len() > start.len() && name.starts_with(start),
+        _ => name == declared,
+    }
+}
+
 #[cfg(test)]
 #[path = "path_test.rs"]
 mod tests;

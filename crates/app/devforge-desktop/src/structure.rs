@@ -48,6 +48,7 @@ use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
+use devforge_base::path::file_name_is;
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{DocumentId, DocumentSnapshot};
 use devforge_protocol::Router;
@@ -214,7 +215,7 @@ pub fn pick(defs: &[ProviderDef], path: &Path) -> Option<ProviderDef> {
     let name = path.file_name()?.to_string_lossy().to_lowercase();
     if let Some(def) = defs
         .iter()
-        .find(|d| d.filenames.iter().any(|f| f.to_lowercase() == name))
+        .find(|d| d.filenames.iter().any(|f| file_name_is(f, &name)))
     {
         return Some(def.clone());
     }

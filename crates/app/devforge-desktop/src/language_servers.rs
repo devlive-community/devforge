@@ -65,6 +65,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::Duration;
 
+use devforge_base::path::file_name_is;
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{DocumentId, DocumentSnapshot};
 use devforge_lsp_bridge::features::{self, Completions};
@@ -241,7 +242,7 @@ impl ServerDef {
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
             return false;
         };
-        self.filenames.iter().any(|f| f.to_lowercase() == name)
+        self.filenames.iter().any(|f| file_name_is(f, &name))
             || self.extensions.iter().any(|e| {
                 let e = e.to_lowercase();
                 name.ends_with(&e) && name.len() > e.len()

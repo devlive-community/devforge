@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
+use devforge_base::path::file_name_is;
 use devforge_base::{Error, PluginId, Result};
 use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
@@ -79,7 +80,7 @@ impl Grammars {
         };
         if let Some(def) = defs
             .iter()
-            .find(|d| d.filenames.iter().any(|f| f.to_lowercase() == name))
+            .find(|d| d.filenames.iter().any(|f| file_name_is(f, &name)))
         {
             return Some(info(def));
         }
