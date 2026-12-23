@@ -38,6 +38,7 @@
   "error.ai-review.no-review": "没有已完成的拉取请求审查可以发表",
   "error.ai-review.hosting-missing": "拉取请求需要「GitHub、GitLab 与 Gitee」插件",
   "error.ai-review.not-a-repository": "{path} 不在 Git 仓库中",
+  "error.ai-review.git-missing": "本机没有找到 Git：请先安装 Git",
   "error.ai-review.git": "Git 执行失败：{reason}",
   "error.ai-review.unreadable": "无法从模型的回答中读出审查意见",
   "error.unknown": "出错了（{code}）"

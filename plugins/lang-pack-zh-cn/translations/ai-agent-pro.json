@@ -47,6 +47,7 @@
   "error.ai-agent-pro.file-unknown": "任务没有改动 {path}",
   "error.ai-agent-pro.not-a-repository": "{path} 不在 Git 仓库中",
   "error.ai-agent-pro.no-commit": "仓库还没有可以作为起点的提交",
+  "error.ai-agent-pro.git-missing": "本机没有找到 Git：请先安装 Git",
   "error.ai-agent-pro.git": "Git 执行失败：{reason}",
   "error.ai-agent-pro.apply-conflicts": "改动已合并到项目，但这些文件里有标记出的冲突：{files}。请在文件中解决，之后可以丢弃这个任务",
   "error.ai-agent-pro.apply-in-the-way": "没有应用任何改动：项目里这些文件有尚未提交的改动：{files}。请先提交或移开它们再应用，或者把任务提交到分支",
