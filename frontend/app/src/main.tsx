@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
 import { boot } from "./boot.ts";
+import { connectMenuRoles } from "./chrome/menu.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
 import { connectEditor } from "./editor/store.ts";
@@ -62,6 +63,7 @@ if (root) {
   void connectSearch();
   void connectKeymap();
   void connectQuit();
+  void connectMenuRoles();
   if (boot().view.kind === "project") {
     void connectWorkbench();
     void connectPluginCommands();

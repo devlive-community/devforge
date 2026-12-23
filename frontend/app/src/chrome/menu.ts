@@ -40,9 +40,13 @@ async function refresh(): Promise<void> {
 export async function connectMenu(): Promise<void> {
   const client = await core();
   client?.subscribe("menus/changed", () => void refresh());
-  // What the system's menu bar leaves to the page.
-  client?.subscribe("menus/role", (params) => performRole((params as { role: string }).role));
   await refresh();
+}
+
+/** Carries out what the system's menu bar leaves to the page, where there is no menu in it. */
+export async function connectMenuRoles(): Promise<void> {
+  const client = await core();
+  client?.subscribe("menus/role", (params) => performRole((params as { role: string }).role));
 }
 
 /** Carries out a role: editing in the focused field, or window management. */
