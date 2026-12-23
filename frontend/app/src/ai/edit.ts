@@ -6,7 +6,7 @@ import i18next from "i18next";
 
 import { errorText } from "../errors.ts";
 import { previewRefactoring } from "../refactor/store.ts";
-import { useWorkbench } from "../workbench/store.ts";
+import { openToolWindow } from "../workbench/openToolWindow.ts";
 import { openSession, startTask, useAgent } from "./agentStore.ts";
 import { ask, call, workspace } from "./store.ts";
 
@@ -66,11 +66,7 @@ export async function rewrite(path: string, text: string, from: number, to: numb
 
 /** Shows the chat and asks it to explain the selection. */
 export async function explainSelection(): Promise<void> {
-  const { toolWindows, layout, setLayout } = useWorkbench.getState();
-  const window = toolWindows.find((w) => w.builtin === "aiChat");
-  if (window && layout[window.anchor].open !== window.id) {
-    setLayout({ ...layout, [window.anchor]: { ...layout[window.anchor], open: window.id } });
-  }
+  openToolWindow((w) => w.builtin === "aiChat");
   await ask(i18next.t("ai.edit.explainQuestion"));
 }
 
@@ -81,11 +77,7 @@ export async function explainSelection(): Promise<void> {
  * it needs to run them and fix them until they pass.
  */
 export async function generateTests(path: string, lines?: { first: number; last: number }): Promise<void> {
-  const { toolWindows, layout, setLayout } = useWorkbench.getState();
-  const window = toolWindows.find((w) => w.builtin === "aiAgent");
-  if (window && layout[window.anchor].open !== window.id) {
-    setLayout({ ...layout, [window.anchor]: { ...layout[window.anchor], open: window.id } });
-  }
+  openToolWindow((w) => w.builtin === "aiAgent");
   const file = `@file:${relativePath(path)}${lines ? `:${lines.first}-${lines.last}` : ""}`;
   const { mode } = useAgent.getState();
   await openSession(null);

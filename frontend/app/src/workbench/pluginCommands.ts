@@ -5,6 +5,7 @@
 
 import { core } from "../dfp.ts";
 import { toolWindowOf } from "./commandWindow.ts";
+import { openToolWindow } from "./openToolWindow.ts";
 import { useWorkbench } from "./store.ts";
 
 /** How long a command waits for a module to take it. */
@@ -33,12 +34,8 @@ export function onPluginCommand(command: string, handler: Handler): () => void {
 
 /** Hands `command` to the modules that take it, opening the tool window it names. */
 export function deliverPluginCommand(plugin: string, command: string, args: unknown): void {
-  const { toolWindows, layout, setLayout } = useWorkbench.getState();
-  const id = toolWindowOf(plugin, command, toolWindows);
-  const window = toolWindows.find((w) => w.id === id);
-  if (window && layout[window.anchor].open !== window.id) {
-    setLayout({ ...layout, [window.anchor]: { ...layout[window.anchor], open: window.id } });
-  }
+  const id = toolWindowOf(plugin, command, useWorkbench.getState().toolWindows);
+  openToolWindow((w) => w.id === id);
   const set = handlers.get(command);
   if (set && set.size > 0) {
     for (const handler of set) handler(args);

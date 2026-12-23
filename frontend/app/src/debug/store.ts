@@ -10,7 +10,7 @@ import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
 import { openFile, sendTyping } from "../editor/store.ts";
-import { useWorkbench } from "../workbench/store.ts";
+import { openToolWindow } from "../workbench/openToolWindow.ts";
 
 /** A breakpoint as the core lists it (crates/app/devforge-desktop/src/debugger.rs). */
 export interface Breakpoint {
@@ -246,11 +246,7 @@ function currentSession(): Session | undefined {
 
 /** Shows the debug tool window in its panel. */
 function revealDebugger(): void {
-  const { toolWindows, layout, setLayout } = useWorkbench.getState();
-  const window = toolWindows.find((w) => w.builtin === "debug");
-  if (window && layout[window.anchor].open !== window.id) {
-    setLayout({ ...layout, [window.anchor]: { ...layout[window.anchor], open: window.id } });
-  }
+  openToolWindow((w) => w.builtin === "debug");
 }
 
 function takeSession(session: Session): void {

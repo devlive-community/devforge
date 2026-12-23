@@ -62,6 +62,11 @@ export interface PluginUiSdk {
    * `[from, to)`) when given.
    */
   openFile(path: string, at?: { line: number; from: number; to: number }): void;
+  /**
+   * Opens the tool window `id` (`<plugin>.<window>`), also one of another plugin; does nothing
+   * when there is none.
+   */
+  openToolWindow(id: string): void;
   /** Opens an `http` or `https` address in the user's browser. */
   openUrl(url: string): Promise<void>;
   /** Lets the user choose a file in the system's dialog; its full path, or null when they cancel. */

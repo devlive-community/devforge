@@ -6,6 +6,7 @@ import { toast } from "@devforge/ui";
 
 import { core } from "../dfp.ts";
 import i18n from "../i18n.ts";
+import { openToolWindow } from "./openToolWindow.ts";
 import { useWorkbench } from "./store.ts";
 
 /** Whether `node` has a tree that reveals files. */
@@ -41,10 +42,7 @@ export async function selectInProject(path: string): Promise<void> {
       views.set(window.id, root);
     }
     if (!root || !reveals(root)) continue;
-    const { layout, setLayout } = useWorkbench.getState();
-    if (layout[window.anchor].open !== window.id) {
-      setLayout({ ...layout, [window.anchor]: { ...layout[window.anchor], open: window.id } });
-    }
+    openToolWindow((w) => w.id === window.id);
     revealPath(path);
     return;
   }

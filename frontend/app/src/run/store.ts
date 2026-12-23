@@ -13,7 +13,7 @@ import i18next from "i18next";
 import { activeTab } from "../editor/layout.ts";
 import { activeCommands, openFile, sendTyping, useEditor } from "../editor/store.ts";
 import { command as debugCommand, reloadClasses } from "../debug/store.ts";
-import { useWorkbench } from "../workbench/store.ts";
+import { openToolWindow } from "../workbench/openToolWindow.ts";
 import { connectCoverage } from "./coverageStore.ts";
 import { connectLinks, forgetPlaces } from "./linkStore.ts";
 import { EMPTY_OUTPUT, append, isActive, upsert, type BuildAction, type Execution, type Output, type RunMode, type Stream } from "./model.ts";
@@ -157,11 +157,7 @@ export function closeConfigurations(): void {
 
 /** Shows the run console in its panel. */
 function revealConsole(): void {
-  const { toolWindows, layout, setLayout } = useWorkbench.getState();
-  const window = toolWindows.find((w) => w.builtin === "run");
-  if (window && layout[window.anchor].open !== window.id) {
-    setLayout({ ...layout, [window.anchor]: { ...layout[window.anchor], open: window.id } });
-  }
+  openToolWindow((w) => w.builtin === "run");
 }
 
 /** What the core's start requests take for `mode`. */

@@ -14,6 +14,7 @@ import { showMerge } from "../merge/store.ts";
 import { core } from "../dfp.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { CodeField } from "./CodeField.tsx";
+import { openToolWindow } from "./openToolWindow.ts";
 import { onPluginCommand } from "./pluginCommands.ts";
 
 /** Where the page loads a plugin's file from (crates/app/devforge-desktop/src/plugin_files.rs). */
@@ -63,6 +64,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     showDiff,
     showMerge,
     openFile: (path, at) => void openFile(path, at ? { reveal: { line: at.line, from: at.from, to: at.to } } : {}),
+    openToolWindow: (id) => openToolWindow((window) => window.id === id),
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
     pickFile: () => call<{ path: string | null }>("shell/pickFile", null).then((answer) => answer.path),
     saveFile: (name) => call<{ path: string | null }>("shell/saveFile", { name }).then((answer) => answer.path),
