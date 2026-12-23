@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { displayPath } from "@devforge/editor";
 import { IconButton, Tooltip, cn } from "@devforge/ui";
 import { X } from "lucide-react";
@@ -15,8 +16,13 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
   const dirty = useEditor((state) => state.dirty);
   // Names take the color of their file's mark (its state in version control).
   const marks = useDecorations((state) => state.index);
+  const strip = useRef<HTMLDivElement>(null);
+  // The tab shown is in view, however many there are.
+  useEffect(() => {
+    strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [group.active]);
   return (
-    <div role="tablist" className="flex h-8 shrink-0 items-stretch overflow-x-auto border-b border-border bg-chrome [scrollbar-width:none]">
+    <div ref={strip} role="tablist" className="flex h-8 shrink-0 items-stretch overflow-x-auto border-b border-border bg-chrome [scrollbar-width:none]">
       {group.tabs.map((tab) => {
         const active = tab.key === group.active;
         const modified = dirty[tab.document.id] ?? false;
