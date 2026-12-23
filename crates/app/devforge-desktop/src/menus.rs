@@ -137,6 +137,9 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
     ("platform.files.reveal", "reveal"),
 ];
 
+/// Tells a window's page to carry out a role, such as undoing in what has the focus.
+const PAGE_ROLE: &str = "menus/role";
+
 /// Commands the window's editors carry out: (command id, what the page is told).
 const EDITOR_COMMANDS: [(&str, &str); 44] = [
     ("platform.editor.closeTab", "closeTab"),
@@ -795,6 +798,19 @@ impl Menus {
     /// Has the Quit action call `hook` with the window it was run for (to ask first).
     pub fn set_quit(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
         let _ = self.quit.set(QuitHook(Box::new(hook)));
+    }
+
+    /// Runs action `id` chosen in the system's menu bar. One with a role that got there
+    /// without an item of the system's own is the page's to carry out.
+    pub fn run_native(&self, window: &str, id: &str) -> Result<Value> {
+        match self.menus.action(id).and_then(|action| action.role) {
+            Some(role) => {
+                self.windows
+                    .notify(window, PAGE_ROLE, json!({ "role": role }));
+                Ok(Value::Null)
+            }
+            None => self.run(window, id),
+        }
     }
 
     pub fn run(&self, window: &str, id: &str) -> Result<Value> {

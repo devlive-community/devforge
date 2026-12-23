@@ -1,5 +1,6 @@
 //! The main menu as the native menu bar (macOS). Entries with a role become the system's own
-//! items, so copy and paste work in every text field and the shortcuts are the system's.
+//! items, so copy and paste work in every text field and the shortcuts are the system's; undo
+//! and redo are the page's.
 
 use devforge_core::MenuNode;
 
@@ -72,6 +73,10 @@ fn item<R: Runtime>(app: &AppHandle<R>, node: &MenuNode) -> tauri::Result<Option
             keybinding,
             ..
         } => match role.as_deref().map(|role| predefined(app, role, text)) {
+            // The system's items undo what the system typed: the editor keeps its own history.
+            _ if let Some(keys) = role.as_deref().and_then(page_role) => MenuItemKind::MenuItem(
+                MenuItem::with_id(app, id.as_str(), text, *enabled, Some(keys))?,
+            ),
             Some(Some(native)) => MenuItemKind::Predefined(native?),
             // A role this system has no item for.
             Some(None) => return Ok(None),
@@ -87,6 +92,15 @@ fn item<R: Runtime>(app: &AppHandle<R>, node: &MenuNode) -> tauri::Result<Option
     }))
 }
 
+/// The shortcut of a role the page carries out itself.
+fn page_role(role: &str) -> Option<&'static str> {
+    match role {
+        "undo" => Some("CmdOrCtrl+Z"),
+        "redo" => Some("CmdOrCtrl+Shift+Z"),
+        _ => None,
+    }
+}
+
 fn predefined<R: Runtime>(
     app: &AppHandle<R>,
     role: &str,
@@ -94,8 +108,6 @@ fn predefined<R: Runtime>(
 ) -> Option<tauri::Result<PredefinedMenuItem<R>>> {
     let text = Some(text);
     Some(match role {
-        "undo" => PredefinedMenuItem::undo(app, text),
-        "redo" => PredefinedMenuItem::redo(app, text),
         "cut" => PredefinedMenuItem::cut(app, text),
         "copy" => PredefinedMenuItem::copy(app, text),
         "paste" => PredefinedMenuItem::paste(app, text),

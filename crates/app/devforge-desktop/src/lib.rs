@@ -570,7 +570,7 @@ pub fn run_with(
             let core = Arc::clone(app.state::<Arc<Core>>().inner());
             // Commands may block (a folder picker); never on the main thread.
             std::thread::spawn(move || {
-                if let Err(error) = core.menus().run(&window, &id) {
+                if let Err(error) = core.menus().run_native(&window, &id) {
                     tracing::warn!(code = error.code(), %error, action = id, "a menu action failed");
                 }
             });

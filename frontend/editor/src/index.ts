@@ -103,6 +103,7 @@ export type {
 } from "./structure.ts";
 export { createCodeField, type CodeField, type CodeFieldOptions, type FieldCompletion } from "./codeField.ts";
 export { displayPath } from "./markdown.ts";
+export { performInEditor, type EditorRole } from "./roles.ts";
 export { problemsAt, type ProblemAt } from "./problems.ts";
 export { createDiffView, type DiffView } from "./diffView.ts";
 export type { AnnotationLine } from "./annotations.ts";

@@ -1,5 +1,6 @@
 // The main menu as the core resolves it for this window (crates/app/devforge-desktop/src/menus.rs).
 
+import { performInEditor } from "@devforge/editor";
 import type { MenuEntry, TopMenu } from "@devforge/ui";
 import { toast } from "@devforge/ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -39,6 +40,8 @@ async function refresh(): Promise<void> {
 export async function connectMenu(): Promise<void> {
   const client = await core();
   client?.subscribe("menus/changed", () => void refresh());
+  // What the system's menu bar leaves to the page.
+  client?.subscribe("menus/role", (params) => performRole((params as { role: string }).role));
   await refresh();
 }
 
@@ -47,10 +50,13 @@ export function performRole(role: string): void {
   switch (role) {
     case "undo":
     case "redo":
+    case "selectAll":
+      if (performInEditor(role, document.activeElement)) return;
+      document.execCommand(role);
+      return;
     case "cut":
     case "copy":
     case "paste":
-    case "selectAll":
       // The system's own editing commands on whatever has focus.
       document.execCommand(role);
       return;

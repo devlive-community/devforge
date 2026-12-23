@@ -117,6 +117,12 @@ fn runs_commands_for_the_window_and_leaves_roles_to_the_drawer() {
             .code(),
         "menu.action.has-role"
     );
+    // Chosen in the system's menu bar, it is the page's.
+    menus.run_native("welcome", "platform.undo").expect("undo");
+    menus
+        .run_native("project-3", "platform.closeProject")
+        .expect("close");
+    assert_eq!(shell.closed.lock().expect("closed").len(), 2);
     assert_eq!(
         menus.run("welcome", "nope").expect_err("unknown").code(),
         "menu.action.not-found"

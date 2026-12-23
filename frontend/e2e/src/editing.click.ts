@@ -18,6 +18,17 @@ test("a typed change is undone, redone, saved, and there after opening the proje
     await text.getByText("zero").waitFor({ state: "detached" });
     await choose(page, "Edit", "Redo");
     await text.getByText("zero").waitFor();
+    // A line break is the editor's own change, which the browser cannot undo.
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("half");
+    const lines = page.locator(".cm-line");
+    assert.equal(await lines.count(), 4);
+    for (let i = 0; i < 4 && (await lines.count()) > 3; i += 1) {
+      await choose(page, "Edit", "Undo");
+      await page.waitForTimeout(200);
+    }
+    assert.deepEqual(await lines.allTextContents(), ["onezero ", "two", ""]);
     await choose(page, "File", "Save All");
     const saved = () => readFileSync(join(app.project, "notes.txt"), "utf8");
     for (let i = 0; i < 100 && !saved().includes("zero"); i += 1) await page.waitForTimeout(50);
