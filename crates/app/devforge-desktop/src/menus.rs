@@ -118,6 +118,9 @@ pub const PLUGIN_COMMAND: &str = "plugin/command";
 /// Tells a window to act on its editors (`{ "command": "closeTab" }`, …).
 pub const EDITOR_COMMAND: &str = "editor/command";
 
+/// The editor command that saves again once typing still on its way to the core has arrived.
+const SAVE_UNSENT: &str = "saveUnsent";
+
 /// Tells a window to act on a file of its project view (`{ "command": "rename", "args": … }`):
 /// it asks the user (a name, a confirmation), then calls `files/*`.
 pub const FILE_COMMAND: &str = "files/command";
@@ -497,7 +500,11 @@ impl Menus {
                 Ok(Value::Null)
             })?;
         }
+        let saver_windows = Arc::clone(&windows);
         commands.register(SAVE_ALL, &platform, &scope, None, move |_, _| {
+            // First, so that a page whose last typing is not here yet still has it unsent when
+            // it hears this: it then saves once more.
+            saver_windows.notify_all(EDITOR_COMMAND, json!({ "command": SAVE_UNSENT }));
             Ok(json!({ "saved": documents.save_all()? }))
         })?;
         let quitter = Arc::clone(&projects);

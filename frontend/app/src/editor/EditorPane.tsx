@@ -75,6 +75,8 @@ import type { GenerateAction } from "./generateRows.ts";
 import { showHierarchy } from "./HierarchyView.tsx";
 import { attachRevealer, flushReveal } from "./reveals.ts";
 
+/** How long saving and closing wait for typing to reach the core. */
+const SEND_MS = 10_000;
 /** How long the text rests before its structure is asked for again. */
 const STRUCTURE_PAUSE_MS = 300;
 /** How long the text rests before plugins' line markers are asked for again. */
@@ -233,7 +235,7 @@ export function EditorPane({
       },
       undo: () => void documentCall("document/undo", id),
       redo: () => void documentCall("document/redo", id),
-      save: () => void documentCall("document/save", id),
+      save: () => void settled(created.sync, SEND_MS).then(() => documentCall("document/save", id)),
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
       onPath: setPath,
       inline: {
@@ -918,6 +920,8 @@ export function EditorPane({
         else return created.run(command);
         return true;
       },
+      unsent: () => !created.sync.settled,
+      settle: () => settled(created.sync, SEND_MS),
       outline: () => created.outline(),
       goTo: (pos) => created.goTo(pos),
       place: () => {

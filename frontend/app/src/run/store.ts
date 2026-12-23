@@ -11,7 +11,7 @@ import { loadNamespaces } from "../i18n.ts";
 import i18next from "i18next";
 
 import { activeTab } from "../editor/layout.ts";
-import { activeCommands, openFile, useEditor } from "../editor/store.ts";
+import { activeCommands, openFile, sendTyping, useEditor } from "../editor/store.ts";
 import { command as debugCommand, reloadClasses } from "../debug/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { connectCoverage } from "./coverageStore.ts";
@@ -169,6 +169,7 @@ const flags = (mode: RunMode) => ({ debug: mode === "debug", coverage: mode === 
 
 /** Runs the configuration called `name`; `tests`, when given, are the only tests to run. */
 export async function run(name: string, mode: RunMode = "run", tests: string[] = []): Promise<void> {
+  await sendTyping();
   const execution = await attempt<Execution>("run/start", { name, ...flags(mode), tests });
   if (execution) adopt(execution);
 }
@@ -204,6 +205,7 @@ async function buildModule(): Promise<void> {
 /** Builds, rebuilds, cleans or checks the whole project; `module`: the module built last. */
 export async function build(action: BuildAction): Promise<void> {
   if (action === "module" && builtPath === null) return buildModule();
+  await sendTyping();
   const execution = await attempt<Execution>("run/build", action === "module" ? { action, path: builtPath } : { action });
   if (execution) adopt(execution);
 }
@@ -223,6 +225,7 @@ export async function runHere(debug = false): Promise<void> {
 /** Runs what is at `line` (from 0) of the file at `path`: of the run configuration type `type`, if given. */
 export async function runAt(at: { path: string; text: string; line: number; mode: RunMode; type?: string }): Promise<void> {
   const { mode, ...place } = at;
+  await sendTyping();
   const started = await attempt<{ configuration: string; execution: Execution }>("run/startHere", { ...place, ...flags(mode) });
   if (!started) return;
   adopt(started.execution);

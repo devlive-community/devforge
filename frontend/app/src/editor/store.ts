@@ -153,6 +153,10 @@ export interface EditorCommands {
   place(): { text: string; line: number };
   /** The selected text and its first and last lines, counted from 0; null when nothing is selected. */
   selection(): { text: string; from: number; to: number } | null;
+  /** Whether typing has not reached the core yet. */
+  unsent(): boolean;
+  /** Waits until it has, for a while. */
+  settle(): Promise<unknown>;
 }
 
 /** The commands of each mounted editor, by tab key. */
@@ -164,6 +168,16 @@ export function attachCommands(key: string, commands: EditorCommands): () => voi
   return () => {
     if (commanders.get(key) === commands) commanders.delete(key);
   };
+}
+
+/**
+ * Waits until what was typed in the editors has reached the core, which saves, builds and runs
+ * its own text; of the tabs `keys`, or of all. Gives the tabs that had to be waited for.
+ */
+export async function sendTyping(keys?: readonly string[]): Promise<Set<string>> {
+  const waiting = [...commanders].filter(([key, editor]) => (!keys || keys.includes(key)) && editor.unsent());
+  await Promise.all(waiting.map(([, editor]) => editor.settle()));
+  return new Set(waiting.map(([key]) => key));
 }
 
 /** The commands of the editor of the active tab, if it has one on screen. */
@@ -198,18 +212,22 @@ export const pinTab = (groupId: string, key: string) => update((layout) => pin(l
 export const focusEditorGroup = (groupId: string) => update((layout) => focusGroup(layout, groupId));
 export const resizeSplit = (id: string, ratio: number) => update((layout) => setRatio(layout, id, ratio));
 
-/** Whether closing `tab` would drop unsaved changes: no other tab here shows its document. */
-function losesChanges(state: EditorStore, tab: Tab): boolean {
-  if (!state.dirty[tab.document.id]) return false;
+/**
+ * Whether closing `tab` would drop unsaved changes: no other tab here shows its document.
+ * `typed`: tabs typed in just now, which the core may not have called changed yet.
+ */
+function losesChanges(state: EditorStore, tab: Tab, typed: ReadonlySet<string>): boolean {
+  if (!state.dirty[tab.document.id] && !typed.has(tab.key)) return false;
   return !allTabs(state.layout).some((other) => other.key !== tab.key && other.document.id === tab.document.id);
 }
 
 /** Closes a tab, first asking what to do with unsaved changes it would take along. */
-export function closeTab(groupId: string, key: string): void {
+export async function closeTab(groupId: string, key: string): Promise<void> {
+  const typed = await sendTyping([key]);
   const state = useEditor.getState();
   const tab = state.layout.groups[groupId]?.tabs.find((t) => t.key === key);
   if (!tab) return;
-  if (losesChanges(state, tab)) {
+  if (losesChanges(state, tab, typed)) {
     useEditor.setState({ pendingClose: { groupId, tab } });
     return;
   }
@@ -222,13 +240,14 @@ export function closeTab(groupId: string, key: string): void {
  * Closes the tabs `keys` of a group. Those whose unsaved changes would go along stay open, and
  * the first of them is asked about.
  */
-export function closeTabs(groupId: string, keys: string[]): void {
+export async function closeTabs(groupId: string, keys: string[]): Promise<void> {
+  const typed = await sendTyping(keys);
   let asked = false;
   for (const key of keys) {
     const state = useEditor.getState();
     const tab = state.layout.groups[groupId]?.tabs.find((t) => t.key === key);
     if (!tab) continue;
-    if (losesChanges(state, tab)) {
+    if (losesChanges(state, tab, typed)) {
       if (!asked) useEditor.setState({ pendingClose: { groupId, tab } });
       asked = true;
       continue;
@@ -275,18 +294,27 @@ interface Session {
   unsaved: string[];
 }
 
-/** How long the layout stays unchanged before it is kept. */
+/** How often a changing layout is kept, at most. */
 const SAVE_DELAY_MS = 500;
 
 /** Whether the last run's layout came back; nothing is kept over it before. */
 let restored = false;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** Whether the layout changed since it was last kept. */
+let unsavedLayout = false;
 
+/** Keeps the layout at once, as the window may close next, and then once per pause while it changes. */
 function scheduleSave(): void {
   if (!restored) return;
-  clearTimeout(saveTimer);
+  if (saveTimer !== undefined) {
+    unsavedLayout = true;
+    return;
+  }
+  unsavedLayout = false;
+  void quietRequest("editor/saveSession", { layout: toSaved(useEditor.getState().layout) });
   saveTimer = setTimeout(() => {
-    void quietRequest("editor/saveSession", { layout: toSaved(useEditor.getState().layout) });
+    saveTimer = undefined;
+    if (unsavedLayout) scheduleSave();
   }, SAVE_DELAY_MS);
 }
 
@@ -328,6 +356,8 @@ async function restoreSession(): Promise<void> {
     useEditor.setState({ layout });
   } finally {
     restored = true;
+    // Files opened meanwhile were not kept yet.
+    if (allTabs(useEditor.getState().layout).length > 0) scheduleSave();
   }
 }
 
@@ -350,11 +380,11 @@ export async function connectEditor(): Promise<void> {
     const groupId = args?.group && layout.groups[args.group] ? args.group : layout.activeGroup;
     const tabKey = args?.tab ?? activeTab(layout, groupId)?.key;
     if (command === "closeTab") {
-      if (tabKey) closeTab(groupId, tabKey);
+      if (tabKey) void closeTab(groupId, tabKey);
     } else if (command === "closeOtherTabs" || command === "closeTabsToRight" || command === "closeAllTabs") {
       const group = layout.groups[groupId];
       const which = command === "closeOtherTabs" ? "others" : command === "closeTabsToRight" ? "right" : "all";
-      if (group && tabKey) closeTabs(groupId, tabsToClose(group, tabKey, which));
+      if (group && tabKey) void closeTabs(groupId, tabsToClose(group, tabKey, which));
     } else if (command === "selectInProject") {
       const path = args?.path ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
       if (path) void selectInProject(path);
@@ -371,6 +401,8 @@ export async function connectEditor(): Promise<void> {
       void splitActive("column");
     } else if (command === "fileStructure") {
       showFileStructure();
+    } else if (command === "saveUnsent") {
+      void sendTyping().then((typed) => typed.size > 0 && request("actions/run", { id: "platform.saveAll" }));
     } else if (command === "undoRefactoring") {
       void undoRefactoring();
     } else if (typeof command === "string") {

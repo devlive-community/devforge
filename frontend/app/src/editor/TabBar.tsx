@@ -35,7 +35,7 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
             onClick={() => activateTab(group.id, tab.key)}
             onDoubleClick={() => pinTab(group.id, tab.key)}
             onAuxClick={(event) => {
-              if (event.button === 1) closeTab(group.id, tab.key);
+              if (event.button === 1) void closeTab(group.id, tab.key);
             }}
             onContextMenu={(event) => {
               event.preventDefault();
@@ -75,7 +75,7 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
                 )}
                 onClick={(event) => {
                   event.stopPropagation();
-                  closeTab(group.id, tab.key);
+                  void closeTab(group.id, tab.key);
                 }}
               />
             </span>

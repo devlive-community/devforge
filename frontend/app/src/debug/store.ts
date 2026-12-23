@@ -9,7 +9,7 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
-import { openFile } from "../editor/store.ts";
+import { openFile, sendTyping } from "../editor/store.ts";
 import { useWorkbench } from "../workbench/store.ts";
 
 /** A breakpoint as the core lists it (crates/app/devforge-desktop/src/debugger.rs). */
@@ -396,6 +396,7 @@ export async function reloadClasses(): Promise<void> {
   if (!session?.canReload || useDebug.getState().reloading !== null) return;
   useDebug.setState({ reloading: session.id });
   try {
+    await sendTyping();
     const { classes } = await call<{ classes: string[] }>("debug/reload", { session: session.id });
     toast(
       classes.length > 0
