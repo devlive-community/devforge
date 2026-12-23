@@ -351,6 +351,7 @@ impl Shell for TauriShell {
             window::create_project(&self.app, &label, project, theme_of(&self.app))
                 .map_err(failed)?;
             self.lock().insert(project.path.clone(), label);
+            remember_projects(&self.app);
         }
         if let Some(welcome) = self.app.get_webview_window(WELCOME_WINDOW) {
             let _ = welcome.close();
@@ -714,8 +715,14 @@ fn remember_session(app: &AppHandle) {
     if let Err(error) = states.flush() {
         tracing::warn!(code = error.code(), %error, "window places were not saved");
     }
+    remember_projects(app);
+}
+
+/// Writes which projects are open: as each opens and closes too, so that they come back after
+/// the application was killed or the machine went down.
+fn remember_projects(app: &AppHandle) {
     let open = app.state::<Arc<TauriShell>>().open_projects();
-    if let Err(error) = states.set_open_projects(&open) {
+    if let Err(error) = app.state::<Arc<WindowStates>>().set_open_projects(&open) {
         tracing::warn!(code = error.code(), %error, "the open projects were not saved");
     }
 }
@@ -756,10 +763,11 @@ fn window_destroyed(app: &AppHandle, label: &str, exiting: &AtomicBool) {
         return;
     }
     let others = app.state::<Arc<TauriShell>>().closed(label);
-    if !others
-        && !exiting.load(Ordering::SeqCst)
-        && let Err(error) = window::create_welcome(app, theme_of(app))
-    {
+    if exiting.load(Ordering::SeqCst) {
+        return;
+    }
+    remember_projects(app);
+    if !others && let Err(error) = window::create_welcome(app, theme_of(app)) {
         tracing::error!(%error, "reopening the welcome window failed");
     }
 }
