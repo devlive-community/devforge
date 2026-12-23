@@ -13,6 +13,12 @@ entry = "bin/{target}/devforge-sql{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# Plugins that depend on this one color and complete SQL that is in no file, such as a console's,
+# with the tables they know: `analyze`, `tables` and `complete` (see backend/src/service.rs).
+[[services]]
+interface = "devforge:sql/language@1.0.0"
+impl = "language"
+
 # How SQL writes strings and comments, for the id index.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "sql"

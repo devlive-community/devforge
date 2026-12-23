@@ -5,6 +5,9 @@
 //! - [`complete`], [`define`] and [`hover`]: tables and columns, from the scripts of the
 //!   project that create them (see [`Catalog`]).
 //!
+//! A database's own tables serve as well ([`Catalog::of_database`]); [`tables_named`] says whose
+//! columns are worth reading first.
+//!
 //! All offsets are bytes; ranges go as `[start, end]`.
 
 mod complete;
@@ -15,7 +18,7 @@ mod words;
 
 use std::collections::BTreeMap;
 
-pub use complete::{Item, complete};
+pub use complete::{Item, complete, tables_named};
 pub use devforge_sql_parser::Dialect;
 pub use navigate::{Target, define, hover};
 pub use schema::{Catalog, Column, Named, Script, Table, TableKind};

@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{Item, complete};
-use crate::{Catalog, Script};
+use super::{Item, complete, tables_named};
+use crate::{Catalog, Column, Dialect, Named, Script, Table, TableKind};
 
 const SCHEMA: &str = "CREATE TABLE app.users (id bigint, name text, \"Order\" int);
 CREATE TABLE teams (id bigint, title text);
@@ -19,6 +19,7 @@ fn at(text: &str) -> Vec<Item> {
             SCHEMA,
             None,
         ))],
+        ..Catalog::default()
     };
     complete(&text, None, offset, &catalog)
 }
@@ -115,4 +116,72 @@ fn nothing_in_strings_and_comments() {
     for text in ["select '|a'", "-- a|", "select 1 /* | */"] {
         assert!(at(text).is_empty(), "{text}");
     }
+}
+
+#[test]
+fn a_databases_tables_are_named_as_the_connection_must() {
+    let table = |schema: &str, name: &str, columns: &[&str]| Table {
+        kind: TableKind::Table,
+        schema: Some(schema.to_string()),
+        name: Named::of_database(name, "\""),
+        columns: columns
+            .iter()
+            .map(|c| Column {
+                name: Named::of_database(c, "\""),
+                ty: None,
+            })
+            .collect(),
+    };
+    let tables = vec![
+        table("audit", "users", &["seen"]),
+        table("public", "users", &["id", "Full Name"]),
+        table("Old", "Order", &["at"]),
+    ];
+    let catalog = Catalog::of_database(tables, "public");
+    let offered = |text: &str, kind: &str| -> Vec<(String, String)> {
+        let offset = text.find('|').expect("a place");
+        let text = text.replace('|', "");
+        complete(&text, Some(Dialect::PostgreSql), offset, &catalog)
+            .into_iter()
+            .filter(|i| i.kind == kind)
+            .map(|i| (i.label, i.insert))
+            .collect()
+    };
+    let pairs = |of: &[(&str, &str)]| -> Vec<(String, String)> {
+        of.iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
+    };
+    assert_eq!(
+        offered("select * from |", "class"),
+        pairs(&[
+            ("users", "users"),
+            ("Old.Order", "\"Old\".\"Order\""),
+            ("audit.users", "audit.users")
+        ])
+    );
+    assert_eq!(
+        offered("select * from audit.|", "class"),
+        pairs(&[("users", "users")])
+    );
+    assert_eq!(
+        offered("select u.| from users u", "field"),
+        pairs(&[("id", "id"), ("Full Name", "\"Full Name\"")])
+    );
+    assert_eq!(
+        offered("select u.| from audit.users u", "field"),
+        pairs(&[("seen", "seen")])
+    );
+}
+
+#[test]
+fn the_tables_of_the_statement_are_named() {
+    let text = "select 1 from a; select  from app.\"B\" b join c using (id) where x in (select 1 from c); select 1 from d";
+    let at = text.find("from app").expect("there");
+    let named = |schema: Option<&str>, name: &str| (schema.map(String::from), name.to_string());
+    assert_eq!(
+        tables_named(text, None, at),
+        [named(Some("app"), "B"), named(None, "c")]
+    );
+    assert_eq!(tables_named("select 1 from a; ", None, 17), []);
 }

@@ -14,6 +14,7 @@ fn catalog() -> Catalog {
             SCHEMA,
             None,
         ))],
+        ..Catalog::default()
     }
 }
 

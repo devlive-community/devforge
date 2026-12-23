@@ -5,17 +5,21 @@
 //! - `languageService` (`sql`): `completion`, `definition` and `hover` of tables and columns,
 //!   which the scripts of the project create (see [`project::Projects`]).
 //!
+//! Plugins that depend on this one color and complete SQL of their own through its service (see
+//! [`service`]).
+//!
 //! The setting `sql.dialect` says which database the scripts are for; by default each script
 //! tells by what it holds.
 
 pub mod project;
+pub mod service;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Plugin};
+use devforge_process_sdk::{Cx, Plugin, Reply, ServiceCall};
 use devforge_sql_ide::{Dialect, Target, analyze, complete, define, hover};
 use serde_json::{Value, json};
 
@@ -65,7 +69,7 @@ impl SqlPlugin {
         dialect: Option<Dialect>,
         opened: impl Fn(&Path) -> bool,
     ) -> Result<Value> {
-        let Args { path, text, offset } = parse(args)?;
+        let Args { path, text, offset } = parsed(args)?;
         let root = self.root(&path, opened);
         let catalog = self
             .projects
@@ -95,7 +99,7 @@ impl SqlPlugin {
     }
 }
 
-fn parse(args: Value) -> Result<Args> {
+fn parsed<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))
 }
@@ -107,6 +111,10 @@ fn dialect(cx: &Cx) -> Option<Dialect> {
 }
 
 impl Plugin for SqlPlugin {
+    fn call_service(&self, _cx: &Cx, call: ServiceCall, reply: Reply) {
+        reply.send(service::answer(&call.method, call.args));
+    }
+
     fn call_extension(
         &self,
         cx: &Cx,
@@ -116,7 +124,7 @@ impl Plugin for SqlPlugin {
     ) -> Result<Value> {
         match (implementation, method) {
             ("sql", "analyze") => {
-                let Args { text, .. } = parse(args)?;
+                let Args { text, .. } = parsed(args)?;
                 serde_json::to_value(analyze(&text, dialect(cx)))
                     .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
             }

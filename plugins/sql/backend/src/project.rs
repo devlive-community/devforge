@@ -136,7 +136,10 @@ impl Projects {
             let others = lock(&project).scripts(root, dialect, Instant::now());
             scripts.extend(others.into_iter().filter(|s| s.path != path));
         }
-        Catalog { scripts }
+        Catalog {
+            scripts,
+            home: None,
+        }
     }
 }
 

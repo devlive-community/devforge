@@ -33,6 +33,32 @@ impl Named {
         }
     }
 
+    /// A database's own `name`, which it quotes with `quote` (none when that is empty).
+    pub fn of_database(name: &str, quote: &str) -> Self {
+        let raw = match quote.trim() {
+            "" => name.to_string(),
+            quote => format!(
+                "{quote}{}{quote}",
+                name.replace(quote, &format!("{quote}{quote}"))
+            ),
+        };
+        Self {
+            name: name.to_string(),
+            raw,
+            span: Span { start: 0, end: 0 },
+        }
+    }
+
+    /// `name` quoted as this one is.
+    pub fn quoted_alike(&self, name: &str) -> Self {
+        let quote = if self.raw == self.name {
+            ""
+        } else {
+            self.raw.get(..1).unwrap_or("")
+        };
+        Self::of_database(name, quote)
+    }
+
     /// Databases compare names without quotes in any case.
     pub fn is(&self, name: &str) -> bool {
         self.name.to_lowercase() == name.to_lowercase()
@@ -184,13 +210,37 @@ impl Script {
     }
 }
 
-/// The scripts of a project.
+/// The scripts of a project, or what a database holds.
 #[derive(Debug, Clone, Default)]
 pub struct Catalog {
     pub scripts: Vec<Arc<Script>>,
+    /// The schema a connection is in: tables of others are named with theirs. `None` where
+    /// names say nothing of schemas, as for scripts.
+    pub home: Option<String>,
 }
 
 impl Catalog {
+    /// What a connection in the schema `home` sees.
+    pub fn of_database(tables: Vec<Table>, home: &str) -> Self {
+        let script = Script {
+            path: PathBuf::new(),
+            tables,
+        };
+        Self {
+            scripts: vec![Arc::new(script)],
+            home: Some(home.to_string()),
+        }
+    }
+
+    /// The schema to name `table` with, when it is not the connection's.
+    pub fn elsewhere<'a>(&self, table: &'a Table) -> Option<&'a str> {
+        let home = self.home.as_ref()?;
+        table
+            .schema
+            .as_deref()
+            .filter(|s| !s.eq_ignore_ascii_case(home))
+    }
+
     fn all(&self) -> impl Iterator<Item = (&Path, &Table)> {
         self.scripts
             .iter()
@@ -208,6 +258,7 @@ impl Catalog {
             t.name.is(name)
                 && match (&t.schema, schema) {
                     (Some(own), Some(asked)) => own.eq_ignore_ascii_case(asked),
+                    (Some(_), None) => self.elsewhere(t).is_none(),
                     _ => true,
                 }
         })
@@ -223,8 +274,9 @@ impl Catalog {
                 schema.is_none_or(|s| t.schema.as_ref().is_some_and(|o| o.eq_ignore_ascii_case(s)))
             })
             .collect();
-        found.sort_by_key(|t| t.name.name.to_lowercase());
-        found.dedup_by(|a, b| a.name.is(&b.name.name));
+        // The connection's own schema first.
+        found.sort_by_key(|t| (self.elsewhere(t), t.name.name.to_lowercase()));
+        found.dedup_by(|a, b| self.elsewhere(a) == self.elsewhere(b) && a.name.is(&b.name.name));
         found
     }
 

@@ -9,7 +9,7 @@ use devforge_sql_syntax::{SyntaxNode, SyntaxToken};
 use serde::Serialize;
 
 use crate::Dialect;
-use crate::schema::{Catalog, Column, Named, TableKind, creates, unquoted};
+use crate::schema::{Catalog, Column, Named, TableKind, child, creates, parts, unquoted};
 use crate::scope::{cte_name, ctes, sources};
 use crate::words::{
     CLAUSES, CONSTRAINTS, FUNCTIONS, MYSQL_TYPES, ORACLE_TYPES, POSTGRESQL_TYPES, SQLITE_TYPES,
@@ -84,7 +84,20 @@ impl Items {
                 TableKind::View => "interface",
                 _ => "class",
             };
-            self.name(&table.name, kind, table.schema.clone());
+            // A table asked for by its schema has it written already.
+            match catalog.elsewhere(table).filter(|_| schema.is_none()) {
+                Some(other) => {
+                    let other = table.name.quoted_alike(other);
+                    let insert = format!(
+                        "{}.{}",
+                        written(&other, self.dialect),
+                        written(&table.name, self.dialect)
+                    );
+                    let label = format!("{}.{}", other.name, table.name.name);
+                    self.push(label, kind, None, insert);
+                }
+                None => self.name(&table.name, kind, table.schema.clone()),
+            }
         }
     }
 }
@@ -189,21 +202,7 @@ pub fn complete(
             return Vec::new();
         }
     }
-    // The last token before the word being typed.
-    let previous = typed[..start]
-        .trim_end()
-        .len()
-        .checked_sub(1)
-        .and_then(|at| u32::try_from(at).ok())
-        .and_then(|at| root.token_at_offset(at.into()).right_biased())
-        .and_then(|t| {
-            if t.kind() == COMMENT {
-                before(&t)
-            } else {
-                Some(t)
-            }
-        });
-    let Some(previous) = previous else {
+    let Some(previous) = last_token(&root, &typed[..start]) else {
         items.words(STATEMENTS, "keyword");
         return items.items;
     };
@@ -262,6 +261,51 @@ pub fn complete(
     items.items
 }
 
+/// The last token of `typed`, what is before a place in `root`'s text, but for comments.
+fn last_token(root: &SyntaxNode, typed: &str) -> Option<SyntaxToken> {
+    let at = u32::try_from(typed.trim_end().len().checked_sub(1)?).ok()?;
+    let token = root.token_at_offset(at.into()).right_biased()?;
+    if token.kind() == COMMENT {
+        before(&token)
+    } else {
+        Some(token)
+    }
+}
+
+/// The tables the statement at byte `offset` of `text` names, each with its schema when that
+/// is written: those whose columns completing there may need.
+pub fn tables_named(
+    text: &str,
+    dialect: Option<Dialect>,
+    offset: usize,
+) -> Vec<(Option<String>, String)> {
+    let dialect = dialect.unwrap_or_else(|| Dialect::detect(text));
+    let root = parse(text, dialect).syntax();
+    let Some(statement) = text
+        .get(..offset)
+        .and_then(|typed| last_token(&root, typed))
+        .filter(|token| token.kind() != TERMINATOR)
+        .and_then(|token| statement_of(&token))
+    else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for name in statement
+        .descendants()
+        .filter(|n| n.kind() == TABLE_REF)
+        .filter_map(|n| child(&n, NAME))
+    {
+        let mut names = parts(&name).into_iter().rev().map(|t| unquoted(t.text()));
+        if let Some(table) = names.next() {
+            let named = (names.next(), table);
+            if !found.contains(&named) {
+                found.push(named);
+            }
+        }
+    }
+    found
+}
+
 /// The columns of what is named before `dot`, or the tables of that schema.
 fn after_dot(dot: &SyntaxToken, catalog: &Catalog, items: &mut Items) {
     let Some(name) = dot
@@ -315,13 +359,18 @@ fn tables_follow(token: &SyntaxToken) -> bool {
         && token.parent().kind() != TABLE_REF
 }
 
-/// The first word of the statement `token` is in, in upper case.
-fn statement_word(token: &SyntaxToken) -> Option<String> {
-    let statement = token
+/// The statement `token` is in.
+fn statement_of(token: &SyntaxToken) -> Option<SyntaxNode> {
+    token
         .parent()
         .ancestors()
         .filter(|n| n.parent().is_some_and(|p| p.parent().is_none()))
-        .last()?;
+        .last()
+}
+
+/// The first word of the statement `token` is in, in upper case.
+fn statement_word(token: &SyntaxToken) -> Option<String> {
+    let statement = statement_of(token)?;
     let mut first = statement.first_token();
     while first
         .as_ref()
