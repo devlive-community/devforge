@@ -794,7 +794,6 @@ impl Menus {
             .map_or_else(|| key.to_string(), |text| text.replace("{app}", app))
     }
 
-    /// Runs the command of action `id` for `window`. Role actions are not run here.
     /// Has the Quit action call `hook` with the window it was run for (to ask first).
     pub fn set_quit(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
         let _ = self.quit.set(QuitHook(Box::new(hook)));
@@ -803,6 +802,11 @@ impl Menus {
     /// Runs action `id` chosen in the system's menu bar. One with a role that got there
     /// without an item of the system's own is the page's to carry out.
     pub fn run_native(&self, window: &str, id: &str) -> Result<Value> {
+        // The application menu's Quit: of the menus of a window only those of other systems
+        // have one, so the action itself is not available here.
+        if id == crate::native_menu::QUIT_ACTION {
+            return self.commands.execute(QUIT, &context(window), Value::Null);
+        }
         match self.menus.action(id).and_then(|action| action.role) {
             Some(role) => {
                 self.windows
@@ -813,6 +817,7 @@ impl Menus {
         }
     }
 
+    /// Runs the command of action `id` for `window`. Role actions are not run here.
     pub fn run(&self, window: &str, id: &str) -> Result<Value> {
         self.run_with(window, id, Value::Null, &serde_json::Map::new())
     }

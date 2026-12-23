@@ -472,3 +472,14 @@ fn a_plugin_s_own_unregistered_commands_go_to_its_ui_modules() {
         "command.not-found"
     );
 }
+
+#[test]
+fn quits_from_the_application_menu_of_every_system() {
+    let shell = Arc::new(FakeShell::default());
+    let (menus, _) = menus(&shell);
+    // macOS has it in the application menu, not in the window's File menu.
+    menus
+        .run_native("project-1", crate::native_menu::QUIT_ACTION)
+        .expect("quit");
+    assert!(shell.quit.load(std::sync::atomic::Ordering::SeqCst));
+}
