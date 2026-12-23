@@ -218,7 +218,7 @@ fn open(options: &AdapterOptions, deadline: Instant) -> Result<Streams> {
     match &options.connection {
         Connection::Spawn(spec) => {
             let mut command = Command::new(&spec.program);
-            command
+            devforge_base::programs::on_search_path(&mut command)
                 .args(&spec.args)
                 .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
                 .current_dir(&spec.cwd)

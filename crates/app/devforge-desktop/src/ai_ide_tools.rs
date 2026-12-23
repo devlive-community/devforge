@@ -809,7 +809,7 @@ impl AgentTool for TerminalCommand {
             shell.args(["-c", &format!("exec 2>&1\n{command}")]);
             shell
         };
-        let mut child = shell
+        let mut child = devforge_base::programs::on_search_path(&mut shell)
             .current_dir(cx.root)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

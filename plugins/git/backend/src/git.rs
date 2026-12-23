@@ -6,31 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use devforge_base::{Error, Result};
-
-/// Where installers put git when it is not on the `PATH` an app started from the desktop has.
-const PLACES: &[&str] = if cfg!(windows) {
-    &[
-        r"C:\Program Files\Git\cmd\git.exe",
-        r"C:\Program Files (x86)\Git\cmd\git.exe",
-    ]
-} else {
-    &[
-        "/opt/homebrew/bin/git",
-        "/usr/local/bin/git",
-        "/usr/bin/git",
-    ]
-};
-
-/// The git executable: the first on `path` (a `PATH` value), else one of the usual places.
-pub fn find(path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
-    let name = if cfg!(windows) { "git.exe" } else { "git" };
-    path.into_iter()
-        .flat_map(std::env::split_paths)
-        .map(|dir| dir.join(name))
-        .chain(PLACES.iter().map(PathBuf::from))
-        .find(|candidate| candidate.is_file())
-}
+use devforge_base::{Error, Result, programs};
 
 /// The git command of this machine.
 #[derive(Debug, Clone)]
@@ -45,7 +21,7 @@ impl Git {
 
     /// The git on this machine; `git.not-installed` when there is none.
     pub fn located() -> Result<Self> {
-        find(std::env::var_os("PATH").as_deref())
+        programs::git()
             .map(Self::new)
             .ok_or_else(|| Error::new("git.not-installed"))
     }

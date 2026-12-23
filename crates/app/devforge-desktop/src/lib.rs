@@ -542,6 +542,8 @@ pub fn run_with(
     context: tauri::Context<tauri::Wry>,
     start: impl FnOnce(&tauri::AppHandle, &Arc<Core>) + Send + 'static,
 ) {
+    // Asks the user's shell early, so nothing started later waits for it.
+    std::thread::spawn(devforge_base::programs::search_path);
     let exiting = Arc::new(AtomicBool::new(false));
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

@@ -5,22 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use devforge_base::{Error, Result};
+use devforge_base::{Error, Result, programs};
 use devforge_process_sdk::askpass;
-
-/// Where installers put git when it is not on the `PATH` an app started from the desktop has.
-const PLACES: &[&str] = if cfg!(windows) {
-    &[
-        r"C:\Program Files\Git\cmd\git.exe",
-        r"C:\Program Files (x86)\Git\cmd\git.exe",
-    ]
-} else {
-    &[
-        "/opt/homebrew/bin/git",
-        "/usr/local/bin/git",
-        "/usr/bin/git",
-    ]
-};
 
 /// The git command.
 #[derive(Debug, Clone)]
@@ -31,13 +17,7 @@ pub struct Git {
 impl Git {
     /// The git on this machine; `vcs-hosting.git-missing` when there is none.
     pub fn located() -> Result<Self> {
-        let name = if cfg!(windows) { "git.exe" } else { "git" };
-        std::env::var_os("PATH")
-            .iter()
-            .flat_map(std::env::split_paths)
-            .map(|dir| dir.join(name))
-            .chain(PLACES.iter().map(PathBuf::from))
-            .find(|candidate| candidate.is_file())
+        programs::git()
             .map(|program| Self { program })
             .ok_or_else(|| Error::new("vcs-hosting.git-missing"))
     }

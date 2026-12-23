@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
-use devforge_base::{Error, PluginId, Result};
+use devforge_base::{Error, PluginId, Result, programs};
 use devforge_plugin_manifest::{Manifest, Runtime};
 
 /// Version of the host–plugin protocol sent in `initialize`.
@@ -116,7 +116,14 @@ impl LaunchSpec {
     pub fn environment(&self) -> Vec<(OsString, OsString)> {
         let mut env: Vec<(OsString, OsString)> = PASSED_THROUGH
             .iter()
-            .filter_map(|name| std::env::var_os(name).map(|value| ((*name).into(), value)))
+            .filter_map(|name| {
+                let value = if *name == "PATH" {
+                    programs::search_path().map(OsString::from)
+                } else {
+                    std::env::var_os(name)
+                };
+                value.map(|value| ((*name).into(), value))
+            })
             .collect();
         env.push(("DEVFORGE_PLUGIN_ID".into(), self.plugin.as_str().into()));
         env.push(("DEVFORGE_PLUGIN_DIR".into(), self.cwd.clone().into()));

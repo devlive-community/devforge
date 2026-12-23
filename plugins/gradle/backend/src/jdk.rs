@@ -70,8 +70,7 @@ pub fn java_version(home: &Path) -> Option<u32> {
 
 /// Whether `home` is a JDK (or JRE) folder.
 fn is_java(home: &Path) -> bool {
-    let java = if cfg!(windows) { "java.exe" } else { "java" };
-    home.join("bin").join(java).is_file()
+    devforge_base::programs::is_java_home(home)
 }
 
 /// The JDK folders `/usr/libexec/java_home -V` lists (on its standard error).

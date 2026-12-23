@@ -107,7 +107,7 @@ impl Peer {
         } else {
             Command::new(&launch.command)
         };
-        command
+        devforge_base::programs::on_search_path(&mut command)
             .args(&launch.args)
             .envs(&launch.env)
             .stdin(Stdio::piped())

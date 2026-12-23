@@ -1507,7 +1507,7 @@ impl Executions {
     /// Starts `launch`, showing its command line in `execution`'s output.
     fn command(&self, execution: &Execution, launch: &Launch, stdin: Stdio) -> Result<Child> {
         let mut command = Command::new(&launch.program);
-        command
+        devforge_base::programs::on_search_path(&mut command)
             .args(&launch.args)
             .current_dir(&launch.cwd)
             .envs(&launch.env)

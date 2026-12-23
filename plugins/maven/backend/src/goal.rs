@@ -204,8 +204,7 @@ fn environment(lines: &[String]) -> Result<Map<String, Value>> {
 }
 
 fn is_jdk(home: &Path) -> bool {
-    let java = if cfg!(windows) { "java.exe" } else { "java" };
-    home.join("bin").join(java).is_file()
+    devforge_base::programs::is_java_home(home)
 }
 
 /// The `JAVA_HOME` a run needs when its configuration names no JDK: none while `current` (the
