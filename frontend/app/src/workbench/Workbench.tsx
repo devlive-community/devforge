@@ -39,7 +39,7 @@ export function Workbench({ title, actions, children }: { title: string; actions
     const size = layout[anchor].size;
     const body = (
       <div
-        className="min-h-0 min-w-0 shrink-0"
+        className="min-h-0 min-w-0 shrink-0 overflow-hidden"
         style={anchor === "bottom" ? { height: size } : { width: size }}
       >
         <ToolWindowPanel window={window} onHide={() => setLayout(close(layout, anchor))} />
