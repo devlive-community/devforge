@@ -25,6 +25,7 @@ fn def() -> ServerDef {
         plugin: PluginId::parse("com.example.sample").expect("id"),
         id: "fake".into(),
         language_id: "plaintext".into(),
+        language_ids: BTreeMap::from([(".x.txt".into(), "fancy".into())]),
         extensions: vec![".txt".into()],
         filenames: vec!["NOTES".into()],
         launch: Launch::Program {
@@ -177,6 +178,63 @@ fn a_document_opened_in_a_project_window_reaches_its_server() {
     f.servers.window_closed(WINDOW);
     assert!(f.servers.running().is_empty());
     until("the server stopped", || !running.server.is_running());
+}
+
+/// A server that tells problems only when asked, as the fixture does with `pull`.
+#[test]
+fn problems_are_asked_for_when_a_server_does_not_publish_them() {
+    let f = fixture();
+    let mut pulling = def();
+    pulling.id = "pulling".into();
+    pulling.extensions = vec![".pull".into()];
+    pulling.language_ids = BTreeMap::from([(".two.pull".into(), "two".into())]);
+    pulling.initialization_options = json!({ "pull": true });
+    f.servers.add(pulling);
+    let (one, two) = (f.dir.path().join("a.pull"), f.dir.path().join("b.two.pull"));
+    std::fs::write(&one, "a TODO\n").expect("write");
+    std::fs::write(&two, "TODO b\n").expect("write");
+    let first = f.documents.open(WINDOW, &one).expect("open");
+    let second = f.documents.open(WINDOW, &two).expect("open");
+    let starts = |id| {
+        f.decorations
+            .get(id)
+            .first()
+            .and_then(|l| l.diagnostics.first().map(|d| d.from))
+    };
+    until("the problems of both files arrived", || {
+        starts(first.id) == Some(2) && starts(second.id) == Some(0)
+    });
+    f.documents
+        .edit(
+            "editor",
+            first.id,
+            first.version,
+            &[DocumentChange {
+                from: 0,
+                to: 2,
+                insert: String::new(),
+            }],
+            None,
+        )
+        .expect("edit");
+    until("the problem moved with the change", || {
+        starts(first.id) == Some(0)
+    });
+
+    // Each file is opened as what it is.
+    let running = ready(&f.servers, second.id);
+    let language = |path: &Path| {
+        running
+            .server
+            .request(
+                "fake/language",
+                json!({ "uri": file_uri(path) }),
+                Duration::from_secs(5),
+            )
+            .expect("language")
+    };
+    assert_eq!(language(&one), json!("plaintext"));
+    assert_eq!(language(&two), json!("two"));
 }
 
 #[test]

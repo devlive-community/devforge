@@ -59,9 +59,10 @@
 //! of the document at `version`; sessions hear `language/changed` (`{id}`) when what a
 //! document's servers can do changes.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::Duration;
 
@@ -203,6 +204,10 @@ impl Places {
 const NO_SERVER: &str = "x-devforge-none";
 /// How long a plugin's command waits for its server to start, preparing it included.
 const EXECUTE_START_TIMEOUT: Duration = Duration::from_secs(600);
+/// How long nothing may change before a server is asked for problems.
+const PROBLEMS_PAUSE: Duration = Duration::from_millis(250);
+/// How long a server may take to tell the problems of one file.
+const PROBLEMS_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a plugin's command may run.
 const EXECUTE_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -222,6 +227,9 @@ pub struct ServerDef {
     pub id: String,
     /// The protocol's language id of its documents, such as `java`.
     pub language_id: String,
+    /// That of the files with some endings, where it is another one: `.tsx` is
+    /// `typescriptreact`.
+    pub language_ids: BTreeMap<String, String>,
     pub extensions: Vec<String>,
     pub filenames: Vec<String>,
     pub launch: Launch,
@@ -249,6 +257,15 @@ impl ServerDef {
             })
     }
 
+    /// The protocol's language id of the file called `name`.
+    fn language_id_of(&self, name: &str) -> &str {
+        let name = name.to_lowercase();
+        self.language_ids
+            .iter()
+            .find(|(ending, _)| name.ends_with(&ending.to_lowercase()))
+            .map_or(&self.language_id, |(_, id)| id)
+    }
+
     /// The decoration layer of its problems.
     pub fn layer(&self) -> String {
         format!("lsp:{}/{}", self.plugin, self.id)
@@ -260,6 +277,8 @@ impl ServerDef {
 struct ServerPayload {
     id: String,
     language_id: String,
+    #[serde(default)]
+    language_ids: BTreeMap<String, String>,
     #[serde(default)]
     extensions: Vec<String>,
     #[serde(default)]
@@ -319,6 +338,7 @@ pub fn server_def(manifest: &Manifest, location: &Path, payload: &Value) -> Resu
         plugin: plugin.clone(),
         id: parsed.id,
         language_id: parsed.language_id,
+        language_ids: parsed.language_ids,
         extensions: parsed.extensions,
         filenames: parsed.filenames,
         launch,
@@ -339,6 +359,9 @@ struct Running {
     server: LanguageServer,
     kind: SyncKind,
     documents: Mutex<HashMap<DocumentId, SyncedDocument>>,
+    /// Wakes the thread that asks for problems (see [`LanguageServers::ask_for_problems`]);
+    /// none for a server that publishes them by itself.
+    asker: Option<Sender<()>>,
     /// Set when the IDE stops it, so its end is not a failure.
     stopping: AtomicBool,
 }
@@ -354,7 +377,9 @@ impl Running {
         }
         let document = SyncedDocument::new(
             uri,
-            self.def.language_id.clone(),
+            self.def
+                .language_id_of(snapshot.path.file_name().unwrap_or_default())
+                .to_string(),
             version(snapshot.version),
             snapshot.text.to_string(),
         );
@@ -366,6 +391,16 @@ impl Running {
             return;
         }
         documents.insert(snapshot.id, document);
+        drop(documents);
+        self.ask_problems();
+    }
+
+    /// Has the server asked for the problems of its documents, if it is one that tells them
+    /// only then.
+    fn ask_problems(&self) {
+        if let Some(asker) = &self.asker {
+            let _ = asker.send(());
+        }
     }
 
     fn stop(&self) {
@@ -830,13 +865,19 @@ impl LanguageServers {
                 json!({ "settings": settings }),
             );
         }
+        let pulls = !server.capabilities()["diagnosticProvider"].is_null();
+        let (asker, asked) = std::sync::mpsc::channel();
         let running = Arc::new(Running {
+            asker: pulls.then_some(asker),
             kind: sync_kind(server.capabilities()),
             def,
             server,
             documents: Mutex::default(),
             stopping: AtomicBool::new(false),
         });
+        if pulls {
+            self.ask_for_problems(key.clone(), Arc::downgrade(&running), asked);
+        }
         let waiting = {
             let mut state = lock(&self.state);
             match state.servers.remove(&key) {
@@ -856,6 +897,55 @@ impl LanguageServers {
             if let Some(snapshot) = self.documents.manager().snapshot(id) {
                 running.open(&snapshot);
                 self.listeners.notify(CHANGED, json!({ "id": id }));
+            }
+        }
+    }
+
+    /// Asks the server `running` of `key` for the problems of its documents each time `asked`
+    /// wakes it and nothing has changed for a moment, on a thread of its own that ends with
+    /// the server. All of them: a change in one file makes and mends problems in others.
+    fn ask_for_problems(&self, key: Key, running: Weak<Running>, asked: Receiver<()>) {
+        let this = self.this.clone();
+        let spawned = std::thread::Builder::new()
+            .name(format!("lsp-problems {}", key.2))
+            .spawn(move || {
+                while asked.recv().is_ok() {
+                    while asked.recv_timeout(PROBLEMS_PAUSE).is_ok() {}
+                    let (Some(this), Some(running)) = (this.upgrade(), running.upgrade()) else {
+                        return;
+                    };
+                    this.pull_problems(&key, &running);
+                }
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(%error, "problems of a language server are not asked for");
+        }
+    }
+
+    fn pull_problems(&self, key: &Key, running: &Running) {
+        let documents: Vec<(String, i64)> = lock(&running.documents)
+            .values()
+            .map(|d| (d.uri().to_string(), d.version()))
+            .collect();
+        for (uri, version) in documents {
+            if running.stopping.load(Ordering::SeqCst) {
+                return;
+            }
+            let answer = running.server.request(
+                "textDocument/diagnostic",
+                json!({ "textDocument": { "uri": uri } }),
+                PROBLEMS_TIMEOUT,
+            );
+            match answer {
+                // Without earlier results named, an answer is always the whole list.
+                Ok(report) if report["items"].is_array() => self.diagnostics(
+                    key,
+                    &json!({ "uri": uri, "version": version, "diagnostics": report["items"] }),
+                ),
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::debug!(%error, "a language server did not tell a file's problems");
+                }
             }
         }
     }
@@ -900,6 +990,8 @@ impl LanguageServers {
             {
                 tracing::debug!(%error, "a language server missed a change");
             }
+            drop(documents);
+            running.ask_problems();
         }
     }
 
@@ -907,6 +999,7 @@ impl LanguageServers {
     pub fn saved(&self, path: &Path) {
         let uri = file_uri(path);
         for running in self.running() {
+            running.ask_problems();
             if !wants_saves(running.server.capabilities()) {
                 continue;
             }

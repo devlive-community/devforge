@@ -93,8 +93,9 @@ fn word_at(text: &str, at: usize) -> Option<(usize, usize)> {
     (start < end).then_some((start, end))
 }
 
-fn publish(uri: &str, version: &Value, text: &str) {
-    let diagnostics: Vec<Value> = text
+/// A problem for every `TODO` of `text`.
+fn problems(text: &str) -> Vec<Value> {
+    text
         .match_indices("TODO")
         .map(|(at, _)| {
             json!({
@@ -104,10 +105,13 @@ fn publish(uri: &str, version: &Value, text: &str) {
                 "source": "fake",
             })
         })
-        .collect();
+        .collect()
+}
+
+fn publish(uri: &str, version: &Value, text: &str) {
     notify(
         "textDocument/publishDiagnostics",
-        json!({ "uri": uri, "version": version, "diagnostics": diagnostics }),
+        json!({ "uri": uri, "version": version, "diagnostics": problems(text) }),
     );
 }
 
@@ -116,6 +120,9 @@ fn main() {
     let mut documents: HashMap<String, String> = HashMap::new();
     let mut configuration = Value::Null;
     let mut slow: Option<Value> = None;
+    // Whether problems are told only when asked for.
+    let mut pull = false;
+    let mut languages: HashMap<String, Value> = HashMap::new();
     while let Some(message) = read_frame(&mut reader) {
         let method = message["method"].as_str().unwrap_or_default().to_string();
         let id = message.get("id").cloned();
@@ -135,7 +142,9 @@ fn main() {
                     continue;
                 }
                 eprintln!("fake server for {}", params["rootUri"]);
+                pull = params["initializationOptions"]["pull"] == json!(true);
                 respond(&id.unwrap_or_default(), json!({ "capabilities": {
+                    "diagnosticProvider": pull.then(|| json!({ "interFileDependencies": true })),
                     "textDocumentSync": { "openClose": true, "change": 2, "save": true },
                     "completionProvider": { "triggerCharacters": ["."] },
                     "hoverProvider": true,
@@ -155,7 +164,10 @@ fn main() {
                 let doc = &params["textDocument"];
                 let uri = doc["uri"].as_str().unwrap_or_default().to_string();
                 let text = doc["text"].as_str().unwrap_or_default().to_string();
-                publish(&uri, &doc["version"], &text);
+                if !pull {
+                    publish(&uri, &doc["version"], &text);
+                }
+                languages.insert(uri.clone(), doc["languageId"].clone());
                 documents.insert(uri, text);
             }
             "textDocument/didChange" => {
@@ -171,7 +183,19 @@ fn main() {
                         None => *text = insert.to_string(),
                     }
                 }
-                publish(uri, &params["textDocument"]["version"], text);
+                if !pull {
+                    publish(uri, &params["textDocument"]["version"], text);
+                }
+            }
+            "textDocument/diagnostic" => {
+                let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+                let items = documents.get(uri).map(|text| problems(text)).unwrap_or_default();
+                respond(&id.unwrap_or_default(), json!({ "kind": "full", "items": items }));
+            }
+            "fake/language" => {
+                let uri = params["uri"].as_str().unwrap_or_default();
+                let language = languages.get(uri).cloned().unwrap_or_default();
+                respond(&id.unwrap_or_default(), language);
             }
             "textDocument/didClose" => {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
