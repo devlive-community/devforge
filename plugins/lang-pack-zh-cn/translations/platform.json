@@ -1001,6 +1001,8 @@
     "collapse": "折叠"
   },
   "settings": {
+    "search": "搜索设置",
+    "noneFound": "没有匹配的设置",
     "pages": {
       "appearance": "外观",
       "editor": "编辑器",
