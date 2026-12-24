@@ -22,6 +22,10 @@
 
 连按两次 Shift 打开全局搜索，可搜索文件、命令和设置。使用 `Cmd/Ctrl+Shift+F` 在工作区文件中查找，按需使用正则表达式和文件掩码。选择结果即可打开对应位置。
 
+## 代码中的待办
+
+底部的 **TODO** 工具窗口按文件列出项目中的 `TODO` 和 `FIXME` 标记，点击即可跳转。保存文件后列表会自动更新。隐藏文件夹、依赖和构建产物不会列出。可以在**设置 > 编辑器 > TODO 窗口列出的标记词**中换成别的词。
+
 ## 语言服务
 
 TextMate 语法负责着色，直到结构提供者自己为文件着色。更深入的能力来自各语言的提供者。Java 插件用 DevForge 自研的解析器读取 Java 文件，提供着色、语法错误、折叠、括号配对、大纲和格式化。启用过渡用的 JDT LS 插件后，JDT LS 为 Java 文件提供补全、悬停、跳转定义和诊断。XML 插件同样用 DevForge 自研的解析器读取 XML 文件，提供着色、格式错误、折叠、标签配对和大纲。Properties 插件为 `.properties` 文件提供着色、折叠、键的大纲，并提示错误的 `\u` 转义和重复的键。YAML 插件读取 `.yaml` 和 `.yml` 文件，提供着色、语法错误、折叠、键和列表项的大纲，并提示重复的键和找不到锚点的别名。JSON 插件以同样的方式读取 `.json` 和 `.jsonc` 文件，并按 JSON Schema 校验内容：文件用 `"$schema"` 声明的 schema、在 `json.schemas` 设置里映射到这些文件的 schema，或者 schemastore.org 公共目录为 `package.json` 等常见文件列出的 schema。远程 schema 在后台下载并缓存一周；关闭 `json.schemaDownload` 设置后插件不会访问网络。YAML 文件里嵌着的 JSON 也会按 JSON 读取，有自己的着色和错误提示：一是名字像 JSON 文件的键的值，例如 Kubernetes ConfigMap 里的 `config.json: |`；二是 kubectl 记在 `kubectl.kubernetes.io/last-applied-configuration` 注解里的配置。
