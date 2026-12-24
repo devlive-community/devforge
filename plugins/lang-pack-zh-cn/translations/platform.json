@@ -784,6 +784,9 @@
     "expandSelection": "扩展选区",
     "shrinkSelection": "收缩选区",
     "fileStructure": "文件结构…",
+    "recentFiles": "最近的文件…",
+    "toggleBookmark": "切换书签",
+    "bookmarks": "书签…",
     "gotoDeclaration": "声明",
     "gotoImplementation": "实现",
     "gotoTypeDeclaration": "类型声明",
@@ -1326,6 +1329,18 @@
     "nothing": "没有找到",
     "typeToSearch": "输入以搜索",
     "hint": "Tab 切换 · 连按两次 Shift 打开"
+  },
+  "visited": {
+    "recent": "最近的文件",
+    "edited": "只看编辑过的",
+    "bookmarks": "书签",
+    "filter": "输入文字筛选",
+    "noFiles": "还没有打开过文件",
+    "noEdited": "还没有编辑过文件",
+    "noBookmarks": "还没有书签。把光标放在某一行，选择“导航 > 切换书签”",
+    "nothing": "没有找到",
+    "remove": "移除书签",
+    "gone": "{name} 已不存在"
   },
   "hierarchy": {
     "type": "{name} 的类型层次结构",
