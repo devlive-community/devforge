@@ -923,6 +923,34 @@ impl Navigation {
         Ok(serde_json::json!({ "types": types }))
     }
 
+    /// The model service's `packages` (`{path}`): the types of the sources of the project `path`
+    /// is in that are no members of others, `{packages: [{name, types: [{name, path}]}]}`;
+    /// none when `path` is in no open project.
+    pub fn packages(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct Args {
+            path: PathBuf,
+        }
+        let Args { path } = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&path) else {
+            return Ok(serde_json::json!({ "packages": [] }));
+        };
+        let packages: Vec<Value> = self
+            .project(&root, sources)?
+            .packages()
+            .into_iter()
+            .map(|(name, types)| {
+                let types: Vec<Value> = types
+                    .into_iter()
+                    .map(|(name, path)| serde_json::json!({ "name": name, "path": path }))
+                    .collect();
+                serde_json::json!({ "name": name, "types": types })
+            })
+            .collect();
+        Ok(serde_json::json!({ "packages": packages }))
+    }
+
     /// The model service's `extending` (`{path, classes, text?}`): the types of the sources of
     /// the project `path` is in below one of `classes` (see [`Project::extending`]), `{types}`,
     /// the file at `path` read from `text` when given; none when `path` is in no open project.

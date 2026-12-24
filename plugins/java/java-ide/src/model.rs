@@ -44,6 +44,8 @@ pub struct TypeModel {
     pub annotations: Vec<AnnotationModel>,
     /// Every supertype, nearest first.
     pub supertypes: Vec<String>,
+    /// Those of them it names itself, `java.lang.Object` when it names none.
+    pub direct: Vec<String>,
     /// The type as each class asked for (see [`Project::extending`]), written with its type
     /// arguments, by that class: `UserRepository` as `Repository` is `Repository<User, Long>`.
     #[serde(rename = "as", skip_serializing_if = "BTreeMap::is_empty")]
@@ -314,6 +316,7 @@ impl Reader<'_> {
         }
         TypeModel {
             supertypes: Members::new(&self.project.classes).ancestors(&binary),
+            direct: Members::new(&self.project.classes).supertypes(&binary),
             seen_as: BTreeMap::new(),
             outer: item.outer.map(|outer| self.scope.binary_name(outer)),
             name: binary,
@@ -429,15 +432,22 @@ impl Project {
 
     /// The types of the sources with binary names among `names`, in no set order.
     pub fn named(&self, names: &[String]) -> Vec<TypeModel> {
-        let simple: Vec<&str> = names
+        let wanted: HashSet<&str> = names.iter().map(String::as_str).collect();
+        // Most files are passed over by the simple names, before their scope is made.
+        let simple: HashSet<&str> = names
             .iter()
             .map(|n| n.rsplit(['.', '$']).next().unwrap_or(n))
             .collect();
         let mut meta = HashMap::new();
         let mut found = Vec::new();
         for file in &self.files {
-            // Files that do not mention the names are passed over unread.
-            if !simple.iter().any(|s| file.text.contains(s)) {
+            let ids: Vec<TypeId> = file
+                .tree
+                .types()
+                .filter(|(_, item)| item.ast.is_some() && simple.contains(item.name.as_str()))
+                .map(|(id, _)| id)
+                .collect();
+            if ids.is_empty() {
                 continue;
             }
             let mut reader = Reader {
@@ -446,17 +456,33 @@ impl Project {
                 scope: FileScope::new(&file.tree, &self.classes),
                 meta: &mut meta,
             };
-            let ids: Vec<TypeId> = reader
-                .tree()
-                .types()
-                .filter(|(_, item)| item.ast.is_some() && simple.contains(&item.name.as_str()))
-                .map(|(id, _)| id)
-                .collect();
             for id in ids {
-                if names.iter().any(|n| *n == reader.scope.binary_name(id)) {
+                if wanted.contains(reader.scope.binary_name(id).as_str()) {
                     found.push(reader.type_model(id));
                 }
             }
+        }
+        found
+    }
+
+    /// The types of the sources that are no members of others, by package, both by name: the
+    /// binary name of each and its file.
+    pub fn packages(&self) -> BTreeMap<String, Vec<(String, PathBuf)>> {
+        let mut found: BTreeMap<String, Vec<(String, PathBuf)>> = BTreeMap::new();
+        for file in &self.files {
+            let scope = FileScope::new(&file.tree, &self.classes);
+            for (id, item) in file.tree.types() {
+                if item.ast.is_none() || item.outer.is_some() {
+                    continue;
+                }
+                let binary = scope.binary_name(id);
+                let package = binary.rsplit_once('.').map_or("", |(package, _)| package);
+                let types = found.entry(package.to_string()).or_default();
+                types.push((binary, file.path.clone()));
+            }
+        }
+        for types in found.values_mut() {
+            types.sort();
         }
         found
     }

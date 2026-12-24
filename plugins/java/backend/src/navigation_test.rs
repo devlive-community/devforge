@@ -649,6 +649,23 @@ fn annotated_types_are_read_for_other_plugins() {
         .filter_map(|t| t["name"].as_str())
         .collect();
     assert_eq!(names, ["p.Plain"]);
+    assert_eq!(named["types"][0]["direct"], json!(["java.lang.Object"]));
+    let packages = navigation
+        .packages(json!({ "path": root }), sources.as_ref())
+        .expect("packages");
+    let own = packages["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .find(|one| one["name"] == "p")
+        .expect("p");
+    let names: Vec<&str> = own["types"]
+        .as_array()
+        .expect("types")
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(names, ["p.Plain", "p.User"]);
 }
 
 #[test]
