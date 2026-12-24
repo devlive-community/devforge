@@ -4,6 +4,8 @@
   "terminal.tabs": "Terminals",
   "terminal.new": "New Terminal",
   "terminal.close": "Close Terminal",
+  "terminal.split": "Split Terminal",
+  "terminal.resize": "Resize terminals",
   "terminal.none": "No terminals are open",
   "terminal.exited": "Process exited with code {code}",
   "terminal.context": "Terminal output",

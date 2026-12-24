@@ -10,7 +10,9 @@ The project view presents directories and files as a tree. A single click opens 
 
 ## Terminal and background tasks
 
-The terminal plugin provides interactive sessions in the project window. Long operations, including project imports and downloads, run as background tasks. Open the tasks panel from the status bar to see progress and task details. Tasks that can be cancelled offer a cancellation control.
+The terminal plugin provides interactive sessions in the project window. Files and web addresses in a terminal's output open with a click; while a program such as an editor uses the mouse itself, hold `Cmd` or `Ctrl`. The split button beside the tabs opens another terminal to the right, and the border between them can be dragged.
+
+Long operations, including project imports and downloads, run as background tasks. Open the tasks panel from the status bar to see progress and task details. Tasks that can be cancelled offer a cancellation control.
 
 ## Appearance, language, and recovery
 

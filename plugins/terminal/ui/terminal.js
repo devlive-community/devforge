@@ -1,5 +1,6 @@
 // The terminal panel: the user's shell in pseudo terminals run by this plugin's own process
-// (backend/), drawn with xterm.js, in tabs.
+// (backend/), drawn with xterm.js, in tabs,
+// alone or side by side. Files and web addresses in their output open with a click.
 //
 // The host loads this file as a UI module: the default export gets the SDK and returns the
 // component. Everything the panel needs is in this plugin; it styles itself with the host's
@@ -10,17 +11,20 @@
 
 import { FitAddon } from "./vendor/addon-fit.mjs";
 import { Terminal } from "./vendor/xterm.mjs";
+import { lineAt, rangeOf } from "./links.js";
+import { NO_TABS, add as addTabs, focus, remove, resize, split, tabOf } from "./tabs.js";
 import { terminalTheme } from "./theme.js";
 
 /** @typedef {import("@devforge/plugin-ui").PluginUiSdk} PluginUiSdk */
 /** @typedef {{ id: number, title: string, cwd: string, exitCode: number | null }} PtyInfo */
 /** @typedef {{ id: number, offset: number, data: string }} Output */
-/** @typedef {{ terminals: PtyInfo[], active: number | null, loaded: boolean }} State */
+/** @typedef {import("./tabs.js").Tab} Tab */
+/** @typedef {import("./tabs.js").Tabs & { terminals: PtyInfo[], loaded: boolean }} State */
 
 /** The window's terminals; kept while the panel is hidden, the shells keep running. */
 const store = (() => {
   /** @type {State} */
-  let state = { terminals: [], active: null, loaded: false };
+  let state = { ...NO_TABS, terminals: [], loaded: false };
   /** @type {Set<() => void>} */
   const listeners = new Set();
   return {
@@ -78,6 +82,7 @@ function icon(React, path) {
 
 const PLUS = "M12 5v14M5 12h14";
 const CLOSE = "M18 6 6 18M6 6l12 12";
+const SPLIT = "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 4v16";
 const PROMPT = "m4 17 6-6-6-6M12 19h8";
 
 /** @param {PluginUiSdk} sdk */
@@ -96,10 +101,15 @@ export default function define(sdk) {
   };
   const report = (/** @type {unknown} */ reason) => ui["toast"]({ title: describe(reason), tone: "danger" });
 
-  async function newTerminal() {
+  /** A new terminal, in a tab of its own or to the right of the one `beside`. @param {number | null} [beside] */
+  async function newTerminal(beside = null) {
     try {
-      const info = /** @type {PtyInfo} */ (await backend.call("create"));
-      store.set((state) => ({ terminals: [...state.terminals, info], active: info.id }));
+      const cwd = store.get().terminals.find((info) => info.id === beside)?.cwd;
+      const info = /** @type {PtyInfo} */ (await backend.call("create", cwd ? { cwd } : {}));
+      store.set((state) => ({
+        terminals: [...state.terminals, info],
+        ...(beside === null ? addTabs(state, [info.id]) : split(state, beside, info.id)),
+      }));
     } catch (reason) {
       report(reason);
     }
@@ -109,7 +119,7 @@ export default function define(sdk) {
   function add(terminals) {
     store.set((state) => {
       const added = terminals.filter((info) => !state.terminals.some((known) => known.id === info.id));
-      return { terminals: [...state.terminals, ...added], active: added.at(-1)?.id ?? state.active };
+      return { terminals: [...state.terminals, ...added], ...addTabs(state, added.map((info) => info.id)) };
     });
   }
 
@@ -129,12 +139,7 @@ export default function define(sdk) {
 
   /** @param {number} id */
   function closeTerminal(id) {
-    store.set((state) => {
-      const index = state.terminals.findIndex((info) => info.id === id);
-      const terminals = state.terminals.filter((info) => info.id !== id);
-      const next = terminals[Math.min(index, terminals.length - 1)];
-      return { terminals, active: state.active === id ? (next?.id ?? null) : state.active };
-    });
+    store.set((state) => ({ terminals: state.terminals.filter((info) => info.id !== id), ...remove(state, id) }));
     // Already ended if it fails.
     backend.call("close", { id }).catch(() => {});
   }
@@ -144,8 +149,11 @@ export default function define(sdk) {
     store.set((state) => ({ terminals: state.terminals.map((info) => (info.id === id ? { ...info, exitCode } : info)) }));
   }
 
-  /** One terminal: xterm.js showing the shell's output and sending what is typed. */
-  function TerminalView(/** @type {{ info: PtyInfo, visible: boolean }} */ { info, visible }) {
+  /**
+   * One terminal: xterm.js showing the shell's output and sending what is typed. It takes the
+   * keys when it is `focused`, and stands at `order` with `weight` of the width.
+   */
+  function TerminalView(/** @type {{ info: PtyInfo, visible: boolean, focused: boolean, order: number, weight: number }} */ { info, visible, focused, order, weight }) {
     const host = React.useRef(/** @type {HTMLDivElement | null} */ (null));
     const term = React.useRef(/** @type {Terminal | null} */ (null));
     const fitNow = React.useRef(() => {});
@@ -161,6 +169,8 @@ export default function define(sdk) {
         cursorBlink: true,
         scrollback: 10_000,
         theme: terminalTheme(root()),
+        // Prompts made for a dark screen stay readable on a light one.
+        minimumContrastRatio: 4.5,
       });
       const fit = new FitAddon();
       terminal.loadAddon(fit);
@@ -256,6 +266,32 @@ export default function define(sdk) {
       // Fonts and styles may arrive after the first fit.
       void addStyles().then(() => fitNow.current());
 
+      // Files and web addresses open with a click. A program that takes the mouse itself (an
+      // editor, a pager) keeps plain clicks: there they open with Cmd or Ctrl.
+      const linked = terminal.registerLinkProvider({
+        provideLinks(y, callback) {
+          const { text, cells } = lineAt(terminal.buffer.active, y);
+          if (text === "") return callback(undefined);
+          sdk.linksIn(text, info.cwd).then(
+            (links) =>
+              callback(
+                links.flatMap(({ start, end, open }) => {
+                  const range = rangeOf(cells, start, end);
+                  if (!range) return [];
+                  const activate = (/** @type {MouseEvent} */ event) => {
+                    const taken = terminal.modes.mouseTrackingMode !== "none";
+                    if (event.button === 0 && (!taken || event.metaKey || event.ctrlKey)) open();
+                  };
+                  return [{ range, text: text.slice(start, end), activate }];
+                }),
+              ),
+            () => callback(undefined),
+          );
+        },
+      });
+      const used = () => store.set((state) => focus(state, id));
+      parent.addEventListener("focusin", used);
+
       // The colors follow the host's theme.
       const themed = new MutationObserver(() => {
         terminal.options.theme = terminalTheme(root());
@@ -269,6 +305,8 @@ export default function define(sdk) {
         cancelAnimationFrame(frame);
         resized.disconnect();
         themed.disconnect();
+        parent.removeEventListener("focusin", used);
+        linked.dispose();
         typing.dispose();
         terminal.dispose();
         term.current = null;
@@ -279,17 +317,56 @@ export default function define(sdk) {
     React.useEffect(() => {
       if (!visible) return;
       fitNow.current();
-      term.current?.focus();
-    }, [visible]);
+      if (focused) term.current?.focus();
+    }, [visible, focused]);
 
     return h("div", {
       ref: host,
-      style: { flex: "1 1 0", minHeight: 0, minWidth: 0, overflow: "hidden", padding: "4px 0 4px 8px", display: visible ? "block" : "none" },
+      role: "group",
+      "aria-label": info.title,
+      "data-terminal": info.id,
+      style: { flex: `${weight} 1 0`, order, minHeight: 0, minWidth: 0, overflow: "hidden", padding: "4px 0 4px 8px", display: visible ? "block" : "none" },
     });
   }
 
-  /** A tab: the shell's name, a close button on hover. */
-  function Tab(/** @type {{ info: PtyInfo, index: number, count: number, active: boolean }} */ { info, index, count, active }) {
+  /** The border right of the terminal `id`, which moves with the mouse and the arrow keys. */
+  function Border(/** @type {{ id: number, next: number, share: number, order: number }} */ { id, next, share, order }) {
+    const [hover, setHover] = React.useState(false);
+    const move = (/** @type {import("react").PointerEvent<HTMLElement>} */ event) => {
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+      const box = (/** @type {number} */ of) => event.currentTarget.parentElement?.querySelector(`[data-terminal="${of}"]`)?.getBoundingClientRect();
+      const [left, right] = [box(id), box(next)];
+      if (left && right) store.set((state) => resize(state, id, (event.clientX - left.left) / (right.right - left.left)));
+    };
+    return h(
+      "div",
+      {
+        role: "separator",
+        tabIndex: 0,
+        "aria-label": t("terminal.resize"),
+        "aria-orientation": "vertical",
+        "aria-valuenow": Math.round(share * 100),
+        onPointerDown: (/** @type {import("react").PointerEvent<HTMLElement>} */ event) => event.currentTarget.setPointerCapture(event.pointerId),
+        onPointerMove: move,
+        onPointerEnter: () => setHover(true),
+        onPointerLeave: () => setHover(false),
+        onFocus: () => setHover(true),
+        onBlur: () => setHover(false),
+        onKeyDown: (/** @type {import("react").KeyboardEvent} */ event) => {
+          const step = event.key === "ArrowLeft" ? -0.05 : event.key === "ArrowRight" ? 0.05 : 0;
+          if (step === 0) return;
+          event.preventDefault();
+          store.set((state) => resize(state, id, share + step));
+        },
+        // Wider to the mouse than to the eye.
+        style: { order, flexShrink: 0, width: 7, margin: "0 -3px", zIndex: 1, cursor: "col-resize", outline: "none", display: "flex", justifyContent: "center" },
+      },
+      h("div", { style: { width: 1, background: hover ? "var(--df-primary)" : "var(--df-border)" } }),
+    );
+  }
+
+  /** A tab: the name of its terminal used last, whose close button shows on hover. */
+  function TabButton(/** @type {{ info: PtyInfo, panes: number, index: number, count: number, active: boolean }} */ { info, panes, index, count, active }) {
     const [hover, setHover] = React.useState(false);
     const title = count > 1 ? `${info.title} (${index + 1})` : info.title;
     let color = active || hover ? "var(--df-fg)" : "var(--df-fg-muted)";
@@ -301,7 +378,7 @@ export default function define(sdk) {
         "aria-selected": active,
         tabIndex: -1,
         title,
-        onClick: () => store.set({ active: info.id }),
+        onClick: () => store.set((state) => focus(state, info.id)),
         onAuxClick: (/** @type {MouseEvent} */ event) => event.button === 1 && closeTerminal(info.id),
         onMouseEnter: () => setHover(true),
         onMouseLeave: () => setHover(false),
@@ -321,6 +398,7 @@ export default function define(sdk) {
       },
       icon(React, PROMPT),
       h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, title),
+      panes > 1 && h("span", { style: { color: "var(--df-fg-subtle)" } }, panes),
       h(ui["IconButton"], {
         size: "sm",
         label: t("terminal.close"),
@@ -344,10 +422,22 @@ export default function define(sdk) {
       return stop;
     }, []);
 
-    const { terminals, active, loaded } = state;
+    const { terminals, tabs, active, loaded } = state;
+    const front = tabOf(state, active);
+    /** @type {any} */
     let body;
     if (terminals.length > 0) {
-      body = terminals.map((info) => h(TerminalView, { key: info.id, info, visible: info.id === active }));
+      const panes = front?.panes ?? [];
+      const views = terminals.map((info) => {
+        // Every view keeps its place among the others, so that none is made anew by a split.
+        const at = panes.findIndex((pane) => pane.id === info.id);
+        return h(TerminalView, { key: info.id, info, visible: at >= 0, focused: info.id === active, order: at * 2, weight: panes[at]?.weight ?? 1 });
+      });
+      const borders = panes.slice(0, -1).map((pane, at) => {
+        const next = /** @type {import("./tabs.js").Pane} */ (panes[at + 1]);
+        return h(Border, { key: `border-${pane.id}`, id: pane.id, next: next.id, share: pane.weight / (pane.weight + next.weight), order: at * 2 + 1 });
+      });
+      body = h("div", { style: { display: "flex", flex: "1 1 0", minHeight: 0, minWidth: 0 } }, views, borders);
     } else {
       body = h(
         "div",
@@ -371,8 +461,13 @@ export default function define(sdk) {
           "aria-label": t("terminal.tabs"),
           style: { display: "flex", alignItems: "center", gap: 2, height: 32, flexShrink: 0, padding: "0 4px", borderBottom: "1px solid var(--df-border)" },
         },
-        terminals.map((info, index) => h(Tab, { key: info.id, info, index, count: terminals.length, active: info.id === active })),
+        tabs.map((tab, index) => {
+          const info = terminals.find((terminal) => terminal.id === tab.focus);
+          return info && h(TabButton, { key: tab.panes[0]?.id, info, panes: tab.panes.length, index, count: tabs.length, active: tab === front });
+        }),
         h(ui["IconButton"], { size: "sm", label: t("terminal.new"), icon: icon(React, PLUS), onClick: () => void newTerminal() }),
+        active !== null &&
+          h(ui["IconButton"], { size: "sm", label: t("terminal.split"), icon: icon(React, SPLIT), onClick: () => void newTerminal(active) }),
       ),
       body,
     );
