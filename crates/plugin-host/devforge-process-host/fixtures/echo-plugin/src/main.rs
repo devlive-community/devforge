@@ -137,6 +137,8 @@ impl<R: BufRead> Plugin<R> {
                     let method = params["method"].as_str().unwrap_or_default().to_string();
                     if method == "lastEvent" {
                         Ok(state.clone())
+                    } else if method == "sleep" {
+                        self.command("sleep", params["params"].clone())
                     } else if method == "host" {
                         // Asks the IDE on the UI's behalf: `{method, params}`.
                         let asked = params["params"].clone();

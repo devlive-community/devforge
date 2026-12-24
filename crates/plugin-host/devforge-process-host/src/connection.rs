@@ -18,6 +18,8 @@ use devforge_process_sdk::{RpcError, RpcId, RpcMessage, read_frame, write_frame}
 
 /// Stderr lines kept for crash reports.
 const STDERR_LINES: usize = 50;
+/// The longest a plugin's window waits for its code, which has nearer limits where it knows them.
+const UI_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// Serves what a plugin asks of the host. Requests run on their own thread; notifications run
 /// on the reader thread and must return quickly.
@@ -242,8 +244,11 @@ impl ProcessPlugin {
         )
     }
 
+    /// What a window of the plugin's asks for. The user waits for it and sees that it goes on, so
+    /// it may take long: a query, an export, a download the plugin needs first.
     pub fn ui_request(&self, caller: &Value, method: &str, params: &Value) -> Result<Value> {
-        self.request(
+        self.request_within(
+            UI_TIMEOUT,
             "plugin/uiRequest",
             json!({ "caller": caller, "method": method, "params": params }),
         )
