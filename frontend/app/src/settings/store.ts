@@ -15,6 +15,7 @@ const WATCHED = [
   "editor.wordWrap",
   "editor.lineNumbers",
   "editor.inlayHints",
+  "editor.stickyLines",
   "editor.todoWords",
 ] as const;
 
@@ -46,6 +47,7 @@ export function editorOptions(values: Record<string, unknown>): EditorOptionsVal
     wordWrap: pick("wordWrap", DEFAULT_OPTIONS.wordWrap, isBoolean),
     lineNumbers: pick("lineNumbers", DEFAULT_OPTIONS.lineNumbers, isBoolean),
     inlayHints: pick("inlayHints", DEFAULT_OPTIONS.inlayHints, isBoolean),
+    stickyLines: pick("stickyLines", DEFAULT_OPTIONS.stickyLines, isBoolean),
   };
 }
 

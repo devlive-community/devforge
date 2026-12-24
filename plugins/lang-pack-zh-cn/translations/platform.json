@@ -1091,6 +1091,8 @@
       "wordWrap": "自动换行",
       "lineNumbers": "显示行号",
       "inlayHints": "显示嵌入提示",
+      "stickyLines": "滚动时固定当前的类和方法",
+      "stickyLinesHint": "滚动时，它们的第一行会留在编辑器顶部",
       "inlineSuggestions": "显示行内建议",
       "inlineSuggestionsHint": "插件在光标处建议的文字以灰色显示：Tab 接受，Esc 拒绝",
       "todoWords": "TODO 窗口列出的标记词",

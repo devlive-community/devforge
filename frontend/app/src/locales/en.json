@@ -1091,6 +1091,8 @@
       "wordWrap": "Wrap long lines",
       "lineNumbers": "Show line numbers",
       "inlayHints": "Show inlay hints",
+      "stickyLines": "Keep the class and method in sight",
+      "stickyLinesHint": "While scrolling, their first lines stay at the top of the editor",
       "inlineSuggestions": "Show inline suggestions",
       "inlineSuggestionsHint": "Text plugins suggest at the cursor, in gray: Tab takes it, Escape turns it down",
       "todoWords": "Words the TODO window lists",

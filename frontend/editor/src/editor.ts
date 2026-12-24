@@ -67,6 +67,7 @@ import {
 import { inlayHintsShown, refreshInlayHints } from "./inlay.ts";
 import { inlineCompletion, type InlineSource } from "./inlineCompletion.ts";
 import { showSignatures, signatureSource } from "./signature.ts";
+import { stickyLines } from "./stickyLines.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
@@ -97,6 +98,8 @@ export interface EditorOptionsValues {
   wordWrap: boolean;
   lineNumbers: boolean;
   inlayHints: boolean;
+  /** Whether the class and method of the first line stay in sight. */
+  stickyLines: boolean;
 }
 
 export const DEFAULT_OPTIONS: EditorOptionsValues = {
@@ -106,6 +109,7 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   wordWrap: false,
   lineNumbers: true,
   inlayHints: true,
+  stickyLines: true,
 };
 
 /** The extensions for a set of editor settings. */
@@ -117,6 +121,7 @@ export function optionExtensions(options: EditorOptionsValues): Extension {
     options.wordWrap ? EditorView.lineWrapping : [],
     options.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     inlayHintsShown.of(options.inlayHints),
+    options.stickyLines ? stickyLines() : [],
   ];
 }
 
