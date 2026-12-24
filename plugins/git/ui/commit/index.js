@@ -258,11 +258,14 @@ export default function define(sdk) {
     const seen = useRef(new Set());
     const treeRef = useRef(null);
 
+    /** Whether the error shown is of reading the changes: what an action said stays. */
+    const unread = useRef(false);
     const load = useCallback(() => {
       sdk.backend.call("view").then(
         (next) => {
           setView(next);
-          setError(null);
+          if (unread.current) setError(null);
+          unread.current = false;
           const present = new Set();
           const added = [];
           for (const repository of next.repositories) {
@@ -279,7 +282,10 @@ export default function define(sdk) {
             return kept;
           });
         },
-        (failed) => setError(failure(failed)),
+        (failed) => {
+          unread.current = true;
+          setError(failure(failed));
+        },
       );
     }, []);
 
