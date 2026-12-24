@@ -1,4 +1,5 @@
 // The terminal runs what is typed, and keeps it while another tool window is open.
+import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { open } from "./app.ts";
@@ -25,6 +26,65 @@ test("a terminal runs a command and still shows it after another tool window", a
     await page.keyboard.type("echo $((50+3))again");
     await page.keyboard.press("Enter");
     await screen.getByText("53again").first().waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test("a file named in the terminal opens at its line, and terminals stand side by side", async () => {
+  const app = await open({ "src/deep/notes.txt": "one\ntwo\nthree\n" });
+  const { page } = app;
+  try {
+    await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Terminal" }).click();
+    const panel = page.getByRole("region", { name: "Terminal", exact: true });
+    const screens = panel.locator("[data-terminal]:visible");
+    await screens.locator(".xterm-rows").getByText(/\S/).first().waitFor();
+    // Written in two parts, so that the command itself names no file.
+    await page.keyboard.type("echo at deep/no''tes.txt:3:2");
+    await page.keyboard.press("Enter");
+    const line = screens.locator(".xterm-rows > div").filter({ hasText: /^at deep\/notes\.txt:3:2/ });
+    await line.waitFor();
+    const box = (await line.boundingBox())!;
+    const wide = await line.evaluate((row) => {
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      return range.getBoundingClientRect().width;
+    });
+    const at = { x: box.x + Math.min(wide, 27 * 8) / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(at.x - 5, at.y);
+    await page.mouse.move(at.x, at.y);
+    // The link shows once the core said that the file is there.
+    await panel.locator(".xterm-cursor-pointer").first().waitFor();
+    await page.mouse.click(at.x, at.y);
+    await page.getByRole("tab", { name: "notes.txt" }).waitFor();
+    await page.locator(".cm-activeLine", { hasText: "three" }).waitFor();
+
+    await panel.getByRole("button", { name: "Split Terminal" }).click();
+    await panel.getByRole("separator", { name: "Resize terminals" }).waitFor();
+    assert.equal(await screens.count(), 2);
+    assert.equal(await panel.getByRole("tab").count(), 1);
+    // The new one takes the keys.
+    const right = screens.nth(1);
+    await right.locator(".xterm-rows").getByText(/\S/).first().waitFor();
+    await page.keyboard.type("echo $((40+2))right");
+    await page.keyboard.press("Enter");
+    await right.getByText("42right").first().waitFor();
+    assert.equal(await screens.nth(0).getByText("42right").count(), 0);
+
+    const border = panel.getByRole("separator", { name: "Resize terminals" });
+    const before = (await right.boundingBox())!.width;
+    await border.focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForFunction(([was]) => {
+      const views = [...document.querySelectorAll<HTMLElement>("[data-terminal]")].filter((view) => view.offsetWidth > 0);
+      return views.length === 2 && views[1]!.offsetWidth > was! + 10;
+    }, [before]);
+
+    await right.locator(".xterm-screen").click();
+    await panel.getByRole("button", { name: "Close Terminal" }).click();
+    await border.waitFor({ state: "detached" });
+    assert.equal(await screens.count(), 1);
+    await screens.getByText("at deep/notes.txt:3:2").first().waitFor();
   } finally {
     await app.close();
   }
