@@ -61,14 +61,18 @@ pub struct Configuration {
 pub fn runner_args(
     options: &Options,
     tests: &[String],
-    test_classes: &Path,
+    test_classes: &[PathBuf],
 ) -> Result<Vec<String>> {
     let pair = |option: &str, value: &str| vec![option.to_string(), value.to_string()];
     if !tests.is_empty() {
         return Ok(tests.iter().flat_map(|id| pair("--id", id)).collect());
     }
     let class = options.class_name.trim();
-    let root = test_classes.display().to_string();
+    let roots = || {
+        test_classes
+            .iter()
+            .flat_map(|dir| pair("--root", &dir.display().to_string()))
+    };
     match options.scope.as_str() {
         "class" | "" => {
             if class.is_empty() {
@@ -92,10 +96,10 @@ pub fn runner_args(
                 return Err(Error::new("java-test.no-package"));
             }
             let mut args = pair("--package", package);
-            args.extend(pair("--root", &root));
+            args.extend(roots());
             Ok(args)
         }
-        "module" => Ok(pair("--root", &root)),
+        "module" => Ok(roots().collect()),
         other => Err(Error::new("java-test.scope-unknown").with("scope", other)),
     }
 }

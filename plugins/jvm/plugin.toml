@@ -48,7 +48,8 @@ pattern = '\bat (?:[^\s()/]*/)*(?<package>(?:[^\s()./]+\.)*)[^\s()./]+\.[^\s()./
 
 # Main classes started for plugins that depend on this one, from run configuration types of
 # their own: the command (or debug command) of an `application` configuration's options, and
-# the form's choices for its fields.
+# the form's choices for its fields. Asked `java` (`{atLeast}`) it names the `java` of a JDK of
+# that version or later, for tools of a plugin's own.
 [[services]]
 interface = "devforge:jvm/launcher@1.0.0"
 impl = "launcher"

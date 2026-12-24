@@ -102,6 +102,12 @@ impl From<LauncherArgs> for LaunchArgs {
     }
 }
 
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JavaArgs {
+    at_least: u32,
+}
+
 /// The implementation of the launcher service.
 pub const LAUNCHER: &str = "launcher";
 
@@ -178,6 +184,18 @@ impl JvmPlugin {
         run::choose(&found, wanted, java_home.as_deref())
             .cloned()
             .ok_or_else(|| wanted.missing())
+    }
+
+    /// The `java` of a JDK of version `at_least` or later, for a plugin's own tools.
+    fn java(&self, at_least: u32) -> Result<Value> {
+        let places = self.places();
+        let found = detect(&places);
+        let wanted = run::Wanted::AtLeast(at_least);
+        let java_home = places.var("JAVA_HOME");
+        let java = run::choose(&found, wanted, java_home.as_deref())
+            .and_then(|jdk| jdk.executables.get("java"))
+            .ok_or_else(|| wanted.missing())?;
+        Ok(json!({ "java": java }))
     }
 
     /// What the classes service is asked.
@@ -340,6 +358,9 @@ impl Plugin for JvmPlugin {
             }),
             (LAUNCHER, "module") => {
                 parse::<LauncherArgs>(call.args).and_then(|args| Self::module(cx, args.into()))
+            }
+            (LAUNCHER, "java") => {
+                parse::<JavaArgs>(call.args).and_then(|args| self.java(args.at_least))
             }
             (LAUNCHER, "choices") => {
                 parse::<ChoicesArgs>(call.args).and_then(|args| self.choices(cx, args))

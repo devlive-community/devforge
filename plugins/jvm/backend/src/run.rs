@@ -6,8 +6,9 @@
 //! answer is the `java` command of the chosen JDK with its arguments.
 //!
 //! A main class runs on its module's classpath, read from the project model: the module's class
-//! output folder (the `java` property `output`, which the importer records), the output of the
-//! modules it depends on, and the libraries they use; test and provided dependencies are left
+//! output folder (the `java` property `output`, which the importer records), those of its Kotlin
+//! classes and its resources where the build tool keeps them apart (`kotlinOutput`,
+//! `resourceOutput`), the output of the modules it depends on, and the libraries they use; test and provided dependencies are left
 //! out. The classes must have been built: an output folder that is not there is an error.
 //!
 //! The JDK is the one the configuration names (`jdk`, a JDK folder), else one of the JDKs on
@@ -139,16 +140,24 @@ pub fn classpath(model: &Value, module: &str) -> Result<Vec<PathBuf>> {
             return Err(Error::new("run.module-unknown").with("module", name));
         }
         if entity["kind"] == "java" {
-            let output = entity["properties"]["java"]["output"]
-                .as_str()
-                .and_then(local)
+            let java = &entity["properties"]["java"];
+            let folder = |key: &str| java[key].as_str().and_then(local);
+            let output = folder("output")
                 .ok_or_else(|| Error::new("run.output-unknown").with("module", name.clone()))?;
-            if !output.is_dir() {
+            let kotlin = folder("kotlinOutput").filter(|dir| dir.is_dir());
+            if !output.is_dir() && kotlin.is_none() {
                 return Err(Error::new("run.not-built")
                     .with("module", name.clone())
                     .with("path", output.display().to_string()));
             }
-            add(output);
+            if output.is_dir() {
+                add(output);
+            }
+            for dir in kotlin.into_iter().chain(folder("resourceOutput")) {
+                if dir.is_dir() {
+                    add(dir);
+                }
+            }
         }
         for dependency in entity["dependencies"].as_array().into_iter().flatten() {
             if !runs_with(dependency["scope"].as_str().unwrap_or("compile")) {

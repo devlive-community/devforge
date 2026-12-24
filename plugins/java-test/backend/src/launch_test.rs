@@ -17,7 +17,8 @@ fn options(scope: &str) -> Options {
 #[test]
 fn the_runner_is_told_what_to_run() {
     let root = Path::new("/p/test-classes");
-    let args = |scope: &str| runner_args(&options(scope), &[], root).expect("args");
+    let args =
+        |scope: &str| runner_args(&options(scope), &[], &[root.to_path_buf()]).expect("args");
     assert_eq!(args("class"), ["--class", "a.OrderTest"]);
     assert_eq!(args(""), ["--class", "a.OrderTest"]);
     assert_eq!(args("method"), ["--method", "a.OrderTest#totals"]);
@@ -26,12 +27,18 @@ fn the_runner_is_told_what_to_run() {
         ["--package", "a", "--root", "/p/test-classes"]
     );
     assert_eq!(args("module"), ["--root", "/p/test-classes"]);
-    let again =
-        runner_args(&options("class"), &["[engine:x]/[method:a()]".into()], root).expect("ids");
+    let again = runner_args(
+        &options("class"),
+        &["[engine:x]/[method:a()]".into()],
+        &[root.to_path_buf()],
+    )
+    .expect("ids");
     assert_eq!(again, ["--id", "[engine:x]/[method:a()]"]);
     let empty = Options::default();
     assert_eq!(
-        runner_args(&empty, &[], root).expect_err("class").code(),
+        runner_args(&empty, &[], &[root.to_path_buf()])
+            .expect_err("class")
+            .code(),
         "java-test.no-class"
     );
     let no_method = Options {
@@ -40,13 +47,13 @@ fn the_runner_is_told_what_to_run() {
         ..Options::default()
     };
     assert_eq!(
-        runner_args(&no_method, &[], root)
+        runner_args(&no_method, &[], &[root.to_path_buf()])
             .expect_err("method")
             .code(),
         "java-test.no-method"
     );
     assert_eq!(
-        runner_args(&options("all"), &[], root)
+        runner_args(&options("all"), &[], &[root.to_path_buf()])
             .expect_err("scope")
             .code(),
         "java-test.scope-unknown"

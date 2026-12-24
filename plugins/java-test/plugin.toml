@@ -18,6 +18,13 @@ platform = ">=0.1.0, <2.0.0"
 [permissions]
 network = ["repo.maven.apache.org"]
 
+# Tests started for plugins of other languages of the JVM, from run configuration types of their
+# own: `launch`, `debug` and `module` of a `junit` configuration's options (`{project, options,
+# tests?}`).
+[[services]]
+interface = "devforge:java-test/tests@1.0.0"
+impl = "tests"
+
 # JUnit tests of a class, a method, a package or a module, on the JUnit Platform (JUnit 5 and 6,
 # JUnit 4 through the Vintage engine). The platform asks the implementation `tests` for `launch`
 # and `debug`, with `tests` when only some tests run again, and `locate` for where a test is

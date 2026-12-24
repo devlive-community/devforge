@@ -93,6 +93,20 @@ fn a_main_class_runs_on_its_modules_classpath() {
         ]
     );
 
+    // Gradle's Kotlin plugin and resources have folders of their own.
+    let mut apart = model.clone();
+    let java = &mut apart["modules"]["core"]["properties"]["java"];
+    java["output"] = json!(url(&root.join("core/none")));
+    for name in ["kotlin", "resources"] {
+        fs::create_dir_all(root.join("core/build").join(name)).expect("folder");
+    }
+    java["kotlinOutput"] = json!(url(&root.join("core/build/kotlin")));
+    java["resourceOutput"] = json!(url(&root.join("core/build/resources")));
+    assert_eq!(
+        classpath(&apart, "app").expect("classpath")[2..4],
+        ["kotlin", "resources"].map(|name| root.join("core/build").join(name))
+    );
+
     fs::remove_dir_all(root.join("core/target")).expect("clean");
     let error = classpath(&model, "app").expect_err("not built");
     assert_eq!(error.code(), "run.not-built");

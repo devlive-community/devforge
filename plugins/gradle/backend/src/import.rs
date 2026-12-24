@@ -223,6 +223,9 @@ pub fn model(answer: &Value) -> Value {
             let java = &mut properties["java"];
             java["output"] = json!(file_url(&build.join("classes/java/main")));
             java["testOutput"] = json!(file_url(&build.join("classes/java/test")));
+            // The Kotlin plugin has a folder of its own beside Java's.
+            java["kotlinOutput"] = json!(file_url(&build.join("classes/kotlin/main")));
+            java["testKotlinOutput"] = json!(file_url(&build.join("classes/kotlin/test")));
             java["resourceOutput"] = json!(file_url(&build.join("resources/main")));
             java["testResourceOutput"] = json!(file_url(&build.join("resources/test")));
         }

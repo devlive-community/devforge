@@ -179,7 +179,7 @@ fn compile_classpath(model: &Value, module: &str) -> Vec<PathBuf> {
             continue;
         }
         let entity = &model["modules"][&name];
-        for key in ["output", "testOutput"] {
+        for key in ["output", "testOutput", "kotlinOutput", "testKotlinOutput"] {
             entries.extend(entity["properties"]["java"][key].as_str().and_then(local));
         }
         for dependency in entity["dependencies"].as_array().into_iter().flatten() {

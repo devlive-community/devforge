@@ -111,6 +111,10 @@ fn every_gradle_project_becomes_a_module() {
         json!(file_url(&root.join("app/build/classes/java/main")))
     );
     assert_eq!(
+        app["properties"]["java"]["kotlinOutput"],
+        json!(file_url(&root.join("app/build/classes/kotlin/main")))
+    );
+    assert_eq!(
         app["properties"]["java"]["testResourceOutput"],
         json!(file_url(&root.join("app/build/resources/test")))
     );

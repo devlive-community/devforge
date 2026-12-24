@@ -15,7 +15,7 @@ pub mod model;
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin};
+use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -135,7 +135,7 @@ impl TestPlugin {
             &options.package_name,
         )?;
         let tests = model::test_classpath(&model, &module)?;
-        let classes = tests.first().cloned().unwrap_or_default();
+        let classes = model::test_classes(&model, &module)?;
         let classpath = self.classpath(Some(host), tests)?;
         let runner = launch::runner_args(&options, &args.tests, &classes)?;
         let java_home = std::env::var_os("JAVA_HOME").map(PathBuf::from);
@@ -168,7 +168,28 @@ impl TestPlugin {
     }
 }
 
+/// What a plugin of another language asks of the service: a configuration's options as they are.
+fn asked(args: &Value) -> Value {
+    json!({
+        "project": args["project"],
+        "configuration": { "options": args["options"] },
+        "tests": args["tests"].as_array().cloned().unwrap_or_default(),
+    })
+}
+
 impl Plugin for TestPlugin {
+    fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
+        let answer = match (call.implementation.as_str(), call.method.as_str()) {
+            (IMPLEMENTATION, method @ ("launch" | "debug" | "module")) => {
+                self.call_extension(cx, IMPLEMENTATION, method, asked(&call.args))
+            }
+            _ => Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation)
+                .with("method", call.method)),
+        };
+        reply.send(answer);
+    }
+
     fn call_extension(
         &self,
         host: &Cx,

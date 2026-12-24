@@ -113,6 +113,25 @@ fn tests_run_on_their_classes_then_the_modules_and_libraries_they_use() {
         ],
         "core's own test libraries stay out"
     );
+    // Gradle's Kotlin plugin has folders of its own; without Java code only those are there.
+    let mut kotlin = model.clone();
+    let java = &mut kotlin["modules"]["app"]["properties"]["java"];
+    java["testOutput"] = json!(url(&root.join("app/target/none")));
+    for (key, name) in [
+        ("testKotlinOutput", "kotlin-test"),
+        ("kotlinOutput", "kotlin"),
+        ("resourceOutput", "resources"),
+    ] {
+        let dir = root.join("app/target").join(name);
+        std::fs::create_dir_all(&dir).expect("folder");
+        java[key] = json!(url(&dir));
+    }
+    let classpath = test_classpath(&kotlin, "app").expect("classpath");
+    assert_eq!(
+        classpath[..4],
+        ["kotlin-test", "classes", "kotlin", "resources"]
+            .map(|name| root.join("app/target").join(name))
+    );
     let unbuilt = test_classpath(&model, "core").expect_err("not built");
     assert_eq!(unbuilt.code(), "java-test.not-built");
 }

@@ -2,7 +2,9 @@
 //! to, the class path its tests run on, and the source file of a class.
 //!
 //! A java module records where its classes are built (`properties.java.output` and
-//! `testOutput`, `file://` paths, which every importer writes). Tests run on the module's test
+//! `testOutput`, `file://` paths, which every importer writes), and where its Kotlin classes and
+//! its resources are when they are apart (`kotlinOutput`, `resourceOutput` and those of the
+//! tests). Tests run on the module's test
 //! classes, its own classes, the classes of the modules it depends on and the libraries of
 //! every scope; for the modules it depends on, their test and provided libraries are left out,
 //! as a build does.
@@ -126,17 +128,29 @@ fn strings(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// What the tests of `module` run on, nearest first. Its test classes must have been built;
-/// other outputs are left out while they are not there (a module without main sources).
-pub fn test_classpath(model: &Value, module: &str) -> Result<Vec<PathBuf>> {
+/// The folders with the test classes of `module`, which must have been built.
+pub fn test_classes(model: &Value, module: &str) -> Result<Vec<PathBuf>> {
     let tests = output(model, module, "testOutput")
         .ok_or_else(|| Error::new("java-test.output-unknown").with("module", module))?;
-    if !tests.is_dir() {
+    let kotlin = output(model, module, "testKotlinOutput");
+    let built: Vec<PathBuf> = std::iter::once(tests.clone())
+        .chain(kotlin)
+        .filter(|dir| dir.is_dir())
+        .collect();
+    if built.is_empty() {
         return Err(Error::new("java-test.not-built")
             .with("module", module)
             .with("path", tests.display().to_string()));
     }
-    let mut entries: Vec<PathBuf> = vec![tests];
+    Ok(built)
+}
+
+/// What the tests of `module` run on, nearest first. Its test classes must have been built;
+/// other outputs are left out while they are not there (a module without main sources).
+pub fn test_classpath(model: &Value, module: &str) -> Result<Vec<PathBuf>> {
+    let mut entries = test_classes(model, module)?;
+    let resources = output(model, module, "testResourceOutput");
+    entries.extend(resources.filter(|dir| dir.is_dir()));
     let mut add = |path: PathBuf| {
         if !entries.contains(&path) {
             entries.push(path);
@@ -152,8 +166,10 @@ pub fn test_classpath(model: &Value, module: &str) -> Result<Vec<PathBuf>> {
         if entity.is_null() {
             return Err(Error::new("java-test.module-unknown").with("module", name));
         }
-        if let Some(classes) = output(model, &name, "output").filter(|dir| dir.is_dir()) {
-            add(classes);
+        for key in ["output", "kotlinOutput", "resourceOutput"] {
+            if let Some(built) = output(model, &name, key).filter(|dir| dir.is_dir()) {
+                add(built);
+            }
         }
         for dependency in entity["dependencies"].as_array().into_iter().flatten() {
             let scope = dependency["scope"].as_str().unwrap_or("compile");
@@ -190,6 +206,8 @@ pub fn line_of(text: &str, name: &str, method: bool, within: Option<&str>) -> Op
             let after = &rest[at + word.len()..];
             let starts = before.is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '$'));
             let ends = if method {
+                // Kotlin's names with spaces are in backticks.
+                let after = after.strip_prefix('`').unwrap_or(after);
                 after.trim_start().starts_with('(')
             } else {
                 after
