@@ -4,8 +4,9 @@ import { useRef, useState, type DragEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EditorPane } from "./EditorPane.tsx";
+import { PicturePane } from "../preview/PicturePane.tsx";
 import { TabBar } from "./TabBar.tsx";
-import { sideAt, type Node, type Side } from "./layout.ts";
+import { isPictureTab, sideAt, type Node, type Side } from "./layout.ts";
 import { dropTab, dropTabBeside, focusEditorGroup, resizeSplit, resolvePendingClose, useDraggedTab, useEditor } from "./store.ts";
 
 const HALF: Record<Side, string> = {
@@ -56,9 +57,13 @@ function GroupView({ id }: { id: string }) {
     >
       {dragging && <DropZones id={id} />}
       {group.tabs.length > 0 && <TabBar group={group} focused={focused} />}
-      {group.tabs.map((tab) => (
-        <EditorPane key={tab.key} tab={tab} visible={tab.key === group.active} focus={focused} />
-      ))}
+      {group.tabs.map((tab) =>
+        isPictureTab(tab) ? (
+          <PicturePane key={tab.key} tab={tab} visible={tab.key === group.active} />
+        ) : (
+          <EditorPane key={tab.key} tab={tab} visible={tab.key === group.active} focus={focused} />
+        ),
+      )}
       {group.tabs.length === 0 && (
         <div className="flex flex-1 items-center justify-center bg-bg">
           <Empty icon={<FileText size={32} strokeWidth={1.5} />} title={t("editor.empty")} description={t("editor.emptyHint")} />

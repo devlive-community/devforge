@@ -890,7 +890,16 @@
       "show": "Show preview",
       "hide": "Hide preview",
       "resize": "Resize preview",
-      "notMarkdown": "Only Markdown files have a preview"
+      "none": "This kind of file has no preview",
+      "filter": "Filter rows",
+      "rows": "{count, plural, one {# row} other {# rows}}",
+      "noRows": "There are no rows"
+    },
+    "picture": {
+      "smaller": "Zoom Out",
+      "larger": "Zoom In",
+      "actual": "Actual size",
+      "fit": "Fit to window"
     },
     "empty": "No file is open",
     "emptyHint": "Open a file with File › Open File…",

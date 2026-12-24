@@ -1,16 +1,15 @@
 import { HEADING_PREFIX, documentMarkdownHtml, type Editor } from "@devforge/editor";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
-import { Splitter } from "../workbench/Splitter.tsx";
+import { PreviewPanel } from "../preview/PreviewPanel.tsx";
 import { pathFrom } from "./paths.ts";
 
 /** How long typing must pause before the preview follows it. */
 const PAUSE_MS = 120;
-const LEAST_WIDTH = 160;
 
 const project = () => {
   const { view } = boot();
@@ -44,14 +43,7 @@ function follow(editor: Editor, shown: HTMLElement): void {
 /** The Markdown document at `path` as it reads, beside its `editor`, following what is typed. */
 export function MarkdownPreview({ path, editor }: { path: string; editor: Editor }) {
   const { t } = useTranslation();
-  const panel = useRef<HTMLDivElement>(null);
   const shown = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<number | null>(null);
-
-  useLayoutEffect(() => {
-    const all = panel.current?.parentElement?.clientWidth ?? 0;
-    if (all > 0) setWidth(Math.round(all / 2));
-  }, []);
 
   useLayoutEffect(() => {
     let live = true;
@@ -131,17 +123,7 @@ export function MarkdownPreview({ path, editor }: { path: string; editor: Editor
   };
 
   return (
-    <>
-      <Splitter
-        anchor="right"
-        size={width ?? 0}
-        label={t("editor.preview.resize")}
-        onResize={(size) => {
-          const all = panel.current?.parentElement?.clientWidth ?? 0;
-          setWidth(Math.round(Math.max(LEAST_WIDTH, Math.min(size, all - LEAST_WIDTH))));
-        }}
-      />
-      <div ref={panel} style={{ width: width ?? "50%" }} className="flex min-h-0 max-w-[85%] shrink-0 flex-col bg-surface">
+    <PreviewPanel>
         <div
           ref={shown}
           role="document"
@@ -150,7 +132,6 @@ export function MarkdownPreview({ path, editor }: { path: string; editor: Editor
           onClick={click}
           className="df-markdown min-h-0 flex-1 overflow-auto px-6 py-4 pr-12 text-[13px] leading-relaxed break-words text-fg outline-none"
         />
-      </div>
-    </>
+    </PreviewPanel>
   );
 }

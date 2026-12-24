@@ -890,7 +890,16 @@
       "show": "显示预览",
       "hide": "隐藏预览",
       "resize": "调整预览宽度",
-      "notMarkdown": "只有 Markdown 文件可以预览"
+      "none": "这种文件没有预览",
+      "filter": "筛选行",
+      "rows": "{count} 行",
+      "noRows": "没有数据行"
+    },
+    "picture": {
+      "smaller": "缩小",
+      "larger": "放大",
+      "actual": "原始大小",
+      "fit": "适应窗口"
     },
     "empty": "没有打开的文件",
     "emptyHint": "通过“文件 › 打开文件…”打开一个文件",

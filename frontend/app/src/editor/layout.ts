@@ -14,6 +14,9 @@ export interface Tab {
   preview: boolean;
 }
 
+/** Whether `tab` shows a picture, which the page reads itself: the core has no document of it. */
+export const isPictureTab = (tab: Tab) => tab.document.id < 0;
+
 export interface Group {
   id: string;
   tabs: Tab[];

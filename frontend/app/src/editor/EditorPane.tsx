@@ -40,7 +40,9 @@ import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
 import { MarkdownPreview } from "../markdown/MarkdownPreview.tsx";
-import { isMarkdown } from "../markdown/paths.ts";
+import { DrawingPreview } from "../preview/DrawingPreview.tsx";
+import { previewKind } from "../preview/kinds.ts";
+import { TablePreview } from "../preview/TablePreview.tsx";
 import { editorOptions, useSettings } from "../settings/store.ts";
 import {
   type Breakpoint,
@@ -176,8 +178,8 @@ export function EditorPane({
   const [preview, setPreview] = useState(() => previewed.has(tab.document.path));
   const togglePreview = () => {
     const file = tab.document.path;
-    if (!isMarkdown(file)) {
-      toast({ title: i18next.t("editor.preview.notMarkdown") });
+    if (!previewKind(file)) {
+      toast({ title: i18next.t("editor.preview.none") });
       return;
     }
     if (previewed.has(file)) previewed.delete(file);
@@ -1286,6 +1288,7 @@ export function EditorPane({
     editor.current?.setOptions(editorOptions(values));
   }, [values]);
 
+  const kind = previewKind(tab.document.path);
   return (
     <div
       className={cn(
@@ -1296,8 +1299,10 @@ export function EditorPane({
       <Views views={tab.document.views} current={tab.document.path} />
       <div className="relative flex min-h-0 min-w-0 flex-1">
         <div ref={host} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
-        {preview && shownEditor && <MarkdownPreview path={tab.document.path} editor={shownEditor} />}
-        {isMarkdown(tab.document.path) && (
+        {preview && shownEditor && kind === "markdown" && <MarkdownPreview path={tab.document.path} editor={shownEditor} />}
+        {preview && shownEditor && kind === "table" && <TablePreview editor={shownEditor} />}
+        {preview && shownEditor && kind === "drawing" && <DrawingPreview name={tab.document.name} editor={shownEditor} />}
+        {kind && (
           <div className="absolute top-2 right-4 z-10 rounded-control bg-surface">
             <IconButton
               size="sm"

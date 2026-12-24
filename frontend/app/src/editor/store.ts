@@ -15,6 +15,7 @@ import { core } from "../dfp.ts";
 import { newScratch, showScratches } from "../scratches/store.ts";
 import { errorText, pluginErrorMessage } from "../errors.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
+import { isPicture } from "../preview/kinds.ts";
 import { selectInProject } from "../workbench/selectIn.ts";
 import { showFileStructure } from "./FileStructure.tsx";
 import { requestReveal, type Position } from "./reveals.ts";
@@ -27,6 +28,7 @@ import {
   focusGroup,
   fromSaved,
   initial,
+  isPictureTab,
   isSaved,
   moveTab,
   moveToSide,
@@ -141,10 +143,21 @@ async function quietRequest<T>(method: string, params: unknown): Promise<T | und
 
 /** Releases the documents of tabs that left the screen. */
 function release(tabs: Tab[]): void {
-  for (const tab of tabs) void request("document/close", { id: tab.document.id });
+  for (const tab of tabs) if (!isPictureTab(tab)) void request("document/close", { id: tab.document.id });
+}
+
+/** The numbers of the pictures shown so far, by path; below zero, which no document's is. */
+const pictures = new Map<string, number>();
+
+function pictureDocument(path: string): DocumentInfo {
+  const id = pictures.get(path) ?? -1 - pictures.size;
+  pictures.set(path, id);
+  const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+  return { id, path, name, version: 0, text: "", dirty: false, lossy: false, readonly: true, views: [] };
 }
 
 async function newTab(path: string, preview: boolean, quiet = false): Promise<Tab | undefined> {
+  if (isPicture(path)) return { key: nextId("t"), document: pictureDocument(path), preview };
   const document = quiet ? await quietRequest<DocumentInfo>("document/open", { path }) : await request<DocumentInfo>("document/open", { path });
   if (!document) return undefined;
   useEditor.setState((state) => ({ dirty: { ...state.dirty, [document.id]: document.dirty } }));
