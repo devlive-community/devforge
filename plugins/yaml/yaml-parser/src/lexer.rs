@@ -196,14 +196,13 @@ impl Lexer<'_> {
         self.push(kind, len, Some("yaml.unterminated-string"));
     }
 
-    /// `|` or `>` with its indicators, and the lines after it that are empty or indented more
-    /// than its own line (or as much as its indentation indicator says; or as much as its own
-    /// line when that holds nothing else).
+    /// `|` or `>` with its indicators, and the lines after it that are empty or indented as far
+    /// as the first of them, which is indented more than the key or `-` that holds the scalar
+    /// (or as much as the scalar's own line when that holds nothing else). An indentation
+    /// indicator says how far instead.
     fn block_scalar(&mut self) {
         let line_start = self.line_start();
-        let indent = self.text[line_start..self.pos]
-            .find(|c: char| c != ' ')
-            .unwrap_or(self.pos - line_start);
+        let indent = holder_column(&self.text[line_start..self.pos]);
         // On a line of its own (after anchors or tags at most), the header continues an entry
         // above, indented less: its text may stand at the header line's own indentation.
         let own_line = self.text[line_start..self.pos]
@@ -219,6 +218,13 @@ impl Lexer<'_> {
             .map(|d| d as usize);
         let mut end = header_end;
         let mut next = header_end;
+        // How far the text is indented: as its first line is, once that is seen.
+        let mut least = match explicit {
+            Some(d) => indent + d,
+            None if own_line => indent,
+            None => indent + 1,
+        };
+        let mut first = explicit.is_none();
         while next < self.text.len() {
             // Past the line break.
             let start = next
@@ -234,13 +240,11 @@ impl Lexer<'_> {
                 next = line_end;
                 continue;
             }
-            let inside = match explicit {
-                Some(d) => own >= indent + d,
-                None if own_line => own >= indent,
-                None => own > indent,
-            };
-            if !inside {
+            if own < least {
                 break;
+            }
+            if std::mem::take(&mut first) {
+                least = own;
             }
             end = line_end;
             next = line_end;
@@ -279,6 +283,24 @@ impl Lexer<'_> {
         }
         let len = end.max(rest.chars().next().map_or(1, char::len_utf8));
         self.push(PLAIN, len, None);
+    }
+}
+
+/// The column of the key or `-` that holds what comes after `line`, the start of a line: in
+/// `- - key: ` that of the key, in `- - ` that of the second `-`.
+fn holder_column(line: &str) -> usize {
+    let mut at = line.len() - line.trim_start_matches(' ').len();
+    loop {
+        let after = line[at..].strip_prefix('-').unwrap_or_default();
+        let rest = after.trim_start_matches([' ', '\t']);
+        // Anchors and tags stand between a `-` and what it holds.
+        let holds = rest
+            .split_whitespace()
+            .any(|word| !word.starts_with(['!', '&']));
+        if after.len() == rest.len() || !holds {
+            return at;
+        }
+        at = line.len() - rest.len();
     }
 }
 

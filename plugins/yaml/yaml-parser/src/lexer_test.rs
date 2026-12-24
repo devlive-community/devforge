@@ -81,7 +81,7 @@ fn flow_collections_quotes_and_properties() {
 
 #[test]
 fn block_scalars_take_their_indented_lines() {
-    let (tokens, _) = tokens("key: |-\n  one\n\n  two\nnext: >\n    folded\n  - x\n");
+    let (tokens, _) = tokens("key: |-\n  one\n\n  two\nnext: >\n    folded\n      - x\n");
     assert_eq!(
         tokens,
         [
@@ -90,7 +90,7 @@ fn block_scalars_take_their_indented_lines() {
             "BLOCK_SCALAR:|-\n  one\n\n  two",
             "PLAIN:next",
             "COLON::",
-            "BLOCK_SCALAR:>\n    folded\n  - x",
+            "BLOCK_SCALAR:>\n    folded\n      - x",
         ]
     );
 }
@@ -145,6 +145,40 @@ fn a_block_scalar_on_a_line_of_its_own_takes_lines_as_indented() {
             "PLAIN:next",
             "COLON::",
             "PLAIN:1"
+        ]
+    );
+}
+
+#[test]
+fn a_block_scalar_in_a_list_ends_at_the_next_key() {
+    let (tokens, _) = tokens(
+        "- run: |\n    make\n      all\n  env:\n- - k: >\n      a\n    m: |\n    n: 1\n- &a |\n x\n- y\n",
+    );
+    assert_eq!(
+        tokens,
+        [
+            "DASH:-",
+            "PLAIN:run",
+            "COLON::",
+            "BLOCK_SCALAR:|\n    make\n      all",
+            "PLAIN:env",
+            "COLON::",
+            "DASH:-",
+            "DASH:-",
+            "PLAIN:k",
+            "COLON::",
+            "BLOCK_SCALAR:>\n      a",
+            "PLAIN:m",
+            "COLON::",
+            "BLOCK_SCALAR:|",
+            "PLAIN:n",
+            "COLON::",
+            "PLAIN:1",
+            "DASH:-",
+            "ANCHOR:&a",
+            "BLOCK_SCALAR:|\n x",
+            "DASH:-",
+            "PLAIN:y",
         ]
     );
 }
