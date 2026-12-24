@@ -4,5 +4,13 @@
   "marker.toStatement": "{count, plural, other {跳转到 SQL 语句（# 个）}}",
   "marker.toInterface": "跳转到 Mapper 接口",
   "marker.toMethod": "{count, plural, other {跳转到方法（# 个）}}",
+  "check.no-statement": "Mapper 文件中没有方法 {method} 对应的语句",
+  "check.no-method": "{type} 中没有方法 {id}",
+  "check.no-parameter": "方法 {method} 没有参数 {name}",
+  "check.no-property": "{type} 没有属性 {name}",
+  "check.no-result": "查询 {id} 需要指定 resultType 或 resultMap",
+  "check.no-sql": "没有名为 {id} 的 sql 片段",
+  "check.no-result-map": "没有名为 {id} 的 resultMap",
+  "check.twice": "id {id} 已在第 {line} 行使用",
   "error.mybatis.model-invalid": "无法读取 Java 模型的应答：{reason}"
 }
