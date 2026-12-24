@@ -1,0 +1,29 @@
+# The Kotlin plugin’s own code: runs, tests and debugs Kotlin programs, and starts the user’s
+# language server. Built into the plugin package as
+# `bin/<target>/devforge-kotlin`; the IDE starts it as a process plugin.
+[package]
+name = "devforge-kotlin-backend"
+description = "The Kotlin plugin's process: running, testing and debugging Kotlin"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-kotlin"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

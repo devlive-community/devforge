@@ -1938,6 +1938,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-kotlin-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-local-history-backend"
 version = "0.1.0"
 dependencies = [

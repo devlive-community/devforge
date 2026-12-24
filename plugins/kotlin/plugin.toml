@@ -1,0 +1,100 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.kotlin"
+name = "plugin.kotlin.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. Its debug adapter
+# (jvm/kotlin-debugger) is built into lib/kotlin-debugger.jar.
+runtime = "process"
+entry = "bin/{target}/devforge-kotlin{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# Their services start main classes and tests: devforge:jvm/launcher@1.0.0 and
+# devforge:java-test/tests@1.0.0.
+[dependencies]
+"org.devlive.devforge.jvm" = ">=0.1.0, <1.0.0"
+"org.devlive.devforge.java-test" = ">=0.1.0, <1.0.0"
+
+# The user's own language server; without one Kotlin files are only colored.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "kotlin"
+languageId = "kotlin"
+extensions = [".kt", ".kts"]
+impl = "server"
+
+# A main function: of a file, or a static one of an object.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "application"
+title = "run.application.title"
+description = "run.application.description"
+icon = "play"
+impl = "run"
+debugger = "kotlin"
+produces = true
+places = [".kt"]
+builds = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["mainClass"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+mainClass = { type = "string", minLength = 1, "x-choices" = "provider", title = "run.application.mainClass", description = "run.application.mainClassHint", "x-order" = 1 }
+module = { type = "string", default = "", "x-choices" = "provider", title = "run.application.module", description = "run.application.moduleHint", "x-order" = 2 }
+programArguments = { type = "array", items = { type = "string" }, default = [], title = "run.application.programArguments", description = "run.application.oneArgumentPerLine", "x-order" = 3 }
+vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.application.vmOptions", description = "run.application.vmOptionsHint", "x-order" = 4 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.application.workingDirectory", description = "run.application.workingDirectoryHint", "x-order" = 5 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.application.environment", description = "run.application.environmentHint", "x-order" = 6 }
+jdk = { type = "string", default = "", "x-choices" = "provider", title = "run.application.jdk", description = "run.application.jdkHint", "x-order" = 7 }
+
+# Tests on the JUnit Platform, shown as a tree.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "junit"
+title = "run.junit.title"
+description = "run.junit.description"
+icon = "test"
+impl = "tests"
+debugger = "kotlin"
+tests = true
+produces = true
+insteadOf = ["org.devlive.devforge.kotlin/application"]
+places = [".kt"]
+builds = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+scope = { type = "string", enum = ["class", "method", "package", "module"], "x-enumTitles" = ["run.junit.scope.class", "run.junit.scope.method", "run.junit.scope.package", "run.junit.scope.module"], default = "class", title = "run.junit.scope", description = "run.junit.scopeHint", "x-order" = 1 }
+className = { type = "string", default = "", title = "run.junit.className", description = "run.junit.classNameHint", "x-order" = 2 }
+methodName = { type = "string", default = "", title = "run.junit.methodName", description = "run.junit.methodNameHint", "x-order" = 3 }
+packageName = { type = "string", default = "", title = "run.junit.packageName", description = "run.junit.packageNameHint", "x-order" = 4 }
+module = { type = "string", default = "", "x-choices" = "provider", title = "run.junit.module", description = "run.junit.moduleHint", "x-order" = 5 }
+vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.junit.vmOptions", description = "run.junit.vmOptionsHint", "x-order" = 6 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.junit.workingDirectory", description = "run.junit.workingDirectoryHint", "x-order" = 7 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.junit.environment", description = "run.junit.environmentHint", "x-order" = 8 }
+jdk = { type = "string", default = "", "x-choices" = "provider", title = "run.junit.jdk", description = "run.junit.jdkHint", "x-order" = 9 }
+
+# The plugin's own adapter: Java's knows nothing of classes named after files, nor of functions
+# inlined into others.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "kotlin"
+type = "kotlin"
+impl = "debugger"
+exceptions = [
+    { id = "uncaught", title = "debug.exceptions.uncaught" },
+    { id = "caught", title = "debug.exceptions.caught" },
+]
+
+[settings]
+
+[[settings.properties]]
+key = "server"
+type = "string"
+default = ""
+title = "settings.server"
+description = "settings.server.hint"

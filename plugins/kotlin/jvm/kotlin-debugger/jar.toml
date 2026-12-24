@@ -1,0 +1,5 @@
+# The Kotlin plugin's debug adapter: speaks the Debug Adapter Protocol on its standard input and
+# output, and the Java Debug Interface with the program. Built into the plugin package as
+# lib/kotlin-debugger.jar. It runs on a JDK (its module jdk.jdi is needed), not on a JRE.
+release = 17
+main = "org.devlive.devforge.kotlin.debug.Main"
