@@ -4,5 +4,22 @@
   "jpql.unpaired": "这个括号没有配对",
   "jpql.unknown-entity": "没有名为 {name} 的实体",
   "jpql.unknown-attribute": "{type} 没有属性 {name}",
-  "error.jpa.model-invalid": "无法读取 Java 模型的应答：{reason}"
+  "error.jpa.model-invalid": "无法读取 Java 模型的应答：{reason}",
+  "toolwindow.entities": "JPA 实体",
+  "entities.all": "全部实体",
+  "entities.show": "显示的实体",
+  "entities.refresh": "刷新",
+  "entities.none.title": "没有实体",
+  "entities.none.description": "项目源码中没有带 @Entity 注解的类",
+  "entities.extends": "{name} 继承 {above}",
+  "entities.failed": "无法读取实体（{code}）",
+  "diagram.label": "{name} 的关系图",
+  "diagram.tables": "{count} 个实体",
+  "diagram.first": "前 {count} 个实体",
+  "diagram.columns": "还有 {count} 个属性",
+  "diagram.smaller": "缩小",
+  "diagram.larger": "放大",
+  "diagram.fit": "适合窗口",
+  "error.jpa.no-project": "请先打开项目，再查看实体",
+  "error.jpa.file-unreadable": "无法读取 {path}：{reason}"
 }
