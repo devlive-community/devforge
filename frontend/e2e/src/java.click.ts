@@ -39,7 +39,7 @@ test("a main method runs from the mark beside it", async () => {
     await page.keyboard.press("Enter");
     // The class's own mark comes first; both offer to run the program.
     await page.locator(".cm-df-runPlace").nth(1).click(patient);
-    await page.getByRole("menuitem", { name: /^Run / }).click();
+    await page.getByRole("menuitem", { name: /^Run “[^”]+”$/ }).click();
     await page.getByText("answer 42").first().waitFor(patient);
   } finally {
     await app.close();
