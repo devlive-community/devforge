@@ -18,6 +18,8 @@ import {
   Search,
   Sparkles,
   SquareTerminal,
+  Waypoints,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -42,6 +44,8 @@ const ICONS: Record<string, LucideIcon> = {
   search: Search,
   sparkles: Sparkles,
   terminal: SquareTerminal,
+  waypoints: Waypoints,
+  workflow: Workflow,
 };
 
 /** The named icon, or the title's first letter. */
