@@ -170,3 +170,41 @@ test("what was typed and not saved is committed, and goes when rolled back", asy
     await app.close();
   }
 });
+
+test("a commit is tagged, and commits are joined and renamed", async () => {
+  const { app, git } = await repository();
+  const { page } = app;
+  const dialog = page.getByRole("dialog");
+  try {
+    await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Git Log" }).click();
+    await row(page, "Say goodbye").waitFor();
+    await fromMenu(page, "Teach it to count", "New Tag…");
+    await dialog.getByRole("textbox", { name: "Tag name" }).fill("v1");
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(git("rev-parse", "v1"), git("rev-parse", "HEAD~1"));
+    await row(page, "Teach it to count").getByText("v1", { exact: true }).waitFor();
+    await fromMenu(page, "Teach it to count", "Delete Tag v1…");
+    await dialog.getByRole("button", { name: "Delete" }).click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(git("tag"), "");
+
+    await fromMenu(page, "Teach it to count", "Edit Commits from Here…");
+    const rewrite = dialog.getByRole("button", { name: "Rewrite Branch" });
+    assert.ok(await rewrite.isDisabled(), "nothing to do yet");
+    const act = async (commit: string, action: string) => {
+      await dialog.getByRole("combobox", { name: `What to do with ${commit}` }).click();
+      await page.getByRole("option", { name: action, exact: true }).click();
+    };
+    await act("Teach it to count", "Change message");
+    await dialog.getByRole("textbox", { name: "Commit message" }).fill("Count and leave");
+    await act("Say goodbye", "Join, drop message");
+    await rewrite.click();
+    await dialog.waitFor({ state: "detached" });
+    await row(page, "Count and leave").waitFor();
+    assert.equal(git("log", "--format=%s"), "Count and leave\nStart");
+    assert.equal(git("show", "HEAD:b.txt"), "goodbye");
+  } finally {
+    await app.close();
+  }
+});
