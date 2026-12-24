@@ -173,3 +173,31 @@ test("a template of one's own is typed, and code is surrounded", async () => {
     await app.close();
   }
 });
+
+test("JSON, YAML and XML files are reformatted, and one with errors says so", async () => {
+  const app = await open({
+    "a.json": '{"a":1,"b":[1,2]}',
+    "b.yml": "jobs:\n    steps:\n        - run: |\n              make\n          env:\n              A:   1\n",
+    "c.xml": "<a><b>x</b></a>",
+    "d.json": '{"a" 1}',
+  });
+  const { page } = app;
+  try {
+    const text = async () => (await page.locator(".cm-line:visible").allTextContents()).join("\n");
+    const formatted = async (file: string, expected: string) => {
+      await openFile(page, file);
+      await choose(page, "Edit", "Reformat Code");
+      for (let i = 0; i < 100 && (await text()) !== expected; i += 1) await page.waitForTimeout(100);
+      assert.equal(await text(), expected);
+    };
+    await formatted("a.json", '{\n  "a": 1,\n  "b": [1, 2]\n}\n');
+    await formatted("b.yml", "jobs:\n  steps:\n    - run: |\n        make\n      env:\n        A: 1\n");
+    await formatted("c.xml", "<a>\n    <b>x</b>\n</a>\n");
+    await openFile(page, "d.json");
+    await choose(page, "Edit", "Reformat Code");
+    await page.getByText("The file has syntax errors; fix them before formatting it").first().waitFor();
+    assert.equal(await text(), '{"a" 1}');
+  } finally {
+    await app.close();
+  }
+});
