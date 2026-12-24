@@ -4,6 +4,8 @@ Use the run selector in the title bar to open the configuration window. Availabl
 
 Configurations live in `.devforge/run/`, one TOML file per configuration. You can share these files with the project. Review environment variables and machine-specific paths before committing a configuration.
 
+In a `package.json`, click the mark beside a script to run it. DevForge uses the package manager that `package.json` or the nearest lock file names (npm, pnpm, Yarn, or Bun), and npm otherwise. **Run Current File** runs a JavaScript or TypeScript file with Node.js; TypeScript files need Node.js 22.18 or later. Debugging JavaScript is not supported yet.
+
 ## Read the run console
 
 Use the title bar to run or stop a configuration. The Run tool window shows standard output and standard error. It also accepts input where the running process supports it. Each execution has its own state.

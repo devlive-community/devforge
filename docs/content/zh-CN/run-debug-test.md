@@ -4,6 +4,8 @@
 
 项目的运行配置保存在 `.devforge/run/` 下，每项使用一个 TOML 文件。可在项目成员之间共享这些配置。提交配置前应检查里面的环境变量和本机路径。
 
+在 `package.json` 里，点击脚本旁的标记即可运行。DevForge 使用 `package.json` 或最近的锁文件指明的包管理器（npm、pnpm、Yarn 或 Bun），都没有时使用 npm。**运行当前文件**会用 Node.js 运行 JavaScript 或 TypeScript 文件，其中 TypeScript 文件需要 Node.js 22.18 或更高版本。目前还不支持调试 JavaScript。
+
 ## 从运行控制台查看输出
 
 通过标题栏启动或停止当前配置。运行工具窗口显示标准输出和标准错误，可在支持的执行中发送输入。每次执行都有自己的状态，切换配置不会改动正在运行的任务。
