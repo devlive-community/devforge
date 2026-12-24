@@ -57,6 +57,12 @@
 //! `run/pick` (`{kind}`: `directory` or `file`) asks the user for a path, relative to the
 //! project when it is inside.
 //!
+//! A configuration that names an execution target (see [`crate::execution_targets`]) runs and is
+//! debugged there; coverage is only measured on this computer. The page asks `run/targetTypes`,
+//! `run/targets`, `run/saveTarget` (`{target, previous?}`: renaming one renames it in the
+//! configurations too) and `run/deleteTarget` (`{name}`), which answer the project's targets,
+//! and `run/checkTarget` (`{target}` → `{about}`).
+//!
 //! Stopping asks the process and what it started to end, and ends them after [`GRACE`] if
 //! they have not. Starting a configuration again closes its finished executions in that window.
 //! Every execution of a window stops when the window closes, and every one when the IDE quits.
@@ -76,6 +82,7 @@ use serde_json::{Value, json};
 
 use crate::coverage::{ATTACH, Coverage, Measurer, REPORT, ReportAnswer};
 use crate::debugger::{DebugSink, DebugStart, Debugger};
+use crate::execution_targets::{self, CHECK, Target, TargetType};
 use crate::projects::Shell;
 use crate::run_addresses::Addresses;
 use crate::run_configurations::{
@@ -329,6 +336,8 @@ struct Execution {
     measured: OnceLock<Measured>,
     /// Where its program said it can be reached.
     addresses: Mutex<Addresses>,
+    /// What ends the program where it runs, for one on an execution target.
+    cleanup: Mutex<Option<Launch>>,
     inner: Mutex<Inner>,
 }
 
@@ -524,6 +533,23 @@ struct PickParams {
     kind: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct TargetParams {
+    target: Target,
+    #[serde(default)]
+    previous: Option<String>,
+}
+
+/// What a target's code answers when asked to run something.
+#[derive(Debug, Deserialize)]
+struct TargetAnswer {
+    launch: LaunchAnswer,
+    #[serde(default)]
+    cleanup: Option<LaunchAnswer>,
+}
+
+/// How long looking at an execution target may take.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(60);
 /// Choices a field offers at most.
 const MAX_CHOICES: usize = 2_000;
 /// The longest a type's code may take to list a field's choices.
@@ -805,6 +831,7 @@ impl Executions {
                             name: produced.name,
                             kind: def.id.clone(),
                             options: produced.options,
+                            target: None,
                         };
                         if self.types.check(&configuration).is_ok() {
                             return Ok(Some(configuration));
@@ -971,6 +998,9 @@ impl Executions {
         } else {
             Vec::new()
         };
+        if mode == Mode::Coverage && configuration.target.is_some() {
+            return Err(Error::new("run.target.coverage"));
+        }
         let measurer = if mode == Mode::Coverage {
             let found = self.types.measurer_of(&def.id);
             Some(found.ok_or_else(|| {
@@ -1027,6 +1057,9 @@ impl Executions {
                     ),
                     None => this
                         .launch(&root, &def, &configuration, &only)
+                        .and_then(|launch| {
+                            this.on_target(&root, &configuration, launch, None, &execution)
+                        })
                         .and_then(|launch| match measurer {
                             Some(measurer) => {
                                 this.measure(&root, &configuration, launch, measurer, &execution)
@@ -1100,6 +1133,7 @@ impl Executions {
             partial,
             measured: OnceLock::new(),
             addresses: Mutex::new(Addresses::new(self.address_patterns(&configuration.kind))),
+            cleanup: Mutex::default(),
             inner: Mutex::new(Inner {
                 phase: Phase::Starting,
                 exit_code: None,
@@ -1153,6 +1187,7 @@ impl Executions {
             name: "\nbuild".into(),
             kind: "platform/build".into(),
             options: Value::Null,
+            target: None,
         };
         let execution = self.open(
             window,
@@ -1480,6 +1515,106 @@ impl Executions {
         }
     }
 
+    /// What to start here to have `launch` run on the target `configuration` names, which is
+    /// `launch` itself without one. A debugger will connect to `port` of this computer.
+    fn on_target(
+        &self,
+        root: &Path,
+        configuration: &Configuration,
+        launch: Launch,
+        port: Option<u64>,
+        execution: &Execution,
+    ) -> Result<Launch> {
+        let Some(name) = &configuration.target else {
+            return Ok(launch);
+        };
+        let target = execution_targets::find(root, name)?;
+        let mut params = json!({ "launch": {
+            "command": launch.program,
+            "args": launch.args,
+            "env": launch.env,
+            "cwd": launch.cwd,
+        } });
+        if let Some(port) = port {
+            params["debug"] = json!(port);
+        }
+        let (plugin, answer) = self.ask_target(root, &target, LAUNCH, params, LAUNCH_TIMEOUT)?;
+        let answer: TargetAnswer = serde_json::from_value(answer).map_err(|e| {
+            Error::new("run.launch.invalid")
+                .with("plugin", plugin.as_str())
+                .with("reason", e.to_string())
+        })?;
+        if let Some(cleanup) = answer.cleanup {
+            *lock(&execution.cleanup) = Some(to_launch(&plugin, root, cleanup)?);
+        }
+        to_launch(&plugin, root, answer.launch)
+    }
+
+    /// Asks the code of the type of `target` `method`: the plugin and what it answers.
+    fn ask_target(
+        &self,
+        root: &Path,
+        target: &Target,
+        method: &str,
+        mut params: Value,
+        timeout: Duration,
+    ) -> Result<(PluginId, Value)> {
+        let types = self.types.target_types();
+        let def = types.into_iter().find(|def| def.id == target.kind);
+        let def = def.ok_or_else(|| {
+            Error::new("run.target.type-unknown").with("type", target.kind.clone())
+        })?;
+        devforge_settings::validate(&def.schema, &target.options).map_err(|e| {
+            Error::new("run.target.invalid")
+                .with("name", target.name.clone())
+                .caused_by(e)
+        })?;
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        params["project"] = json!(root);
+        params["target"] = json!(target);
+        let answer = caller(&def.plugin, &def.implementation, method, &params, timeout)?;
+        Ok((def.plugin, answer))
+    }
+
+    /// Ends what may still run of `execution` on its target, without waiting for it.
+    fn clean(execution: &Execution) -> Option<Child> {
+        let cleanup = lock(&execution.cleanup).take()?;
+        let mut command = Command::new(&cleanup.program);
+        devforge_base::programs::on_search_path(&mut command)
+            .args(&cleanup.args)
+            .current_dir(&cleanup.cwd)
+            .envs(&cleanup.env)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .inspect_err(|error| tracing::warn!(%error, "a run may go on where it ran"))
+            .ok()
+    }
+
+    /// The execution targets of the project at `root`, as the page asks for them.
+    fn targets(root: &Path) -> Result<Value> {
+        Ok(json!({ "targets": execution_targets::list(root)? }))
+    }
+
+    /// Stores `target` in place of `previous`, which the configurations then name so too.
+    fn save_target(&self, root: &Path, target: &Target, previous: Option<&str>) -> Result<()> {
+        execution_targets::save(root, target, previous)?;
+        let Some(previous) = previous.filter(|name| *name != target.name) else {
+            return Ok(());
+        };
+        for mut configuration in run_configurations::list(root).configurations {
+            if configuration.target.as_deref() == Some(previous) {
+                configuration.target = Some(target.name.clone());
+                run_configurations::save(root, &configuration, None)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Debugs `configuration` as `execution`: starts its program if it has one, waits until
     /// it is ready, then the session.
     #[allow(clippy::too_many_arguments)]
@@ -1515,9 +1650,16 @@ impl Executions {
         let owns_process = answer.launch.is_some();
         if let Some(launch) = answer.launch {
             let launch = to_launch(&def.plugin, root, launch)?;
+            let port = answer.arguments["port"].as_u64();
+            let launch = self.on_target(root, configuration, launch, port, execution)?;
             self.spawn(execution, &launch)?;
             if let Some(text) = answer.wait_for.as_deref().filter(|t| !t.is_empty()) {
-                self.wait_for(execution, text, READY_TIMEOUT)?;
+                // Elsewhere what it runs in may have to be fetched first.
+                let timeout = match configuration.target {
+                    Some(_) => LAUNCH_TIMEOUT,
+                    None => READY_TIMEOUT,
+                };
+                self.wait_for(execution, text, timeout)?;
             }
         }
         let sink = Arc::new(ExecutionSink {
@@ -1797,6 +1939,9 @@ impl Executions {
                     }
                 }
                 this.announce(&execution);
+                if let Some(mut cleanup) = Self::clean(&execution) {
+                    let _ = cleanup.wait();
+                }
                 this.keep_tests(&execution);
                 this.measured(&execution);
             });
@@ -1950,6 +2095,8 @@ impl Executions {
         let all: Vec<Arc<Execution>> = lock(&self.executions).values().cloned().collect();
         for execution in all {
             self.stop_execution(&execution, Duration::ZERO);
+            // The IDE will not be there when it has ended.
+            Self::clean(&execution);
         }
     }
 
@@ -2072,6 +2219,36 @@ impl Executions {
                 run_configurations::delete(&root, &params.name)?;
             }
             to_value(&this.listing(&root))
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/targetTypes", move |_params, _context| {
+            let types = this.types.target_types();
+            Ok(types.iter().map(TargetType::info).collect())
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/targets", move |_params, _context| {
+            Self::targets(&this.root(&label)?)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/saveTarget", move |params, _context| {
+            let params: TargetParams = from_value(params)?;
+            let root = this.root(&label)?;
+            this.save_target(&root, &params.target, params.previous.as_deref())?;
+            Self::targets(&root)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/deleteTarget", move |params, _context| {
+            let params: NameParams = from_value(params)?;
+            let root = this.root(&label)?;
+            execution_targets::delete(&root, &params.name)?;
+            Self::targets(&root)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/checkTarget", move |params, _context| {
+            let params: TargetParams = from_value(params)?;
+            let root = this.root(&label)?;
+            let asked = this.ask_target(&root, &params.target, CHECK, json!({}), CHECK_TIMEOUT);
+            Ok(json!({ "about": asked?.1["about"].as_str().unwrap_or_default() }))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/start", move |params, _context| {

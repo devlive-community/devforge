@@ -32,6 +32,7 @@ mod declared_indexes;
 mod decorations;
 mod documents;
 mod downloads;
+mod execution_targets;
 mod executions;
 mod file_checkers;
 mod file_decorations;

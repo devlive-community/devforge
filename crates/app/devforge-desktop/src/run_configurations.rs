@@ -78,6 +78,9 @@
 //! mainClass = "com.example.Main"
 //! ```
 //!
+//! `target = "Box"` has it run on an execution target of the project (see
+//! [`crate::execution_targets`]) rather than on this computer.
+//!
 //! The files are read each time they are listed, so edits made outside the IDE show at once.
 
 use std::collections::BTreeMap;
@@ -90,6 +93,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::coverage::Measurer;
+use crate::execution_targets::TargetType;
 use crate::i18n::PLATFORM;
 
 /// The platform's extension point for run configuration types.
@@ -364,6 +368,9 @@ pub struct Configuration {
     pub kind: String,
     #[serde(default = "empty_options")]
     pub options: Value,
+    /// The execution target it runs on; this computer when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
 }
 
 fn empty_options() -> Value {
@@ -394,6 +401,7 @@ pub struct RunTypes {
     defs: RwLock<Vec<TypeDef>>,
     build_systems: RwLock<Vec<BuildSystem>>,
     measurers: RwLock<Vec<Measurer>>,
+    targets: RwLock<Vec<TargetType>>,
 }
 
 impl Default for RunTypes {
@@ -402,6 +410,7 @@ impl Default for RunTypes {
             defs: RwLock::new(vec![command_type()]),
             build_systems: RwLock::default(),
             measurers: RwLock::default(),
+            targets: RwLock::default(),
         }
     }
 }
@@ -426,6 +435,25 @@ impl RunTypes {
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|m| &m.plugin != plugin);
+        self.targets
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|t| &t.plugin != plugin);
+    }
+
+    pub fn add_target_type(&self, target: TargetType) {
+        self.targets
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(target);
+    }
+
+    /// The types of execution targets.
+    pub fn target_types(&self) -> Vec<TargetType> {
+        self.targets
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     pub fn add_measurer(&self, measurer: Measurer) {

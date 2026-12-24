@@ -50,6 +50,7 @@ use crate::console_filters::{CONSOLE_FILTER_POINT, ConsoleFilters, console_filte
 use crate::coverage::{COVERAGE_POINT, measurer};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
+use crate::execution_targets::{EXECUTION_TARGET_POINT, target_type};
 use crate::file_checkers::{FILE_CHECKER_POINT, FileCheckers, checker_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
 use crate::formatters::{FORMATTER_POINT, Formatters, formatter_def};
@@ -1209,6 +1210,11 @@ impl Plugins {
         for payload in extensions(manifest, BUILD_SYSTEM_POINT) {
             let system = build_system(&id, payload)?;
             self.targets.run_types.add_build_system(system);
+        }
+        for payload in extensions(manifest, EXECUTION_TARGET_POINT) {
+            if let Some(target) = target_type(manifest, payload)? {
+                self.targets.run_types.add_target_type(target);
+            }
         }
         for payload in extensions(manifest, COVERAGE_POINT) {
             self.targets.run_types.add_measurer(measurer(&id, payload)?);

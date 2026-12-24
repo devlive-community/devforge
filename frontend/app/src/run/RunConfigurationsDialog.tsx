@@ -1,18 +1,8 @@
 // The run configurations dialog: the project's configurations on the left, the chosen one's
 // form (drawn from its type's schema) on the right. Changes stay drafts until applied.
 
-import {
-  Badge,
-  Button,
-  IconButton,
-  Input,
-  Modal,
-  Popover,
-  cn,
-  popupItem,
-  popupPanel,
-} from "@devforge/ui";
-import { Plus, TriangleAlert } from "lucide-react";
+import { Badge, Button, Input, Modal, cn } from "@devforge/ui";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,6 +11,8 @@ import { pluginText } from "../i18n.ts";
 import type { Schema } from "../settings/schema.ts";
 import { defaultsOf, fieldsOf, uniqueName } from "../forms/fields.ts";
 import { SchemaField, type Choice, type FieldSources } from "../forms/SchemaField.tsx";
+import { AddMenu } from "./AddMenu.tsx";
+import { TargetField } from "./Targets.tsx";
 import {
   applyListing,
   call,
@@ -45,49 +37,6 @@ let drafted = 0;
 
 function typeTitle(type: RunType | undefined, id: string): string {
   return type ? pluginText(type.plugin, type.title) : id;
-}
-
-function AddMenu({
-  types,
-  onAdd,
-}: {
-  types: RunType[];
-  onAdd: (type: RunType) => void;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover
-      label={t("run.dialog.add")}
-      open={open}
-      onOpenChange={setOpen}
-      className={cn(popupPanel, "min-w-56 p-1")}
-      content={
-        <div role="menu">
-          {types.map((type) => (
-            <button
-              key={type.id}
-              type="button"
-              role="menuitem"
-              className={cn(popupItem, "w-full")}
-              onClick={() => {
-                setOpen(false);
-                onAdd(type);
-              }}
-            >
-              {typeTitle(type, type.id)}
-            </button>
-          ))}
-        </div>
-      }
-    >
-      <IconButton
-        size="sm"
-        label={t("run.dialog.add")}
-        icon={<Plus size={14} />}
-      />
-    </Popover>
-  );
 }
 
 /** Where the form of a configuration of `type` gets choices and paths. */
@@ -254,7 +203,14 @@ export function RunConfigurationsDialog() {
             <span className="text-xs font-medium text-fg-muted">
               {t("run.dialog.list")}
             </span>
-            <AddMenu types={types} onAdd={add} />
+            <AddMenu
+              label={t("run.dialog.add")}
+              items={types.map((ty) => ({ id: ty.id, title: typeTitle(ty, ty.id) }))}
+              onAdd={(id) => {
+                const chosen = types.find((ty) => ty.id === id);
+                if (chosen) add(chosen);
+              }}
+            />
           </div>
           <ul
             role="listbox"
@@ -345,6 +301,12 @@ export function RunConfigurationsDialog() {
                   {pluginText(type.plugin, type.description)}
                 </p>
               )}
+              <TargetField
+                value={selected.configuration.target}
+                onChange={(target) =>
+                  update(selected, ({ target: _before, ...c }) => (target ? { ...c, target } : c))
+                }
+              />
               <div className="mt-1 border-t border-border pt-2">
                 {type &&
                   fieldsOf(type.schema as Schema).map((field) => (

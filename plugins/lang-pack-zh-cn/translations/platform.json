@@ -365,6 +365,15 @@
       "coverage": {
         "unsupported": "这类配置不能统计覆盖率",
         "invalid": "插件没有说明如何统计覆盖率"
+      },
+      "target": {
+        "no-name": "请填写运行目标的名称",
+        "exists": "已存在名为“{name}”的运行目标",
+        "unknown": "找不到名为“{name}”的运行目标",
+        "type-unknown": "没有可用的 {type} 类型运行目标，请确认相应插件已安装并启用",
+        "invalid": "运行目标“{name}”的设置无效",
+        "coverage": "只能在本机测量覆盖率",
+        "file": "无法读写 {path}：{reason}"
       }
     },
     "debug": {
@@ -1660,6 +1669,20 @@
       "partly": "这一行只运行了一部分",
       "missed": "这一行没有运行",
       "past": "覆盖率：{name}"
+    },
+    "target": {
+      "field": "运行位置",
+      "here": "本机",
+      "gone": "{name}（不存在）",
+      "manage": "运行目标…",
+      "title": "运行目标",
+      "list": "目标",
+      "add": "添加目标",
+      "empty": "还没有运行目标。添加一个，即可让项目的程序在本机以外的地方运行。",
+      "check": "测试",
+      "found": "已连通：{about}",
+      "apply": "应用",
+      "remove": "移除"
     }
   },
   "debug": {

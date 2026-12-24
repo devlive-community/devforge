@@ -44,6 +44,24 @@ export interface Configuration {
   name: string;
   type: string;
   options: Record<string, unknown>;
+  /** The execution target it runs on; this computer when none. */
+  target?: string;
+}
+
+/** A type of execution targets, such as containers. */
+export interface TargetType {
+  id: string;
+  plugin: string;
+  title: string;
+  description: string | null;
+  schema: Record<string, unknown>;
+}
+
+/** Where else than on this computer the project's programs can run. */
+export interface Target {
+  name: string;
+  type: string;
+  options: Record<string, unknown>;
 }
 
 export interface Problem {
@@ -60,6 +78,8 @@ interface Listing {
 
 interface RunStore {
   types: RunType[];
+  targetTypes: TargetType[];
+  targets: Target[];
   /** The saved configurations, then the temporary ones. */
   configurations: Configuration[];
   /** The names of the temporary configurations. */
@@ -79,6 +99,8 @@ interface RunStore {
 
 export const useRun = create<RunStore>()(() => ({
   types: [],
+  targetTypes: [],
+  targets: [],
   configurations: [],
   temporary: [],
   problems: [],
@@ -140,6 +162,16 @@ export async function loadTypes(): Promise<void> {
   useRun.setState({ types });
 }
 
+export async function loadTargets(): Promise<void> {
+  const targetTypes = await attempt<TargetType[]>("run/targetTypes");
+  if (!targetTypes) return;
+  const client = await core();
+  if (client) await loadNamespaces(client, targetTypes.map((type) => type.plugin));
+  useRun.setState({ targetTypes });
+  const listed = await attempt<{ targets: Target[] }>("run/targets");
+  if (listed) useRun.setState({ targets: listed.targets });
+}
+
 export async function loadConfigurations(): Promise<void> {
   const listing = await attempt<Listing>("run/configurations");
   if (listing) applyListing(listing);
@@ -147,6 +179,7 @@ export async function loadConfigurations(): Promise<void> {
 
 export function openConfigurations(name: string | null = null): void {
   void loadTypes();
+  void loadTargets();
   void loadConfigurations();
   useRun.setState({ editing: { open: true, name } });
 }

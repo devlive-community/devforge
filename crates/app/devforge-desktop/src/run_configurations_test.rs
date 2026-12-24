@@ -22,6 +22,7 @@ fn command(name: &str, program: &str) -> Configuration {
         name: name.into(),
         kind: COMMAND_TYPE.into(),
         options: json!({ "program": program }),
+        target: None,
     }
 }
 
@@ -47,6 +48,7 @@ fn types_are_declared_checked_and_withdrawn() {
         name: "A".into(),
         kind: "com.example.sample/app".into(),
         options,
+        target: None,
     };
     assert!(types.check(&app(json!({ "main": "x" }))).is_ok());
     let error = types.check(&app(json!({}))).expect_err("main is required");

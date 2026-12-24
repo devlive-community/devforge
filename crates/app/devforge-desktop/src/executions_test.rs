@@ -62,6 +62,7 @@ fn add(root: &Path, name: &str, options: Value) {
         name: name.into(),
         kind: COMMAND_TYPE.into(),
         options,
+        target: None,
     };
     save(root, &configuration, None).expect("save");
 }
@@ -255,6 +256,7 @@ fn a_plugin_type_is_started_by_its_code() {
         name: "App".into(),
         kind: "com.example.sample/app".into(),
         options: json!({ "who": "you" }),
+        target: None,
     };
     save(f.dir.path(), &configuration, None).expect("save");
     let id = f
@@ -369,6 +371,7 @@ fn a_test_type_reports_its_tests_as_a_tree() {
             name: "Tests".into(),
             kind: "com.example.sample/tests".into(),
             options: json!({}),
+            target: None,
         },
         None,
     )
@@ -704,6 +707,7 @@ fn what_runs_is_built_first_and_a_failed_build_ends_the_run() {
             name: name.into(),
             kind: f.types.list()[1]["id"].as_str().expect("type").into(),
             options: json!({ "build": script }),
+            target: None,
         };
         save(f.dir.path(), &configuration, None).expect("save");
         let started = f.executions.start(WINDOW, name, false, &[]).expect("start");
@@ -867,6 +871,7 @@ fn a_measured_run_is_reported_once_it_ends() {
         name: "Main".into(),
         kind: kind.clone(),
         options: json!({}),
+        target: None,
     };
     save(f.dir.path(), &configuration, None).expect("save");
     let unmeasured = f.executions.start(WINDOW, "Main", Mode::Coverage, &[]);
@@ -1030,4 +1035,76 @@ fn a_type_stands_in_for_another_where_both_run_a_line() {
     let made = f.executions.produce(f.dir.path(), &file, "", 1, None);
     let made = made.expect("asked").expect("made");
     assert_eq!(made.options["by"], "special");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_configuration_runs_on_the_target_it_names() {
+    let f = fixture();
+    let root = f.dir.path().to_path_buf();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    let payload = json!({ "id": "box", "title": "t", "impl": "box", "schema": {
+        "type": "object", "required": ["host"], "properties": { "host": { "type": "string" } },
+    } });
+    let kind = crate::execution_targets::target_type(&manifest, &payload);
+    f.types
+        .add_target_type(kind.expect("valid").expect("for every system"));
+    f.executions
+        .set_caller(|_plugin, implementation, method, args, _timeout| {
+            assert_eq!((implementation, method), ("box", "launch"));
+            assert_eq!(args["target"]["options"]["host"], "a");
+            let script = "\"$0\" \"$@\"; echo there";
+            let launch = &args["launch"];
+            let mut inner = vec![json!("-c"), json!(script), launch["command"].clone()];
+            inner.extend(launch["args"].as_array().cloned().unwrap_or_default());
+            Ok(
+                json!({ "launch": { "command": "sh", "args": inner, "env": launch["env"] },
+                       "cleanup": { "command": "touch", "args": ["cleaned"] } }),
+            )
+        });
+    let target = |name: &str, options: Value| crate::execution_targets::Target {
+        name: name.into(),
+        kind: "com.example.sample/box".into(),
+        options,
+    };
+    let host = json!({ "host": "a" });
+    f.executions
+        .save_target(&root, &target("Box", host.clone()), None)
+        .expect("saved");
+    let configuration = |name: &str, target: &str| Configuration {
+        name: name.into(),
+        kind: COMMAND_TYPE.into(),
+        options: json!({ "program": "sh", "arguments": ["-c", "echo $A"], "environment": ["A=1"] }),
+        target: Some(target.into()),
+    };
+    save(&root, &configuration("One", "Box"), None).expect("saved");
+    save(&root, &configuration("Lost", "Gone"), None).expect("saved");
+    let run = |name: &str, mode: Mode| f.executions.start(WINDOW, name, mode, &[]);
+    let id = run("One", Mode::Run).expect("runs")["id"]
+        .as_u64()
+        .expect("id");
+    assert_eq!(finished(&f, id)["exitCode"], json!(0));
+    assert_eq!(text(&f, id, "stdout"), "1\nthere\n");
+    until("it is cleaned up", || root.join("cleaned").exists());
+
+    let id = run("Lost", Mode::Run).expect("starts")["id"]
+        .as_u64()
+        .expect("id");
+    assert_eq!(finished(&f, id)["error"]["code"], "run.target.unknown");
+    let refused = run("One", Mode::Coverage).expect_err("only here");
+    assert_eq!(refused.code(), "run.target.coverage");
+
+    // Its configurations follow a target to its new name.
+    f.executions
+        .save_target(&root, &target("Case", json!({})), Some("Box"))
+        .expect("renamed");
+    let one = crate::run_configurations::find(&root, "One").expect("there");
+    assert_eq!(one.target.as_deref(), Some("Case"));
+    let id = run("One", Mode::Run).expect("starts")["id"]
+        .as_u64()
+        .expect("id");
+    assert_eq!(finished(&f, id)["error"]["code"], "run.target.invalid");
 }

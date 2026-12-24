@@ -365,6 +365,15 @@
       },
       "here": {
         "nothing": "There is nothing here to run"
+      },
+      "target": {
+        "no-name": "A run target needs a name",
+        "exists": "A run target named ''{name}'' already exists",
+        "unknown": "There is no run target named ''{name}''",
+        "type-unknown": "Run targets of type {type} are not available; is their plugin installed and enabled?",
+        "invalid": "The settings of the run target ''{name}'' are not valid",
+        "coverage": "Coverage can only be measured on this computer",
+        "file": "{path} could not be read or written: {reason}"
       }
     },
     "debug": {
@@ -1611,6 +1620,20 @@
       "unsaved": "Not applied yet",
       "problems": "Some files in .devforge/run could not be read",
       "unnamed": "Unnamed"
+    },
+    "target": {
+      "field": "Runs on",
+      "here": "This computer",
+      "gone": "{name} (missing)",
+      "manage": "Targets…",
+      "title": "Run Targets",
+      "list": "Targets",
+      "add": "Add target",
+      "empty": "No run targets yet. Add one to run programs of this project elsewhere than on this computer.",
+      "check": "Test",
+      "found": "Reached: {about}",
+      "apply": "Apply",
+      "remove": "Remove"
     },
     "tests": {
       "title": "Tests",
