@@ -18,6 +18,12 @@ Gradle runs on the project’s JDK when its version can, otherwise on the newest
 
 Build scripts (`.gradle` and `.gradle.kts`) are highlighted as Groovy and Kotlin, and searches for a name’s usages skip their comments and strings.
 
+## Update and exclude dependencies
+
+The Dependency Analyzer lists version conflicts of a Maven module and where each artifact comes from. Click **Exclude** beside an artifact that another dependency brings to write an `<exclusion>` into the module’s POM.
+
+Choose **Dependency updates** in the Dependency Analyzer, or in the Gradle tool window, and click **Check for Updates** to find newer versions of what the build files declare. Versions in Maven properties, `gradle.properties`, script variables, and version catalogs are updated where they are written. A pre-release is offered only if you already use one. The check asks Maven Central, which sees the names of your dependencies; it does not look into private repositories or Gradle plugins.
+
 ## Language service and dependency sources
 
 After enabling Java language support, opening the first Java file may download JDT LS and prepare a Java runtime. Once available, it provides completion, hover information, definitions, and diagnostics. Use the Maven tool window to request available dependency sources. The artifact index can look in local repositories or download source JARs on demand.
