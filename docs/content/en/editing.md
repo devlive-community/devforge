@@ -24,6 +24,10 @@ Typing `(` or `,` in a call shows the parameters of the methods it may call, the
 
 **File > New Scratch File** makes a file to try something in without adding it to the project: pick a language, or type any file ending. **File > Scratch Files** lists them all, whichever project you are in; press `Delete` to move one to the trash.
 
+## Preview Markdown
+
+In a Markdown file, the eye at the top right of the editor (or **Window > Preview Markdown**) shows the text as it reads, beside the editor. The preview follows what you type and scrolls with it. Links to headings and to files of the project work, and web addresses open in your browser. Pictures in the project are shown; pictures from the web are not loaded, and their description appears instead.
+
 ## Search the project
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.
