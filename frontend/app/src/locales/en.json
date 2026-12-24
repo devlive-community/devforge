@@ -1471,6 +1471,7 @@
     },
     "console": {
       "empty": "Nothing has run yet",
+      "open": "Open {address}",
       "rerun": "Run again",
       "stop": "Stop",
       "close": "Close",

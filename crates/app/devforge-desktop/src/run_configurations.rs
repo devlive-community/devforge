@@ -49,6 +49,13 @@
 //! configuration, and its name. A type that runs tests adds `location` to a place, the same
 //! value its runner reports for the test there, so that the editor can show how it last ended.
 //!
+//! A type that runs in a way of its own what another type runs too names that type
+//! (`insteadOf = ["com.example.app/plain"]`): where both have a place on a line only its own is
+//! told, and it is asked `produce` before it.
+//!
+//! A type whose programs serve HTTP says how they write where (`addresses`, see
+//! [`crate::run_addresses`]).
+//!
 //! A type whose programs come from the project's sources says so (`builds = true`): before a run
 //! its code is asked `module` with `{project, configuration}` and answers `{module, tests}`, the
 //! module (as in the project model) whose classes run and whether its tests do, or null. The
@@ -144,6 +151,10 @@ pub struct TypeDef {
     pub builds: bool,
     /// Whether its programs run already and are only debugged.
     pub attaches: bool,
+    /// The types whose places it takes over.
+    pub instead_of: Vec<String>,
+    /// How its programs write where they listen ([`crate::run_addresses`]).
+    pub addresses: Vec<String>,
 }
 
 impl TypeDef {
@@ -187,6 +198,10 @@ struct TypePayload {
     builds: bool,
     #[serde(default)]
     attaches: bool,
+    #[serde(default)]
+    instead_of: Vec<String>,
+    #[serde(default)]
+    addresses: Vec<String>,
 }
 
 /// A build system a plugin contributes.
@@ -270,6 +285,9 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
     if parsed.attaches && parsed.debugger.is_none() {
         return Err(invalid(plugin, "attaches needs debugger"));
     }
+    for pattern in &parsed.addresses {
+        crate::run_addresses::compile(pattern).map_err(|reason| invalid(plugin, reason))?;
+    }
     Ok(TypeDef {
         plugin: plugin.clone(),
         id: format!("{plugin}/{}", parsed.id),
@@ -286,6 +304,8 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
         places: parsed.places,
         builds: parsed.builds,
         attaches: parsed.attaches,
+        instead_of: parsed.instead_of,
+        addresses: parsed.addresses,
     })
 }
 
@@ -330,6 +350,8 @@ pub fn command_type() -> TypeDef {
         places: Vec::new(),
         builds: false,
         attaches: false,
+        instead_of: Vec::new(),
+        addresses: Vec::new(),
     }
 }
 
@@ -470,7 +492,8 @@ impl RunTypes {
             .collect()
     }
 
-    /// The types that make configurations from places of files, those that run tests first.
+    /// The types that make configurations from places of files: those that run tests first,
+    /// then those that stand in for others.
     pub fn producers(&self) -> Vec<TypeDef> {
         let mut found: Vec<TypeDef> = self
             .defs
@@ -480,7 +503,7 @@ impl RunTypes {
             .filter(|d| d.produces)
             .cloned()
             .collect();
-        found.sort_by_key(|d| !d.tests);
+        found.sort_by_key(|d| (!d.tests, d.instead_of.is_empty()));
         found
     }
 

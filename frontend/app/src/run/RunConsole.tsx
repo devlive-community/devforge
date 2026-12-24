@@ -2,14 +2,14 @@
 // it ended, and a line to type into its input.
 
 import { Empty, IconButton, Input, Spinner, cn } from "@devforge/ui";
-import { Play, Square, X } from "lucide-react";
+import { Globe, Play, Square, X } from "lucide-react";
 import type { TFunction } from "i18next";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { pluginErrorMessage } from "../errors.ts";
 import { ConsoleText } from "./ConsoleText.tsx";
-import { useLinks } from "./linkStore.ts";
+import { openUrl, useLinks } from "./linkStore.ts";
 import { isActive, modeOf, type Block, type Execution } from "./model.ts";
 import { CoverageList } from "./CoverageList.tsx";
 import { useCoverage } from "./coverageStore.ts";
@@ -256,6 +256,10 @@ export function RunConsole() {
             disabled={!isActive(current)}
             onClick={() => void stop(current.id)}
           />
+          {current.state === "running" &&
+            current.addresses?.map((address) => (
+              <IconButton key={address} size="sm" label={t("run.console.open", { address })} icon={<Globe size={14} />} onClick={() => openUrl(address)} />
+            ))}
         </div>
         {current.tests && (
           <TestTree

@@ -126,3 +126,16 @@ fn the_launcher_service_offers_the_forms_choices() {
     let answer = call_service(JvmPlugin::default(), "launch", json!({ "options": {} }));
     assert_eq!(answer["error"]["data"]["code"], "plugin.params.invalid");
 }
+
+#[test]
+fn the_launcher_service_tells_what_a_source_runs() {
+    let source = json!({ "path": "/p/App.java", "text": "package a;\nclass App {\n  static void main(String[] args) {}\n}\n" });
+    let answer = call_service(JvmPlugin::default(), "places", source.clone());
+    let line = |line: u32| json!({ "line": line, "name": "App" });
+    assert_eq!(answer["result"]["places"], json!([line(1), line(2)]));
+    let answer = call_service(JvmPlugin::default(), "produce", source);
+    assert_eq!(
+        answer["result"],
+        json!({ "name": "App", "options": { "mainClass": "a.App" } })
+    );
+}

@@ -21,6 +21,8 @@ export interface Execution {
   tests?: boolean;
   /** What it does with the whole project, for one that runs no configuration. */
   build?: BuildAction | null;
+  /** Where its program said it can be reached. */
+  addresses?: string[];
 }
 
 /** How a configuration is started. */

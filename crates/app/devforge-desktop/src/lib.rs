@@ -73,6 +73,7 @@ mod projects;
 mod quit;
 mod recent;
 mod refactorings;
+mod run_addresses;
 mod run_configurations;
 mod run_history;
 mod search;

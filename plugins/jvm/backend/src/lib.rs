@@ -20,7 +20,9 @@
 //! Its service `devforge:jvm/launcher@1.0.0` (implementation `launcher`) starts main classes
 //! for plugins that depend on it, with their own run configuration types: `launch` and `debug`
 //! (`{project, options}`, the options of an `application` configuration) answer as the
-//! platform's `launch` and `debug` do, `choices` (`{project, key}`) as the form's.
+//! platform's `launch` and `debug` do, `choices` (`{project, key}`) as the form's, `places`
+//! (`{path, text}`) and `produce` (the same) as for the lines and the configuration of a
+//! source that declares a main method.
 //!
 //! Its service `devforge:jvm/classes@1.0.0` (implementation `classes`) is for debuggers that
 //! replace classes in a running JVM (see [`classes`]).
@@ -250,6 +252,17 @@ impl JvmPlugin {
     }
 }
 
+/// The configuration (`produce`) or the lines (`places`) that run the source `args` give.
+fn in_source(method: &str, args: &Value) -> Value {
+    let path = std::path::Path::new(args["path"].as_str().unwrap_or_default());
+    let text = args["text"].as_str().unwrap_or_default();
+    if method == "produce" {
+        choices::produce(path, text).unwrap_or(Value::Null)
+    } else {
+        json!({ "places": choices::places(path, text) })
+    }
+}
+
 impl Plugin for JvmPlugin {
     fn call_extension(
         &self,
@@ -263,16 +276,7 @@ impl Plugin for JvmPlugin {
             (run::IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
             (run::IMPLEMENTATION, "module") => Self::module(host, parse(args)?),
             (run::IMPLEMENTATION, "choices") => self.choices(host, parse(args)?),
-            (run::IMPLEMENTATION, "produce") => {
-                let path = args["path"].as_str().unwrap_or_default();
-                let text = args["text"].as_str().unwrap_or_default();
-                Ok(choices::produce(std::path::Path::new(path), text).unwrap_or(Value::Null))
-            }
-            (run::IMPLEMENTATION, "places") => {
-                let path = args["path"].as_str().unwrap_or_default();
-                let text = args["text"].as_str().unwrap_or_default();
-                Ok(json!({ "places": choices::places(std::path::Path::new(path), text) }))
-            }
+            (run::IMPLEMENTATION, "produce" | "places") => Ok(in_source(method, &args)),
             (run::IMPLEMENTATION, "debug")
                 if args["configuration"]["type"]
                     .as_str()
@@ -326,6 +330,7 @@ impl Plugin for JvmPlugin {
 
     fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
         let answer = match (call.implementation.as_str(), call.method.as_str()) {
+            (LAUNCHER, method @ ("produce" | "places")) => Ok(in_source(method, &call.args)),
             (LAUNCHER, "launch") => {
                 parse::<LauncherArgs>(call.args).and_then(|args| self.launch(cx, args.into()))
             }

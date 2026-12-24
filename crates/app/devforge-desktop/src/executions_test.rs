@@ -942,3 +942,92 @@ fn the_module_of_a_file_is_built_by_its_build_system() {
     let error = make("/p/B.txt").expect_err("of no module");
     assert_eq!(error.code(), "run.build.no-module");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_program_tells_where_it_listens() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    let payload = |addresses: Value| json!({ "id": "app", "title": "t", "impl": "app", "schema": { "type": "object" }, "addresses": addresses });
+    assert!(type_def(&manifest, &payload(json!(["port \\d+"]))).is_err());
+    let def = type_def(&manifest, &payload(json!([r"on port (?P<port>\d+)"]))).expect("type");
+    f.types.add(def);
+    f.executions
+        .set_caller(|_plugin, _implementation, _method, _args, _timeout| {
+            Ok(json!({ "command": "sh", "args": ["-c", "echo up on port 8081; read line"] }))
+        });
+    let own = PluginId::parse("com.example.sample").expect("id");
+    let ask = |method: &str, params: Value| {
+        f.executions
+            .plugin_request(&own, method, params)
+            .expect("answer")
+    };
+    let started = ask(
+        "run/start",
+        json!({ "window": WINDOW, "configuration": { "name": "Shop", "type": "app" } }),
+    );
+    assert_eq!(started["addresses"], json!([]));
+    let id = started["id"].as_u64().expect("id");
+    until("it listens", || {
+        summary(&f, id)["addresses"] == json!(["http://localhost:8081"])
+    });
+    let running = ask("run/running", json!({ "project": f.dir.path() }));
+    assert_eq!(running["running"][0]["name"], "Shop");
+    assert_eq!(running["running"][0]["type"], "com.example.sample/app");
+    assert_eq!(
+        running["running"][0]["addresses"],
+        json!(["http://localhost:8081"])
+    );
+    let elsewhere = ask("run/running", json!({ "project": "/elsewhere" }));
+    assert_eq!(elsewhere, json!({ "running": [] }));
+
+    f.executions.input(id, "\n").expect("input");
+    finished(&f, id);
+    let running = ask("run/running", json!({ "project": f.dir.path() }));
+    assert_eq!(running, json!({ "running": [] }));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_type_stands_in_for_another_where_both_run_a_line() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    let payload = |id: &str, instead: Value| json!({ "id": id, "title": "t", "impl": id, "schema": { "type": "object" }, "produces": true, "places": [".java"], "insteadOf": instead });
+    for (id, instead) in [
+        ("plain", json!([])),
+        ("special", json!(["com.example.sample/plain"])),
+    ] {
+        f.types
+            .add(type_def(&manifest, &payload(id, instead)).expect("type"));
+    }
+    f.executions
+        .set_caller(|_plugin, implementation, method, _args, _timeout| {
+            Ok(match (method, implementation) {
+                ("places", "plain") => {
+                    json!({ "places": [{ "line": 1, "name": "A" }, { "line": 7, "name": "A" }] })
+                }
+                ("places", _) => json!({ "places": [{ "line": 1, "name": "A" }] }),
+                ("produce", _) => json!({ "name": "A", "options": { "by": implementation } }),
+                _ => json!({ "command": "true" }),
+            })
+        });
+    let file = f.dir.path().join("A.java");
+    let places = f.executions.places(WINDOW, &file, "").expect("places");
+    let told: Vec<(usize, &str)> = places.iter().map(|p| (p.line, p.kind.as_str())).collect();
+    assert_eq!(
+        told,
+        [
+            (1, "com.example.sample/special"),
+            (7, "com.example.sample/plain")
+        ]
+    );
+    let made = f.executions.produce(f.dir.path(), &file, "", 1, None);
+    let made = made.expect("asked").expect("made");
+    assert_eq!(made.options["by"], "special");
+}

@@ -39,6 +39,10 @@
 //! `type` of the one chosen. `location` is how the test runner describes what is there (see
 //! `run/test`), for the editor to show how it last ended.
 //!
+//! A summary's `addresses` are where the program said it can be reached (see
+//! [`crate::run_addresses`]). A plugin's code asks `run/running` (`{project}` → `{running:
+//! [{name, type, started, addresses}]}`) for the programs of a project that run, newest first.
+//!
 //! Before anything runs the project's unsaved files are saved, and what a type builds from the
 //! project's sources is built (unless the user turned that off, see [`Executions::set_before`]):
 //! the build writes to the run's own output, and one that fails is the end of the run.
@@ -73,6 +77,7 @@ use serde_json::{Value, json};
 use crate::coverage::{ATTACH, Coverage, Measurer, REPORT, ReportAnswer};
 use crate::debugger::{DebugSink, DebugStart, Debugger};
 use crate::projects::Shell;
+use crate::run_addresses::Addresses;
 use crate::run_configurations::{
     self, BUILD, BuildAction, Configuration, DEBUG, LAUNCH, LOCATE, MAKE, MODULE, PLACES, PRODUCE,
     RunTypes, Starter, TypeDef,
@@ -322,6 +327,8 @@ struct Execution {
     partial: bool,
     /// Set as a program whose coverage is measured starts.
     measured: OnceLock<Measured>,
+    /// Where its program said it can be reached.
+    addresses: Mutex<Addresses>,
     inner: Mutex<Inner>,
 }
 
@@ -334,6 +341,7 @@ struct Tests {
 
 impl Execution {
     fn summary(&self) -> Value {
+        let addresses = lock(&self.addresses).found().to_vec();
         let inner = lock(&self.inner);
         json!({
             "id": self.id,
@@ -349,6 +357,7 @@ impl Execution {
             "signal": inner.signal,
             "error": inner.error,
             "stopped": inner.stopped,
+            "addresses": addresses,
         })
     }
 
@@ -458,6 +467,11 @@ impl Produced {
     fn no_options() -> Value {
         json!({})
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct RunningParams {
+    project: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -689,11 +703,16 @@ impl Executions {
 
     fn emit(&self, execution: &Execution, stream: &'static str, text: &str) {
         execution.keep(stream, text);
+        let told =
+            matches!(stream, "stdout" | "stderr") && lock(&execution.addresses).push(stream, text);
         self.windows.notify(
             &execution.window,
             OUTPUT,
             json!({ "execution": execution.id, "stream": stream, "text": text }),
         );
+        if told {
+            self.announce(execution);
+        }
     }
 
     /// Starts the configuration called `name` of `window`'s project; `tests`, when not empty,
@@ -805,7 +824,8 @@ impl Executions {
     }
 
     /// The lines of the file at `path` (its text `text`) that can be run, in order; tests before
-    /// other types on one line. A type that fails is left out.
+    /// other types on one line, and none of a type another there stands in for. A type that
+    /// fails is left out.
     pub fn places(&self, window: &str, path: &Path, text: &str) -> Result<Vec<Place>> {
         let defs = self.types.placers(path);
         let Some(caller) = self.caller.get().filter(|_| !defs.is_empty()) else {
@@ -813,7 +833,9 @@ impl Executions {
         };
         let root = self.root(window)?;
         let params = json!({ "project": root, "path": path, "text": text });
-        let mut found = Vec::new();
+        let mut found: Vec<Place> = Vec::new();
+        // The lines and types that another type stands in for.
+        let mut taken: Vec<(usize, String)> = Vec::new();
         for def in defs {
             let Starter::Code { implementation } = &def.starter else {
                 continue;
@@ -834,7 +856,11 @@ impl Executions {
             .and_then(from_value::<RawPlaces>);
             match answer {
                 Ok(answer) => found.extend(answer.places.into_iter().map(|place| Place {
-                    line: place.line,
+                    line: {
+                        let instead = def.instead_of.iter().cloned();
+                        taken.extend(instead.map(|kind| (place.line, kind)));
+                        place.line
+                    },
                     name: place.name,
                     kind: def.id.clone(),
                     tests: def.tests,
@@ -847,6 +873,11 @@ impl Executions {
                 }
             }
         }
+        found.retain(|place| {
+            !taken
+                .iter()
+                .any(|(line, kind)| *line == place.line && *kind == place.kind)
+        });
         found.sort_by_key(|place| place.line);
         Ok(found)
     }
@@ -890,7 +921,12 @@ impl Executions {
     /// What a plugin's code asks: `run/start {window, configuration: {name, type, options},
     /// debug?}` runs a configuration of one of the plugin's own types (`type` is its id within
     /// the plugin) in `window` without saving it, such as a goal a tool window offers.
+    /// `run/running` tells which programs run.
     pub fn plugin_request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
+        if method == "run/running" {
+            let RunningParams { project } = from_value(params)?;
+            return Ok(self.running(&project));
+        }
         if method != "run/start" {
             return Err(Error::new("process.rpc.method-not-found").with("method", method));
         }
@@ -1009,6 +1045,39 @@ impl Executions {
         Ok(summary)
     }
 
+    /// How programs of the type `kind` write where they listen.
+    fn address_patterns(&self, kind: &str) -> Vec<regex::Regex> {
+        let patterns = self.types.get(kind).map(|def| def.addresses);
+        patterns
+            .into_iter()
+            .flatten()
+            .filter_map(|pattern| crate::run_addresses::compile(&pattern).ok())
+            .collect()
+    }
+
+    /// The programs that run in the windows of the project at `project`, newest first.
+    fn running(&self, project: &Path) -> Value {
+        let mut found: Vec<Arc<Execution>> = lock(&self.executions)
+            .values()
+            .filter(|e| e.build.is_none() && lock(&e.inner).phase == Phase::Running)
+            .cloned()
+            .collect();
+        found.retain(|e| self.root(&e.window).is_ok_and(|root| root == project));
+        found.sort_by_key(|e| std::cmp::Reverse(e.id));
+        let running: Vec<Value> = found
+            .iter()
+            .map(|e| {
+                json!({
+                    "name": e.name,
+                    "type": e.kind,
+                    "started": e.started,
+                    "addresses": lock(&e.addresses).found(),
+                })
+            })
+            .collect();
+        json!({ "running": running })
+    }
+
     /// A new execution of `window`, starting; the finished ones of its name make way.
     fn open(
         &self,
@@ -1030,6 +1099,7 @@ impl Executions {
             tests: tests.then(Mutex::default),
             partial,
             measured: OnceLock::new(),
+            addresses: Mutex::new(Addresses::new(self.address_patterns(&configuration.kind))),
             inner: Mutex::new(Inner {
                 phase: Phase::Starting,
                 exit_code: None,

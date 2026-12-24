@@ -19,3 +19,5 @@ Java debugging uses a debug adapter and the Java language service. Its first run
 A JUnit configuration can run tests by class, method, package, or module. The run console presents a test tree. Open a test’s source, rerun a selection, or rerun failed tests.
 
 JUnit Platform supports JUnit 5 and 6, and can run JUnit 4 tests through the project’s Vintage engine.
+
+When a program such as a Spring Boot application writes the address it listens on, a globe button beside its output opens that address in the browser. With the Spring Boot plugin, the marks beside an application's class run it as a Spring Boot application.

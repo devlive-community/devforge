@@ -745,6 +745,13 @@ impl Host {
         Ok(())
     }
 
+    /// The programs run configurations of `project` started that run now, newest first:
+    /// `[{name, type, started, addresses}]`, `addresses` where each said it can be reached.
+    pub fn running(&self, project: &std::path::Path) -> Result<Vec<Value>> {
+        let answer = self.request("run/running", json!({ "project": project }))?;
+        Ok(answer["running"].as_array().cloned().unwrap_or_default())
+    }
+
     /// The files open in editors, absolute.
     pub fn open_documents(&self) -> Result<Vec<std::path::PathBuf>> {
         let answer = self.request("editor/documents", json!({}))?;

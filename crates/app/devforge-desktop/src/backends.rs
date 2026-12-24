@@ -474,7 +474,7 @@ impl HostHandler for BackendEvents {
             let settings = self.settings.as_ref().ok_or_else(not_found)?;
             return settings.plugin_request(plugin, method, params);
         }
-        if method == "run/start" {
+        if matches!(method, "run/start" | "run/running") {
             let executions = self.executions.as_ref().ok_or_else(not_found)?;
             return executions.plugin_request(plugin, method, params);
         }

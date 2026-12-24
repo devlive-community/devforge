@@ -61,7 +61,7 @@ function openAt(path: string, { line, column }: { line: number; column: number }
   void openFile(path, { reveal: { line: line - 1, from: at, to: at } });
 }
 
-function openUrl(url: string): void {
+export function openUrl(url: string): void {
   void core()
     ?.then((client) => client.request("shell/openUrl", { url }))
     .catch(() => undefined);
