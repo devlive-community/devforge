@@ -10,7 +10,7 @@ const dir = new URL("../../../../plugins/textmate/grammars/", import.meta.url);
 const load = (name: string) => JSON.parse(readFileSync(new URL(`${name}.tmLanguage.json`, dir), "utf8")) as RawGrammar;
 
 const registry = new Registry((pattern, reason) => assert.fail(`${pattern}: ${String(reason)}`));
-for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin"]) registry.add(load(name));
+for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx"]) registry.add(load(name));
 
 /** `text` tokenized, as `piece:style` for every styled token. */
 function styled(scope: string, text: string): string[] {
@@ -209,4 +209,76 @@ test("a hundred thousand lines of java tokenize quickly", () => {
   // Generous: the editor only tokenizes what is on screen first; this guards against regressions.
   assert.ok(elapsed < 5000, `took ${Math.round(elapsed)} ms`);
   console.log(`100k java lines: ${Math.round(elapsed)} ms`);
+});
+
+test("typescript", () => {
+  const out = styled(
+    "source.ts",
+    [
+      "/** Docs @param a */",
+      'import type { A } from "./a.ts";',
+      "@Service()",
+      "export abstract class Shop<T> extends Base implements Open {",
+      "  private readonly names: Map<string, number> = new Map();",
+      "  type = 1;",
+      "  async find(id: string): Promise<void> { return this.load(MAX_SIZE, 0x1F, 1.5e3); }",
+      "}",
+      "const add = (a: number) => a / 2 / 3;",
+      "type Id = string | undefined;",
+      "const found = /a[/]\\/b/gi.test(x);",
+      "const text = `a ${format({ b: 1 })} c`; // done",
+      "const object = { if: 1, new: 2 };",
+    ].join("\n"),
+  );
+  for (const expected of [
+    "/** Docs :comment",
+    "import:keyword",
+    "from:keyword",
+    '"./a.ts":string',
+    "Service:annotation",
+    "abstract:modifier",
+    "class:keyword",
+    "Shop:type",
+    "extends:modifier",
+    "readonly:modifier",
+    "string:keyword",
+    "Promise:type",
+    "find:function",
+    "load:function",
+    "0x1F:number",
+    "add:function",
+    "Id:type",
+    "format:function",
+    " c`:string",
+    "// done:comment",
+  ]) {
+    assert.ok(out.includes(expected), `${expected} in ${out.join(" | ")}`);
+  }
+  assert.ok(out.some((piece) => piece.startsWith("/a[/]")), "a regular expression is one piece");
+  assert.ok(!out.some((piece) => piece.includes("/ 2 /")), "a division is none");
+  assert.equal(out.filter((piece) => piece === "new:keyword").length, 1, "a key of an object is no keyword");
+});
+
+test("jsx in javascript and typescript", () => {
+  for (const scope of ["source.js", "source.tsx"]) {
+    const out = styled(
+      scope,
+      [
+        "const View = () => (",
+        '  <Panel title="Hi" wide onClick={() => go(1)}>',
+        "    if this is text <b>bold</b> {count > 1 ? <i /> : null}",
+        "  </Panel>",
+        ");",
+        "const after = a < b;",
+        "return 1;",
+      ].join("\n"),
+    );
+    for (const expected of ["const:keyword", "View:function", "go:function", "1:number", "null:constant", "return:keyword", '"Hi":string']) {
+      assert.ok(out.includes(expected), `${scope}: ${expected} in ${out.join(" | ")}`);
+    }
+    assert.ok(!out.includes("if:keyword"), `${scope}: text in a tag is not code`);
+    for (const tag of ["Panel", "b", "i"]) {
+      assert.ok(out.some((piece) => piece.startsWith(`${tag}:`) && !piece.endsWith(":variable")), `${scope}: ${tag} in ${out.join(" | ")}`);
+    }
+  }
 });

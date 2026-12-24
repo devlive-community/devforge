@@ -119,10 +119,12 @@ fn the_official_plugins_declare_valid_languages() {
             "dockerfile",
             "groovy",
             "java",
+            "javascript",
             "json",
             "kotlin",
             "properties",
             "sql",
+            "typescript",
             "xml",
             "yaml"
         ]
