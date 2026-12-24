@@ -20,6 +20,7 @@ fn platform_pages_list_their_settings_in_order() {
         [
             "appearance",
             "editor",
+            "templates",
             "system",
             "languages",
             "network",

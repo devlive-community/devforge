@@ -16,6 +16,8 @@ export type Control =
   | { kind: "capabilityRoutes" }
   /** The provider, model and effort of each AI role. */
   | { kind: "aiRoles" }
+  /** The user's own live templates. */
+  | { kind: "liveTemplates" }
   | { kind: "select"; options: { value: string; title: string | null }[] }
   | { kind: "number"; integer: boolean; minimum: number | null; maximum: number | null }
   | { kind: "text" }
@@ -38,6 +40,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "networkCheck") return { kind: "networkCheck" };
   if (schema["x-control"] === "capabilityRoutes") return { kind: "capabilityRoutes" };
   if (schema["x-control"] === "aiRoles") return { kind: "aiRoles" };
+  if (schema["x-control"] === "liveTemplates") return { kind: "liveTemplates" };
   if (schema["x-control"] === "telemetryUsage") return { kind: "telemetryUsage" };
   if (schema["x-control"] === "updateChannel") {
     const select = controlFor({ ...schema, "x-control": undefined });
@@ -144,4 +147,43 @@ export function withRole(value: unknown, role: string, route: AiRoute | null): R
   if (route) roles[role] = route.effort ? route : { provider: route.provider, model: route.model };
   else delete roles[role];
   return roles;
+}
+
+/** A live template of the user's own, as the setting `templates.custom` keeps it. */
+export interface CustomTemplate {
+  abbreviation: string;
+  description?: string;
+  body: string;
+  extensions: string[];
+}
+
+/** The templates in the setting's `value`; what is not one is left out. */
+export function templatesOf(value: unknown): CustomTemplate[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((one: unknown): one is CustomTemplate => {
+    const t = one as Partial<CustomTemplate> | null;
+    return typeof t?.abbreviation === "string" && typeof t.body === "string" && Array.isArray(t.extensions);
+  });
+}
+
+/** File name endings typed as `.java, kt`, each with its dot. */
+export function extensionsOf(text: string): string[] {
+  const found = text.split(/[\s,;]+/).filter(Boolean);
+  return [...new Set(found.map((one) => (one.startsWith(".") ? one : `.${one.replace(/^\*\.?/, "")}`)))].filter((one) => one.length > 1);
+}
+
+export type TemplateProblem = "abbreviation" | "duplicate" | "extensions" | "body" | "fields";
+
+/** What keeps `template` from working next to `others`, or null; the core reads it the same way. */
+export function templateProblem(template: CustomTemplate, others: CustomTemplate[]): TemplateProblem | null {
+  if (!/^[\p{Alphabetic}\p{N}_]+$/u.test(template.abbreviation)) return "abbreviation";
+  const shares = (other: CustomTemplate) => other.extensions.some((e) => template.extensions.includes(e));
+  if (others.some((other) => other.abbreviation === template.abbreviation && shares(other))) return "duplicate";
+  if (template.extensions.length === 0) return "extensions";
+  if (!template.body.trim()) return "body";
+  // Every other piece between dollars is a field's name; none is a dollar itself.
+  const pieces = template.body.split("$");
+  const names = pieces.filter((_, index) => index % 2 === 1);
+  if (pieces.length % 2 === 0 || names.some((name) => !/^[\p{Alphabetic}\p{N}_]*$/u.test(name))) return "fields";
+  return null;
 }

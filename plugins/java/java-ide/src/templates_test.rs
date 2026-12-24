@@ -1,4 +1,4 @@
-use super::{DECLARATION, EXPRESSION, OTHER, STATEMENT, template_contexts};
+use super::{DECLARATION, EXPRESSION, OTHER, STATEMENT, surround_contexts, template_contexts};
 
 /// The contexts where `|` stands in `marked`, with `|` taken out.
 fn at(marked: &str) -> Vec<&'static str> {
@@ -64,4 +64,46 @@ fn nothing_in_comments_or_strings_and_other_outside_classes() {
     assert_eq!(at("|cl"), [OTHER]);
     assert_eq!(at("package p;\n|cl"), [OTHER]);
     assert_eq!(at("class A {}\n|cl"), [OTHER]);
+}
+
+/// The contexts of what is between the two `|` of `text`.
+fn around(text: &str) -> Vec<&'static str> {
+    let start = text.find('|').expect("start");
+    let end = text.rfind('|').expect("end") - 1;
+    surround_contexts(&text.replace('|', ""), start, end)
+}
+
+#[test]
+fn only_whole_statements_or_expressions_are_surrounded() {
+    assert_eq!(around("class A { void m() { |a();| b(); } }"), [STATEMENT]);
+    assert_eq!(around("class A { void m() { |a(); b();| } }"), [STATEMENT]);
+    assert_eq!(
+        around("class A { void m() { |// why\n int x = 1; if (x > 0) { b(); }| c(); } }"),
+        [STATEMENT]
+    );
+    assert_eq!(
+        around("class A { void m() { if (a) |b();| } }"),
+        [STATEMENT]
+    );
+    assert_eq!(
+        around("class A { void m(int x) { switch (x) { case 1: |a(); break;| } } }"),
+        [STATEMENT]
+    );
+    assert_eq!(
+        around("class A { void m() { int x = |a + b|; } }"),
+        [EXPRESSION]
+    );
+    assert_eq!(around("class A { void m() { |a()|; } }"), [EXPRESSION]);
+    for half in [
+        "class A { void m() { |a(); b|(); } }",
+        "class A { void m() { |if (a) {| b(); } } }",
+        "class A { void m() { x = a |+ b|; } }",
+        "class A { void m() { // |a| b\n } }",
+        "class A { void m(int x) { switch (x) { |case 1: a();| } } }",
+        "class A { void m(int x) { switch (x) { case 1 -> |a();| } } }",
+        "class A { |void m() {}| }",
+        "class A { void m() { |// only| \n } }",
+    ] {
+        assert!(around(half).is_empty(), "{half}");
+    }
 }

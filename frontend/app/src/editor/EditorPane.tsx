@@ -54,7 +54,7 @@ import {
 } from "./store.ts";
 import { choosePlace } from "./PlacePicker.tsx";
 import { closeChange, showChange } from "./ChangePopup.tsx";
-import { chooseGeneration } from "./GenerateChooser.tsx";
+import { chooseGeneration, chooseRow } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
 import { onCoverage } from "../run/coverageStore.ts";
 import type { RunMode } from "../run/model.ts";
@@ -188,26 +188,29 @@ export function EditorPane({
         },
         (reason: unknown) => console.warn("templates/abbreviations", reason),
       );
-    const templatesAt = async (version: number, offset: number, exact: boolean): Promise<TemplatesAt> => {
+    /** The templates `method` answers for `version`, with their descriptions in words. */
+    const askTemplates = async (method: string, version: number, params: Record<string, unknown>): Promise<TemplatesAt> => {
       const answer = await call<{
         version: number;
         from: number;
         to: number;
-        items: { abbreviation: string; description: string; plugin: string; snippet: string }[];
-      }>("templates/at", { offset, exact });
+        // Without a plugin the template is the user's, and so are its words.
+        items: { abbreviation: string; description: string; plugin: string | null; snippet: string }[];
+      }>(method, params);
       if (answer.version !== version) return { ...answer, items: [] };
       const client = await core();
-      const plugins = [...new Set(answer.items.map((item) => item.plugin))];
+      const plugins = [...new Set(answer.items.flatMap((item) => (item.plugin ? [item.plugin] : [])))];
       if (client && plugins.length > 0) await loadNamespaces(client, plugins);
       return {
         ...answer,
         items: answer.items.map((item) => ({
           abbreviation: item.abbreviation,
-          description: pluginText(item.plugin, item.description),
+          description: item.plugin ? pluginText(item.plugin, item.description) : item.description,
           snippet: item.snippet,
         })),
       };
     };
+    const templatesAt = (version: number, offset: number, exact: boolean) => askTemplates("templates/at", version, { offset, exact });
     const loadInfo = () =>
       void call<LanguageInfo>("language/info", {}).then(
         (answer) => {
@@ -357,6 +360,16 @@ export function EditorPane({
     });
     loadInfo();
     loadTemplates();
+    // The user's own templates, changed on the settings page.
+    let stopTemplates: (() => void) | undefined;
+    let templatesWanted = true;
+    void core()?.then((client) => {
+      if (!templatesWanted) return;
+      stopTemplates = client.subscribe("settings/changed", (params) => {
+        const keys = (params as { keys?: string[] } | null)?.keys ?? [];
+        if (keys.includes("templates.custom")) loadTemplates();
+      });
+    });
     const detachRevealer = attachRevealer(tab.key, ({ line, from, to, name }) => {
       if (!shown.current) return false;
       return created.reveal(line, from, to, name);
@@ -463,6 +476,24 @@ export function EditorPane({
         } else if (!created.applyEdits(answer.version, answer.edits, answer.cursor)) {
           created.view.focus();
         }
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    };
+    // Edit > Surround With: a template around the code selected, or the line of the cursor.
+    const surroundWith = async () => {
+      try {
+        const version = await settled(created.sync);
+        if (version === null) return;
+        const { from, to } = created.view.state.selection.main;
+        const found = await askTemplates("templates/surround", version, { from, to });
+        if (found.items.length === 0) {
+          toast({ title: i18next.t("editor.surround.nothing") });
+          return;
+        }
+        const index = await chooseRow(i18next.t("editor.surround.title"), found.items.map((item) => item.description || item.abbreviation));
+        const item = index === null ? undefined : found.items[index];
+        if (!item || !created.insertTemplate(version, found.from, found.to, item.snippet)) created.view.focus();
       } catch (reason) {
         toast({ title: errorText(reason), tone: "danger" });
       }
@@ -905,6 +936,7 @@ export function EditorPane({
         if (command === "reformatCode") void reformat();
         else if (command === "annotate") void annotate();
         else if (command === "generate") void generate();
+        else if (command === "surroundWith") void surroundWith();
         else if (command === "rename") void rename();
         else if (command === "move") void move();
         else if (command === "inline") void inline();
@@ -1188,6 +1220,8 @@ export function EditorPane({
       created.view.dom.removeEventListener("contextmenu", onContextMenu);
       detach();
       detachRevealer();
+      templatesWanted = false;
+      stopTemplates?.();
       created.destroy();
       editor.current = null;
     };

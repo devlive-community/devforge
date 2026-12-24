@@ -315,16 +315,21 @@ pub fn format(args: Value, style: &JavaStyle) -> Result<Value> {
 
 /// `templateContexts` of the live template point: `{text, offset}` (the rest of `{path,
 /// version, text, offset}` is not needed; `offset` in bytes, where the abbreviation starts) to
-/// the contexts there. It reads the text alone, so it answers before the project's model.
+/// the contexts there, or of the code from there to `end` when a template is to surround it. It reads the text alone, so it answers before the project's model.
 pub fn template_contexts(args: Value) -> Result<Value> {
     #[derive(serde::Deserialize)]
     struct Args {
         text: String,
         offset: usize,
+        #[serde(default)]
+        end: Option<usize>,
     }
-    let Args { text, offset } = serde_json::from_value(args)
+    let Args { text, offset, end } = serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
-    Ok(json!(devforge_java_ide::template_contexts(&text, offset)))
+    Ok(json!(match end {
+        Some(end) => devforge_java_ide::surround_contexts(&text, offset, end),
+        None => devforge_java_ide::template_contexts(&text, offset),
+    }))
 }
 
 /// `index` of the stub index point: `{path, text}` to the keys of each Java stub index, with

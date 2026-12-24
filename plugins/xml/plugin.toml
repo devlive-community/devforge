@@ -26,3 +26,23 @@ blockComments = [["<!--", "-->"]]
 id = "xml"
 impl = "xml"
 extensions = [".xml", ".pom", ".xsd", ".xsl", ".xslt", ".wsdl", ".svg", ".fxml", ".jnlp", ".plist", ".iml", ".csproj", ".props", ".targets", ".resx", ".xaml", ".tld"]
+
+# Edit > Surround With in XML files; the tag's name is typed once for both ends.
+[[extensions."org.devlive.devforge.platform.liveTemplate"]]
+id = "xml"
+extensions = [".xml", ".pom", ".xsd", ".xsl", ".xslt", ".wsdl", ".svg", ".fxml", ".jnlp", ".plist", ".iml", ".csproj", ".props", ".targets", ".resx", ".xaml", ".tld"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundTag"
+description = "xml.surround.tag"
+body = "<$TAG$>\n\t$SELECTION$\n</$TAG$>"
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundInlineTag"
+description = "xml.surround.inlineTag"
+body = "<$TAG$>$SELECTION$</$TAG$>"
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundCdata"
+description = "xml.surround.cdata"
+body = "<![CDATA[$SELECTION$]]>"

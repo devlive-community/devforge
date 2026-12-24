@@ -37,13 +37,13 @@ fn a_template_becomes_a_snippet_with_numbered_fields() {
     );
     fori.defaults.insert("INDEX".into(), "i".into());
     assert_eq!(
-        snippet(&fori),
+        snippet(&fori, ""),
         "for (int ${1:i} = 0; ${1:i} < ${2:}; ${1:i}++) {\n\t${0}\n}"
     );
     // The cursor ends at the end when the template does not say; `$$` is a dollar, and
     // braces that would read as a field or lose a backslash are escaped.
     assert_eq!(
-        snippet(&template("cost", "\"$$\" + $X$ + \"$${a}\\{\"")),
+        snippet(&template("cost", "\"$$\" + $X$ + \"$${a}\\{\""), ""),
         "\"$\" + ${1:} + \"$\\{a}\\\\{\"${0}"
     );
 }
@@ -152,5 +152,100 @@ fn templates_are_offered_by_prefix_where_their_context_applies() {
             .abbreviations(&documents, id)
             .expect("words")
             .is_empty()
+    );
+}
+
+#[test]
+fn a_template_surrounds_what_is_selected() {
+    let text = "class A {\n    void m() {\n        a();\n        if (b) {\n            c(${x});\n        }\n    }\n}\n";
+    let (_dir, documents, id) = open("A.sample", text);
+    let templates = Templates::default();
+    let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let seen = Arc::clone(&asked);
+    templates.set_caller(move |_, _, _, args| {
+        seen.lock().expect("lock").push(args.clone());
+        Ok(json!(["statement"]))
+    });
+    let mut wrap = template("ifs", "if ($CONDITION$) {\n\t$SELECTION$\n}");
+    wrap.contexts = vec!["statement".into()];
+    let mut parens = template("parens", "($SELECTION$)");
+    parens.contexts = vec!["expression".into()];
+    templates.add(super::TemplateSet {
+        plugin: plugin(),
+        implementation: Some("ctx".into()),
+        extensions: vec![".sample".into()],
+        filenames: Vec::new(),
+        templates: vec![wrap, parens, template("so", "x")],
+    });
+    // Both statements, chosen with the blanks around them.
+    let from = text.find("        a();").expect("a");
+    let to = text.find("    }\n}").expect("end");
+    let found = templates.surround(&documents, id, from, to).expect("found");
+    assert_eq!((found.from, found.to), (from + 8, to - 1));
+    assert_eq!(found.items.len(), 1);
+    assert_eq!(
+        found.items[0].snippet,
+        "if (${1:}) {\n\ta();\n\tif (b) {\n\t    c($\\{x});\n\t}\n}${0}"
+    );
+    {
+        let asked = asked.lock().expect("lock");
+        assert_eq!(asked[0]["offset"], from + 8);
+        assert_eq!(asked[0]["end"], to - 1);
+    }
+    // Nothing selected: the line. A blank one has nothing to surround.
+    let line = templates
+        .surround(&documents, id, from + 10, from + 10)
+        .expect("line");
+    assert_eq!((line.from, line.to), (from + 8, from + 12));
+    let end = text.len();
+    let blank = templates.surround(&documents, id, end, end).expect("blank");
+    assert!(blank.items.is_empty());
+    // One that surrounds is not typed.
+    assert_eq!(
+        templates.abbreviations(&documents, id).expect("words"),
+        ["so"]
+    );
+}
+
+#[test]
+fn the_users_templates_come_first_and_replace_a_plugins() {
+    let (_dir, documents, id) = open("A.sample", "so");
+    let templates = Templates::default();
+    templates.add(super::TemplateSet {
+        plugin: plugin(),
+        implementation: None,
+        extensions: vec![".sample".into()],
+        filenames: Vec::new(),
+        templates: vec![template("sout", "plugin"), template("sort", "sort")],
+    });
+    templates.set_custom(|| {
+        json!([
+            {"abbreviation": "sout", "description": "Mine", "body": "mine($X$)", "extensions": [".Sample"]},
+            {"abbreviation": "sob", "body": "broken $X", "extensions": [".sample"]},
+            {"abbreviation": "soc", "body": "elsewhere", "extensions": [".other"]},
+        ])
+    });
+    let found = templates.at(&documents, id, 2, false).expect("at");
+    let items: Vec<_> = found
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.abbreviation.as_str(),
+                i.plugin.is_some(),
+                i.snippet.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        items,
+        [
+            ("sout", false, "mine(${1:})${0}"),
+            ("sort", true, "sort${0}")
+        ]
+    );
+    assert_eq!(
+        templates.abbreviations(&documents, id).expect("words"),
+        ["sort", "sout"]
     );
 }

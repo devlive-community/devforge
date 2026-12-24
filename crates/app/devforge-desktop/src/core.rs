@@ -465,6 +465,12 @@ impl Core {
                 .ok_or_else(|| devforge_base::Error::new("templates.unavailable"))?
                 .call_code(plugin, implementation, method, args)
         });
+        let own = Arc::clone(&settings);
+        templates.set_custom(move || {
+            own.settings()
+                .get(crate::templates::CUSTOM)
+                .unwrap_or_default()
+        });
         let reach = Arc::downgrade(&plugins);
         workspaces.set_caller(move |plugin, implementation, method, args| {
             reach

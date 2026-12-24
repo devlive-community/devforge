@@ -39,7 +39,7 @@ pub use navigate::{
 };
 pub use outline::{OutlineNode, outline};
 pub use ranges::ranges;
-pub use templates::template_contexts;
+pub use templates::{surround_contexts, template_contexts};
 
 /// A range of bytes, sent as `[start, end]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]

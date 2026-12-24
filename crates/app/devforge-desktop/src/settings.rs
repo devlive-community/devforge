@@ -229,6 +229,34 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             }),
         ),
         (
+            // The user's own live templates; see templates.rs.
+            "templates",
+            "settings.pages.templates",
+            json!({
+                "type": "object",
+                "properties": {
+                    "custom": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "abbreviation": { "type": "string", "minLength": 1 },
+                                "description": { "type": "string" },
+                                "body": { "type": "string", "minLength": 1 },
+                                "extensions": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                            },
+                            "required": ["abbreviation", "body", "extensions"],
+                            "additionalProperties": false
+                        },
+                        "default": [],
+                        "x-control": "liveTemplates",
+                        "title": "settings.templates.custom",
+                        "description": "settings.templates.customHint", "x-order": 1
+                    }
+                }
+            }),
+        ),
+        (
             "system",
             "settings.pages.system",
             json!({

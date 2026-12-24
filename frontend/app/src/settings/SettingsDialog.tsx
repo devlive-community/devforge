@@ -15,6 +15,7 @@ import { controlFor, parseText, textOf, type Control, type Schema } from "./sche
 import { closeSettings, useSettings } from "./store.ts";
 import { AiRoles } from "./AiRoles.tsx";
 import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
+import { LiveTemplates } from "./LiveTemplates.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
@@ -139,6 +140,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "aiRoles":
       field = <AiRoles value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      break;
+    case "liveTemplates":
+      field = <LiveTemplates value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "capabilityRoutes":
       field = <CapabilityRoutes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

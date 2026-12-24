@@ -16,5 +16,8 @@
   "xml.instruction-unterminated": "The processing instruction is not closed with ?>",
   "xml.declaration-unterminated": "The declaration is not closed with >",
   "xml.attribute-name-expected": "An attribute name is expected here",
-  "xml.end-tag-extra": "An end tag holds only the element's name"
+  "xml.end-tag-extra": "An end tag holds only the element's name",
+  "xml.surround.tag": "A tag on its own lines",
+  "xml.surround.inlineTag": "A tag on the same line",
+  "xml.surround.cdata": "A CDATA section"
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { controlFor, parseText, textOf, withChoice, withRole } from "./schema.ts";
+import { controlFor, parseText, textOf, withChoice, withRole, extensionsOf, templateProblem, templatesOf } from "./schema.ts";
 
 test("picks a control for each kind of setting", () => {
   assert.deepEqual(controlFor({ type: "boolean" }), { kind: "switch" });
@@ -67,4 +67,19 @@ test("sets and clears an AI role", () => {
     edit: { provider: "p", model: "n" },
   });
   assert.deepEqual(withRole(chat, "chat", null), {});
+});
+
+test("reads and checks the user's live templates", () => {
+  assert.deepEqual(controlFor({ type: "array", "x-control": "liveTemplates" }), { kind: "liveTemplates" });
+  assert.deepEqual(extensionsOf(" .java, kt;*.xml .java ."), [".java", ".kt", ".xml"]);
+  const log = { abbreviation: "log", body: "log.info($MESSAGE$);$END$", extensions: [".java"] };
+  assert.deepEqual(templatesOf([log, { abbreviation: 1 }, null]), [log]);
+  assert.equal(templateProblem(log, []), null);
+  assert.equal(templateProblem({ ...log, body: "a $$ b" }, []), null);
+  assert.equal(templateProblem({ ...log, abbreviation: "a b" }, []), "abbreviation");
+  assert.equal(templateProblem(log, [log]), "duplicate");
+  assert.equal(templateProblem({ ...log, extensions: [".kt"] }, [log]), null);
+  assert.equal(templateProblem({ ...log, extensions: [] }, []), "extensions");
+  assert.equal(templateProblem({ ...log, body: " " }, []), "body");
+  for (const body of ["cost $5", "$A B$"]) assert.equal(templateProblem({ ...log, body }, []), "fields");
 });

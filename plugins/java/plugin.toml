@@ -199,6 +199,82 @@ description = "java.template.prsf"
 body = "private static final "
 contexts = ["declaration"]
 
+# What Edit > Surround With puts around the code selected.
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundIf"
+description = "java.surround.if"
+body = "if ($CONDITION$) {\n\t$SELECTION$\n}"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundIfElse"
+description = "java.surround.ifElse"
+body = "if ($CONDITION$) {\n\t$SELECTION$\n} else {\n\t$END$\n}"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundWhile"
+description = "java.surround.while"
+body = "while ($CONDITION$) {\n\t$SELECTION$\n}"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundDoWhile"
+description = "java.surround.doWhile"
+body = "do {\n\t$SELECTION$\n} while ($CONDITION$);"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundTryCatch"
+description = "java.surround.tryCatch"
+body = "try {\n\t$SELECTION$\n} catch ($EXCEPTION$ $NAME$) {\n\tthrow new RuntimeException($NAME$);$END$\n}"
+contexts = ["statement"]
+defaults = { EXCEPTION = "Exception", NAME = "e" }
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundTryFinally"
+description = "java.surround.tryFinally"
+body = "try {\n\t$SELECTION$\n} finally {\n\t$END$\n}"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundSynchronized"
+description = "java.surround.synchronized"
+body = "synchronized ($LOCK$) {\n\t$SELECTION$\n}"
+contexts = ["statement"]
+defaults = { LOCK = "this" }
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundRunnable"
+description = "java.surround.runnable"
+body = "Runnable $NAME$ = () -> {\n\t$SELECTION$\n};"
+contexts = ["statement"]
+defaults = { NAME = "runnable" }
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundBlock"
+description = "java.surround.block"
+body = "{\n\t$SELECTION$\n}"
+contexts = ["statement"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundParens"
+description = "java.surround.parens"
+body = "($SELECTION$)"
+contexts = ["expression"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundNot"
+description = "java.surround.not"
+body = "!($SELECTION$)"
+contexts = ["expression"]
+
+[[extensions."org.devlive.devforge.platform.liveTemplate".templates]]
+abbreviation = "surroundCast"
+description = "java.surround.cast"
+body = "(($TYPE$) $SELECTION$)"
+contexts = ["expression"]
+
 # Formats Java files by the code style below (Edit > Reformat Code).
 [[extensions."org.devlive.devforge.platform.formatter"]]
 id = "java"

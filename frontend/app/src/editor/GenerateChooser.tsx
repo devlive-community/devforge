@@ -21,31 +21,43 @@ export interface Generation {
 }
 
 type Stage =
+  | { kind: "list"; title: string; rows: string[] }
   | { kind: "actions"; plugin: string; actions: GenerateAction[] }
   | { kind: "members"; plugin: string; action: GenerateAction };
 
 interface ChooserState {
   stage: Stage | null;
   done: ((choice: Generation | null) => void) | null;
+  /** What a plain list answers. */
+  picked: ((index: number | null) => void) | null;
 }
 
-const useChooser = create<ChooserState>()(() => ({ stage: null, done: null }));
+const useChooser = create<ChooserState>()(() => ({ stage: null, done: null, picked: null }));
+
+/** Lets the user pick one of `rows`; its index, or `null` when the user closed the list. */
+export function chooseRow(title: string, rows: string[]): Promise<number | null> {
+  finish(null);
+  return new Promise((resolve) => {
+    useChooser.setState({ stage: { kind: "list", title, rows }, picked: resolve });
+  });
+}
 
 /**
  * Lets the user pick one of `actions` of `plugin`'s generator, then the members for it when
  * it has some; `null` when the user closed it.
  */
 export function chooseGeneration(plugin: string, actions: GenerateAction[]): Promise<Generation | null> {
-  useChooser.getState().done?.(null);
+  finish(null);
   return new Promise((resolve) => {
     useChooser.setState({ stage: { kind: "actions", plugin, actions }, done: resolve });
   });
 }
 
-function finish(choice: Generation | null) {
-  const { done } = useChooser.getState();
-  useChooser.setState({ stage: null, done: null });
+function finish(choice: Generation | null, row: number | null = null) {
+  const { done, picked } = useChooser.getState();
+  useChooser.setState({ stage: null, done: null, picked: null });
   done?.(choice);
+  picked?.(row);
 }
 
 function pick(plugin: string, action: GenerateAction) {
@@ -56,8 +68,12 @@ function pick(plugin: string, action: GenerateAction) {
   }
 }
 
-/** Code > Generate: what the file's generator can generate at the cursor. */
+/**
+ * What an editor command offers at the cursor: what the file's generator can generate, or the
+ * templates that can surround the selection.
+ */
 export function GenerateChooser() {
+  const { t } = useTranslation();
   const stage = useChooser((state) => state.stage);
   if (!stage) return null;
   return (
@@ -65,8 +81,17 @@ export function GenerateChooser() {
       className="fixed inset-0 z-modal flex justify-center bg-overlay pt-[12vh]"
       onPointerDown={(event) => event.target === event.currentTarget && finish(null)}
     >
-      {stage.kind === "actions" ? (
-        <ActionList plugin={stage.plugin} actions={stage.actions} />
+      {stage.kind === "list" ? (
+        <RowList title={stage.title} rows={stage.rows} onPick={(index) => finish(null, index)} />
+      ) : stage.kind === "actions" ? (
+        <RowList
+          title={t("editor.generate.title")}
+          rows={stage.actions.map((action) => pluginText(stage.plugin, action.title))}
+          onPick={(index) => {
+            const action = stage.actions[index];
+            if (action) pick(stage.plugin, action);
+          }}
+        />
       ) : (
         <MemberList key={stage.action.id} title={pluginText(stage.plugin, stage.action.title)} action={stage.action} />
       )}
@@ -74,15 +99,16 @@ export function GenerateChooser() {
   );
 }
 
-function ActionList({ plugin, actions }: { plugin: string; actions: GenerateAction[] }) {
-  const { t } = useTranslation();
+function RowList({ title, rows, onPick }: { title: string; rows: string[]; onPick: (index: number) => void }) {
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);
-  const title = t("editor.generate.title");
 
   useEffect(() => {
     requestAnimationFrame(() => list.current?.focus());
   }, []);
+  useEffect(() => {
+    list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   return (
     <div role="dialog" aria-label={title} className="flex h-fit max-h-[60vh] w-[320px] max-w-[90vw] animate-pop-in flex-col overflow-hidden rounded-popover bg-elevated shadow-modal">
@@ -95,27 +121,26 @@ function ActionList({ plugin, actions }: { plugin: string; actions: GenerateActi
         aria-activedescendant={`generate-${active}`}
         onKeyDown={(event) => {
           if (event.key === "Escape") finish(null);
-          else if (event.key === "ArrowDown") setActive((i) => Math.min(actions.length - 1, i + 1));
+          else if (event.key === "ArrowDown") setActive((i) => Math.min(rows.length - 1, i + 1));
           else if (event.key === "ArrowUp") setActive((i) => Math.max(0, i - 1));
           else if (event.key === "Enter") {
-            const action = actions[active];
-            if (action) pick(plugin, action);
+            onPick(active);
           } else return;
           event.preventDefault();
         }}
         className="min-h-0 flex-1 overflow-auto border-t border-border p-1 outline-none"
       >
-        {actions.map((action, index) => (
+        {rows.map((row, index) => (
           <li
-            key={action.id}
+            key={index}
             id={`generate-${index}`}
             role="option"
             aria-selected={index === active}
             onPointerMove={() => setActive(index)}
-            onClick={() => pick(plugin, action)}
+            onClick={() => onPick(index)}
             className={cn("flex h-7 cursor-default items-center rounded-control px-2 text-[13px] text-fg", index === active && "bg-primary-soft")}
           >
-            {pluginText(plugin, action.title)}
+            {row}
           </li>
         ))}
       </ul>

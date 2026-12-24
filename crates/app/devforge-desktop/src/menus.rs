@@ -141,7 +141,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 44] = [
+const EDITOR_COMMANDS: [(&str, &str); 45] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -156,6 +156,7 @@ const EDITOR_COMMANDS: [(&str, &str); 44] = [
     ("platform.editor.reformatCode", "reformatCode"),
     ("platform.editor.quickFixes", "quickFixes"),
     ("platform.editor.generate", "generate"),
+    ("platform.editor.surroundWith", "surroundWith"),
     ("platform.editor.gotoDeclaration", "gotoDeclaration"),
     ("platform.editor.gotoImplementation", "gotoImplementation"),
     ("platform.editor.gotoTypeDeclaration", "gotoTypeDeclaration"),
@@ -1269,6 +1270,15 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project'")
         .in_group("Edit.Format")
         .also_in(&["Editor.Popup.Code@first"]),
+        command(
+            "platform.surroundWith",
+            "action.surroundWith",
+            "platform.editor.surroundWith",
+        )
+        .keys("CmdOrCtrl+Alt+T")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Format")
+        .also_in(&["Editor.Popup.Code"]),
         command("platform.aiEdit", "action.aiEdit", "platform.editor.aiEdit")
             .keys("CmdOrCtrl+Alt+I")
             .when("window.kind == 'project'")

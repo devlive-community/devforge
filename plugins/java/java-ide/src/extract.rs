@@ -1081,7 +1081,7 @@ fn around(root: &SyntaxNode, offset: usize) -> Selected {
 }
 
 /// Whether `node` is an expression a body lowers: one with a body around it.
-fn is_expression(node: &SyntaxNode) -> bool {
+pub(crate) fn is_expression(node: &SyntaxNode) -> bool {
     let Some(owner) = node.ancestors().find(is_body_owner) else {
         return false;
     };
@@ -1091,7 +1091,7 @@ fn is_expression(node: &SyntaxNode) -> bool {
 
 /// Whether the expression `node` can stand on its own: no assignment's target, no operand of
 /// `++` or `--`, nothing only a declaration may hold, no case label, no annotation's value.
-fn extractable(node: &SyntaxNode) -> bool {
+pub(crate) fn extractable(node: &SyntaxNode) -> bool {
     if matches!(
         node.kind(),
         ASSIGN_EXPR | SUPER_EXPR | CONSTRUCTOR_CALL | ARRAY_INIT
@@ -1164,7 +1164,7 @@ fn subject<'a>(reader: Reader<'a>, node: SyntaxNode) -> Option<Subject<'a>> {
     })
 }
 
-fn is_statement(node: &SyntaxNode) -> bool {
+pub(crate) fn is_statement(node: &SyntaxNode) -> bool {
     let name = kinds::name(node.kind()).unwrap_or("");
     name.ends_with("_STMT") || node.kind() == LOCAL_VAR_DECL
 }

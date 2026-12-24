@@ -795,6 +795,7 @@
     "reformatCode": "Reformat Code",
     "quickFixes": "Show Quick Fixes…",
     "generate": "Generate…",
+    "surroundWith": "Surround With…",
     "run": "Run",
     "stop": "Stop",
     "editRunConfigurations": "Edit Configurations…",
@@ -877,6 +878,10 @@
     "noTabsToClose": "There are no other tabs to close",
     "noChanges": "The file has no uncommitted changes",
     "noGenerator": "No installed plugin generates code in this file",
+    "surround": {
+      "title": "Surround With",
+      "nothing": "Select whole statements or an expression that a template can surround"
+    },
     "generate": {
       "title": "Generate",
       "nothing": "Nothing to generate here",
@@ -999,6 +1004,7 @@
     "pages": {
       "appearance": "Appearance",
       "editor": "Editor",
+      "templates": "Live Templates",
       "system": "System",
       "network": "Network",
       "languages": "Languages",
@@ -1007,6 +1013,24 @@
       "updates": "Updates",
       "telemetry": "Usage Data",
       "ai": "AI"
+    },
+    "templates": {
+      "custom": "Your own templates",
+      "customHint": "Type the abbreviation and press Tab. In the text, $NAME$ is a field to fill in, $END$ is where the cursor ends and $$ is a dollar. With $SELECTION$ the template is offered in Edit › Surround With instead.",
+      "add": "New template",
+      "remove": "Remove template",
+      "abbreviation": "Abbreviation",
+      "extensions": "File types, e.g. .java, .kt",
+      "description": "Description",
+      "body": "Template text",
+      "save": "Save",
+      "problem": {
+        "abbreviation": "The abbreviation takes letters, digits and _ only",
+        "duplicate": "Another template has this abbreviation",
+        "extensions": "Say which file types it is for",
+        "body": "The template has no text",
+        "fields": "A $ is not closed; write $$ for a dollar"
+      }
     },
     "appearance": {
       "theme": "Theme",

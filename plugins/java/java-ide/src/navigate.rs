@@ -1039,7 +1039,7 @@ mod usages;
 mod rename;
 
 #[path = "extract.rs"]
-mod extract;
+pub(crate) mod extract;
 #[path = "inline.rs"]
 mod inline;
 #[path = "safe_delete.rs"]

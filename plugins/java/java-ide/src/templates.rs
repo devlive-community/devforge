@@ -12,9 +12,10 @@ use devforge_java_syntax::kinds::{
     R_PAREN, SEMICOLON, SOURCE_FILE, STRING_LITERAL, SWITCH_GROUP, SWITCH_LABEL, SWITCH_RULE,
     TEXT_BLOCK, VARIABLE_DECLARATOR, WHILE_STMT,
 };
-use devforge_syntax::{SyntaxNode, SyntaxToken, TextSize};
+use devforge_syntax::{NodeOrToken, SyntaxNode, SyntaxToken, TextRange, TextSize};
 
-use crate::is_trivia;
+use crate::navigate::extract::{extractable, is_expression, is_statement};
+use crate::{is_trivia, trimmed};
 
 pub const STATEMENT: &str = "statement";
 pub const DECLARATION: &str = "declaration";
@@ -60,6 +61,87 @@ pub fn template_contexts(text: &str, offset: usize) -> Vec<&'static str> {
         std::iter::successors(Some(t), SyntaxToken::prev_token).find(|t| !is_trivia(t.kind()))
     });
     vec![context_after(before)]
+}
+
+/// What the code at bytes `start..end` of `text` is, for a template that surrounds it:
+/// `statement` for whole statements next to each other, `expression` for a whole expression
+/// with a value of its own, and nothing for anything else, such as half a statement.
+pub fn surround_contexts(text: &str, start: usize, end: usize) -> Vec<&'static str> {
+    if start >= end || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+        return Vec::new();
+    }
+    let (Ok(from), Ok(to)) = (u32::try_from(start), u32::try_from(end)) else {
+        return Vec::new();
+    };
+    let chosen = TextRange::new(TextSize::from(from), TextSize::from(to));
+    let root = devforge_java_parser::parse(text).syntax();
+    if !root.text_range().contains_range(chosen) {
+        return Vec::new();
+    }
+    // The code without the comments at its ends; a comment cut in two is not whole.
+    let inside = root
+        .descendants_with_tokens()
+        .filter_map(NodeOrToken::into_token)
+        .filter(|t| {
+            t.text_range()
+                .intersect(chosen)
+                .is_some_and(|r| !r.is_empty())
+        });
+    let mut code: Option<TextRange> = None;
+    for token in inside {
+        if !chosen.contains_range(token.text_range()) {
+            return Vec::new();
+        }
+        if !is_trivia(token.kind()) {
+            code = Some(code.map_or(token.text_range(), |c| c.cover(token.text_range())));
+        }
+    }
+    let Some(code) = code else {
+        return Vec::new();
+    };
+    let covering = match root.covering_element(code) {
+        NodeOrToken::Node(node) => node,
+        NodeOrToken::Token(token) => token.parent(),
+    };
+    let same = |node: &SyntaxNode| trimmed(node) == Some(code);
+    let one = covering
+        .ancestors()
+        .take_while(|n| same(n))
+        .filter(is_statement)
+        .last();
+    if let Some(statement) = one {
+        // What follows the arrow of a `case` is no place for just any statement.
+        let after_arrow = statement.parent().is_some_and(|p| p.kind() == SWITCH_RULE);
+        return if after_arrow {
+            Vec::new()
+        } else {
+            vec![STATEMENT]
+        };
+    }
+    if matches!(covering.kind(), BLOCK | SWITCH_GROUP) {
+        let within: Vec<SyntaxNode> = covering
+            .children()
+            .filter(|n| {
+                trimmed(n).is_some_and(|r| r.intersect(code).is_some_and(|i| !i.is_empty()))
+            })
+            .collect();
+        let bounds = |n: Option<&SyntaxNode>| n.and_then(trimmed);
+        let whole = bounds(within.first()).is_some_and(|r| r.start() == code.start())
+            && bounds(within.last()).is_some_and(|r| r.end() == code.end())
+            && within.iter().all(|n| n.kind() != SWITCH_LABEL);
+        if whole {
+            return vec![STATEMENT];
+        }
+    }
+    let expression = covering
+        .ancestors()
+        .take_while(|n| same(n))
+        .filter(is_expression)
+        .last();
+    match expression {
+        Some(node) if extractable(&node) => vec![EXPRESSION],
+        _ => Vec::new(),
+    }
 }
 
 /// The context right after the token `before` (the last before the abbreviation).

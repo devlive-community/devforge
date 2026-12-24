@@ -21,6 +21,14 @@
 //! `defaults` at first), `$END$` is where the cursor ends, and `$$` is a `$`. A tab after a
 //! line break indents by one level more than the line the template starts on.
 //!
+//! A template with `$SELECTION$` surrounds code: it is not typed but chosen for the code
+//! selected (Edit > Surround With), which takes that place. For it `templateContexts` also gets
+//! `end`, where the selection ends, and answers the contexts the whole selection is, so that
+//! half a statement is never wrapped.
+//!
+//! The user's own templates are the setting [`CUSTOM`]: they apply anywhere in the files they
+//! name, and one takes the place of a plugin's with the same abbreviation.
+//!
 //! With `impl`, the core calls its `templateContexts` method with `{path, version, text,
 //! offset}` (`offset` in bytes, where the abbreviation starts), which answers the contexts
 //! that apply there, such as `["statement"]`, or `[]` where no template applies (inside a
@@ -29,7 +37,9 @@
 //!
 //! The page asks `templates/at` (`{id, offset, exact}`, `offset` in UTF-16) for the templates
 //! whose abbreviation starts with the word before `offset` (or is that word, when `exact`),
-//! and `templates/abbreviations` (`{id}`) for every abbreviation of the document's file.
+//! and `templates/abbreviations` (`{id}`) for every abbreviation of the document's file;
+//! `templates/surround` (`{id, from, to}`, the line of `from` when nothing is selected) for the
+//! templates that can surround the selection, with it in them.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -51,6 +61,8 @@ use crate::structure::Caller;
 pub const TEMPLATE_POINT: &str = "org.devlive.devforge.platform.liveTemplate";
 /// The method that says which contexts apply at an offset.
 pub const CONTEXTS: &str = "templateContexts";
+/// The setting with the user's own templates: `[{abbreviation, description, body, extensions}]`.
+pub const CUSTOM: &str = "templates.custom";
 
 /// A template as a manifest gives it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -120,6 +132,50 @@ pub fn template_set(plugin: &PluginId, payload: &Value) -> Result<TemplateSet> {
     })
 }
 
+/// A template the user wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+struct CustomTemplate {
+    abbreviation: String,
+    /// The user's words, not a message.
+    #[serde(default)]
+    description: String,
+    body: String,
+    #[serde(default)]
+    extensions: Vec<String>,
+}
+
+/// The user's templates in `value` for the file `name` (in lower case); those that do not read
+/// are left out.
+fn custom_for(value: &Value, name: &str) -> Vec<Template> {
+    let Some(all) = value.as_array() else {
+        return Vec::new();
+    };
+    all.iter()
+        .filter_map(|one| serde_json::from_value::<CustomTemplate>(one.clone()).ok())
+        .filter(|t| {
+            !t.abbreviation.is_empty()
+                && t.abbreviation.chars().all(is_word)
+                && parts(&t.body).is_some()
+                && ends_with_one_of(name, &t.extensions)
+        })
+        .map(|t| Template {
+            abbreviation: t.abbreviation,
+            description: t.description,
+            body: t.body,
+            contexts: Vec::new(),
+            defaults: BTreeMap::new(),
+        })
+        .collect()
+}
+
+/// Whether the file `name` (in lower case) ends with one of `extensions` and is more than it.
+fn ends_with_one_of(name: &str, extensions: &[String]) -> bool {
+    extensions.iter().any(|e| {
+        let e = e.to_lowercase();
+        !e.is_empty() && name.ends_with(&e) && name.len() > e.len()
+    })
+}
+
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
@@ -130,6 +186,7 @@ enum Part<'a> {
     Text(&'a str),
     Field(&'a str),
     End,
+    Selection,
 }
 
 /// The pieces of `text`; `None` when a `$` opens a field it does not close, or a field's name
@@ -148,6 +205,8 @@ fn parts(text: &str) -> Option<Vec<Part<'_>>> {
             found.push(Part::Text("$"));
         } else if name == "END" {
             found.push(Part::End);
+        } else if name == "SELECTION" {
+            found.push(Part::Selection);
         } else if name.chars().all(is_word) {
             found.push(Part::Field(name));
         } else {
@@ -161,10 +220,37 @@ fn parts(text: &str) -> Option<Vec<Part<'_>>> {
     Some(found)
 }
 
+/// Whether `template` surrounds a selection.
+fn surrounds(template: &Template) -> bool {
+    parts(&template.body).is_some_and(|parts| parts.contains(&Part::Selection))
+}
+
+/// `selected` as it goes in a template after `before`: without the indentation its lines after
+/// the first share, and with the tabs `before`'s last line starts with, which the editor turns
+/// into the indentation there.
+fn indented(selected: &str, before: &str) -> String {
+    let line = before.rsplit('\n').next().unwrap_or_default();
+    let tabs = &line[..line.len() - line.trim_start_matches('\t').len()];
+    let mut lines = selected.lines();
+    let mut out = lines.next().unwrap_or_default().to_owned();
+    let rest: Vec<&str> = lines.collect();
+    let blank = |line: &&str| line.trim().is_empty();
+    let indent = |line: &&str| line.len() - line.trim_start().len();
+    let shared = rest.iter().filter(|l| !blank(l)).map(indent).min();
+    for line in &rest {
+        out.push('\n');
+        if !blank(line) {
+            out.push_str(tabs);
+            out.push_str(line.get(shared.unwrap_or(0)..).unwrap_or(line));
+        }
+    }
+    out
+}
+
 /// `template` as the editor's snippet text: `${1:default}` for each field in the order they
 /// come, the same number for one name, and `${0}` where the cursor ends (the end, unless the
-/// template says).
-pub fn snippet(template: &Template) -> String {
+/// template says), and `selected` where the template surrounds it.
+pub fn snippet(template: &Template, selected: &str) -> String {
     let Some(parts) = parts(&template.body) else {
         return String::new();
     };
@@ -178,9 +264,14 @@ pub fn snippet(template: &Template) -> String {
             text.push_str(piece);
             continue;
         }
+        if part == Part::Selection {
+            let before = format!("{out}{text}");
+            text.push_str(&indented(selected, &before));
+            continue;
+        }
         out.push_str(&escape_text(&std::mem::take(&mut text)));
         match part {
-            Part::Text(_) => {}
+            Part::Text(_) | Part::Selection => {}
             Part::Field(name) => {
                 let next = numbers.len() + 1;
                 let number = *numbers.entry(name).or_insert(next);
@@ -227,9 +318,9 @@ fn escape_default(text: &str) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct TemplateItem {
     pub abbreviation: String,
-    /// A message of `plugin`.
+    /// A message of `plugin`, or the user's own words without one.
     pub description: String,
-    pub plugin: PluginId,
+    pub plugin: Option<PluginId>,
     /// The editor's snippet text.
     pub snippet: String,
 }
@@ -249,6 +340,8 @@ pub struct TemplatesAt {
 pub struct Templates {
     sets: RwLock<Vec<TemplateSet>>,
     caller: OnceLock<Box<Caller>>,
+    /// The value of the setting [`CUSTOM`].
+    custom: OnceLock<Box<dyn Fn() -> Value + Send + Sync>>,
 }
 
 impl std::fmt::Debug for Templates {
@@ -266,6 +359,19 @@ impl Templates {
         caller: impl Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync + 'static,
     ) {
         let _ = self.caller.set(Box::new(caller));
+    }
+
+    /// Where the user's own templates are read; set once.
+    pub fn set_custom(&self, custom: impl Fn() -> Value + Send + Sync + 'static) {
+        let _ = self.custom.set(Box::new(custom));
+    }
+
+    /// The user's own templates for the file at `path`.
+    fn custom_for(&self, path: &Path) -> Vec<Template> {
+        let (Some(custom), Some(name)) = (self.custom.get(), path.file_name()) else {
+            return Vec::new();
+        };
+        custom_for(&custom(), &name.to_string_lossy().to_lowercase())
     }
 
     pub fn add(&self, set: TemplateSet) {
@@ -293,10 +399,7 @@ impl Templates {
             .iter()
             .filter(|set| {
                 set.filenames.iter().any(|f| file_name_is(f, &name))
-                    || set.extensions.iter().any(|e| {
-                        let e = e.to_lowercase();
-                        name.ends_with(&e) && name.len() > e.len()
-                    })
+                    || ends_with_one_of(&name, &set.extensions)
             })
             .cloned()
             .collect()
@@ -312,7 +415,10 @@ impl Templates {
         let mut found: Vec<String> = self
             .sets_for(&path)
             .into_iter()
-            .flat_map(|set| set.templates.into_iter().map(|t| t.abbreviation))
+            .flat_map(|set| set.templates)
+            .chain(self.custom_for(&path))
+            .filter(|t| !surrounds(t))
+            .map(|t| t.abbreviation)
             .collect();
         found.sort();
         found.dedup();
@@ -349,18 +455,106 @@ impl Templates {
             return Ok(none(from));
         }
         let lower = word.to_lowercase();
-        let mut items = Vec::new();
-        for set in self.sets_for(&path) {
-            let candidates: Vec<&Template> = set
-                .templates
-                .iter()
-                .filter(|t| {
-                    if exact {
+        let items = self.applying(
+            &path,
+            &json!({
+                "path": path.display().to_string(),
+                "version": snapshot.version,
+                "text": text,
+                "offset": start,
+            }),
+            "",
+            |t| {
+                !surrounds(t)
+                    && if exact {
                         t.abbreviation == word
                     } else {
                         t.abbreviation.to_lowercase().starts_with(&lower)
                     }
-                })
+            },
+        )?;
+        Ok(TemplatesAt {
+            version: snapshot.version,
+            from,
+            to: offset,
+            items,
+        })
+    }
+
+    /// The templates that can surround the UTF-16 range `from..to` of document `id` (the line
+    /// of `from` when it is empty), with it in them.
+    pub fn surround(
+        &self,
+        documents: &Documents,
+        id: DocumentId,
+        from: usize,
+        to: usize,
+    ) -> Result<TemplatesAt> {
+        let snapshot = documents
+            .manager()
+            .snapshot(id)
+            .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
+        let text = snapshot.text.to_string();
+        let path = local_path(&snapshot);
+        let (mut start, mut end) = (byte_offset(&text, from), byte_offset(&text, to));
+        if start == end {
+            start = text[..start].rfind('\n').map_or(0, |at| at + 1);
+            end += text[end..].find('\n').unwrap_or(text.len() - end);
+        }
+        let chosen = &text[start..end];
+        start += chosen.len() - chosen.trim_start().len();
+        let selected = chosen.trim();
+        end = start + selected.len();
+        let items = if selected.is_empty() {
+            Vec::new()
+        } else {
+            self.applying(
+                &path,
+                &json!({
+                    "path": path.display().to_string(),
+                    "version": snapshot.version,
+                    "text": text,
+                    "offset": start,
+                    "end": end,
+                }),
+                selected,
+                surrounds,
+            )?
+        };
+        Ok(TemplatesAt {
+            version: snapshot.version,
+            from: utf16_offset(&text, start).unwrap_or(from),
+            to: utf16_offset(&text, end).unwrap_or(to),
+            items,
+        })
+    }
+
+    /// The templates for the file at `path` that `wanted` takes and whose contexts apply, as
+    /// the plugins answer `args`; the user's own first.
+    fn applying(
+        &self,
+        path: &Path,
+        args: &Value,
+        selected: &str,
+        wanted: impl Fn(&Template) -> bool,
+    ) -> Result<Vec<TemplateItem>> {
+        let item = |template: &Template, plugin: Option<&PluginId>| TemplateItem {
+            abbreviation: template.abbreviation.clone(),
+            description: template.description.clone(),
+            plugin: plugin.cloned(),
+            snippet: snippet(template, selected),
+        };
+        let custom = self.custom_for(path);
+        let mut items: Vec<TemplateItem> = custom
+            .iter()
+            .filter(|t| wanted(t))
+            .map(|t| item(t, None))
+            .collect();
+        for set in self.sets_for(path) {
+            let candidates: Vec<&Template> = set
+                .templates
+                .iter()
+                .filter(|t| wanted(t) && !custom.iter().any(|c| c.abbreviation == t.abbreviation))
                 .collect();
             if candidates.is_empty() {
                 continue;
@@ -371,13 +565,7 @@ impl Templates {
                         .caller
                         .get()
                         .ok_or_else(|| Error::new("templates.unavailable"))?;
-                    let args = json!({
-                        "path": path.display().to_string(),
-                        "version": snapshot.version,
-                        "text": text,
-                        "offset": start,
-                    });
-                    let answer = caller(&set.plugin, implementation, CONTEXTS, &args)?;
+                    let answer = caller(&set.plugin, implementation, CONTEXTS, args)?;
                     let contexts: Vec<String> = match answer {
                         Value::Null => Vec::new(),
                         answer => serde_json::from_value(answer).map_err(|e| {
@@ -400,21 +588,11 @@ impl Templates {
                     }
                 };
                 if applies {
-                    items.push(TemplateItem {
-                        abbreviation: template.abbreviation.clone(),
-                        description: template.description.clone(),
-                        plugin: set.plugin.clone(),
-                        snippet: snippet(template),
-                    });
+                    items.push(item(template, Some(&set.plugin)));
                 }
             }
         }
-        Ok(TemplatesAt {
-            version: snapshot.version,
-            from,
-            to: offset,
-            items,
-        })
+        Ok(items)
     }
 
     /// Adds the `templates/*` methods to `router`.
@@ -423,6 +601,11 @@ impl Templates {
         router.request("templates/at", move |params, _context| {
             let params: AtParams = from_value(params)?;
             to_value(&this.at(&docs, params.id, params.offset, params.exact)?)
+        })?;
+        let (this, docs) = (Arc::clone(self), Arc::clone(documents));
+        router.request("templates/surround", move |params, _context| {
+            let params: RangeParams = from_value(params)?;
+            to_value(&this.surround(&docs, params.id, params.from, params.to)?)
         })?;
         let (this, docs) = (Arc::clone(self), Arc::clone(documents));
         router.request("templates/abbreviations", move |params, _context| {
@@ -456,6 +639,13 @@ struct AtParams {
     offset: usize,
     #[serde(default)]
     exact: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct RangeParams {
+    id: DocumentId,
+    from: usize,
+    to: usize,
 }
 
 #[derive(Debug, Deserialize)]

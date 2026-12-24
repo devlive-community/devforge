@@ -1,7 +1,7 @@
 // The editor view: CodeMirror showing a document the core owns. Typing applies at once and is
 // handed to a DocumentSync; undo, redo and save are the core's, so the view keeps no history.
 
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { closeBrackets, closeBracketsKeymap, snippet } from "@codemirror/autocomplete";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
@@ -188,6 +188,11 @@ export interface Editor {
    * text they make; false when the text is no longer at `version`.
    */
   applyEdits(version: number, edits: TextEdit[], cursor: number | null): boolean;
+  /**
+   * Puts the code of a live template (the editor's snippet syntax) in place of `from..to` of
+   * `version`, with its fields to fill in; false when the text is no longer at `version`.
+   */
+  insertTemplate(version: number, from: number, to: number, template: string): boolean;
   /**
    * Runs an editor command: `expandSelection`, `shrinkSelection`, `toggleBreakpoint`, or a jump
    * from the cursor: `gotoDeclaration`, `gotoImplementation`, `gotoTypeDeclaration` or
@@ -590,6 +595,12 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
         userEvent: "input.generate",
       });
       view.focus();
+      return true;
+    },
+    insertTemplate(version, from, to, template) {
+      if (!view || sync.version !== version) return false;
+      view.focus();
+      snippet(template)(view, null, from, to);
       return true;
     },
     run(command) {
