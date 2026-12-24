@@ -38,6 +38,12 @@ In a test file, click the mark beside a test or a suite to run or debug it. **Ru
 
 Tests of the Node.js runner are debugged one file at a time.
 
+## Run, test, and debug Kotlin
+
+Click the mark beside a `main` function or a test in a `.kt` file to run or debug it. This works in Maven and Gradle projects; the project’s own build compiles the code first. Tests need the JUnit Platform and appear in the same test tree as Java’s.
+
+The Kotlin plugin brings its own debugger, which needs a JDK 17 or later on this computer and downloads nothing. It stops in lambdas and inlined functions, steps over inlined library code, and shows variables by the names they have in the code. Conditions, watches, and log messages can use names, properties, calls of members, indexes, arithmetic, and comparisons, but not lambdas, extension functions, or constructors. It does not debug coroutines specially, and it cannot replace changed classes in a running program.
+
 ## Open a program’s address
 
 When a program such as a Spring Boot application writes the address it listens on, a globe button beside its output opens that address in the browser. With the Spring Boot plugin, the marks beside an application's class run it as a Spring Boot application.

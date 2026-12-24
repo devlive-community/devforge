@@ -62,6 +62,8 @@ SQL 插件读取 `.sql`、`.ddl` 和 `.dml` 脚本，支持 MySQL、MariaDB、Po
 
 JavaScript 与 TypeScript 插件通过 TypeScript 自带的语言服务器处理 `.ts`、`.tsx`、`.js`、`.jsx`、`.mts`、`.cts`、`.mjs` 和 `.cjs` 文件：输入时显示错误、补全、悬停查看类型和文档、跳转到定义、查找用法、重命名和快速修复。服务器是 TypeScript 7，它是原生程序，不需要 Node.js。第一次打开这类文件时，DevForge 会从 npm 仓库下载它；如果想用已有的，在**设置 → JavaScript 与 TypeScript**里填写其 `tsc` 程序的路径。项目 `node_modules` 里自带的程序不会因为打开文件而被启动。
 
+如果本机有 Kotlin 语言服务器，Kotlin 插件会用它处理 `.kt` 和 `.kts` 文件：安装 `kotlin-lsp` 并确保它在 `PATH` 中，或者在**设置 → Kotlin**里填写其程序的路径。DevForge 不会下载它。没有服务器时，Kotlin 文件只有着色，但仍然可以运行和调试。
+
 Dockerfile 插件读取名为 `Dockerfile` 或 `Containerfile` 的文件，也包括带后缀的（`Dockerfile.dev`）和以它结尾的（`dev.Dockerfile`）。它为文件着色，折叠构建阶段和指令，在大纲里列出构建阶段，并提示未知指令、缺少参数的指令、写在第一个 `FROM` 之前的指令、重复的阶段名和没有结束的 heredoc。补全提供指令、指令的选项、`--from=` 之后的前面各阶段，以及 `$` 之后的变量。跳转到定义、查找用法和悬停可用于阶段和变量。
 
 **编辑 > 重新格式化代码** 会按子句重新排版查询、建表语句和视图，关键字大小写、缩进和行宽可在 SQL 插件的设置里调整。存储过程、函数、触发器、客户端命令和数据行保持原样；脚本里有未闭合的字符串、注释或括号时不会格式化。
