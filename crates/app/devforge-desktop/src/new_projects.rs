@@ -11,6 +11,8 @@
 //! description = "generator.description"
 //! icon = "package"
 //! impl = "generator"
+//! nameFrom = "url"                     # optional: the field whose last part names the project
+//! minutes = 60                         # optional: how long making one may take, 5 when left out
 //! schema = { type = "object", properties = { group = { type = "string", default = "com.example", title = "generator.group" } } }
 //! ```
 //!
@@ -45,7 +47,9 @@ pub const CHOICES: &str = "choices";
 pub const GENERATE: &str = "generate";
 /// How long a generator may take for choices (it may read a service).
 pub const CHOICES_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long a generator may take to write a project.
+/// The longest a generator may ask for.
+const MAX_MINUTES: u64 = 120;
+/// How long a generator may take to write a project, unless it says otherwise.
 pub const GENERATE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// The most choices a field gets.
 pub const MAX_CHOICES: usize = 5_000;
@@ -61,6 +65,10 @@ pub struct GeneratorDef {
     pub icon: Option<String>,
     pub implementation: String,
     pub schema: Value,
+    /// The field, an address or a path, whose last part names the project.
+    pub name_from: Option<String>,
+    /// How long making a project may take.
+    pub timeout: Duration,
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,6 +83,10 @@ struct Payload {
     #[serde(rename = "impl")]
     implementation: String,
     schema: Value,
+    #[serde(default, rename = "nameFrom")]
+    name_from: Option<String>,
+    #[serde(default)]
+    minutes: Option<u64>,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -98,6 +110,20 @@ pub fn generator_def(manifest: &Manifest, payload: &Value) -> Result<GeneratorDe
     if parsed.schema.get("type") != Some(&json!("object")) {
         return Err(invalid(plugin, "schema must be an object schema"));
     }
+    if let Some(field) = &parsed.name_from
+        && parsed.schema["properties"][field]["type"] != "string"
+    {
+        return Err(invalid(
+            plugin,
+            "nameFrom must be a string field of the schema",
+        ));
+    }
+    if parsed
+        .minutes
+        .is_some_and(|m| !(1..=MAX_MINUTES).contains(&m))
+    {
+        return Err(invalid(plugin, "minutes must be 1 to 120"));
+    }
     Ok(GeneratorDef {
         plugin: plugin.clone(),
         id: format!("{plugin}/{}", parsed.id),
@@ -106,6 +132,10 @@ pub fn generator_def(manifest: &Manifest, payload: &Value) -> Result<GeneratorDe
         icon: parsed.icon,
         implementation: parsed.implementation,
         schema: parsed.schema,
+        name_from: parsed.name_from,
+        timeout: parsed
+            .minutes
+            .map_or(GENERATE_TIMEOUT, |m| Duration::from_secs(m * 60)),
     })
 }
 
@@ -257,7 +287,8 @@ impl NewProjects {
             .iter()
             .map(|def| {
                 json!({ "id": def.id, "plugin": def.plugin, "title": def.title,
-                        "description": def.description, "icon": def.icon, "schema": def.schema })
+                        "description": def.description, "icon": def.icon, "schema": def.schema,
+                        "nameFrom": def.name_from })
             })
             .collect();
         generators.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
@@ -296,7 +327,7 @@ impl NewProjects {
                 .with("reason", e.to_string())
         })?;
         let args = json!({ "directory": folder, "name": name.trim(), "options": options });
-        if let Err(error) = self.call(&def, GENERATE, &args, GENERATE_TIMEOUT) {
+        if let Err(error) = self.call(&def, GENERATE, &args, def.timeout) {
             let _ = if made {
                 std::fs::remove_dir_all(&folder)
             } else {

@@ -14,6 +14,7 @@ import { loadNamespaces, pluginText } from "../i18n.ts";
 import type { Schema } from "../settings/schema.ts";
 import { defaultsOf, fieldsOf } from "../forms/fields.ts";
 import { SchemaField, type Choice, type FieldSources } from "../forms/SchemaField.tsx";
+import { projectName } from "./projectName.ts";
 import { openProject } from "./recent.ts";
 
 interface Generator {
@@ -22,6 +23,8 @@ interface Generator {
   title: string;
   description: string | null;
   schema: Schema;
+  /** The field whose last part names the project. */
+  nameFrom: string | null;
 }
 
 async function call<T>(method: string, params: unknown = null): Promise<T> {
@@ -40,7 +43,8 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
   const { t } = useTranslation();
   const [generators, setGenerators] = useState<Generator[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [name, setName] = useState("demo");
+  // What the user typed; until then the generator may name the project.
+  const [typedName, setName] = useState<string | null>(null);
   const [location, setLocation] = useState("");
   const [options, setOptions] = useState<Record<string, Record<string, unknown>>>({});
   const [busy, setBusy] = useState(false);
@@ -57,7 +61,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
         if (client) await loadNamespaces(client, listed.generators.map((g) => g.plugin));
         if (!live) return;
         setGenerators(listed.generators);
-        setChosen((current) => current ?? listed.generators[0]?.id ?? null);
+        setChosen((current) => current ?? (listed.generators.find((g) => !g.nameFrom) ?? listed.generators[0])?.id ?? null);
         setLocation((current) => current || listed.location || "");
       } catch (reason) {
         if (live) {
@@ -88,6 +92,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
     [generator],
   );
 
+  const name = typedName ?? (generator?.nameFrom ? projectName(String(values[generator.nameFrom] ?? "")) : "demo");
   const missing =
     !generator ||
     !name.trim() ||

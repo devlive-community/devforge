@@ -14,7 +14,7 @@ import {
   type ComboboxOption,
 } from "@devforge/ui";
 import { FolderOpen, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "../errors.ts";
@@ -247,6 +247,7 @@ export function SchemaField({
   sources: FieldSources;
   onChange: (value: unknown) => void;
 }) {
+  const label = useId();
   const control = useMemo(() => controlFor(field.schema), [field.schema]);
   const choices = control.kind === "text" || control.kind === "list" ? field.schema["x-choices"] : undefined;
   const title = typeof field.schema.title === "string" ? pluginText(plugin, field.schema.title) : field.key;
@@ -276,11 +277,11 @@ export function SchemaField({
     input = <FieldInput field={field} control={control} value={value} onChange={onChange} />;
   }
   return (
-    <div className="grid grid-cols-[10rem_1fr] items-start gap-3 py-1.5">
-      <label className="pt-1.5 text-[13px] text-fg">
+    <div role="group" aria-labelledby={label} className="grid grid-cols-[10rem_1fr] items-start gap-3 py-1.5">
+      <span id={label} className="pt-1.5 text-[13px] text-fg">
         {title}
         {field.required && <span className="text-danger"> *</span>}
-      </label>
+      </span>
       <div className="min-w-0">
         {input}
         {hint && <p className="mt-1 text-xs text-fg-muted">{hint}</p>}
