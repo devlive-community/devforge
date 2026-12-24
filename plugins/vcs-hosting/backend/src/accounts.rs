@@ -145,6 +145,7 @@ fn form(url: String, fields: &[(&str, &str)]) -> SendRequest {
         ],
         body: Some(body),
         max_bytes: Some(MAX_ANSWER),
+        ..Default::default()
     }
 }
 
@@ -163,6 +164,7 @@ fn login_of(host: &dyn Host, service: Service, at: &str, token: &str) -> Result<
         headers: call.headers,
         body: call.body,
         max_bytes: Some(MAX_ANSWER),
+        ..Default::default()
     })?;
     if sent.status >= 400 {
         return Err(api::failure(at, sent.status, &sent.body));

@@ -364,3 +364,69 @@ fn streams_need_a_granted_host_and_a_sane_timeout() {
         .expect_err("limit");
     assert_eq!(limit.code(), "net.limit-invalid");
 }
+
+/// Leads `/start` to `/there` with a cookie, answers anything else with the bytes of its body.
+fn leading() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("addr"));
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut seen = vec![0u8; 4096];
+            let read = stream.read(&mut seen).unwrap_or(0);
+            let text = String::from_utf8_lossy(&seen[..read]).to_string();
+            let _ = if text.starts_with("GET /start") {
+                write!(
+                    stream,
+                    "HTTP/1.1 302 Found\r\nLocation: /there\r\nSet-Cookie: id=1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+            } else {
+                let sent = seen[..read]
+                    .windows(4)
+                    .position(|w| w == b"\r\n\r\n")
+                    .map_or(0, |end| read - end - 4);
+                let body = format!("{sent}");
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            };
+        }
+    });
+    url
+}
+
+#[test]
+fn a_redirect_is_followed_unless_asked_to_be_kept() {
+    let net = network(&[]);
+    let url = format!("{}/start", leading());
+    let ask = |keep: bool| {
+        net.request(
+            &plugin(),
+            &grants(&["*"]),
+            json!({ "method": "GET", "url": url, "keepRedirects": keep }),
+        )
+        .expect("answer")
+    };
+    assert_eq!(ask(false)["status"], 200);
+    let kept = ask(true);
+    assert_eq!(kept["status"], 302);
+    let headers = kept["headers"].as_array().expect("headers");
+    assert!(headers.contains(&json!(["location", "/there"])));
+    assert!(headers.contains(&json!(["set-cookie", "id=1"])));
+}
+
+#[test]
+fn a_body_may_be_bytes_that_are_not_text() {
+    let net = network(&[]);
+    let send = |body: &str| {
+        net.request(
+            &plugin(),
+            &grants(&["*"]),
+            json!({ "method": "POST", "url": leading(), "bodyBase64": body }),
+        )
+    };
+    assert_eq!(send("AP/+gA==").expect("answer")["body"], "4");
+    let wrong = send("not base64!").expect_err("refused");
+    assert_eq!(wrong.code(), "download.request-invalid");
+}

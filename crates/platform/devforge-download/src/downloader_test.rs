@@ -863,6 +863,7 @@ fn requests_are_sent_as_written_and_any_status_answered() {
             ("X-Token".into(), "t".into()),
         ],
         body: Some(b"{\"name\":\"a\"}".to_vec()),
+        ..Default::default()
     };
     let response = quick(1).send(&request, 1 << 20).expect("send");
     assert_eq!(

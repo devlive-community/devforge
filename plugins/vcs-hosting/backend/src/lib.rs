@@ -213,6 +213,7 @@ fn ask(host: &dyn Host, at: &str, call: Call) -> Result<Value> {
         headers: call.headers,
         body: call.body,
         max_bytes: Some(MAX_ANSWER),
+        ..Default::default()
     })?;
     if sent.status >= 400 {
         return Err(api::failure(at, sent.status, &sent.body));

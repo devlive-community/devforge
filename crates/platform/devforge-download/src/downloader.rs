@@ -125,6 +125,9 @@ pub struct Fetched {
     pub body: Vec<u8>,
 }
 
+/// How often a sent request is led elsewhere at most.
+const MAX_REDIRECTS: u32 = 10;
+
 /// A request to send as it is (see [`Downloader::send`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HttpRequest {
@@ -132,6 +135,8 @@ pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<Vec<u8>>,
+    /// Whether an answer that leads elsewhere is answered as it is rather than followed.
+    pub keep_redirects: bool,
 }
 
 /// The status and headers of a streamed answer.
@@ -408,16 +413,27 @@ impl Downloader {
             builder = builder.header(name.as_str(), value.as_str());
         }
         let agent = self.agents.for_url(&request.url);
+        let redirects = if request.keep_redirects {
+            0
+        } else {
+            MAX_REDIRECTS
+        };
         let started = Instant::now();
         let sent = match &request.body {
             Some(body) => builder
                 .body(body.clone())
                 .map_err(|e| invalid(e.to_string()))
-                .and_then(|r| agent.run(r).map_err(|e| network_error(&request.url, &e))),
+                .and_then(|r| {
+                    let r = agent.configure_request(r).max_redirects(redirects).build();
+                    agent.run(r).map_err(|e| network_error(&request.url, &e))
+                }),
             None => builder
                 .body(())
                 .map_err(|e| invalid(e.to_string()))
-                .and_then(|r| agent.run(r).map_err(|e| network_error(&request.url, &e))),
+                .and_then(|r| {
+                    let r = agent.configure_request(r).max_redirects(redirects).build();
+                    agent.run(r).map_err(|e| network_error(&request.url, &e))
+                }),
         };
         let mut response = sent?;
         let headers = response

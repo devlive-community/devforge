@@ -68,6 +68,7 @@ impl Fetch for HttpFetch {
             url: url.clone(),
             headers: Vec::new(),
             body: None,
+            ..Default::default()
         };
         let response = self.downloads.downloader()?.send(&request, limit)?;
         match response.status {

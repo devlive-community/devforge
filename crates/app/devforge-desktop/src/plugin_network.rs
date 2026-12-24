@@ -15,10 +15,11 @@
 //! The host must be granted as for `net/fetch`.
 //!
 //! A plugin sends a request of its own with `net/request` (`{method, url, headers?: [[name,
-//! value]], body?, maxBytes?}`) and gets the server's answer whatever its status: `{status,
+//! value]], body?, bodyBase64?, keepRedirects?, maxBytes?}`) and gets the server's answer whatever its status: `{status,
 //! reason, headers: [[name, value]], body, binary, truncated, millis}`, `body` the text of up to
 //! `maxBytes` bytes (`binary` when they are not UTF-8, `truncated` when there were more). The
 //! host must be granted as for `net/fetch`; an HTTP client asks for every host (`*`).
+//! `bodyBase64` is a body that is not text; `keepRedirects` answers a redirect as it is.
 //!
 //! A plugin reads an answer while it arrives with `net/stream` (`{stream, method, url,
 //! headers?, body?, sse?, timeoutMs?}`, `stream` a name the plugin picks): the host sends the
@@ -44,6 +45,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_download::{Algorithm, Checksum, DownloadRequest};
 use devforge_plugin_manifest::{HostGrant, setting_hosts, url_host};
@@ -86,6 +88,12 @@ struct RequestParams {
     headers: Vec<(String, String)>,
     #[serde(default)]
     body: Option<String>,
+    /// A body that is not text, instead of `body`.
+    #[serde(default)]
+    body_base64: Option<String>,
+    /// Whether to answer a redirect as it is.
+    #[serde(default)]
+    keep_redirects: bool,
     #[serde(default)]
     max_bytes: Option<u64>,
 }
@@ -282,11 +290,21 @@ impl PluginNetwork {
             return Err(Error::new("net.limit-invalid").with("limit", limit));
         }
         self.check(plugin, grants, &params.url)?;
+        let body = match params.body_base64 {
+            Some(encoded) => {
+                let bytes = base64::engine::general_purpose::STANDARD.decode(encoded);
+                Some(bytes.map_err(|e| {
+                    Error::new("download.request-invalid").with("reason", e.to_string())
+                })?)
+            }
+            None => params.body.map(String::into_bytes),
+        };
         let request = devforge_download::HttpRequest {
             method: params.method,
             url: params.url,
             headers: params.headers,
-            body: params.body.map(String::into_bytes),
+            body,
+            keep_redirects: params.keep_redirects,
         };
         let answer = self.downloads.downloader()?.send(&request, limit)?;
         let (body, binary) = match String::from_utf8(answer.body) {
@@ -340,6 +358,7 @@ impl PluginNetwork {
             url: params.url,
             headers: params.headers,
             body: params.body.map(String::into_bytes),
+            ..devforge_download::HttpRequest::default()
         };
         let name = params.stream;
         let events: std::cell::RefCell<Option<devforge_download::SseParser>> =

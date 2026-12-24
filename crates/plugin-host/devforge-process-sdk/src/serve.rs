@@ -273,6 +273,12 @@ pub struct SendRequest {
     pub headers: Vec<(String, String)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
+    /// A body that is not text, in Base64, instead of `body`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_base64: Option<String>,
+    /// Whether an answer that leads elsewhere is answered as it is rather than followed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_redirects: bool,
     /// The most bytes of the body to read; the IDE's default when none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<u64>,

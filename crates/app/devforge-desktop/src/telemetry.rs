@@ -81,6 +81,7 @@ impl Upload for HttpUpload {
             url: url.clone(),
             headers: vec![("content-type".to_string(), "application/json".to_string())],
             body: Some(body.to_vec()),
+            ..Default::default()
         };
         let response = self.downloads.downloader()?.send(&request, 64 * 1024)?;
         if (200..300).contains(&response.status) {

@@ -363,6 +363,7 @@ fn send(
         headers: headers(endpoint),
         body: body.map(|b| b.to_string()),
         max_bytes: Some(8 << 20),
+        ..Default::default()
     })?;
     if !(200..300).contains(&sent.status) {
         return Err(wire::status_error(

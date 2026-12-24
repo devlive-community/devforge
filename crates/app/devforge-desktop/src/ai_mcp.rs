@@ -530,6 +530,7 @@ pub fn http_sender(
             url: post.url.clone(),
             headers: post.headers.clone(),
             body: Some(post.body.clone().into_bytes()),
+            ..Default::default()
         };
         let answer = downloads.downloader()?.send(&request, HTTP_LIMIT)?;
         Ok(Answered {
