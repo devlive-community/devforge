@@ -45,8 +45,9 @@ pub mod inspect;
 pub mod jdk_index;
 pub mod navigation;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use devforge_base::{Error, Result};
 use devforge_java_format::JavaStyle;
@@ -70,14 +71,20 @@ const STRUCTURE_REFRESH: &str = "structure/refresh";
 /// What the IDE says when a project's model changes: `{project}`.
 pub const WORKSPACE_CHANGED: &str = "platform.workspace.changed";
 
-/// The service through which other plugins read the project's sources.
+/// The service through which other plugins read the project's sources. Those that did are told
+/// with a note (`{project}`, see [`Host::note_caller`]) when a project's model was made anew:
+/// what they read may be different now.
 pub const MODEL_SERVICE: &str = "devforge:java/model@1.0.0";
 
 /// The Java plugin as the IDE runs it.
 #[derive(Debug, Default)]
 pub struct JavaPlugin {
     navigation: Arc<navigation::Navigation>,
+    readers: Readers,
 }
+
+/// The plugins that read a model through [`MODEL_SERVICE`].
+type Readers = Arc<Mutex<BTreeSet<String>>>;
 
 /// A project's model and JDK, from the IDE.
 #[derive(Clone)]
@@ -98,6 +105,34 @@ impl navigation::Sources for HostSources {
     }
 }
 
+/// [`HostSources`] for making a model anew, which the plugins that read the last one hear of.
+struct ToldSources {
+    host: HostSources,
+    readers: Readers,
+}
+
+impl navigation::Sources for ToldSources {
+    fn workspace(&self, root: &Path) -> Result<Value> {
+        self.host.workspace(root)
+    }
+
+    fn jdk(&self, root: &Path) -> Option<PathBuf> {
+        self.host.jdk(root)
+    }
+
+    fn made(&self, root: &Path) {
+        self.host.made(root);
+        let readers = self
+            .readers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        for reader in readers {
+            let _ = self.host.0.note_caller(&reader, json!({ "project": root }));
+        }
+    }
+}
+
 #[derive(Debug, serde::Deserialize)]
 struct AnalyzeArgs {
     text: String,
@@ -110,6 +145,13 @@ struct IndexArgs {
 }
 
 impl JavaPlugin {
+    fn told_sources(&self, host: &Host) -> Arc<ToldSources> {
+        Arc::new(ToldSources {
+            host: HostSources(host.clone()),
+            readers: Arc::clone(&self.readers),
+        })
+    }
+
     /// Source files are augmented by the plugins extending the point, asked through `host`.
     fn augment_through(&self, host: &Host) {
         self.navigation.augment_with(|| {
@@ -123,17 +165,15 @@ impl Plugin for JavaPlugin {
         self.augment_through(cx.host());
         if topic == devforge_process_sdk::PROJECT_OPENED {
             if let Some(project) = event["project"].as_str() {
-                self.navigation.opened(
-                    PathBuf::from(project),
-                    Arc::new(HostSources(cx.host().clone())),
-                );
+                self.navigation
+                    .opened(PathBuf::from(project), self.told_sources(cx.host()));
             }
             jdk_index::project_opened(cx.host(), event);
         } else if topic == WORKSPACE_CHANGED
             && let Some(project) = event["project"].as_str()
         {
             self.navigation
-                .changed(Path::new(project), Arc::new(HostSources(cx.host().clone())));
+                .changed(Path::new(project), self.told_sources(cx.host()));
         }
     }
 
@@ -236,6 +276,10 @@ impl Plugin for JavaPlugin {
                 .with("method", call.method)));
             return;
         }
+        self.readers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(call.caller.plugin.clone());
         // Making the model takes long the first time; other calls go on meanwhile.
         let (navigation, sources) = (Arc::clone(&self.navigation), HostSources(cx.host().clone()));
         let spawned = std::thread::Builder::new()
