@@ -795,6 +795,7 @@
     "reformatCode": "重新格式化代码",
     "quickFixes": "显示快速修复…",
     "generate": "生成…",
+    "surroundWith": "包围代码…",
     "run": "运行",
     "stop": "停止",
     "editRunConfigurations": "编辑配置…",
@@ -877,6 +878,10 @@
     "noTabsToClose": "没有其他可关闭的标签页",
     "noChanges": "文件没有未提交的更改",
     "noGenerator": "没有安装可在此文件中生成代码的插件",
+    "surround": {
+      "title": "包围方式",
+      "nothing": "请选中完整的语句或表达式，且有可用的包围模板"
+    },
     "generate": {
       "title": "生成",
       "nothing": "此处没有可生成的内容",
@@ -999,6 +1004,7 @@
     "pages": {
       "appearance": "外观",
       "editor": "编辑器",
+      "templates": "实时模板",
       "system": "系统",
       "network": "网络",
       "languages": "语言",
@@ -1007,6 +1013,24 @@
       "updates": "更新",
       "telemetry": "使用数据",
       "ai": "AI"
+    },
+    "templates": {
+      "custom": "自定义模板",
+      "customHint": "输入缩写后按 Tab 展开。模板内容中，$NAME$ 是待填写的字段，$END$ 是光标最后的位置，$$ 表示一个美元符号。含有 $SELECTION$ 的模板改在“编辑 › 包围代码”中使用。",
+      "add": "新建模板",
+      "remove": "删除模板",
+      "abbreviation": "缩写",
+      "extensions": "文件类型，例如 .java, .kt",
+      "description": "说明",
+      "body": "模板内容",
+      "save": "保存",
+      "problem": {
+        "abbreviation": "缩写只能包含字母、数字和 _",
+        "duplicate": "已有模板使用此缩写",
+        "extensions": "请填写适用的文件类型",
+        "body": "模板没有内容",
+        "fields": "有 $ 没有成对；美元符号请写成 $$"
+      }
     },
     "appearance": {
       "theme": "主题",
