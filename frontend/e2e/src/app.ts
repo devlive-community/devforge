@@ -18,6 +18,9 @@ const PLUGINS = [join(TARGET, "bundled-plugins"), ...(process.env.CLICK_PLUGINS?
 /** An installed browser ("chrome", "msedge") to use in place of the downloaded one. */
 const CHANNEL = process.env.CLICK_BROWSER;
 
+/** A `resources` folder of an earlier home, so that large downloads are not repeated. */
+const RESOURCES = process.env.CLICK_RESOURCES;
+
 export interface App {
   page: Page;
   /** The project's folder. */
@@ -42,10 +45,14 @@ interface Options {
   git?: boolean;
   /** Plugins to leave out, by the last part of their ids. */
   without?: string[];
+  /** The user's settings besides the language. */
+  settings?: Record<string, unknown>;
+  /** A folder whose programs are found before all others. */
+  programs?: string;
 }
 
 /** Opens a project of `files` (path to text). */
-export async function open(files: Record<string, string>, { git = false, without = [] }: Options = {}): Promise<App> {
+export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs }: Options = {}): Promise<App> {
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
@@ -78,7 +85,15 @@ export async function open(files: Record<string, string>, { git = false, without
     }
     plugins = [some];
   }
-  const host = spawn(HOST, [PAGE, join(folder, "home"), project, ...plugins], { stdio: ["ignore", "pipe", "inherit"] });
+  if (RESOURCES) cpSync(RESOURCES, join(folder, "home/resources"), { recursive: true, mode: constants.COPYFILE_FICLONE });
+  const host = spawn(HOST, [PAGE, join(folder, "home"), project, ...plugins], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: {
+      ...process.env,
+      CLICK_SETTINGS: JSON.stringify(settings),
+      ...(programs ? { PATH: `${programs}${delimiter}${process.env.PATH ?? ""}` } : {}),
+    },
+  });
   const ended = new Promise((done) => host.once("exit", done));
   let browser: Browser | undefined;
   const stop = async () => {

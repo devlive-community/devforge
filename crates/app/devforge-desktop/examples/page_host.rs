@@ -17,7 +17,15 @@ fn main() -> devforge_base::Result<()> {
         eprintln!("page_host <page folder> <home> <project> <plugin packages>...");
         std::process::exit(2);
     };
-    let settings = json!({ "appearance.language": "en" });
+    let mut settings = json!({ "appearance.language": "en" });
+    // Those a test adds, as a JSON object.
+    if let Some(Ok(more)) = std::env::var("CLICK_SETTINGS")
+        .ok()
+        .map(|s| serde_json::from_str(&s))
+        && let (Some(all), serde_json::Value::Object(more)) = (settings.as_object_mut(), more)
+    {
+        all.extend(more);
+    }
     let (host, problems) = Headless::start(home, packages, &settings)?;
     host.save_files_in(home);
     for problem in problems {

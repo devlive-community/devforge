@@ -1,6 +1,8 @@
 // A Java program is run from the mark beside its main method, built first by its build tool.
 import { test } from "node:test";
 
+import type { Page } from "playwright-core";
+
 import { choose, open } from "./app.ts";
 
 const POM = `<project xmlns="http://maven.apache.org/POM/4.0.0">
@@ -13,6 +15,14 @@ const POM = `<project xmlns="http://maven.apache.org/POM/4.0.0">
     <maven.compiler.target>17</maven.compiler.target>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.10.2</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
 </project>
 `;
 const HELLO = `package com.example;
@@ -24,6 +34,16 @@ public class Hello {
 }
 `;
 
+/** Opens a class by its name, once a Java runtime to build with is chosen. */
+async function show(page: Page, name: string) {
+  await page.getByRole("button", { name: /^Use / }).click();
+  await choose(page, "Navigate", "File…");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill(name);
+  await dialog.getByText(name).first().waitFor();
+  await page.keyboard.press("Enter");
+}
+
 test("a main method runs from the mark beside it", async () => {
   // The language server is a large download, and nothing here needs it.
   const app = await open({ "pom.xml": POM, "src/main/java/com/example/Hello.java": HELLO }, { without: ["java-jdt", "java-debug"] });
@@ -31,16 +51,89 @@ test("a main method runs from the mark beside it", async () => {
   // Maven may download what it builds with.
   const patient = { timeout: 120_000 };
   try {
-    await page.getByRole("button", { name: /^Use / }).click();
-    await choose(page, "Navigate", "File…");
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox").fill("Hello.java");
-    await dialog.getByText("Hello.java").first().waitFor();
-    await page.keyboard.press("Enter");
+    await show(page, "Hello.java");
     // The class's own mark comes first; both offer to run the program.
     await page.locator(".cm-df-runPlace").nth(1).click(patient);
     await page.getByRole("menuitem", { name: /^Run “[^”]+”$/ }).click();
     await page.getByText("answer 42").first().waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
+
+const SUM_TEST = `package com.example;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+
+class SumTest {
+    @Test
+    void adds() {
+        assertEquals(4, 2 + 2);
+    }
+
+    @Test
+    void differs() {
+        assertEquals(5, 2 + 2);
+    }
+}
+`;
+
+test("a class's tests run, and the failed one says why", async () => {
+  const app = await open({ "pom.xml": POM, "src/test/java/com/example/SumTest.java": SUM_TEST }, { without: ["java-jdt", "java-debug"] });
+  const { page } = app;
+  const patient = { timeout: 180_000 };
+  try {
+    await show(page, "SumTest.java");
+    await page.locator(".cm-df-runPlace").first().click(patient);
+    await page.getByRole("menuitem", { name: /^Run “[^”]+”$/ }).click();
+    await page.getByText("1 passed, 1 failed, 0 skipped of 2").waitFor(patient);
+    const tests = page.getByRole("tree", { name: "Tests" });
+    await tests.getByRole("treeitem", { name: /differs/ }).click();
+    await page.getByText("Expected", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Run failed tests again" }).click();
+    await page.getByText("0 passed, 1 failed, 0 skipped of 1").waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
+
+const LOOP = `package com.example;
+
+public class Loop {
+    public static void main(String[] args) {
+        int total = 40;
+        total += 2;
+        System.out.println("total " + total);
+    }
+}
+`;
+
+// The language server is about 50 MB: only where it is wanted, or there already.
+const debugs = process.env.CLICK_RESOURCES || process.env.CLICK_DOWNLOADS;
+
+test("a program stops at a breakpoint, steps and goes on", { skip: debugs ? false : "needs the Java language server: set CLICK_RESOURCES or CLICK_DOWNLOADS" }, async () => {
+  const app = await open({ "pom.xml": POM, "src/main/java/com/example/Loop.java": LOOP });
+  const { page } = app;
+  const patient = { timeout: 300_000 };
+  try {
+    await show(page, "Loop.java");
+    const line = await page.locator(".cm-line:visible", { hasText: "total += 2;" }).boundingBox();
+    const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
+    if (!line || !gutter) throw new Error("the line has no place");
+    await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
+    await page.locator(".cm-df-breakpoint").first().waitFor();
+    await page.locator(".cm-df-runPlace").nth(1).click(patient);
+    await page.getByRole("menuitem", { name: /^Debug “[^”]+”$/ }).click();
+    const variables = page.getByRole("list", { name: "Variables", exact: true });
+    await variables.getByText("40", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: "Step Over" }).first().click();
+    await variables.getByText("42", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    // The program writes to the Run window, not the Debug one shown now.
+    await page.getByRole("button", { name: "Run", exact: true }).last().click();
+    await page.getByText("total 42").first().waitFor(patient);
   } finally {
     await app.close();
   }
