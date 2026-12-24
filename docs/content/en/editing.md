@@ -28,6 +28,20 @@ Typing `(` or `,` in a call shows the parameters of the methods it may call, the
 
 In a Markdown file, the eye at the top right of the editor (or **Window > Preview Markdown**) shows the text as it reads, beside the editor. The preview follows what you type and scrolls with it. Links to headings and to files of the project work, and web addresses open in your browser. Pictures in the project are shown; pictures from the web are not loaded, and their description appears instead.
 
+## Pictures, tables, and drawings
+
+Pictures open in a tab of their own: PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO files up to 10 MB, inside the project. Zoom with the buttons, or with `Cmd/Ctrl` and the mouse wheel.
+
+CSV and TSV files can show a table beside the text, and SVG files their drawing: click the eye at the top right of the editor. In a table, click a column’s name to order by it, type to filter, and click a row to go to its line. The table is for reading; change the values in the text.
+
+## Class and method lines at the top
+
+While you scroll, the first lines of the class and method you are in stay at the top of the editor. Click one to go to it. Turn this off in **Settings > Editor**.
+
+## Spelling
+
+The Spelling plugin marks English words its dictionary does not have, in comments, Markdown, and text files, when a file is opened or saved. American and British spelling are both right. Names from the code, words in backticks, and addresses are left out. At a marked word, press `Alt+Enter` to choose a correction or add the word to your dictionary. **Settings > Plugins** lists your words and turns the check off.
+
 ## Search the project
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.
