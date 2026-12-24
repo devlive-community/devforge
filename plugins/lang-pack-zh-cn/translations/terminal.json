@@ -4,6 +4,8 @@
   "terminal.tabs": "终端",
   "terminal.new": "新建终端",
   "terminal.close": "关闭终端",
+  "terminal.split": "拆分终端",
+  "terminal.resize": "调整终端宽度",
   "terminal.none": "没有打开的终端",
   "terminal.exited": "进程已退出，退出码 {code}",
   "terminal.context": "终端输出",
