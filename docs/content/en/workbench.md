@@ -4,6 +4,14 @@ The welcome screen lists recent projects. Search, pin, or remove an entry. Remov
 
 The default shortcut to open a directory is `Cmd/Ctrl+O`. System settings control whether to reopen projects at startup.
 
+New Project on the welcome screen makes a project from a template. Choose **Git Repository** there to clone one: enter its address and a folder, and the clone opens as a project. Private repositories use the account from Settings, or the credentials Git keeps.
+
+## Git history
+
+The **Git Log** tool window lists the commits. The menu of a commit can apply or revert it, start a branch, move the branch to it, or put a tag on it. A tag beside a commit can be pushed or deleted from the same menu.
+
+**Edit Commits from Here** rewrites the branch from that commit on: change the order or the messages, join a commit to the one before it, or delete it. Commit or stash your changes first. If a commit no longer fits, resolve the conflict in the Commit window and continue, or abort to get the branch back as it was. Commits that are already on a remote then need a forced push.
+
 ## Tool windows and the editor
 
 The project view presents directories and files as a tree. A single click opens a preview, and double-clicking the tab pins it. Enabled plugins can contribute tool windows at the left, right, or bottom. Drag the splitters to resize panels or arrange editor tabs side by side or one above another.
