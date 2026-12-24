@@ -784,6 +784,9 @@
     "expandSelection": "Expand Selection",
     "shrinkSelection": "Shrink Selection",
     "fileStructure": "File Structure…",
+    "recentFiles": "Recent Files…",
+    "toggleBookmark": "Toggle Bookmark",
+    "bookmarks": "Bookmarks…",
     "gotoDeclaration": "Declaration",
     "gotoImplementation": "Implementations",
     "gotoTypeDeclaration": "Type Declaration",
@@ -1326,6 +1329,18 @@
     "nothing": "Nothing found",
     "typeToSearch": "Type to search",
     "hint": "Tab switches · Shift Shift opens"
+  },
+  "visited": {
+    "recent": "Recent files",
+    "edited": "Edited only",
+    "bookmarks": "Bookmarks",
+    "filter": "Type to narrow the list",
+    "noFiles": "No files were opened yet",
+    "noEdited": "No files were edited yet",
+    "noBookmarks": "No bookmarks yet. Put the cursor on a line and choose Navigate > Toggle Bookmark",
+    "nothing": "Nothing found",
+    "remove": "Remove bookmark",
+    "gone": "{name} no longer exists"
   },
   "hierarchy": {
     "type": "Type hierarchy of {name}",

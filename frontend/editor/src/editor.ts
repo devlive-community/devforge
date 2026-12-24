@@ -34,6 +34,7 @@ import {
   setExecutionLine,
   toggleBreakpoint,
 } from "./breakpoints.ts";
+import { type Bookmark, bookmarks, currentBookmarks, sameBookmarks, setBookmarks, toggleBookmark } from "./bookmarks.ts";
 import { DecorationLayers, admission, decorations } from "./decorations.ts";
 import {
   type OutlineNode,
@@ -148,6 +149,8 @@ export interface EditorOptions {
   inline?: InlineSource;
   /** Breakpoints in a gutter, if the page keeps them. */
   breakpoints?: BreakpointOptions;
+  /** Lines can be bookmarked; called with the file's bookmarks when the user changed them. */
+  onBookmarks?: (bookmarks: Bookmark[]) => void;
   /** The text cannot be changed (the cursor and selection still move). */
   readOnly?: boolean;
   /**
@@ -200,6 +203,8 @@ export interface Editor {
    * `previousChange`; or a hierarchy of what is at the cursor: `typeHierarchy`, `callHierarchy`.
    */
   run(command: string): boolean;
+  /** Shows the file's bookmarks and gives them on the lines they were found on. */
+  setBookmarks(list: readonly Bookmark[]): Bookmark[];
   /** Shows the file's breakpoints. */
   setBreakpoints(list: BreakpointSpec[]): void;
   /** Marks the line (1-based) where the debugged program stopped, or none. */
@@ -366,6 +371,7 @@ export const theme = EditorView.theme({
     position: "relative",
     cursor: "default",
   },
+  ".cm-lineNumbers .cm-df-bookmark": { color: "var(--df-primary)", fontWeight: "700", boxShadow: "inset 2px 0 0 var(--df-primary)" },
   ".cm-df-breakpoint": {
     position: "absolute",
     width: "10px",
@@ -457,6 +463,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     // Plugins' markers leading elsewhere, right of the line numbers.
     lineMarkers(),
     options.breakpoints ? breakpoints(options.breakpoints) : [],
+    options.onBookmarks ? bookmarks(options.onBookmarks) : [],
     // Which lines a run went through.
     coverage(),
     // The lines changed since the file's base, nearest the text.
@@ -608,6 +615,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (command === "expandSelection") return expandSelection(view);
       if (command === "shrinkSelection") return shrinkSelection(view);
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
+      if (command === "toggleBookmark") return toggleBookmark(view);
       if (command === "rollbackChanges") return rollbackSelected(view);
       if (command === "nextChange") return gotoChange(view, true);
       if (command === "previousChange") return gotoChange(view, false);
@@ -640,6 +648,11 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
         return true;
       }
       return false;
+    },
+    setBookmarks(list) {
+      if (!view) return [...list];
+      if (!sameBookmarks(currentBookmarks(view.state), list)) view.dispatch({ effects: setBookmarks.of(list) });
+      return currentBookmarks(view.state);
     },
     setBreakpoints(list) {
       view?.dispatch({ effects: setBreakpoints.of(list) });

@@ -28,6 +28,7 @@ import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
 import { RunWidget } from "./run/RunWidget.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
 import { SearchPopup } from "./search/SearchPopup.tsx";
+import { VisitedPopup } from "./visited/VisitedPopup.tsx";
 import { SettingsDialog } from "./settings/SettingsDialog.tsx";
 import { Workbench } from "./workbench/Workbench.tsx";
 
@@ -55,6 +56,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <ContextMenuHost />
       <FileDialogs />
       <SearchPopup />
+      <VisitedPopup />
       <FindInFiles />
       <FileStructure />
       <PlacePicker />

@@ -142,6 +142,7 @@ pub struct Core {
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
     debugger: Arc<Debugger>,
+    visited: Arc<crate::visited::Visited>,
     workspaces: Arc<Workspaces>,
     themes: Arc<Themes>,
     tasks: Arc<Tasks>,
@@ -621,6 +622,11 @@ impl Core {
                 )
         });
         executions.set_debugger(Arc::clone(&debugger));
+        let visited = Arc::new(crate::visited::Visited::new(
+            Arc::clone(&store),
+            Arc::clone(projects.shell()),
+            Arc::clone(&windows),
+        )?);
         let search = Arc::new(Search::new(
             Arc::clone(projects.shell()),
             Arc::clone(&menus),
@@ -1068,6 +1074,7 @@ impl Core {
             language_servers,
             executions,
             debugger,
+            visited,
             workspaces,
             themes,
             tasks,
@@ -1329,6 +1336,7 @@ impl Core {
         self.language_servers.serve(&mut router)?;
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;
+        self.visited.serve(window, &mut router)?;
         self.workspaces
             .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;

@@ -19,6 +19,7 @@ import { connectDebug } from "./debug/store.ts";
 import { connectRun } from "./run/store.ts";
 import { connectFindInFiles } from "./search/FindInFiles.tsx";
 import { connectSearch } from "./search/SearchPopup.tsx";
+import { connectVisited } from "./visited/store.ts";
 import { connectSettings } from "./settings/store.ts";
 import { connectSettingsTransfer } from "./settings/transfer.ts";
 import { connectTasks } from "./tasks/store.ts";
@@ -74,6 +75,7 @@ if (root) {
     void connectTasks();
     void connectRun();
     void connectDebug();
+    void connectVisited();
   }
   createRoot(root).render(
     <StrictMode>

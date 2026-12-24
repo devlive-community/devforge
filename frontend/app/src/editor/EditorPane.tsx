@@ -74,6 +74,7 @@ import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
 import { showHierarchy } from "./HierarchyView.tsx";
 import { attachRevealer, flushReveal } from "./reveals.ts";
+import { bookmarksOf, setFileBookmarks, useVisited } from "../visited/store.ts";
 
 /** How long saving and closing wait for typing to reach the core. */
 const SEND_MS = 10_000;
@@ -274,6 +275,7 @@ export function EditorPane({
         onChange: (list) => setFileBreakpoints(tab.document.path, list),
         describe: describeBreakpoint,
       },
+      onBookmarks: (list) => setFileBookmarks(tab.document.path, list),
       language: {
         info: () => info,
         templates: { words: () => templateWords, at: templatesAt },
@@ -350,6 +352,17 @@ export function EditorPane({
     };
     showDebug(useDebug.getState());
     const stopDebug = useDebug.subscribe(showDebug);
+    // The file's bookmarks; those found on other lines, as the file changed elsewhere, are kept there.
+    let bookmarked: ReturnType<typeof bookmarksOf> | undefined;
+    const showBookmarks = () => {
+      const list = bookmarksOf(tab.document.path);
+      if (list === bookmarked) return;
+      bookmarked = list;
+      const found = created.setBookmarks(list);
+      if (found.length !== list.length || found.some(({ line }, i) => line !== list[i]?.line)) setFileBookmarks(tab.document.path, found);
+    };
+    showBookmarks();
+    const stopBookmarks = useVisited.subscribe(showBookmarks);
     const detach = attachEditor(id, {
       sync: created.sync,
       layers: created.layers,
@@ -1203,6 +1216,7 @@ export function EditorPane({
     shownBefore.add(tab.key);
     return () => {
       stopDebug();
+      stopBookmarks();
       live = false;
       clearTimeout(timer);
       clearTimeout(markersTimer);

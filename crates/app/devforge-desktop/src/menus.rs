@@ -63,6 +63,14 @@ const GOTO_COMMANDS: [(&str, &str); 3] = [
     ("platform.search.file", "file"),
     ("platform.search.symbol", "symbol"),
 ];
+/// Tells a window to list the files shown lately (`recent`) or the bookmarks (`bookmarks`):
+/// `{list}`.
+pub const VISITED_OPEN: &str = "visited/open";
+/// Open the lists of places to go back to.
+const VISITED_COMMANDS: [(&str, &str); 2] = [
+    ("platform.visited.recentFiles", "recent"),
+    ("platform.visited.bookmarks", "bookmarks"),
+];
 /// Opens find in files in the window it runs for.
 pub const FIND_IN_FILES: &str = "platform.search.findInFiles";
 /// Tells a window to show find in files.
@@ -141,7 +149,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 45] = [
+const EDITOR_COMMANDS: [(&str, &str); 46] = [
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -153,6 +161,7 @@ const EDITOR_COMMANDS: [(&str, &str); 45] = [
     ("platform.editor.expandSelection", "expandSelection"),
     ("platform.editor.shrinkSelection", "shrinkSelection"),
     ("platform.editor.fileStructure", "fileStructure"),
+    ("platform.editor.toggleBookmark", "toggleBookmark"),
     ("platform.editor.reformatCode", "reformatCode"),
     ("platform.editor.quickFixes", "quickFixes"),
     ("platform.editor.generate", "generate"),
@@ -443,6 +452,14 @@ impl Menus {
             commands.register(id, &platform, &scope, None, move |context, _| {
                 let window = window_of(context)?;
                 windows.notify(&window, SEARCH_OPEN, json!({ "category": category }));
+                Ok(Value::Null)
+            })?;
+        }
+        for (id, list) in VISITED_COMMANDS {
+            let windows = Arc::clone(&windows);
+            commands.register(id, &platform, &scope, None, move |context, _| {
+                let window = window_of(context)?;
+                windows.notify(&window, VISITED_OPEN, json!({ "list": list }));
                 Ok(Value::Null)
             })?;
         }
@@ -1054,7 +1071,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 48] = [
+    let groups: [(&str, Option<&str>, bool, &str); 49] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1113,6 +1130,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "MainMenu.Edit@after:Edit.Format",
         ),
         ("Navigate.Search", None, false, "MainMenu.Navigate"),
+        ("Navigate.Visited", None, false, "MainMenu.Navigate"),
         ("Navigate.Code", None, false, "MainMenu.Navigate"),
         ("Navigate.Changes", None, false, "MainMenu.Navigate"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
@@ -1329,6 +1347,40 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("CmdOrCtrl+F12")
         .when("window.kind == 'project'")
         .in_group("Navigate.Search"),
+        command(
+            "platform.recentFiles",
+            "action.recentFiles",
+            "platform.visited.recentFiles",
+        )
+        .keys("CmdOrCtrl+E")
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Visited"),
+        command(
+            "platform.toggleBookmark",
+            "action.toggleBookmark",
+            "platform.editor.toggleBookmark",
+        )
+        // macOS keeps F11 for itself.
+        .keys(if cfg!(target_os = "macos") {
+            "CmdOrCtrl+Alt+K"
+        } else {
+            "F11"
+        })
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Visited")
+        .also_in(&["Editor.Popup.Navigate@after:platform.findUsages"]),
+        command(
+            "platform.bookmarks",
+            "action.bookmarks",
+            "platform.visited.bookmarks",
+        )
+        .keys(if cfg!(target_os = "macos") {
+            "CmdOrCtrl+Alt+Shift+K"
+        } else {
+            "Shift+F11"
+        })
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Visited"),
         command(
             "platform.gotoDeclaration",
             "action.gotoDeclaration",

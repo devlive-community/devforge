@@ -56,6 +56,7 @@ export {
 export type { TemplateItem, TemplateProvider, TemplatesAt } from "./templates.ts";
 export type { Signature, SignatureHelpAnswer } from "./signature.ts";
 export { DecorationLayers, highlightClass, mapLayer } from "./decorations.ts";
+export type { Bookmark } from "./bookmarks.ts";
 export {
   breakpointKind,
   breakpoints,

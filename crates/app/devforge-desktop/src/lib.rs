@@ -93,6 +93,7 @@ mod text_diff;
 mod themes;
 mod updater;
 mod views;
+mod visited;
 mod window;
 mod window_state;
 mod workbench;
