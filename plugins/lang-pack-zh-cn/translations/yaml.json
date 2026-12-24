@@ -10,5 +10,9 @@
   "yaml.unclosed-flow": "括号没有闭合",
   "yaml.too-deep": "集合嵌套过深，无法读取",
   "yaml.duplicate-key": "键 {name} 在此映射中重复出现",
-  "yaml.unknown-anchor": "此别名之前没有锚点 &{name}"
+  "yaml.unknown-anchor": "此别名之前没有锚点 &{name}",
+  "settings.indentSize": "缩进大小",
+  "settings.indentSize.hint": "重新格式化代码时，YAML 每一级缩进的空格数。",
+  "yaml.format.syntax-errors": "文件有语法错误，请先修正再格式化",
+  "yaml.format.unsafe": "未格式化：格式化会改变文件的内容"
 }

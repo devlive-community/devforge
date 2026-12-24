@@ -55,5 +55,9 @@
   "json.schema.dependency": "属性 {name} 需要属性 {needs}",
   "json.schema.not": "值匹配了不允许匹配的 schema",
   "json.schema.one-of": "值同时匹配了多种允许的形式",
-  "json.schema.no-match": "值不匹配任何允许的形式"
+  "json.schema.no-match": "值不匹配任何允许的形式",
+  "settings.indentSize": "缩进大小",
+  "settings.indentSize.hint": "重新格式化代码时，JSON 每一级缩进的空格数。",
+  "json.format.syntax-errors": "文件有语法错误，请先修正再格式化",
+  "json.format.unsafe": "未格式化：格式化会改变文件的内容"
 }
