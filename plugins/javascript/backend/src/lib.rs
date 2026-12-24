@@ -1,0 +1,243 @@
+//! The JavaScript and TypeScript plugin's own code: how the IDE starts TypeScript's language
+//! server (see [`server`]), and how it runs scripts and files (see [`run`]).
+
+pub mod run;
+pub mod server;
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use devforge_base::{Error, Result};
+use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+/// The language server's id in the manifest, and its implementation's.
+const SERVER: &str = "typescript";
+const SERVER_CODE: &str = "server";
+/// The implementations of the run configuration types.
+const SCRIPT: &str = "script";
+const NODE: &str = "node";
+/// The task that shows the download.
+const TASK: &str = "prepare";
+/// The setting naming the user's own program.
+const OWN_SERVER: &str = "javascript.server";
+
+#[derive(Debug, Default)]
+struct State {
+    /// The projects whose server starts once the program is there.
+    waiting: BTreeSet<PathBuf>,
+    preparing: bool,
+    /// Why the program could not be had, told to each project that waited, once.
+    failed: Option<(Error, BTreeSet<PathBuf>)>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct JavaScriptPlugin {
+    data: Option<PathBuf>,
+    state: Arc<Mutex<State>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LaunchArgs {
+    project: PathBuf,
+}
+
+#[derive(Debug, Deserialize)]
+struct RunArgs {
+    project: PathBuf,
+    configuration: Configuration,
+}
+
+#[derive(Debug, Deserialize)]
+struct Configuration {
+    options: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct SourceArgs {
+    project: PathBuf,
+    path: PathBuf,
+    text: String,
+    #[serde(default)]
+    line: usize,
+}
+
+fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
+    serde_json::from_value(args)
+        .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))
+}
+
+impl JavaScriptPlugin {
+    /// The plugin with the data folder the IDE gave its process.
+    pub fn new() -> Self {
+        Self::with_data(std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from))
+    }
+
+    pub fn with_data(data: Option<PathBuf>) -> Self {
+        Self {
+            data,
+            ..Self::default()
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How to start the language server for the project at `root`, or that it starts later.
+    fn launch(&self, host: &Host, root: &Path) -> Result<Value> {
+        let own = host.setting(OWN_SERVER).ok().flatten();
+        if let Some(own) = own
+            .as_ref()
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|own| !own.is_empty())
+        {
+            let program = Path::new(own);
+            return if program.is_file() {
+                Ok(server::answer(program))
+            } else {
+                Err(Error::new("javascript.server-missing").with("path", own))
+            };
+        }
+        let package = server::Package::current()?;
+        let data = self
+            .data
+            .as_ref()
+            .ok_or_else(|| Error::new("javascript.io").with("reason", "no data folder"))?;
+        let program = server::program(&data.join(package.folder()));
+        if program.is_file() {
+            return Ok(server::answer(&program));
+        }
+        let mut state = self.lock();
+        if let Some((error, projects)) = &mut state.failed
+            && projects.remove(root)
+        {
+            return Err(error.clone());
+        }
+        state.waiting.insert(root.to_path_buf());
+        if !state.preparing {
+            let (this, host) = (self.clone(), host.clone());
+            std::thread::Builder::new()
+                .name("typescript-prepare".into())
+                .spawn(move || this.prepare(&host, package))
+                .map_err(|e| Error::new("javascript.io").with("reason", e.to_string()))?;
+            state.preparing = true;
+        }
+        Ok(json!({ "waiting": true }))
+    }
+
+    /// Downloads the program, then starts the servers that wait for it.
+    fn prepare(&self, host: &Host, package: server::Package) {
+        let outcome = host
+            .start_retryable_task(TASK, "task.prepare", json!({}), true)
+            .and_then(|task| match self.fetch(host, &task, package) {
+                Ok(()) => {
+                    let _ = task.succeed();
+                    Ok(())
+                }
+                Err(error) => {
+                    let _ = task.fail(&error);
+                    Err(error)
+                }
+            });
+        let waiting = {
+            let mut state = self.lock();
+            state.preparing = false;
+            let waiting = std::mem::take(&mut state.waiting);
+            state.failed = outcome.err().map(|error| (error, waiting.clone()));
+            waiting
+        };
+        // Each asks `launch` again, which now answers how to start it or why it cannot.
+        for project in waiting {
+            let args = json!({ "project": project, "server": SERVER });
+            if let Err(error) = host.request("language/start", args) {
+                eprintln!("devforge-javascript: {error}");
+            }
+        }
+    }
+
+    fn fetch(
+        &self,
+        host: &Host,
+        task: &devforge_process_sdk::Task,
+        package: server::Package,
+    ) -> Result<()> {
+        let data = self.data.as_deref().unwrap_or(Path::new(""));
+        task.progress(None, Some("task.prepare.download"))?;
+        let done = host.download(&DownloadRequest {
+            url: package.url(),
+            path: format!("downloads/typescript-{}.tgz", server::VERSION),
+            checksum: Some(json!({ "algorithm": "sha512", "value": package.sha512 })),
+            task: Some(TASK.into()),
+            ..DownloadRequest::default()
+        })?;
+        task.progress(None, Some("task.prepare.unpack"))?;
+        let file = Path::new(&done.path);
+        let unpacked = server::unpack(file, &data.join(package.folder()));
+        let _ = std::fs::remove_file(file);
+        unpacked
+    }
+}
+
+impl Plugin for JavaScriptPlugin {
+    fn call_extension(
+        &self,
+        host: &Cx,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        match (implementation, method) {
+            (SERVER_CODE, "launch") => {
+                let LaunchArgs { project } = parse(args)?;
+                self.launch(host, &project)
+            }
+            (SCRIPT, "launch") => {
+                let RunArgs {
+                    project,
+                    configuration,
+                } = parse(args)?;
+                run::script(&project, &parse(configuration.options)?, &run::on_path)
+            }
+            (NODE, "launch") => {
+                let RunArgs {
+                    project,
+                    configuration,
+                } = parse(args)?;
+                run::node(&project, &parse(configuration.options)?, &run::on_path)
+            }
+            (SCRIPT, "produce") => {
+                let SourceArgs {
+                    project,
+                    path,
+                    text,
+                    line,
+                } = parse(args)?;
+                Ok(run::produce_script(&project, &path, &text, line).unwrap_or(Value::Null))
+            }
+            (NODE, "produce") => {
+                let args: SourceArgs = parse(args)?;
+                Ok(run::produce_node(&args.project, &args.path).unwrap_or(Value::Null))
+            }
+            (SCRIPT, "places") => {
+                let args: SourceArgs = parse(args)?;
+                let places = run::places(&args.project, &args.path, &args.text);
+                Ok(json!({ "places": places }))
+            }
+            (SCRIPT, "choices") => {
+                let choices = match (args["key"].as_str(), args["project"].as_str()) {
+                    (Some("script"), Some(project)) => run::choices(Path::new(project)),
+                    _ => Vec::new(),
+                };
+                Ok(json!({ "choices": choices }))
+            }
+            _ => Err(Error::new("plugin.extension.unsupported")
+                .with("implementation", implementation)
+                .with("method", method)),
+        }
+    }
+}

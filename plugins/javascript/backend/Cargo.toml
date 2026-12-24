@@ -1,0 +1,31 @@
+# The JavaScript and TypeScript plugin's own code: prepares TypeScript's language server, and
+# runs a project's scripts and files. Built into the plugin package as
+# `bin/<target>/devforge-javascript`; the IDE starts it as a process plugin.
+[package]
+name = "devforge-javascript-backend"
+description = "The JavaScript plugin's process: TypeScript's language server and npm scripts"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-javascript"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tar.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

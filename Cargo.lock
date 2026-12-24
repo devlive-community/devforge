@@ -1801,6 +1801,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-javascript-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "flate2",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-json-backend"
 version = "0.1.0"
 dependencies = [

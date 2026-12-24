@@ -1,0 +1,89 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.javascript"
+name = "plugin.javascript.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-javascript{exe}"
+
+[compatibility]
+# Servers with a language id for each ending, and that tell problems when asked.
+platform = ">=0.2.0, <2.0.0"
+
+# TypeScript's own language server, for JavaScript as well.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "typescript"
+languageId = "typescript"
+languageIds = { ".tsx" = "typescriptreact", ".jsx" = "javascriptreact", ".js" = "javascript", ".mjs" = "javascript", ".cjs" = "javascript" }
+extensions = [".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"]
+impl = "server"
+
+# A script of a package.json, run with the project's package manager.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "script"
+title = "run.script.title"
+description = "run.script.description"
+icon = "package"
+impl = "script"
+produces = true
+places = ["package.json"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["script"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+script = { type = "string", minLength = 1, "x-choices" = "provider", title = "run.script.script", description = "run.script.scriptHint", "x-order" = 1 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.script.folder", description = "run.script.folderHint", "x-order" = 2 }
+packageManager = { type = "string", enum = ["auto", "npm", "pnpm", "yarn", "bun"], "x-enumTitles" = ["run.script.auto", "run.script.npm", "run.script.pnpm", "run.script.yarn", "run.script.bun"], default = "auto", title = "run.script.packageManager", description = "run.script.packageManagerHint", "x-order" = 3 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# A file run by Node.js.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "node"
+title = "run.node.title"
+description = "run.node.description"
+icon = "play"
+impl = "node"
+produces = true
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["file"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", minLength = 1, "x-choices" = "file", title = "run.node.file", description = "run.node.fileHint", "x-order" = 1 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 2 }
+nodeOptions = { type = "array", items = { type = "string" }, default = [], title = "run.node.options", description = "run.node.optionsHint", "x-order" = 3 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.node.workingDirectory", description = "run.node.workingDirectoryHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# TypeScript's errors: `src/a.ts(3,5): error TS2322: Type …`, and with colors on
+# `src/a.ts:3:5 - error TS2322: Type …`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "tsc"
+pattern = '^(?<link>(?<file>[^\s():][^():]*\.[cm]?[jt]sx?)(?:\((?<line>\d+),(?<column>\d+)\)|:\d+:\d+))(?::| -) error (?<message>TS\d+: .+)$'
+
+# The frames of a stack trace: `at run (file:///work/a.js:3:5)`, `at /work/a.js:3:5`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "stack-trace"
+pattern = '\bat (?:.*\()?(?:file://)?(?<link>(?<file>(?:[A-Za-z]:)?[^\s():]+\.[cm]?[jt]sx?):(?<line>\d+):(?<column>\d+))\)?$'
+
+[settings]
+
+[[settings.properties]]
+key = "server"
+type = "string"
+default = ""
+title = "settings.server"
+description = "settings.server.hint"
+
+# TypeScript's language server is downloaded the first time a file needs it.
+[permissions]
+network = ["registry.npmjs.org"]
