@@ -843,6 +843,7 @@
     "rebuildProject": "重新构建项目",
     "cleanProject": "清理项目",
     "checkProject": "检查项目",
+    "inspectCode": "检查代码",
     "debugFile": "调试当前文件",
     "license": "管理许可证…",
     "checkUpdates": "检查更新…",
@@ -1386,6 +1387,24 @@
     "nothing": "项目中没有待办",
     "noMatch": "没有符合筛选条件的待办"
   },
+  "problems": {
+    "list": "项目中的问题",
+    "inspect": "检查整个项目",
+    "stop": "停止检查",
+    "filter": "按内容或文件筛选",
+    "running": "正在检查第 {done} 个文件，共 {total} 个…",
+    "summary": "检查了 {files} 个文件，发现 {problems} 个问题",
+    "limited": "问题太多，只显示了一部分",
+    "failed": "{plugins} 没能检查部分文件",
+    "notYet": "检查整个项目，集中列出代码中的问题",
+    "nothing": "没有发现问题",
+    "noMatch": "没有符合筛选条件的问题",
+    "levels": {
+      "error": "{count} 个错误",
+      "warning": "{count} 个警告",
+      "info": "{count} 条建议"
+    }
+  },
   "findInFiles": {
     "title": "在文件中查找",
     "placeholder": "要查找的文本",
@@ -1476,6 +1495,7 @@
   "toolwindow": {
     "run": "运行",
     "todo": "TODO",
+    "problems": "问题",
     "debug": "调试",
     "aiChat": "AI 对话",
     "aiAgent": "AI Agent",
