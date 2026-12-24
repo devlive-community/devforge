@@ -112,3 +112,33 @@ language = "markdown"
 scopeName = "text.html.markdown"
 grammar = "grammars/markdown.tmLanguage.json"
 extensions = [".md", ".markdown", ".mdown", ".mkd"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "css"
+scopeName = "source.css"
+grammar = "grammars/css.tmLanguage.json"
+extensions = [".css"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "scss"
+scopeName = "source.scss"
+grammar = "grammars/scss.tmLanguage.json"
+extensions = [".scss"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "less"
+scopeName = "source.less"
+grammar = "grammars/less.tmLanguage.json"
+extensions = [".less"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "html"
+scopeName = "text.html"
+grammar = "grammars/html.tmLanguage.json"
+extensions = [".html", ".htm"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "vue"
+scopeName = "source.vue"
+grammar = "grammars/vue.tmLanguage.json"
+extensions = [".vue"]

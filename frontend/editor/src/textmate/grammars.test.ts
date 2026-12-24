@@ -10,7 +10,7 @@ const dir = new URL("../../../../plugins/textmate/grammars/", import.meta.url);
 const load = (name: string) => JSON.parse(readFileSync(new URL(`${name}.tmLanguage.json`, dir), "utf8")) as RawGrammar;
 
 const registry = new Registry((pattern, reason) => assert.fail(`${pattern}: ${String(reason)}`));
-for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx", "markdown"]) registry.add(load(name));
+for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx", "markdown", "css", "scss", "less", "html", "vue"]) registry.add(load(name));
 
 /** `text` tokenized, as `piece:style` for every styled token. */
 function styled(scope: string, text: string): string[] {
@@ -291,4 +291,29 @@ test("markdown", () => {
   for (const expected of ["# Title:keyword", "-:keyword", "**bold**:keyword", "`code`:string", "a link:function", "docs/a.md:string", "# not a title:string", ">:keyword", "<!-- hidden -->:comment"]) {
     assert.ok(out.includes(expected), `${expected} in ${JSON.stringify(out)}`);
   }
+});
+
+const has = (out: string[], expected: string[]) => {
+  for (const one of expected) assert.ok(out.includes(one), `${one} in ${out.join(" | ")}`);
+};
+
+test("css", () => {
+  const out = styled("source.css", '/* a */\n@media screen and (min-width: 10px) {\n  a.link:hover, #top > li[data-x="1"]::before {\n    color: #ff0000; margin: -1.5em auto !important;\n    background: url(a.png) var(--gap);\n    --gap: calc(1px + 2%)\n  }\n}\np { color: red }');
+  has(out, ["/* a */:comment", "@media:keyword", "and:keyword", "10px:number", "a:keyword", ".link:property", ":hover:property", "#top:property", "li:keyword", "::before:property", "color:property", "#ff0000:constant", "-1.5em:number", "!important:keyword", "url:function", "a.png:string", "--gap:property", "calc:function", "p:keyword"]);
+  assert.ok(!out.includes("red:keyword") && !out.includes("auto:keyword"), "values are no tags");
+});
+
+test("scss and less", () => {
+  has(styled("source.scss", '$gap: 4px; // note\n@mixin box($a) { padding: $a; }\n.card {\n  &:hover { color: red; }\n  .in-#{$name} { @include box($gap); }\n  a:focus { top: 0 }\n}'), ["$gap:parameter", "4px:number", "// note:comment", "@mixin:keyword", "$a:parameter", "padding:property", ".card:property", ":hover:property", "color:property", "$name:parameter", "@include:keyword", "box:function", "a:keyword", ":focus:property", "top:property"]);
+  has(styled("source.less", "@gap: 4px;\n.a { .round(@gap); width: ~\"@{gap}\"; @media print { top: @gap } }"), ["@gap:parameter", "4px:number", ".round:function", "width:property", "@media:keyword", "top:property"]);
+});
+
+test("html with code in it", () => {
+  const out = styled("text.html", '<!DOCTYPE html>\n<div class="a">x &amp; y</div>\n<script>\n  const a = `open\n</script>\n<style media="print">\np { top: 0 }\n</style>\n<script src="a.js"></script><b id=c>t</b>');
+  has(out, ["div:keyword", "class:property", '"a":string', "&amp;:constant", "script:keyword", "const:keyword", "style:keyword", "top:property", "src:property", "b:keyword", "id:property"]);
+});
+
+test("vue", () => {
+  const out = styled("source.vue", '<script setup lang="ts">\nconst a: number = 1\n</script>\n<template>\n  <Shop v-if="a > 1" :name="b ? \'x\' : 2" @click.stop="go()" #head plain="yes">{{ a + 3 }}</Shop>\n</template>\n<style lang="scss" scoped>\n$x: 1px;\n</style>');
+  has(out, ["script:keyword", "setup:property", "const:keyword", "number:keyword", "template:keyword", "Shop:keyword", "v-if:keyword", ":name:keyword", "'x':string", "2:number", "@click.stop:keyword", "go:function", "#head:keyword", '"yes":string', "{{:keyword", "3:number", "style:keyword", "scoped:property", "$x:parameter"]);
 });

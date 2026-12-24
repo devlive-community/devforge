@@ -1,0 +1,264 @@
+{
+  "scopeName": "source.scss",
+  "name": "SCSS",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.scss"
+        },
+        {
+          "match": "(?<!:)//.*$",
+          "name": "comment.line.double-slash.scss"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "\"|(?<!\\\\)$",
+          "name": "string.quoted.scss",
+          "patterns": [
+            {
+              "match": "\\\\(?:[0-9A-Fa-f]{1,6}|.|$)",
+              "name": "constant.character.escape.scss"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "'",
+          "end": "'|(?<!\\\\)$",
+          "name": "string.quoted.scss",
+          "patterns": [
+            {
+              "match": "\\\\(?:[0-9A-Fa-f]{1,6}|.|$)",
+              "name": "constant.character.escape.scss"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        }
+      ]
+    },
+    "url": {
+      "match": "\\b(url)(\\()\\s*([^\\\"'\\s)][^)]*)(\\))",
+      "captures": {
+        "1": {
+          "name": "support.function.url.scss"
+        },
+        "3": {
+          "name": "string.unquoted.url.scss"
+        }
+      }
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "#(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{3,4})\\b",
+          "name": "constant.other.color.scss"
+        },
+        {
+          "match": "(?<![\\w-])[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?(?:%|[A-Za-z]+)?",
+          "name": "constant.numeric.scss"
+        }
+      ]
+    },
+    "values": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#url"
+        },
+        {
+          "include": "#interpolation"
+        },
+        {
+          "include": "#variables"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "match": "!\\s*(?:important|default|global)\\b",
+          "name": "keyword.other.important.scss"
+        },
+        {
+          "match": "--[\\w-]+",
+          "name": "variable.other.property.scss"
+        },
+        {
+          "match": "[A-Za-z_-][\\w-]*(?=\\()",
+          "name": "support.function.scss"
+        }
+      ]
+    },
+    "declaration": {
+      "begin": "(?<![\\w-])((?:--)?(?:[\\w-]|#\\{[^}]*\\}|@\\{[^}]*\\})+)\\s*(:)(?=(?:[^;{}]|[#@]\\{[^}]*\\})*(?:[;}]|$))",
+      "end": ";|(?=\\})",
+      "beginCaptures": {
+        "1": {
+          "name": "support.type.property-name.scss"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#values"
+        }
+      ]
+    },
+    "at-rule": {
+      "begin": "(@[A-Za-z-]+)\\b",
+      "end": "(?=[{};])",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.at-rule.scss"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#values"
+        },
+        {
+          "match": "\\b(?:and|not|only|or|from|through|to|in|as|with|using|if|else)\\b",
+          "name": "keyword.other.scss"
+        },
+        {
+          "match": "([\\w-]+)\\s*(?=:)",
+          "name": "support.type.property-name.scss"
+        }
+      ]
+    },
+    "selector": {
+      "patterns": [
+        {
+          "match": "\\.-?[A-Za-z_][\\w-]*",
+          "name": "entity.other.attribute-name.class.scss"
+        },
+        {
+          "match": "#-?[A-Za-z_][\\w-]*",
+          "name": "entity.other.attribute-name.id.scss"
+        },
+        {
+          "match": "%[A-Za-z_][\\w-]*",
+          "name": "entity.other.attribute-name.placeholder.scss"
+        },
+        {
+          "match": "::?[A-Za-z-]+",
+          "name": "entity.other.attribute-name.pseudo.scss"
+        },
+        {
+          "begin": "\\[",
+          "end": "\\]",
+          "patterns": [
+            {
+              "match": "[\\w-]+(?=\\s*(?:[~|^$*]?=|\\]))",
+              "name": "entity.other.attribute-name.scss"
+            },
+            {
+              "include": "#strings"
+            }
+          ]
+        },
+        {
+          "match": "(?<![\\w-])[A-Za-z][\\w-]*",
+          "name": "entity.name.tag.scss"
+        }
+      ]
+    },
+    "block": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "interpolation": {
+      "begin": "[#@]\\{",
+      "end": "\\}",
+      "name": "meta.embedded.interpolation.scss",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.scss"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.scss"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#values"
+        }
+      ]
+    },
+    "variables": {
+      "match": "\\$[\\w-]+",
+      "name": "variable.parameter.scss"
+    },
+    "variable-declaration": {
+      "begin": "(\\$[\\w-]+)\\s*(:)",
+      "end": ";|(?=\\})",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.parameter.scss"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#values"
+        }
+      ]
+    },
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#variable-declaration"
+        },
+        {
+          "include": "#interpolation"
+        },
+        {
+          "include": "#declaration"
+        },
+        {
+          "include": "#at-rule"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#selector"
+        }
+      ]
+    }
+  }
+}

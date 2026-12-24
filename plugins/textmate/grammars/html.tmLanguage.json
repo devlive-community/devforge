@@ -1,0 +1,307 @@
+{
+  "scopeName": "text.html",
+  "name": "HTML",
+  "patterns": [
+    {
+      "begin": "<!--",
+      "end": "-->",
+      "name": "comment.block.html"
+    },
+    {
+      "begin": "<!",
+      "end": ">",
+      "name": "meta.tag.doctype.html",
+      "patterns": [
+        {
+          "include": "#attributes"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(script)\\b(?=[^>]*\\blang=[\\\"']?tsx)",
+      "end": "(</)(script)\\s*(>)",
+      "name": "meta.tag.script.html",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<script)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</script)",
+          "while": "^(?!\\s*</script\\b)",
+          "contentName": "meta.embedded.source.tsx",
+          "patterns": [
+            {
+              "include": "source.tsx"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</script)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(script)\\b(?=[^>]*\\blang=[\\\"']?ts)",
+      "end": "(</)(script)\\s*(>)",
+      "name": "meta.tag.script.html",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<script)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</script)",
+          "while": "^(?!\\s*</script\\b)",
+          "contentName": "meta.embedded.source.ts",
+          "patterns": [
+            {
+              "include": "source.ts"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</script)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(script)\\b",
+      "end": "(</)(script)\\s*(>)",
+      "name": "meta.tag.script.html",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<script)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</script)",
+          "while": "^(?!\\s*</script\\b)",
+          "contentName": "meta.embedded.source.js",
+          "patterns": [
+            {
+              "include": "source.js"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</script)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(style)\\b(?=[^>]*\\blang=[\\\"']?(?:scss|sass))",
+      "end": "(</)(style)\\s*(>)",
+      "name": "meta.tag.style.html",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<style)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</style)",
+          "while": "^(?!\\s*</style\\b)",
+          "contentName": "meta.embedded.source.scss",
+          "patterns": [
+            {
+              "include": "source.scss"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</style)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(style)\\b(?=[^>]*\\blang=[\\\"']?less)",
+      "end": "(</)(style)\\s*(>)",
+      "name": "meta.tag.style.html",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<style)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</style)",
+          "while": "^(?!\\s*</style\\b)",
+          "contentName": "meta.embedded.source.less",
+          "patterns": [
+            {
+              "include": "source.less"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</style)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(style)\\b",
+      "end": "(</)(style)\\s*(>)",
+      "name": "meta.tag.style.html",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<style)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</style)",
+          "while": "^(?!\\s*</style\\b)",
+          "contentName": "meta.embedded.source.css",
+          "patterns": [
+            {
+              "include": "source.css"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</style)"
+        }
+      ]
+    },
+    {
+      "begin": "(</?)([A-Za-z][\\w:.-]*)",
+      "end": "/?>",
+      "name": "meta.tag.html",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#attributes"
+        }
+      ]
+    },
+    {
+      "include": "#entities"
+    }
+  ],
+  "repository": {
+    "entities": {
+      "match": "&(?:[A-Za-z][\\w.-]*|#\\d+|#x[0-9A-Fa-f]+);",
+      "name": "constant.character.entity.html"
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "match": "[^\\s\\\"'<>/=]+",
+          "name": "entity.other.attribute-name.html"
+        },
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.html",
+          "patterns": [
+            {
+              "include": "#entities"
+            }
+          ]
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.html",
+          "patterns": [
+            {
+              "include": "#entities"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

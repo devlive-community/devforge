@@ -1,0 +1,377 @@
+{
+  "scopeName": "source.vue",
+  "name": "Vue",
+  "patterns": [
+    {
+      "begin": "<!--",
+      "end": "-->",
+      "name": "comment.block.vue"
+    },
+    {
+      "begin": "<!",
+      "end": ">",
+      "name": "meta.tag.doctype.vue",
+      "patterns": [
+        {
+          "include": "#attributes"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(script)\\b(?=[^>]*\\blang=[\\\"']?tsx)",
+      "end": "(</)(script)\\s*(>)",
+      "name": "meta.tag.script.vue",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<script)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</script)",
+          "while": "^(?!\\s*</script\\b)",
+          "contentName": "meta.embedded.source.tsx",
+          "patterns": [
+            {
+              "include": "source.tsx"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</script)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(script)\\b(?=[^>]*\\blang=[\\\"']?ts)",
+      "end": "(</)(script)\\s*(>)",
+      "name": "meta.tag.script.vue",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<script)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</script)",
+          "while": "^(?!\\s*</script\\b)",
+          "contentName": "meta.embedded.source.ts",
+          "patterns": [
+            {
+              "include": "source.ts"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</script)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(script)\\b",
+      "end": "(</)(script)\\s*(>)",
+      "name": "meta.tag.script.vue",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<script)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</script)",
+          "while": "^(?!\\s*</script\\b)",
+          "contentName": "meta.embedded.source.js",
+          "patterns": [
+            {
+              "include": "source.js"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</script)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(style)\\b(?=[^>]*\\blang=[\\\"']?(?:scss|sass))",
+      "end": "(</)(style)\\s*(>)",
+      "name": "meta.tag.style.vue",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<style)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</style)",
+          "while": "^(?!\\s*</style\\b)",
+          "contentName": "meta.embedded.source.scss",
+          "patterns": [
+            {
+              "include": "source.scss"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</style)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(style)\\b(?=[^>]*\\blang=[\\\"']?less)",
+      "end": "(</)(style)\\s*(>)",
+      "name": "meta.tag.style.vue",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<style)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</style)",
+          "while": "^(?!\\s*</style\\b)",
+          "contentName": "meta.embedded.source.less",
+          "patterns": [
+            {
+              "include": "source.less"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</style)"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(style)\\b",
+      "end": "(</)(style)\\s*(>)",
+      "name": "meta.tag.style.vue",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "endCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<=<style)(?=[\\s/>])",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!.*</style)",
+          "while": "^(?!\\s*</style\\b)",
+          "contentName": "meta.embedded.source.css",
+          "patterns": [
+            {
+              "include": "source.css"
+            }
+          ]
+        },
+        {
+          "match": "(?<=>)(.*?)(?=</style)"
+        }
+      ]
+    },
+    {
+      "begin": "\\{\\{",
+      "end": "\\}\\}",
+      "name": "meta.embedded.expression.vue",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.vue"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.vue"
+        }
+      },
+      "patterns": [
+        {
+          "include": "source.ts"
+        }
+      ]
+    },
+    {
+      "begin": "(</?)([A-Za-z][\\w:.-]*)",
+      "end": "/?>",
+      "name": "meta.tag.vue",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#attributes"
+        }
+      ]
+    },
+    {
+      "include": "#entities"
+    }
+  ],
+  "repository": {
+    "entities": {
+      "match": "&(?:[A-Za-z][\\w.-]*|#\\d+|#x[0-9A-Fa-f]+);",
+      "name": "constant.character.entity.vue"
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "begin": "([:@#][\\w.:\\[\\]-]*|v-[\\w:.\\[\\]-]+)\\s*=\\s*(\")",
+          "end": "\"",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.directive.vue"
+            },
+            "2": {
+              "name": "string.quoted.vue"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "string.quoted.vue"
+            }
+          },
+          "contentName": "meta.embedded.expression.vue",
+          "patterns": [
+            {
+              "include": "source.ts"
+            }
+          ]
+        },
+        {
+          "begin": "([:@#][\\w.:\\[\\]-]*|v-[\\w:.\\[\\]-]+)\\s*=\\s*(')",
+          "end": "'",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.directive.vue"
+            },
+            "2": {
+              "name": "string.quoted.vue"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "string.quoted.vue"
+            }
+          },
+          "contentName": "meta.embedded.expression.vue",
+          "patterns": [
+            {
+              "include": "source.ts"
+            }
+          ]
+        },
+        {
+          "match": "(?:[:@#][\\w.:\\[\\]-]+|v-[\\w:.\\[\\]-]+)",
+          "name": "keyword.control.directive.vue"
+        },
+        {
+          "match": "[^\\s\\\"'<>/=]+",
+          "name": "entity.other.attribute-name.vue"
+        },
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.vue",
+          "patterns": [
+            {
+              "include": "#entities"
+            }
+          ]
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.vue",
+          "patterns": [
+            {
+              "include": "#entities"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
