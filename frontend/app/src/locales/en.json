@@ -874,6 +874,7 @@
     "noFormatter": "No formatter is installed for this file",
     "formatted": "The file is formatted already",
     "noEditor": "Open a file first",
+    "noTabsToClose": "There are no other tabs to close",
     "noChanges": "The file has no uncommitted changes",
     "noGenerator": "No installed plugin generates code in this file",
     "generate": {

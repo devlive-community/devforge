@@ -388,7 +388,10 @@ export async function connectEditor(): Promise<void> {
     } else if (command === "closeOtherTabs" || command === "closeTabsToRight" || command === "closeAllTabs") {
       const group = layout.groups[groupId];
       const which = command === "closeOtherTabs" ? "others" : command === "closeTabsToRight" ? "right" : "all";
-      if (group && tabKey) void closeTabs(groupId, tabsToClose(group, tabKey, which));
+      if (!group || !tabKey) return;
+      const closing = tabsToClose(group, tabKey, which);
+      if (closing.length > 0) void closeTabs(groupId, closing);
+      else toast({ title: i18n.t("editor.noTabsToClose") });
     } else if (command === "selectInProject") {
       const path = args?.path ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
       if (path) void selectInProject(path);

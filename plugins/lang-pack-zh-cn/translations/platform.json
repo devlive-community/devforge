@@ -874,6 +874,7 @@
     "noFormatter": "没有安装可格式化此文件的格式化器",
     "formatted": "文件的格式已经规整",
     "noEditor": "请先打开一个文件",
+    "noTabsToClose": "没有其他可关闭的标签页",
     "noChanges": "文件没有未提交的更改",
     "noGenerator": "没有安装可在此文件中生成代码的插件",
     "generate": {
