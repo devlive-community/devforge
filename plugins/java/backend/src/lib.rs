@@ -186,7 +186,13 @@ impl Plugin for JavaPlugin {
     ) -> Result<Value> {
         self.augment_through(host.host());
         match (implementation, method) {
-            ("java", "analyze") => analyze_in(args, &self.navigation),
+            ("java", "analyze") => {
+                if args["wait"] == true {
+                    let sources = HostSources(host.host().clone());
+                    self.navigation.prepare(&args["path"], &sources)?;
+                }
+                analyze_in(args, &self.navigation)
+            }
             ("java", "definition" | "implementation" | "typeDefinition" | "references") => {
                 let asked = match method {
                     "definition" => Asked::Declaration,

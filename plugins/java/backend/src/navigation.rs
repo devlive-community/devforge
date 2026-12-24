@@ -152,6 +152,19 @@ impl Navigation {
         model.as_ref()?.project.clone()
     }
 
+    /// Makes the model of the project the file `path` is in, unless it is [`Self::ready`].
+    pub fn prepare(&self, path: &Value, sources: &dyn Sources) -> Result<()> {
+        let Some(path) = path.as_str().map(Path::new) else {
+            return Ok(());
+        };
+        if self.ready(path).is_none()
+            && let Some(root) = self.root_of(path)
+        {
+            self.project(&root, sources)?;
+        }
+        Ok(())
+    }
+
     /// `definition`, `implementation` or `typeDefinition` of the language service.
     pub fn places(&self, asked: Asked, args: Value, sources: &dyn Sources) -> Result<Value> {
         let PlaceArgs { path, text, offset } = serde_json::from_value(args)
