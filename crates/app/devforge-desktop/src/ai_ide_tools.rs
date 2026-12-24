@@ -300,6 +300,7 @@ impl AgentTool for SearchText {
             mask,
             directory: (!prefix.is_empty())
                 .then(|| cx.root.join(&prefix).to_string_lossy().into_owned()),
+            own_only: false,
         };
         let mut lines = Vec::new();
         let mut matched_files = Vec::new();

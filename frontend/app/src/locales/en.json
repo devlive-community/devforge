@@ -1055,7 +1055,9 @@
       "lineNumbers": "Show line numbers",
       "inlayHints": "Show inlay hints",
       "inlineSuggestions": "Show inline suggestions",
-      "inlineSuggestionsHint": "Text plugins suggest at the cursor, in gray: Tab takes it, Escape turns it down"
+      "inlineSuggestionsHint": "Text plugins suggest at the cursor, in gray: Tab takes it, Escape turns it down",
+      "todoWords": "Words the TODO window lists",
+      "todoWordsHint": "Found as whole words, with the same upper and lower case"
     },
     "title": "Settings",
     "pageList": "Settings pages",
@@ -1376,6 +1378,14 @@
     "empty": "Nothing to show for this file",
     "none": "No match"
   },
+  "todo": {
+    "list": "Notes in the code",
+    "filter": "Filter by text or file",
+    "summary": "{notes, plural, one {# note} other {# notes}} in {files, plural, one {# file} other {# files}}",
+    "limited": "There are too many notes to show them all",
+    "nothing": "No notes in the project",
+    "noMatch": "No notes match the filter"
+  },
   "findInFiles": {
     "title": "Find in Files",
     "placeholder": "Text to find",
@@ -1465,6 +1475,7 @@
   },
   "toolwindow": {
     "run": "Run",
+    "todo": "TODO",
     "debug": "Debug",
     "aiChat": "AI Chat",
     "aiAgent": "AI Agent",

@@ -11,6 +11,7 @@ import { ChatPanel } from "../ai/ChatPanel.tsx";
 import { ExternalAgentPanel } from "../ai/ExternalAgentPanel.tsx";
 import { DebugPanel } from "../debug/DebugPanel.tsx";
 import { RunConsole } from "../run/RunConsole.tsx";
+import { TodoPanel } from "../todo/TodoPanel.tsx";
 import type { ToolWindow } from "./types.ts";
 
 /** An open tool window: its title bar and its view. */
@@ -27,6 +28,8 @@ export function ToolWindowPanel({ window, onHide }: { window: ToolWindow; onHide
         <RunConsole />
       ) : window.builtin === "debug" ? (
         <DebugPanel />
+      ) : window.builtin === "todo" ? (
+        <TodoPanel />
       ) : window.builtin === "aiChat" ? (
         <ChatPanel />
       ) : window.builtin === "aiAgent" ? (

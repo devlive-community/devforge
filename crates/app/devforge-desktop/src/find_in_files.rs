@@ -24,6 +24,7 @@ use serde_json::json;
 
 use crate::documents::Documents;
 use crate::indexing::Indexing;
+use crate::project_scan::is_own;
 use crate::search::Search;
 use crate::sessions::{from_value, to_value};
 
@@ -54,6 +55,8 @@ pub struct FindQuery {
     pub mask: Option<String>,
     /// Absolute path of a folder in the project to search under.
     pub directory: Option<String>,
+    /// Leave out hidden folders and those of dependencies and build output.
+    pub own_only: bool,
 }
 
 /// One line with matches.
@@ -308,7 +311,7 @@ pub fn find(
             || relative
                 .strip_prefix(prefix.as_str())
                 .is_some_and(|rest| rest.starts_with('/'));
-        if !under || !mask.fits(name) {
+        if !under || !mask.fits(name) || (query.own_only && !is_own(relative)) {
             continue;
         }
         let path = scope.root.join(relative);

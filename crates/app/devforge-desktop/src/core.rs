@@ -68,6 +68,8 @@ use devforge_download::DownloadRequest;
 
 /// The platform's tool window of the run console.
 pub const RUN_TOOL_WINDOW: &str = "org.devlive.devforge.platform.run";
+/// The tool window listing the notes left in the code.
+pub const TODO_TOOL_WINDOW: &str = "org.devlive.devforge.platform.todo";
 /// The platform's tool window of debug sessions.
 pub const DEBUG_TOOL_WINDOW: &str = "org.devlive.devforge.platform.debug";
 /// The platform's tool window of the AI chat.
@@ -268,6 +270,20 @@ impl Core {
             builtin: Some("debug".into()),
             // After the run console.
             order: 10,
+        });
+        // The notes left in the project's code (TODO, FIXME).
+        workbench.add_tool_window(ToolWindow {
+            id: TODO_TOOL_WINDOW.to_string(),
+            plugin: devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
+            title: "toolwindow.todo".into(),
+            icon: Some("list-todo".into()),
+            anchor: Anchor::Bottom,
+            has_view: false,
+            module: None,
+            webview: None,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            builtin: Some("todo".into()),
+            order: 20,
         });
         // Questions to the chat role's model about the code.
         workbench.add_tool_window(ToolWindow {
@@ -633,6 +649,8 @@ impl Core {
             Arc::clone(&settings),
             Arc::clone(&translations),
         ));
+        let told = Arc::clone(&windows);
+        search.set_on_change(move || told.notify_all(crate::search::FILES_CHANGED, Value::Null));
         let find_in_files = Arc::new(FindInFiles::new(
             Arc::clone(&search),
             Arc::clone(&documents),

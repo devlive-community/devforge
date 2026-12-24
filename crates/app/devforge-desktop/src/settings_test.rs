@@ -42,7 +42,8 @@ fn platform_pages_list_their_settings_in_order() {
             "editor.wordWrap",
             "editor.lineNumbers",
             "editor.inlayHints",
-            "editor.inlineSuggestions"
+            "editor.inlineSuggestions",
+            "editor.todoWords"
         ]
     );
     assert_eq!(editor.properties[0].value, json!(13));

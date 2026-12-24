@@ -25,6 +25,15 @@ const SKIPPED: &[&str] = &[
     "obj",
 ];
 
+/// Whether a file (its path relative to the project, with `/`) is outside hidden folders and
+/// those of dependencies and build output.
+pub fn is_own(relative: &str) -> bool {
+    let folders = relative.rsplit_once('/').map_or("", |(folders, _)| folders);
+    !folders
+        .split('/')
+        .any(|name| name.starts_with('.') || SKIPPED.contains(&name))
+}
+
 /// The keys (plugins, or anything else) of `patterns` with a file of `root` matching one of
 /// their globs.
 pub fn matching<K: Ord + Clone>(root: &Path, patterns: &BTreeMap<K, Vec<String>>) -> BTreeSet<K> {

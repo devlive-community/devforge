@@ -54,3 +54,13 @@ fn nothing_to_look_for_reads_nothing() {
         .is_empty()
     );
 }
+
+#[test]
+fn hidden_dependency_and_output_folders_are_not_the_projects_own() {
+    for own in ["a.txt", ".env", "src/target.rs", "src/main/A.java"] {
+        assert!(super::is_own(own), "{own}");
+    }
+    for other in [".git/config", "web/node_modules/x/i.js", "target/A.java"] {
+        assert!(!super::is_own(other), "{other}");
+    }
+}

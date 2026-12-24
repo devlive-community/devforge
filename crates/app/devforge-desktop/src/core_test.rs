@@ -84,9 +84,16 @@ fn serves_app_info_after_the_handshake() {
         .filter_map(|w| w["builtin"].as_str())
         .collect();
     assert!(
-        ["run", "debug", "aiChat", "aiAgent", "aiExternalAgent"]
-            .iter()
-            .all(|b| builtins.contains(b)),
+        [
+            "run",
+            "debug",
+            "todo",
+            "aiChat",
+            "aiAgent",
+            "aiExternalAgent"
+        ]
+        .iter()
+        .all(|b| builtins.contains(b)),
         "{builtins:?}"
     );
 

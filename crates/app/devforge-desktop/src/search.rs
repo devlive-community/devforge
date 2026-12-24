@@ -82,10 +82,15 @@ struct Symbols {
     sources: Arc<SymbolSources>,
 }
 
+/// Tells pages that files of a watched project changed.
+pub const FILES_CHANGED: &str = "search/filesChanged";
+
+/// Called when files of a watched project changed.
+type ChangeHook = Box<dyn Fn() + Send + Sync>;
+
 /// A project's files: path relative to the root, and the file name.
 pub type Index = Arc<Vec<(String, String)>>;
 
-#[derive(Debug)]
 pub struct Search {
     shell: Arc<dyn Shell>,
     menus: Arc<Menus>,
@@ -95,6 +100,13 @@ pub struct Search {
     watch: ProjectWatch,
     /// The projects' indexes and the names plugins offer in them, for classes and symbols.
     symbols: OnceLock<Symbols>,
+    on_change: Arc<OnceLock<ChangeHook>>,
+}
+
+impl std::fmt::Debug for Search {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Search").finish_non_exhaustive()
+    }
 }
 
 /// The files under `root`, skipping version control metadata, up to the limit.
@@ -166,6 +178,8 @@ impl Search {
     ) -> Self {
         let indexes: Arc<Mutex<HashMap<PathBuf, Index>>> = Arc::default();
         let changed = Arc::clone(&indexes);
+        let on_change: Arc<OnceLock<ChangeHook>> = Arc::default();
+        let hook = Arc::clone(&on_change);
         Self {
             shell,
             menus,
@@ -173,9 +187,20 @@ impl Search {
             translations,
             indexes,
             // A change anywhere forgets every index; the next search builds its own again.
-            watch: ProjectWatch::new(move |_| lock(&changed).clear()),
+            watch: ProjectWatch::new(move |_| {
+                lock(&changed).clear();
+                if let Some(hook) = hook.get() {
+                    hook();
+                }
+            }),
             symbols: OnceLock::new(),
+            on_change,
         }
+    }
+
+    /// `hook` is called (from a watcher thread) when files of a watched project changed.
+    pub fn set_on_change(&self, hook: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_change.set(Box::new(hook));
     }
 
     /// Where classes and symbols are found.

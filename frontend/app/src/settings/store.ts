@@ -15,6 +15,7 @@ const WATCHED = [
   "editor.wordWrap",
   "editor.lineNumbers",
   "editor.inlayHints",
+  "editor.todoWords",
 ] as const;
 
 interface SettingsStore {
