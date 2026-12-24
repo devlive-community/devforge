@@ -35,12 +35,13 @@ export function Stripe({ side, top, bottom, layout, onToggle }: StripeProps) {
     <nav
       aria-label={side === "left" ? t("workbench.leftStripe") : t("workbench.rightStripe")}
       className={cn(
-        "flex w-10 shrink-0 flex-col items-center justify-between gap-1 bg-chrome py-1.5",
+        // More buttons than fit are scrolled to; a bar would cover half of them.
+        "flex min-h-0 w-10 shrink-0 flex-col items-center justify-between gap-1 overflow-y-auto bg-chrome py-1.5 [scrollbar-width:none]",
         side === "left" ? "border-r border-border" : "border-l border-border",
       )}
     >
-      <div className="flex flex-col items-center gap-1">{top.map(button)}</div>
-      <div className="flex flex-col items-center gap-1">{bottom.map(button)}</div>
+      <div className="flex shrink-0 flex-col items-center gap-1">{top.map(button)}</div>
+      <div className="flex shrink-0 flex-col items-center gap-1">{bottom.map(button)}</div>
     </nav>
   );
 }

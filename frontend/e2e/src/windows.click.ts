@@ -134,3 +134,20 @@ test("tabs are dragged to another place and beside each other", async () => {
     await app.close();
   }
 });
+
+test("every tool window can be reached in a low window", async () => {
+  const app = await open({ "a.txt": "" });
+  const { page } = app;
+  try {
+    await page.setViewportSize({ width: 900, height: 260 });
+    const last = page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button").last();
+    await last.scrollIntoViewIfNeeded();
+    const box = await last.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y + box.height <= 260, JSON.stringify(box));
+    // Only the buttons were scrolled, not the whole page.
+    const menu = await page.getByRole("menuitem", { name: "File" }).boundingBox();
+    assert.ok(menu && menu.y >= 0, JSON.stringify(menu));
+  } finally {
+    await app.close();
+  }
+});
