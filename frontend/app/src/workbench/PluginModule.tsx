@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { boot } from "../boot.ts";
 import { showDiff } from "../diff/store.ts";
 import { activeTab, type EditorLayout } from "../editor/layout.ts";
-import { openFile, useEditor } from "../editor/store.ts";
+import { openFile, sendTyping, useEditor } from "../editor/store.ts";
 import { showMerge } from "../merge/store.ts";
 import { core } from "../dfp.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
@@ -68,6 +68,10 @@ function sdkFor(plugin: string): PluginUiSdk {
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
     pickFile: () => call<{ path: string | null }>("shell/pickFile", null).then((answer) => answer.path),
     saveFile: (name) => call<{ path: string | null }>("shell/saveFile", { name }).then((answer) => answer.path),
+    saveFiles: async () => {
+      await sendTyping();
+      await call("commands/run", { command: "platform.file.saveAll", args: null });
+    },
     activeFile: () => activeFile(useEditor.getState().layout),
     ai: {
       commitMessage: (diff, root) =>

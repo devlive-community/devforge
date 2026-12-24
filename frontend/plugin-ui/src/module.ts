@@ -76,6 +76,11 @@ export interface PluginUiSdk {
    * path, or null when they cancel. The plugin's code writes the file.
    */
   saveFile(name: string): Promise<string | null>;
+  /**
+   * Saves every file with unsaved changes, what was typed just now included. For before
+   * something reads or replaces the files on disk; rejects when one could not be saved.
+   */
+  saveFiles(): Promise<void>;
   /** The file of the editor the user works in (the active tab of the active group), or null. */
   activeFile(): string | null;
   /** Calls `listener` with the active editor's file each time it changes; returns a stop. */
