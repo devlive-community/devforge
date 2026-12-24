@@ -195,5 +195,14 @@
   "stash.applied": "变更已恢复",
   "stash.dropTitle": "删除搁置的变更",
   "stash.dropMessage": "删除“{message}”？其中的变更会丢失。",
-  "stash.dropped": "已删除"
+  "stash.dropped": "已删除",
+  "push.title": "推送提交",
+  "push.commits": "要推送的提交",
+  "push.new": "新分支",
+  "push.more": "还有 {count} 个提交",
+  "push.behind": "远程有 {count} 个提交是本地没有的。请先更新，或强制推送。",
+  "push.forceLabel": "强制推送：从远程分支上去掉这些提交",
+  "push.force": "强制推送",
+  "reset.leaving": "{count, plural, =0 {不会有提交离开分支。} other {有 # 个提交会离开分支。}}",
+  "reset.pushed": "其中 {count} 个已经推送到远程，别人可能已在此基础上继续工作。用“还原此提交”可以保留历史。"
 }
