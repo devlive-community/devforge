@@ -143,7 +143,9 @@ export function ExternalAgentPanel() {
   useEffect(() => {
     void loadAcp();
   }, []);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [items, permissions]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [items, permissions]);
 
   const send = async () => {
     const task = text.trim();
