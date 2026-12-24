@@ -22,6 +22,10 @@ Typing `(` or `,` in a call shows the parameters of the methods it may call, the
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.
 
+## Inspect the whole project
+
+**Run > Inspect Code** looks through every file of the project, not only the open ones, and lists what it finds in the **Problems** tool window, grouped by file: errors, warnings, and suggestions from the language plugins and the code checkers you use. Click a problem to go to it, then press `Alt+Enter` for its quick fixes. Narrow the list by severity, or by typing part of a message or path. Hidden folders, dependencies, and build output are left out, and so are problems only a language server reports, such as those of JavaScript and TypeScript.
+
 ## Notes in the code
 
 The **TODO** tool window at the bottom lists the `TODO` and `FIXME` notes in the project’s files, grouped by file; click one to go to it. The list follows the files as they are saved. Hidden folders, dependencies, and build output are left out. Choose other words in **Settings > Editor > Words the TODO window lists**.
