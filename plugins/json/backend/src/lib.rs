@@ -12,10 +12,12 @@ use std::sync::{Arc, OnceLock};
 use devforge_base::{Error, Result};
 use devforge_json_ide::{Diagnostic, Document, Leniency, SchemaRef, Structure};
 use devforge_process_sdk::{Cx, Host, Plugin};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::schemas::{Loader, Remote, Settings, Status};
 
+/// The setting of how far a level is indented.
+const INDENT_SIZE: &str = "json.indentSize";
 /// The largest schema or catalog read from the network.
 const MAX_SCHEMA_BYTES: u64 = 16 * 1024 * 1024;
 /// How many rounds of loading the local schemas a schema refers to one analysis may take.
@@ -93,6 +95,10 @@ impl Plugin for JsonPlugin {
                     .map(|values| Settings::from_values(&values))
                     .unwrap_or_default();
                 analyze(loader, &settings, args)
+            }
+            ("json", "format") => {
+                let indent = indent(&cx.settings(&[INDENT_SIZE])?);
+                format(args, indent)
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
@@ -191,6 +197,26 @@ fn leniency(path: &str, schema: Option<&Value>) -> Leniency {
         comments: by_name || flag("allowComments"),
         trailing_commas: by_name || flag("allowTrailingCommas"),
     }
+}
+
+/// `format` of the platform's formatter point: `{text}` (the rest of `{path, version, text}`
+/// is not needed) to `{text}`, or to `{reason}` when the file is left as it is.
+pub fn format(args: Value, indent: usize) -> Result<Value> {
+    let AnalyzeArgs { text, .. } = serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
+    Ok(match devforge_json_ide::format::format(&text, indent) {
+        Ok(text) => json!({ "text": text }),
+        Err(declined) => json!({ "reason": declined.key() }),
+    })
+}
+
+/// The spaces of a level, from the plugin's settings.
+fn indent(values: &Map<String, Value>) -> usize {
+    values
+        .get(INDENT_SIZE)
+        .and_then(Value::as_u64)
+        .and_then(|value| usize::try_from(value.clamp(1, 16)).ok())
+        .unwrap_or(2)
 }
 
 #[cfg(test)]

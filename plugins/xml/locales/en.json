@@ -19,5 +19,9 @@
   "xml.end-tag-extra": "An end tag holds only the element's name",
   "xml.surround.tag": "A tag on its own lines",
   "xml.surround.inlineTag": "A tag on the same line",
-  "xml.surround.cdata": "A CDATA section"
+  "xml.surround.cdata": "A CDATA section",
+  "settings.indentSize": "Indent size",
+  "settings.indentSize.hint": "How many spaces Reformat Code indents a level of XML by.",
+  "xml.format.syntax-errors": "The file has syntax errors; fix them before formatting it",
+  "xml.format.unsafe": "The file was not formatted, as formatting it would have changed what it says"
 }

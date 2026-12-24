@@ -10,5 +10,9 @@
   "yaml.unclosed-flow": "The bracket is never closed",
   "yaml.too-deep": "The collections nest too deeply to be read",
   "yaml.duplicate-key": "Key {name} is given again in this mapping",
-  "yaml.unknown-anchor": "No anchor &{name} comes before this alias"
+  "yaml.unknown-anchor": "No anchor &{name} comes before this alias",
+  "settings.indentSize": "Indent size",
+  "settings.indentSize.hint": "How many spaces Reformat Code indents a level of YAML by.",
+  "yaml.format.syntax-errors": "The file has syntax errors; fix them before formatting it",
+  "yaml.format.unsafe": "The file was not formatted, as formatting it would have changed what it says"
 }

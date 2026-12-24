@@ -134,12 +134,16 @@ fn every_problem_the_front_end_reports_has_an_english_message() {
         "json-parser/src/lexer.rs",
         "json-parser/src/grammar.rs",
         "json-ide/src/lib.rs",
+        "json-ide/src/format.rs",
         "json-schema/src/validate.rs",
         "backend/src/lib.rs",
     ] {
         let text = std::fs::read_to_string(root.join(file)).expect("source");
         for piece in text.split('"').skip(1).step_by(2) {
-            let setting = matches!(piece, "json.schemas" | "json.schemaDownload");
+            let setting = matches!(
+                piece,
+                "json.schemas" | "json.schemaDownload" | "json.indentSize"
+            );
             if piece.starts_with("json.")
                 && !setting
                 && !piece.contains(' ')
@@ -156,4 +160,19 @@ fn every_problem_the_front_end_reports_has_an_english_message() {
             "no English message for {code}"
         );
     }
+}
+
+#[test]
+fn a_file_is_formatted_or_says_why_not() {
+    let indent = super::indent(&serde_json::Map::new());
+    let format =
+        |text: &str| super::format(serde_json::json!({ "text": text }), indent).expect("answer");
+    assert_eq!(
+        format("{\"a\":1}"),
+        serde_json::json!({ "text": "{\n  \"a\": 1\n}\n" })
+    );
+    assert_eq!(
+        format("{"),
+        serde_json::json!({ "reason": "json.format.syntax-errors" })
+    );
 }

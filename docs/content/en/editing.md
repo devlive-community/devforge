@@ -32,6 +32,8 @@ Strings in Java code that read like SQL statements, such as `"select ... from ..
 
 Choose **Edit > Reformat Code** (`Cmd/Ctrl+Alt+L`) to format the current file with the formatter its plugin provides; the IDE says so when no installed plugin formats that kind of file.
 
+JSON, YAML, and XML files are formatted too. Only white space changes, comments stay where they are, and a file with syntax errors is left alone. In XML, an element that holds text keeps everything in it as written, because white space may matter there. **Settings > Plugins** has the indent size for each of the three.
+
 Choose **Edit > Generate…** (`Ctrl+Enter` on macOS, `Alt+Insert` on Windows and Linux) to add code that the file's language can write for you at the cursor, such as a constructor or getters. Pick what to generate, then the fields or methods it is for: arrow keys move, `Space` ticks or clears one, and `Enter` generates. The code is added as one change, which a single undo takes back.
 
 Live templates write common code from a short abbreviation. Type the abbreviation, such as `sout` in Java, and press `Tab`, or pick it from the completion list, where templates show their description. The code's fields are selected one after another: type to fill one in (a field used in several places changes everywhere at once), then press `Tab` for the next one or `Shift+Tab` for the one before. The last `Tab` puts the cursor where the code continues; `Escape` stops early. A template is offered only where its code fits, such as a statement inside a method, and never in comments or strings. `Tab` after anything else indents as usual.

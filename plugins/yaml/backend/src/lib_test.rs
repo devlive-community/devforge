@@ -59,3 +59,18 @@ fn analyze_marks_what_the_injectors_ask_for() {
     let plain = analyze(json!({"text": "a.json: '[1]'\n"})).expect("answers");
     assert!(plain.get("injections").is_none());
 }
+
+#[test]
+fn a_file_is_formatted_or_says_why_not() {
+    let indent = super::indent(&serde_json::Map::new());
+    let format =
+        |text: &str| super::format(serde_json::json!({ "text": text }), indent).expect("answer");
+    assert_eq!(
+        format("a:\n    b: 1\n"),
+        serde_json::json!({ "text": "a:\n  b: 1\n" })
+    );
+    assert_eq!(
+        format("a: ["),
+        serde_json::json!({ "reason": "yaml.format.syntax-errors" })
+    );
+}

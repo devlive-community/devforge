@@ -356,6 +356,7 @@ fn detail(text: &str, element: &SyntaxNode) -> Option<String> {
     })
 }
 
+pub mod format;
 mod injection;
 pub use injection::{Injection, Injector, injections};
 

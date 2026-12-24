@@ -54,3 +54,18 @@ fn every_problem_the_front_end_reports_has_an_english_message() {
         );
     }
 }
+
+#[test]
+fn a_file_is_formatted_or_says_why_not() {
+    let indent = super::indent(&serde_json::Map::new());
+    let format =
+        |text: &str| super::format(serde_json::json!({ "text": text }), indent).expect("answer");
+    assert_eq!(
+        format("<a><b/></a>"),
+        serde_json::json!({ "text": "<a>\n    <b/>\n</a>\n" })
+    );
+    assert_eq!(
+        format("<a>"),
+        serde_json::json!({ "reason": "xml.format.syntax-errors" })
+    );
+}

@@ -17,6 +17,7 @@ use serde_json::Value;
 
 pub use crate::injection::{Injection, Injector};
 
+pub mod format;
 mod injection;
 
 /// The longest text shown for a value in the outline.

@@ -8,6 +8,7 @@
 //! file names itself (`"$schema"`), so that the caller can find and load one before
 //! [`Document::analyze`].
 
+pub mod format;
 mod instance;
 mod text;
 

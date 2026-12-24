@@ -28,3 +28,20 @@ escape = "\\"
 id = "yaml"
 impl = "yaml"
 extensions = [".yaml", ".yml"]
+
+# Reformat Code. Only white space changes; a file with errors is left as it is.
+[[extensions."org.devlive.devforge.platform.formatter"]]
+id = "yaml"
+extensions = [".yaml", ".yml"]
+impl = "yaml"
+
+[settings]
+
+[[settings.properties]]
+key = "indentSize"
+type = "integer"
+minimum = 2
+maximum = 16
+default = 2
+title = "settings.indentSize"
+description = "settings.indentSize.hint"

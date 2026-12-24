@@ -51,6 +51,12 @@ language = "json"
 place = "value"
 pattern = "kubectl.kubernetes.io/last-applied-configuration"
 
+# Reformat Code. Only white space changes; a file with errors is left as it is.
+[[extensions."org.devlive.devforge.platform.formatter"]]
+id = "json"
+extensions = [".json", ".jsonc"]
+impl = "json"
+
 [settings]
 
 [[settings.properties]]
@@ -67,3 +73,12 @@ type = "boolean"
 default = true
 title = "settings.schemaDownload"
 description = "settings.schemaDownload.hint"
+
+[[settings.properties]]
+key = "indentSize"
+type = "integer"
+minimum = 1
+maximum = 16
+default = 2
+title = "settings.indentSize"
+description = "settings.indentSize.hint"

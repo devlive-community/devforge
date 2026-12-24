@@ -46,3 +46,20 @@ body = "<$TAG$>$SELECTION$</$TAG$>"
 abbreviation = "surroundCdata"
 description = "xml.surround.cdata"
 body = "<![CDATA[$SELECTION$]]>"
+
+# Reformat Code. Only white space changes; a file with errors is left as it is.
+[[extensions."org.devlive.devforge.platform.formatter"]]
+id = "xml"
+extensions = [".xml", ".pom", ".xsd", ".xsl", ".xslt", ".wsdl", ".svg", ".fxml", ".jnlp", ".plist", ".iml", ".csproj", ".props", ".targets", ".resx", ".xaml", ".tld"]
+impl = "xml"
+
+[settings]
+
+[[settings.properties]]
+key = "indentSize"
+type = "integer"
+minimum = 1
+maximum = 16
+default = 4
+title = "settings.indentSize"
+description = "settings.indentSize.hint"

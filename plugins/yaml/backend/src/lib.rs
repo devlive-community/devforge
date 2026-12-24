@@ -5,7 +5,10 @@
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Cx, Plugin};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
+
+/// The setting of how far a level is indented.
+const INDENT_SIZE: &str = "yaml.indentSize";
 
 /// The YAML plugin as the IDE runs it.
 #[derive(Debug, Default)]
@@ -21,13 +24,14 @@ struct AnalyzeArgs {
 impl Plugin for YamlPlugin {
     fn call_extension(
         &self,
-        _host: &Cx,
+        cx: &Cx,
         implementation: &str,
         method: &str,
         args: Value,
     ) -> Result<Value> {
         match (implementation, method) {
             ("yaml", "analyze") => analyze(args),
+            ("yaml", "format") => format(args, indent(&cx.settings(&[INDENT_SIZE])?)),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
@@ -43,6 +47,26 @@ pub fn analyze(args: Value) -> Result<Value> {
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
     serde_json::to_value(devforge_yaml_ide::analyze_with(&text, &injectors))
         .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
+}
+
+/// `format` of the platform's formatter point: `{text}` (the rest of `{path, version, text}`
+/// is not needed) to `{text}`, or to `{reason}` when the file is left as it is.
+pub fn format(args: Value, indent: usize) -> Result<Value> {
+    let AnalyzeArgs { text, .. } = serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
+    Ok(match devforge_yaml_ide::format::format(&text, indent) {
+        Ok(text) => json!({ "text": text }),
+        Err(declined) => json!({ "reason": declined.key() }),
+    })
+}
+
+/// The spaces of a level, from the plugin's settings.
+fn indent(values: &Map<String, Value>) -> usize {
+    values
+        .get(INDENT_SIZE)
+        .and_then(Value::as_u64)
+        .and_then(|value| usize::try_from(value.clamp(2, 16)).ok())
+        .unwrap_or(2)
 }
 
 #[cfg(test)]
