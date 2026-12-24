@@ -10,7 +10,7 @@ const dir = new URL("../../../../plugins/textmate/grammars/", import.meta.url);
 const load = (name: string) => JSON.parse(readFileSync(new URL(`${name}.tmLanguage.json`, dir), "utf8")) as RawGrammar;
 
 const registry = new Registry((pattern, reason) => assert.fail(`${pattern}: ${String(reason)}`));
-for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx"]) registry.add(load(name));
+for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx", "markdown"]) registry.add(load(name));
 
 /** `text` tokenized, as `piece:style` for every styled token. */
 function styled(scope: string, text: string): string[] {
@@ -280,5 +280,15 @@ test("jsx in javascript and typescript", () => {
     for (const tag of ["Panel", "b", "i"]) {
       assert.ok(out.some((piece) => piece.startsWith(`${tag}:`) && !piece.endsWith(":variable")), `${scope}: ${tag} in ${out.join(" | ")}`);
     }
+  }
+});
+
+test("markdown", () => {
+  const out = styled(
+    "text.html.markdown",
+    ["# Title", "- a **bold** word, `code` and [a link](docs/a.md)", "```java", "# not a title", "```", "> quoted", "<!-- hidden -->"].join("\n"),
+  );
+  for (const expected of ["# Title:keyword", "-:keyword", "**bold**:keyword", "`code`:string", "a link:function", "docs/a.md:string", "# not a title:string", ">:keyword", "<!-- hidden -->:comment"]) {
+    assert.ok(out.includes(expected), `${expected} in ${JSON.stringify(out)}`);
   }
 });

@@ -13,6 +13,7 @@
   .df-markdown { user-select: text; -webkit-user-select: text; }
   .df-markdown > :first-child { margin-top: 0; }
   .df-markdown > :last-child { margin-bottom: 0; }
+  .df-markdown img { display: inline-block; max-width: 100%; }
   .df-markdown p,
   .df-markdown ul,
   .df-markdown ol,

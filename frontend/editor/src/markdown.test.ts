@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import {
   dedentIndentedBlocks,
+  headingName,
+  renderDocumentMarkdown,
   displayPath,
   encodeHalfEncodedParens,
   linkPath,
@@ -138,4 +140,15 @@ test("a model's answer is read as markdown, its html shown as text", () => {
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /<a href="https:\/\/example.com">https:\/\/example.com<\/a>/);
   assert.doesNotMatch(renderModelMarkdown("[x](javascript:alert(1))"), /href=/);
+});
+
+test("a document's blocks know their lines, and its headings their names", () => {
+  const html = renderDocumentMarkdown("# Hello, `World`!\n\ntext\n\n## Hello World\n\n- [ ] open\n- [x] done\n\n<b>bold</b> https://example.com");
+  assert.match(html, /<h1 data-line="0" id="hello-world">/);
+  assert.match(html, /<p data-line="2">text/);
+  assert.match(html, /<h2 data-line="4" id="hello-world-1">/);
+  assert.match(html, /\u2610 open/);
+  assert.match(html, /\u2611 done/);
+  assert.match(html, /<b>bold<\/b> <a href="https:\/\/example.com">/);
+  assert.equal(headingName("快速 上手 (v2)"), "快速-上手-v2");
 });

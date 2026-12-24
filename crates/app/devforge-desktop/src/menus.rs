@@ -151,7 +151,8 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 50] = [
+const EDITOR_COMMANDS: [(&str, &str); 51] = [
+    ("platform.editor.previewMarkdown", "previewMarkdown"),
     ("platform.editor.compareWithFile", "compareWithFile"),
     (
         "platform.editor.compareWithClipboard",
@@ -1628,6 +1629,13 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project'")
         .in_group("Window.Editor")
         .also_in(&["EditorTab.Popup.Split"]),
+        command(
+            "platform.previewMarkdown",
+            "action.previewMarkdown",
+            "platform.editor.previewMarkdown",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Editor"),
         command(
             "platform.annotate",
             "action.annotate",

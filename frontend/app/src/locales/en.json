@@ -481,6 +481,7 @@
       "trash-failed": "Moving to the trash failed: {reason}"
     },
     "files": {
+      "not-an-image": "{path} is not a picture that can be shown",
       "no-project": "This window has no project",
       "outside-project": "{path} is outside the project",
       "project-root": "The project folder itself cannot be changed here",
@@ -852,6 +853,7 @@
     "cleanProject": "Clean Project",
     "checkProject": "Check Project",
     "inspectCode": "Inspect Code",
+    "previewMarkdown": "Preview Markdown",
     "newScratch": "New Scratch File…",
     "scratches": "Scratch Files…",
     "compareWithFile": "Compare With File…",
@@ -877,6 +879,13 @@
     "quit": "Quit {app}"
   },
   "editor": {
+    "preview": {
+      "title": "Preview",
+      "show": "Show preview",
+      "hide": "Hide preview",
+      "resize": "Resize preview",
+      "notMarkdown": "Only Markdown files have a preview"
+    },
     "empty": "No file is open",
     "emptyHint": "Open a file with File › Open File…",
     "modified": "Modified",

@@ -1,0 +1,20 @@
+{
+  "scopeName": "text.html.markdown",
+  "name": "Markdown",
+  "patterns": [
+    {"begin": "^\\s*(```+|~~~+)[^`]*$", "end": "^\\s*\\1\\s*$", "name": "markup.inline.raw.block.markdown"},
+    {"begin": "<!--", "end": "-->", "name": "comment.block.html.markdown"},
+    {"match": "^ {0,3}#{1,6}(?=\\s|$).*$", "name": "markup.heading.markdown"},
+    {"match": "^ {0,3}(?:=+|-{2,})\\s*$", "name": "markup.heading.setext.markdown"},
+    {"match": "^ {0,3}(?:(?:\\*\\s*){3,}|(?:_\\s*){3,}|(?:-\\s*){3,})$", "name": "keyword.other.separator.markdown"},
+    {"match": "^\\s*(>+)", "captures": {"1": {"name": "keyword.other.quote.markdown"}}},
+    {"match": "^\\s*([-*+]|\\d+[.)])(?=\\s)", "captures": {"1": {"name": "keyword.other.list.markdown"}}},
+    {"match": "\\\\[\\\\`*_{}\\[\\]()#+.!<>|~-]", "name": "constant.character.escape.markdown"},
+    {"match": "(`+)(?!`).+?(?<!`)\\1(?!`)", "name": "markup.inline.raw.markdown"},
+    {"match": "(\\*\\*|__)(?=\\S).+?(?<=\\S)\\1", "name": "markup.bold.markdown"},
+    {"match": "!?\\[([^\\]]*)\\]\\(([^)\\s]*)(?:\\s+\"[^\"]*\")?\\)", "captures": {"1": {"name": "entity.name.function.link.markdown"}, "2": {"name": "string.other.link.markdown"}}},
+    {"match": "^\\s*\\[([^\\]]+)\\]:\\s*(\\S+)", "captures": {"1": {"name": "entity.name.function.link.markdown"}, "2": {"name": "string.other.link.markdown"}}},
+    {"match": "<?https?://[^\\s<>)]+>?", "name": "string.other.link.markdown"},
+    {"match": "</?[A-Za-z][\\w-]*(?:\\s[^<>]*)?/?>", "name": "entity.name.tag.markdown"}
+  ]
+}

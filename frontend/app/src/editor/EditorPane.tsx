@@ -27,7 +27,8 @@ import {
   type Target,
   type TemplatesAt,
 } from "@devforge/editor";
-import { cn, toast } from "@devforge/ui";
+import { IconButton, cn, toast } from "@devforge/ui";
+import { Eye, EyeOff } from "lucide-react";
 import i18next from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 
@@ -37,6 +38,8 @@ import { loadNamespaces, pluginText } from "../i18n.ts";
 import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
+import { MarkdownPreview } from "../markdown/MarkdownPreview.tsx";
+import { isMarkdown } from "../markdown/paths.ts";
 import { editorOptions, useSettings } from "../settings/store.ts";
 import {
   type Breakpoint,
@@ -147,6 +150,9 @@ function Views({ views, current }: { views: DocumentView[]; current: string }) {
 /** Tabs whose editor was created before: if one is created again, its text may be stale. */
 const shownBefore = new Set<string>();
 
+/** The Markdown files whose preview is open, so that it stays when a tab moves to another split. */
+const previewed = new Set<string>();
+
 /** A CodeMirror editor for one tab, kept in step with the core. Hidden tabs stay mounted. */
 export function EditorPane({
   tab,
@@ -164,6 +170,19 @@ export function EditorPane({
   shown.current = visible;
   // Where the cursor is in the file's outline; `null` while the file has none.
   const [path, setPath] = useState<OutlineNode[] | null>(null);
+  // The editor as the preview needs it, once it is there.
+  const [shownEditor, setShownEditor] = useState<ReturnType<typeof createEditor> | null>(null);
+  const [preview, setPreview] = useState(() => previewed.has(tab.document.path));
+  const togglePreview = () => {
+    const file = tab.document.path;
+    if (!isMarkdown(file)) {
+      toast({ title: i18next.t("editor.preview.notMarkdown") });
+      return;
+    }
+    if (previewed.has(file)) previewed.delete(file);
+    else previewed.add(file);
+    setPreview(previewed.has(file));
+  };
 
   useEffect(() => {
     const parent = host.current;
@@ -948,6 +967,7 @@ export function EditorPane({
       run: (command) => {
         if (command === "reformatCode") void reformat();
         else if (command === "annotate") void annotate();
+        else if (command === "previewMarkdown") togglePreview();
         else if (command === "generate") void generate();
         else if (command === "surroundWith") void surroundWith();
         else if (command === "rename") void rename();
@@ -1205,6 +1225,7 @@ export function EditorPane({
       stopBaseMarks = client.subscribe("files/decorations", askBase);
     });
     askStructure();
+    setShownEditor(created);
     void grammarFor(tab.document.path).then((grammar) => {
       if (live && grammar)
         created.setHighlighting(
@@ -1238,6 +1259,7 @@ export function EditorPane({
       stopTemplates?.();
       created.destroy();
       editor.current = null;
+      setShownEditor(null);
     };
     // One editor per tab: later text arrives through the sync, not through props.
   }, [tab.key]);
@@ -1265,7 +1287,21 @@ export function EditorPane({
       )}
     >
       <Views views={tab.document.views} current={tab.document.path} />
-      <div ref={host} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+        <div ref={host} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
+        {preview && shownEditor && <MarkdownPreview path={tab.document.path} editor={shownEditor} />}
+        {isMarkdown(tab.document.path) && (
+          <div className="absolute top-2 right-4 z-10 rounded-control bg-surface">
+            <IconButton
+              size="sm"
+              aria-pressed={preview}
+              label={i18next.t(preview ? "editor.preview.hide" : "editor.preview.show")}
+              icon={preview ? <EyeOff size={15} /> : <Eye size={15} />}
+              onClick={togglePreview}
+            />
+          </div>
+        )}
+      </div>
       {path && (
         <Breadcrumbs
           path={path}

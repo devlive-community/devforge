@@ -106,3 +106,9 @@ blockComments = [["/*", "*/"]]
 strings = ['"', "'", "`"]
 escape = "\\"
 wordChars = "_$"
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "markdown"
+scopeName = "text.html.markdown"
+grammar = "grammars/markdown.tmLanguage.json"
+extensions = [".md", ".markdown", ".mdown", ".mkd"]

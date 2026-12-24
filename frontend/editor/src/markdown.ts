@@ -106,6 +106,51 @@ export function renderModelMarkdown(markdown: string): string {
   return modelReader.render(markdown);
 }
 
+/** Of a document the user writes: HTML in it counts, and plain addresses become links. */
+const documentReader = new MarkdownIt({
+  html: true,
+  linkify: true,
+  typographer: false,
+});
+documentReader.validateLink = reader.validateLink;
+documentReader.normalizeLink = reader.normalizeLink;
+
+/** The name a heading is linked by (`#getting-started`), as code hosts make it. */
+export function headingName(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "")
+    .replace(/ /g, "-");
+}
+
+// Blocks say which line they begin on (`data-line`, from 0), headings get their names as ids,
+// and `[ ]` and `[x]` at the start of a list's item become boxes.
+documentReader.core.ruler.push("document", (state) => {
+  const names = new Map<string, number>();
+  state.tokens.forEach((token, i) => {
+    if (token.map && token.nesting >= 0 && token.type !== "inline") token.attrSet("data-line", String(token.map[0]));
+    const inline = state.tokens[i + 1];
+    if (token.type === "heading_open" && inline) {
+      const text = (inline.children ?? []).filter((t) => t.type === "text" || t.type === "code_inline").map((t) => t.content).join("");
+      const name = headingName(text);
+      const used = names.get(name) ?? 0;
+      names.set(name, used + 1);
+      token.attrSet("id", used > 0 ? `${name}-${used}` : name);
+    }
+    if (token.type === "list_item_open" && state.tokens[i + 2]?.type === "inline") {
+      const first = state.tokens[i + 2]?.children?.[0];
+      const box = first?.type === "text" ? /^\[([ xX])\]\s/.exec(first.content) : null;
+      if (first && box) first.content = `${box[1] === " " ? "\u2610" : "\u2611"} ${first.content.slice(box[0].length)}`;
+    }
+  });
+});
+
+/** The HTML of a document's `markdown`, not yet sanitized. */
+export function renderDocumentMarkdown(markdown: string): string {
+  return documentReader.render(markdown);
+}
+
 /** The HTML of `markdown`, not yet sanitized. */
 export function renderMarkdown(markdown: string): string {
   return reader.render(

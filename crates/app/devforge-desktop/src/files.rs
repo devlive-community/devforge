@@ -8,13 +8,16 @@
 //! Routes: `files/create {parent, name, kind}` → `{path}`; `files/createFromTemplate {parent,
 //! name, template}` → `{path, line, column}` (see [`crate::file_templates`]); `files/rename {path, name}` →
 //! `{path}`; `files/move {paths, folder}` → `{paths}`; `files/trash {paths}`;
-//! `files/reveal {path}`.
+//! `files/reveal {path}`; `files/image {path}` → `{type, data}` (base64), a picture of the
+//! project for a page to show.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use devforge_base::{Error, Result};
 use devforge_protocol::Router;
 use serde::Deserialize;
@@ -28,6 +31,9 @@ use crate::workspace::Workspaces;
 
 /// Characters no name may have, on any system the project may be opened on.
 const FORBIDDEN: &[char] = &['<', '>', ':', '"', '|', '?', '*', '\0', '\\'];
+
+/// The largest picture a page is given.
+const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -301,6 +307,43 @@ impl Files {
         Ok(())
     }
 
+    /// The picture at `path`: its media type and what it holds.
+    pub fn image(&self, window: &str, path: &Path) -> Result<(&'static str, Vec<u8>)> {
+        let unknown = || Error::new("files.not-an-image").with("path", path.display().to_string());
+        let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let media = match extension.to_ascii_lowercase().as_str() {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "avif" => "image/avif",
+            "bmp" => "image/bmp",
+            "ico" => "image/x-icon",
+            "svg" => "image/svg+xml",
+            _ => return Err(unknown()),
+        };
+        // A document names the picture: one naming a network share must not have it asked,
+        // unless the project itself is on one.
+        let shared = |p: &Path| {
+            let text = p.to_string_lossy();
+            text.starts_with("//") || text.starts_with("\\\\")
+        };
+        if shared(path) && !shared(&self.root(window)?) {
+            return Err(
+                Error::new("files.outside-project").with("path", path.display().to_string())
+            );
+        }
+        let (_, file) = self.inside(window, path)?;
+        let size = fs::metadata(&file)
+            .map_err(|e| io("file.not-found", &file, &e))?
+            .len();
+        if size > MAX_IMAGE_BYTES {
+            return Err(unknown());
+        }
+        let bytes = fs::read(&file).map_err(|e| io("file.not-found", &file, &e))?;
+        Ok((media, bytes))
+    }
+
     /// Shows `path` in the system's file manager.
     pub fn reveal(&self, window: &str, path: &Path) -> Result<()> {
         let (_, path) = self.inside(window, path)?;
@@ -372,6 +415,12 @@ impl Files {
             let params: PathsParams = from_value(params)?;
             this.trash(&label, &params.paths)?;
             Ok(Value::Null)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/image", move |params, _context| {
+            let params: PathParams = from_value(params)?;
+            let (media, bytes) = this.image(&label, &params.path)?;
+            Ok(json!({ "type": media, "data": BASE64.encode(bytes) }))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("files/reveal", move |params, _context| {

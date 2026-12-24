@@ -25,6 +25,8 @@ export {
   goToPlace,
   language,
   markdownElement,
+  HEADING_PREFIX,
+  documentMarkdownHtml,
   modelMarkdownHtml,
   settled,
   showHierarchyAt,

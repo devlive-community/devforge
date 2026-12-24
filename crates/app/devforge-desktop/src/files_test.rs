@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::{Files, Kind};
@@ -262,4 +262,30 @@ fn templates_make_files_with_their_package_and_name() {
             .code(),
         "files.template-unknown"
     );
+}
+
+#[test]
+fn pictures_of_the_project_alone_are_shown() {
+    let f = fixture();
+    let inside = f.root.join("logo.PNG");
+    std::fs::write(&inside, [1, 2, 3]).expect("write");
+    let (media, bytes) = f.files.image(WINDOW, &inside).expect("image");
+    assert_eq!((media, bytes), ("image/png", vec![1, 2, 3]));
+
+    let elsewhere = tempfile::tempdir().expect("temp");
+    let outside = elsewhere.path().join("outside.png");
+    std::fs::write(&outside, [1]).expect("write");
+    let code = |path: &Path| {
+        f.files
+            .image(WINDOW, path)
+            .expect_err("refused")
+            .code()
+            .to_string()
+    };
+    assert_eq!(code(&outside), "files.outside-project");
+    assert_eq!(
+        code(Path::new("//server/share/a.png")),
+        "files.outside-project"
+    );
+    assert_eq!(code(&f.root.join("README.md")), "files.not-an-image");
 }

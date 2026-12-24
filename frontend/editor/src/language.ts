@@ -25,7 +25,7 @@ import {
 } from "@codemirror/view";
 
 import { type InlayHint, inlayHints } from "./inlay.ts";
-import { linkPath, renderMarkdown, renderModelMarkdown } from "./markdown.ts";
+import { linkPath, renderMarkdown, renderDocumentMarkdown, renderModelMarkdown } from "./markdown.ts";
 import { type SignatureHelpAnswer, signatureHelp, signatureSource } from "./signature.ts";
 import type { DocumentSync } from "./sync.ts";
 import { type TemplateProvider, expandTemplate, templateSource } from "./templates.ts";
@@ -374,6 +374,32 @@ export function markdownElement(markdown: string, open?: (path: string) => void)
  */
 export function modelMarkdownHtml(markdown: string): string {
   return DOMPurify.sanitize(renderModelMarkdown(markdown), SANITIZE);
+}
+
+/** What starts the id of a heading in `documentMarkdownHtml`. */
+export const HEADING_PREFIX = "user-content-";
+
+/**
+ * A document of the project as sanitized HTML, for its preview. Nothing in it is loaded by
+ * itself: a picture's address is in `data-src`, for the page to give it what it shows. Links
+ * keep their `href`; the page decides what a click does. Classes go, as the page's own would
+ * let a document cover it.
+ */
+export function documentMarkdownHtml(markdown: string): string {
+  const clean = DOMPurify.sanitize(renderDocumentMarkdown(markdown), {
+    ...SANITIZE,
+    FORBID_TAGS: [...SANITIZE.FORBID_TAGS.filter((tag) => tag !== "img"), "video", "audio", "source", "picture"],
+    FORBID_ATTR: ["style", "class", "srcset", "background"],
+    SANITIZE_NAMED_PROPS: true,
+    // With the addresses as text, not yet in a page that would load them.
+    RETURN_DOM: true,
+  });
+  if (!clean) return "";
+  for (const image of clean.querySelectorAll("img")) {
+    image.setAttribute("data-src", image.getAttribute("src") ?? "");
+    image.removeAttribute("src");
+  }
+  return clean.innerHTML;
 }
 
 /** A target at the start of the file at `path`: where a link to it goes. */
