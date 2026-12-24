@@ -12,16 +12,22 @@
 //!   artifact, version, path}]}`: the sources jar of each, `null` when there is none; with
 //!   `download`, those missing are downloaded from Maven Central first, as a task (see
 //!   [`sources`]);
+//! - `updates {root, declared: [{group, artifact, version, path, start, end}]}` → `{items:
+//!   [{names, version, latest, path, file, start, end}]}`: the declared versions Maven Central
+//!   has a newer one for (see [`latest`]);
 //! - `refresh` → builds the index again.
 //!
 //! The index is built when first needed and again when it is an hour old, and kept in the
 //! plugin's data folder between runs.
 
 pub mod index;
+pub mod latest;
 pub mod sources;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
@@ -41,6 +47,17 @@ pub const SEARCH_LIMIT: usize = 50;
 pub const SEARCH_MAX: usize = 500;
 /// The task that downloads sources jars.
 pub const TASK: &str = "jvm-repository.sources";
+/// How long what Central answered about an artifact's versions is taken for true.
+const VERSIONS_AGE: Duration = Duration::from_secs(60 * 60);
+/// How many artifacts Central is asked about at once.
+const ASKED_AT_ONCE: usize = 8;
+/// The longest list of versions read.
+const METADATA_MAX: u64 = 4 * 1024 * 1024;
+
+/// An artifact by its group and name.
+type Name = (String, String);
+/// What Central said of artifacts' versions, and when.
+type Central = BTreeMap<Name, (Instant, Vec<String>)>;
 
 fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args)
@@ -67,6 +84,12 @@ struct SourcesArgs {
     download: bool,
 }
 
+#[derive(Debug, Deserialize)]
+struct UpdatesArgs {
+    root: PathBuf,
+    declared: Vec<latest::Declared>,
+}
+
 /// The JVM repository plugin as the IDE runs it.
 #[derive(Debug, Clone, Default)]
 pub struct RepositoryPlugin {
@@ -75,6 +98,8 @@ pub struct RepositoryPlugin {
     /// The plugin's data folder.
     data: Option<PathBuf>,
     index: Arc<PluginMutex<Option<Index>>>,
+    /// The versions Central has of an artifact, and when it said so.
+    central: Arc<PluginMutex<Central>>,
     /// One build or download at a time; calls waiting for their turn let others go on.
     busy: Serial<()>,
 }
@@ -205,11 +230,64 @@ impl RepositoryPlugin {
         Ok(json!({ "sources": answer }))
     }
 
+    /// The versions Central has of `group:artifact`; none for one it does not have.
+    fn on_central(&self, host: &Host, name: &Name) -> Result<Vec<String>> {
+        let kept = self.central.lock().get(name).cloned();
+        if let Some((_, versions)) = kept.filter(|(at, _)| at.elapsed() < VERSIONS_AGE) {
+            return Ok(versions);
+        }
+        let url = latest::metadata_url(&name.0, &name.1);
+        let read = host.fetch(&url, Some(METADATA_MAX))?;
+        let versions = match read.status {
+            200 => latest::versions(&read.text),
+            404 => Vec::new(),
+            status => {
+                return Err(
+                    Error::new("jvm-repository.central-failed").with("status", u32::from(status))
+                );
+            }
+        };
+        let answer = (Instant::now(), versions.clone());
+        self.central.lock().insert(name.clone(), answer);
+        Ok(versions)
+    }
+
+    fn updates(&self, host: &Host, args: &UpdatesArgs) -> Result<Value> {
+        let names: BTreeSet<Name> = args
+            .declared
+            .iter()
+            .filter(|one| sources::plain(&one.group) && sources::plain(&one.artifact))
+            .map(|one| (one.group.clone(), one.artifact.clone()))
+            .collect();
+        let names: Vec<Name> = names.into_iter().collect();
+        let mut known = BTreeMap::new();
+        for some in names.chunks(ASKED_AT_ONCE) {
+            let answers: Vec<Result<Vec<String>>> = std::thread::scope(|scope| {
+                let asked: Vec<_> = some
+                    .iter()
+                    .map(|name| scope.spawn(move || self.on_central(host, name)))
+                    .collect();
+                asked
+                    .into_iter()
+                    .map(|one| {
+                        one.join()
+                            .unwrap_or_else(|_| Err(Error::new("plugin.call.failed")))
+                    })
+                    .collect()
+            });
+            for (name, versions) in some.iter().zip(answers) {
+                known.insert(name.clone(), versions?);
+            }
+        }
+        Ok(json!({ "items": latest::updates(&args.root, &args.declared, &known) }))
+    }
+
     fn serve(&self, host: &Host, call: ServiceCall) -> Result<Value> {
         match call.method.as_str() {
             "search" => self.search(parse(call.args)?),
             "versions" => self.versions(&parse(call.args)?),
             "sources" => self.sources(host, parse(call.args)?),
+            "updates" => self.updates(host, &parse(call.args)?),
             "refresh" => {
                 let index = self.index(true)?;
                 Ok(json!({ "artifacts": index.artifacts.len() }))

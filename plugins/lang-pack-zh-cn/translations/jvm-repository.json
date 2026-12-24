@@ -6,5 +6,6 @@
   "error.jvm-repository.coordinates-invalid": "{coordinates} 不是有效的构件坐标",
   "error.jvm-repository.checksum-unavailable": "Maven Central 没有给出源码 jar 的有效校验和",
   "error.jvm-repository.checksum-mismatch": "下载的源码 jar 与校验和不符，已删除：{path}",
-  "error.jvm-repository.unreadable": "无法读取下载的源码 jar：{reason}"
+  "error.jvm-repository.unreadable": "无法读取下载的源码 jar：{reason}",
+  "error.jvm-repository.central-failed": "无法向 Maven 中央仓库查询版本（HTTP {status}）"
 }

@@ -26,7 +26,7 @@ pub struct Coordinates {
     pub version: String,
 }
 
-fn plain(part: &str) -> bool {
+pub(crate) fn plain(part: &str) -> bool {
     !part.is_empty()
         && !part.contains("..")
         && part

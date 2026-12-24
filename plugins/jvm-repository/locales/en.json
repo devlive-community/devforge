@@ -6,5 +6,6 @@
   "error.jvm-repository.coordinates-invalid": "{coordinates} are not valid artifact coordinates",
   "error.jvm-repository.checksum-unavailable": "Maven Central did not give a valid checksum for the sources jar",
   "error.jvm-repository.checksum-mismatch": "The downloaded sources jar does not match its checksum and was removed: {path}",
-  "error.jvm-repository.unreadable": "The downloaded sources jar could not be read: {reason}"
+  "error.jvm-repository.unreadable": "The downloaded sources jar could not be read: {reason}",
+  "error.jvm-repository.central-failed": "Maven Central could not be asked for versions (HTTP {status})"
 }
