@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { PLAIN, type Piece } from "./ansi.ts";
-import { compile, cut, finder, linksOfLine, type Link } from "./links.ts";
+import { compile, cut, finder, linksOfLine, pathsOfLine, type Link } from "./links.ts";
 
 /** The patterns the plugins of the repository declare. */
 function declared(plugin: string, count = 1): RegExp[] {
@@ -77,4 +77,27 @@ test("links are found across pieces and stay where they are as output grows", ()
     ],
   );
   assert.deepEqual(cut(pieces, []).map((p) => p.text), pieces.map((p) => p.text));
+});
+
+test("paths of any program are found, apart from other links", () => {
+  const paths = (line: string) =>
+    pathsOfLine(line, linksOfLine(line, [])).map(({ start, end, target }) =>
+      target.kind === "place" ? [line.slice(start, end), target.place.file, target.line, target.column, target.place.near ?? false] : [],
+    );
+  assert.deepEqual(paths("\tmodified:   src/main/App.java"), [["src/main/App.java", "src/main/App.java", 1, 1, false]]);
+  assert.deepEqual(paths("./a.ts:3:5 - error, see ../b/c.ts(7,2)."), [
+    ["./a.ts:3:5", "./a.ts", 3, 5, false],
+    ["../b/c.ts(7,2)", "../b/c.ts", 7, 2, false],
+  ]);
+  assert.deepEqual(paths("/etc/hosts and C:\\p\\a.txt:4"), [
+    ["/etc/hosts", "/etc/hosts", 1, 1, false],
+    ["C:\\p\\a.txt:4", "C:\\p\\a.txt", 4, 1, false],
+  ]);
+  // Names are looked for right there; the end of a sentence is not part of one.
+  assert.deepEqual(paths("Dockerfile  README.md  \u8bf4\u660e.txt. done"), [
+    ["Dockerfile", "Dockerfile", 1, 1, true],
+    ["README.md", "README.md", 1, 1, true],
+    ["\u8bf4\u660e.txt", "\u8bf4\u660e.txt", 1, 1, true],
+  ]);
+  assert.deepEqual(paths("see https://example.org/a.txt or 1.2 at 10:30"), [["10:30", "10", 30, 1, true]]);
 });

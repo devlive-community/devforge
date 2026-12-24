@@ -10,6 +10,7 @@ fn place(file: &str, package: Option<&str>) -> Place {
     Place {
         file: file.into(),
         package: package.map(str::to_string),
+        near: false,
     }
 }
 
@@ -78,4 +79,24 @@ fn filters_go_with_their_plugin() {
     assert_eq!(filters.list().len(), 1);
     filters.remove_plugin(&plugin());
     assert!(filters.list().is_empty());
+}
+
+#[test]
+fn a_path_is_looked_for_from_the_folder_the_program_ran_in() {
+    let temp = tempfile::tempdir().expect("temp");
+    let folder = temp.path().join("module");
+    std::fs::create_dir_all(folder.join("src")).expect("folders");
+    std::fs::write(folder.join("src/a.txt"), "a").expect("file");
+    std::fs::write(temp.path().join("top.txt"), "top").expect("file");
+    let find = |file: &str| locate_from(&folder, &place(file, None));
+    assert_eq!(find("src/a.txt"), Some(folder.join("src/a.txt")));
+    assert_eq!(find("./src/../src/a.txt"), Some(folder.join("src/a.txt")));
+    assert_eq!(find("../top.txt"), Some(temp.path().join("top.txt")));
+    // A folder is no file, and a class of a package is not looked for by its name alone.
+    assert_eq!(find("src"), None);
+    assert_eq!(find(""), None);
+    assert_eq!(
+        locate_from(&folder.join("src"), &place("a.txt", Some("com.example"))),
+        None
+    );
 }

@@ -17,10 +17,12 @@
 //! group `warning` matched, else an error.
 //!
 //! The page asks `console/filters` for the patterns and `console/locate` (`{places: [{file,
-//! package?}]}`) for the files they mean: a path each, or null for one that is not the project's
-//! (a library's frame), which the page then leaves as text.
+//! package?}], folder?}`) for the files they mean: a path each, or null for one that is not the
+//! project's (a library's frame), which the page then leaves as text. `folder` is where the
+//! program ran: a path is looked for from there first. A place marked `near` is a mere name,
+//! which is looked for in that folder and the project's own only.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use devforge_base::{Error, PluginId, Result};
@@ -82,6 +84,29 @@ pub struct Place {
     file: String,
     #[serde(default)]
     package: Option<String>,
+    #[serde(default)]
+    near: bool,
+}
+
+/// The file `place` means for a program that ran in `folder`.
+fn locate_from(folder: &Path, place: &Place) -> Option<PathBuf> {
+    let file = place.file.trim();
+    if file.is_empty() || place.package.is_some() {
+        return None;
+    }
+    // Without the `.` and `..` in it, so that the file is not opened under two names.
+    let mut path = folder.to_path_buf();
+    for part in Path::new(file).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                path.pop();
+            }
+            Component::Normal(name) => path.push(name),
+            Component::Prefix(_) | Component::RootDir => return None,
+        }
+    }
+    path.is_file().then_some(path)
 }
 
 /// The file `place` means in the project at `root` with `files` (relative, name).
@@ -164,13 +189,19 @@ impl ConsoleFilters {
         })?;
         let (search, window) = (Arc::clone(search), window.to_string());
         router.request("console/locate", move |params, _context| {
-            let LocateParams { mut places } = from_value(params)?;
+            let LocateParams { mut places, folder } = from_value(params)?;
             places.truncate(MOST_PLACES);
             let project = search.project_files(&window);
             let found: Vec<Option<PathBuf>> = places
                 .iter()
                 .map(|place| {
+                    if let Some(found) = folder.as_ref().and_then(|f| locate_from(f, place)) {
+                        return Some(found);
+                    }
                     let (root, files) = project.as_ref()?;
+                    if place.near {
+                        return locate_from(root, place);
+                    }
                     locate(root, files, place)
                 })
                 .collect();
@@ -183,6 +214,8 @@ impl ConsoleFilters {
 #[derive(Debug, Deserialize)]
 struct LocateParams {
     places: Vec<Place>,
+    #[serde(default)]
+    folder: Option<PathBuf>,
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ import { showDiff } from "../diff/store.ts";
 import { activeTab, type EditorLayout } from "../editor/layout.ts";
 import { openFile, sendTyping, useEditor } from "../editor/store.ts";
 import { showMerge } from "../merge/store.ts";
+import { linksIn } from "../run/linkStore.ts";
 import { core } from "../dfp.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { CodeField } from "./CodeField.tsx";
@@ -66,6 +67,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     openFile: (path, at) => void openFile(path, at ? { reveal: { line: at.line, from: at.from, to: at.to } } : {}),
     openToolWindow: (id) => openToolWindow((window) => window.id === id),
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
+    linksIn,
     pickFile: () => call<{ path: string | null }>("shell/pickFile", null).then((answer) => answer.path),
     saveFile: (name) => call<{ path: string | null }>("shell/saveFile", { name }).then((answer) => answer.path),
     saveFiles: async () => {

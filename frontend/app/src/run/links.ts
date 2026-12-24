@@ -7,6 +7,8 @@ import type { Piece, Style } from "./ansi.ts";
 export interface Place {
   file: string;
   package: string | null;
+  /** A mere name: only the file right there is meant, not one of that name anywhere. */
+  near?: boolean;
 }
 
 export type Target =
@@ -29,6 +31,45 @@ export interface Link {
 /** Longer lines (minified code, data) are not looked through. */
 const LONGEST_LINE = 2_000;
 const URL = /https?:\/\/[^\s<>"'`\x00-\x1f]+/g;
+
+/**
+ * Paths as programs and people write them, with or without a line: `src/a.txt`, `./a.txt:3:5`,
+ * `a.txt(3,5)`, `C:\\p\\a.txt`. For the terminal, where any program writes.
+ */
+const PATH =
+  /(?<![\p{L}\p{N}_./\\~@%+-])(?<file>(?:[A-Za-z]:[\\/]|\.{0,2}\/)?[\p{L}\p{N}_.@%+~-]+(?:[\\/][\p{L}\p{N}_.@%+~-]+)*)(?::(?<line>\d+)(?::(?<column>\d+))?|\((?<line2>\d+)(?:,(?<column2>\d+))?\))?/gu;
+
+/** The paths of a line that stand apart from `links`, for the core to tell which are files. */
+export function pathsOfLine(line: string, links: readonly Link[]): Link[] {
+  if (line.length > LONGEST_LINE) return [];
+  const paths: Link[] = [];
+  for (const match of line.matchAll(PATH)) {
+    const groups = match.groups ?? {};
+    const at = groups.line ?? groups.line2;
+    let file = groups.file ?? "";
+    let text = match[0];
+    // The end of a sentence is not part of a name.
+    if (at === undefined) {
+      file = file.replace(/\.+$/, "");
+      text = file;
+    }
+    const folders = /[\\/]/.test(file);
+    if (!folders && !/\.\p{L}/u.test(file) && at === undefined && !/^\p{Lu}[\p{L}]+$/u.test(file)) continue;
+    const [start, end] = [match.index, match.index + text.length];
+    if (links.some((link) => link.start < end && start < link.end)) continue;
+    paths.push({
+      start,
+      end,
+      target: {
+        kind: "place",
+        place: { file, package: null, ...(folders ? {} : { near: true }) },
+        line: number(at),
+        column: number(groups.column ?? groups.column2),
+      },
+    });
+  }
+  return paths;
+}
 
 /** The patterns as this page's regular expressions; one it cannot read is left out. */
 export function compile(patterns: readonly string[]): RegExp[] {

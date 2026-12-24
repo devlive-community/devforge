@@ -86,6 +86,8 @@ export default function define(sdk) {
 
 `sdk.pickFile()` and `sdk.saveFile(name)` open the system file dialogs. They return the full path of the file the user chose, or `null` when the user cancels. The plugin's own backend code reads or writes the file.
 
+`sdk.linksIn(line, folder)` finds the files and web addresses in a line of a program's output, as the run console does. Each link has `start` and `end` in the line and `open()`. `folder` is where the program ran.
+
 ## The first-run wizard
 
 A plugin can add a step to the wizard shown on first start. A step shows settings (of any plugin) with the same controls as the settings dialog; it needs no UI code. Steps with no setting that exists are left out.
