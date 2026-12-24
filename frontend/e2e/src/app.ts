@@ -3,16 +3,17 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 import { type Browser, type Page, chromium } from "playwright-core";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const TARGET = process.env.CARGO_TARGET_DIR ?? join(ROOT, "target");
-const HOST = join(TARGET, "debug/examples", process.platform === "win32" ? "page_host.exe" : "page_host");
+/** Another distribution brings its own host, and folders of plugins besides these. */
+const HOST = process.env.CLICK_HOST ?? join(TARGET, "debug/examples", process.platform === "win32" ? "page_host.exe" : "page_host");
 const PAGE = join(ROOT, "frontend/app/dist");
-const PLUGINS = join(TARGET, "bundled-plugins");
+const PLUGINS = [join(TARGET, "bundled-plugins"), ...(process.env.CLICK_PLUGINS?.split(delimiter) ?? [])];
 
 /** An installed browser ("chrome", "msedge") to use in place of the downloaded one. */
 const CHANNEL = process.env.CLICK_BROWSER;
@@ -48,7 +49,7 @@ export async function open(files: Record<string, string>, { git = false, without
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
-    [PLUGINS, "cargo xtask bundle-plugins"],
+    ...PLUGINS.map((plugins) => [plugins, "cargo xtask bundle-plugins"] as const),
   ] as const) {
     if (!existsSync(what)) throw new Error(`${what} is missing: run ${how}`);
   }
@@ -66,15 +67,18 @@ export async function open(files: Record<string, string>, { git = false, without
   }
   let plugins = PLUGINS;
   if (without.length > 0) {
-    plugins = join(folder, "plugins");
-    mkdirSync(plugins);
-    for (const id of readdirSync(PLUGINS)) {
-      if (!without.some((name) => id.endsWith(`.${name}`))) {
-        cpSync(join(PLUGINS, id), join(plugins, id), { recursive: true, mode: constants.COPYFILE_FICLONE });
+    const some = join(folder, "plugins");
+    mkdirSync(some);
+    for (const from of PLUGINS) {
+      for (const id of readdirSync(from)) {
+        if (!without.some((name) => id.endsWith(`.${name}`))) {
+          cpSync(join(from, id), join(some, id), { recursive: true, mode: constants.COPYFILE_FICLONE });
+        }
       }
     }
+    plugins = [some];
   }
-  const host = spawn(HOST, [PAGE, join(folder, "home"), project, plugins], { stdio: ["ignore", "pipe", "inherit"] });
+  const host = spawn(HOST, [PAGE, join(folder, "home"), project, ...plugins], { stdio: ["ignore", "pipe", "inherit"] });
   const ended = new Promise((done) => host.once("exit", done));
   let browser: Browser | undefined;
   const stop = async () => {
