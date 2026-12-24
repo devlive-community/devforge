@@ -11,6 +11,7 @@ use std::any::Any;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{Duration, Instant};
 
 use devforge_base::CancellationToken;
 
@@ -134,6 +135,12 @@ impl Scope {
     /// Disposes children, then runs the actions in reverse order. Idempotent: later calls
     /// return an empty report.
     pub fn dispose(&self) -> DisposeReport {
+        self.dispose_within(Duration::ZERO)
+    }
+
+    /// [`dispose`](Self::dispose), giving what still uses a tracked object `grace` to be done
+    /// with it, such as a call on another thread that is about to return.
+    pub fn dispose_within(&self, grace: Duration) -> DisposeReport {
         let (children, actions, tracked) = {
             let mut inner = self.lock();
             if inner.disposed {
@@ -149,7 +156,7 @@ impl Scope {
         self.token.cancel();
         let mut report = DisposeReport::default();
         for child in children.iter().rev() {
-            let child_report = child.dispose();
+            let child_report = child.dispose_within(grace);
             report.failures.extend(child_report.failures);
             report.leaks.extend(child_report.leaks);
         }
@@ -157,6 +164,10 @@ impl Scope {
             if let Some(failure) = run(&self.path, &label, action) {
                 report.failures.push(failure);
             }
+        }
+        let deadline = Instant::now() + grace;
+        while tracked.iter().any(|t| t.object.strong_count() > 0) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
         }
         report.leaks.extend(
             tracked

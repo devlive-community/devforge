@@ -182,6 +182,26 @@ fn a_leak_while_quarantining_ends_pending_restart() {
 }
 
 #[test]
+fn a_call_that_is_about_to_return_is_no_leak() {
+    let world = world();
+    world.install(manifest("maven", "1.0.0", "", ""));
+    world.manager.activate(&id("maven")).expect("activate");
+    let called = world.manager.instance(&id("maven")).expect("running");
+    let call = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        drop(called);
+    });
+
+    let outcome = world
+        .manager
+        .quarantine(&id("maven"), crash())
+        .expect("quarantine");
+    applied(&outcome);
+    assert_eq!(world.state("maven"), Some(PluginState::Quarantined));
+    call.join().expect("the call");
+}
+
+#[test]
 fn unknown_plugins_are_reported() {
     let world = world();
     let error = world

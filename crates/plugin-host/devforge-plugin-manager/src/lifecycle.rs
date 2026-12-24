@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[path = "quarantine.rs"]
 mod quarantine;
@@ -46,6 +46,9 @@ use crate::dynamic::{DynamicCheck, check_dynamic, check_dynamic_manifest};
 use crate::layout::PluginDirs;
 use crate::registry::{InstallReason, Origin, PluginRecord, PluginRegistry};
 use crate::state::{PluginEvent, PluginState};
+
+/// How long a call into a plugin may take to end once the plugin is stopped.
+const CALLS_END: Duration = Duration::from_secs(2);
 
 /// Running plugin code, whatever the runtime.
 pub trait PluginInstance: Send + Sync {
@@ -631,7 +634,13 @@ impl PluginManager {
             tracing::warn!(plugin = %id, %error, "plugin deactivation failed");
         }
         drop(instance);
-        let mut leaks = scope.dispose().leaks;
+        // A call into the plugin may be returning just now, such as the one whose failure has it
+        // stopped; that is no leak.
+        let deadline = Instant::now() + CALLS_END;
+        let mut leaks = scope.dispose_within(CALLS_END).leaks;
+        while weak.strong_count() > 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         if weak.strong_count() > 0 {
             leaks.push(format!("{}: instance", scope.path()));
         }
