@@ -408,6 +408,8 @@ export class Registry {
       return match;
     };
 
+    // Where the regions opened on this line began, before what opened them.
+    const began = new Map<Frame, number>();
     for (let step = 0; step < MAX_STEPS && pos < text.length; step += 1) {
       const rules = frame.patterns;
       let best: { match: RegExpExecArray; rule: Rule | null } | null = null;
@@ -434,9 +436,11 @@ export class Registry {
       if (rule === null) {
         // The region closes.
         emitMatch(match, frame.scopes, frame.rule?.closeCaptures ?? {});
+        // One that closes before anything, where it opened, would open there again for ever.
+        const stuck = began.get(frame) === end;
         frame = frame.parent ?? frame;
         pos = end;
-        if (end === start && pos < text.length) {
+        if (stuck && pos < text.length) {
           emit(pos, pos + 1, frame.content);
           pos += 1;
         }
@@ -463,6 +467,7 @@ export class Registry {
         pos += 1;
         continue;
       }
+      began.set(opened, start);
       frame = opened;
       pos = end;
     }
