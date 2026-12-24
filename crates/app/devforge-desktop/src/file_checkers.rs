@@ -380,7 +380,8 @@ fn place(
     let at = column
         .and_then(|column| words.char_indices().nth(column.saturating_sub(1)))
         .map(|(offset, _)| start + offset)
-        .filter(|at| *at > from);
+        // At the first word without a length, the line is meant.
+        .filter(|at| *at > from || chars.is_some());
     let marked = |start: usize, length: usize| {
         let size = |at: usize| TextSize::new(u32::try_from(at).unwrap_or(u32::MAX));
         TextRange::new(size(start), size(start + length))

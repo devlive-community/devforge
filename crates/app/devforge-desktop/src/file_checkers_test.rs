@@ -94,6 +94,12 @@ fn a_finding_marks_a_word_or_its_line() {
     assert_eq!(marked(99, None), "", "past the end");
     let part = place(text, &lines, 1, Some(7), Some(2));
     assert_eq!(part.len().to_usize(), "hé".len());
+    let first = place(text, &lines, 1, Some(3), Some(3));
+    assert_eq!(
+        first.len().to_usize(),
+        "int".len(),
+        "the first word, not the line"
+    );
 }
 
 #[test]
