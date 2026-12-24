@@ -71,6 +71,8 @@ const VISITED_COMMANDS: [(&str, &str); 2] = [
     ("platform.visited.recentFiles", "recent"),
     ("platform.visited.bookmarks", "bookmarks"),
 ];
+/// Lists the problems of the project of the window it runs for.
+const INSPECT_CODE: &str = "platform.inspection.run";
 /// Opens find in files in the window it runs for.
 pub const FIND_IN_FILES: &str = "platform.search.findInFiles";
 /// Tells a window to show find in files.
@@ -463,6 +465,12 @@ impl Menus {
                 Ok(Value::Null)
             })?;
         }
+        let inspect_windows = Arc::clone(&windows);
+        commands.register(INSPECT_CODE, &platform, &scope, None, move |context, _| {
+            let window = window_of(context)?;
+            inspect_windows.notify(&window, crate::inspection::OPEN, Value::Null);
+            Ok(Value::Null)
+        })?;
         let find_windows = Arc::clone(&windows);
         commands.register(FIND_IN_FILES, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
@@ -1673,6 +1681,9 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project'")
         .in_group("Run.Build"),
         // Its code, by the code quality tools plugins bring.
+        command("platform.inspectCode", "action.inspectCode", INSPECT_CODE)
+            .when("window.kind == 'project'")
+            .in_group("Run.Build"),
         command(
             "platform.checkProject",
             "action.checkProject",

@@ -843,6 +843,7 @@
     "rebuildProject": "Rebuild Project",
     "cleanProject": "Clean Project",
     "checkProject": "Check Project",
+    "inspectCode": "Inspect Code",
     "debugFile": "Debug Current File",
     "license": "Manage License…",
     "checkUpdates": "Check for Updates…",
@@ -1386,6 +1387,24 @@
     "nothing": "No notes in the project",
     "noMatch": "No notes match the filter"
   },
+  "problems": {
+    "list": "Problems of the project",
+    "inspect": "Inspect the project",
+    "stop": "Stop inspecting",
+    "filter": "Filter by message or file",
+    "running": "Inspecting {done} of {total} files…",
+    "summary": "{problems, plural, =0 {No problems} one {# problem} other {# problems}} in {files, plural, one {# file} other {# files}} inspected",
+    "limited": "There are too many problems to show them all",
+    "failed": "Some files could not be inspected by {plugins}",
+    "notYet": "Inspect the project to list the problems in its code",
+    "nothing": "No problems were found",
+    "noMatch": "No problems match the filter",
+    "levels": {
+      "error": "{count, plural, one {# error} other {# errors}}",
+      "warning": "{count, plural, one {# warning} other {# warnings}}",
+      "info": "{count, plural, one {# suggestion} other {# suggestions}}"
+    }
+  },
   "findInFiles": {
     "title": "Find in Files",
     "placeholder": "Text to find",
@@ -1476,6 +1495,7 @@
   "toolwindow": {
     "run": "Run",
     "todo": "TODO",
+    "problems": "Problems",
     "debug": "Debug",
     "aiChat": "AI Chat",
     "aiAgent": "AI Agent",

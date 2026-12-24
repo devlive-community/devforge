@@ -1,16 +1,15 @@
 import { Empty, Input, Spinner, cn, toast } from "@devforge/ui";
-import { FileText, ListTodo } from "lucide-react";
+import { ListTodo } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
-import { decorationClass } from "../files/decorationIndex.ts";
-import { useDecoration } from "../files/decorations.ts";
-import { splitPath, type FileMatches, type Summary } from "../search/findResults.ts";
+import { FileHeading } from "../search/FileHeading.tsx";
+import type { FileMatches, Summary } from "../search/findResults.ts";
 import { useSettings } from "../settings/store.ts";
-import { noteFiles, pattern, type Note, type NoteFile } from "./notes.ts";
+import { noteFiles, pattern, type Note } from "./notes.ts";
 
 /** Changes to files within this time are read together. */
 const AGAIN_MS = 500;
@@ -126,7 +125,7 @@ export function TodoPanel() {
         <div ref={list} role="listbox" tabIndex={0} aria-label={t("todo.list")} className="min-h-0 flex-1 overflow-auto border-t border-border p-1 outline-none">
           {files.map((file) => (
             <div key={file.path} role="group" aria-label={file.relative}>
-              <FileRow file={file} />
+              <FileHeading path={file.path} relative={file.relative} count={file.notes.length} />
               {file.notes.map((note) => {
                 const at = index++;
                 return (
@@ -151,19 +150,6 @@ export function TodoPanel() {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function FileRow({ file }: { file: NoteFile }) {
-  const { name, folder } = splitPath(file.relative);
-  const mark = useDecoration(file.path);
-  return (
-    <div role="presentation" className="flex h-6 items-center gap-2 px-2 pt-1 text-[12px]">
-      <FileText size={13} className="shrink-0 text-fg-muted" />
-      <span className={cn("truncate font-medium", decorationClass(mark) || "text-fg")}>{name}</span>
-      <span className="min-w-0 flex-1 truncate text-fg-subtle">{folder}</span>
-      <span className="shrink-0 text-fg-subtle tabular-nums">{file.notes.length}</span>
     </div>
   );
 }

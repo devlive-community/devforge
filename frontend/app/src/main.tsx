@@ -17,6 +17,7 @@ import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
 import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectDebug } from "./debug/store.ts";
 import { connectRun } from "./run/store.ts";
+import { connectProblems } from "./problems/store.ts";
 import { connectFindInFiles } from "./search/FindInFiles.tsx";
 import { connectSearch } from "./search/SearchPopup.tsx";
 import { connectVisited } from "./visited/store.ts";
@@ -76,6 +77,7 @@ if (root) {
     void connectRun();
     void connectDebug();
     void connectVisited();
+    void connectProblems();
   }
   createRoot(root).render(
     <StrictMode>

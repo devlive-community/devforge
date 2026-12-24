@@ -40,6 +40,9 @@
 //! `"problems": true` to the arguments: the provider then gives the problems a full language
 //! service finds as well, which a language server gives otherwise.
 //!
+//! When the whole project is inspected (see [`crate::inspection`]) the core adds `"wait": true`
+//! too: the provider then waits for what it still loads instead of leaving problems out.
+//!
 //! The answer is for the version it names; the page drops it if it has moved past that. Items
 //! with offsets outside the text are left out. Files larger than [`MAX_BYTES`] get no
 //! structure.
@@ -235,6 +238,8 @@ pub fn pick(defs: &[ProviderDef], path: &Path) -> Option<ProviderDef> {
 
 /// Calls `method` of the code `implementation` of a plugin with `args`.
 pub type Caller = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + Send + Sync;
+/// A [`Caller`] that may borrow, for the time of one request.
+pub type Call<'a> = dyn Fn(&PluginId, &str, &str, &Value) -> Result<Value> + 'a;
 
 #[derive(Default)]
 pub struct Structures {
@@ -344,19 +349,7 @@ impl Structures {
         text: &str,
         injections: &[RawInjection],
     ) -> Arc<Vec<InjectedText>> {
-        let texts: Vec<InjectedText> = injections
-            .iter()
-            .take(MAX_INJECTIONS)
-            .enumerate()
-            .filter_map(|(n, injection)| {
-                Some(InjectedText {
-                    language: injection.language.clone(),
-                    path: format!("{path}#{n}"),
-                    fragment: Fragment::new(text, injection)?,
-                })
-            })
-            .collect();
-        let texts = Arc::new(texts);
+        let texts = Arc::new(injected_texts(path, text, injections));
         let mut kept = self.kept_injected();
         kept.retain(|(known, _, _)| known != path);
         if kept.len() >= KEPT_INJECTED {
@@ -537,6 +530,56 @@ impl Structures {
         Ok(structure)
     }
 
+    /// Every problem of the file at `path` of `text`, of its injected pieces too, each with the
+    /// plugin whose messages it names. Providers are reached through `call` and wait for what
+    /// they still load (`"wait": true`), as nobody asks again.
+    pub(crate) fn problems(
+        &self,
+        path: &Path,
+        text: &str,
+        call: &Call<'_>,
+    ) -> Result<Vec<RawDiagnostic>> {
+        let Some(provider) = self.provider_for(path) else {
+            return Ok(Vec::new());
+        };
+        if text.len() > MAX_BYTES {
+            return Ok(Vec::new());
+        }
+        let path = path.display().to_string();
+        let args = json!({
+            "path": path,
+            "version": 0,
+            "text": text,
+            "injectors": self.injectors_for(&provider.language),
+            "problems": true,
+            "wait": true,
+        });
+        let answer = call(&provider.plugin, &provider.implementation, ANALYZE, &args)?;
+        let mut raw = parse_answer(&provider.plugin, answer)?;
+        let injections = std::mem::take(&mut raw.injections);
+        for piece in injected_texts(&path, text, &injections) {
+            let Some(target) = self.provider_of(&piece.language) else {
+                continue;
+            };
+            let args = json!({
+                "path": piece.path,
+                "version": 0,
+                "text": piece.fragment.text,
+                "injected": true,
+            });
+            let answer = call(&target.plugin, &target.implementation, ANALYZE, &args)?;
+            let answer = parse_answer(&target.plugin, answer)?;
+            merge(&mut raw, &piece.fragment, &target.plugin, answer);
+        }
+        let mut found = raw.diagnostics;
+        for problem in &mut found {
+            problem
+                .plugin
+                .get_or_insert_with(|| provider.plugin.clone());
+        }
+        Ok(found)
+    }
+
     /// Adds the `structure/*` methods to `router`.
     pub fn serve(self: &Arc<Self>, documents: &Arc<Documents>, router: &mut Router) -> Result<()> {
         let (this, documents) = (Arc::clone(self), Arc::clone(documents));
@@ -550,6 +593,22 @@ impl Structures {
         })?;
         Ok(())
     }
+}
+
+/// The pieces `injections` mark in the file at `path` of `text`.
+fn injected_texts(path: &str, text: &str, injections: &[RawInjection]) -> Vec<InjectedText> {
+    injections
+        .iter()
+        .take(MAX_INJECTIONS)
+        .enumerate()
+        .filter_map(|(n, injection)| {
+            Some(InjectedText {
+                language: injection.language.clone(),
+                path: format!("{path}#{n}"),
+                fragment: Fragment::new(text, injection)?,
+            })
+        })
+        .collect()
 }
 
 /// The answer of `plugin`'s provider.

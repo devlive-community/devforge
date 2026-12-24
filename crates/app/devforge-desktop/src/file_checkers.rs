@@ -33,7 +33,7 @@ use crate::decorations::{ByteDiagnostic, Decorations, Severity};
 use crate::documents::Documents;
 use crate::i18n::Translations;
 use crate::sessions::lock;
-use crate::structure::{Caller, ProviderDef, file_provider};
+use crate::structure::{Call, Caller, ProviderDef, file_provider};
 
 /// The platform's extension point for file checkers.
 pub const FILE_CHECKER_POINT: &str = "org.devlive.devforge.platform.fileChecker";
@@ -245,9 +245,7 @@ impl FileCheckers {
         };
         let args = json!({ "project": checked.project, "path": path });
         let answer = caller(&def.plugin, &def.implementation, CHECK, &args)?;
-        let answer: Option<Answer> = serde_json::from_value(answer).map_err(|e| {
-            devforge_base::Error::new("plugin.result.invalid").with("reason", e.to_string())
-        })?;
+        let answer = parse(answer)?;
         let newest = lock(&self.open)
             .get(&snapshot.id)
             .is_some_and(|now| now.round == checked.round);
@@ -255,23 +253,56 @@ impl FileCheckers {
         if !newest || current.is_none_or(|now| now.version != snapshot.version) {
             return Ok(());
         }
-        let findings = answer.unwrap_or_default().findings;
-        if findings.is_empty() {
+        if answer.findings.is_empty() {
             self.decorations.clear(snapshot.id, &layer(def));
             return Ok(());
         }
-        let text = snapshot.text.to_string();
-        let lines = line_ranges(&text);
+        let diagnostics = self.diagnostics(def, answer, &snapshot.text.to_string());
+        self.decorations
+            .set(snapshot, &layer(def), &[], &diagnostics)
+    }
+
+    /// Whether a checker looks at the file at `path`.
+    pub fn takes(&self, path: &Path) -> bool {
+        !self.checkers_of(path).is_empty()
+    }
+
+    /// What every checker finds in the file at `path`, `text` as it is on disk; checkers are
+    /// reached through `call`, and one that fails leaves the others' findings.
+    pub fn problems(
+        &self,
+        project: &Path,
+        path: &Path,
+        text: &str,
+        call: &Call<'_>,
+    ) -> Vec<ByteDiagnostic> {
+        let args = json!({ "project": project, "path": path });
+        self.checkers_of(path)
+            .iter()
+            .filter_map(|def| {
+                let answer = call(&def.plugin, &def.implementation, CHECK, &args)
+                    .and_then(parse)
+                    .ok()?;
+                Some(self.diagnostics(def, answer, text))
+            })
+            .flatten()
+            .collect()
+    }
+
+    /// The findings of `def` in `text`, in words.
+    fn diagnostics(&self, def: &ProviderDef, answer: Answer, text: &str) -> Vec<ByteDiagnostic> {
+        let findings = answer.findings;
+        let lines = line_ranges(text);
         let messages = if findings.iter().any(|f| f.key.is_some()) {
             self.translations.messages(&def.plugin)
         } else {
             Default::default()
         };
-        let diagnostics: Vec<ByteDiagnostic> = findings
+        findings
             .into_iter()
             .take(MAX_FINDINGS)
             .map(|finding| ByteDiagnostic {
-                range: place(&text, &lines, finding.line, finding.column, finding.length),
+                range: place(text, &lines, finding.line, finding.column, finding.length),
                 severity: finding.severity.unwrap_or(Severity::Warning),
                 message: match &finding.key {
                     Some(key) => with_params(messages.get(key).unwrap_or(key), &finding.params),
@@ -280,10 +311,16 @@ impl FileCheckers {
                 source: finding.source.or_else(|| Some(def.language.clone())),
                 code: finding.code,
             })
-            .collect();
-        self.decorations
-            .set(snapshot, &layer(def), &[], &diagnostics)
+            .collect()
     }
+}
+
+/// A checker's answer; nothing found when it does not check the file.
+fn parse(answer: Value) -> Result<Answer> {
+    let answer: Option<Answer> = serde_json::from_value(answer).map_err(|e| {
+        devforge_base::Error::new("plugin.result.invalid").with("reason", e.to_string())
+    })?;
+    Ok(answer.unwrap_or_default())
 }
 
 /// `message` with the values of its `{name}` places; what plurals and choices it has stay as

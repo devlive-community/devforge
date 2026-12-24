@@ -10,6 +10,7 @@ import { AgentPanel } from "../ai/AgentPanel.tsx";
 import { ChatPanel } from "../ai/ChatPanel.tsx";
 import { ExternalAgentPanel } from "../ai/ExternalAgentPanel.tsx";
 import { DebugPanel } from "../debug/DebugPanel.tsx";
+import { ProblemsPanel } from "../problems/ProblemsPanel.tsx";
 import { RunConsole } from "../run/RunConsole.tsx";
 import { TodoPanel } from "../todo/TodoPanel.tsx";
 import type { ToolWindow } from "./types.ts";
@@ -28,6 +29,8 @@ export function ToolWindowPanel({ window, onHide }: { window: ToolWindow; onHide
         <RunConsole />
       ) : window.builtin === "debug" ? (
         <DebugPanel />
+      ) : window.builtin === "problems" ? (
+        <ProblemsPanel />
       ) : window.builtin === "todo" ? (
         <TodoPanel />
       ) : window.builtin === "aiChat" ? (

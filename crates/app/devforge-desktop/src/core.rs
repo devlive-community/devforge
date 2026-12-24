@@ -68,6 +68,8 @@ use devforge_download::DownloadRequest;
 
 /// The platform's tool window of the run console.
 pub const RUN_TOOL_WINDOW: &str = "org.devlive.devforge.platform.run";
+/// The tool window listing the problems of the project.
+pub const PROBLEMS_TOOL_WINDOW: &str = "org.devlive.devforge.platform.problems";
 /// The tool window listing the notes left in the code.
 pub const TODO_TOOL_WINDOW: &str = "org.devlive.devforge.platform.todo";
 /// The platform's tool window of debug sessions.
@@ -154,6 +156,7 @@ pub struct Core {
     settings: Arc<SettingsService>,
     search: Arc<Search>,
     find_in_files: Arc<FindInFiles>,
+    inspection: Arc<crate::inspection::Inspection>,
     indexing: Arc<Indexing>,
     declared_indexes: Arc<DeclaredIndexes>,
     backends: Arc<Backends>,
@@ -270,6 +273,20 @@ impl Core {
             builtin: Some("debug".into()),
             // After the run console.
             order: 10,
+        });
+        // The problems of the project's code, once inspected.
+        workbench.add_tool_window(ToolWindow {
+            id: PROBLEMS_TOOL_WINDOW.to_string(),
+            plugin: devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
+            title: "toolwindow.problems".into(),
+            icon: Some("triangle-alert".into()),
+            anchor: Anchor::Bottom,
+            has_view: false,
+            module: None,
+            webview: None,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            builtin: Some("problems".into()),
+            order: 15,
         });
         // The notes left in the project's code (TODO, FIXME).
         workbench.add_tool_window(ToolWindow {
@@ -651,6 +668,25 @@ impl Core {
         ));
         let told = Arc::clone(&windows);
         search.set_on_change(move || told.notify_all(crate::search::FILES_CHANGED, Value::Null));
+        let inspection = Arc::new(crate::inspection::Inspection::new(
+            Arc::clone(&search),
+            Arc::clone(&documents),
+            Arc::clone(&structures),
+            Arc::clone(&file_checkers),
+        ));
+        let reach = Arc::downgrade(&plugins);
+        inspection.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("plugin.not-running"))?
+                .call_code_within(
+                    plugin,
+                    implementation,
+                    method,
+                    args,
+                    crate::inspection::CALL_TIMEOUT,
+                )
+        });
         let find_in_files = Arc::new(FindInFiles::new(
             Arc::clone(&search),
             Arc::clone(&documents),
@@ -1102,6 +1138,7 @@ impl Core {
             settings,
             search,
             find_in_files,
+            inspection,
             indexing,
             declared_indexes,
             backends,
@@ -1364,6 +1401,7 @@ impl Core {
         self.settings.serve(&mut router)?;
         self.search.serve(window, &mut router)?;
         self.find_in_files.serve(window, &mut router)?;
+        self.inspection.serve(window, &mut router)?;
         self.indexing.serve(window, &mut router)?;
         self.backends.serve(window, &mut router)?;
         self.notices.serve(window, &mut router)?;

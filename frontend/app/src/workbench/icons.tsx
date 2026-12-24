@@ -19,6 +19,7 @@ import {
   Search,
   Sparkles,
   SquareTerminal,
+  TriangleAlert,
   Waypoints,
   Workflow,
   type LucideIcon,
@@ -46,6 +47,7 @@ const ICONS: Record<string, LucideIcon> = {
   search: Search,
   sparkles: Sparkles,
   terminal: SquareTerminal,
+  "triangle-alert": TriangleAlert,
   waypoints: Waypoints,
   workflow: Workflow,
 };

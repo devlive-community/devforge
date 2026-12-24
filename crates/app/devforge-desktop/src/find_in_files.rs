@@ -254,7 +254,7 @@ pub fn find_in_text(matcher: &Matcher, text: &str, budget: usize) -> Vec<LineMat
 }
 
 /// The text of a file on disk, or `None` when it is too big, binary or not UTF-8.
-fn read_text(path: &Path) -> Option<String> {
+pub(crate) fn read_text(path: &Path) -> Option<String> {
     if std::fs::metadata(path).ok()?.len() > MAX_FILE_BYTES {
         return None;
     }
