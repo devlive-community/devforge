@@ -6,9 +6,16 @@
 // Show History (the command `org.devlive.devforge.git.log.showHistory`, from the editor's and
 // the project view's menus) narrows it to the commits that changed one file or folder.
 //
-// It asks the plugin's code (backend/src/history.rs): `heads`, `log {root, limit, all, path?}`,
-// `details {root, commit}`, `compareAt {root, commit, path, orig}`; and looks again on
-// `changed` (a commit, a checkout).
+// The search field and the author field narrow it too. A commit's menu applies it, undoes it,
+// moves the branch to it, or starts a branch from it. In place of commits it lists the changes
+// put aside (stashes), whose menu brings them back.
+//
+// It asks the plugin's code: `heads`, `log {root, limit, all, path?, filter}`,
+// `details {root, commit}`, `compareAt {root, commit, path, orig}` (backend/src/history.rs);
+// `cherryPick`, `revert`, `checkoutCommit {root, commit}`, `reset {root, commit, mode}`
+// (commits.rs), `newBranch`; `stashes {root}`, `stashDetails {root, commit}`,
+// `stashAct {root, commit, action}` (stash.rs); and looks again on `changed` (a commit, a
+// checkout).
 
 export default function define(sdk) {
   const { React, ui } = sdk;
@@ -79,7 +86,86 @@ export default function define(sdk) {
     );
   }
 
-  function Details({ root, commit }) {
+  /** Asks for the new branch's name; `at` is the commit it starts from, null when closed. */
+  function NewBranch({ at, busy, onClose, onCreate }) {
+    const [name, setName] = useState("");
+    const [switchTo, setSwitchTo] = useState(true);
+    useEffect(() => setName(""), [at]);
+    const create = () => !busy && name.trim() !== "" && onCreate(name.trim(), switchTo);
+    return h(
+      ui.Modal,
+      {
+        open: at !== null,
+        onOpenChange: (open) => !busy && !open && onClose(),
+        title: sdk.t("branch.newTitle", { base: at ? at.hash.slice(0, 8) : "" }),
+        closeLabel: sdk.t("commit.close"),
+        size: "sm",
+        busy,
+        footer: h(
+          React.Fragment,
+          null,
+          h(ui.Button, { disabled: busy, onClick: onClose }, sdk.t("commit.cancel")),
+          h(ui.Button, { variant: "primary", loading: busy, disabled: name.trim() === "", onClick: create }, sdk.t("branch.create")),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 10 } },
+        h(ui.Input, {
+          value: name,
+          onValueChange: setName,
+          placeholder: sdk.t("branch.name"),
+          "aria-label": sdk.t("branch.name"),
+          autoFocus: true,
+          onKeyDown: (event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            create();
+          },
+        }),
+        h(ui.Checkbox, { checked: switchTo, onCheckedChange: setSwitchTo, label: sdk.t("branch.switch") }),
+      ),
+    );
+  }
+
+  /** Asks how to move the branch `name` to the commit `at`, null when closed. */
+  function ResetDialog({ at, name, busy, onClose, onReset }) {
+    const [mode, setMode] = useState("mixed");
+    useEffect(() => setMode("mixed"), [at]);
+    return h(
+      ui.Modal,
+      {
+        open: at !== null,
+        onOpenChange: (open) => !busy && !open && onClose(),
+        title: sdk.t("reset.title", { name, commit: at ? at.hash.slice(0, 8) : "" }),
+        description: at ? at.subject : "",
+        closeLabel: sdk.t("commit.close"),
+        size: "sm",
+        busy,
+        footer: h(
+          React.Fragment,
+          null,
+          h(ui.Button, { disabled: busy, onClick: onClose }, sdk.t("commit.cancel")),
+          h(ui.Button, { variant: mode === "hard" ? "danger" : "primary", loading: busy, onClick: () => onReset(mode) }, sdk.t("reset.confirm")),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 8 } },
+        h(ui.Select, {
+          value: mode,
+          onValueChange: setMode,
+          options: ["soft", "mixed", "hard"].map((value) => ({ value, label: sdk.t(`reset.${value}`) })),
+          "aria-label": sdk.t("reset.mode"),
+        }),
+        // As high for each, so that the dialog keeps its height.
+        h("div", { style: { minHeight: 54, fontSize: 12, lineHeight: "18px", color: mode === "hard" ? "var(--df-danger)" : "var(--df-fg-muted)" } }, sdk.t(`reset.${mode}.hint`)),
+      ),
+    );
+  }
+
+  /** A commit's message and files, or with `stash` those of changes put aside. */
+  function Details({ root, commit, stash }) {
     const [details, setDetails] = useState(null);
     const [error, setError] = useState(null);
     const [active, setActive] = useState(null);
@@ -88,17 +174,17 @@ export default function define(sdk) {
       let live = true;
       setDetails(null);
       setError(null);
-      sdk.backend.call("details", { root, commit }).then(
+      sdk.backend.call(stash ? "stashDetails" : "details", { root, commit }).then(
         (answer) => live && setDetails(answer),
         (failed) => live && setError(failure(failed)),
       );
       return () => {
         live = false;
       };
-    }, [root, commit]);
+    }, [root, commit, stash]);
 
     const compare = (file) => {
-      sdk.backend.call("compareAt", { root, commit, path: file.path, orig: file.orig }).then(
+      sdk.backend.call("compareAt", { root, commit: file.at || commit, path: file.path, orig: file.orig }).then(
         (answer) => {
           const short = commit.slice(0, 8);
           sdk.showDiff({
@@ -120,7 +206,7 @@ export default function define(sdk) {
       h(
         "div",
         { style: { padding: "8px 12px", borderBottom: "1px solid var(--df-border)", flexShrink: 0, maxHeight: "45%", overflow: "auto" } },
-        h("div", { style: { whiteSpace: "pre-wrap", fontSize: 13, color: "var(--df-fg)", marginBottom: 6, userSelect: "text" } }, details.message),
+        h("div", { style: { whiteSpace: "pre-wrap", fontSize: 13, color: "var(--df-fg)", marginBottom: 6, userSelect: "text" } }, stash ? details.message || sdk.t("stash.unnamed") : details.message),
         h(
           "div",
           { style: { display: "flex", alignItems: "center", gap: 6, ...muted } },
@@ -131,7 +217,7 @@ export default function define(sdk) {
         details.committer !== details.author || details.committerTime !== details.time
           ? h("div", { style: muted }, sdk.t("log.committer", { committer: details.committer, date: formatTime(details.committerTime) }))
           : null,
-        details.parents.length > 1 ? h("div", { style: muted }, sdk.t("log.parents", { parents: details.parents.map((p) => p.slice(0, 8)).join(", ") })) : null,
+        !stash && details.parents.length > 1 ? h("div", { style: muted }, sdk.t("log.parents", { parents: details.parents.map((p) => p.slice(0, 8)).join(", ") })) : null,
       ),
       h("div", { style: { padding: "6px 12px 2px", ...muted, flexShrink: 0 } }, sdk.t("log.files", { count: details.files.length })),
       h(
@@ -193,7 +279,29 @@ export default function define(sdk) {
     const [log, setLog] = useState(null);
     const [error, setError] = useState(null);
     const [selected, setSelected] = useState(null);
+    // What the fields say, and what the log is narrowed to once typing stops.
+    const [typed, setTyped] = useState({ text: "", author: "" });
+    const [filter, setFilter] = useState({ text: "", author: "" });
+    // The open menu: the commit (or stash) it is for and where.
+    const [menu, setMenu] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [resetting, setResetting] = useState(null);
+    const [branching, setBranching] = useState(null);
+    const [dropping, setDropping] = useState(null);
     const listRef = useRef(null);
+    // Counts what was asked for, so that a late answer does not replace a newer one.
+    const asked = useRef(0);
+    const stashes = scope === "stashes";
+    const filtered = filter.text.trim() !== "" || filter.author.trim() !== "";
+
+    useEffect(() => {
+      if (typed.text === filter.text && typed.author === filter.author) return;
+      const later = setTimeout(() => {
+        setFilter(typed);
+        setLimit(PAGE);
+      }, 250);
+      return () => clearTimeout(later);
+    }, [typed, filter]);
 
     const repository = heads && heads.length > 0 ? heads[Math.min(index, heads.length - 1)] : null;
     const root = repository ? repository.root : null;
@@ -207,14 +315,34 @@ export default function define(sdk) {
 
     const loadLog = useCallback(() => {
       if (!root) return;
-      sdk.backend.call("log", { root, limit, all: scope === "all", path: file }).then(
-        (answer) => {
-          setLog(answer);
+      const mine = ++asked.current;
+      const answer = stashes
+        ? sdk.backend.call("stashes", { root }).then((found) => ({
+            more: false,
+            commits: found.stashes.map(({ hash, time, branch, message }) => ({
+              commit: { hash, time, author: branch || "", subject: message || sdk.t("stash.unnamed"), refs: [], parents: [] },
+            })),
+          }))
+        : sdk.backend.call("log", { root, limit, all: scope === "all", path: file, filter });
+      answer.then(
+        (next) => {
+          if (mine !== asked.current) return;
+          setLog({ ...next, stashes });
           setError(null);
         },
-        (failed) => setError(failure(failed)),
+        (failed) => mine === asked.current && setError(failure(failed)),
       );
-    }, [root, limit, scope, file]);
+    }, [root, limit, scope, stashes, file, filter]);
+
+    const showScope = useCallback((next) => {
+      setScope(next);
+      setLog(null);
+      setSelected(null);
+      setMenu(null);
+      setLimit(PAGE);
+    }, []);
+
+    useEffect(() => sdk.onCommand("org.devlive.devforge.git.log.showStashes", () => showScope("stashes")), [showScope]);
 
     // Show History: the repository holding the file, narrowed to it.
     useEffect(
@@ -223,6 +351,9 @@ export default function define(sdk) {
           const path = (args && (args.path || (args.item && args.item.path))) || sdk.activeFile();
           if (path) {
             setFile(path);
+            // Of the commits; the fields may hide some of them.
+            setScope((current) => (current === "stashes" ? "all" : current));
+            setTyped({ text: "", author: "" });
             setSelected(null);
             setLimit(PAGE);
           }
@@ -255,7 +386,7 @@ export default function define(sdk) {
 
     const commits = log ? log.commits : [];
     const width = useMemo(() => {
-      const lanes = commits.reduce((most, entry) => Math.max(most, entry.graph.width), 1);
+      const lanes = commits.reduce((most, entry) => Math.max(most, entry.graph ? entry.graph.width : 0), 1);
       return x(Math.min(lanes, MAX_LANES + 1) - 1) + 8;
     }, [commits]);
     const selectedIndex = commits.findIndex((entry) => entry.commit.hash === selected);
@@ -268,8 +399,59 @@ export default function define(sdk) {
       else if (top + ROW > box.scrollTop + box.clientHeight) box.scrollTop = top + ROW - box.clientHeight;
     }, [selectedIndex]);
 
+    /** Has the plugin's code do something to the repository, then says `done`. */
+    const act = async (method, params, done) => {
+      setBusy(true);
+      try {
+        // Git sees the files on disk, and may replace them.
+        await sdk.saveFiles();
+        const answer = await sdk.backend.call(method, { root, ...params });
+        if (answer && answer.conflicts) ui.toast({ tone: "warning", title: sdk.t("log.conflicts") });
+        else ui.toast({ tone: "success", title: done });
+        setError(null);
+        return true;
+      } catch (failed) {
+        setError(failure(failed));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    const closeMenu = useCallback(() => setMenu(null), []);
+    const branchName = (repository && repository.branch && repository.branch.name) || "HEAD";
+
+    const entries = (commit) => {
+      const short = commit.hash.slice(0, 8);
+      const entry = (id, onSelect, disabled) => ({ kind: "item", id, label: sdk.t(`log.menu.${id}`, { name: branchName }), disabled: Boolean(disabled) || busy, onSelect });
+      if (stashes) {
+        const bring = (action) => () => void act("stashAct", { commit: commit.hash, action }, sdk.t("stash.applied"));
+        return [entry("stashApply", bring("apply")), entry("stashPop", bring("pop")), { kind: "separator" }, entry("stashDrop", () => setDropping(commit))];
+      }
+      // A merge has no single change to apply or undo.
+      const merge = commit.parents.length > 1;
+      return [
+        entry("copy", () => navigator.clipboard && navigator.clipboard.writeText(commit.hash)),
+        { kind: "separator" },
+        entry("cherryPick", () => void act("cherryPick", { commit: commit.hash }, sdk.t("log.picked", { commit: short })), merge),
+        entry("revert", () => void act("revert", { commit: commit.hash }, sdk.t("log.reverted", { commit: short })), merge),
+        { kind: "separator" },
+        entry("reset", () => setResetting(commit)),
+        entry("checkout", () => void act("checkoutCommit", { commit: commit.hash }, sdk.t("branch.checkedOut", { name: short }))),
+        entry("branch", () => setBranching(commit)),
+      ];
+    };
+
     const onKeyDown = (event) => {
       if (commits.length === 0) return;
+      if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+        const row = selectedIndex >= 0 && document.getElementById(`git-log-${selected}`);
+        if (!row) return;
+        event.preventDefault();
+        const at = row.getBoundingClientRect();
+        setMenu({ commit: commits[selectedIndex].commit, at: { x: at.left + width, y: at.bottom }, keyboard: true });
+        return;
+      }
       const move = (to) => {
         event.preventDefault();
         setSelected(commits[Math.max(0, Math.min(commits.length - 1, to))].commit.hash);
@@ -282,9 +464,9 @@ export default function define(sdk) {
 
     const toolbar = h(
       "div",
-      { style: { display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", borderBottom: "1px solid var(--df-border)", flexShrink: 0 } },
+      { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, padding: "4px 8px", borderBottom: "1px solid var(--df-border)", flexShrink: 0 } },
       heads && heads.length > 1
-        ? h(ui.Select, {
+        ? h("div", { style: { width: 150 } }, h(ui.Select, {
             size: "sm",
             value: String(Math.min(index, heads.length - 1)),
             onValueChange: (value) => {
@@ -294,23 +476,40 @@ export default function define(sdk) {
             },
             options: heads.map((head, i) => ({ value: String(i), label: head.name })),
             "aria-label": sdk.t("toolwindow.log"),
-          })
+          }))
         : null,
-      h(ui.Select, {
+      h("div", { style: { width: 150 } }, h(ui.Select, {
         size: "sm",
         value: scope,
-        onValueChange: (value) => {
-          setScope(value);
-          setLimit(PAGE);
-        },
+        onValueChange: showScope,
         options: [
           { value: "all", label: sdk.t("log.all") },
           { value: "head", label: sdk.t("log.head") },
+          { value: "stashes", label: sdk.t("log.stashes") },
         ],
-        "aria-label": sdk.t("log.all"),
-      }),
+        "aria-label": sdk.t("log.scope"),
+      })),
+      stashes
+        ? null
+        : [
+            ["text", 200],
+            ["author", 130],
+          ].map(([field, wide]) =>
+            h(
+              "div",
+              { key: field, style: { width: wide } },
+              h(ui.Input, {
+                size: "sm",
+                type: "search",
+                value: typed[field],
+                onValueChange: (value) => setTyped((current) => ({ ...current, [field]: value })),
+                placeholder: sdk.t(`log.find.${field}`),
+                "aria-label": sdk.t(`log.find.${field}`),
+              }),
+            ),
+          ),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !root, onClick: loadLog }, sdk.t("log.refresh")),
-      file
+      file && !stashes
         ? h(
             "div",
             { style: { display: "flex", alignItems: "center", gap: 4, minWidth: 0, marginLeft: "auto" } },
@@ -344,7 +543,7 @@ export default function define(sdk) {
     } else if (!log) {
       list = h("div", { style: { display: "flex", flex: 1, alignItems: "center", justifyContent: "center" } }, h(ui.Spinner, null));
     } else if (commits.length === 0) {
-      list = h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t("log.empty"));
+      list = h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t(stashes ? "stash.empty" : filtered ? "log.noMatch" : "log.empty"));
     } else {
       list = h(
         "div",
@@ -366,6 +565,11 @@ export default function define(sdk) {
               role: "option",
               "aria-selected": commit.hash === selected,
               onMouseDown: () => setSelected(commit.hash),
+              onContextMenu: (event) => {
+                event.preventDefault();
+                setSelected(commit.hash);
+                setMenu({ commit, at: { x: event.clientX, y: event.clientY } });
+              },
               style: {
                 display: "flex",
                 alignItems: "center",
@@ -378,7 +582,7 @@ export default function define(sdk) {
                 background: commit.hash === selected ? "var(--df-active)" : "transparent",
               },
             },
-            h(Graph, { row: graph, width }),
+            graph ? h(Graph, { row: graph, width }) : h("span", { style: { width: 2, flexShrink: 0 } }),
             ...commit.refs.filter((name) => name !== "HEAD").map((name) => h(Ref, { key: name, name })),
             h("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: "var(--df-fg)" } }, commit.subject),
             h("span", { style: { fontSize: 12, color: "var(--df-fg-muted)", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" } }, commit.author),
@@ -403,11 +607,46 @@ export default function define(sdk) {
         h(
           "div",
           { style: { flex: 2, minWidth: 0, borderLeft: "1px solid var(--df-border)", display: "flex", flexDirection: "column" } },
-          selected && root
-            ? h(Details, { key: selected, root, commit: selected })
-            : h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t("log.pick")),
+          selected && root && (!stashes || selectedIndex >= 0)
+            ? h(Details, { key: selected, root, commit: selected, stash: stashes })
+            : h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t(stashes ? "stash.pick" : "log.pick")),
         ),
       ),
+      menu ? h(ui.ContextMenu, { entries: entries(menu.commit), at: menu.at, keyboard: menu.keyboard, onClose: closeMenu }) : null,
+      h(ResetDialog, {
+        at: resetting,
+        name: branchName,
+        busy,
+        onClose: () => setResetting(null),
+        onReset: async (mode) => {
+          await act("reset", { commit: resetting.hash, mode }, sdk.t("reset.done", { name: branchName, commit: resetting.hash.slice(0, 8) }));
+          setResetting(null);
+        },
+      }),
+      h(NewBranch, {
+        at: branching,
+        busy,
+        onClose: () => setBranching(null),
+        onCreate: async (name, switchTo) => {
+          await act("newBranch", { name, start: branching.hash, switch: switchTo }, sdk.t(switchTo ? "branch.checkedOut" : "branch.created", { name }));
+          setBranching(null);
+        },
+      }),
+      h(ui.ConfirmDialog, {
+        open: dropping !== null,
+        onOpenChange: (open) => !busy && !open && setDropping(null),
+        title: sdk.t("stash.dropTitle"),
+        message: sdk.t("stash.dropMessage", { message: dropping ? dropping.subject : "" }),
+        confirmLabel: sdk.t("branch.deleteConfirm"),
+        cancelLabel: sdk.t("commit.cancel"),
+        closeLabel: sdk.t("commit.close"),
+        danger: true,
+        busy,
+        onConfirm: async () => {
+          await act("stashAct", { commit: dropping.hash, action: "drop" }, sdk.t("stash.dropped"));
+          setDropping(null);
+        },
+      }),
     );
   };
 }

@@ -18,11 +18,16 @@
 //!
 //! - `heads` → `{repositories: [{root, name, branch}]}`: the branch each one has checked out;
 //! - `log` (`{root, limit, all}`) → the newest commits with their graph rows (see
-//!   [`history::log`]); `details` (`{root, commit}`) → one commit and its files;
+//!   [`history::log`]), those a `filter` (`{text, author}`) takes; `details` (`{root, commit}`) → one commit and its files;
 //!   `compareAt` (`{root, commit, path, orig?}`) → a file before and after a commit;
 //! - `branches` (`{root}`) → the branches (see [`branches::list`]); `checkout`
 //!   (`{root, name}`), `newBranch` (`{root, name, start?, switch}`), `deleteBranch`
-//!   (`{root, name, force}`).
+//!   (`{root, name, force}`);
+//! - `cherryPick`, `revert` and `checkoutCommit` (`{root, commit}`), `reset`
+//!   (`{root, commit, mode}`) with one commit (see [`commits`]);
+//! - `stashes` (`{root}`), `stash` (`{root, message, paths}`), `stashAct`
+//!   (`{root, commit, action}`) and `stashDetails` (`{root, commit}`): changes put aside (see
+//!   [`stash`]).
 //!
 //! Conflicts (see [`conflicts`]): `mergeSides` (`{root, path}`) → the three versions for the
 //! merge editor; `resolve` (`{root, path, text}`); `acceptSide` (`{root, paths, side}`, `ours`
@@ -40,6 +45,7 @@ pub mod agent;
 pub mod blame;
 pub mod branches;
 pub mod changes;
+pub mod commits;
 pub mod conflicts;
 pub mod git;
 pub mod history;
@@ -47,6 +53,7 @@ pub mod marks;
 pub mod ops;
 pub mod remotes;
 pub mod repos;
+pub mod stash;
 pub mod status;
 
 use std::path::{Path, PathBuf};
@@ -123,6 +130,30 @@ struct LogArgs {
     /// Only the commits that changed this file (absolute, or relative to the root).
     #[serde(default)]
     path: Option<PathBuf>,
+    #[serde(default)]
+    filter: history::Filter,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ResetArgs {
+    root: PathBuf,
+    commit: String,
+    mode: commits::Reset,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct StashArgs {
+    root: PathBuf,
+    #[serde(default)]
+    message: String,
+    paths: Vec<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct StashActArgs {
+    root: PathBuf,
+    commit: String,
+    action: stash::Action,
 }
 
 fn default_limit() -> usize {
@@ -350,6 +381,7 @@ impl GitPlugin {
                     limit,
                     all,
                     path,
+                    filter,
                 } = parse(params)?;
                 let root = Self::repository(project, &root)?;
                 let path = path.map(|path| {
@@ -358,7 +390,7 @@ impl GitPlugin {
                         .to_string_lossy()
                         .replace('\\', "/")
                 });
-                history::log(&self.git()?, &root, limit, all, path.as_deref())
+                history::log(&self.git()?, &root, limit, all, path.as_deref(), &filter)
             }
             "details" => {
                 let RevisionArgs { root, commit } = parse(params)?;
@@ -405,6 +437,50 @@ impl GitPlugin {
                 } = parse(params)?;
                 self.write(host, project, &root, |git, root| {
                     branches::delete(git, root, &name, force).map(|()| Value::Null)
+                })
+            }
+            "cherryPick" | "revert" | "checkoutCommit" => {
+                let RevisionArgs { root, commit } = parse(params)?;
+                self.write(host, project, &root, |git, root| match method {
+                    "cherryPick" => commits::cherry_pick(git, root, &commit),
+                    "revert" => commits::revert(git, root, &commit),
+                    _ => commits::checkout(git, root, &commit).map(|()| Value::Null),
+                })
+            }
+            "reset" => {
+                let ResetArgs { root, commit, mode } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    commits::reset(git, root, &commit, mode).map(|()| Value::Null)
+                })
+            }
+            "stashes" => {
+                let RootArgs { root } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                stash::list(&self.git()?, &root)
+            }
+            "stashDetails" => {
+                let RevisionArgs { root, commit } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                stash::details(&self.git()?, &root, &commit)
+            }
+            "stash" => {
+                let StashArgs {
+                    root,
+                    message,
+                    paths,
+                } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    stash::push(git, root, &message, &paths).map(|()| Value::Null)
+                })
+            }
+            "stashAct" => {
+                let StashActArgs {
+                    root,
+                    commit,
+                    action,
+                } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    stash::act(git, root, &commit, action)
                 })
             }
             "mergeSides" => {

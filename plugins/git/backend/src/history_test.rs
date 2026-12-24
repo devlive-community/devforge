@@ -113,7 +113,7 @@ fn a_commit_s_files_and_versions_are_shown() {
     std::fs::write(root.join("b.txt"), "b\n").expect("b");
     run(&["add", "-A"]);
     run(&["commit", "-q", "-m", "Second\n\nWith a body"]);
-    let logged = log(&git, root, 10, false, None).expect("log");
+    let logged = log(&git, root, 10, false, None, &Filter::default()).expect("log");
     let commits = logged["commits"].as_array().expect("commits");
     assert_eq!(commits.len(), 2);
     assert_eq!(logged["more"], false);
@@ -122,9 +122,12 @@ fn a_commit_s_files_and_versions_are_shown() {
         .expect("hash")
         .to_string();
     assert_eq!(commits[0]["commit"]["subject"], "Second");
-    assert_eq!(log(&git, root, 1, false, None).expect("log")["more"], true);
+    assert_eq!(
+        log(&git, root, 1, false, None, &Filter::default()).expect("log")["more"],
+        true
+    );
     // A file's history: only the commits that changed it.
-    let of_b = log(&git, root, 10, false, Some("b.txt")).expect("log of b");
+    let of_b = log(&git, root, 10, false, Some("b.txt"), &Filter::default()).expect("log of b");
     let subjects: Vec<&str> = of_b["commits"]
         .as_array()
         .expect("commits")
@@ -133,7 +136,7 @@ fn a_commit_s_files_and_versions_are_shown() {
         .collect();
     assert_eq!(subjects, ["Second"]);
     assert_eq!(
-        log(&git, root, 10, false, Some("a.txt")).expect("log of a")["commits"]
+        log(&git, root, 10, false, Some("a.txt"), &Filter::default()).expect("log of a")["commits"]
             .as_array()
             .map(Vec::len),
         Some(2)
@@ -159,4 +162,72 @@ fn a_commit_s_files_and_versions_are_shown() {
         details(&git, root, "--all").expect_err("not a hash").code(),
         "git.commit-unknown"
     );
+}
+
+#[test]
+fn a_log_is_narrowed_by_words_authors_and_hashes() {
+    let Ok(git) = Git::located() else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp");
+    let root = temp.path();
+    git.run(root, &["init", "-q", "-b", "main"], None)
+        .expect("init");
+    for (author, message) in [
+        ("Ann", "Add the parser"),
+        ("Bo", "Fix [the] parser"),
+        ("Ann", "Write docs"),
+    ] {
+        let name = format!("user.name={author}");
+        let email = format!("user.email={}@example.com", author.to_lowercase());
+        git.run(
+            root,
+            &[
+                "-c",
+                &name,
+                "-c",
+                &email,
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+            None,
+        )
+        .expect("commit");
+    }
+    let find = |text: &str, author: &str| {
+        let filter = Filter {
+            text: text.into(),
+            author: author.into(),
+        };
+        log(&git, root, 10, true, None, &filter).expect("log")["commits"]
+            .as_array()
+            .expect("commits")
+            .clone()
+    };
+    let subjects = |found: &[Value]| {
+        found
+            .iter()
+            .filter_map(|entry| entry["commit"]["subject"].as_str().map(str::to_string))
+            .collect::<Vec<_>>()
+    };
+    let parser = find("PARSER", "");
+    assert_eq!(subjects(&parser), ["Fix [the] parser", "Add the parser"]);
+    // Commits left out would leave their lanes open.
+    assert!(
+        parser
+            .iter()
+            .all(|entry| entry["graph"]["segments"] == json!([]))
+    );
+    assert_eq!(subjects(&find("[the]", "")), ["Fix [the] parser"]);
+    assert_eq!(subjects(&find("parser", "ann")), ["Add the parser"]);
+    assert_eq!(subjects(&find("", "BO@example")), ["Fix [the] parser"]);
+    assert!(find("nothing like it", "").is_empty());
+    let hash = parser[1]["commit"]["hash"].as_str().expect("hash");
+    assert_eq!(subjects(&find(&hash[..10], "")), ["Add the parser"]);
+    assert!(find(&hash[..10], "bo").is_empty());
 }

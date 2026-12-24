@@ -33,7 +33,7 @@ pub fn change_view(root: &Path, change: &Change) -> Value {
 }
 
 /// The changes of `status` named by `paths`; `git.change-unknown` for a path that has none.
-fn chosen<'a>(status: &'a Status, paths: &[String]) -> Result<Vec<&'a Change>> {
+pub(crate) fn chosen<'a>(status: &'a Status, paths: &[String]) -> Result<Vec<&'a Change>> {
     paths
         .iter()
         .map(|path| {
@@ -138,7 +138,7 @@ pub fn diff(git: &Git, root: &Path, paths: &[String]) -> Result<String> {
 
 /// The paths git is to commit for `changes`: each one's path, and its old one when renamed
 /// (so the old name goes away in the same commit).
-fn commit_paths(changes: &[&Change]) -> Vec<String> {
+pub(crate) fn commit_paths(changes: &[&Change]) -> Vec<String> {
     let mut paths = Vec::new();
     for change in changes {
         paths.push(change.path.clone());

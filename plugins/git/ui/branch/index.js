@@ -104,8 +104,10 @@ export default function define(sdk) {
 
     const act = (method, params, done) => {
       setBusy(true);
-      sdk.backend
-        .call(method, { root: repository.root, ...params })
+      // Git sees the files on disk, and a checkout may replace them.
+      sdk
+        .saveFiles()
+        .then(() => sdk.backend.call(method, { root: repository.root, ...params }))
         .then(
           () => {
             if (done) done();

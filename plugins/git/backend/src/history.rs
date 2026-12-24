@@ -181,9 +181,52 @@ pub fn graph(commits: &[Commit]) -> Vec<Row> {
     rows
 }
 
-/// The newest `limit` commits of the repository at `root` (of every branch when `all`), each
-/// with its graph row.
-pub fn log(git: &Git, root: &Path, limit: usize, all: bool, path: Option<&str>) -> Result<Value> {
+/// What the commits of a log have in common; everything when empty.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct Filter {
+    /// Words of the message in any case, or the start of the commit's hash.
+    pub text: String,
+    /// Part of the author's name or address, in any case.
+    pub author: String,
+}
+
+/// The commit `text` is the start of the hash of, if it is one the author filter takes.
+fn named(git: &Git, root: &Path, filter: &Filter) -> Option<Commit> {
+    let text = filter.text.trim();
+    if !hash_like(text) {
+        return None;
+    }
+    let revision = format!("{text}^{{commit}}");
+    let hash = git
+        .text(root, &["rev-parse", "--verify", "-q", &revision], None)
+        .ok()?;
+    let format = format!("--format={FIELDS}");
+    let out = git
+        .text(
+            root,
+            &["log", "-1", "--decorate=short", &format, hash.trim()],
+            None,
+        )
+        .ok()?;
+    let author = filter.author.trim().to_lowercase();
+    parse_log(&out).into_iter().next().filter(|commit| {
+        format!("{} <{}>", commit.author, commit.email)
+            .to_lowercase()
+            .contains(&author)
+    })
+}
+
+/// The newest `limit` commits of the repository at `root` (of every branch when `all`) that
+/// `filter` takes, each with its graph row. Filtered ones stand alone: no lines join them.
+pub fn log(
+    git: &Git,
+    root: &Path,
+    limit: usize,
+    all: bool,
+    path: Option<&str>,
+    filter: &Filter,
+) -> Result<Value> {
     let limit = limit.clamp(1, MAX_COMMITS);
     if git
         .run(root, &["rev-parse", "--verify", "-q", "HEAD"], None)
@@ -198,6 +241,18 @@ pub fn log(git: &Git, root: &Path, limit: usize, all: bool, path: Option<&str>) 
     if all {
         args.push("--all");
     }
+    let text = format!("--grep={}", filter.text.trim());
+    let author = format!("--author={}", filter.author.trim());
+    let mut filtered = false;
+    for (wanted, arg) in [(&filter.text, &text), (&filter.author, &author)] {
+        if !wanted.trim().is_empty() {
+            filtered = true;
+            args.push(arg);
+        }
+    }
+    if filtered {
+        args.extend(["--regexp-ignore-case", "--fixed-strings"]);
+    }
     if let Some(path) = path {
         // Only the commits that changed the file, each joined to the one before it that did.
         args.extend(["--parents", "--", path]);
@@ -206,7 +261,21 @@ pub fn log(git: &Git, root: &Path, limit: usize, all: bool, path: Option<&str>) 
     let mut commits = parse_log(&out);
     let more = commits.len() > limit;
     commits.truncate(limit);
-    let rows = graph(&commits);
+    if path.is_none()
+        && let Some(named) = named(git, root, filter)
+    {
+        commits.retain(|commit| commit.hash != named.hash);
+        commits.insert(0, named);
+    }
+    let rows = if filtered {
+        let alone = commits.iter().map(|commit| Commit {
+            hash: commit.hash.clone(),
+            ..Commit::default()
+        });
+        graph(&alone.collect::<Vec<_>>())
+    } else {
+        graph(&commits)
+    };
     let listed: Vec<Value> = commits
         .iter()
         .zip(rows)
@@ -215,7 +284,7 @@ pub fn log(git: &Git, root: &Path, limit: usize, all: bool, path: Option<&str>) 
     Ok(json!({ "commits": listed, "more": more }))
 }
 
-fn hash_like(text: &str) -> bool {
+pub(crate) fn hash_like(text: &str) -> bool {
     (4..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 

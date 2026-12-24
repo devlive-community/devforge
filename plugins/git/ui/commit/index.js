@@ -5,8 +5,8 @@
 // The checked files are committed as they are now (or rolled back); a double click or Enter
 // compares a file with the last commit. What it shows comes from the plugin's code
 // (backend/src/lib.rs) through `backend.call`: `view`, `compare {root, path}`,
-// `commit {root, message, paths, amend}`, `lastMessage {root}`, `rollback {root, paths}`. The
-// code says `changed {root}` after it wrote to a repository; the window also looks again every
+// `commit {root, message, paths, amend}`, `lastMessage {root}`, `rollback {root, paths}`,
+// `stash {root, message, paths}`. The code says `changed {root}` after it wrote to a repository; the window also looks again every
 // few seconds while it is shown, and when the IDE window gets the focus.
 
 export default function define(sdk) {
@@ -185,6 +185,8 @@ export default function define(sdk) {
     // Whether the IDE's AI is writing the message.
     const [writing, setWriting] = useState(false);
     const [confirming, setConfirming] = useState(false);
+    // The message of the changes about to be put aside; null while nobody asked.
+    const [stashing, setStashing] = useState(null);
     // The repository whose operation the user asked to abort.
     const [aborting, setAborting] = useState(null);
     // Files seen before: new ones get their box set (tracked changes checked, others not).
@@ -363,6 +365,8 @@ export default function define(sdk) {
       if (targets.length === 0) return;
       setBusy(true);
       try {
+        // Git takes the files on disk.
+        await sdk.saveFiles();
         let last = null;
         for (const target of targets) {
           last = await sdk.backend.call("commit", { root: target.root, message, paths: target.paths, amend });
@@ -439,6 +443,7 @@ export default function define(sdk) {
       }
       setBusy(true);
       try {
+        if (method === "pull") await sdk.saveFiles();
         let conflicts = false;
         const pushed = [];
         for (const repository of repositories) {
@@ -458,21 +463,52 @@ export default function define(sdk) {
       }
     };
 
-    // Fetch, Update and Push from the VCS menu and their keys.
-    const remoteRef = useRef(remoteOp);
-    remoteRef.current = remoteOp;
+    const askStash = () => {
+      if (chosenCount === 0) ui.toast({ title: sdk.t("stash.nothing") });
+      else setStashing("");
+    };
+
+    /** Puts the chosen files aside. */
+    const stash = async () => {
+      setBusy(true);
+      try {
+        await sdk.saveFiles();
+        for (const target of chosen) await sdk.backend.call("stash", { ...target, message: stashing });
+        ui.toast({ tone: "success", title: sdk.t("stash.done", { count: chosenCount }) });
+        setError(null);
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setBusy(false);
+        setStashing(null);
+        load();
+      }
+    };
+
+    // Fetch, Update, Push and Stash from the VCS menu and their keys. One that opened the window
+    // waits until the repositories are known.
+    const [ordered, setOrdered] = useState(null);
     useEffect(() => {
       const stops = [
         ["fetch", "fetch"],
         ["update", "pull"],
         ["push", "push"],
-      ].map(([command, method]) => sdk.onCommand(`org.devlive.devforge.git.commit.${command}`, () => void remoteRef.current(method)));
+        ["stash", "stash"],
+      ].map(([command, method]) => sdk.onCommand(`org.devlive.devforge.git.commit.${command}`, () => setOrdered({ method })));
       return () => stops.forEach((stop) => stop && stop());
     }, []);
+    useEffect(() => {
+      if (!ordered || !view) return;
+      setOrdered(null);
+      if (ordered.method === "stash") askStash();
+      else void remoteOp(ordered.method);
+    }, [ordered, view]);
 
     const rollback = async () => {
       setBusy(true);
       try {
+        // Else the editor would keep what is rolled back, as unsaved text.
+        await sdk.saveFiles();
         for (const target of chosen) await sdk.backend.call("rollback", target);
         setError(null);
       } catch (failed) {
@@ -540,7 +576,7 @@ export default function define(sdk) {
     const single = view && view.repositories.length === 1 ? view.repositories[0] : null;
     const toolbar = h(
       "div",
-      { style: { display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderBottom: "1px solid var(--df-border)", flexShrink: 0 } },
+      { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, padding: "4px 8px", borderBottom: "1px solid var(--df-border)", flexShrink: 0 } },
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !view, onClick: load }, sdk.t("commit.refresh")),
       active && active.change && active.change.kind === "conflict"
         ? [
@@ -550,6 +586,7 @@ export default function define(sdk) {
           ]
         : h(ui.Button, { size: "sm", variant: "ghost", disabled: !active || !active.change, onClick: () => compare(active) }, sdk.t("commit.compare")),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: chosenCount === 0 || busy, onClick: () => setConfirming(true) }, sdk.t("commit.rollback")),
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: chosenCount === 0 || busy, onClick: askStash }, sdk.t("commit.stash")),
       h("span", { style: { width: 1, height: 16, background: "var(--df-border)", margin: "0 2px" } }),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !view || busy, onClick: () => void remoteOp("fetch") }, sdk.t("remote.fetch")),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !view || busy, onClick: () => void remoteOp("pull") }, sdk.t("remote.update")),
@@ -672,6 +709,37 @@ export default function define(sdk) {
         busy,
         onConfirm: () => void rollback(),
       }),
+      h(
+        ui.Modal,
+        {
+          open: stashing !== null,
+          onOpenChange: (open) => !busy && !open && setStashing(null),
+          title: sdk.t("stash.title", { count: chosenCount }),
+          description: sdk.t("stash.message"),
+          closeLabel: sdk.t("commit.close"),
+          size: "sm",
+          busy,
+          footer: h(
+            React.Fragment,
+            null,
+            h(ui.Button, { disabled: busy, onClick: () => setStashing(null) }, sdk.t("commit.cancel")),
+            h(ui.Button, { variant: "primary", loading: busy, onClick: () => void stash() }, sdk.t("stash.confirm")),
+          ),
+        },
+        h(ui.Input, {
+          value: stashing || "",
+          onValueChange: setStashing,
+          placeholder: sdk.t("stash.name"),
+          "aria-label": sdk.t("stash.name"),
+          autoFocus: true,
+          disabled: busy,
+          onKeyDown: (event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void stash();
+          },
+        }),
+      ),
       h(ui.ConfirmDialog, {
         open: aborting !== null,
         onOpenChange: (next) => !busy && !next && setAborting(null),
