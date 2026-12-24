@@ -18,6 +18,7 @@ import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { selectInProject } from "../workbench/selectIn.ts";
 import { showFileStructure } from "./FileStructure.tsx";
 import { requestReveal, type Position } from "./reveals.ts";
+import { saved, whileSaving } from "./saving.ts";
 import {
   activate,
   activeTab,
@@ -266,6 +267,7 @@ function losesChanges(state: EditorStore, tab: Tab, typed: ReadonlySet<string>):
 
 /** Closes a tab, first asking what to do with unsaved changes it would take along. */
 export async function closeTab(groupId: string, key: string): Promise<void> {
+  await saved();
   const typed = await sendTyping([key]);
   const state = useEditor.getState();
   const tab = state.layout.groups[groupId]?.tabs.find((t) => t.key === key);
@@ -284,6 +286,7 @@ export async function closeTab(groupId: string, key: string): Promise<void> {
  * the first of them is asked about.
  */
 export async function closeTabs(groupId: string, keys: string[]): Promise<void> {
+  await saved();
   const typed = await sendTyping(keys);
   let asked = false;
   for (const key of keys) {
@@ -459,7 +462,7 @@ export async function connectEditor(): Promise<void> {
     } else if (command === "fileStructure") {
       showFileStructure();
     } else if (command === "saveUnsent") {
-      void sendTyping().then((typed) => typed.size > 0 && request("actions/run", { id: "platform.saveAll" }));
+      void whileSaving(sendTyping().then((typed) => typed.size > 0 && request("actions/run", { id: "platform.saveAll" })));
     } else if (command === "undoRefactoring") {
       void undoRefactoring();
     } else if (typeof command === "string") {

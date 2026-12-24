@@ -8,6 +8,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
+import { runAction } from "../editor/saving.ts";
 import { errorText } from "../errors.ts";
 import { formatKeybinding } from "./format.ts";
 
@@ -79,7 +80,7 @@ async function run(id: string): Promise<void> {
   const client = await core();
   if (!client) return;
   try {
-    await client.request("actions/run", { id });
+    await runAction(id, () => client.request("actions/run", { id }));
   } catch (reason) {
     toast({ title: errorText(reason), tone: "danger" });
   }

@@ -38,6 +38,7 @@ import { loadNamespaces, pluginText } from "../i18n.ts";
 import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
+import { whileSaving } from "./saving.ts";
 import { MarkdownPreview } from "../markdown/MarkdownPreview.tsx";
 import { isMarkdown } from "../markdown/paths.ts";
 import { editorOptions, useSettings } from "../settings/store.ts";
@@ -258,7 +259,7 @@ export function EditorPane({
       },
       undo: () => void documentCall("document/undo", id),
       redo: () => void documentCall("document/redo", id),
-      save: () => void settled(created.sync, SEND_MS).then(() => documentCall("document/save", id)),
+      save: () => void whileSaving(settled(created.sync, SEND_MS).then(() => documentCall("document/save", id))),
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
       onPath: setPath,
       inline: {

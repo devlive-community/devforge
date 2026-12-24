@@ -61,6 +61,29 @@ test("what was typed just before saving is saved too", async () => {
   }
 });
 
+test("closing a tab right after saving what was typed does not ask", async () => {
+  const app = await open({ "notes.txt": "one\n" });
+  const { page } = app;
+  try {
+    for (const [word, save] of [
+      ["menu", () => choose(page, "File", "Save All")],
+      ["keys", () => page.keyboard.press("ControlOrMeta+s")],
+    ] as const) {
+      await openFile(page, "notes.txt");
+      await slow(page, 300);
+      await page.keyboard.type(word);
+      await save();
+      await page.getByRole("button", { name: "Close notes.txt" }).click();
+      await page.locator(".cm-content").waitFor({ state: "detached" });
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      assert.match(readFileSync(join(app.project, "notes.txt"), "utf8"), new RegExp(word));
+      await page.unroute("**/send");
+    }
+  } finally {
+    await app.close();
+  }
+});
+
 test("closing a tab right after typing asks about the change", async () => {
   const app = await open({ "notes.txt": "one\n" });
   const { page } = app;

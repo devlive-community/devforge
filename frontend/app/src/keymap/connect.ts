@@ -4,6 +4,7 @@
 import { toast } from "@devforge/ui";
 
 import { core } from "../dfp.ts";
+import { runAction } from "../editor/saving.ts";
 import { errorText } from "../errors.ts";
 import { KeyDispatcher, keystroke, type Binding } from "./keys.ts";
 
@@ -41,7 +42,7 @@ export async function connectKeymap(): Promise<void> {
     if (outcome.kind === "none") return;
     event.preventDefault();
     if (outcome.kind !== "run") return;
-    client.request("actions/run", { id: outcome.action }).catch((reason: unknown) => {
+    runAction(outcome.action, () => client.request("actions/run", { id: outcome.action })).catch((reason: unknown) => {
       toast({ title: errorText(reason), tone: "danger" });
     });
   });
