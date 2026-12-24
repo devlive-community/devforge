@@ -51,6 +51,7 @@ targets = [
   { plugin = "org.devlive.devforge.database", version = ">=0.1.0, <1.0.0", file = "translations/database.json" },
   { plugin = "org.devlive.devforge.java-profiler", version = ">=0.1.0, <1.0.0", file = "translations/java-profiler.json" },
   { plugin = "org.devlive.devforge.redis", version = ">=0.1.0, <1.0.0", file = "translations/redis.json" },
+  { plugin = "org.devlive.devforge.messaging", version = ">=0.1.0, <1.0.0", file = "translations/messaging.json" },
   { plugin = "org.devlive.devforge.docker", version = ">=0.1.0, <1.0.0", file = "translations/docker.json" },
   { plugin = "org.devlive.devforge.jvm", version = ">=0.1.0, <1.0.0", file = "translations/jvm.json" },
   { plugin = "org.devlive.devforge.jvm-bridge", version = ">=0.1.0, <1.0.0", file = "translations/jvm-bridge.json" },
