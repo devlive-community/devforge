@@ -3,7 +3,7 @@
 //! `cargo run -p devforge-desktop --features headless --example page_host -- <page folder>
 //! <home> <project> <plugin packages>...`
 //!
-//! Prints the address once it answers. Everything is kept under `<home>`.
+//! Prints the address once it answers, and ends with its input. Everything is kept under `<home>`.
 
 use std::path::PathBuf;
 
@@ -33,6 +33,6 @@ fn main() -> devforge_base::Result<()> {
     }
     let site = Site::new(host, page, project, None)?;
     println!("{}", site.url());
-    site.serve();
+    site.serve_while_asked();
     Ok(())
 }

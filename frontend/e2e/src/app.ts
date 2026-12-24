@@ -3,7 +3,7 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 import { type Browser, type Page, chromium } from "playwright-core";
@@ -87,18 +87,22 @@ export async function open(files: Record<string, string>, { git = false, without
   }
   if (RESOURCES) cpSync(RESOURCES, join(folder, "home/resources"), { recursive: true, mode: constants.COPYFILE_FICLONE });
   const host = spawn(HOST, [PAGE, join(folder, "home"), project, ...plugins], {
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["pipe", "pipe", "inherit"],
     env: {
       ...process.env,
       CLICK_SETTINGS: JSON.stringify(settings),
       ...(programs ? { PATH: `${programs}${delimiter}${process.env.PATH ?? ""}` } : {}),
     },
   });
-  const ended = new Promise((done) => host.once("exit", done));
+  const ended = new Promise((done) => host.once("exit", done).once("error", done));
   let browser: Browser | undefined;
   const stop = async () => {
     await browser?.close();
-    if (host.exitCode === null && host.kill()) await ended;
+    // It ends with its input, once the programs it runs are stopped.
+    host.stdin?.end();
+    const late = setTimeout(() => host.kill("SIGKILL"), 15_000);
+    await ended;
+    clearTimeout(late);
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   };
   try {
@@ -122,6 +126,9 @@ export async function open(files: Record<string, string>, { git = false, without
         await ready();
       },
       close: async () => {
+        // To see where a test ended: a folder for a picture of each.
+        const shots = process.env.CLICK_SHOTS;
+        if (shots) await page.screenshot({ path: join(shots, `${basename(process.argv[1] ?? "test")}-${Date.now()}.png`) }).catch(() => {});
         await stop();
         if (errors.length > 0) throw new Error(`the page reported errors:\n${errors.join("\n")}`);
       },

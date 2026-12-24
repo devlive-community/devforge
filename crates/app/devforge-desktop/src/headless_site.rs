@@ -140,6 +140,18 @@ impl Site {
         format!("http://127.0.0.1:{}/", self.port)
     }
 
+    /// Answers until the input of this program ends, then stops what the pages started and the
+    /// program.
+    pub fn serve_while_asked(self) {
+        let core = Arc::clone(self.host.core());
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            core.exiting();
+            std::process::exit(0);
+        });
+        self.serve();
+    }
+
     /// Answers until the program ends.
     pub fn serve(self) {
         let site = Arc::new(self);
