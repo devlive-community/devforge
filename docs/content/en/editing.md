@@ -18,6 +18,12 @@ Typing `(` or `,` in a call shows the parameters of the methods it may call, the
 
 **Navigate → Toggle Bookmark** (F11, or Cmd+Option+K on macOS) marks the cursor’s line by its line number, and **Navigate → Bookmarks** (Shift+F11, or Cmd+Option+Shift+K) lists every bookmark in the project. Bookmarks move with the code as you edit and are kept after you close the project. The marks need line numbers to be shown.
 
+## Compare files and keep scratch files
+
+**Edit > Compare With File** shows the active file beside another one with their differences marked; pick it from the recent files, by typing its name, or anywhere on disk. **Edit > Compare With Clipboard** compares it with the text you copied; if the clipboard cannot be read, paste the text into the window that opens. With text selected in the editor, only the selection is compared. Both are also in the menus of tabs and of files in the project view.
+
+**File > New Scratch File** makes a file to try something in without adding it to the project: pick a language, or type any file ending. **File > Scratch Files** lists them all, whichever project you are in; press `Delete` to move one to the trash.
+
 ## Search the project
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.
