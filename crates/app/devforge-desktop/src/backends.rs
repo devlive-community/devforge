@@ -83,6 +83,8 @@ pub struct BackendEvents {
     indexes: Option<(Arc<DeclaredIndexes>, Arc<Indexing>)>,
     /// For plugins marking files (see `file_decorations.rs`).
     decorations: Option<Arc<crate::file_decorations::FileDecorations>>,
+    /// For plugins whose findings in open files changed (see `file_checkers.rs`).
+    checkers: Option<Arc<crate::file_checkers::FileCheckers>>,
     /// For AI provider plugins streaming answers (see `ai_providers.rs`).
     ai: Option<Arc<crate::ai_providers::PluginBackend>>,
 }
@@ -108,6 +110,7 @@ impl BackendEvents {
             executions: None,
             indexes: None,
             decorations: None,
+            checkers: None,
             ai: None,
         }
     }
@@ -119,6 +122,13 @@ impl BackendEvents {
         decorations: Arc<crate::file_decorations::FileDecorations>,
     ) -> Self {
         self.decorations = Some(decorations);
+        self
+    }
+
+    /// Lets plugins have open files checked again with `files/check`.
+    #[must_use]
+    pub fn with_checkers(mut self, checkers: Arc<crate::file_checkers::FileCheckers>) -> Self {
+        self.checkers = Some(checkers);
         self
     }
 
@@ -582,6 +592,12 @@ impl HostHandler for BackendEvents {
             // loaded): the pages showing its structure ask again.
             self.windows
                 .notify_all(crate::structure::STALE, json!({ "plugin": plugin }));
+            return;
+        }
+        if method == crate::file_checkers::RECHECK {
+            if let Some(checkers) = &self.checkers {
+                checkers.check_again(plugin);
+            }
             return;
         }
         if method == crate::file_decorations::SET {

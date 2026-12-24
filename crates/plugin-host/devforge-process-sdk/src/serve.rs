@@ -908,6 +908,12 @@ impl Host {
         self.notify("structure/refresh", json!({}))
     }
 
+    /// Says that what the plugin's file checkers find may be different now, though the files are
+    /// not (the project's classes changed, say): the open files they look at are checked again.
+    pub fn check_files(&self) -> Result<()> {
+        self.notify("files/check", json!({}))
+    }
+
     /// Tells `plugin`, which depends on this plugin, `data` about a call it made to one of this
     /// plugin's services (see [`ServiceCall::caller`]); it gets the event [`SERVICE_NOTE`]
     /// (`{from, data}`). The IDE drops notes to plugins that do not depend on this one.

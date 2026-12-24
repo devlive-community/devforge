@@ -830,6 +830,7 @@ impl Core {
             .with_settings(Arc::clone(&settings))
             .with_executions(Arc::clone(&executions))
             .with_decorations(Arc::clone(&file_decorations))
+            .with_checkers(Arc::clone(&file_checkers))
             .with_ai(Arc::clone(&ai_backend)),
         ));
         ai_backend.set_plugins(Arc::downgrade(&plugins));

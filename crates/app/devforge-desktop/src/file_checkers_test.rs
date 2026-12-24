@@ -67,6 +67,12 @@ fn a_file_is_checked_when_opened_and_saved() {
     documents.save(id).expect("save");
     until("it is checked again", || decorations.get(id).is_empty());
 
+    // Its plugin learned something: the file is checked although nobody saved it.
+    std::fs::write(&file, "now bad\n").expect("write");
+    checkers.check_again(&PluginId::parse("com.example.other").expect("id"));
+    checkers.check_again(&plugin);
+    until("it is checked anew", || !decorations.get(id).is_empty());
+
     checkers.remove_plugin(&plugin);
     assert!(checkers.checkers_of(Path::new("/a.sample")).is_empty());
 }

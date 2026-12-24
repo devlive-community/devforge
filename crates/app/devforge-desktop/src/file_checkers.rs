@@ -17,7 +17,9 @@
 //! instead `key`, a message of the plugin, and its `params`), or `null` when it does not check
 //! the file. A finding marks `length` characters
 //! from its column, by default the word there, or without a column its line.
-//! Findings for a text edited since are not shown: saving it checks it again.
+//! Findings for a text edited since are not shown: saving it checks it again. A plugin whose
+//! findings depend on more than the file, such as the project's classes, sends [`RECHECK`] when
+//! that changed: the open files it checks are checked again.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -39,6 +41,8 @@ use crate::structure::{Call, Caller, ProviderDef, file_provider};
 pub const FILE_CHECKER_POINT: &str = "org.devlive.devforge.platform.fileChecker";
 /// The method a checker answers.
 pub const CHECK: &str = "check";
+/// What a plugin sends when its findings are out of date though the files are not.
+pub const RECHECK: &str = "files/check";
 /// The most findings of one checker shown in a file.
 pub const MAX_FINDINGS: usize = 1000;
 
@@ -185,6 +189,18 @@ impl FileCheckers {
                 lock(&this.open).remove(&id);
             }
         });
+    }
+
+    /// Checks the open files `plugin` has a checker for again.
+    pub fn check_again(self: &Arc<Self>, plugin: &PluginId) {
+        let open: Vec<DocumentId> = lock(&self.open).keys().copied().collect();
+        for id in open {
+            let path = self.documents.manager().snapshot(id);
+            let path = path.and_then(|s| s.path.to_local());
+            if path.is_some_and(|p| self.checkers_of(&p).iter().any(|d| &d.plugin == plugin)) {
+                self.check_later(id);
+            }
+        }
     }
 
     fn checkers_of(&self, path: &Path) -> Vec<ProviderDef> {
