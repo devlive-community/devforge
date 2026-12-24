@@ -81,3 +81,9 @@ Live templates write common code from a short abbreviation. Type the abbreviatio
 Use Language settings to choose providers for individual capabilities where applicable. Editing can continue while a language service is being prepared. Check background tasks and diagnostics for its state.
 
 See [Java and build tools](../java/) and [Toolchains and network](../toolchains/).
+
+## Style sheets, Vue, and ESLint
+
+CSS, SCSS, Less, HTML, and Vue files are colored, the code inside `<script>` and `<style>` too. In style sheets and in `<style>`, completion offers properties, their values, at-rules, pseudo-classes, and the variables of the file, and hovering a word describes it. The code in a Vue component’s `<script>` and template is colored but not completed or checked for types.
+
+If a project has ESLint installed in `node_modules` and a configuration for it, JavaScript, TypeScript, and Vue files are checked with it when they are opened or saved. ESLint runs code that came with the project, so DevForge asks once for each project before it runs. **Edit > Show Quick Fixes…** at a marked place offers ESLint’s own fix, or all of the file’s at once. It needs Node.js. To stop using ESLint and forget the projects you allowed, turn it off in **Settings > JavaScript and TypeScript**.
