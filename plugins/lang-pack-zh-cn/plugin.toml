@@ -58,6 +58,7 @@ targets = [
   { plugin = "org.devlive.devforge.json", version = ">=0.1.0, <1.0.0", file = "translations/json.json" },
   { plugin = "org.devlive.devforge.sql", version = ">=0.1.0, <1.0.0", file = "translations/sql.json" },
   { plugin = "org.devlive.devforge.dockerfile", version = ">=0.1.0, <1.0.0", file = "translations/dockerfile.json" },
+  { plugin = "org.devlive.devforge.javascript", version = ">=0.1.0, <1.0.0", file = "translations/javascript.json" },
   { plugin = "org.devlive.devforge.project-view", version = ">=0.1.0, <1.0.0", file = "translations/project-view.json" },
   { plugin = "org.devlive.devforge.terminal", version = ">=0.1.0, <1.0.0", file = "translations/terminal.json" },
   { plugin = "org.devlive.devforge.textmate", version = ">=0.1.0, <1.0.0", file = "translations/textmate.json" },
