@@ -46,6 +46,7 @@ targets = [
   { plugin = "org.devlive.devforge.spring-data", version = ">=0.1.0, <1.0.0", file = "translations/spring-data.json" },
   { plugin = "org.devlive.devforge.java-coverage", version = ">=0.1.0, <1.0.0", file = "translations/java-coverage.json" },
   { plugin = "org.devlive.devforge.database", version = ">=0.1.0, <1.0.0", file = "translations/database.json" },
+  { plugin = "org.devlive.devforge.redis", version = ">=0.1.0, <1.0.0", file = "translations/redis.json" },
   { plugin = "org.devlive.devforge.docker", version = ">=0.1.0, <1.0.0", file = "translations/docker.json" },
   { plugin = "org.devlive.devforge.jvm", version = ">=0.1.0, <1.0.0", file = "translations/jvm.json" },
   { plugin = "org.devlive.devforge.jvm-bridge", version = ">=0.1.0, <1.0.0", file = "translations/jvm-bridge.json" },
