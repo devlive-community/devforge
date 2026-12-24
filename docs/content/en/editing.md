@@ -12,6 +12,12 @@ Hold the pointer over a name to see what it is and its documentation. **Navigate
 
 Typing `(` or `,` in a call shows the parameters of the methods it may call, the parameter you are typing in bold. **Navigate > Parameter Info** (`Cmd/Ctrl+P`) shows them for the call at the cursor. They follow the cursor through the arguments, and close with `Escape` or when the cursor leaves the call. Inlay hints are short labels the language shows in the code without adding them to it, such as the name of the parameter a literal argument goes to. Turn them off with **Show inlay hints** in **Settings > Editor**.
 
+## Go back to files and lines
+
+**Navigate → Recent Files** (Ctrl+E, or Cmd+E on macOS) lists the last 50 files you opened in the project. It starts on the file you were in before, so pressing Enter goes straight back. Press the shortcut again, or click **Edited only**, to list only files you changed.
+
+**Navigate → Toggle Bookmark** (F11, or Cmd+Option+K on macOS) marks the cursor’s line by its line number, and **Navigate → Bookmarks** (Shift+F11, or Cmd+Option+Shift+K) lists every bookmark in the project. Bookmarks move with the code as you edit and are kept after you close the project. The marks need line numbers to be shown.
+
 ## Search the project
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.
