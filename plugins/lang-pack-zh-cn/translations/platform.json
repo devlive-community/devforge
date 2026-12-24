@@ -1471,6 +1471,7 @@
     },
     "console": {
       "empty": "还没有运行过任何内容",
+      "open": "打开 {address}",
       "rerun": "重新运行",
       "stop": "停止",
       "close": "关闭",
