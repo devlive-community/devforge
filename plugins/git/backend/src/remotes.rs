@@ -186,29 +186,112 @@ fn push_remote(git: &Git, root: &Path, branch: &str) -> Result<String> {
     }
 }
 
+/// Where a push of the branch checked out goes.
+struct Target {
+    remote: String,
+    /// The branch there, in full (`refs/heads/main`).
+    reference: String,
+    /// Whether the branch follows it already.
+    tracked: bool,
+}
+
+impl Target {
+    fn name(&self) -> &str {
+        self.reference
+            .strip_prefix("refs/heads/")
+            .unwrap_or(&self.reference)
+    }
+}
+
+fn target(git: &Git, root: &Path) -> Result<Target> {
+    let branch = current_branch(git, root)?;
+    let remote = push_remote(git, root, &branch)?;
+    let tracked = upstream(git, root, &branch).filter(|(from, _)| from == &remote);
+    Ok(Target {
+        remote,
+        tracked: tracked.is_some(),
+        reference: tracked.map_or_else(|| format!("refs/heads/{branch}"), |(_, merge)| merge),
+    })
+}
+
+/// The most commits a preview of a push lists.
+const MOST_LISTED: usize = 200;
+
+fn count(git: &Git, root: &Path, args: &[&str]) -> Result<usize> {
+    let mut all = vec!["rev-list", "--count"];
+    all.extend_from_slice(args);
+    let out = git.text(root, &all, None)?;
+    Ok(out.trim().parse().unwrap_or(0))
+}
+
+/// What a push would do, as far as the last fetch knows: `{remote, branch, isNew, total,
+/// commits: [{hash, author, time, subject}], behind}`; `behind` counts the remote branch's
+/// commits the local one lacks, which only a forced push would get past (and drop).
+pub fn outgoing(git: &Git, root: &Path) -> Result<Value> {
+    let target = target(git, root)?;
+    let there = format!("refs/remotes/{}/{}", target.remote, target.name());
+    let known = git
+        .run(root, &["rev-parse", "--verify", "-q", &there], None)
+        .is_ok();
+    // A new branch brings what no branch of the remote has.
+    let without = if known {
+        format!("^{there}")
+    } else {
+        format!("--remotes={}", target.remote)
+    };
+    let range = if known {
+        vec!["HEAD", without.as_str()]
+    } else {
+        vec!["HEAD", "--not", without.as_str()]
+    };
+    let most = format!("--max-count={MOST_LISTED}");
+    let mut args = vec!["log", "--format=%H%x1f%an%x1f%at%x1f%s", &most];
+    args.extend_from_slice(&range);
+    let out = git.text(root, &args, None)?;
+    let commits: Vec<Value> = out
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.splitn(4, '\u{1f}');
+            let (hash, author, time) = (fields.next()?, fields.next()?, fields.next()?);
+            Some(json!({
+                "hash": hash,
+                "author": author,
+                "time": time.parse::<i64>().unwrap_or(0),
+                "subject": fields.next()?,
+            }))
+        })
+        .collect();
+    let behind = if known {
+        count(git, root, &[&there, "^HEAD"])?
+    } else {
+        0
+    };
+    Ok(json!({
+        "remote": target.remote,
+        "branch": target.name(),
+        "isNew": !known,
+        "total": count(git, root, &range)?,
+        "commits": commits,
+        "behind": behind,
+    }))
+}
+
 /// Pushes the branch checked out to its upstream, or to the push remote under its own name,
 /// made its upstream; `force` overwrites the remote's branch if it is still where it was last
 /// fetched. `{remote, branch}`.
 pub fn push(git: &Git, root: &Path, force: bool, auth: &Auth) -> Result<Value> {
-    let branch = current_branch(git, root)?;
-    let remote = push_remote(git, root, &branch)?;
-    let tracked = upstream(git, root, &branch).filter(|(from, _)| from == &remote);
-    let (target, set_upstream) = match &tracked {
-        Some((_, merge)) => (merge.clone(), false),
-        None => (format!("refs/heads/{branch}"), true),
-    };
-    let refspec = format!("HEAD:{target}");
+    let target = target(git, root)?;
+    let refspec = format!("HEAD:{}", target.reference);
     let mut args = vec!["push", "--porcelain"];
-    if set_upstream {
+    if !target.tracked {
         args.push("--set-upstream");
     }
     if force {
         args.push("--force-with-lease");
     }
-    args.extend([remote.as_str(), refspec.as_str()]);
-    run_at(git, root, &remote, &args, auth)?;
-    let name = target.strip_prefix("refs/heads/").unwrap_or(&target);
-    Ok(json!({ "remote": remote, "branch": name }))
+    args.extend([target.remote.as_str(), refspec.as_str()]);
+    run_at(git, root, &target.remote, &args, auth)?;
+    Ok(json!({ "remote": target.remote, "branch": target.name() }))
 }
 
 #[cfg(test)]

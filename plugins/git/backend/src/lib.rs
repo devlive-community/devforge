@@ -24,7 +24,9 @@
 //!   (`{root, name}`), `newBranch` (`{root, name, start?, switch}`), `deleteBranch`
 //!   (`{root, name, force}`);
 //! - `cherryPick`, `revert` and `checkoutCommit` (`{root, commit}`), `reset`
-//!   (`{root, commit, mode}`) with one commit (see [`commits`]);
+//!   (`{root, commit, mode}`) with one commit (see [`commits`]); `leaving` (`{root, commit}`)
+//!   → what such a reset takes off the branch; `outgoing` (`{root}`) → what a push would do
+//!   (see [`remotes::outgoing`]);
 //! - `stashes` (`{root}`), `stash` (`{root, message, paths}`), `stashAct`
 //!   (`{root, commit, action}`) and `stashDetails` (`{root, commit}`): changes put aside (see
 //!   [`stash`]).
@@ -452,6 +454,16 @@ impl GitPlugin {
                 self.write(host, project, &root, |git, root| {
                     commits::reset(git, root, &commit, mode).map(|()| Value::Null)
                 })
+            }
+            "leaving" => {
+                let RevisionArgs { root, commit } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                commits::leaving(&self.git()?, &root, &commit)
+            }
+            "outgoing" => {
+                let RootArgs { root } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                remotes::outgoing(&self.git()?, &root)
             }
             "stashes" => {
                 let RootArgs { root } = parse(params)?;

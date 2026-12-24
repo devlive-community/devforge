@@ -95,6 +95,22 @@ pub fn revert(git: &Git, root: &Path, hash: &str) -> Result<Value> {
     replay(git, root, Operation::Revert, hash)
 }
 
+/// What a reset to `hash` takes off the branch: `{leaving, pushed}`, how many commits, and how
+/// many of them a remote has already (as far as the last fetch knows).
+pub fn leaving(git: &Git, root: &Path, hash: &str) -> Result<Value> {
+    parents(git, root, hash)?;
+    let not = format!("^{hash}");
+    let count = |more: &[&str]| -> Result<usize> {
+        let mut args = vec!["rev-list", "--count", "HEAD", &not];
+        args.extend_from_slice(more);
+        let out = git.text(root, &args, None)?;
+        Ok(out.trim().parse().unwrap_or(0))
+    };
+    let leaving = count(&[])?;
+    let local = count(&["--not", "--remotes"])?;
+    Ok(json!({ "leaving": leaving, "pushed": leaving.saturating_sub(local) }))
+}
+
 /// Moves the branch checked out to `hash`.
 pub fn reset(git: &Git, root: &Path, hash: &str, mode: Reset) -> Result<()> {
     parents(git, root, hash)?;

@@ -69,7 +69,18 @@ fn branches_go_to_their_remote_and_come_back() {
     git_in(&git, &mine, &["commit", "-q", "-m", "First"]);
 
     // A branch without an upstream goes under its own name and gets one.
+    let first = outgoing(&git, &mine).expect("outgoing");
+    assert_eq!(
+        (&first["isNew"], &first["total"], &first["branch"]),
+        (&json!(true), &json!(1), &json!("main"))
+    );
+    assert_eq!(first["commits"][0]["subject"], "First");
     let pushed = push(&git, &mine, false, &Auth::none()).expect("push");
+    let nothing = outgoing(&git, &mine).expect("outgoing");
+    assert_eq!(
+        (&nothing["isNew"], &nothing["total"]),
+        (&json!(false), &json!(0))
+    );
     assert_eq!(pushed, json!({"remote": "origin", "branch": "main"}));
     assert_eq!(
         git_in(&git, &mine, &["config", "branch.main.merge"]).trim(),
@@ -103,9 +114,21 @@ fn branches_go_to_their_remote_and_come_back() {
     git_in(&git, &theirs, &["commit", "-q", "-am", "Theirs"]);
     let refused = push(&git, &theirs, false, &Auth::none()).expect_err("behind");
     assert_eq!(refused.code(), "git.failed");
+    fetch(&git, &theirs, &Auth::none()).expect("fetch");
+    let diverged = outgoing(&git, &theirs).expect("outgoing");
+    assert_eq!(diverged["behind"], 1);
+    assert_eq!(diverged["commits"][0]["subject"], "Theirs");
     assert_eq!(
         pull(&git, &theirs, false, &Auth::none()).expect("pull"),
         json!({"conflicts": true})
+    );
+
+    // Forced, theirs takes the place of mine.
+    crate::conflicts::abort(&git, &theirs).expect("abort");
+    push(&git, &theirs, true, &Auth::none()).expect("force");
+    assert_eq!(
+        git_in(&git, &remote, &["log", "-1", "--format=%s", "main"]).trim(),
+        "Theirs"
     );
 }
 

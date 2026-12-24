@@ -173,6 +173,69 @@ export default function define(sdk) {
     );
   }
 
+  /** What a push would do, `[{root, name, remote, branch, isNew, total, commits, behind}]`; null when closed. */
+  function PushDialog({ pushes, busy, onClose, onPush }) {
+    const [force, setForce] = useState(false);
+    useEffect(() => setForce(false), [pushes]);
+    const behind = (pushes || []).reduce((sum, push) => sum + push.behind, 0);
+    const muted = { fontSize: 12, color: "var(--df-fg-muted)" };
+    const cut = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+    return h(
+      ui.Modal,
+      {
+        open: pushes !== null,
+        onOpenChange: (open) => !busy && !open && onClose(),
+        title: sdk.t("push.title"),
+        closeLabel: sdk.t("commit.close"),
+        busy,
+        footer: h(
+          React.Fragment,
+          null,
+          h(ui.Button, { disabled: busy, onClick: onClose }, sdk.t("commit.cancel")),
+          h(
+            ui.Button,
+            { variant: force ? "danger" : "primary", loading: busy, disabled: behind > 0 && !force, onClick: () => onPush(force) },
+            sdk.t(force ? "push.force" : "remote.push"),
+          ),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 10 } },
+        h(
+          "div",
+          { role: "list", "aria-label": sdk.t("push.commits"), style: { height: 240, overflow: "auto", border: "1px solid var(--df-border)", borderRadius: 6, padding: "6px 0" } },
+          (pushes || []).map((push) => [
+            h(
+              "div",
+              { key: push.root, title: push.root, style: { ...cut, padding: "2px 10px", fontWeight: 600 } },
+              `${pushes.length > 1 ? `${push.name}: ` : ""}${push.local} → ${push.remote}/${push.branch}`,
+              push.isNew ? h("span", { style: { ...muted, fontWeight: 400, marginLeft: 8 } }, sdk.t("push.new")) : null,
+            ),
+            ...push.commits.map((commit) =>
+              h(
+                "div",
+                { key: `${push.root} ${commit.hash}`, role: "listitem", title: commit.subject, style: { display: "flex", gap: 8, padding: "2px 10px 2px 20px" } },
+                h("span", { style: { flex: 1, minWidth: 0, ...cut } }, commit.subject),
+                h("span", { style: { ...muted, ...cut, maxWidth: 120 } }, commit.author),
+                h("span", { style: { ...muted, fontFamily: "var(--font-mono)" } }, commit.hash.slice(0, 8)),
+              ),
+            ),
+            push.total > push.commits.length
+              ? h("div", { key: `${push.root} more`, style: { ...muted, padding: "2px 10px 2px 20px" } }, sdk.t("push.more", { count: push.total - push.commits.length }))
+              : null,
+          ]),
+        ),
+        behind > 0
+          ? [
+              h(ui.Banner, { key: "behind", tone: "warning" }, sdk.t("push.behind", { count: behind })),
+              h(ui.Checkbox, { key: "force", checked: force, onCheckedChange: setForce, disabled: busy, label: sdk.t("push.forceLabel") }),
+            ]
+          : null,
+      ),
+    );
+  }
+
   return function CommitWindow() {
     const [view, setView] = useState(null);
     const [error, setError] = useState(null);
@@ -185,6 +248,8 @@ export default function define(sdk) {
     // Whether the IDE's AI is writing the message.
     const [writing, setWriting] = useState(false);
     const [confirming, setConfirming] = useState(false);
+    // What the push the user asked for would do; null while there is none.
+    const [pushing, setPushing] = useState(null);
     // The message of the changes about to be put aside; null while nobody asked.
     const [stashing, setStashing] = useState(null);
     // The repository whose operation the user asked to abort.
@@ -428,9 +493,9 @@ export default function define(sdk) {
 
     /**
      * Fetches, updates (pulls) or pushes `roots` (every repository when left out): those with
-     * an upstream to update from, those with a branch to push.
+     * an upstream to update from, those with a branch to push. A push first shows its commits.
      */
-    const remoteOp = async (method, roots) => {
+    const remoteOp = async (method, roots, { shown = false, force = false } = {}) => {
       const repositories = (view ? view.repositories : []).filter((r) => {
         if (roots && !roots.includes(r.root)) return false;
         if (method === "pull") return r.branch && r.branch.upstream;
@@ -441,13 +506,29 @@ export default function define(sdk) {
         ui.toast({ title: sdk.t(method === "push" ? "remote.nothingToPush" : method === "pull" ? "remote.noUpstream" : "remote.noRemotes") });
         return;
       }
+      if (method === "push" && !shown) {
+        setBusy(true);
+        try {
+          const found = [];
+          for (const { root, name, branch } of repositories) {
+            found.push({ root, name, local: branch.name, ...(await sdk.backend.call("outgoing", { root })) });
+          }
+          setPushing(found);
+          setError(null);
+        } catch (failed) {
+          setError(failure(failed));
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
       setBusy(true);
       try {
         if (method === "pull") await sdk.saveFiles();
         let conflicts = false;
         const pushed = [];
         for (const repository of repositories) {
-          const answer = await sdk.backend.call(method, { root: repository.root });
+          const answer = await sdk.backend.call(method, { root: repository.root, force });
           if (answer && answer.conflicts) conflicts = true;
           if (method === "push") pushed.push(`${answer.remote}/${answer.branch}`);
         }
@@ -459,6 +540,7 @@ export default function define(sdk) {
         setError(failure(failed));
       } finally {
         setBusy(false);
+        setPushing(null);
         load();
       }
     };
@@ -708,6 +790,17 @@ export default function define(sdk) {
         danger: true,
         busy,
         onConfirm: () => void rollback(),
+      }),
+      h(PushDialog, {
+        pushes: pushing,
+        busy,
+        onClose: () => setPushing(null),
+        onPush: (force) =>
+          void remoteOp(
+            "push",
+            pushing.map((push) => push.root),
+            { shown: true, force },
+          ),
       }),
       h(
         ui.Modal,

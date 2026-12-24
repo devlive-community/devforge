@@ -195,5 +195,14 @@
   "stash.applied": "The changes are back",
   "stash.dropTitle": "Delete stashed changes",
   "stash.dropMessage": "Delete “{message}”? Its changes are lost.",
-  "stash.dropped": "Deleted"
+  "stash.dropped": "Deleted",
+  "push.title": "Push Commits",
+  "push.commits": "Commits to push",
+  "push.new": "new branch",
+  "push.more": "and {count, plural, one {# more commit} other {# more commits}}",
+  "push.behind": "The remote has {count, plural, one {# commit} other {# commits}} you do not have. Update first, or force the push.",
+  "push.forceLabel": "Force: remove those commits from the remote branch",
+  "push.force": "Force Push",
+  "reset.leaving": "{count, plural, =0 {No commit leaves the branch.} one {# commit leaves the branch.} other {# commits leave the branch.}}",
+  "reset.pushed": "{count, plural, one {# of them is} other {# of them are}} already on a remote. Others may have built on them; Revert keeps the history."
 }

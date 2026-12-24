@@ -12,7 +12,8 @@
 //
 // It asks the plugin's code: `heads`, `log {root, limit, all, path?, filter}`,
 // `details {root, commit}`, `compareAt {root, commit, path, orig}` (backend/src/history.rs);
-// `cherryPick`, `revert`, `checkoutCommit {root, commit}`, `reset {root, commit, mode}`
+// `cherryPick`, `revert`, `checkoutCommit {root, commit}`, `reset {root, commit, mode}`,
+// `leaving {root, commit}`
 // (commits.rs), `newBranch`; `stashes {root}`, `stashDetails {root, commit}`,
 // `stashAct {root, commit, action}` (stash.rs); and looks again on `changed` (a commit, a
 // checkout).
@@ -159,6 +160,12 @@ export default function define(sdk) {
           "aria-label": sdk.t("reset.mode"),
         }),
         // As high for each, so that the dialog keeps its height.
+        h(
+          "div",
+          { style: { fontSize: 12, color: "var(--df-fg-muted)" } },
+          sdk.t("reset.leaving", { count: at ? at.leaving : 0 }),
+        ),
+        at && at.pushed > 0 ? h(ui.Banner, { tone: "warning" }, sdk.t("reset.pushed", { count: at.pushed })) : null,
         h("div", { style: { minHeight: 54, fontSize: 12, lineHeight: "18px", color: mode === "hard" ? "var(--df-danger)" : "var(--df-fg-muted)" } }, sdk.t(`reset.${mode}.hint`)),
       ),
     );
@@ -421,6 +428,16 @@ export default function define(sdk) {
     const closeMenu = useCallback(() => setMenu(null), []);
     const branchName = (repository && repository.branch && repository.branch.name) || "HEAD";
 
+    /** Opens the reset dialog once it is known what leaves the branch, so that it opens whole. */
+    const askReset = async (commit) => {
+      try {
+        const found = await sdk.backend.call("leaving", { root, commit: commit.hash });
+        setResetting({ ...commit, ...found });
+      } catch (failed) {
+        setError(failure(failed));
+      }
+    };
+
     const entries = (commit) => {
       const short = commit.hash.slice(0, 8);
       const entry = (id, onSelect, disabled) => ({ kind: "item", id, label: sdk.t(`log.menu.${id}`, { name: branchName }), disabled: Boolean(disabled) || busy, onSelect });
@@ -436,7 +453,7 @@ export default function define(sdk) {
         entry("cherryPick", () => void act("cherryPick", { commit: commit.hash }, sdk.t("log.picked", { commit: short })), merge),
         entry("revert", () => void act("revert", { commit: commit.hash }, sdk.t("log.reverted", { commit: short })), merge),
         { kind: "separator" },
-        entry("reset", () => setResetting(commit)),
+        entry("reset", () => void askReset(commit)),
         entry("checkout", () => void act("checkoutCommit", { commit: commit.hash }, sdk.t("branch.checkedOut", { name: short }))),
         entry("branch", () => setBranching(commit)),
       ];

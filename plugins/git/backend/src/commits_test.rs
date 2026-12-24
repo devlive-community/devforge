@@ -117,6 +117,29 @@ fn a_reset_keeps_or_drops_the_files() {
 }
 
 #[test]
+fn commits_already_pushed_are_counted() {
+    let Some((temp, git)) = repository() else {
+        return;
+    };
+    let root = temp.path();
+    let base = hash(&git, root, "HEAD~2");
+    assert_eq!(
+        leaving(&git, root, &base).expect("leaving"),
+        json!({ "leaving": 2, "pushed": 0 })
+    );
+    git.run(
+        root,
+        &["update-ref", "refs/remotes/origin/main", "HEAD~1"],
+        None,
+    )
+    .expect("ref");
+    assert_eq!(
+        leaving(&git, root, &base).expect("leaving"),
+        json!({ "leaving": 2, "pushed": 1 })
+    );
+}
+
+#[test]
 fn only_plain_commits_are_taken() {
     let Some((temp, git)) = repository() else {
         return;
