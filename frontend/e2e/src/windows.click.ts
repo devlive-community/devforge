@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { choose, open, settled } from "./app.ts";
+import { choose, open, openFile, settled } from "./app.ts";
 
 test("every tool window opens and closes", async () => {
   const app = await open({ "notes.txt": "one\n" });
@@ -71,6 +71,65 @@ test("a dialog fits the smallest window, its buttons included", async () => {
       const box = await part.boundingBox();
       assert.ok(box && box.y >= 0 && box.y + box.height <= height, `${what} is cut off: ${JSON.stringify(box)}`);
     }
+  } finally {
+    await app.close();
+  }
+});
+
+test("a setting is found by its words and changed where it is found", async () => {
+  const app = await open({ "a.txt": "a\n" });
+  const { page } = app;
+  try {
+    await choose(page, "File", "Settings…");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByLabel("Search settings").fill("wrap long");
+    const wrap = settings.getByRole("switch");
+    await wrap.waitFor();
+    assert.equal(await wrap.count(), 1);
+    await wrap.click();
+    await settings.getByLabel("Changed from the default").waitFor();
+    await settings.getByLabel("Search settings").fill("no such thing");
+    await settings.getByText("No settings match").waitFor();
+    await settings.getByLabel("Search settings").fill("keymap");
+    await settings.getByRole("button", { name: "Keymap", exact: true }).click();
+    assert.equal(await settings.getByLabel("Search settings").inputValue(), "");
+  } finally {
+    await app.close();
+  }
+});
+
+test("tabs are dragged to another place and beside each other", async () => {
+  const app = await open({ "a.txt": "a\n", "b.txt": "one\ntwo\nthree\n", "c.txt": "c\n" });
+  const { page } = app;
+  try {
+    for (const name of ["a.txt", "b.txt", "c.txt"]) await openFile(page, name);
+    const groups = page.getByRole("region", { name: "Editor group" });
+    const names = async (group: number) => (await groups.nth(group).getByRole("tab").allTextContents()).map((name) => name.trim());
+    const becomes = async (...wanted: string[][]) => {
+      const now = async () => Promise.all([...Array(await groups.count()).keys()].map(names));
+      for (let i = 0; i < 50 && JSON.stringify(await now()) !== JSON.stringify(wanted); i += 1) await page.waitForTimeout(100);
+      assert.deepEqual(await now(), wanted);
+    };
+    const tab = (name: string) => page.getByRole("tab", { name });
+    await tab("c.txt").dragTo(tab("a.txt"), { targetPosition: { x: 12, y: 10 } });
+    await becomes(["c.txt", "a.txt", "b.txt"]);
+
+    // Typed just before the drag, and dropped near the right side.
+    await tab("b.txt").click();
+    await page.locator(".cm-line:visible").nth(1).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+    const box = (await groups.first().boundingBox())!;
+    await tab("b.txt").dragTo(groups.first(), { targetPosition: { x: box.width - 20, y: box.height / 2 } });
+    await becomes(["c.txt", "a.txt"], ["b.txt"]);
+    await groups.nth(1).getByText("two!").waitFor();
+    await page.keyboard.type("#");
+    await groups.nth(1).getByText("#two!").waitFor();
+
+    // Back in the middle of the first: its group goes away.
+    await tab("b.txt").dragTo(groups.first(), { targetPosition: { x: box.width / 4, y: box.height / 2 } });
+    await becomes(["c.txt", "a.txt", "b.txt"]);
+    await page.locator(".cm-line:visible").getByText("#two!").waitFor();
   } finally {
     await app.close();
   }
