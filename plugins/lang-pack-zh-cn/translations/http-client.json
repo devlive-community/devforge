@@ -32,5 +32,15 @@
   "error.net.denied": "不允许访问 {host}",
   "error.net.url-invalid": "{url} 不是 http 或 https 地址",
   "error.download.request-invalid": "无法发送请求：{reason}",
-  "error.download.network": "{url} 没有应答：{reason}"
+  "error.download.network": "{url} 没有应答：{reason}",
+  "requests.redirect": "{status} 重定向到 {to}",
+  "requests.clearCookies": "清除 {count} 个 Cookie",
+  "history.title": "历史记录",
+  "history.none": "还没有发送过请求",
+  "history.resend": "重新发送",
+  "history.clear": "清空历史记录",
+  "error.http-client.no-app": "没有正在运行且给出地址的程序。请先启动程序，或在 http-client.env.json 中填写主机地址",
+  "error.http-client.body-too-large": "请求超过 {limit} MB",
+  "error.http-client.history": "无法使用历史记录：{reason}",
+  "error.http-client.no-entry": "该请求已不在历史记录中"
 }
