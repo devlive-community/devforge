@@ -530,6 +530,14 @@ impl Documents {
             .map(|snapshot| snapshot.text.to_string())
     }
 
+    /// The text of the file at `path`, as it is edited or on disk, without opening it;
+    /// `document.not-text` when there is none to show.
+    pub fn readable(&self, path: &Path) -> Result<String> {
+        self.text_of(path)
+            .or_else(|| crate::find_in_files::read_text(path))
+            .ok_or_else(|| Error::new("document.not-text").with("path", path.display().to_string()))
+    }
+
     pub fn get(&self, id: DocumentId) -> Result<DocumentInfo> {
         self.manager
             .snapshot(id)
@@ -789,6 +797,11 @@ impl Documents {
         router.request("document/open", move |params, _context| {
             let params: OpenParams = from_value(params)?;
             to_value(&this.open_requested(&label, &params.path)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("document/text", move |params, _context| {
+            let params: OpenParams = from_value(params)?;
+            Ok(json!({ "text": this.readable(Path::new(&params.path))? }))
         })?;
         let this = Arc::clone(self);
         router.request("document/get", move |params, _context| {

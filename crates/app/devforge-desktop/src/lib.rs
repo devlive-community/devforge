@@ -77,6 +77,7 @@ mod refactorings;
 mod run_addresses;
 mod run_configurations;
 mod run_history;
+mod scratches;
 mod search;
 mod sessions;
 mod settings;
@@ -509,6 +510,8 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
             .set_shadow_log(Arc::new(devforge_shadow::Log::new(
                 data.join("devforge").join("shadow"),
             )));
+        core.scratches()
+            .set_dir(data.join("devforge").join("scratches"));
         if let Err(error) = core.use_resources(data.join("devforge").join("resources")) {
             tracing::warn!(%error, "plugin resources are unavailable");
         }

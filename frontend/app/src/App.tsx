@@ -2,6 +2,7 @@ import { Toaster } from "@devforge/ui";
 import { useTranslation } from "react-i18next";
 
 import type { ProjectInfo } from "./boot.ts";
+import { CompareDialogs } from "./compare/CompareDialogs.tsx";
 import { DiffDialog } from "./diff/DiffDialog.tsx";
 import { MergeDialog } from "./merge/MergeDialog.tsx";
 import { EditorArea } from "./editor/EditorArea.tsx";
@@ -28,6 +29,7 @@ import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
 import { RunWidget } from "./run/RunWidget.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
 import { SearchPopup } from "./search/SearchPopup.tsx";
+import { ScratchPopup } from "./scratches/ScratchPopup.tsx";
 import { VisitedPopup } from "./visited/VisitedPopup.tsx";
 import { SettingsDialog } from "./settings/SettingsDialog.tsx";
 import { Workbench } from "./workbench/Workbench.tsx";
@@ -41,7 +43,9 @@ export function App({ project }: { project: ProjectInfo }) {
         <EditorArea />
       </Workbench>
       <SettingsDialog />
+      <CompareDialogs />
       <DiffDialog />
+      <ScratchPopup />
       <MergeDialog />
       <RefactorPreview />
       <RenameBox />

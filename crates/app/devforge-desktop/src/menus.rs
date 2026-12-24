@@ -151,7 +151,14 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 46] = [
+const EDITOR_COMMANDS: [(&str, &str); 50] = [
+    ("platform.editor.compareWithFile", "compareWithFile"),
+    (
+        "platform.editor.compareWithClipboard",
+        "compareWithClipboard",
+    ),
+    ("platform.editor.newScratch", "newScratch"),
+    ("platform.editor.scratches", "scratches"),
     ("platform.editor.closeTab", "closeTab"),
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
@@ -1079,7 +1086,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 49] = [
+    let groups: [(&str, Option<&str>, bool, &str); 51] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1122,6 +1129,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Run.Breakpoints", None, false, "MainMenu.Run"),
         ("Run.Configurations", None, false, "MainMenu.Run"),
         ("File.Open", None, false, "MainMenu.File"),
+        ("File.Scratch", None, false, "MainMenu.File"),
         ("File.Save", None, false, "MainMenu.File"),
         ("File.Settings", None, false, "MainMenu.File"),
         ("File.Close", None, false, "MainMenu.File"),
@@ -1131,6 +1139,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.Select", None, false, "MainMenu.Edit"),
         ("Edit.Find", None, false, "MainMenu.Edit"),
         ("Edit.Format", None, false, "MainMenu.Edit"),
+        ("Edit.Compare", None, false, "MainMenu.Edit"),
         (
             "Edit.Ai",
             Some("menu.ai"),
@@ -1202,6 +1211,42 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("CmdOrCtrl+Shift+O")
             .when("window.kind == 'project'")
             .in_group("File.Open@after:platform.openProject"),
+        command(
+            "platform.newScratch",
+            "action.newScratch",
+            "platform.editor.newScratch",
+        )
+        .when("window.kind == 'project'")
+        .in_group("File.Scratch"),
+        command(
+            "platform.scratches",
+            "action.scratches",
+            "platform.editor.scratches",
+        )
+        .when("window.kind == 'project'")
+        .in_group("File.Scratch"),
+        // The file of the tab, or the item, a context menu was opened on; else the active
+        // editor's, or what is selected in it.
+        command(
+            "platform.compareWithFile",
+            "action.compareWithFile",
+            "platform.editor.compareWithFile",
+        )
+        .when("window.kind == 'project' && item.kind != 'dir'")
+        .in_group("Edit.Compare")
+        .also_in(&["EditorTab.Popup.Path", "ProjectView.Popup.Path"]),
+        command(
+            "platform.compareWithClipboard",
+            "action.compareWithClipboard",
+            "platform.editor.compareWithClipboard",
+        )
+        .when("window.kind == 'project' && item.kind != 'dir'")
+        .in_group("Edit.Compare")
+        .also_in(&[
+            "Editor.Popup.Clipboard@after:platform.paste",
+            "EditorTab.Popup.Path",
+            "ProjectView.Popup.Path",
+        ]),
         command("platform.saveAll", "action.saveAll", SAVE_ALL)
             .keys("CmdOrCtrl+S")
             .when("window.kind == 'project'")

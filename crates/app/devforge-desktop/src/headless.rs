@@ -113,6 +113,7 @@ impl Headless {
         core.plugins().set_cache_root(home.join("plugin-cache"));
         core.plugins().set_data_root(home.join("plugin-data"));
         core.indexing().set_root(home.join("index"));
+        core.scratches().set_dir(home.join("scratches"));
         core.use_resources(home.join("resources"))?;
         let roots: Vec<_> = plugins
             .iter()

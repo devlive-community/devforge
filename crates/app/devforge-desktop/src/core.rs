@@ -157,6 +157,7 @@ pub struct Core {
     search: Arc<Search>,
     find_in_files: Arc<FindInFiles>,
     inspection: Arc<crate::inspection::Inspection>,
+    scratches: Arc<crate::scratches::Scratches>,
     indexing: Arc<Indexing>,
     declared_indexes: Arc<DeclaredIndexes>,
     backends: Arc<Backends>,
@@ -668,6 +669,10 @@ impl Core {
         ));
         let told = Arc::clone(&windows);
         search.set_on_change(move || told.notify_all(crate::search::FILES_CHANGED, Value::Null));
+        let scratches = Arc::new(crate::scratches::Scratches::new(
+            Arc::clone(&documents),
+            Arc::clone(projects.shell()),
+        ));
         let inspection = Arc::new(crate::inspection::Inspection::new(
             Arc::clone(&search),
             Arc::clone(&documents),
@@ -1139,6 +1144,7 @@ impl Core {
             search,
             find_in_files,
             inspection,
+            scratches,
             indexing,
             declared_indexes,
             backends,
@@ -1208,6 +1214,11 @@ impl Core {
     }
 
     /// The projects' indexes.
+    /// The files that belong to no project.
+    pub fn scratches(&self) -> &Arc<crate::scratches::Scratches> {
+        &self.scratches
+    }
+
     pub fn indexing(&self) -> &Arc<Indexing> {
         &self.indexing
     }
@@ -1402,6 +1413,7 @@ impl Core {
         self.search.serve(window, &mut router)?;
         self.find_in_files.serve(window, &mut router)?;
         self.inspection.serve(window, &mut router)?;
+        self.scratches.serve(&mut router)?;
         self.indexing.serve(window, &mut router)?;
         self.backends.serve(window, &mut router)?;
         self.notices.serve(window, &mut router)?;

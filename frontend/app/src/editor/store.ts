@@ -10,7 +10,9 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
 
+import { compareWithClipboard, compareWithFile } from "../compare/store.ts";
 import { core } from "../dfp.ts";
+import { newScratch, showScratches } from "../scratches/store.ts";
 import { errorText, pluginErrorMessage } from "../errors.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { selectInProject } from "../workbench/selectIn.ts";
@@ -443,6 +445,17 @@ export async function connectEditor(): Promise<void> {
       void splitActive("row");
     } else if (command === "splitDown") {
       void splitActive("column");
+    } else if (command === "newScratch") {
+      newScratch();
+    } else if (command === "scratches") {
+      void showScratches();
+    } else if (command === "compareWithFile" || command === "compareWithClipboard") {
+      const itemPath = typeof args?.item?.path === "string" ? args.item.path : undefined;
+      const path = args?.path ?? itemPath ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
+      // In the editor itself, what is selected is meant.
+      const selected = args?.path || args?.tab || itemPath ? undefined : activeCommands()?.selection()?.text;
+      if (!path) toast({ title: i18next.t("editor.noEditor") });
+      else void (command === "compareWithFile" ? compareWithFile(path, selected) : compareWithClipboard(path, selected));
     } else if (command === "fileStructure") {
       showFileStructure();
     } else if (command === "saveUnsent") {

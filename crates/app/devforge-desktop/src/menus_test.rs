@@ -55,7 +55,7 @@ fn every_window_has_file_edit_and_window_menus() {
     assert_eq!(
         shape(&menus.main_menu("project-1")),
         format!(
-            "File[Open… Open File… - Save All - Settings… Plugins… Manage License… Check for Updates… Import Settings… Export Settings… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files… - Show Quick Fixes… Generate… Surround With… Reformat Code - AI[Edit with AI… Explain with AI Write Documentation with AI Fix with AI Generate Tests with AI]] Navigate[Search Everywhere… Class… File… Symbol… File Structure… Select in Project View - Recent Files… Toggle Bookmark Bookmarks… - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info - Next Change Previous Change] Refactor[Rename… Move… Inline… Change Signature… Safe Delete… Pull Members Up… Push Members Down… - Extract[Variable… Constant… Field… Parameter… Method…] - Undo Refactoring] Run[Run Debug Run Current File Debug Current File Stop - Build Project Build Module of Current File Rebuild Project Clean Project Inspect Code Check Project - Resume Program Pause Program Step Over Step Into Step Out Reload Changed Code - Toggle Line Breakpoint - Edit Configurations…] Window[Minimize Zoom - Split Right Split Down Annotate]"
+            "File[Open… Open File… - New Scratch File… Scratch Files… - Save All - Settings… Plugins… Manage License… Check for Updates… Import Settings… Export Settings… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection - Find in Files… - Show Quick Fixes… Generate… Surround With… Reformat Code - Compare With File… Compare With Clipboard - AI[Edit with AI… Explain with AI Write Documentation with AI Fix with AI Generate Tests with AI]] Navigate[Search Everywhere… Class… File… Symbol… File Structure… Select in Project View - Recent Files… Toggle Bookmark Bookmarks… - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info - Next Change Previous Change] Refactor[Rename… Move… Inline… Change Signature… Safe Delete… Pull Members Up… Push Members Down… - Extract[Variable… Constant… Field… Parameter… Method…] - Undo Refactoring] Run[Run Debug Run Current File Debug Current File Stop - Build Project Build Module of Current File Rebuild Project Clean Project Inspect Code Check Project - Resume Program Pause Program Step Over Step Into Step Out Reload Changed Code - Toggle Line Breakpoint - Edit Configurations…] Window[Minimize Zoom - Split Right Split Down Annotate]"
         )
     );
 }
@@ -342,16 +342,16 @@ fn context_menus_show_what_fits_where_they_were_opened() {
     let none = serde_json::Map::new();
     assert_eq!(
         shape(&menus.context_menu("project-1", super::EDITOR_POPUP, &none)),
-        "Cut Copy Paste - Declaration Implementations Find Usages Toggle Bookmark - Refactor[Rename… Move… Inline… Change Signature… Safe Delete… Pull Members Up… Push Members Down… Extract[Variable… Constant… Field… Parameter… Method…]] - Generate… Surround With… Reformat Code - AI[Edit with AI… Explain with AI Write Documentation with AI Fix with AI Generate Tests with AI] - Run Current File Debug Current File - Annotate Roll Back Lines"
+        "Cut Copy Paste Compare With Clipboard - Declaration Implementations Find Usages Toggle Bookmark - Refactor[Rename… Move… Inline… Change Signature… Safe Delete… Pull Members Up… Push Members Down… Extract[Variable… Constant… Field… Parameter… Method…]] - Generate… Surround With… Reformat Code - AI[Edit with AI… Explain with AI Write Documentation with AI Fix with AI Generate Tests with AI] - Run Current File Debug Current File - Annotate Roll Back Lines"
     );
     assert_eq!(
         shape(&menus.context_menu("project-1", super::EDITOR_TAB_POPUP, &none)),
-        "Close Tab Close Other Tabs Close Tabs to the Right Close All Tabs - Select in Project View Copy Path - Split Right Split Down"
+        "Close Tab Close Other Tabs Close Tabs to the Right Close All Tabs - Select in Project View Compare With File… Compare With Clipboard Copy Path - Split Right Split Down"
     );
     // Copy Path needs nothing; the file actions need a file.
     assert_eq!(
         shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &none)),
-        "Copy Path"
+        "Compare With File… Compare With Clipboard Copy Path"
     );
     let mut file = serde_json::Map::new();
     file.insert("item.path".into(), serde_json::json!("/w/App.java"));
@@ -364,7 +364,9 @@ fn context_menus_show_what_fits_where_they_were_opened() {
     };
     assert_eq!(
         shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &file)),
-        format!("New[File… Folder…] - Rename… Delete… - Refactor[Move…] - {reveal} Copy Path")
+        format!(
+            "New[File… Folder…] - Rename… Delete… - Refactor[Move…] - Compare With File… Compare With Clipboard {reveal} Copy Path"
+        )
     );
     // Nothing of a project's in the welcome window.
     assert_eq!(

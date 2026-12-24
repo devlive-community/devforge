@@ -38,6 +38,13 @@
     "new": "New Project…"
   },
   "errors": {
+    "scratches": {
+      "unavailable": "There is no place to keep scratch files",
+      "unreadable": "The scratch files could not be listed: {reason}",
+      "not-created": "The scratch file could not be created: {reason}",
+      "extension-invalid": "“{extension}” cannot be the ending of a file",
+      "unknown": "{path} is not a scratch file"
+    },
     "unknown": "Something went wrong ({code})",
     "project": {
       "not-found": "The folder {path} no longer exists",
@@ -392,6 +399,7 @@
       }
     },
     "document": {
+      "not-text": "{path} is not a text file, or is too large to compare",
       "read-only": "This file cannot be changed",
       "dirty": "The document has unsaved changes",
       "exists": "{path} is already open",
@@ -844,6 +852,10 @@
     "cleanProject": "Clean Project",
     "checkProject": "Check Project",
     "inspectCode": "Inspect Code",
+    "newScratch": "New Scratch File…",
+    "scratches": "Scratch Files…",
+    "compareWithFile": "Compare With File…",
+    "compareWithClipboard": "Compare With Clipboard",
     "debugFile": "Debug Current File",
     "license": "Manage License…",
     "checkUpdates": "Check for Updates…",
@@ -1404,6 +1416,27 @@
       "warning": "{count, plural, one {# warning} other {# warnings}}",
       "info": "{count, plural, one {# suggestion} other {# suggestions}}"
     }
+  },
+  "compare": {
+    "title": "Compare {name}",
+    "with": "Compare {name} with",
+    "withClipboard": "Compare with clipboard",
+    "filter": "Type the name of a file",
+    "other": "Choose another file…",
+    "selection": "Selection in {name}",
+    "clipboard": "Clipboard",
+    "paste": "Paste the text to compare with",
+    "run": "Compare"
+  },
+  "scratches": {
+    "title": "Scratch files",
+    "new": "New scratch file",
+    "type": "Type a language or a file ending",
+    "noType": "This cannot be the ending of a file",
+    "filter": "Type a name or a first line",
+    "none": "There are no scratch files yet",
+    "noMatch": "No scratch files match",
+    "delete": "Move to trash"
   },
   "findInFiles": {
     "title": "Find in Files",
