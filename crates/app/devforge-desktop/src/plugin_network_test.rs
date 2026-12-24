@@ -31,10 +31,9 @@ fn grants(list: &[&str]) -> Vec<String> {
     list.iter().map(|g| (*g).to_string()).collect()
 }
 
-/// Answers every connection with `body` as JSON; returns its base URL.
-/// Reads a whole request, its body included: a connection closed with bytes unread is reset on
-/// Windows, and the client then sees no answer.
-fn read_request(stream: &mut std::net::TcpStream) {
+/// Reads a whole request, however many pieces it comes in; its head, and how long its body is. A
+/// connection closed with bytes unread is reset on Windows, and the client then sees no answer.
+fn read_request(stream: &mut std::net::TcpStream) -> (String, usize) {
     let mut seen = Vec::new();
     let mut buffer = [0u8; 4096];
     loop {
@@ -46,16 +45,17 @@ fn read_request(stream: &mut std::net::TcpStream) {
                 .and_then(|n| n.trim().parse::<usize>().ok())
                 .unwrap_or(0);
             if seen.len() >= end + 4 + length {
-                return;
+                return (String::from_utf8_lossy(&seen[..end]).into_owned(), length);
             }
         }
         match stream.read(&mut buffer) {
-            Ok(0) | Err(_) => return,
+            Ok(0) | Err(_) => return (String::new(), 0),
             Ok(n) => seen.extend_from_slice(&buffer[..n]),
         }
     }
 }
 
+/// Answers every connection with `body` as JSON; returns its base URL.
 fn server(body: &'static str) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let url = format!("http://{}", listener.local_addr().expect("addr"));
@@ -371,19 +371,13 @@ fn leading() -> String {
     let url = format!("http://{}", listener.local_addr().expect("addr"));
     thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
-            let mut seen = vec![0u8; 4096];
-            let read = stream.read(&mut seen).unwrap_or(0);
-            let text = String::from_utf8_lossy(&seen[..read]).to_string();
-            let _ = if text.starts_with("GET /start") {
+            let (head, sent) = read_request(&mut stream);
+            let _ = if head.starts_with("GET /start") {
                 write!(
                     stream,
                     "HTTP/1.1 302 Found\r\nLocation: /there\r\nSet-Cookie: id=1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 )
             } else {
-                let sent = seen[..read]
-                    .windows(4)
-                    .position(|w| w == b"\r\n\r\n")
-                    .map_or(0, |end| read - end - 4);
                 let body = format!("{sent}");
                 write!(
                     stream,
