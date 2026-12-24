@@ -155,6 +155,32 @@ pub fn resolve(git: &Git, root: &Path, path: &str, text: &str) -> Result<()> {
     .map(|_| ())
 }
 
+/// Marks conflicted `paths` resolved as the user left them; none that still has a conflict in it.
+pub fn mark(git: &Git, root: &Path, paths: &[String]) -> Result<()> {
+    for path in paths {
+        check_conflicted(git, root, path)?;
+        let file = crate::repos::file_in(root, path)
+            .ok_or_else(|| Error::new("git.change-unknown").with("path", path.as_str()))?;
+        // A file that is gone is resolved by deleting it.
+        let bytes = std::fs::read(&file).unwrap_or_default();
+        if bytes.split(|b| *b == b'\n').any(is_marker) {
+            return Err(Error::new("git.conflict-left").with("path", path.as_str()));
+        }
+    }
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    git.run(
+        root,
+        &["add", "--pathspec-from-file=-", "--pathspec-file-nul"],
+        Some(&pathspecs(&paths)),
+    )
+    .map(|_| ())
+}
+
+/// Whether `line` begins or ends a conflict.
+fn is_marker(line: &[u8]) -> bool {
+    line.starts_with(b"<<<<<<< ") || line.starts_with(b">>>>>>> ")
+}
+
 /// Which side a whole file takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]

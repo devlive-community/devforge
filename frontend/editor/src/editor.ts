@@ -50,6 +50,7 @@ import {
   shrinkSelection,
   structure,
 } from "./structure.ts";
+import { type ConflictTexts, conflicts } from "./conflicts.ts";
 import { declarationOf } from "./declarations.ts";
 import { textDifference } from "./difference.ts";
 import {
@@ -151,6 +152,8 @@ export interface EditorOptions {
   breakpoints?: BreakpointOptions;
   /** Lines can be bookmarked; called with the file's bookmarks when the user changed them. */
   onBookmarks?: (bookmarks: Bookmark[]) => void;
+  /** The words of the buttons that resolve merge conflicts left in the text. */
+  conflicts?: ConflictTexts;
   /** The text cannot be changed (the cursor and selection still move). */
   readOnly?: boolean;
   /**
@@ -468,6 +471,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     coverage(),
     // The lines changed since the file's base, nearest the text.
     changeMarkers(),
+    conflicts(options.readOnly ? null : (options.conflicts ?? null)),
     options.readOnly ? EditorState.readOnly.of(true) : [],
     decorations(),
     structure(),

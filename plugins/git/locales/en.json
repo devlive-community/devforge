@@ -97,6 +97,8 @@
   "conflict.merge": "Merge…",
   "conflict.acceptOurs": "Accept Yours",
   "conflict.acceptTheirs": "Accept Theirs",
+  "conflict.markResolved": "Mark as Resolved",
+  "error.git.conflict-left": "{path} still has conflicts in it: resolve them, save the file, then mark it as resolved",
   "conflict.title": "Merge {path}",
   "conflict.ours": "Yours",
   "conflict.oursNamed": "Yours ({name})",

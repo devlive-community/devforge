@@ -26,6 +26,14 @@ async function repository(): Promise<{ app: App; git: (...args: string[]) => str
   return { app, git };
 }
 
+/** Waits until `done`, which looks at files or runs git. */
+async function until(done: () => boolean): Promise<void> {
+  for (let left = 100; !done(); left -= 1) {
+    assert.ok(left > 0, `still not: ${done}`);
+    await new Promise((next) => setTimeout(next, 100));
+  }
+}
+
 const log = (page: Page) => page.getByRole("region", { name: "Git Log", exact: true });
 const row = (page: Page, text: string) => log(page).getByRole("option").filter({ hasText: text });
 
@@ -204,6 +212,39 @@ test("a commit is tagged, and commits are joined and renamed", async () => {
     await row(page, "Count and leave").waitFor();
     assert.equal(git("log", "--format=%s"), "Count and leave\nStart");
     assert.equal(git("show", "HEAD:b.txt"), "goodbye");
+  } finally {
+    await app.close();
+  }
+});
+
+test("a conflict is resolved in the editor and marked resolved", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    git("switch", "-q", "-c", "topic", "HEAD~1");
+    writeFileSync(join(project, "b.txt"), "good morning\n");
+    git("commit", "-q", "-am", "Say good morning");
+    git("switch", "-q", "main");
+    assert.throws(() => execFileSync("git", ["merge", "topic"], { cwd: project, stdio: "ignore" }));
+    await app.reload();
+    await openFile(page, "b.txt");
+    const conflict = page.getByRole("group", { name: "Merge conflict" });
+    await conflict.waitFor();
+
+    const commit = page.getByRole("region", { name: "Commit", exact: true });
+    if (!(await commit.isVisible())) await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Commit", exact: true }).click();
+    await commit.getByRole("treeitem").filter({ hasText: "b.txt" }).click();
+    await commit.getByRole("button", { name: "Mark as Resolved" }).click();
+    await commit.getByText("b.txt still has conflicts in it").waitFor();
+
+    await conflict.getByRole("button", { name: "Keep Both" }).click();
+    await conflict.waitFor({ state: "detached" });
+    await page.keyboard.press("ControlOrMeta+s");
+    await until(() => readFileSync(join(project, "b.txt"), "utf8") === "goodbye\ngood morning\n");
+    await commit.getByRole("treeitem").filter({ hasText: "b.txt" }).click();
+    await commit.getByRole("button", { name: "Mark as Resolved" }).click();
+    await commit.getByText("still has conflicts").waitFor({ state: "detached" });
+    await until(() => git("diff", "--name-only", "--diff-filter=U") === "");
   } finally {
     await app.close();
   }

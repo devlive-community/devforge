@@ -879,6 +879,12 @@
     "quit": "Quit {app}"
   },
   "editor": {
+    "conflict": {
+      "title": "Merge conflict",
+      "ours": "Keep Yours",
+      "theirs": "Keep Theirs",
+      "both": "Keep Both"
+    },
     "preview": {
       "title": "Preview",
       "show": "Show preview",

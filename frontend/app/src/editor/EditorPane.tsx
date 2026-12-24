@@ -296,6 +296,12 @@ export function EditorPane({
         describe: describeBreakpoint,
       },
       onBookmarks: (list) => setFileBookmarks(tab.document.path, list),
+      conflicts: {
+        conflict: i18next.t("editor.conflict.title"),
+        ours: i18next.t("editor.conflict.ours"),
+        theirs: i18next.t("editor.conflict.theirs"),
+        both: i18next.t("editor.conflict.both"),
+      },
       language: {
         info: () => info,
         templates: { words: () => templateWords, at: templatesAt },

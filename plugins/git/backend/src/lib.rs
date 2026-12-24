@@ -571,6 +571,12 @@ impl GitPlugin {
                     conflicts::resolve(git, root, &path, &text).map(|()| Value::Null)
                 })
             }
+            "markResolved" => {
+                let PathsArgs { root, paths } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    conflicts::mark(git, root, &paths).map(|()| Value::Null)
+                })
+            }
             "acceptSide" => {
                 let SideArgs { root, paths, side } = parse(params)?;
                 self.write(host, project, &root, |git, root| {

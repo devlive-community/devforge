@@ -218,3 +218,25 @@ fn a_cherry_pick_conflict_is_resolved_and_committed() {
     assert_eq!(made["summary"], "topic, picked");
     assert_eq!(operation(&git, root).expect("operation"), None);
 }
+
+#[test]
+fn a_file_edited_by_hand_is_marked_resolved_once_no_conflict_is_left() {
+    let Ok(git) = Git::located() else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp");
+    let root = temp.path();
+    diverged(&git, root);
+    assert!(!attempt(&git, root, &["merge", "topic"]));
+    let paths = ["f.txt".to_owned()];
+    let left = mark(&git, root, &paths).expect_err("markers are left");
+    assert_eq!(left.code(), "git.conflict-left");
+    std::fs::write(root.join("f.txt"), "one\nMAIN\nTOPIC\nthree\n").expect("f");
+    mark(&git, root, &paths).expect("marked");
+    assert_eq!(
+        run(&git, root, &["diff", "--name-only", "--diff-filter=U"]),
+        ""
+    );
+    // It is not conflicted any more.
+    assert!(mark(&git, root, &paths).is_err());
+}

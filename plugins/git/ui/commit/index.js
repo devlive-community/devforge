@@ -380,6 +380,20 @@ export default function define(sdk) {
       }
     };
 
+    /** Takes a conflicted file as it is now, edited by hand, for resolved. */
+    const markResolved = async (row) => {
+      setBusy(true);
+      try {
+        await sdk.backend.call("markResolved", { root: row.repository.root, paths: [row.change.path] });
+        setError(null);
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setBusy(false);
+        load();
+      }
+    };
+
     /** Aborts (`abort`) or goes on with (`proceed`) the operation in progress at `root`. */
     const operate = async (method, root) => {
       setBusy(true);
@@ -671,6 +685,7 @@ export default function define(sdk) {
             h(ui.Button, { key: "merge", size: "sm", variant: "ghost", disabled: busy, onClick: () => void merge(active) }, sdk.t("conflict.merge")),
             h(ui.Button, { key: "ours", size: "sm", variant: "ghost", disabled: busy, onClick: () => void acceptSide(active, "ours") }, sdk.t("conflict.acceptOurs")),
             h(ui.Button, { key: "theirs", size: "sm", variant: "ghost", disabled: busy, onClick: () => void acceptSide(active, "theirs") }, sdk.t("conflict.acceptTheirs")),
+            h(ui.Button, { key: "mark", size: "sm", variant: "ghost", disabled: busy, onClick: () => void markResolved(active) }, sdk.t("conflict.markResolved")),
           ]
         : h(ui.Button, { size: "sm", variant: "ghost", disabled: !active || !active.change, onClick: () => compare(active) }, sdk.t("commit.compare")),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: chosenCount === 0 || busy, onClick: () => setConfirming(true) }, sdk.t("commit.rollback")),

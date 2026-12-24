@@ -879,6 +879,12 @@
     "quit": "退出 {app}"
   },
   "editor": {
+    "conflict": {
+      "title": "合并冲突",
+      "ours": "保留你的",
+      "theirs": "保留对方的",
+      "both": "两边都保留"
+    },
     "preview": {
       "title": "预览",
       "show": "显示预览",

@@ -97,6 +97,8 @@
   "conflict.merge": "合并…",
   "conflict.acceptOurs": "接受你的",
   "conflict.acceptTheirs": "接受他们的",
+  "conflict.markResolved": "标记为已解决",
+  "error.git.conflict-left": "{path} 里还有冲突：请先处理并保存文件，再标记为已解决",
   "conflict.title": "合并 {path}",
   "conflict.ours": "你的",
   "conflict.oursNamed": "你的（{name}）",
