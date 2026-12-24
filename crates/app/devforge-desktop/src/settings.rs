@@ -732,6 +732,15 @@ impl SettingsService {
         })
     }
 
+    /// Every page drawn from settings, for searching them all.
+    pub fn all_pages(&self) -> Vec<PageContent> {
+        self.pages()
+            .into_iter()
+            .filter(|page| page.module.is_none())
+            .filter_map(|page| self.page(&page.id).ok())
+            .collect()
+    }
+
     /// The setting `key` as a settings page shows it, with the plugin whose messages name it.
     pub fn property(&self, key: &str) -> Option<(PluginId, Property)> {
         let pages = self.pages.read().unwrap_or_else(|p| p.into_inner());
@@ -891,6 +900,10 @@ impl SettingsService {
         let this = Arc::clone(self);
         router.request("settings/pages", move |_params, _context| {
             to_value(&this.pages())
+        })?;
+        let all = Arc::clone(self);
+        router.request("settings/all", move |_params, _context| {
+            to_value(&all.all_pages())
         })?;
         let this = Arc::clone(self);
         router.request("settings/page", move |params, _context| {

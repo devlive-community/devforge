@@ -1,5 +1,5 @@
 import { Badge, IconButton, Input, Modal, ScrollArea, Select, Spinner, Switch, Textarea, cn, toast } from "@devforge/ui";
-import { Lock, RotateCcw } from "lucide-react";
+import { Lock, RotateCcw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -12,6 +12,7 @@ import { LICENSE_PAGE, LicensePage } from "../license/LicensePage.tsx";
 import { PLUGINS_PAGE, PluginsPage } from "../plugins/PluginsPage.tsx";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
+import { searchSettings } from "./search.ts";
 import { closeSettings, useSettings } from "./store.ts";
 import { AiRoles } from "./AiRoles.tsx";
 import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
@@ -203,6 +204,22 @@ export function SettingsDialog() {
   const [current, setCurrent] = useState<string | null>(null);
   const [content, setContent] = useState<PageContent | null>(null);
 
+  // What is searched for, and every page's settings while something is.
+  const [query, setQuery] = useState("");
+  const [everything, setEverything] = useState<PageContent[] | null>(null);
+  const searching = query.trim() !== "";
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+  const loadAll = useCallback(async () => {
+    try {
+      setEverything(await call<PageContent[]>("settings/all", null));
+    } catch (reason) {
+      toast({ title: errorText(reason), tone: "danger" });
+    }
+  }, []);
+  const found = useMemo(() => (searching && everything ? searchSettings<Property, PageContent>(everything, query, pluginText) : []), [searching, everything, query]);
+
   // Plugins switched on or off bring their pages or take them away.
   const [pluginsChanged, setPluginsChanged] = useState(0);
   useEffect(() => {
@@ -264,29 +281,57 @@ export function SettingsDialog() {
     return () => stop?.();
   }, [open, current, own, loadPage]);
 
+  // What is searched is asked for again whenever settings or plugins change meanwhile.
+  useEffect(() => {
+    if (!open || !searching) return;
+    void loadAll();
+    let stopped = false;
+    let stop: (() => void) | undefined;
+    void core()?.then((client) => {
+      if (!stopped) stop = client.subscribe("settings/changed", () => void loadAll());
+    });
+    return () => {
+      stopped = true;
+      stop?.();
+    };
+  }, [open, searching, loadAll, pluginsChanged]);
+
+  const show = (id: string) => {
+    setQuery("");
+    setCurrent(id);
+  };
+  const matches = (title: string) => !searching || title.toLowerCase().includes(query.trim().toLowerCase());
+
   const set = async (key: string, value: unknown) => {
     try {
       await call("settings/set", { key, value });
     } catch (reason) {
       toast({ title: errorText(reason), tone: "danger" });
     }
-    if (current) await loadPage(current);
+    if (searching) await loadAll();
+    if (current && !own && !drawn) await loadPage(current);
   };
 
   return (
     <Modal open={open} onOpenChange={(next) => !next && closeSettings()} title={t("settings.title")} closeLabel={t("common.close")} size="xl" dismissible={false}>
       <div className="-mx-5 -mb-2 flex h-[min(600px,calc(100vh-112px))] border-t border-border">
-        <nav aria-label={t("settings.pageList")} className="w-48 shrink-0 space-y-1 overflow-auto border-r border-border bg-surface-2 p-2">
-          {ordered(pages).map(({ page, depth }) => (
+        <div className="flex w-48 shrink-0 flex-col border-r border-border bg-surface-2">
+        <div className="shrink-0 p-2 pb-0">
+          <Input size="sm" type="search" leading={<Search size={12} />} aria-label={t("settings.search")} placeholder={t("settings.search")} value={query} onValueChange={setQuery} />
+        </div>
+        <nav aria-label={t("settings.pageList")} className="min-h-0 flex-1 space-y-1 overflow-auto p-2">
+          {ordered(pages)
+            .filter(({ page }) => matches(pluginText(page.plugin, page.title)) || found.some((f) => f.id === page.id))
+            .map(({ page, depth }) => (
             <button
               key={page.id}
               type="button"
-              aria-current={page.id === current ? "page" : undefined}
-              onClick={() => setCurrent(page.id)}
+              aria-current={!searching && page.id === current ? "page" : undefined}
+              onClick={() => show(page.id)}
               style={{ paddingLeft: 8 + depth * 12 }}
               className={cn(
                 "flex h-control-md w-full cursor-default items-center rounded-control pr-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                page.id === current ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
+                !searching && page.id === current ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
               )}
             >
               <span className="truncate">{pluginText(page.plugin, page.title)}</span>
@@ -297,22 +342,42 @@ export function SettingsDialog() {
             { id: KEYMAP_PAGE, title: t("keymap.title") },
             { id: PLUGINS_PAGE, title: t("plugins.title") },
             { id: LICENSE_PAGE, title: t("license.title") },
-          ].map((entry) => (
+          ].filter((entry) => matches(entry.title)).map((entry) => (
             <button
               key={entry.id}
               type="button"
-              aria-current={current === entry.id ? "page" : undefined}
-              onClick={() => setCurrent(entry.id)}
+              aria-current={!searching && current === entry.id ? "page" : undefined}
+              onClick={() => show(entry.id)}
               className={cn(
                 "flex h-control-md w-full cursor-default items-center rounded-control px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                current === entry.id ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
+                !searching && current === entry.id ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
               )}
             >
               <span className="truncate">{entry.title}</span>
             </button>
           ))}
         </nav>
-        {current === PLUGINS_PAGE ? (
+        </div>
+        {searching ? (
+          <ScrollArea className="flex-1 px-5">
+            {!everything ? (
+              <div className="flex h-full items-center justify-center">
+                <Spinner className="size-4" />
+              </div>
+            ) : found.length === 0 ? (
+              <p className="py-6 text-[13px] text-fg-muted">{t("settings.noneFound")}</p>
+            ) : (
+              found.map((page) => (
+                <div key={page.id} className="py-2">
+                  <h3 className="py-2 text-sm font-semibold text-fg">{pluginText(page.plugin, page.title)}</h3>
+                  {page.properties.map((property) => (
+                    <PropertyRow key={property.key} plugin={page.plugin} property={property} onSet={(key, value) => void set(key, value)} />
+                  ))}
+                </div>
+              ))
+            )}
+          </ScrollArea>
+        ) : current === PLUGINS_PAGE ? (
           <div className="flex min-w-0 flex-1 flex-col">
             <PluginsPage settingsOf={(plugin) => ordered(pages).find(({ page }) => page.plugin === plugin)?.page.id ?? null} onSettings={setCurrent} />
           </div>

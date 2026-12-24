@@ -10,10 +10,13 @@ import {
   fromSaved,
   initial,
   isSaved,
+  moveTab,
+  moveToSide,
   open,
   pinDocument,
   relocateDocument,
   setRatio,
+  sideAt,
   split,
   tabsToClose,
   toSaved,
@@ -211,4 +214,53 @@ test("closing others, those to the right or all names the right tabs", () => {
   assert.deepEqual(tabsToClose(group, "b", "right"), ["c"]);
   assert.deepEqual(tabsToClose(group, "b", "all"), ["a", "b", "c"]);
   assert.deepEqual(tabsToClose(group, "x", "others"), []);
+});
+
+test("a tab is moved within its group, to another, and into a new one", () => {
+  let layout = initial("g1");
+  for (const path of ["a", "b", "c"]) layout = open(layout, tab(path)).layout;
+  const key = (group: string, path: string) => layout.groups[group]!.tabs.find((t) => t.document.path === path)!.key;
+  layout = moveTab(layout, "g1", key("g1", "a"), "g1", 2).layout;
+  assert.equal(names(layout), "b a c");
+  assert.equal(activeTab(layout)?.document.path, "a");
+  layout = moveTab(layout, "g1", key("g1", "c"), "g1", 0).layout;
+  assert.equal(names(layout), "c b a");
+  // Dropped where it is, it stays.
+  assert.equal(names(moveTab(layout, "g1", key("g1", "b"), "g1", 2).layout), "c b a");
+
+  layout = moveToSide(layout, "g1", key("g1", "b"), "g1", "left", { group: "g2", split: "s1" });
+  assert.equal(names(layout, "g1"), "c a");
+  assert.equal(names(layout, "g2"), "b");
+  assert.equal(layout.activeGroup, "g2");
+  assert.deepEqual(layout.root, {
+    kind: "split",
+    id: "s1",
+    direction: "row",
+    ratio: 0.5,
+    first: { kind: "group", id: "g2" },
+    second: { kind: "group", id: "g1" },
+  });
+  // The only tab of a group beside itself: nothing to do.
+  assert.equal(moveToSide(layout, "g2", key("g2", "b"), "g2", "right", { group: "g3", split: "s2" }), layout);
+
+  // The last tab takes its group with it.
+  const moved = moveTab(layout, "g2", key("g2", "b"), "g1", 1);
+  assert.equal(names(moved.layout, "g1"), "c b a");
+  assert.deepEqual(moved.layout.root, { kind: "group", id: "g1" });
+  assert.deepEqual(moved.closed, []);
+
+  // A group showing the file already keeps its own tab.
+  layout = split(moved.layout, "g1", "column", { group: "g4", split: "s4" }, tab("c"));
+  const twice = moveTab(layout, "g4", key("g4", "c"), "g1", 3);
+  assert.equal(names(twice.layout, "g1"), "c b a");
+  assert.equal(activeTab(twice.layout)?.document.path, "c");
+  assert.equal(twice.closed.length, 1);
+});
+
+test("a point is near a side or in the middle", () => {
+  assert.equal(sideAt(0.1, 0.5), "left");
+  assert.equal(sideAt(0.9, 0.2), "right");
+  assert.equal(sideAt(0.5, 0.05), "top");
+  assert.equal(sideAt(0.5, 0.9), "bottom");
+  assert.equal(sideAt(0.4, 0.6), null);
 });

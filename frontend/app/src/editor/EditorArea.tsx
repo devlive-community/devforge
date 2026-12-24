@@ -1,17 +1,50 @@
 import { Button, Empty, Modal, cn } from "@devforge/ui";
 import { FileText } from "lucide-react";
-import { useRef, type PointerEvent } from "react";
+import { useRef, useState, type DragEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EditorPane } from "./EditorPane.tsx";
 import { TabBar } from "./TabBar.tsx";
-import type { Node } from "./layout.ts";
-import { focusEditorGroup, resizeSplit, resolvePendingClose, useEditor } from "./store.ts";
+import { sideAt, type Node, type Side } from "./layout.ts";
+import { dropTab, dropTabBeside, focusEditorGroup, resizeSplit, resolvePendingClose, useDraggedTab, useEditor } from "./store.ts";
+
+const HALF: Record<Side, string> = {
+  left: "inset-y-0 left-0 w-1/2",
+  right: "inset-y-0 right-0 w-1/2",
+  top: "inset-x-0 top-0 h-1/2",
+  bottom: "inset-x-0 bottom-0 h-1/2",
+};
+
+/** Over a group's editor while a tab is dragged: dropped near a side it splits the group. */
+function DropZones({ id }: { id: string }) {
+  const [side, setSide] = useState<Side | "middle" | null>(null);
+  const over = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const box = event.currentTarget.getBoundingClientRect();
+    setSide(sideAt((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height) ?? "middle");
+  };
+  return (
+    <div
+      onDragOver={over}
+      onDragLeave={() => setSide(null)}
+      onDrop={(event) => {
+        event.preventDefault();
+        if (side === "middle") void dropTab(id);
+        else if (side) void dropTabBeside(id, side);
+      }}
+      className="absolute inset-x-0 top-8 bottom-0 z-20"
+    >
+      {side && <div className={cn("pointer-events-none absolute border-2 border-primary bg-primary-soft opacity-60", side === "middle" ? "inset-0" : HALF[side])} />}
+    </div>
+  );
+}
 
 function GroupView({ id }: { id: string }) {
   const { t } = useTranslation();
   const group = useEditor((state) => state.layout.groups[id]);
   const focused = useEditor((state) => state.layout.activeGroup === id);
+  const dragging = useDraggedTab((state) => state.tab !== null);
   if (!group) return null;
   return (
     <section
@@ -19,8 +52,9 @@ function GroupView({ id }: { id: string }) {
       onPointerDownCapture={() => {
         if (!focused) focusEditorGroup(id);
       }}
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
     >
+      {dragging && <DropZones id={id} />}
       {group.tabs.length > 0 && <TabBar group={group} focused={focused} />}
       {group.tabs.map((tab) => (
         <EditorPane key={tab.key} tab={tab} visible={tab.key === group.active} focus={focused} />

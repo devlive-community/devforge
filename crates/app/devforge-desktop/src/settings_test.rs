@@ -46,6 +46,9 @@ fn platform_pages_list_their_settings_in_order() {
         ]
     );
     assert_eq!(editor.properties[0].value, json!(13));
+    let all = service.all_pages();
+    assert_eq!(all.len(), ids.len());
+    assert_eq!(all[1], editor);
     assert_eq!(editor.properties[0].source, Layer::Default);
     assert_eq!(
         service.page("nope").expect_err("unknown").code(),

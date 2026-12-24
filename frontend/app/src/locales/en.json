@@ -1001,6 +1001,8 @@
     "collapse": "Collapse"
   },
   "settings": {
+    "search": "Search settings",
+    "noneFound": "No settings match",
     "pages": {
       "appearance": "Appearance",
       "editor": "Editor",

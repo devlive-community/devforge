@@ -159,28 +159,89 @@ function replaceNode(node: Node, id: string, replacement: Node): Node {
   return first === node.first && second === node.second ? node : { ...node, first, second };
 }
 
-/** Splits group `groupId`, the new group (showing `tab`) after it, and makes it active. */
+/**
+ * Splits group `groupId`, the new group (showing `tab`) after it or `before` it, and makes it
+ * active.
+ */
 export function split(
   layout: EditorLayout,
   groupId: string,
   direction: Direction,
   ids: { group: string; split: string },
   tab: Tab,
+  before = false,
 ): EditorLayout {
   if (!layout.groups[groupId]) return layout;
+  const old: Node = { kind: "group", id: groupId };
+  const added: Node = { kind: "group", id: ids.group };
   const node: Node = {
     kind: "split",
     id: ids.split,
     direction,
     ratio: 0.5,
-    first: { kind: "group", id: groupId },
-    second: { kind: "group", id: ids.group },
+    first: before ? added : old,
+    second: before ? old : added,
   };
   return {
     groups: { ...layout.groups, [ids.group]: { id: ids.group, tabs: [tab], active: tab.key } },
     root: replaceNode(layout.root, groupId, node),
     activeGroup: ids.group,
   };
+}
+
+/**
+ * Moves tab `key` of group `from` before the tab now at `index` of group `to` (its end when
+ * there is none), and shows it. A group that shows the same file already keeps its own tab,
+ * and a group left empty goes away.
+ */
+export function moveTab(layout: EditorLayout, from: string, key: string, to: string, index: number): Outcome {
+  const tab = layout.groups[from]?.tabs.find((t) => t.key === key);
+  const target = layout.groups[to];
+  if (!tab || !target) return { layout, closed: [] };
+  if (from === to) {
+    const at = target.tabs.indexOf(tab);
+    const tabs = target.tabs.filter((t) => t !== tab);
+    tabs.splice(at < index ? index - 1 : index, 0, tab);
+    return { layout: activate(withGroup(layout, { ...target, tabs }), to, key), closed: [] };
+  }
+  const left = close(layout, from, key).layout;
+  const same = target.tabs.find((t) => t.document.path === tab.document.path);
+  if (same) return { layout: activate(left, to, same.key), closed: [tab] };
+  const tabs = [...target.tabs];
+  tabs.splice(index, 0, { ...tab, preview: false });
+  return { layout: activate(withGroup(left, { ...target, tabs }), to, key), closed: [] };
+}
+
+export type Side = "left" | "right" | "top" | "bottom";
+
+/** Moves tab `key` of group `from` into a new group on `side` of group `to`. */
+export function moveToSide(
+  layout: EditorLayout,
+  from: string,
+  key: string,
+  to: string,
+  side: Side,
+  ids: { group: string; split: string },
+): EditorLayout {
+  const group = layout.groups[from];
+  const tab = group?.tabs.find((t) => t.key === key);
+  // A group's only tab beside itself is where it is.
+  if (!group || !tab || !layout.groups[to] || (from === to && group.tabs.length === 1)) return layout;
+  const left = close(layout, from, key).layout;
+  const direction = side === "left" || side === "right" ? "row" : "column";
+  return split(left, to, direction, ids, { ...tab, preview: false }, side === "left" || side === "top");
+}
+
+/** The side of a box a point at `x`, `y` (shares of its width and height) is near; null in its middle. */
+export function sideAt(x: number, y: number): Side | null {
+  const near: [number, Side][] = [
+    [x, "left"],
+    [1 - x, "right"],
+    [y, "top"],
+    [1 - y, "bottom"],
+  ];
+  const [share, side] = near.reduce((best, one) => (one[0] < best[0] ? one : best));
+  return share < 0.25 ? side : null;
 }
 
 /** Sets the share of the first child of split `id`. */

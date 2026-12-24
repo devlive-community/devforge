@@ -25,6 +25,8 @@ import {
   fromSaved,
   initial,
   isSaved,
+  moveTab,
+  moveToSide,
   open,
   pin,
   pinDocument,
@@ -35,6 +37,8 @@ import {
   toSaved,
   type Direction,
   type EditorLayout,
+  type Outcome,
+  type Side,
   type Tab,
 } from "./layout.ts";
 
@@ -215,6 +219,39 @@ export const activateTab = (groupId: string, key: string) => update((layout) => 
 export const pinTab = (groupId: string, key: string) => update((layout) => pin(layout, groupId, key));
 export const focusEditorGroup = (groupId: string) => update((layout) => focusGroup(layout, groupId));
 export const resizeSplit = (id: string, ratio: number) => update((layout) => setRatio(layout, id, ratio));
+
+/** The tab being dragged, if any. */
+export const useDraggedTab = create<{ tab: { group: string; key: string } | null }>()(() => ({ tab: null }));
+
+/**
+ * Moves the tab dragged as `change` says. Its editor may be made anew elsewhere, so what was
+ * typed goes to the core first, and the cursor's line is shown again.
+ */
+async function moveDragged(change: (layout: EditorLayout, from: string, key: string) => Outcome): Promise<void> {
+  const dragged = useDraggedTab.getState().tab;
+  useDraggedTab.setState({ tab: null });
+  if (!dragged) return;
+  await sendTyping([dragged.key]);
+  const line = commanders.get(dragged.key)?.place().line;
+  const before = useEditor.getState().layout;
+  const outcome = change(before, dragged.group, dragged.key);
+  if (outcome.layout === before) return;
+  useEditor.setState({ layout: outcome.layout });
+  release(outcome.closed);
+  const stays = outcome.layout.groups[dragged.group]?.tabs.some((tab) => tab.key === dragged.key);
+  const shown = activeTab(outcome.layout);
+  if (!stays && shown && line !== undefined) requestReveal(shown.key, { line, from: 0, to: 0 });
+}
+
+/** Drops the tab dragged before the tab at `index` of group `to`; at its end without one. */
+export const dropTab = (to: string, index = Infinity) => moveDragged((layout, from, key) => moveTab(layout, from, key, to, index));
+
+/** Drops the tab dragged into a new group on `side` of group `to`. */
+export const dropTabBeside = (to: string, side: Side) =>
+  moveDragged((layout, from, key) => ({
+    layout: moveToSide(layout, from, key, to, side, { group: nextId("g"), split: nextId("s") }),
+    closed: [],
+  }));
 
 /**
  * Whether closing `tab` would drop unsaved changes: no other tab here shows its document.
