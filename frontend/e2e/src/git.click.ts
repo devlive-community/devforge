@@ -64,6 +64,7 @@ test("a commit is found, undone, and the branch moved", async () => {
     assert.equal(git("log", "-1", "--format=%s %D"), "Teach it to count HEAD -> counting");
 
     await fromMenu(page, "Start", "Reset counting to Here…");
+    await page.getByRole("dialog").getByText("1 commit leaves the branch.").waitFor();
     await page.getByRole("dialog").getByRole("button", { name: "Reset", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "detached" });
     assert.equal(git("log", "-1", "--format=%s"), "Start");
@@ -113,9 +114,25 @@ test("Push from the menu pushes though the Commit window was closed", async () =
     const remote = join(project, "..", "remote.git");
     git("init", "-q", "--bare", remote);
     git("remote", "add", "origin", remote);
+    const dialog = page.getByRole("dialog");
     await choose(page, "VCS", "Push");
+    await dialog.getByText("main → origin/main").waitFor();
+    assert.equal(await dialog.getByRole("listitem").count(), 3);
+    await dialog.getByRole("button", { name: "Push", exact: true }).click();
     await page.getByText("Pushed to origin/main").waitFor();
-    assert.equal(git("--git-dir", remote, "rev-parse", "main"), git("rev-parse", "HEAD"));
+    const pushed = () => git("--git-dir", remote, "rev-parse", "main");
+    assert.equal(pushed(), git("rev-parse", "HEAD"));
+
+    // Another commit in place of the pushed one: only a forced push gets past it.
+    git("commit", "-q", "--amend", "-m", "Say it better");
+    await page.getByRole("region", { name: "Commit", exact: true }).getByText("main ↑1 ↓1").waitFor();
+    await choose(page, "VCS", "Push");
+    await dialog.getByText("Say it better").waitFor();
+    assert.equal(await dialog.getByRole("button", { name: "Push", exact: true }).isDisabled(), true);
+    await dialog.getByRole("checkbox").click();
+    await dialog.getByRole("button", { name: "Force Push" }).click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(pushed(), git("rev-parse", "HEAD"));
   } finally {
     await app.close();
   }
