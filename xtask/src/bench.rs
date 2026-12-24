@@ -177,7 +177,7 @@ pub fn evaluate(budgets: &[Budget], results: &Results, baseline: Option<&Results
             let measured = results.get(&budget.id).copied();
             let change = measured.and_then(|now| {
                 let before = baseline?.get(&budget.id)?;
-                (before.mean_ns > 0.0).then(|| now.mean_ns / before.mean_ns - 1.0)
+                (before.mean_ns > 0.0).then_some(now.mean_ns / before.mean_ns - 1.0)
             });
             let status = match measured {
                 None => Status::Missing,
