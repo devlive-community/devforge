@@ -132,3 +132,44 @@ test("elements and brackets are deleted with all that is in them", async () => {
     await app.close();
   }
 });
+
+test("a template of one's own is typed, and code is surrounded", async () => {
+  const app = await open({ "Main.java": "class Main {\n    void run() {\n        go();\n        stop();\n    }\n}\n" });
+  const { page } = app;
+  try {
+    await openFile(page, "Main.java", 3);
+    const text = async () => (await page.locator(".cm-line").allTextContents()).join("\n");
+    const shows = async (part: string) => {
+      for (let i = 0; i < 100 && !(await text()).includes(part); i += 1) await page.waitForTimeout(100);
+      assert.ok((await text()).includes(part), await text());
+    };
+    // Both statements, with the lines' ends.
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+End");
+    await choose(page, "Edit", "Surround With…");
+    await page.getByRole("option", { name: "try / finally" }).click();
+    await shows("        try {\n            go();\n            stop();\n        } finally {\n");
+
+    await choose(page, "File", "Settings…");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "Live Templates" }).click();
+    await settings.getByLabel("Abbreviation").fill("logi");
+    await settings.getByLabel("File types").fill("java");
+    await settings.getByLabel("Template text").fill("log.info($MESSAGE);");
+    await settings.getByText("A $ is not closed").waitFor();
+    await settings.getByLabel("Template text").fill("log.info($MESSAGE$);$END$");
+    await settings.getByRole("button", { name: "Save", exact: true }).click();
+    await settings.getByRole("option", { name: "logi" }).waitFor();
+    await settings.getByRole("button", { name: "Close" }).click();
+    // The cursor is in the empty `finally`.
+    await page.locator(".cm-line").nth(6).click();
+    await page.keyboard.type("logi");
+    await page.keyboard.press("Tab");
+    await shows("            log.info();");
+    await page.keyboard.type("1");
+    await shows("            log.info(1);");
+  } finally {
+    await app.close();
+  }
+});
