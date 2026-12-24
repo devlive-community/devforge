@@ -1055,7 +1055,9 @@
       "lineNumbers": "显示行号",
       "inlayHints": "显示嵌入提示",
       "inlineSuggestions": "显示行内建议",
-      "inlineSuggestionsHint": "插件在光标处建议的文字以灰色显示：Tab 接受，Esc 拒绝"
+      "inlineSuggestionsHint": "插件在光标处建议的文字以灰色显示：Tab 接受，Esc 拒绝",
+      "todoWords": "TODO 窗口列出的标记词",
+      "todoWordsHint": "按整词查找，区分大小写"
     },
     "title": "设置",
     "pageList": "设置页面",
@@ -1376,6 +1378,14 @@
     "empty": "此文件没有可显示的结构",
     "none": "没有匹配项"
   },
+  "todo": {
+    "list": "代码中的待办",
+    "filter": "按内容或文件筛选",
+    "summary": "{files} 个文件中有 {notes} 条待办",
+    "limited": "待办太多，只显示了一部分",
+    "nothing": "项目中没有待办",
+    "noMatch": "没有符合筛选条件的待办"
+  },
   "findInFiles": {
     "title": "在文件中查找",
     "placeholder": "要查找的文本",
@@ -1465,6 +1475,7 @@
   },
   "toolwindow": {
     "run": "运行",
+    "todo": "TODO",
     "debug": "调试",
     "aiChat": "AI 对话",
     "aiAgent": "AI Agent",
