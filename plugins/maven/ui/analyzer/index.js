@@ -6,6 +6,8 @@
 // `analyze {pom}` for one module (backend/src/analyze.rs; `null` until Maven has resolved the
 // project). The code says `changed {project}` when a full import starts or ends.
 
+import { defineUpdates } from "./updates.js";
+
 export default function define(sdk) {
   const { React, ui } = sdk;
   const h = React.createElement;
@@ -19,6 +21,8 @@ export default function define(sdk) {
     const text = sdk.t(key, (error && error.params) || {});
     return text === key ? sdk.t("error.unknown", { code }) : text;
   }
+
+  const Updates = defineUpdates(sdk, failure);
 
   /** What Maven made of one occurrence. */
   function outcome(occurrence) {
@@ -55,7 +59,7 @@ export default function define(sdk) {
     );
   }
 
-  function Details({ artifact }) {
+  function Details({ artifact, onExclude }) {
     if (!artifact) {
       return h("div", { style: { padding: 12, ...muted } }, sdk.t("analyzer.pick"));
     }
@@ -77,6 +81,9 @@ export default function define(sdk) {
             { style: { display: "flex", gap: 8, alignItems: "baseline" } },
             h("span", { style: { fontWeight: 500, color: occurrence.omitted && occurrence.omitted !== occurrence.version ? "var(--df-warning)" : "var(--df-fg)" } }, occurrence.version),
             h("span", { style: muted }, [occurrence.scope, outcome(occurrence)].filter(Boolean).join(" · ")),
+            occurrence.path.length > 0
+              ? h(ui.Button, { size: "sm", variant: "ghost", title: sdk.t("analyzer.excludeHint", { from: occurrence.path[0] }), onClick: () => onExclude(artifact.name, occurrence.path[0]) }, sdk.t("analyzer.exclude"))
+              : null,
           ),
           h(
             "div",
@@ -118,6 +125,19 @@ export default function define(sdk) {
         (failed) => setError(failure(failed)),
       );
     }, [pom]);
+
+    /** Leaves an artifact out of what the module's dependency `from` brings. */
+    const exclude = useCallback(
+      async (name, from) => {
+        try {
+          await sdk.applyChanges(await sdk.backend.call("exclude", { pom, from, name }));
+          setError(null);
+        } catch (failed) {
+          setError(failure(failed));
+        }
+      },
+      [pom],
+    );
 
     useEffect(() => {
       loadModules();
@@ -162,10 +182,11 @@ export default function define(sdk) {
         options: [
           { value: "conflicts", label: sdk.t("analyzer.showConflicts", { count: conflicts }) },
           { value: "all", label: sdk.t("analyzer.showAll") },
+          { value: "updates", label: sdk.t("updates.title") },
         ],
         "aria-label": sdk.t("analyzer.show"),
       }),
-      h(ui.Input, { size: "sm", value: search, onValueChange: setSearch, placeholder: sdk.t("analyzer.search"), "aria-label": sdk.t("analyzer.search") }),
+      show === "updates" ? null : h(ui.Input, { size: "sm", value: search, onValueChange: setSearch, placeholder: sdk.t("analyzer.search"), "aria-label": sdk.t("analyzer.search") }),
     );
 
     let body;
@@ -173,6 +194,8 @@ export default function define(sdk) {
       body = h(ui.Empty, { title: sdk.t("maven.failed"), description: error, action: h(ui.Button, { size: "sm", onClick: loadModules }, sdk.t("maven.retry")) });
     } else if (modules && modules.length === 0) {
       body = h(ui.Empty, { title: sdk.t("maven.empty.title"), description: sdk.t("maven.empty.description") });
+    } else if (modules && show === "updates") {
+      body = h(Updates);
     } else if (analysis === null) {
       body = h(ui.Empty, { title: sdk.t("analyzer.unresolved") });
     } else if (!modules || analysis === undefined) {
@@ -192,7 +215,7 @@ export default function define(sdk) {
           },
           artifacts.map((artifact) => h(ArtifactRow, { key: artifact.name, artifact, active: artifact.name === picked, onPick: setPicked })),
         ),
-        h(Details, { artifact: current }),
+        h(Details, { artifact: current, onExclude: exclude }),
       );
     }
 

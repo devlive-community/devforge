@@ -40,6 +40,7 @@
 pub mod analyze;
 pub mod catalog;
 pub mod completion;
+pub mod declared;
 pub mod detect;
 pub mod full;
 pub mod goal;
@@ -173,6 +174,14 @@ impl completion::Repository for HostRepository<'_> {
             .filter_map(|v| v["version"].as_str().map(str::to_string))
             .collect()
     }
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ExcludeArgs {
+    pom: PathBuf,
+    /// The dependency the POM declares, and the artifact it brings.
+    from: String,
+    name: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -404,6 +413,72 @@ impl MavenPlugin {
         Ok(analyze::analyze(tree))
     }
 
+    /// The versions the project's POMs name that Maven Central has a newer one for.
+    fn updates(&self, host: &Host, project: &Path) -> Result<Value> {
+        let view = self.view(project)?;
+        let modules = view["modules"].as_array().cloned().unwrap_or_default();
+        let mut own = Vec::new();
+        let mut texts: Vec<(PathBuf, String)> = Vec::new();
+        for module in &modules {
+            own.push((module["groupId"].as_str(), module["artifactId"].as_str()));
+            let Some(pom) = module["pom"].as_str().map(PathBuf::from) else {
+                continue;
+            };
+            if let Some(text) = text_of(host, &pom) {
+                texts.push((pom, text));
+            }
+        }
+        let mut found = Vec::new();
+        for (path, text) in &texts {
+            for one in declared::versions(text) {
+                // What the project makes itself is not looked for elsewhere.
+                if own.contains(&(Some(&one.group), Some(&one.artifact))) {
+                    continue;
+                }
+                let place = match declared::property_name(&one.version) {
+                    None => Some((path, one.version, one.place)),
+                    Some(name) => above(path, &texts).into_iter().find_map(|(path, text)| {
+                        let (version, place) = declared::property(text, name)?;
+                        Some((path, version, place))
+                    }),
+                };
+                let Some((path, version, place)) = place else {
+                    continue;
+                };
+                if version.starts_with(|c: char| c.is_ascii_digit()) {
+                    found.push(json!({
+                        "group": one.group, "artifact": one.artifact, "version": version,
+                        "path": path, "start": place.start, "end": place.end,
+                    }));
+                }
+            }
+        }
+        let args = json!({ "root": project, "declared": found });
+        host.call_service(sources::INTERFACE, "updates", args, UPDATES_TIMEOUT)
+    }
+
+    /// The change that has the POM leave out an artifact one of its dependencies brings.
+    fn exclude(host: &Host, args: &ExcludeArgs) -> Result<Value> {
+        let missing = || Error::new("maven.not-declared").with("name", args.from.clone());
+        let parts = |name: &str| {
+            let mut parts = name.split(':').map(str::to_string);
+            Some((parts.next()?, parts.next()?))
+        };
+        let from = parts(&args.from).ok_or_else(missing)?;
+        let (group, artifact) = parts(&args.name).ok_or_else(missing)?;
+        let text = text_of(host, &args.pom).ok_or_else(missing)?;
+        let made = declared::exclude(&text, (&from.0, &from.1), &group, &artifact);
+        let made = made.ok_or_else(missing)?;
+        Ok(json!({
+            "title": "analyzer.exclude",
+            "changes": [{
+                "path": args.pom,
+                "kind": "edit",
+                "edits": [{ "start": made.at, "end": made.at, "old": "", "text": made.text }],
+            }],
+        }))
+    }
+
     /// Keeps the user's choices for `project` changed by `change`, then reads it with them.
     fn choose(
         &self,
@@ -516,6 +591,32 @@ impl MavenPlugin {
         };
         catalog::parse_versions(&text)
     }
+}
+
+/// How long Central may take to say which versions there are.
+const UPDATES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3 * 60);
+
+/// The text of `path` as the editor has it, else as it is on disk.
+fn text_of(host: &Host, path: &Path) -> Option<String> {
+    let open = host.editor_text(path).ok().flatten();
+    open.or_else(|| std::fs::read_to_string(path).ok())
+}
+
+/// The POM at `path` and those it may inherit from: its parents by `relativePath`, as far as
+/// `texts` has them.
+fn above<'a>(path: &Path, texts: &'a [(PathBuf, String)]) -> Vec<(&'a PathBuf, &'a String)> {
+    let mut found: Vec<(&PathBuf, &String)> = Vec::new();
+    let mut next = Some(path.to_path_buf());
+    while let Some(path) = next.take() {
+        let known = texts.iter().find(|(file, _)| *file == path);
+        let Some((file, text)) = known.filter(|(file, _)| found.iter().all(|(f, _)| *f != file))
+        else {
+            break;
+        };
+        found.push((file, text));
+        next = declared::parent(file, text);
+    }
+    found
 }
 
 /// The registry of the toolchains plugin, which knows the JDKs of this machine and of projects.
@@ -645,6 +746,8 @@ impl Plugin for MavenPlugin {
                 let PomArgs { pom } = parse(params)?;
                 self.analyze(&project, &pom)
             }
+            "updates" => self.updates(host, &project),
+            "exclude" => Self::exclude(host, &parse(params)?),
             "runGoal" => self.run_goal(host, &caller.window, &project, parse(params)?),
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }

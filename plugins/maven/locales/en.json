@@ -93,5 +93,17 @@
   "newProject.javaVersionHint": "The JDK used must be this version or newer",
   "newProject.sample": "Add a sample program and a test",
   "error.maven.group-invalid": "“{group}” cannot be a group: use names of letters, digits and _ separated by dots, such as com.example",
-  "error.maven.new-project-failed": "{path} could not be written: {reason}"
+  "error.maven.new-project-failed": "{path} could not be written: {reason}",
+  "updates.title": "Dependency updates",
+  "updates.hint": "Asks Maven Central for newer versions of the dependencies in the build files. Central sees the names of these dependencies.",
+  "updates.check": "Check for Updates",
+  "updates.again": "Check Again",
+  "updates.count": "{count, plural, =0 {Everything is up to date} one {# newer version} other {# newer versions}}",
+  "updates.all": "Update All",
+  "updates.update": "Update",
+  "updates.one": "Update {name}",
+  "analyzer.exclude": "Exclude",
+  "analyzer.excludeHint": "Leave it out of what {from} brings, with an exclusion in the module’s POM",
+  "error.maven.not-declared": "{name} is not declared in this module’s POM. Exclude it in the POM that declares it",
+  "error.jvm-repository.central-failed": "Maven Central could not be asked for versions (HTTP {status})"
 }

@@ -93,5 +93,17 @@
   "newProject.javaVersionHint": "使用的 JDK 必须是这个版本或更新",
   "newProject.sample": "添加示例程序和测试",
   "error.maven.group-invalid": "“{group}”不能作为组：请使用由点分隔的字母、数字和下划线，例如 com.example",
-  "error.maven.new-project-failed": "无法写入 {path}：{reason}"
+  "error.maven.new-project-failed": "无法写入 {path}：{reason}",
+  "updates.title": "依赖更新",
+  "updates.hint": "向 Maven 中央仓库查询构建文件里的依赖有没有新版本。中央仓库会看到这些依赖的名称。",
+  "updates.check": "检查更新",
+  "updates.again": "重新检查",
+  "updates.count": "{count, plural, =0 {都是最新版本} other {# 个新版本}}",
+  "updates.all": "全部更新",
+  "updates.update": "更新",
+  "updates.one": "更新 {name}",
+  "analyzer.exclude": "排除",
+  "analyzer.excludeHint": "在模块的 POM 里写入排除项，不再由 {from} 引入",
+  "error.maven.not-declared": "这个模块的 POM 没有声明 {name}，请在声明它的 POM 里排除",
+  "error.jvm-repository.central-failed": "无法向 Maven 中央仓库查询版本（HTTP {status}）"
 }
