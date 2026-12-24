@@ -34,6 +34,7 @@ targets = [
   { plugin = "org.devlive.devforge.mybatis", version = ">=0.1.0, <1.0.0", file = "translations/mybatis.json" },
   { plugin = "org.devlive.devforge.jpa", version = ">=0.1.0, <1.0.0", file = "translations/jpa.json" },
   { plugin = "org.devlive.devforge.diagrams", version = ">=0.1.0, <1.0.0", file = "translations/diagrams.json" },
+  { plugin = "org.devlive.devforge.vulnerabilities", version = ">=0.1.0, <1.0.0", file = "translations/vulnerabilities.json" },
   { plugin = "org.devlive.devforge.http-client", version = ">=0.1.0, <1.0.0", file = "translations/http-client.json" },
   { plugin = "org.devlive.devforge.gradle", version = ">=0.1.0, <1.0.0", file = "translations/gradle.json" },
   { plugin = "org.devlive.devforge.java-debug", version = ">=0.1.0, <1.0.0", file = "translations/java-debug.json" },
