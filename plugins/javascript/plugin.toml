@@ -82,6 +82,7 @@ title = "run.node.title"
 description = "run.node.description"
 icon = "play"
 impl = "node"
+debugger = "node"
 produces = true
 addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
 
@@ -95,6 +96,41 @@ arguments = { type = "array", items = { type = "string" }, default = [], title =
 nodeOptions = { type = "array", items = { type = "string" }, default = [], title = "run.node.options", description = "run.node.optionsHint", "x-order" = 3 }
 workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.node.workingDirectory", description = "run.node.workingDirectoryHint", "x-order" = 4 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# Tests, with the project's Vitest or Jest or the runner of Node.js. Each is given a reporter that
+# tells the test tree about every test.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+description = "run.test.description"
+icon = "test"
+impl = "test"
+debugger = "node"
+tests = true
+produces = true
+insteadOf = ["org.devlive.devforge.javascript/node"]
+places = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", default = "", "x-choices" = "file", title = "run.test.file", description = "run.test.fileHint", "x-order" = 1 }
+names = { type = "array", items = { type = "string" }, default = [], title = "run.test.names", description = "run.test.namesHint", "x-order" = 2 }
+runner = { type = "string", enum = ["auto", "node", "vitest", "jest"], "x-enumTitles" = ["run.test.auto", "run.test.node", "run.test.vitest", "run.test.jest"], default = "auto", title = "run.test.runner", description = "run.test.runnerHint", "x-order" = 3 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.test.folder", description = "run.test.folderHint", "x-order" = 4 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 5 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
+
+# Debugs what Node.js runs, through its inspector.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "node"
+type = "node"
+impl = "debugger"
+exceptions = [
+    { id = "uncaught", title = "debug.exceptions.uncaught" },
+    { id = "all", title = "debug.exceptions.all" },
+]
 
 # TypeScript's errors: `src/a.ts(3,5): error TS2322: Type …`, and with colors on
 # `src/a.ts:3:5 - error TS2322: Type …`.

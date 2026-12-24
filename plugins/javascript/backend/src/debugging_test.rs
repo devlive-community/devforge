@@ -1,0 +1,137 @@
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::Stdio;
+
+use super::*;
+use crate::run::on_path;
+
+#[test]
+fn versions_are_read() {
+    assert_eq!(major("v22.22.0\n"), Some(22));
+    assert_eq!(major("nonsense"), None);
+}
+
+/// Asks the adapter `requests` in turn and reads its messages until `last` says so.
+struct Adapter {
+    child: std::process::Child,
+    output: BufReader<std::process::ChildStdout>,
+    asked: u64,
+}
+
+impl Adapter {
+    fn read(&mut self) -> Value {
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            assert!(
+                self.output.read_line(&mut line).expect("header") > 0,
+                "the adapter ended"
+            );
+            if line.trim().is_empty() {
+                break;
+            }
+            if let Some(n) = line.trim().strip_prefix("Content-Length: ") {
+                length = n.parse().expect("length");
+            }
+        }
+        let mut body = vec![0; length];
+        self.output.read_exact(&mut body).expect("body");
+        serde_json::from_slice(&body).expect("message")
+    }
+
+    fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let message = self.read();
+            if wanted(&message) {
+                return message;
+            }
+        }
+    }
+
+    fn ask(&mut self, command: &str, arguments: Value) -> Value {
+        self.asked += 1;
+        let seq = self.asked;
+        let text =
+            json!({ "seq": seq, "type": "request", "command": command, "arguments": arguments })
+                .to_string();
+        let input = self.child.stdin.as_mut().expect("stdin");
+        write!(input, "Content-Length: {}\r\n\r\n{text}", text.len()).expect("asked");
+        let answer = self.until(|m| m["request_seq"] == seq);
+        assert_eq!(answer["success"], true, "{answer}");
+        answer["body"].clone()
+    }
+
+    fn event(&mut self, name: &str) -> Value {
+        self.until(|m| m["event"] == name)["body"].clone()
+    }
+}
+
+#[test]
+fn a_program_stops_at_a_breakpoint() {
+    let Some(node) = on_path("node").filter(|node| check_version(node).is_ok()) else {
+        eprintln!("skipped: no Node.js 22 here");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("project");
+    let file = dir.path().join("a.js");
+    fs::write(&file, "let total = 40;\ntotal += 2;\nconsole.log(total);\n").expect("file");
+    let launch = json!({ "command": node, "args": [file], "env": {}, "cwd": dir.path() });
+    let answer = answer(dir.path(), launch).expect("answer");
+    let mut program = Command::new(&node)
+        .args([
+            answer["launch"]["args"][0].as_str().expect("inspect"),
+            file.to_str().expect("file"),
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("program");
+    let mut errors = BufReader::new(program.stderr.take().expect("stderr"));
+    let mut line = String::new();
+    while !line.contains(READY) {
+        line.clear();
+        assert!(
+            errors.read_line(&mut line).expect("line") > 0,
+            "the program ended"
+        );
+    }
+    let how = adapter(&dir.path().join("data"), &on_path).expect("adapter");
+    let mut child = Command::new(&node)
+        .arg(how["args"][0].as_str().expect("script"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("adapter");
+    let output = BufReader::new(child.stdout.take().expect("stdout"));
+    let mut adapter = Adapter {
+        child,
+        output,
+        asked: 0,
+    };
+    adapter.ask("initialize", json!({}));
+    adapter.ask("attach", answer["arguments"].clone());
+    let source = json!({ "source": { "path": file }, "breakpoints": [{ "line": 2 }] });
+    adapter.ask("setBreakpoints", source);
+    adapter.ask("setExceptionBreakpoints", json!({ "filters": [] }));
+    adapter.ask("configurationDone", Value::Null);
+    let top = adapter.ask_when_stopped();
+    // Shown under the project's path, whatever links lead there.
+    assert_eq!(
+        (&top["line"], &top["source"]["path"]),
+        (&json!(2), &json!(file))
+    );
+    let total = adapter.ask("evaluate", json!({ "expression": "total", "frameId": 1 }));
+    assert_eq!(total["result"], "40");
+    adapter.ask("continue", json!({ "threadId": 1 }));
+    adapter.event("terminated");
+    adapter.ask("disconnect", json!({}));
+    assert!(program.wait().expect("program").success());
+    adapter.child.wait().expect("adapter");
+}
+
+impl Adapter {
+    fn ask_when_stopped(&mut self) -> Value {
+        assert_eq!(self.event("stopped")["reason"], "breakpoint");
+        self.ask("stackTrace", json!({ "threadId": 1 }))["stackFrames"][0].clone()
+    }
+}

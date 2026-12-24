@@ -72,3 +72,64 @@ test("a script runs from the mark beside it in package.json", async () => {
     await app.close();
   }
 });
+
+const TESTS = {
+  "package.json": '{ "name": "shop" }\n',
+  "sum.test.mjs": `import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+describe("sum", () => {
+  it("adds", () => {
+    let total = 40;
+    total += 2;
+    assert.equal(total, 42);
+  });
+  it("differs", () => {
+    assert.equal(2 + 2, 5);
+  });
+});
+`,
+};
+
+test("a file's tests run, and the failed one says why", async () => {
+  const app = await open(TESTS, { settings });
+  const { page } = app;
+  const patient = { timeout: 60_000 };
+  try {
+    await page.getByRole("treeitem", { name: "sum.test.mjs" }).dblclick();
+    await page.locator(".cm-df-runPlace").first().click(patient);
+    await page.getByRole("menuitem", { name: /^Run “sum”$/ }).click();
+    await page.getByText("1 passed, 1 failed, 0 skipped of 2").waitFor(patient);
+    await page.getByRole("tree", { name: "Tests" }).getByRole("treeitem", { name: /differs/ }).click();
+    await page.getByText("Expected", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Run failed tests again" }).click();
+    await page.getByText("0 passed, 1 failed, 0 skipped of 1").waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a test stops at a breakpoint, steps and goes on", async () => {
+  const app = await open(TESTS, { settings });
+  const { page } = app;
+  const patient = { timeout: 60_000 };
+  try {
+    await page.getByRole("treeitem", { name: "sum.test.mjs" }).dblclick();
+    const line = await page.locator(".cm-line:visible", { hasText: "total += 2;" }).boundingBox();
+    const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
+    if (!line || !gutter) throw new Error("the line has no place");
+    await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
+    await page.locator(".cm-df-breakpoint").first().waitFor();
+    await page.locator(".cm-df-runPlace").nth(1).click(patient);
+    await page.getByRole("menuitem", { name: /^Debug “adds”$/ }).click();
+    const variables = page.getByRole("list", { name: "Variables", exact: true });
+    await variables.getByText("40", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: "Step Over" }).first().click();
+    await variables.getByText("42", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    await page.getByRole("button", { name: "Run", exact: true }).last().click();
+    await page.getByText("1 passed, 0 failed, 0 skipped of 1").waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});

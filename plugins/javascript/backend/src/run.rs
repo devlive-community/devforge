@@ -59,11 +59,11 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-fn found(find: &Find<'_>, name: &str) -> Result<PathBuf> {
+pub(crate) fn found(find: &Find<'_>, name: &str) -> Result<PathBuf> {
     find(name).ok_or_else(|| Error::new("javascript.program-missing").with("program", name))
 }
 
-fn environment(entries: &[String]) -> Result<Map<String, Value>> {
+pub(crate) fn environment(entries: &[String]) -> Result<Map<String, Value>> {
     let mut env = Map::new();
     for entry in entries.iter().map(|e| e.trim()).filter(|e| !e.is_empty()) {
         match entry.split_once('=') {
@@ -210,7 +210,7 @@ pub fn scripts(text: &str) -> Vec<Script> {
     found
 }
 
-fn relative(project: &Path, path: &Path) -> Option<String> {
+pub(crate) fn relative(project: &Path, path: &Path) -> Option<String> {
     let inner = path.strip_prefix(project).ok()?;
     let parts: Vec<String> = inner
         .components()

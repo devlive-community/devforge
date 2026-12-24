@@ -1,11 +1,14 @@
 //! The JavaScript and TypeScript plugin's own code: how the IDE starts TypeScript's language
-//! server (see [`server`]), how it runs scripts and files (see [`run`]), and how files are
-//! checked by the project's own ESLint (see [`eslint`]).
+//! server (see [`server`]), how it runs scripts and files (see [`run`]) and tests (see
+//! [`testing`]), how it debugs them (see [`debugging`]), and how files are checked by the
+//! project's own ESLint (see [`eslint`]).
 
 pub mod consent;
+pub mod debugging;
 pub mod eslint;
 pub mod run;
 pub mod server;
+pub mod testing;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -29,6 +32,9 @@ const SERVER_CODE: &str = "server";
 /// The implementations of the run configuration types.
 const SCRIPT: &str = "script";
 const NODE: &str = "node";
+const TEST: &str = "test";
+/// The implementation of the debug adapter.
+const DEBUGGER: &str = "debugger";
 /// The implementation that checks files with ESLint and offers its fixes.
 const ESLINT: &str = "eslint";
 /// The setting that turns ESLint off.
@@ -64,6 +70,9 @@ struct LaunchArgs {
 struct RunArgs {
     project: PathBuf,
     configuration: Configuration,
+    /// The ids of the only tests to run.
+    #[serde(default)]
+    tests: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -152,10 +161,7 @@ impl JavaScriptPlugin {
             };
         }
         let package = server::Package::current()?;
-        let data = self
-            .data
-            .as_ref()
-            .ok_or_else(|| Error::new("javascript.io").with("reason", "no data folder"))?;
+        let data = self.data()?;
         let program = server::program(&data.join(package.folder()));
         if program.is_file() {
             return Ok(server::answer(&program));
@@ -176,6 +182,34 @@ impl JavaScriptPlugin {
             state.preparing = true;
         }
         Ok(json!({ "waiting": true }))
+    }
+
+    /// The folder the IDE gave the plugin for its files.
+    fn data(&self) -> Result<&Path> {
+        self.data
+            .as_deref()
+            .ok_or_else(|| Error::new("javascript.io").with("reason", "no data folder"))
+    }
+
+    /// How to run or debug a file or tests.
+    fn start(&self, implementation: &str, args: RunArgs, debug: bool) -> Result<Value> {
+        let options = args.configuration.options;
+        let find = &run::on_path;
+        let launch = if implementation == NODE {
+            run::node(&args.project, &parse(options)?, find)?
+        } else {
+            let how = testing::How {
+                only: &args.tests,
+                data: self.data()?,
+                debug,
+            };
+            testing::launch(&args.project, &parse(options)?, &how, find)?
+        };
+        if debug {
+            debugging::answer(&args.project, launch)
+        } else {
+            Ok(launch)
+        }
     }
 
     fn consent(&self) -> MutexGuard<'_, Consent> {
@@ -286,16 +320,23 @@ impl Plugin for JavaScriptPlugin {
                 let RunArgs {
                     project,
                     configuration,
+                    ..
                 } = parse(args)?;
                 run::script(&project, &parse(configuration.options)?, &run::on_path)
             }
-            (NODE, "launch") => {
-                let RunArgs {
-                    project,
-                    configuration,
-                } = parse(args)?;
-                run::node(&project, &parse(configuration.options)?, &run::on_path)
+            (NODE | TEST, "launch") => self.start(implementation, parse(args)?, false),
+            (NODE | TEST, "debug") => self.start(implementation, parse(args)?, true),
+            (TEST, "locate") => testing::locate(&args["location"]),
+            (TEST, "produce") => {
+                let args: SourceArgs = parse(args)?;
+                let made = testing::produce(&args.project, &args.path, &args.text, args.line);
+                Ok(made.unwrap_or(Value::Null))
             }
+            (TEST, "places") => {
+                let args: SourceArgs = parse(args)?;
+                Ok(json!({ "places": testing::places(&args.path, &args.text) }))
+            }
+            (DEBUGGER, "adapter") => debugging::adapter(self.data()?, &run::on_path),
             (SCRIPT, "produce") => {
                 let SourceArgs {
                     project,

@@ -90,6 +90,8 @@ export async function open(files: Record<string, string>, { git = false, without
     stdio: ["pipe", "pipe", "inherit"],
     env: {
       ...process.env,
+      // Else a program run by the IDE takes itself for one of these tests.
+      NODE_TEST_CONTEXT: undefined,
       CLICK_SETTINGS: JSON.stringify(settings),
       ...(programs ? { PATH: `${programs}${delimiter}${process.env.PATH ?? ""}` } : {}),
     },
