@@ -38,5 +38,15 @@
   "error.javascript.platform-unsupported": "TypeScript 没有适用于此系统（{platform}）的语言服务器",
   "error.javascript.server-missing": "TypeScript 程序 {path} 不存在",
   "error.javascript.server-broken": "下载的 TypeScript 无法使用：{reason}",
-  "error.javascript.io": "无法写入文件：{reason}"
+  "error.javascript.io": "无法写入文件：{reason}",
+  "settings.eslint": "用项目自带的 ESLint 检查文件",
+  "settings.eslint.hint": "ESLint 会运行项目里的代码，所以每个项目都会先询问。关闭后会忘记已允许的项目",
+  "eslint.ask": "{project} 配置了 ESLint 规则。用它检查文件会运行项目里的代码，请只在信任这个项目时允许。",
+  "eslint.allow": "允许",
+  "eslint.never": "关闭 ESLint",
+  "eslint.failed": "ESLint 无法检查文件：{reason}",
+  "eslint.fix": "用 ESLint 修复：{rule}",
+  "eslint.fixAll": "修复文件里所有 ESLint 问题",
+  "error.javascript.eslint-failed": "ESLint 运行失败：{reason}",
+  "error.javascript.eslint-slow": "ESLint 超过一分钟没有完成"
 }

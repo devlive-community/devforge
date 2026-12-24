@@ -1,6 +1,9 @@
 //! The JavaScript and TypeScript plugin's own code: how the IDE starts TypeScript's language
-//! server (see [`server`]), and how it runs scripts and files (see [`run`]).
+//! server (see [`server`]), how it runs scripts and files (see [`run`]), and how files are
+//! checked by the project's own ESLint (see [`eslint`]).
 
+pub mod consent;
+pub mod eslint;
 pub mod run;
 pub mod server;
 
@@ -9,10 +12,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin};
+use devforge_process_sdk::{
+    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
+    SETTINGS_CHANGED,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+
+use crate::consent::{Change, Consent};
+use crate::eslint::Linters;
 
 /// The language server's id in the manifest, and its implementation's.
 const SERVER: &str = "typescript";
@@ -20,6 +29,10 @@ const SERVER_CODE: &str = "server";
 /// The implementations of the run configuration types.
 const SCRIPT: &str = "script";
 const NODE: &str = "node";
+/// The implementation that checks files with ESLint and offers its fixes.
+const ESLINT: &str = "eslint";
+/// The setting that turns ESLint off.
+const ESLINT_ON: &str = "javascript.eslint";
 /// The task that shows the download.
 const TASK: &str = "prepare";
 /// The setting naming the user's own program.
@@ -38,6 +51,8 @@ struct State {
 pub struct JavaScriptPlugin {
     data: Option<PathBuf>,
     state: Arc<Mutex<State>>,
+    consent: Arc<Mutex<Consent>>,
+    linters: Arc<Linters>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,6 +80,38 @@ struct SourceArgs {
     line: usize,
 }
 
+#[derive(Debug, Deserialize)]
+struct CheckArgs {
+    project: PathBuf,
+    path: PathBuf,
+}
+
+#[derive(Debug, Deserialize)]
+struct FixArgs {
+    path: PathBuf,
+    text: String,
+    #[serde(default)]
+    offset: usize,
+    #[serde(default)]
+    fix: String,
+}
+
+fn uses_eslint(host: &Host) -> bool {
+    !matches!(host.setting(ESLINT_ON), Ok(Some(Value::Bool(false))))
+}
+
+fn show(host: &Host, changes: Vec<Change>) {
+    for change in changes {
+        let told = match change {
+            Change::Show(window, notice) => host.notice(&window, notice),
+            Change::Clear(window, id) => host.clear_notice(&window, id),
+        };
+        if let Err(error) = told {
+            eprintln!("devforge-javascript: a window was not told: {error}");
+        }
+    }
+}
+
 fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args)
         .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))
@@ -78,6 +125,7 @@ impl JavaScriptPlugin {
 
     pub fn with_data(data: Option<PathBuf>) -> Self {
         Self {
+            consent: Arc::new(Mutex::new(Consent::load(data.as_deref()))),
             data,
             ..Self::default()
         }
@@ -128,6 +176,35 @@ impl JavaScriptPlugin {
             state.preparing = true;
         }
         Ok(json!({ "waiting": true }))
+    }
+
+    fn consent(&self) -> MutexGuard<'_, Consent> {
+        self.consent.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What the project's ESLint finds in a file, once the user allowed it to run.
+    fn check(&self, host: &Host, args: &CheckArgs) -> Result<Value> {
+        let Some(setup) = eslint::setup(&args.project, &args.path) else {
+            return Ok(Value::Null);
+        };
+        if !uses_eslint(host) {
+            return Ok(Value::Null);
+        }
+        let (allowed, changes) = self.consent().ask(&args.project);
+        show(host, changes);
+        if !allowed {
+            return Ok(Value::Null);
+        }
+        let outcome = run::on_path("node")
+            .ok_or_else(|| Error::new("javascript.program-missing").with("program", "node"))
+            .and_then(|node| self.linters.check(&node, &setup, &args.path));
+        let reason = outcome.as_ref().err().map(|error| {
+            let reason = error.params().get("reason");
+            reason.map_or_else(|| error.to_string(), ToString::to_string)
+        });
+        let changes = self.consent().outcome(&args.project, reason.as_deref());
+        show(host, changes);
+        outcome
     }
 
     /// Downloads the program, then starts the servers that wait for it.
@@ -196,6 +273,15 @@ impl Plugin for JavaScriptPlugin {
                 let LaunchArgs { project } = parse(args)?;
                 self.launch(host, &project)
             }
+            (ESLINT, "check") => self.check(host, &parse(args)?),
+            (ESLINT, "quickFixes") => {
+                let args: FixArgs = parse(args)?;
+                Ok(self.linters.fixes(&args.path, &args.text, args.offset))
+            }
+            (ESLINT, "quickFix") => {
+                let args: FixArgs = parse(args)?;
+                Ok(self.linters.fix(&args.path, &args.text, &args.fix))
+            }
             (SCRIPT, "launch") => {
                 let RunArgs {
                     project,
@@ -238,6 +324,45 @@ impl Plugin for JavaScriptPlugin {
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
+        }
+    }
+
+    fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        let host = cx.host();
+        let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or_default();
+        let (window, about) = (text("window"), text("id"));
+        let mut again = false;
+        let changes = match topic {
+            PROJECT_OPENED => self.consent().opened(window, Path::new(text("project"))),
+            NOTICE_DISMISSED if about == consent::NOTICE => self.consent().close(window),
+            NOTICE_ACTION if about == consent::NOTICE && text("action") == consent::ALLOW => {
+                again = true;
+                self.consent().allow(window)
+            }
+            NOTICE_ACTION if about == consent::NOTICE && text("action") == consent::NEVER => {
+                if let Err(error) = host.set_setting(ESLINT_ON, Value::Bool(false)) {
+                    eprintln!("devforge-javascript: ESLint was not turned off: {error}");
+                }
+                self.consent().close(window)
+            }
+            SETTINGS_CHANGED
+                if event["keys"]
+                    .as_array()
+                    .is_some_and(|keys| keys.iter().any(|key| key == ESLINT_ON)) =>
+            {
+                again = true;
+                if uses_eslint(host) {
+                    Vec::new()
+                } else {
+                    self.linters.stop();
+                    self.consent().forget()
+                }
+            }
+            _ => return,
+        };
+        show(host, changes);
+        if again && let Err(error) = host.check_files() {
+            eprintln!("devforge-javascript: open files are not checked again: {error}");
         }
     }
 }

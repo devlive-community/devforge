@@ -13,6 +13,11 @@ entry = "bin/{target}/devforge-javascript{exe}"
 # Servers with a language id for each ending, and that tell problems when asked.
 platform = ">=0.2.0, <2.0.0"
 
+# Started with a project that has packages, to hear which windows show it: they are asked
+# whether its ESLint may run.
+[activation]
+on = ["workspaceContains:package.json", "workspaceContains:**/package.json"]
+
 # TypeScript's own language server, for JavaScript as well.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
 id = "typescript"
@@ -20,6 +25,33 @@ languageId = "typescript"
 languageIds = { ".tsx" = "typescriptreact", ".jsx" = "javascriptreact", ".js" = "javascript", ".mjs" = "javascript", ".cjs" = "javascript" }
 extensions = [".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"]
 impl = "server"
+
+# The project's own ESLint, in projects the user allowed it for: it runs their code.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "eslint"
+extensions = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue"]
+impl = "eslint"
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "eslint-javascript"
+language = "javascript"
+impl = "eslint"
+extensions = [".js", ".mjs", ".cjs", ".jsx"]
+capabilities = ["quickFix"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "eslint-typescript"
+language = "typescript"
+impl = "eslint"
+extensions = [".ts", ".mts", ".cts", ".tsx"]
+capabilities = ["quickFix"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "eslint-vue"
+language = "vue"
+impl = "eslint"
+extensions = [".vue"]
+capabilities = ["quickFix"]
 
 # A script of a package.json, run with the project's package manager.
 [[extensions."org.devlive.devforge.platform.runConfigurationType"]]
@@ -83,6 +115,13 @@ type = "string"
 default = ""
 title = "settings.server"
 description = "settings.server.hint"
+
+[[settings.properties]]
+key = "eslint"
+type = "boolean"
+default = true
+title = "settings.eslint"
+description = "settings.eslint.hint"
 
 # TypeScript's language server is downloaded the first time a file needs it.
 [permissions]
