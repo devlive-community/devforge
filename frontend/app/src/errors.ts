@@ -3,9 +3,13 @@ import { RequestFailed, type DfpError } from "@devforge/protocol";
 
 import i18n, { hasPluginText, pluginText } from "./i18n.ts";
 
-/** The message for a failed request, or a generic one for an unknown failure. */
+/**
+ * The message for a failed request, or for an error the core tells of in a notification; a generic
+ * one for an unknown failure.
+ */
 export function errorText(reason: unknown): string {
   if (reason instanceof RequestFailed) return errorMessage(reason.error);
+  if (typeof (reason as DfpError | null)?.code === "string") return errorMessage(reason as DfpError);
   return i18n.t("errors.unknown", { code: String(reason) });
 }
 
