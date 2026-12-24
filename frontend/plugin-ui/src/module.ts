@@ -69,6 +69,17 @@ export interface PluginUiSdk {
   openToolWindow(id: string): void;
   /** Opens an `http` or `https` address in the user's browser. */
   openUrl(url: string): Promise<void>;
+  /**
+   * Changes files as one, with an undo: an open file in its editor, left unsaved; any other on
+   * disk. `start` and `end` are bytes of the file's text, `old` what is there now; when it is
+   * not, the user is shown what stands against the change. Resolves once done or shown.
+   */
+  applyChanges(set: {
+    /** A message key of the plugin that says what the change is. */
+    title?: string;
+    titleParams?: Record<string, unknown>;
+    changes: { path: string; kind: "edit"; edits: { start: number; end: number; old?: string; text: string }[] }[];
+  }): Promise<void>;
   /** Lets the user choose a file in the system's dialog; its full path, or null when they cancel. */
   pickFile(): Promise<string | null>;
   /**
