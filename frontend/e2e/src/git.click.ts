@@ -1,0 +1,155 @@
+// The Git windows on a real repository: finding commits, undoing one, moving the branch, putting
+// changes aside and bringing them back, and pushing from the menu.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import type { Page } from "playwright-core";
+
+import { type App, choose, open, openFile } from "./app.ts";
+
+/** Opens a project with the commits Start, "Teach it to count" (by Bo) and "Say goodbye". */
+async function repository(): Promise<{ app: App; git: (...args: string[]) => string }> {
+  const app = await open({ "a.txt": "one\n", "b.txt": "hello\n" }, { git: true });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: app.project, encoding: "utf8" }).trim();
+  git("config", "user.name", "Click Test");
+  git("config", "user.email", "click@example.com");
+  git("config", "commit.gpgsign", "false");
+  git("config", "core.autocrlf", "false");
+  writeFileSync(join(app.project, "a.txt"), "one\ntwo\n");
+  git("commit", "-q", "-am", "Teach it to count", "--author", "Bo <bo@example.com>");
+  writeFileSync(join(app.project, "b.txt"), "goodbye\n");
+  git("commit", "-q", "-am", "Say goodbye");
+  await app.reload();
+  return { app, git };
+}
+
+const log = (page: Page) => page.getByRole("region", { name: "Git Log", exact: true });
+const row = (page: Page, text: string) => log(page).getByRole("option").filter({ hasText: text });
+
+async function fromMenu(page: Page, commit: string, item: string): Promise<void> {
+  await row(page, commit).first().click({ button: "right" });
+  await page.getByRole("menu").getByRole("menuitem").filter({ has: page.getByText(item, { exact: true }) }).click();
+}
+
+test("a commit is found, undone, and the branch moved", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Git Log" }).click();
+    await row(page, "Say goodbye").waitFor();
+    const words = log(page).getByRole("searchbox", { name: "Message or hash" });
+    await words.fill("COUNT");
+    await row(page, "Say goodbye").waitFor({ state: "detached" });
+    assert.equal(await row(page, "Teach it to count").count(), 1);
+    await words.fill(git("rev-parse", "HEAD").slice(0, 9));
+    await row(page, "Say goodbye").waitFor();
+    await words.fill("");
+    await log(page).getByRole("searchbox", { name: "Author" }).fill("bo@");
+    await row(page, "Start").waitFor({ state: "detached" });
+    await row(page, "Teach it to count").waitFor();
+    await log(page).getByRole("searchbox", { name: "Author" }).fill("");
+    await row(page, "Start").waitFor();
+
+    await fromMenu(page, "Say goodbye", "Revert Commit");
+    await row(page, 'Revert "Say goodbye"').waitFor();
+    assert.equal(readFileSync(join(project, "b.txt"), "utf8"), "hello\n");
+
+    await fromMenu(page, "Teach it to count", "New Branch from Here…");
+    await page.getByRole("dialog").getByRole("textbox", { name: "Branch name" }).fill("counting");
+    await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.equal(git("log", "-1", "--format=%s %D"), "Teach it to count HEAD -> counting");
+
+    await fromMenu(page, "Start", "Reset counting to Here…");
+    await page.getByRole("dialog").getByRole("button", { name: "Reset", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.equal(git("log", "-1", "--format=%s"), "Start");
+    assert.equal(git("diff", "--name-only"), "a.txt");
+  } finally {
+    await app.close();
+  }
+});
+
+test("changes are put aside and come back", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    writeFileSync(join(project, "a.txt"), "half done\n");
+    writeFileSync(join(project, "new.txt"), "new\n");
+    await choose(page, "VCS", "Stash Changes…");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    const commit = page.getByRole("region", { name: "Commit", exact: true });
+    await commit.getByRole("treeitem").filter({ hasText: "Unversioned Files" }).getByRole("checkbox").click();
+    await commit.getByRole("button", { name: "Stash…" }).click();
+    await dialog.getByRole("textbox", { name: "Description (optional)" }).fill("Later");
+    await dialog.getByRole("button", { name: "Stash", exact: true }).click();
+    await commit.getByText("No changes", { exact: true }).waitFor();
+    assert.equal(git("status", "--short"), "");
+    assert.equal(existsSync(join(project, "new.txt")), false);
+
+    await choose(page, "VCS", "Show Stashed Changes");
+    await row(page, "Later").click();
+    await log(page).getByRole("option").filter({ hasText: "new.txt" }).dblclick();
+    await dialog.locator(".cm-line", { hasText: "new" }).waitFor();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.waitFor({ state: "detached" });
+    await fromMenu(page, "Later", "Apply and Delete");
+    await log(page).getByText("No stashed changes").waitFor();
+    assert.equal(readFileSync(join(project, "a.txt"), "utf8"), "half done\n");
+    assert.equal(readFileSync(join(project, "new.txt"), "utf8"), "new\n");
+  } finally {
+    await app.close();
+  }
+});
+
+test("Push from the menu pushes though the Commit window was closed", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    const remote = join(project, "..", "remote.git");
+    git("init", "-q", "--bare", remote);
+    git("remote", "add", "origin", remote);
+    await choose(page, "VCS", "Push");
+    await page.getByText("Pushed to origin/main").waitFor();
+    assert.equal(git("--git-dir", remote, "rev-parse", "main"), git("rev-parse", "HEAD"));
+  } finally {
+    await app.close();
+  }
+});
+
+test("what was typed and not saved is committed, and goes when rolled back", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    await openFile(page, "a.txt");
+    await page.keyboard.press("Home");
+    await page.keyboard.type("saved ");
+    await page.keyboard.press("ControlOrMeta+s");
+    await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Commit", exact: true }).click();
+    const commit = page.getByRole("region", { name: "Commit", exact: true });
+    await commit.getByRole("treeitem").filter({ hasText: "a.txt" }).waitFor();
+    await page.locator(".cm-line:visible").first().click();
+    await page.keyboard.press("Home");
+    await page.keyboard.type("typed ");
+    await commit.getByRole("textbox", { name: "Commit message" }).fill("With what was typed");
+    await commit.getByRole("button", { name: "Commit", exact: true }).click();
+    await commit.getByText("No changes", { exact: true }).waitFor();
+    assert.equal(git("show", "HEAD:a.txt"), "typed saved one\ntwo");
+
+    writeFileSync(join(project, "a.txt"), "outside\n");
+    await page.locator(".cm-line:visible", { hasText: "outside" }).waitFor();
+    await commit.getByRole("treeitem").filter({ hasText: "a.txt" }).waitFor();
+    await page.locator(".cm-line:visible").first().click();
+    await page.keyboard.type("more ");
+    await commit.getByRole("button", { name: "Rollback" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Roll Back" }).click();
+    await page.locator(".cm-line:visible", { hasText: "typed saved one" }).waitFor();
+    assert.equal(git("status", "--short"), "");
+  } finally {
+    await app.close();
+  }
+});
