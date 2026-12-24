@@ -136,7 +136,7 @@ export async function open(files: Record<string, string>, { git = false, without
 async function visible(page: Page): Promise<string> {
   const elements = await page.locator("body").ariaSnapshot();
   const editor = await page.evaluate(() =>
-    [...document.querySelectorAll(".cm-line, .cm-df-breakpoint, .cm-df-annotation")].map((e) => e.textContent).concat(String(getSelection())),
+    [...document.querySelectorAll(".cm-line, .cm-df-breakpoint, .cm-df-bookmark, .cm-df-annotation")].map((e) => e.textContent).concat(String(getSelection())),
   );
   return [elements, ...editor].join("\n");
 }
