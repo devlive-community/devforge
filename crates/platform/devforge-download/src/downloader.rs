@@ -1,8 +1,10 @@
 //! The downloader: one file over HTTP, resumed across attempts and verified at the end.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -220,6 +222,8 @@ impl Downloader {
         cancel: &CancellationToken,
         progress: &mut dyn FnMut(Progress),
     ) -> Result<Downloaded> {
+        // Two at once would write the same partial file; the second finds what the first got.
+        let _turn = Turn::take(&request.dest, cancel)?;
         if let Some(cached) = self.cached(request) {
             return Ok(cached);
         }
@@ -689,6 +693,41 @@ impl Downloader {
                 .with("actual", downloaded));
         }
         Ok(())
+    }
+}
+
+/// The files being downloaded in this process.
+static BUSY: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+/// Told when one is no longer.
+static DONE: Condvar = Condvar::new();
+/// How often a download waiting for its turn looks whether it was cancelled.
+const LOOK_EVERY: Duration = Duration::from_millis(100);
+
+/// The right to download to a file, held by one download at a time.
+struct Turn(PathBuf);
+
+impl Turn {
+    /// Waits until no other download writes to `dest`.
+    fn take(dest: &Path, cancel: &CancellationToken) -> Result<Self> {
+        let mut busy = BUSY.lock().unwrap_or_else(|p| p.into_inner());
+        while busy.contains(dest) {
+            cancel.check()?;
+            busy = DONE
+                .wait_timeout(busy, LOOK_EVERY)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
+        busy.insert(dest.to_path_buf());
+        Ok(Self(dest.to_path_buf()))
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        BUSY.lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&self.0);
+        DONE.notify_all();
     }
 }
 

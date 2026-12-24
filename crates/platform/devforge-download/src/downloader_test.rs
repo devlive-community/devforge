@@ -1009,3 +1009,33 @@ fn a_stream_longer_than_its_limit_fails() {
         .expect_err("timeout");
     assert_eq!(error.code(), "download.network");
 }
+
+#[test]
+fn two_downloads_of_one_file_take_turns() {
+    let data = body(400_000);
+    let server = Server::start(Behavior {
+        body: data.clone(),
+        ..Behavior::default()
+    });
+    let temp = tempfile::tempdir().expect("temp");
+    let dest = temp.path().join("file.bin");
+    // Slow enough for the others to come while the first one runs.
+    let slow = with(DownloadConfig {
+        rate_limit: Some(1_000_000),
+        ..DownloadConfig::default()
+    });
+    let request = DownloadRequest::new(&server.url, &dest)
+        .size(400_000)
+        .checksum(sha256(&data));
+    thread::scope(|scope| {
+        let running: Vec<_> = (0..3)
+            .map(|_| scope.spawn(|| fetch(&slow, &request)))
+            .collect();
+        for one in running {
+            one.join().expect("thread").expect("downloaded");
+        }
+    });
+    assert_eq!(server.hits().len(), 1, "the others use what the first got");
+    assert_eq!(fs::read(&dest).expect("read"), data);
+    assert_eq!(leftovers(&dest), (false, false));
+}
