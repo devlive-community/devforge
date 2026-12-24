@@ -2230,6 +2230,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-spelling-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-sql-backend"
 version = "0.1.0"
 dependencies = [

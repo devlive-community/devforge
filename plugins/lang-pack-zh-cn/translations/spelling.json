@@ -1,0 +1,11 @@
+{
+  "plugin.spelling.name": "拼写检查",
+  "error.unknown": "出错了（{code}）",
+  "finding.unknown": "可能拼写错误：“{word}”",
+  "fix.replace": "改为“{word}”",
+  "fix.add": "把“{word}”加入词典",
+  "settings.enabled": "检查拼写",
+  "settings.enabled.hint": "打开或保存文件时，标出注释、Markdown 和文本文件里词典没有的英文单词",
+  "settings.words": "我的单词",
+  "settings.words.hint": "词典里没有、但拼写正确的单词"
+}

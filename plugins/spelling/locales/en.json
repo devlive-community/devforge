@@ -1,0 +1,11 @@
+{
+  "plugin.spelling.name": "Spelling",
+  "error.unknown": "Something went wrong ({code})",
+  "finding.unknown": "Possible typo: “{word}”",
+  "fix.replace": "Change to “{word}”",
+  "fix.add": "Add “{word}” to the dictionary",
+  "settings.enabled": "Check spelling",
+  "settings.enabled.hint": "Marks English words in comments, Markdown and text files that the dictionary does not have, when a file is opened or saved",
+  "settings.words": "My words",
+  "settings.words.hint": "Words that are right although the dictionary does not have them"
+}

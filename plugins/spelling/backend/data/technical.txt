@@ -1,0 +1,51 @@
+accessor accessors actuator admin allocator annotator anthropic apps args argv arity async
+atomics auth autocomplete autoconfiguration autowired backend backends backoff backquotes
+backtick backticks base64 bean benchmark binlog bitmask bitwise blob boolean booleans
+bootstrapper breakpoint breakpoints bytecode bytecodes cacheable callback callbacks callee
+callees cancellable cancelled cancelling canonicalize changelog changeset checkbox checkstyle
+checksum checksums classloader classloaders classpath classpaths cleartext clipboard clippy
+cloneable codebase codec codepoint combinator compressions config configs configurer constructor
+constructors cron crud daemon datasource datasources datetime deadlock deallocate debounce
+debounced debouncer declaratively decompile decompiled decompiler decompiles decompressor
+deduplicate deduplicated denormalized deps deque dereferences deserialization deserialize
+deserialized deserializer deserializes destructors dialogs diff diffs dirs disassembler
+disassemblers docker dockerfile dockerfiles docs dotfiles downloader dropdown dubbo enablement
+endian endianness enqueue enum enums epoch errno eval exec executables failover favicon ffmpeg
+filename filenames filesystem formatter formatters frontend frontends func fuzzer getter getters
+github gitignore goto gradle grep grpc gzip gzipped handshake hardcode hardcoded hashmap heredoc
+heredocs hibernate homebrew hostname hostnames hotfix href html http https huawei idempotent
+ident impl init initializer initializers inline inlined inlines inlining instantiate
+instantiated instantiation integrations interceptor interceptors interop invariants invoker
+iterable iterables iterator iterators java javac javadoc javascript jdbc json junit kafka
+keybinding keychain keymap keymaps keyset keystore kotlin kubectl kubernetes labelled lang latch
+lexed lexer lexers lexes lexing lifecycle linter linux localhost lockfile logback lombok
+lookahead lookaheads lookup lookups loopback lossy lowercase lowercased macos macro mapper
+mappers markdown matcher matchers maven memoize memoized merge metadata middleware millis
+minified misconfigured mixin mixins mockito mongodb monorepo monospace multipart multithreaded
+mutable mutator mutators mutex mutexes mybatis mysql nacos namespace namespaced namespaces nanos
+natively navbar netty newtype nginx nightlies noop nullability nullable nullness oauth offline
+ollama opcode opcodes overridable param parameterization parameterized params parser parsers
+patch pathname permalink pluggable plugin plugins pnpm pointcut pojo polyfill popup popups
+postfix postgres precompute precomputed prefetch preflight preload prepend prepended prepends
+preprocessor primitives profiler programmatically proxied proxies pubsub pushdown queryable
+rabbitmq readonly rebase rebased rebases rebasing recomputed reconfigures redis redraw refactor
+refactored refactoring refactorings refetch regex regexes reindex renderer renderers reparses
+repo repos resolver resolvers resumable rethrow rethrown retryable rollback rollbacks runnable
+runtime runtimes rustfmt sandbox sandboxed scalable scheduler schema schemas scrollbar semver
+serde serializable serializer serializers servlet servlets setter setters sharding shebang
+sidebar sidecar signum singleton singletons snapshot snapshots spec specs spinlock sqlite
+stacktrace stateful stateless stderr stdin stdout streamable stringify struct structs stylesheet
+subclass subclasses subclassing subcommand subdirectories subdirectory subfolder subfolders
+submenu submenus submodule submodules subpackage subpackages subproject subprojects subquery
+substring substrings subtree subtype subtypes subtyping superclass superclasses superinterface
+superinterfaces supertype supertypes symlink symlinks sync synchronizer syntaxes tauri teardown
+templating temurin thread threadpool throttled throwable timestamp timestamps todo tokenize
+tokenized tokenizer tokenizes tokenizing tomcat toml toolbar toolchain toolchains tooltip
+tooltips traversal truststore tuple tuples typedef typescript unary unboxed unboxing uncheck
+unchecked unclosed uncommitted undecodable undoable unescape unescaped ungrouped unicode
+uninstall unix unmarshal unmarshalling unmodifiable unmount unmounts unparsable unparsed
+unregister unregistered unregisters unresolved unscoped unset untick untracked untyped upsert
+urls userinfo username usernames util utils validator validators varargs verifier versioned
+versioning viewport vineflower walltime webapp webflux webhook webhooks websocket websockets
+whitelist whitespace wildcard wildcards workspace workspaces worktree worktrees wrapper wrappers
+yaml zipped zookeeper

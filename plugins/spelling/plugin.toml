@@ -1,0 +1,67 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.spelling"
+name = "plugin.spelling.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. The dictionary
+# is compiled into it; its terms are in backend/data/README_en_US.txt.
+runtime = "process"
+entry = "bin/{target}/devforge-spelling{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# English words in comments and in prose.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "spelling"
+extensions = [".java", ".kt", ".kts", ".groovy", ".gradle", ".scala", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".css", ".scss", ".less", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".cs", ".swift", ".php", ".proto", ".sql", ".xml", ".html", ".svg", ".yml", ".yaml", ".properties", ".toml", ".sh", ".py", ".rb", ".md", ".markdown", ".txt"]
+impl = "spelling"
+
+# Show Fixes at a misspelled word: what may have been meant, and keeping the word. One entry
+# for each language another service may answer for, so its own fixes stay first.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "spelling-java"
+language = "java"
+impl = "spelling"
+extensions = [".java"]
+capabilities = ["quickFix"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "spelling-javascript"
+language = "javascript"
+impl = "spelling"
+extensions = [".js", ".jsx", ".mjs", ".cjs"]
+capabilities = ["quickFix"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "spelling-typescript"
+language = "typescript"
+impl = "spelling"
+extensions = [".ts", ".tsx"]
+capabilities = ["quickFix"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "spelling-text"
+language = "text"
+impl = "spelling"
+extensions = [".kt", ".kts", ".groovy", ".gradle", ".scala", ".vue", ".css", ".scss", ".less", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".cs", ".swift", ".php", ".proto", ".sql", ".xml", ".html", ".svg", ".yml", ".yaml", ".properties", ".toml", ".sh", ".py", ".rb", ".md", ".markdown", ".txt"]
+capabilities = ["quickFix"]
+
+[settings]
+
+[[settings.properties]]
+key = "enabled"
+type = "boolean"
+default = true
+title = "settings.enabled"
+description = "settings.enabled.hint"
+
+[[settings.properties]]
+key = "words"
+type = "array"
+items = { type = "string", minLength = 1 }
+default = []
+title = "settings.words"
+description = "settings.words.hint"
