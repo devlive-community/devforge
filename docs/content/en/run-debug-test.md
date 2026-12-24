@@ -4,7 +4,7 @@ Use the run selector in the title bar to open the configuration window. Availabl
 
 Configurations live in `.devforge/run/`, one TOML file per configuration. You can share these files with the project. Review environment variables and machine-specific paths before committing a configuration.
 
-In a `package.json`, click the mark beside a script to run it. DevForge uses the package manager that `package.json` or the nearest lock file names (npm, pnpm, Yarn, or Bun), and npm otherwise. **Run Current File** runs a JavaScript or TypeScript file with Node.js; TypeScript files need Node.js 22.18 or later. Debugging JavaScript is not supported yet.
+In a `package.json`, click the mark beside a script to run it. DevForge uses the package manager that `package.json` or the nearest lock file names (npm, pnpm, Yarn, or Bun), and npm otherwise. **Run Current File** runs a JavaScript or TypeScript file with Node.js; TypeScript files need Node.js 22.18 or later.
 
 ## Read the run console
 
@@ -16,10 +16,20 @@ Set a breakpoint beside the line numbers in the editor. A configuration with an 
 
 Java debugging uses a debug adapter and the Java language service. Its first run may need access to download resources. Check background tasks and the Debug tool window if preparation fails.
 
+JavaScript and TypeScript files run by Node.js can be debugged too, with conditional breakpoints and source maps. This needs Node.js 22 or later and downloads nothing. Scripts of a `package.json` cannot be debugged yet; debug the file they run instead.
+
 ## Run and rerun JUnit tests
 
 A JUnit configuration can run tests by class, method, package, or module. The run console presents a test tree. Open a test’s source, rerun a selection, or rerun failed tests.
 
 JUnit Platform supports JUnit 5 and 6, and can run JUnit 4 tests through the project’s Vintage engine.
+
+## Run JavaScript tests
+
+In a test file, click the mark beside a test or a suite to run or debug it. **Run Current File** runs the whole file. DevForge uses the runner that the file imports, then Vitest or Jest if the project has it installed, and the runner built into Node.js otherwise. The results appear in the same test tree as JUnit’s.
+
+Tests of the Node.js runner are debugged one file at a time.
+
+## Open a program’s address
 
 When a program such as a Spring Boot application writes the address it listens on, a globe button beside its output opens that address in the browser. With the Spring Boot plugin, the marks beside an application's class run it as a Spring Boot application.

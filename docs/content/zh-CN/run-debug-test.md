@@ -4,7 +4,7 @@
 
 项目的运行配置保存在 `.devforge/run/` 下，每项使用一个 TOML 文件。可在项目成员之间共享这些配置。提交配置前应检查里面的环境变量和本机路径。
 
-在 `package.json` 里，点击脚本旁的标记即可运行。DevForge 使用 `package.json` 或最近的锁文件指明的包管理器（npm、pnpm、Yarn 或 Bun），都没有时使用 npm。**运行当前文件**会用 Node.js 运行 JavaScript 或 TypeScript 文件，其中 TypeScript 文件需要 Node.js 22.18 或更高版本。目前还不支持调试 JavaScript。
+在 `package.json` 里，点击脚本旁的标记即可运行。DevForge 使用 `package.json` 或最近的锁文件指明的包管理器（npm、pnpm、Yarn 或 Bun），都没有时使用 npm。**运行当前文件**会用 Node.js 运行 JavaScript 或 TypeScript 文件，其中 TypeScript 文件需要 Node.js 22.18 或更高版本。
 
 ## 从运行控制台查看输出
 
@@ -16,10 +16,20 @@
 
 Java 调试通过 Java 调试适配器和语言服务工作。首次准备资源可能需要网络，进度和错误可从后台任务及调试面板查看。
 
+用 Node.js 运行的 JavaScript 和 TypeScript 文件也可以调试，支持条件断点和源映射。这需要 Node.js 22 或更高版本，不会下载任何东西。目前还不能调试 `package.json` 里的脚本，请直接调试脚本运行的文件。
+
 ## 运行和重跑 JUnit 测试
 
 JUnit 配置可按类、方法、包或模块运行测试。运行控制台会将测试结果组织成树。可从测试项跳转到源码，并重新运行所选测试或失败测试。
 
 JUnit Platform 支持 JUnit 5 和 6。在项目提供 Vintage 引擎时，也可以执行 JUnit 4 测试。
+
+## 运行 JavaScript 测试
+
+在测试文件里，点击测试或测试组旁的标记即可运行或调试。**运行当前文件**会运行整个文件。DevForge 先看文件导入了哪个运行器，再看项目是否安装了 Vitest 或 Jest，都没有时使用 Node.js 自带的运行器。结果和 JUnit 一样显示为测试树。
+
+使用 Node.js 自带的运行器时，一次只能调试一个文件。
+
+## 打开程序的地址
 
 程序（例如 Spring Boot 应用）输出自己监听的地址后，输出区旁会出现地球按钮，点击即可在浏览器中打开。安装 Spring Boot 插件后，启动类旁的图标会按 Spring Boot 应用来运行。
