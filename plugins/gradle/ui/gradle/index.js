@@ -7,6 +7,8 @@
 // `view`, `reimport`, `setOffline {offline}`, `runTask {build, task}`. The code says
 // `changed {project}` when an import starts or ends.
 
+import { defineUpdates } from "./updates.js";
+
 export default function define(sdk) {
   const { React, ui } = sdk;
   const h = React.createElement;
@@ -150,7 +152,10 @@ export default function define(sdk) {
     );
   }
 
+  const Updates = defineUpdates(sdk, failure);
+
   return function GradleWindow() {
+    const [updates, setUpdates] = useState(false);
     const [view, setView] = useState(null);
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -264,6 +269,7 @@ export default function define(sdk) {
         onCheckedChange: (offline) => call("setOffline", { offline }),
         label: sdk.t("gradle.offline"),
       }),
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: empty, "aria-pressed": updates, onClick: () => setUpdates((on) => !on) }, sdk.t(updates ? "updates.back" : "updates.title")),
       view && view.importing
         ? h(
             "span",
@@ -281,6 +287,8 @@ export default function define(sdk) {
       body = h("div", { style: { display: "flex", flex: 1, alignItems: "center", justifyContent: "center", color: "var(--df-fg-muted)" } }, h(ui.Spinner, null));
     } else if (view.builds.length === 0) {
       body = h(ui.Empty, { title: sdk.t("gradle.empty.title"), description: sdk.t("gradle.empty.description") });
+    } else if (updates) {
+      body = h(Updates);
     } else {
       body = h(
         "div",

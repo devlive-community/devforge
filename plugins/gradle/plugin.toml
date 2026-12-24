@@ -22,6 +22,8 @@ on = ["workspaceContains:build.gradle", "workspaceContains:build.gradle.kts", "w
 # The import runs the plugin's Java code (jvm/gradle-bridge, with Gradle's Tooling API) on its
 # sidecar.
 "org.devlive.devforge.jvm-bridge" = ">=0.1.0, <1.0.0"
+# Which versions of a dependency Maven Central has.
+"org.devlive.devforge.jvm-repository" = ">=0.1.0, <1.0.0"
 
 # The compiler's errors in a build's output, linked in the console:
 # `/project/src/Main.java:12: error: cannot find symbol`.

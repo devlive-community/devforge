@@ -40,6 +40,7 @@
 //! asks `launch` (`{project, configuration}`) for the command (see [`task`]).
 
 pub mod catalog;
+pub mod declared;
 pub mod detect;
 pub mod full;
 pub mod import;
@@ -68,6 +69,10 @@ use crate::notices::{Change, Notices};
 
 /// The toolchains plugin's registry, for the JDKs it knows and the one a project has.
 pub const TOOLCHAINS: &str = "devforge:toolchains/registry@1.0.0";
+/// The service that knows artifacts and their versions.
+const ARTIFACTS: &str = "devforge:jvm-repository/artifacts@1.0.0";
+/// How long Central may take to say which versions there are.
+const UPDATES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 const TOOLCHAINS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The imports: running, and the last answers by build with their fingerprints.
@@ -444,6 +449,31 @@ impl GradlePlugin {
     }
 }
 
+impl GradlePlugin {
+    /// The versions the project's build files name that Maven Central has a newer one for.
+    fn updates(host: &Host, project: &Path) -> Result<Value> {
+        let texts: Vec<(PathBuf, String)> = declared::files(project)
+            .into_iter()
+            .filter_map(|path| {
+                let open = host.editor_text(&path).ok().flatten();
+                let text = open.or_else(|| std::fs::read_to_string(&path).ok())?;
+                Some((path, text))
+            })
+            .collect();
+        let found: Vec<Value> = declared::versions(&texts)
+            .into_iter()
+            .map(|one| {
+                json!({
+                    "group": one.group, "artifact": one.artifact, "version": one.version,
+                    "path": one.path, "start": one.place.start, "end": one.place.end,
+                })
+            })
+            .collect();
+        let args = json!({ "root": project, "declared": found });
+        host.call_service(ARTIFACTS, "updates", args, UPDATES_TIMEOUT)
+    }
+}
+
 impl Plugin for GradlePlugin {
     fn call_extension(
         &self,
@@ -522,6 +552,7 @@ impl Plugin for GradlePlugin {
                 let OfflineArgs { offline } = parse(params)?;
                 self.set_offline(host, &project, offline)
             }
+            "updates" => Self::updates(host, &project),
             "runTask" => self.run_task(host, &caller.window, &project, parse(params)?),
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }

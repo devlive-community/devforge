@@ -60,5 +60,15 @@
   "error.gradle.property-invalid": "“{entry}”不是 NAME=value 的形式",
   "error.gradle.environment-invalid": "“{entry}”不是 NAME=value 的形式",
   "error.gradle.home-invalid": "{home} 不是 Gradle 主目录：其中没有 bin/gradle",
-  "error.gradle.not-installed": "没有找到 Gradle：请为构建添加 Gradle Wrapper、安装 Gradle，或指定 Gradle 主目录"
+  "error.gradle.not-installed": "没有找到 Gradle：请为构建添加 Gradle Wrapper、安装 Gradle，或指定 Gradle 主目录",
+  "updates.title": "依赖更新",
+  "updates.hint": "向 Maven 中央仓库查询构建文件里的依赖有没有新版本。中央仓库会看到这些依赖的名称。",
+  "updates.check": "检查更新",
+  "updates.again": "重新检查",
+  "updates.count": "{count, plural, =0 {都是最新版本} other {# 个新版本}}",
+  "updates.all": "全部更新",
+  "updates.update": "更新",
+  "updates.one": "更新 {name}",
+  "updates.back": "任务",
+  "error.jvm-repository.central-failed": "无法向 Maven 中央仓库查询版本（HTTP {status}）"
 }
