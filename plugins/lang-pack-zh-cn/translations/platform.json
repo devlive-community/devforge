@@ -481,6 +481,7 @@
       "trash-failed": "移到废纸篓失败：{reason}"
     },
     "files": {
+      "not-an-image": "{path} 不是可以显示的图片",
       "no-project": "此窗口没有打开项目",
       "outside-project": "{path} 不在项目中",
       "project-root": "不能在这里修改项目文件夹本身",
@@ -852,6 +853,7 @@
     "cleanProject": "清理项目",
     "checkProject": "检查项目",
     "inspectCode": "检查代码",
+    "previewMarkdown": "预览 Markdown",
     "newScratch": "新建草稿文件…",
     "scratches": "草稿文件…",
     "compareWithFile": "与文件比较…",
@@ -877,6 +879,13 @@
     "quit": "退出 {app}"
   },
   "editor": {
+    "preview": {
+      "title": "预览",
+      "show": "显示预览",
+      "hide": "隐藏预览",
+      "resize": "调整预览宽度",
+      "notMarkdown": "只有 Markdown 文件可以预览"
+    },
     "empty": "没有打开的文件",
     "emptyHint": "通过“文件 › 打开文件…”打开一个文件",
     "modified": "已修改",
