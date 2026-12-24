@@ -155,3 +155,41 @@ fn a_branch_with_nowhere_to_pull_from_says_so() {
         "git.no-remote"
     );
 }
+
+#[test]
+fn a_repository_is_cloned_into_the_folder_given() {
+    let Ok(git) = Git::located() else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp");
+    let (from, to) = (temp.path().join("from"), temp.path().join("to"));
+    std::fs::create_dir_all(&from).expect("from");
+    std::fs::create_dir_all(&to).expect("to");
+    git_in(&git, &from, &["init", "-q", "-b", "main"]);
+    std::fs::write(from.join("a"), "a").expect("a");
+    git_in(&git, &from, &["add", "-A"]);
+    git_in(&git, &from, &["commit", "-q", "-m", "a"]);
+    git_in(&git, &from, &["branch", "side"]);
+    let options = |url: &str| CloneOptions {
+        url: url.into(),
+        branch: "side".into(),
+        shallow: false,
+        submodules: false,
+    };
+    for bad in ["", "--upload-pack=x"] {
+        let refused = clone(&git, &to, &options(bad), &Auth::none()).expect_err(bad);
+        assert_eq!(refused.code(), "git.url-invalid");
+    }
+    let missing = temp.path().join("missing").display().to_string();
+    clone(&git, &to, &options(&missing), &Auth::none()).expect_err("missing");
+    clone(
+        &git,
+        &to,
+        &options(&from.display().to_string()),
+        &Auth::none(),
+    )
+    .expect("clone");
+    assert!(to.join("a").is_file());
+    let head = git_in(&git, &to, &["symbolic-ref", "--short", "HEAD"]);
+    assert_eq!(head.trim(), "side");
+}

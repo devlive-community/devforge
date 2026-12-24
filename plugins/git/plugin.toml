@@ -63,6 +63,26 @@ title = "tracker.index"
 impl = "changes"
 staging = true
 
+# A project from a repository, in the New Project window. Large ones take a while.
+[[extensions."org.devlive.devforge.platform.projectGenerator"]]
+id = "clone"
+title = "clone.title"
+description = "clone.description"
+icon = "git-branch"
+impl = "clone"
+nameFrom = "url"
+minutes = 60
+
+[extensions."org.devlive.devforge.platform.projectGenerator".schema]
+type = "object"
+required = ["url"]
+
+[extensions."org.devlive.devforge.platform.projectGenerator".schema.properties]
+url = { type = "string", minLength = 1, default = "", title = "clone.url", description = "clone.urlHint", "x-order" = 1 }
+branch = { type = "string", default = "", title = "clone.branch", description = "clone.branchHint", "x-order" = 2 }
+shallow = { type = "boolean", default = false, title = "clone.shallow", description = "clone.shallowHint", "x-order" = 3 }
+submodules = { type = "boolean", default = false, title = "clone.submodules", "x-order" = 4 }
+
 # Tools of the IDE's agent: what the repository holds, read with git in the project.
 [[extensions."org.devlive.devforge.platform.aiTool"]]
 id = "status"

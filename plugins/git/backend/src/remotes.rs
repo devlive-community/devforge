@@ -92,8 +92,25 @@ fn url_of(git: &Git, root: &Path, remote: &str) -> Option<String> {
 }
 
 /// Runs git with `args` against `remote`, answering it as [`Auth`] says.
-fn run_at(git: &Git, root: &Path, remote: &str, args: &[&str], auth: &Auth) -> Result<String> {
-    let credential = url_of(git, root, remote).and_then(|url| auth.for_url(&url));
+pub(crate) fn run_at(
+    git: &Git,
+    root: &Path,
+    remote: &str,
+    args: &[&str],
+    auth: &Auth,
+) -> Result<String> {
+    run_with_url(git, root, url_of(git, root, remote).as_deref(), args, auth)
+}
+
+/// Like [`run_at`], for a remote at `url`.
+fn run_with_url(
+    git: &Git,
+    root: &Path,
+    url: Option<&str>,
+    args: &[&str],
+    auth: &Auth,
+) -> Result<String> {
+    let credential = url.and_then(|url| auth.for_url(url));
     let answering = credential
         .as_ref()
         .and_then(|(username, password)| askpass::env(username, password));
@@ -124,6 +141,54 @@ fn current_branch(git: &Git, root: &Path) -> Result<String> {
         .ok()
         .filter(|name| !name.is_empty())
         .ok_or_else(|| Error::new("git.detached"))
+}
+
+/// What a new copy of a repository is made from.
+#[derive(Debug, serde::Deserialize)]
+pub struct CloneOptions {
+    pub url: String,
+    /// The branch or tag to check out; the repository's own choice when empty.
+    #[serde(default)]
+    pub branch: String,
+    /// Only the last commit of each branch.
+    #[serde(default)]
+    pub shallow: bool,
+    #[serde(default)]
+    pub submodules: bool,
+}
+
+/// Clones a repository into the empty folder `directory`. A connection that gives next to
+/// nothing for a minute is given up.
+pub fn clone(git: &Git, directory: &Path, options: &CloneOptions, auth: &Auth) -> Result<()> {
+    let url = options.url.trim();
+    if url.is_empty() || url.starts_with('-') || url.chars().any(char::is_control) {
+        return Err(Error::new("git.url-invalid"));
+    }
+    let mut args = vec![
+        "-c",
+        "http.lowSpeedLimit=100",
+        "-c",
+        "http.lowSpeedTime=60",
+        "clone",
+    ];
+    let branch = format!("--branch={}", options.branch.trim());
+    if !options.branch.trim().is_empty() {
+        args.push(&branch);
+    }
+    if options.shallow {
+        args.extend(["--depth=1", "--no-single-branch"]);
+    }
+    if options.submodules {
+        args.push("--recurse-submodules");
+    }
+    args.extend(["--", url, "."]);
+    run_with_url(git, directory, Some(url), &args, auth).map(|_| ())
+}
+
+/// The remote tags go to: the branch's when one is checked out, else `origin` or the only one.
+pub(crate) fn tag_remote(git: &Git, root: &Path) -> Result<String> {
+    let branch = current_branch(git, root).unwrap_or_default();
+    push_remote(git, root, &branch)
 }
 
 /// The remote the branch pulls from and the branch there (`refs/heads/..`), if it has one.

@@ -16,7 +16,9 @@
 // `leaving {root, commit}`
 // (commits.rs), `newBranch`; `stashes {root}`, `stashDetails {root, commit}`,
 // `stashAct {root, commit, action}` (stash.rs); and looks again on `changed` (a commit, a
-// checkout).
+// checkout). Tags: `newTag {root, name, commit, message}`, `pushTag` and `deleteTag
+// {root, name}` (tags.rs). An interactive rebase: `rebasePlan {root, commit}`, `rebase {root,
+// commit, steps}` (rebase.rs).
 
 export default function define(sdk) {
   const { React, ui } = sdk;
@@ -171,6 +173,169 @@ export default function define(sdk) {
     );
   }
 
+  /** Asks for the name and message of a tag on the commit `at`, null when closed. */
+  function NewTag({ at, busy, onClose, onCreate }) {
+    const [name, setName] = useState("");
+    const [message, setMessage] = useState("");
+    useEffect(() => {
+      setName("");
+      setMessage("");
+    }, [at]);
+    const create = () => !busy && name.trim() !== "" && onCreate(name.trim(), message);
+    return h(
+      ui.Modal,
+      {
+        open: at !== null,
+        onOpenChange: (open) => !busy && !open && onClose(),
+        title: sdk.t("tag.title", { commit: at ? at.hash.slice(0, 8) : "" }),
+        closeLabel: sdk.t("commit.close"),
+        size: "sm",
+        busy,
+        footer: h(
+          React.Fragment,
+          null,
+          h(ui.Button, { disabled: busy, onClick: onClose }, sdk.t("commit.cancel")),
+          h(ui.Button, { variant: "primary", loading: busy, disabled: name.trim() === "", onClick: create }, sdk.t("branch.create")),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 10 } },
+        h(ui.Input, {
+          value: name,
+          onValueChange: setName,
+          placeholder: sdk.t("tag.name"),
+          "aria-label": sdk.t("tag.name"),
+          autoFocus: true,
+          onKeyDown: (event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            create();
+          },
+        }),
+        h(ui.Textarea, { value: message, onValueChange: setMessage, rows: 3, placeholder: sdk.t("tag.message"), "aria-label": sdk.t("tag.message") }),
+      ),
+    );
+  }
+
+  const ACTIONS = ["pick", "reword", "squash", "fixup", "drop"];
+
+  /** What to do with each commit of `plan` ({from, commits, pushed}), null when closed. */
+  function RebaseDialog({ plan, busy, error, onClose, onRebase }) {
+    const [steps, setSteps] = useState([]);
+    const [active, setActive] = useState(0);
+    useEffect(() => {
+      setSteps(plan ? plan.commits.map(({ hash, message }) => ({ hash, original: message, message, action: "pick" })) : []);
+      setActive(0);
+    }, [plan]);
+    const current = steps[active];
+    const change = (index, values) => setSteps((all) => all.map((step, i) => (i === index ? { ...step, ...values } : step)));
+    const move = (index, by) => {
+      const to = index + by;
+      if (to < 0 || to >= steps.length) return;
+      setSteps((all) => {
+        const next = [...all];
+        next.splice(to, 0, ...next.splice(index, 1));
+        return next;
+      });
+      setActive(to);
+    };
+    const first = steps.find((step) => step.action !== "drop");
+    const problem = !first
+      ? "error.git.rebase-nothing"
+      : first.action === "squash" || first.action === "fixup"
+        ? "error.git.rebase-first"
+        : steps.some((step) => step.action === "reword" && step.message.trim() === "")
+          ? "error.git.no-message"
+          : null;
+    const same = plan && steps.every((step, i) => step.action === "pick" && step.hash === plan.commits[i].hash);
+    const worded = current && (current.action === "reword" || current.action === "squash");
+    const small = { size: "sm", variant: "ghost" };
+    return h(
+      ui.Modal,
+      {
+        open: plan !== null,
+        onOpenChange: (open) => !busy && !open && onClose(),
+        title: sdk.t("rebase.title"),
+        description: sdk.t("rebase.description"),
+        closeLabel: sdk.t("commit.close"),
+        size: "lg",
+        dismissible: false,
+        busy,
+        footer: h(
+          React.Fragment,
+          null,
+          h("span", { role: "status", style: { marginRight: "auto", alignSelf: "center", fontSize: 12, color: "var(--df-danger)" } }, error || (plan && steps.length > 0 && problem ? sdk.t(problem) : "")),
+          h(ui.Button, { disabled: busy, onClick: onClose }, sdk.t("commit.cancel")),
+          h(
+            ui.Button,
+            {
+              variant: "primary",
+              loading: busy,
+              disabled: Boolean(problem || same),
+              onClick: () => onRebase(steps.map(({ hash, action, message }) => ({ hash, action, message }))),
+            },
+            sdk.t("rebase.confirm"),
+          ),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 8, height: "min(440px, calc(100vh - 260px))" } },
+        plan && plan.pushed > 0 ? h(ui.Banner, { tone: "warning" }, sdk.t("rebase.pushed", { count: plan.pushed })) : null,
+        h(
+          "div",
+          { role: "list", "aria-label": sdk.t("rebase.title"), style: { flex: 1, minHeight: 0, overflow: "auto", border: "1px solid var(--df-border)", borderRadius: 6 } },
+          steps.map((step, index) =>
+            h(
+              "div",
+              {
+                key: step.hash,
+                role: "listitem",
+                onMouseDown: () => setActive(index),
+                onFocus: () => setActive(index),
+                style: { display: "flex", alignItems: "center", gap: 8, padding: "3px 8px", fontSize: 13, background: index === active ? "var(--df-active)" : "transparent" },
+              },
+              h("div", { style: { width: 190, flexShrink: 0 } }, h(ui.Select, {
+                size: "sm",
+                value: step.action,
+                onValueChange: (action) => change(index, { action }),
+                options: ACTIONS.map((value) => ({ value, label: sdk.t(`rebase.${value}`) })),
+                "aria-label": sdk.t("rebase.action", { commit: step.original.split("\n")[0] }),
+              })),
+              h("span", { style: { fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--df-fg-subtle)", flexShrink: 0 } }, step.hash.slice(0, 8)),
+              h(
+                "span",
+                {
+                  style: {
+                    flex: 1,
+                    minWidth: 0,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    color: step.action === "drop" ? "var(--df-fg-subtle)" : "var(--df-fg)",
+                    textDecoration: step.action === "drop" ? "line-through" : "none",
+                  },
+                },
+                (step.action === "reword" ? step.message : step.original).split("\n")[0],
+              ),
+              h(ui.Button, { ...small, disabled: index === 0, "aria-label": sdk.t("rebase.up"), title: sdk.t("rebase.up"), onClick: () => move(index, -1) }, "↑"),
+              h(ui.Button, { ...small, disabled: index === steps.length - 1, "aria-label": sdk.t("rebase.down"), title: sdk.t("rebase.down"), onClick: () => move(index, 1) }, "↓"),
+            ),
+          ),
+        ),
+        h(ui.Textarea, {
+          rows: 5,
+          value: current ? current.message : "",
+          disabled: !worded || busy,
+          onValueChange: (message) => change(active, { message }),
+          "aria-label": sdk.t("rebase.message"),
+          placeholder: sdk.t("rebase.message"),
+        }),
+      ),
+    );
+  }
+
   /** A commit's message and files, or with `stash` those of changes put aside. */
   function Details({ root, commit, stash }) {
     const [details, setDetails] = useState(null);
@@ -295,6 +460,9 @@ export default function define(sdk) {
     const [resetting, setResetting] = useState(null);
     const [branching, setBranching] = useState(null);
     const [dropping, setDropping] = useState(null);
+    const [tagging, setTagging] = useState(null);
+    const [untagging, setUntagging] = useState(null);
+    const [rebasing, setRebasing] = useState(null);
     const listRef = useRef(null);
     // Counts what was asked for, so that a late answer does not replace a newer one.
     const asked = useRef(0);
@@ -414,7 +582,7 @@ export default function define(sdk) {
         await sdk.saveFiles();
         const answer = await sdk.backend.call(method, { root, ...params });
         if (answer && answer.conflicts) ui.toast({ tone: "warning", title: sdk.t("log.conflicts") });
-        else ui.toast({ tone: "success", title: done });
+        else ui.toast({ tone: "success", title: typeof done === "function" ? done(answer) : done });
         setError(null);
         return true;
       } catch (failed) {
@@ -438,6 +606,18 @@ export default function define(sdk) {
       }
     };
 
+    /** Opens the rebase dialog once it is known what it replays. */
+    const askRebase = async (commit) => {
+      try {
+        await sdk.saveFiles();
+        const plan = await sdk.backend.call("rebasePlan", { root, commit: commit.hash });
+        setError(null);
+        setRebasing({ ...plan, from: commit.hash });
+      } catch (failed) {
+        setError(failure(failed));
+      }
+    };
+
     const entries = (commit) => {
       const short = commit.hash.slice(0, 8);
       const entry = (id, onSelect, disabled) => ({ kind: "item", id, label: sdk.t(`log.menu.${id}`, { name: branchName }), disabled: Boolean(disabled) || busy, onSelect });
@@ -456,6 +636,19 @@ export default function define(sdk) {
         entry("reset", () => void askReset(commit)),
         entry("checkout", () => void act("checkoutCommit", { commit: commit.hash }, sdk.t("branch.checkedOut", { name: short }))),
         entry("branch", () => setBranching(commit)),
+        entry("rebase", () => void askRebase(commit), merge),
+        { kind: "separator" },
+        entry("tag", () => setTagging(commit)),
+        ...commit.refs
+          .filter((ref) => ref.startsWith("tag: "))
+          .flatMap((ref) => {
+            const name = ref.slice(5);
+            const item = (id, onSelect) => ({ kind: "item", id: `${id}:${name}`, label: sdk.t(`log.menu.${id}`, { name }), disabled: busy, onSelect });
+            return [
+              item("pushTag", () => void act("pushTag", { name }, (answer) => sdk.t("tag.pushed", { name, remote: answer.remote }))),
+              item("deleteTag", () => setUntagging(name)),
+            ];
+          }),
       ];
     };
 
@@ -638,6 +831,39 @@ export default function define(sdk) {
         onReset: async (mode) => {
           await act("reset", { commit: resetting.hash, mode }, sdk.t("reset.done", { name: branchName, commit: resetting.hash.slice(0, 8) }));
           setResetting(null);
+        },
+      }),
+      h(NewTag, {
+        at: tagging,
+        busy,
+        onClose: () => setTagging(null),
+        onCreate: async (name, message) => {
+          await act("newTag", { name, commit: tagging.hash, message }, sdk.t("branch.created", { name }));
+          setTagging(null);
+        },
+      }),
+      h(RebaseDialog, {
+        plan: rebasing,
+        busy,
+        error: rebasing ? error : null,
+        onClose: () => setRebasing(null),
+        onRebase: async (steps) => {
+          if (await act("rebase", { commit: rebasing.from, steps }, sdk.t("rebase.done"))) setRebasing(null);
+        },
+      }),
+      h(ui.ConfirmDialog, {
+        open: untagging !== null,
+        onOpenChange: (open) => !busy && !open && setUntagging(null),
+        title: sdk.t("tag.deleteTitle", { name: untagging || "" }),
+        message: sdk.t("tag.deleteMessage"),
+        confirmLabel: sdk.t("branch.deleteConfirm"),
+        cancelLabel: sdk.t("commit.cancel"),
+        closeLabel: sdk.t("commit.close"),
+        danger: true,
+        busy,
+        onConfirm: async () => {
+          await act("deleteTag", { name: untagging }, sdk.t("tag.deleted", { name: untagging }));
+          setUntagging(null);
         },
       }),
       h(NewBranch, {

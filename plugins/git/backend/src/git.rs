@@ -62,7 +62,7 @@ impl Git {
             .stderr(Stdio::piped());
         let failed = |reason: String| {
             Error::new("git.failed")
-                .with("command", args.first().copied().unwrap_or_default())
+                .with("command", command_of(args))
                 .with("reason", reason)
         };
         let mut child = command.spawn().map_err(|e| failed(e.to_string()))?;
@@ -90,6 +90,15 @@ impl Git {
         self.run(root, args, input)
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
     }
+}
+
+/// The command in `args`, after the settings (`-c name=value`) given before it.
+fn command_of<'a>(args: &[&'a str]) -> &'a str {
+    let mut rest = args;
+    while let ["-c", _, more @ ..] = rest {
+        rest = more;
+    }
+    rest.first().copied().unwrap_or_default()
 }
 
 /// `paths` as git reads path specs from its standard input with `--pathspec-file-nul`.

@@ -31,6 +31,13 @@
 //!   (`{root, commit, action}`) and `stashDetails` (`{root, commit}`): changes put aside (see
 //!   [`stash`]).
 //!
+//! Tags (see [`tags`]): `newTag` (`{root, name, commit, message?}`), `deleteTag` and `pushTag`
+//! (`{root, name}`). An interactive rebase (see [`rebase`]): `rebasePlan` (`{root, commit}`) →
+//! the commits it replays, `rebase` (`{root, commit, steps}`).
+//!
+//! It makes projects by cloning a repository: the generator `clone` of the platform's point
+//! `org.devlive.devforge.platform.projectGenerator` (see [`remotes::clone`]).
+//!
 //! Conflicts (see [`conflicts`]): `mergeSides` (`{root, path}`) → the three versions for the
 //! merge editor; `resolve` (`{root, path, text}`); `acceptSide` (`{root, paths, side}`, `ours`
 //! or `theirs`); `abort` and `proceed` (`{root}`) for the operation in progress, which `view`
@@ -53,10 +60,12 @@ pub mod git;
 pub mod history;
 pub mod marks;
 pub mod ops;
+pub mod rebase;
 pub mod remotes;
 pub mod repos;
 pub mod stash;
 pub mod status;
+pub mod tags;
 
 use std::path::{Path, PathBuf};
 
@@ -187,6 +196,29 @@ struct BranchArgs {
     switch: bool,
     #[serde(default)]
     force: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct TagArgs {
+    root: PathBuf,
+    name: String,
+    #[serde(default)]
+    commit: String,
+    #[serde(default)]
+    message: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RebaseArgs {
+    root: PathBuf,
+    commit: String,
+    steps: Vec<rebase::Step>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct GenerateArgs {
+    directory: PathBuf,
+    options: remotes::CloneOptions,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -455,6 +487,39 @@ impl GitPlugin {
                     commits::reset(git, root, &commit, mode).map(|()| Value::Null)
                 })
             }
+            "newTag" | "deleteTag" | "pushTag" => {
+                let TagArgs {
+                    root,
+                    name,
+                    commit,
+                    message,
+                } = parse(params)?;
+                self.write(host, project, &root, |git, root| match method {
+                    "newTag" => {
+                        tags::create(git, root, &name, &commit, &message).map(|()| Value::Null)
+                    }
+                    "deleteTag" => tags::delete(git, root, &name).map(|()| Value::Null),
+                    _ => {
+                        let auth = remotes::Auth::new(|at| account_credential(host, at));
+                        tags::push(git, root, &name, &auth)
+                    }
+                })
+            }
+            "rebasePlan" => {
+                let RevisionArgs { root, commit } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                rebase::plan(&self.git()?, &root, &commit)
+            }
+            "rebase" => {
+                let RebaseArgs {
+                    root,
+                    commit,
+                    steps,
+                } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    rebase::run(git, root, &commit, &steps)
+                })
+            }
             "leaving" => {
                 let RevisionArgs { root, commit } = parse(params)?;
                 let root = Self::repository(project, &root)?;
@@ -589,6 +654,11 @@ impl Plugin for GitPlugin {
             ("blame", blame_method) if blame_method == ANNOTATE => {
                 let AnnotateArgs { path, text } = parse(args)?;
                 blame::annotate(&self.git()?, &path, &text)
+            }
+            ("clone", "generate") => {
+                let GenerateArgs { directory, options } = parse(args)?;
+                let auth = remotes::Auth::new(|at| account_credential(cx.host(), at));
+                remotes::clone(&self.git()?, &directory, &options, &auth).map(|()| Value::Null)
             }
             ("agent", "run") => agent::run(&self.git()?, args),
             ("changes", "base") => {

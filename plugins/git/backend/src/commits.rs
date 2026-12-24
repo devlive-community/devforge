@@ -25,7 +25,7 @@ pub enum Reset {
 }
 
 /// Fails with `git.commit-unknown` unless `hash` is one of the repository's commits; its parents.
-fn parents(git: &Git, root: &Path, hash: &str) -> Result<Vec<String>> {
+pub(crate) fn parents(git: &Git, root: &Path, hash: &str) -> Result<Vec<String>> {
     let unknown = || Error::new("git.commit-unknown").with("commit", hash);
     if !hash_like(hash) {
         return Err(unknown());
@@ -37,7 +37,7 @@ fn parents(git: &Git, root: &Path, hash: &str) -> Result<Vec<String>> {
 }
 
 /// Fails with `git.operation-in-progress` in the middle of a merge, rebase and so on.
-fn check_idle(git: &Git, root: &Path) -> Result<()> {
+pub(crate) fn check_idle(git: &Git, root: &Path) -> Result<()> {
     match conflicts::operation(git, root)? {
         Some(operation) => {
             Err(Error::new("git.operation-in-progress").with("operation", operation.command()))
@@ -132,4 +132,4 @@ pub fn checkout(git: &Git, root: &Path, hash: &str) -> Result<()> {
 
 #[cfg(test)]
 #[path = "commits_test.rs"]
-mod tests;
+pub(crate) mod tests;

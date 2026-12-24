@@ -2,7 +2,7 @@ use super::*;
 
 /// A repository whose `main` has the commits `base`, `two` and `three`, each changing `f.txt`
 /// or adding `g.txt`; `None` without git here.
-fn repository() -> Option<(tempfile::TempDir, Git)> {
+pub(crate) fn repository() -> Option<(tempfile::TempDir, Git)> {
     let git = Git::located().ok()?;
     let temp = tempfile::tempdir().expect("temp");
     let root = temp.path();
@@ -24,7 +24,7 @@ fn repository() -> Option<(tempfile::TempDir, Git)> {
     Some((temp, git))
 }
 
-fn hash(git: &Git, root: &Path, revision: &str) -> String {
+pub(crate) fn hash(git: &Git, root: &Path, revision: &str) -> String {
     let out = git.text(root, &["rev-parse", revision], None).expect("rev");
     out.trim().to_string()
 }
@@ -34,7 +34,7 @@ fn subject(git: &Git, root: &Path) -> String {
     out.expect("log").trim().to_string()
 }
 
-fn text(root: &Path, file: &str) -> String {
+pub(crate) fn text(root: &Path, file: &str) -> String {
     std::fs::read_to_string(root.join(file)).expect("read")
 }
 

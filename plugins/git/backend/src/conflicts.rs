@@ -39,7 +39,7 @@ impl Operation {
 }
 
 /// The repository's own folder (`.git`, or where a worktree's points).
-fn git_dir(git: &Git, root: &Path) -> Result<PathBuf> {
+pub(crate) fn git_dir(git: &Git, root: &Path) -> Result<PathBuf> {
     let out = git.text(root, &["rev-parse", "--absolute-git-dir"], None)?;
     Ok(PathBuf::from(out.trim_end_matches(['\n', '\r'])))
 }
