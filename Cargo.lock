@@ -1451,6 +1451,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-css-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-dap-bridge"
 version = "0.2.0"
 dependencies = [

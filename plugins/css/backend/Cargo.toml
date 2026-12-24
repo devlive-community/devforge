@@ -1,0 +1,26 @@
+# The CSS plugin's own code: what the editor asks about style sheets.
+# Built into the plugin package as `bin/<target>/devforge-css`; the IDE starts it as a
+# process plugin.
+[package]
+name = "devforge-css-backend"
+description = "The CSS plugin's process: completion and descriptions in style sheets"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-css"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

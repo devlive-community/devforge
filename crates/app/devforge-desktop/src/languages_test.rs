@@ -116,6 +116,7 @@ fn the_official_plugins_declare_valid_languages() {
     assert_eq!(
         ids,
         [
+            "css",
             "dockerfile",
             "groovy",
             "java",
@@ -123,6 +124,7 @@ fn the_official_plugins_declare_valid_languages() {
             "json",
             "kotlin",
             "properties",
+            "scss",
             "sql",
             "typescript",
             "xml",

@@ -1,0 +1,42 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.css"
+name = "plugin.css.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. The words of CSS
+# are compiled into it; their terms are in backend/data/README.txt.
+runtime = "process"
+entry = "bin/{target}/devforge-css{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# How style sheets write comments and strings.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "css"
+extensions = [".css"]
+blockComments = [["/*", "*/"]]
+strings = ['"', "'"]
+escape = "\\"
+wordChars = "_-"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "scss"
+extensions = [".scss", ".less"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"', "'"]
+escape = "\\"
+wordChars = "_-$"
+
+# Properties, values, at-rules, pseudo-classes and the file's variables; in pages and Vue
+# components inside of <style>.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "css"
+language = "css"
+impl = "css"
+extensions = [".css", ".scss", ".less", ".html", ".htm", ".vue"]
+capabilities = ["completion", "hover"]
+triggers = [":", "@", "$", "-"]
