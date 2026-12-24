@@ -70,6 +70,17 @@ pub struct ActionDef {
     pub placements: Vec<Placement>,
 }
 
+impl ActionDef {
+    /// Whether its command is one of its plugin's own that no code registered: the plugin's UI
+    /// modules take it, in the window it is run in.
+    pub fn is_for_ui(&self, commands: &CommandRegistry) -> bool {
+        self.command
+            .strip_prefix(self.plugin.as_str())
+            .is_some_and(|rest| rest.starts_with('.'))
+            && commands.info(&self.command).is_none()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupDef {
     pub id: String,
@@ -210,8 +221,8 @@ fn children<'a>(
                     continue;
                 }
                 let enabled = action.role.is_some()
-                    || (commands.info(&action.command).is_some()
-                        && commands.is_enabled(&action.command, context));
+                    || action.is_for_ui(commands)
+                    || commands.is_enabled(&action.command, context);
                 out.push(MenuNode::Action {
                     id: action.id.clone(),
                     plugin: action.plugin.clone(),

@@ -187,3 +187,26 @@ fn replaces_by_id_and_removes_a_plugin() {
     menus.remove_plugin(&platform());
     assert!(menus.resolve("Main", &HashMap::new(), &commands).is_empty());
 }
+
+#[test]
+fn a_command_of_the_plugin_s_ui_is_on() {
+    let menus = MenuRegistry::new();
+    let (commands, _scope) = commands(&[]);
+    menus.add_group(group("Vcs", false, &["Main"]));
+    let plugin = PluginId::parse("com.example.git").expect("id");
+    for (id, command) in [
+        ("fetch", "com.example.git.commit.fetch"),
+        ("other", "com.example.gitlab.fetch"),
+        ("gone", "com.example.java.run"),
+    ] {
+        menus.add_action(ActionDef {
+            plugin: plugin.clone(),
+            ..action(id, command, &["Vcs"])
+        });
+    }
+    let context: HashMap<String, Value> = HashMap::new();
+    assert_eq!(
+        shape(&menus.resolve("Main", &context, &commands)),
+        "fetch (other) (gone)"
+    );
+}

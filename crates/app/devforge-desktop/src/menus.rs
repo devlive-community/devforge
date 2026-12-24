@@ -848,12 +848,7 @@ impl Menus {
         {
             return Err(Error::new("menu.action.unavailable").with("action", id));
         }
-        // A plugin's own command that no code registered goes to its UI modules in the window.
-        let own = format!("{}.", action.plugin);
-        if self.commands.info(&action.command).is_none()
-            && action.plugin.as_str() != PLATFORM
-            && action.command.starts_with(&own)
-        {
+        if action.is_for_ui(&self.commands) {
             self.windows.notify(
                 window,
                 PLUGIN_COMMAND,
