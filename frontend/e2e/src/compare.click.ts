@@ -40,6 +40,8 @@ test("a scratch file is made, edited and found again", async () => {
   try {
     await page.getByRole("treeitem", { name: "one.txt" }).waitFor();
     await choose(page, "File", "New Scratch File…");
+    // The menu is answered a moment later; what is typed goes to the list then, without a click.
+    await dialog.locator("input:focus").waitFor();
     await page.keyboard.type("sql");
     await dialog.getByRole("option", { name: /SQL/ }).waitFor();
     await page.keyboard.press("Enter");
