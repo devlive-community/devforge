@@ -6,6 +6,14 @@ Configurations live in `.devforge/run/`, one TOML file per configuration. You ca
 
 In a `package.json`, click the mark beside a script to run it. DevForge uses the package manager that `package.json` or the nearest lock file names (npm, pnpm, Yarn, or Bun), and npm otherwise. **Run Current File** runs a JavaScript or TypeScript file with Node.js; TypeScript files need Node.js 22.18 or later.
 
+## Run somewhere else
+
+Plugins can add run targets: other places than this computer to run and debug a configuration in. The Run Targets plugin of DevForge Ultimate adds Docker containers, other computers over SSH, and, on Windows, Linux distributions in WSL.
+
+Choose the target under **Runs on** in the configuration window. **Targets…** opens the window to add, test, and remove targets. They are kept in `.devforge/targets.toml`, which you can share with the project.
+
+DevForge builds the project on this computer first, then runs it on the target. The target needs what runs the program, such as a Java runtime. For SSH, sign-in has to work with a key and without questions. Coverage can only be measured on this computer.
+
 ## Read the run console
 
 Use the title bar to run or stop a configuration. The Run tool window shows standard output and standard error. It also accepts input where the running process supports it. Each execution has its own state.
