@@ -1,0 +1,20 @@
+// What the tests of the menus share (menus.click.ts, popups.click.ts).
+
+/** Items that rightly show nothing here, each with the reason. */
+export const QUIET: Record<string, string> = {
+  "Open…": "the system's dialog, which is cancelled",
+  "Open File…": "the system's dialog, which is cancelled",
+  "Import Settings…": "the system's dialog, which is cancelled",
+  "Save All": "nothing is unsaved",
+  Undo: "nothing was typed; see editing.click.ts",
+  Redo: "nothing was undone; see editing.click.ts",
+  Copy: "goes to the clipboard",
+  Paste: "a page may not read the clipboard",
+  "Shrink Selection": "nothing was expanded; see editing.click.ts",
+  "Select in Project View": "the file is selected there already",
+  Minimize: "there is no window",
+  Zoom: "there is no window",
+};
+
+/** The project whose `script.sql` the menus are opened on. */
+export const FILES = { "script.sql": "create table users (id int, name text);\n\nselect name from users;\n", "notes.json": "{}\n", "queries/all.sql": "select 1;\n" };

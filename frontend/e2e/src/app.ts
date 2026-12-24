@@ -1,7 +1,7 @@
 // The application in a browser without a window: the real pages, core and plugins on a scratch
 // project. Everything a test makes is in one temporary folder, removed at its end.
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -36,8 +36,15 @@ function address(host: ChildProcess): Promise<string> {
   });
 }
 
+interface Options {
+  /** Commits the files to a Git repository. */
+  git?: boolean;
+  /** Plugins to leave out, by the last part of their ids. */
+  without?: string[];
+}
+
 /** Opens a project of `files` (path to text). */
-export async function open(files: Record<string, string>): Promise<App> {
+export async function open(files: Record<string, string>, { git = false, without = [] }: Options = {}): Promise<App> {
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
@@ -51,7 +58,23 @@ export async function open(files: Record<string, string>): Promise<App> {
     mkdirSync(dirname(join(project, path)), { recursive: true });
     writeFileSync(join(project, path), text);
   }
-  const host = spawn(HOST, [PAGE, join(folder, "home"), project, PLUGINS], { stdio: ["ignore", "pipe", "inherit"] });
+  if (git) {
+    const who = ["-c", "user.name=Click Test", "-c", "user.email=click@example.com", "-c", "commit.gpgsign=false"];
+    for (const args of [["init", "-q", "-b", "main"], ["add", "."], [...who, "commit", "-q", "-m", "Start"]]) {
+      execFileSync("git", args, { cwd: project });
+    }
+  }
+  let plugins = PLUGINS;
+  if (without.length > 0) {
+    plugins = join(folder, "plugins");
+    mkdirSync(plugins);
+    for (const id of readdirSync(PLUGINS)) {
+      if (!without.some((name) => id.endsWith(`.${name}`))) {
+        cpSync(join(PLUGINS, id), join(plugins, id), { recursive: true, mode: constants.COPYFILE_FICLONE });
+      }
+    }
+  }
+  const host = spawn(HOST, [PAGE, join(folder, "home"), project, plugins], { stdio: ["ignore", "pipe", "inherit"] });
   const ended = new Promise((done) => host.once("exit", done));
   let browser: Browser | undefined;
   const stop = async () => {
@@ -94,7 +117,7 @@ export async function open(files: Record<string, string>): Promise<App> {
 async function visible(page: Page): Promise<string> {
   const elements = await page.locator("body").ariaSnapshot();
   const editor = await page.evaluate(() =>
-    [...document.querySelectorAll(".cm-line, .cm-df-breakpoint")].map((e) => e.textContent).concat(String(getSelection())),
+    [...document.querySelectorAll(".cm-line, .cm-df-breakpoint, .cm-df-annotation")].map((e) => e.textContent).concat(String(getSelection())),
   );
   return [elements, ...editor].join("\n");
 }
@@ -121,6 +144,10 @@ export async function changes(page: Page, before: string): Promise<boolean> {
 
 /** Opens a file at the top of the project from the project view, with the cursor on `line`. */
 export async function openFile(page: Page, name: string, line = 1): Promise<void> {
+  const project = page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Project", exact: true });
+  await project.waitFor();
+  // Another tool window may have its place.
+  if (!(await page.getByRole("region", { name: "Project", exact: true }).isVisible())) await project.click();
   await page.getByRole("treeitem", { name }).dblclick();
   await page.getByRole("tab", { name }).first().waitFor();
   await page.locator(".cm-line:visible").nth(line - 1).click();
@@ -139,4 +166,63 @@ export async function slow(page: Page, ms: number): Promise<void> {
 export async function choose(page: Page, menu: string, item: string): Promise<void> {
   await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
   await page.getByRole("menu").getByRole("menuitem").filter({ has: page.getByText(item, { exact: true }) }).click();
+}
+
+/** The items of the open menu, a submenu's as `Submenu > Item`, and which of them are off. */
+async function itemsOf(page: Page, level = 0, under = ""): Promise<{ label: string; off: boolean }[]> {
+  const menu = page.getByRole("menu").nth(level);
+  const found: { label: string; off: boolean }[] = [];
+  for (const item of await menu.locator(":scope > [role=menuitem]").all()) {
+    const label = (await item.locator("> span").first().textContent()) ?? "";
+    if ((await item.getAttribute("aria-haspopup")) === null) {
+      found.push({ label: under + label, off: (await item.getAttribute("aria-disabled")) === "true" });
+      continue;
+    }
+    await item.hover();
+    await page.getByRole("menu").nth(level + 1).waitFor();
+    found.push(...(await itemsOf(page, level + 1, `${under}${label} > `)));
+  }
+  return found;
+}
+
+/** Chooses `path` (`Submenu > Item`) in the open menu. */
+async function choosePath(page: Page, path: string): Promise<void> {
+  const labels = path.split(" > ");
+  for (const [level, label] of labels.entries()) {
+    const item = page.getByRole("menu").nth(level).locator(":scope > [role=menuitem]").filter({ has: page.getByText(label, { exact: true }) });
+    if (level < labels.length - 1) {
+      await item.hover();
+      await page.getByRole("menu").nth(level + 1).waitFor();
+    } else await item.click();
+  }
+}
+
+/**
+ * The items of a menu that are off or did nothing a user can see, but for those `quiet` gives a
+ * reason for.
+ * `prepare` brings the page to where the menu is opened, and `show` opens it.
+ */
+export async function silentItems(app: App, quiet: Record<string, string>, prepare: () => Promise<void>, show: () => Promise<void>): Promise<string[]> {
+  const { page } = app;
+  await prepare();
+  await settled(page);
+  await show();
+  await page.getByRole("menu").first().waitFor();
+  const items = await itemsOf(page);
+  const silent: string[] = [];
+  for (const { label: item, off } of items) {
+    if (item in quiet) continue;
+    if (off) {
+      silent.push(`${item} (off)`);
+      continue;
+    }
+    await app.reload();
+    await prepare();
+    const before = await settled(page);
+    await show();
+    await page.getByRole("menu").first().waitFor();
+    await choosePath(page, item);
+    if (!(await changes(page, before))) silent.push(item);
+  }
+  return silent;
 }

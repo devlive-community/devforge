@@ -131,7 +131,10 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          # 25 for the build tools' sidecar; the last one is what the plugins are built with.
+          java-version: |
+            25
+            21
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -145,7 +148,7 @@ jobs:
       - run: pnpm --filter @devforge/app build
       - run: cargo xtask bundle-plugins
       - run: cargo build -p devforge-desktop --features headless --example page_host --locked
-      - run: pnpm --filter @devforge/e2e click
+      - run: JAVA_HOME="$JAVA_HOME_25_X64" pnpm --filter @devforge/e2e click
         env:
           # The runner has it installed.
           CLICK_BROWSER: chrome
