@@ -211,6 +211,9 @@
       "type-mismatch": "设置 {key} 的值类型不对：{reason}",
       "sync": {
         "io": "无法使用同步设置的文件夹：{reason}"
+      },
+      "detect": {
+        "unavailable": "暂时无法查找程序"
       }
     },
     "search": {
@@ -1306,6 +1309,17 @@
       "others": "{count, plural, =0 {还没有其他电脑使用这个文件夹} other {与另外 # 台电脑同步}}",
       "at": "上次比较时间：{time}",
       "left": "同步的内容包括外观、编辑器、模板和系统设置、快捷键，以及插件的开关、数字和选项。网络和 AI 设置、密码、路径以及已安装的插件不会同步。"
+    },
+    "path": {
+      "browse": "浏览",
+      "chooseFile": "选择程序…",
+      "chooseFolder": "选择文件夹…",
+      "looking": "正在查找…",
+      "found": "已找到：{path}",
+      "none": "本机没有找到，请安装或在这里选择",
+      "downloads": "本机没有找到，由 DevForge 自动下载",
+      "uses": "正在使用：{path}",
+      "missing": "{path} 不存在或不可用"
     }
   },
   "plugins": {
