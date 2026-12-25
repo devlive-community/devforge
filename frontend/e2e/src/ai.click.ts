@@ -1,6 +1,7 @@
 // The chat and the agent, answered by a model of the test's own on this computer.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { type IncomingMessage, type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -621,6 +622,38 @@ test("what the user has for every project counts, is remembered with approval an
     await row.getByRole("button", { name: "commits", exact: true }).waitFor();
     await row.getByRole("button", { name: "Remove commits" }).click();
     await page.getByRole("button", { name: "Move to trash" }).click();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+test("the agent commits the files it names once that is approved", async () => {
+  let result = "";
+  const { server, url } = await model((request) => {
+    const told = request.messages.find((message) => message.role === "tool");
+    if (told) {
+      result = String(told.content);
+      return { delta: { role: "assistant", content: "Committed it." }, finish: "stop" };
+    }
+    const input = JSON.stringify({ message: "docs: say more\n\nSo it is clear.", paths: ["a.txt"] });
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "git_commit", arguments: input } }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "a.txt": "x\n", "b.txt": "y\n" }, { settings: settings(url), git: true });
+  const { page } = app;
+  try {
+    writeFileSync(join(app.project, "a.txt"), "x and more\n");
+    writeFileSync(join(app.project, "b.txt"), "not this\n");
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Commit a.txt");
+    await box.press("Enter");
+    const approve = window.getByRole("button", { name: "Approve", exact: true });
+    await approve.waitFor();
+    await approve.click();
+    await window.getByText("Committed it.").waitFor({ timeout: 30_000 });
+    assert.match(result, /1 file\(s\): a\.txt/);
   } finally {
     await app.close();
     server.close();
