@@ -695,6 +695,18 @@
     },
     "resolver": {
       "cycle": "The plugins depend on each other in a cycle: {plugins}",
+      "explain": {
+        "api-missing": "{plugin} {version} needs {api} {required}, which this version of DevForge does not have",
+        "api-version": "{plugin} {version} needs {api} {required}, but this version of DevForge has {actual}",
+        "declared-incompatible-by": "{other} {otherVersion} does not work together with {plugin} {version}",
+        "incompatible-with": "{plugin} {version} does not work together with {other} {otherVersion}",
+        "no-versions": "{plugin} is not available",
+        "outside-range": "{plugin} is there in version {version}, not in {range}",
+        "pinned": "{plugin} is held at version {range}",
+        "platform": "{plugin} {version} needs DevForge {required}, but this is {actual}",
+        "required-by": "{by} needs {plugin} {range}",
+        "required-by-user": "{plugin} {range} is wanted"
+      },
       "no-solution": "The dependencies of {plugin} cannot be met",
       "too-complex": "The plugin dependencies are too complex to work out"
     },

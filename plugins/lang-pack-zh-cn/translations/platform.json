@@ -695,6 +695,18 @@
     },
     "resolver": {
       "cycle": "插件之间存在循环依赖：{plugins}",
+      "explain": {
+        "api-missing": "{plugin} {version} 需要 {api} {required}，当前版本的 DevForge 没有提供",
+        "api-version": "{plugin} {version} 需要 {api} {required}，当前版本的 DevForge 提供的是 {actual}",
+        "declared-incompatible-by": "{other} {otherVersion} 不能与 {plugin} {version} 同时使用",
+        "incompatible-with": "{plugin} {version} 不能与 {other} {otherVersion} 同时使用",
+        "no-versions": "{plugin} 不可用",
+        "outside-range": "现有的 {plugin} 版本是 {version}，不符合 {range}",
+        "pinned": "{plugin} 固定在版本 {range}",
+        "platform": "{plugin} {version} 需要 DevForge {required}，当前版本是 {actual}",
+        "required-by": "{by} 需要 {plugin} {range}",
+        "required-by-user": "需要 {plugin} {range}"
+      },
       "no-solution": "无法满足 {plugin} 的依赖",
       "too-complex": "插件依赖过于复杂，无法求解"
     },

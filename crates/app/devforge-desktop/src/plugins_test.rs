@@ -323,6 +323,22 @@ fn the_user_s_copy_wins_and_disabled_or_unresolved_plugins_stay_out() {
 }
 
 #[test]
+fn a_plugin_without_its_license_is_listed_with_the_whole_error() {
+    let f = fixture("en-US");
+    let manifest = maven_manifest("1.0.0", ">=0.1.0").replacen(
+        "[plugin]\n",
+        "[plugin]\nedition = \"ultimate\"\n",
+        1,
+    );
+    install(&f.bundled, MAVEN, &[("plugin.toml", manifest)]);
+    f.load(&DisabledList::default());
+    let listed = f.plugins.list("");
+    let problem = listed[0].problem.as_ref().expect("a problem");
+    assert_eq!(problem.code(), "plugin.entitlement.missing");
+    assert_eq!(problem.param("plugin"), Some(&MAVEN.into()));
+}
+
+#[test]
 fn a_disabled_plugin_is_listed_by_its_translated_name() {
     let f = fixture("en-US");
     let mut files = maven_files("1.0.0", ">=0.1.0");

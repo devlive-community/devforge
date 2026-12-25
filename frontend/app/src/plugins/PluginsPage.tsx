@@ -1,3 +1,4 @@
+import type { DfpError } from "@devforge/protocol";
 import { Badge, Button, Checkbox, ConfirmDialog, IconButton, Input, ScrollArea, Spinner, Switch, Tabs, toast } from "@devforge/ui";
 import { History, PackagePlus, Search, Settings, ShieldAlert, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -8,6 +9,7 @@ import { errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
 import { openSettings } from "../settings/store.ts";
 import { Marketplace, RevokedNotice, useMarket } from "./Marketplace.tsx";
+import { problemText } from "./problems.ts";
 
 /** The settings dialog's page managing plugins. */
 export const PLUGINS_PAGE = "plugins";
@@ -20,7 +22,7 @@ interface PluginSummary {
   version: string;
   state: "installed" | "resolved" | "resolveFailed" | "active" | "unloaded" | "disabled" | "pendingRestart" | "quarantined";
   origin: "bundled" | "user";
-  problem: string | null;
+  problem: DfpError | null;
   removable: boolean;
   rollback: string | null;
 }
@@ -29,7 +31,7 @@ interface ChangeReport {
   applied: boolean;
   restartRequired: boolean;
   cascade: string[];
-  problems: string[];
+  problems: DfpError[];
 }
 
 interface PackageInfo {
@@ -160,16 +162,10 @@ async function call<T>(method: string, params: unknown): Promise<T> {
   return client.request<T>(method, params);
 }
 
-/** A problem code in words: the host's message if it has one, else the code. */
-function problemText(code: string): string {
-  const key = `errors.${code}`;
-  return i18n.exists(key) ? String(i18n.t(key as never)) : code;
-}
-
 /** Tells the user what a change did when it did not simply apply. */
-function report(result: ChangeReport) {
+function report(result: ChangeReport, plugins: PluginSummary[]) {
   if (result.restartRequired) toast({ title: i18n.t("plugins.restartRequired"), tone: "warning" });
-  else if (result.problems.length > 0) toast({ title: result.problems.map(problemText).join("; "), tone: "warning" });
+  else if (result.problems.length > 0) toast({ title: result.problems.map((problem) => problemText(problem, plugins)).join("; "), tone: "warning" });
 }
 
 function StateBadge({ plugin }: { plugin: PluginSummary }) {
@@ -289,7 +285,7 @@ export function PluginsPage({ settingsOf, onSettings }: { settingsOf: (plugin: s
   const change = async (method: string, params: unknown) => {
     setBusy(true);
     try {
-      report(await call<ChangeReport>(method, params));
+      report(await call<ChangeReport>(method, params), plugins ?? []);
     } catch (reason) {
       toast({ title: errorText(reason), tone: "danger" });
     } finally {
@@ -410,7 +406,7 @@ export function PluginsPage({ settingsOf, onSettings }: { settingsOf: (plugin: s
                             <StateBadge plugin={plugin} />
                           </div>
                           <div className="truncate font-mono text-[11px] text-fg-subtle">{plugin.id}</div>
-                          {plugin.problem && <div className="text-xs text-danger">{problemText(plugin.problem)}</div>}
+                          {plugin.problem && <div className="text-xs text-danger">{problemText(plugin.problem, plugins)}</div>}
                         </div>
                         {page && (
                           <IconButton size="sm" label={t("plugins.settingsOf", { name })} icon={<Settings size={14} />} onClick={() => onSettings(page)} />

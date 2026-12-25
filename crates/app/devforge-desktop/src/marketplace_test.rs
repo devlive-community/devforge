@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use devforge_base::PluginId;
+use devforge_base::{Error, PluginId};
 use devforge_plugin_manager::{DisabledList, PackageBuilder, PluginState};
 use devforge_plugin_manifest::Manifest;
 use devforge_plugin_repository::{RepositoryEditor, RepositoryKeys, Texts};
@@ -181,7 +181,7 @@ fn a_repository_that_cannot_be_read_is_reported() {
     );
     let view = marketplace.refresh();
     assert_eq!(
-        view.repositories[0].problem.as_deref(),
+        view.repositories[0].problem.as_ref().map(Error::code),
         Some("marketplace.root-unreadable")
     );
     assert!(marketplace.entries("", "en").is_empty());

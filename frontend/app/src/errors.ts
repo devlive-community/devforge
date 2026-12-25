@@ -17,7 +17,24 @@ export function errorText(reason: unknown): string {
  * The message for an error the core reported: its own, or that of the plugin it came from, when
  * the error names one (`plugin`) and the plugin has words for it.
  */
-export function errorMessage({ code, params }: DfpError): string {
+export function errorMessage(error: DfpError): string {
+  const reasons = unmet(error);
+  return reasons.length > 0 ? reasons.map(message).join("; ") : message(error);
+}
+
+/**
+ * What stands in the way of a plugin's dependencies: such an error is a chain of all there is to
+ * say. That the plugin itself is wanted goes without saying.
+ */
+function unmet(error: DfpError): DfpError[] {
+  const found: DfpError[] = [];
+  for (let at: DfpError | undefined = error; at?.code.startsWith("resolver."); at = at.cause) {
+    if (at.code.startsWith("resolver.explain.") && at.code !== "resolver.explain.required-by-user") found.push(at);
+  }
+  return found;
+}
+
+function message({ code, params }: DfpError): string {
   const key = `errors.${code}`;
   if (i18n.exists(key)) return String(i18n.t(key as never, (params ?? {}) as never));
   const plugin = params?.plugin;

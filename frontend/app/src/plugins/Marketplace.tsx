@@ -1,3 +1,4 @@
+import type { DfpError } from "@devforge/protocol";
 import { Badge, Button, Empty, Input, ScrollArea, Spinner, toast } from "@devforge/ui";
 import { RefreshCw, Search, ShieldAlert, Store } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -12,7 +13,7 @@ interface RepositoryView {
   id: string;
   name: string;
   url: string;
-  problem: string | null;
+  problem: DfpError | null;
 }
 
 interface RevokedView {
@@ -48,12 +49,6 @@ async function call<T>(method: string, params: unknown): Promise<T> {
   const client = await core();
   if (!client) throw new Error("no core");
   return client.request<T>(method, params);
-}
-
-/** A problem code in words: the host's message if it has one, else the code. */
-function problemText(code: string): string {
-  const key = `errors.${code}`;
-  return i18n.exists(key) ? String(i18n.t(key as never)) : code;
 }
 
 /** The marketplace's state, kept current as the core refreshes it. */
@@ -173,7 +168,7 @@ export function Marketplace({ view, busy, onReview }: { view: MarketView | null;
       </div>
       {problems.map((repository) => (
         <div key={repository.id} className="pb-2 text-xs text-warning">
-          {t("marketplace.unreachable", { name: repository.name, reason: problemText(repository.problem ?? "") })}
+          {t("marketplace.unreachable", { name: repository.name, reason: errorText(repository.problem) })}
         </div>
       ))}
       <ScrollArea className="-mx-5 flex-1 border-t border-border px-5">

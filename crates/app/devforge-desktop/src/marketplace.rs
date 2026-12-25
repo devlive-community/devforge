@@ -96,14 +96,14 @@ pub(crate) fn repository_fetch(url: &str, downloads: &Arc<Downloads>) -> Arc<dyn
 }
 
 /// A repository's state, for the page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepositoryView {
     pub id: String,
     pub name: String,
     pub url: String,
-    /// The error code of its last refresh, if it failed.
-    pub problem: Option<String>,
+    /// Why its last refresh failed, if it did.
+    pub problem: Option<Error>,
 }
 
 /// An installed plugin version a repository revoked (and that was disabled for it).
@@ -116,7 +116,7 @@ pub struct RevokedView {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketView {
     pub repositories: Vec<RepositoryView>,
@@ -151,7 +151,7 @@ pub struct Entry {
 struct State {
     /// By repository id: the client, and what it was made from (address and root hash).
     clients: BTreeMap<String, (String, RepositoryClient)>,
-    problems: BTreeMap<String, String>,
+    problems: BTreeMap<String, Error>,
     revoked: Vec<RevokedView>,
     refreshed: bool,
 }
@@ -267,9 +267,7 @@ impl Marketplace {
             for definition in &definitions {
                 if let Err(error) = self.refresh_one(&mut state, definition) {
                     tracing::info!(code = error.code(), %error, repository = definition.url, "a plugin repository was not read");
-                    state
-                        .problems
-                        .insert(definition.id.clone(), error.code().to_string());
+                    state.problems.insert(definition.id.clone(), error);
                 }
             }
             state.refreshed = true;

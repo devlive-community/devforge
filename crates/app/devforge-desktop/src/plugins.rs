@@ -141,7 +141,7 @@ pub struct Targets {
 }
 
 /// One plugin as `plugins/list` shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginSummary {
     pub id: PluginId,
@@ -153,7 +153,7 @@ pub struct PluginSummary {
     pub state: PluginState,
     pub origin: Origin,
     /// Why it does not contribute, if it does not.
-    pub problem: Option<String>,
+    pub problem: Option<Error>,
     /// Whether the user may remove it (it is not shipped with the application).
     pub removable: bool,
     /// The version a rollback returns to, if one is kept.
@@ -161,7 +161,7 @@ pub struct PluginSummary {
 }
 
 /// What a change did, for the page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeReport {
     /// Whether it took effect now.
@@ -170,8 +170,8 @@ pub struct ChangeReport {
     pub restart_required: bool,
     /// Other plugins the change stopped, started or switched with it.
     pub cascade: Vec<PluginId>,
-    /// Error codes of what went wrong on the side, or why a restart is needed.
-    pub problems: Vec<String>,
+    /// What went wrong on the side, or why a restart is needed.
+    pub problems: Vec<Error>,
 }
 
 impl ChangeReport {
@@ -181,19 +181,19 @@ impl ChangeReport {
                 applied: true,
                 restart_required: false,
                 cascade: cascade.into_iter().collect(),
-                problems: failed.iter().map(|e| e.code().to_string()).collect(),
+                problems: failed,
             },
             ChangeOutcome::RestartRequired { reasons } => Self {
                 applied: false,
                 restart_required: true,
                 cascade: Vec::new(),
-                problems: reasons.iter().map(|e| e.code().to_string()).collect(),
+                problems: reasons,
             },
             ChangeOutcome::PendingRestart { problems } => Self {
                 applied: false,
                 restart_required: true,
                 cascade: Vec::new(),
-                problems: problems.iter().map(|e| e.code().to_string()).collect(),
+                problems,
             },
         }
     }
@@ -814,7 +814,7 @@ impl Plugins {
                         .problem
                         .as_ref()
                         .or_else(|| failures.get(&id))
-                        .map(|p| p.code().to_string()),
+                        .cloned(),
                     removable: record.origin == Origin::User,
                     rollback: user
                         .and_then(|dirs| kept_version(dirs, &id))
