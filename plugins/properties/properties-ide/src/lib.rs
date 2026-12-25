@@ -3,6 +3,8 @@
 //! selection ranges and problems (a malformed `\u` escape, a key given twice). All offsets are
 //! bytes; ranges go as `[start, end]`.
 
+mod entries;
+
 use std::collections::{BTreeMap, HashSet};
 
 use devforge_properties_parser::unescape;
@@ -10,6 +12,8 @@ use devforge_properties_syntax::kinds::{COMMENT, KEY, NEWLINE, PROPERTY, VALUE, 
 use devforge_syntax::{NodeOrToken, SyntaxNode, SyntaxToken, TextRange};
 use serde::Serialize;
 use serde_json::Value;
+
+pub use entries::{Entry, entries, escape_key, escape_value};
 
 /// The longest value shown next to a key in the outline.
 const DETAIL_MAX: usize = 80;

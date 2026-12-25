@@ -14,6 +14,10 @@ entry = "bin/{target}/devforge-properties{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# Which project a file belongs to is known from its opening.
+[activation]
+on = ["workspaceContains:**/messages*.properties", "workspaceContains:**/ValidationMessages*.properties", "workspaceContains:**/*_??.properties"]
+
 # How properties files write comments, for the id index. Only `#`: `!` is common inside values.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "properties"
@@ -26,3 +30,43 @@ lineComments = ["#"]
 id = "properties"
 impl = "properties"
 extensions = [".properties"]
+
+# Files that differ only in their language, such as messages.properties and
+# messages_de.properties, beside each other: what is missing shows, texts are changed in place.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "translations"
+anchor = "bottom"
+title = "toolwindow.translations"
+icon = "languages"
+module = "ui/translations/index.js"
+
+# Code that names a key of theirs: completes it, leads to it, and shows its texts.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "translations-java"
+language = "java"
+extensions = [".java"]
+impl = "translations"
+capabilities = ["completion", "definition", "hover"]
+triggers = ["\"", "{"]
+adds = true
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "translations-kotlin"
+language = "kotlin"
+extensions = [".kt"]
+impl = "translations"
+capabilities = ["completion", "definition", "hover"]
+triggers = ["\"", "{"]
+adds = true
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "translations-html"
+language = "html"
+extensions = [".html", ".htm"]
+impl = "translations"
+capabilities = ["completion", "definition", "hover"]
+triggers = ["{"]
+adds = true
+
+[permissions]
+ui = ["toolwindow", "ui-module"]
