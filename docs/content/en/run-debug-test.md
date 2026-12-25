@@ -14,6 +14,17 @@ Choose the target under **Runs on** in the configuration window. **Targets…** 
 
 DevForge builds the project on this computer first, then runs it on the target. The target needs what runs the program, such as a Java runtime. For SSH, sign-in has to work with a key and without questions. Coverage can only be measured on this computer.
 
+## Open a project on another computer
+
+The Remote Development plugin of DevForge Ultimate opens projects that stay on another computer. Editing happens in a window here; code analysis, Git, terminals, builds, and debugging run there, with the tools installed there.
+
+Open the Remote Projects tool window, choose **Add…**, and name the host (`user@host` or a name from your SSH configuration) and the project folder. **Open** shows the project in a window of its own, with the host beside its name. The first time, DevForge copies its server to `~/.devforge/server` on that computer.
+
+- The other computer runs Linux or macOS. Sign-in has to work with a key and without questions, and the host must already be known to `ssh`.
+- When the connection is lost, the window offers to reconnect. Programs started from it end with the connection.
+- Passwords and tokens entered in the window are not kept after it closes.
+- For networks without GitHub, set the folder with the server packages in the plugin’s settings.
+
 ## Read the run console
 
 Use the title bar to run or stop a configuration. The Run tool window shows standard output and standard error. It also accepts input where the running process supports it. Each execution has its own state.
