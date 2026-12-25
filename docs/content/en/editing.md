@@ -163,6 +163,10 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 - When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files; the call shows how each one is getting on. They use the same model and count towards your use of it.
 
+### Commands that keep running
+
+The agent can leave a server or a watcher running while it goes on, reads later what it says and ends it. Such a command shows in the **Run** window like any other run: you see its output, stop it there, or run it again. It keeps running when the agent is done. An ordinary command that is stopped or takes too long ends together with everything it started.
+
 ### Finding and keeping sessions
 
 The name of the session at the top of the window opens the list of the project's sessions. What you type there is looked for in everything you and the agent said, not only in the titles. The arrow beside it saves the session as a Markdown file: what was said and which tools were used, without the contents the tools returned. Point at an answer to copy it.
