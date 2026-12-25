@@ -68,16 +68,33 @@ impl Adapter {
 
 #[test]
 fn a_program_stops_at_a_breakpoint() {
+    stops(&[], |dir| dir.to_path_buf());
+}
+
+/// As with a short name on Windows: Node.js runs the file under another name than its real one.
+#[cfg(unix)]
+#[test]
+fn a_program_run_through_a_link_stops_as_well() {
+    stops(&["--preserve-symlinks-main"], |dir| {
+        fs::create_dir(dir.join("real")).expect("real");
+        std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).expect("link");
+        dir.join("link")
+    });
+}
+
+fn stops(options: &[&str], project: impl Fn(&Path) -> std::path::PathBuf) {
     let Some(node) = on_path("node").filter(|node| check_version(node).is_ok()) else {
         eprintln!("skipped: no Node.js 22 here");
         return;
     };
     let dir = tempfile::tempdir().expect("project");
-    let file = dir.path().join("a.js");
+    let root = project(dir.path());
+    let file = root.join("a.js");
     fs::write(&file, "let total = 40;\ntotal += 2;\nconsole.log(total);\n").expect("file");
-    let launch = json!({ "command": node, "args": [file], "env": {}, "cwd": dir.path() });
-    let answer = answer(dir.path(), launch).expect("answer");
+    let launch = json!({ "command": node, "args": [file], "env": {}, "cwd": root });
+    let answer = answer(&root, launch).expect("answer");
     let mut program = Command::new(&node)
+        .args(options)
         .args([
             answer["launch"]["args"][0].as_str().expect("inspect"),
             file.to_str().expect("file"),
@@ -131,7 +148,9 @@ fn a_program_stops_at_a_breakpoint() {
 
 impl Adapter {
     fn ask_when_stopped(&mut self) -> Value {
-        assert_eq!(self.event("stopped")["reason"], "breakpoint");
+        // One that ran to its end does not stop any more.
+        let told = self.until(|m| m["event"] == "stopped" || m["event"] == "terminated");
+        assert_eq!(told["body"]["reason"], "breakpoint", "{told}");
         self.ask("stackTrace", json!({ "threadId": 1 }))["stackFrames"][0].clone()
     }
 }

@@ -197,8 +197,9 @@ async function setBreakpoints({ source, breakpoints: wanted = [] }) {
       for (const [id, script] of mapped) await setMapped(path, breakpoint, id, script);
       if (mapped.length > 0) continue;
       const answer = await inspect("Debugger.setBreakpointByUrl", {
-        // Jest runs files under their path, Node.js under their address.
-        urlRegex: `^(?:${literal(pathToFileURL(path).href)}|${literal(path)})$`,
+        // Jest runs files under their path, Node.js under their address, which may lead through
+        // a link or, on Windows, have a folder's short name.
+        urlRegex: `^(?:${[...new Set([path, source.path])].flatMap((p) => [pathToFileURL(p).href, p]).map(literal).join("|")})$`,
         lineNumber: breakpoint.asked - 1,
         condition: conditionOf(breakpoint),
       });
@@ -269,7 +270,8 @@ let pausing = false;
 
 const on = {
   "Debugger.scriptParsed": ({ scriptId, url, sourceMapURL }) => {
-    scripts.set(scriptId, { url, file: url.startsWith("file:") ? fileURLToPath(url) : isAbsolute(url) ? url : undefined, mapUrl: sourceMapURL });
+    const file = url.startsWith("file:") ? fileURLToPath(url) : isAbsolute(url) ? url : undefined;
+    scripts.set(scriptId, { url, file: file && realOf(file), mapUrl: sourceMapURL });
   },
   "Debugger.breakpointResolved": ({ breakpointId, location }) => {
     const breakpoint = owners.get(breakpointId);
