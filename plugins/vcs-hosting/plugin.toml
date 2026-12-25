@@ -45,7 +45,7 @@ module = "ui/pulls/issues.js"
 [[extensions."org.devlive.devforge.platform.aiTool"]]
 id = "createPull"
 tool = "create_pull_request"
-instructions = "Open a pull request (merge request on GitLab) from the branch checked out, on GitHub, GitLab or Gitee, only when the user asked for one. The branch must be pushed first (git_push). body is Markdown: what changed and why. base is the branch to merge into, the project's default one when left out. Answers its address."
+instructions = "Open a pull request (merge request on GitLab) from the branch checked out, on GitHub, GitLab or Gitee, only when the user asked for one. The branch must be pushed first (git_push). body is Markdown: what changed and why. base is the branch to merge into, the project's default one when left out. repository is the repository's folder, needed only when the project has several. Answers its address."
 risk = "execute"
 impl = "agent"
 
@@ -57,7 +57,7 @@ properties.title = { type = "string", minLength = 1 }
 properties.body = { type = "string" }
 properties.base = { type = "string" }
 properties.draft = { type = "boolean" }
-properties.repository = { type = "string", description = "The repository's folder, needed only when the project has several." }
+properties.repository = { type = "string" }
 
 # The user's accounts with the services, on the Accounts settings page: signed in with a code
 # approved in the browser (where the IDE has an application with the service) or a token, and
