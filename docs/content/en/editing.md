@@ -156,6 +156,17 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 **Review changes** in the AI Agent window still takes back whole steps, whether you accepted them or not.
 
+### While the agent works
+
+- For a longer task the agent keeps a list of its steps above the text box and marks each one as it goes.
+- Type into the text box and choose **Add** to give it more to consider while it works. It takes that along with its next step. If it ends before that, your text is put back into the box.
+
+### Rules for a project
+
+Put an `AGENTS.md` file into the project's root folder to tell the agent how to work there: how to build and test, which conventions count, what to leave alone. It goes along with every task. An `AGENTS.md` in a folder below counts for the files in that folder and goes along once the agent has to do with one of them.
+
+The file cannot allow what the mode or you do not: changes and commands need the same approval as before. Files listed in `.devforge/aiignore` are not read.
+
 ### What the agent can use of the IDE
 
 Besides reading, searching and editing files and running commands, the AI Agent works with what the IDE knows of your project:
