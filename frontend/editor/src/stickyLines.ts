@@ -12,6 +12,8 @@ import { type OutlineNode, currentStructure, outlinePath } from "./structure.ts"
 const MOST = 4;
 /** How far into a node its name is looked for: comments and annotations may come first. */
 const FAR = 4000;
+/** What the user scrolls with, besides the keys that move the cursor. */
+const SCROLLED_BY = ["wheel", "pointerdown", "touchmove"] as const;
 
 /** The lines found, by node; nodes are made anew when the text changes. */
 const headers = new WeakMap<OutlineNode, number>();
@@ -69,6 +71,8 @@ interface Measured {
   width: number;
   left: number;
   height: number;
+  /** Whether the line of the cursor is under the rows. */
+  covers: boolean;
 }
 
 class StickyLines implements PluginValue {
@@ -78,6 +82,8 @@ class StickyLines implements PluginValue {
   height = 0;
   /** What was drawn, to leave it alone while nothing changes. */
   drawn = "";
+  /** Whether the text was last scrolled to show the cursor, not by the user. */
+  follows = false;
 
   constructor(view: EditorView) {
     this.view = view;
@@ -85,8 +91,13 @@ class StickyLines implements PluginValue {
     this.box.hidden = true;
     view.dom.append(this.box);
     view.scrollDOM.addEventListener("scroll", this.look, { passive: true });
+    for (const by of SCROLLED_BY) view.scrollDOM.addEventListener(by, this.leave, { passive: true });
     this.look();
   }
+
+  readonly leave = () => {
+    this.follows = false;
+  };
 
   readonly look = () => {
     this.view.requestMeasure({ key: this, read: () => this.read(), write: (found) => this.write(found) });
@@ -95,6 +106,7 @@ class StickyLines implements PluginValue {
   update(update: ViewUpdate): void {
     const outline = currentStructure(update.startState).outline !== currentStructure(update.state).outline;
     if (update.docChanged || outline) this.drawn = "";
+    if (update.transactions.some((transaction) => transaction.scrollIntoView)) this.follows = true;
     if (update.docChanged || outline || update.geometryChanged || update.viewportChanged) this.look();
   }
 
@@ -113,8 +125,11 @@ class StickyLines implements PluginValue {
         rows.push(from);
       }
     }
+    const cursor = rows.length > 0 && this.follows ? view.coordsAtPos(view.state.selection.main.head) : null;
+    const under = box.top + rows.length * height;
     return {
       rows,
+      covers: cursor !== null && cursor.bottom > box.top && cursor.top < under - 2,
       height,
       top: scrollDOM.offsetTop,
       width: scrollDOM.clientWidth,
@@ -122,7 +137,9 @@ class StickyLines implements PluginValue {
     };
   }
 
-  write({ rows, top, width, left, height }: Measured): void {
+  write({ rows, top, width, left, height, covers }: Measured): void {
+    // Scrolling up to the cursor may lead into another method, whose line is one more.
+    if (covers) queueMicrotask(this.uncover);
     this.rows = rows;
     this.height = height;
     const drawn = `${rows.join()} ${top} ${width} ${left} ${height}`;
@@ -147,7 +164,14 @@ class StickyLines implements PluginValue {
     );
   }
 
+  readonly uncover = () => {
+    if (!this.follows || !this.box.isConnected) return;
+    this.follows = false;
+    this.view.dispatch({ effects: EditorView.scrollIntoView(this.view.state.selection.main.head) });
+  };
+
   destroy(): void {
+    for (const by of SCROLLED_BY) this.view.scrollDOM.removeEventListener(by, this.leave);
     this.view.scrollDOM.removeEventListener("scroll", this.look);
     this.box.remove();
   }

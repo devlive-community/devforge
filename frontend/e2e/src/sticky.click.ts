@@ -23,10 +23,22 @@ test("the class and method of what is shown stay at the top, and lead back", asy
     await kept.filter({ hasText: "int second" }).waitFor();
 
     // The cursor is not left under them.
-    await page.locator(".cm-line:visible").nth(30).click();
+    const clear = async () => {
+      const [cursor, last] = await Promise.all([page.locator(".cm-activeLine").boundingBox(), kept.last().boundingBox()]);
+      return cursor && last && cursor.y >= last.y + last.height - 2 ? "" : `${cursor?.y} is under ${last?.y}`;
+    };
+    await page.locator(".cm-line:visible", { hasText: "from += 50;" }).click();
     for (let i = 0; i < 40; i += 1) await page.keyboard.press("ArrowUp");
-    const [cursor, last] = await Promise.all([page.locator(".cm-activeLine").boundingBox(), kept.last().boundingBox()]);
-    assert.ok(cursor && last && cursor.y >= last.y + last.height - 2, `${cursor?.y} is under ${last?.y}`);
+    // The text is scrolled in the next frame.
+    await page.waitForTimeout(80);
+    assert.equal(await clear(), "");
+    // Nor on the way up into the method before, whose line is one more than between them.
+    for (let i = 0; i < 20; i += 1) {
+      await page.keyboard.press("ArrowUp");
+      await page.waitForTimeout(80);
+      assert.equal(await clear(), "", `${i} lines further up`);
+    }
+    await scroll(130);
 
     await kept.filter({ hasText: "int second" }).click();
     await page.locator(".cm-activeLine", { hasText: "int second" }).waitFor();
