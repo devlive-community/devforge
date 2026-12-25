@@ -178,6 +178,8 @@ The files cannot allow what the mode or you do not: changes and commands need th
 
 ### Commands and skills
 
+Type `@` in the text box of the AI Agent or the AI Chat to mention something: a list offers the kinds of mention and the files, folders, and symbols whose names match. Choose with the arrow keys and Tab or Enter.
+
 Drag a file or folder from the project view, or an editor tab, onto the text box to mention it. Files named in the conversation open in the editor when you click them.
 
 Type `/` in the text box for what is asked often. Every project has `/explain`, `/fix`, `/init` (writes `AGENTS.md`), `/review`, and `/test`. Keep your own in the project; one of the same name takes the place of a built-in one:
