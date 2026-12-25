@@ -26,6 +26,7 @@ import { QuitDialog } from "./quit/QuitDialog.tsx";
 import { TelemetryQuestion } from "./telemetry/Telemetry.tsx";
 import { RefactorPreview } from "./refactor/RefactorPreview.tsx";
 import { ConnectionLost } from "./remote/ConnectionLost.tsx";
+import { PasteDialog } from "./run/PasteDialog.tsx";
 import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
 import { RunWidget } from "./run/RunWidget.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
@@ -69,6 +70,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <GenerateChooser />
       <HierarchyView />
       <RunConfigurationsDialog />
+      <PasteDialog />
       <QuitDialog />
       <TelemetryQuestion />
       <ConnectionLost />

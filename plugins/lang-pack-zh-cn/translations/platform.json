@@ -301,6 +301,10 @@
       "request-failed": "语言服务器 {server} 无法响应：{message}"
     },
     "run": {
+      "threads": {
+        "unsupported": "无法查看这类程序的线程",
+        "not-running": "程序没有在运行"
+      },
       "unavailable": "运行功能不可用",
       "project": {
         "none": "这个窗口没有打开项目"
@@ -899,6 +903,7 @@
     "aiDocument": "用 AI 生成文档注释",
     "aiFix": "用 AI 修复",
     "aiTests": "用 AI 生成测试",
+    "pasteOutput": "查看粘贴的输出…",
     "reloadClasses": "重新加载已修改的代码",
     "buildModule": "构建当前文件所在模块"
   },
@@ -1602,6 +1607,17 @@
     "aiExternalAgent": "外部 Agent"
   },
   "run": {
+    "paste": {
+      "title": "粘贴的输出",
+      "hint": "粘贴来自任何地方的异常堆栈、线程转储或日志，其中提到的本项目文件会变成链接。",
+      "label": "输出内容",
+      "show": "显示"
+    },
+    "threads": {
+      "show": "查看线程在做什么",
+      "title": "{name} 的线程",
+      "deadlock": "死锁：这些线程互相等待，不会再继续"
+    },
     "notRunning": "没有正在运行的内容",
     "command": {
       "title": "命令行",

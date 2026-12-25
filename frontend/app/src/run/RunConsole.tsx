@@ -2,7 +2,7 @@
 // it ended, and a line to type into its input.
 
 import { Empty, IconButton, Input, Spinner, cn } from "@devforge/ui";
-import { Globe, Play, Square, X } from "lucide-react";
+import { Globe, Layers, Play, Square, X } from "lucide-react";
 import type { TFunction } from "i18next";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,7 +15,7 @@ import { CoverageList } from "./CoverageList.tsx";
 import { useCoverage } from "./coverageStore.ts";
 import { ProblemList } from "./ProblemList.tsx";
 import { problemsOf } from "./problems.ts";
-import { build, closeExecution, run, sendInput, show, stop, useRun } from "./store.ts";
+import { build, closeExecution, run, sendInput, show, showThreads, stop, useRun } from "./store.ts";
 import { TestDetails, TestTree } from "./TestPanel.tsx";
 
 /** The plugin of a run configuration type (`<plugin>/<id>`), whose messages word its errors. */
@@ -51,6 +51,7 @@ function StateDot({ execution }: { execution: Execution }) {
 /** How the execution ended, as the last line of its output. */
 function Ending({ execution }: { execution: Execution }) {
   const { t } = useTranslation();
+  if (execution.note) return null;
   if (execution.state === "starting") {
     return (
       <div className="flex items-center gap-2 py-1 text-fg-muted">
@@ -99,8 +100,8 @@ function Output({ execution }: { execution: Execution }) {
   const { t } = useTranslation();
   const output = useRun((state) => state.outputs[execution.id]);
   const box = useRef<HTMLDivElement>(null);
-  /** Whether the view follows new output: it does until the user scrolls up. */
-  const follow = useRef(true);
+  /** Whether the view follows new output: it does until the user scrolls up. A note is read from its start. */
+  const follow = useRef(!execution.note);
 
   useLayoutEffect(() => {
     const element = box.current;
@@ -247,7 +248,7 @@ export function RunConsole() {
       )}
       {!showsPast && current && (
       <div className="flex min-h-0 flex-1">
-        <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border py-1.5">
+        {!current.note && <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border py-1.5">
           <IconButton size="sm" label={t("run.console.rerun")} icon={<Play size={14} />} onClick={() => void (current.build ? build(current.build) : run(current.name, modeOf(current)))} />
           <IconButton
             size="sm"
@@ -256,11 +257,14 @@ export function RunConsole() {
             disabled={!isActive(current)}
             onClick={() => void stop(current.id)}
           />
+          {current.threads && (
+            <IconButton size="sm" label={t("run.threads.show")} icon={<Layers size={14} />} disabled={current.state !== "running"} onClick={() => void showThreads(current)} />
+          )}
           {current.state === "running" &&
             current.addresses?.map((address) => (
               <IconButton key={address} size="sm" label={t("run.console.open", { address })} icon={<Globe size={14} />} onClick={() => openUrl(address)} />
             ))}
-        </div>
+        </div>}
         {current.tests && (
           <TestTree
             key={current.id}

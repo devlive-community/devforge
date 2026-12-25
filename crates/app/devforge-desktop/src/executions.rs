@@ -87,7 +87,7 @@ use crate::projects::Shell;
 use crate::run_addresses::Addresses;
 use crate::run_configurations::{
     self, BUILD, BuildAction, Configuration, DEBUG, LAUNCH, LOCATE, MAKE, MODULE, PLACES, PRODUCE,
-    RunTypes, Starter, TypeDef,
+    RunTypes, Starter, THREADS, TypeDef,
 };
 use crate::run_history::RunHistory;
 use crate::sessions::{Windows, from_value, lock, to_value};
@@ -311,6 +311,8 @@ struct Inner {
     /// Whether the user stopped it.
     stopped: bool,
     pid: Option<u32>,
+    /// What it was started with.
+    program: Option<String>,
     stdin: Option<ChildStdin>,
     output: VecDeque<Chunk>,
     size: usize,
@@ -328,6 +330,8 @@ struct Execution {
     mode: Mode,
     /// What it does with the whole project, for one that runs no configuration.
     build: Option<BuildAction>,
+    /// Whether its type can tell what its threads do.
+    threads: bool,
     /// Its tests, for a type that runs tests.
     tests: Option<Mutex<Tests>>,
     /// Whether only some of the tests run.
@@ -360,6 +364,7 @@ impl Execution {
             "debug": self.mode == Mode::Debug,
             "coverage": self.mode == Mode::Coverage,
             "tests": self.tests.is_some(),
+            "threads": self.threads,
             "build": self.build,
             "state": inner.phase,
             "exitCode": inner.exit_code,
@@ -1129,6 +1134,12 @@ impl Executions {
             started: now_millis(),
             mode,
             build,
+            threads: build.is_none()
+                && configuration.target.is_none()
+                && self
+                    .types
+                    .get(&configuration.kind)
+                    .is_some_and(|d| d.threads),
             tests: tests.then(Mutex::default),
             partial,
             measured: OnceLock::new(),
@@ -1141,6 +1152,7 @@ impl Executions {
                 error: None,
                 stopped: false,
                 pid: None,
+                program: None,
                 stdin: None,
                 output: VecDeque::new(),
                 size: 0,
@@ -1842,6 +1854,7 @@ impl Executions {
             let mut inner = lock(&execution.inner);
             inner.phase = Phase::Running;
             inner.pid = Some(child.id());
+            inner.program = Some(launch.program.clone());
             inner.stdin = child.stdin.take();
             inner.stopped
         };
@@ -2062,6 +2075,35 @@ impl Executions {
             implementation,
             LOCATE,
             &json!({ "project": self.root(&execution.window)?, "location": location }),
+            Duration::from_secs(30),
+        )
+    }
+
+    /// What the threads of execution `id` do, as its type's code tells: `{text, deadlock?}`.
+    pub fn threads(&self, id: u64) -> Result<Value> {
+        let execution = self.get(id)?;
+        let def = self
+            .types
+            .get(&execution.kind)
+            .filter(|_| execution.threads);
+        let Some((def, Starter::Code { implementation })) = def.as_ref().map(|d| (d, &d.starter))
+        else {
+            return Err(Error::new("run.threads.unsupported").with("type", execution.kind.clone()));
+        };
+        let (pid, program) = {
+            let inner = lock(&execution.inner);
+            (inner.pid, inner.program.clone())
+        };
+        let pid = pid.ok_or_else(|| Error::new("run.threads.not-running"))?;
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        caller(
+            &def.plugin,
+            implementation,
+            THREADS,
+            &json!({ "project": self.root(&execution.window)?, "pid": pid, "program": program }),
             Duration::from_secs(30),
         )
     }
@@ -2293,6 +2335,11 @@ impl Executions {
         router.request("run/locate", move |params, _context| {
             let params: LocateParams = from_value(params)?;
             this.locate(params.execution, &params.location)
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/threads", move |params, _context| {
+            let params: ExecutionParams = from_value(params)?;
+            this.threads(params.execution)
         })?;
         let this = Arc::clone(self);
         router.request("run/stop", move |params, _context| {

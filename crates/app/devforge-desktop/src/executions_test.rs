@@ -331,6 +331,61 @@ fn a_plugin_runs_a_configuration_of_its_own_type_without_saving_it() {
 
 #[cfg(unix)]
 #[test]
+fn a_types_code_tells_what_the_threads_of_its_program_do() {
+    let f = fixture();
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.sample\"\nname = \"n\"\nversion = \"1.0.0\"\n[compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    for (id, threads) in [("app", true), ("plain", false)] {
+        let payload = json!({ "id": id, "title": "t", "impl": "runner", "threads": threads,
+            "schema": { "type": "object" } });
+        f.types.add(type_def(&manifest, &payload).expect("type"));
+    }
+    f.executions
+        .set_caller(|_plugin, _implementation, method, args, _timeout| {
+            Ok(match method {
+                "threads" => {
+                    json!({ "text": format!("{} {}", args["program"], args["pid"].is_u64()) })
+                }
+                _ => json!({ "command": "/bin/sh", "args": ["-c", "read line"] }),
+            })
+        });
+    let own = PluginId::parse("com.example.sample").expect("id");
+    let start = |kind: &str| {
+        let started = f
+            .executions
+            .plugin_request(
+                &own,
+                "run/start",
+                json!({ "window": WINDOW, "configuration": { "name": kind, "type": kind } }),
+            )
+            .expect("start");
+        assert_eq!(started["threads"], json!(kind == "app"));
+        started["id"].as_u64().expect("id")
+    };
+    let (app, plain) = (start("app"), start("plain"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let told = loop {
+        match f.executions.threads(app) {
+            Ok(told) => break told,
+            Err(error) => assert_eq!(error.code(), "run.threads.not-running"),
+        }
+        assert!(std::time::Instant::now() < deadline, "it never ran");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(told["text"], "\"/bin/sh\" true");
+    let refused = f.executions.threads(plain).expect_err("cannot tell");
+    assert_eq!(refused.code(), "run.threads.unsupported");
+    f.executions.input(app, "\n").expect("input");
+    finished(&f, app);
+    let ended = f.executions.threads(app).expect_err("ended");
+    assert_eq!(ended.code(), "run.threads.not-running");
+    f.executions.stop(plain).expect("stop");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_test_type_reports_its_tests_as_a_tree() {
     let f = fixture();
     let manifest = devforge_plugin_manifest::Manifest::parse(

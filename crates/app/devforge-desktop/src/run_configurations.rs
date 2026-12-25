@@ -67,6 +67,11 @@
 //! `{project, action}` it answers `{steps}`, such commands to run one after the other, none when
 //! the project is not one of its.
 //!
+//! A type whose programs can tell what their threads do says so (`threads = true`): its code is
+//! asked `threads` with `{project, pid, program}`, the process and the program it was started
+//! with, and answers `{text, deadlock?}`: the threads, and those that wait for each other for
+//! good, both for the console to show.
+//!
 //! A project keeps its configurations in `.devforge/run/`, one TOML file each, so they can be
 //! shared with the project:
 //!
@@ -120,6 +125,8 @@ pub const BUILD: &str = "build";
 pub const MAKE: &str = "make";
 /// The method a type's code is asked which lines of a file it can run.
 pub const PLACES: &str = "places";
+/// The method a type's code is asked what the threads of a program do.
+pub const THREADS: &str = "threads";
 /// Temporary configurations a project keeps, at most.
 pub const TEMPORARY_LIMIT: usize = 5;
 
@@ -155,6 +162,8 @@ pub struct TypeDef {
     pub builds: bool,
     /// Whether its programs run already and are only debugged.
     pub attaches: bool,
+    /// Whether its code tells what the threads of a program do ([`THREADS`]).
+    pub threads: bool,
     /// The types whose places it takes over.
     pub instead_of: Vec<String>,
     /// How its programs write where they listen ([`crate::run_addresses`]).
@@ -202,6 +211,8 @@ struct TypePayload {
     builds: bool,
     #[serde(default)]
     attaches: bool,
+    #[serde(default)]
+    threads: bool,
     #[serde(default)]
     instead_of: Vec<String>,
     #[serde(default)]
@@ -308,6 +319,7 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
         places: parsed.places,
         builds: parsed.builds,
         attaches: parsed.attaches,
+        threads: parsed.threads,
         instead_of: parsed.instead_of,
         addresses: parsed.addresses,
     })
@@ -354,6 +366,7 @@ pub fn command_type() -> TypeDef {
         places: Vec::new(),
         builds: false,
         attaches: false,
+        threads: false,
         instead_of: Vec::new(),
         addresses: Vec::new(),
     }

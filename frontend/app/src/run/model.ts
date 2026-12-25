@@ -19,6 +19,10 @@ export interface Execution {
   coverage?: boolean;
   /** Whether it runs tests, which it reports as a tree. */
   tests?: boolean;
+  /** Whether its type can tell what its threads do. */
+  threads?: boolean;
+  /** Whether it is only text shown beside the runs, which this page alone knows. */
+  note?: boolean;
   /** What it does with the whole project, for one that runs no configuration. */
   build?: BuildAction | null;
   /** Where its program said it can be reached. */

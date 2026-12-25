@@ -301,6 +301,10 @@
       "request-failed": "The language server {server} could not answer: {message}"
     },
     "run": {
+      "threads": {
+        "unsupported": "What the threads of such a program do cannot be shown",
+        "not-running": "The program is not running"
+      },
       "unavailable": "Running is not available",
       "project": {
         "none": "This window has no project"
@@ -899,6 +903,7 @@
     "aiDocument": "Write Documentation with AI",
     "aiFix": "Fix with AI",
     "aiTests": "Generate Tests with AI",
+    "pasteOutput": "Show Pasted Output…",
     "reloadClasses": "Reload Changed Code",
     "buildModule": "Build Module of Current File"
   },
@@ -1602,6 +1607,17 @@
     "aiExternalAgent": "External Agent"
   },
   "run": {
+    "paste": {
+      "title": "Pasted Output",
+      "hint": "Paste a stack trace, a thread dump or a log from anywhere. Lines that name files of this project become links.",
+      "label": "Output",
+      "show": "Show"
+    },
+    "threads": {
+      "show": "Show what the threads do",
+      "title": "Threads of {name}",
+      "deadlock": "Deadlock: these threads wait for each other and will not go on"
+    },
     "notRunning": "Nothing is running",
     "command": {
       "title": "Command Line",

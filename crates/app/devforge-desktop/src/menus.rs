@@ -100,7 +100,7 @@ pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 pub const RUN_COMMAND: &str = "run/command";
 
 /// Commands the window's run console carries out: (command id, what the page is told).
-const RUN_COMMANDS: [(&str, &str); 18] = [
+const RUN_COMMANDS: [(&str, &str); 19] = [
     ("platform.run.run", "run"),
     ("platform.run.runFile", "runFile"),
     ("platform.run.debugFile", "debugFile"),
@@ -119,6 +119,7 @@ const RUN_COMMANDS: [(&str, &str); 18] = [
     ("platform.debug.stepOut", "stepOut"),
     ("platform.debug.reload", "reload"),
     ("platform.debug.toggleBreakpoint", "toggleBreakpoint"),
+    ("platform.run.paste", "paste"),
 ];
 
 /// Hands a window a command of a plugin's UI modules (`{plugin, command, args}`): a menu
@@ -1805,6 +1806,13 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.editRunConfigurations",
             "action.editRunConfigurations",
             "platform.run.edit",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Run.Configurations"),
+        command(
+            "platform.pasteOutput",
+            "action.pasteOutput",
+            "platform.run.paste",
         )
         .when("window.kind == 'project'")
         .in_group("Run.Configurations"),

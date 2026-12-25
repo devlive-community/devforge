@@ -1,6 +1,7 @@
 // The window's run configurations and executions: kept current from `run/execution` and
 // `run/output`, and the menu's run commands (`run/command`).
 
+import { RequestFailed } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
 import { create } from "zustand";
 
@@ -95,6 +96,8 @@ interface RunStore {
   shown: number | null;
   /** Whether the configurations dialog is open, and the configuration it opens on. */
   editing: { open: boolean; name: string | null };
+  /** Whether the dialog to paste output in is open. */
+  pasting: boolean;
 }
 
 export const useRun = create<RunStore>()(() => ({
@@ -110,6 +113,7 @@ export const useRun = create<RunStore>()(() => ({
   tests: {},
   shown: null,
   editing: { open: false, name: null },
+  pasting: false,
 }));
 
 const SELECTED_KEY = () => {
@@ -209,7 +213,7 @@ function adopt(execution: Execution): void {
   forgetPlaces();
   useRun.setState((state) => {
     // A finished run of it made way in the core.
-    const kept = state.executions.filter((e) => e.id === execution.id || e.name !== execution.name || isActive(e));
+    const kept = state.executions.filter((e) => e.id === execution.id || e.name !== execution.name || e.note || isActive(e));
     const left = (record: Record<number, unknown>) => Object.entries(record).filter(([id]) => kept.some((e) => String(e.id) === id));
     const outputs = Object.fromEntries(left(state.outputs)) as Record<number, Output>;
     const testsKept = Object.fromEntries(left(state.tests)) as Record<number, TestNode[]>;
@@ -292,7 +296,7 @@ export async function stopCurrent(): Promise<void> {
 }
 
 export async function closeExecution(id: number): Promise<void> {
-  await attempt("run/close", { execution: id });
+  if (id >= 0) await attempt("run/close", { execution: id });
   useRun.setState((state) => {
     const executions = state.executions.filter((e) => e.id !== id);
     const { [id]: _gone, ...outputs } = state.outputs;
@@ -311,6 +315,43 @@ export async function sendInput(id: number, text: string): Promise<void> {
 
 export function show(id: number): void {
   useRun.setState({ shown: id });
+}
+
+/** Notes have ids of their own, below those of the core's executions. */
+let noted = 0;
+
+/** Shows `texts` in a tab of the console, where the files they name are links. */
+function note(name: string, texts: [Stream, string][]): void {
+  const id = --noted;
+  const execution: Execution = { id, name, type: "", started: Date.now(), state: "exited", exitCode: null, signal: null, error: null, stopped: false, note: true };
+  const output = texts.reduce((all, [stream, text]) => append(all, stream, text), EMPTY_OUTPUT);
+  forgetPlaces();
+  useRun.setState((state) => ({ executions: [...state.executions, execution], outputs: { ...state.outputs, [id]: output }, shown: id }));
+  revealConsole();
+}
+
+export function setPasting(pasting: boolean): void {
+  useRun.setState({ pasting });
+}
+
+export function showPasted(text: string): void {
+  setPasting(false);
+  note(i18next.t("run.paste.title"), [["stdout", text]]);
+}
+
+/** Shows what the threads of `execution` do right now. */
+export async function showThreads(execution: Execution): Promise<void> {
+  try {
+    const { text, deadlock } = await call<{ text: string; deadlock?: string | null }>("run/threads", { execution: execution.id });
+    const stuck: [Stream, string][] = deadlock ? [["stderr", `${i18next.t("run.threads.deadlock")}\n\n${deadlock}\n\n`]] : [];
+    note(i18next.t("run.threads.title", { name: execution.name }), [...stuck, ["stdout", text]]);
+  } catch (reason) {
+    // The words are those of the plugin that asked the program.
+    const plugin = reason instanceof RequestFailed ? reason.error.params?.plugin : undefined;
+    const client = await core();
+    if (client && typeof plugin === "string") await loadNamespaces(client, [plugin]).catch(() => {});
+    toast({ title: errorText(reason), tone: "danger" });
+  }
 }
 
 /** Opens where a test of execution `id` is written, as its type's plugin finds it. */
@@ -376,7 +417,12 @@ async function reload(): Promise<void> {
     for (const chunk of kept?.chunks ?? []) output = append(output, chunk.stream, chunk.text);
     outputs[execution.id] = output;
   }
-  useRun.setState({ executions, outputs, tests, shown: executions[executions.length - 1]?.id ?? null });
+  useRun.setState((state) => {
+    const notes = state.executions.filter((e) => e.note);
+    for (const { id } of notes) outputs[id] = state.outputs[id] ?? EMPTY_OUTPUT;
+    const all = [...notes, ...executions];
+    return { executions: all, outputs, tests, shown: all[all.length - 1]?.id ?? null };
+  });
 }
 
 interface Chunk {
@@ -458,6 +504,7 @@ export async function connectRun(): Promise<void> {
     else if (command === "debug") void runSelected(true);
     else if (command === "build" || command === "rebuild" || command === "clean" || command === "check") void build(command);
     else if (command === "module") void buildModule();
+    else if (command === "paste") setPasting(true);
     else if (command === "stop") void stopCurrent();
     else if (command === "edit") openConfigurations(useRun.getState().selected);
     else if (command === "toggleBreakpoint") {
