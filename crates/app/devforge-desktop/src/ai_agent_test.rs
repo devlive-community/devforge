@@ -706,3 +706,74 @@ fn unattended_runs_never_wait_and_their_end_is_told() {
         "ai.session-unknown"
     );
 }
+
+#[test]
+fn changes_wait_to_be_looked_at_and_the_model_hears_what_was_put_back() {
+    let fixture = configured();
+    let ide = Arc::new(crate::ai_ide_tools::Ide {
+        symbols: Box::new(|_: &std::path::Path, _: &str, _: usize| Vec::new()),
+        problems: Box::new(|_: &std::path::Path| None),
+        open_files: Box::new(Vec::new),
+        apply: Box::new(|set: devforge_refactor::ChangeSet| {
+            devforge_refactor::apply(&set, &mut Disk)
+        }),
+    });
+    fixture.agents.add_tools(crate::ai_ide_tools::tools(&ide));
+    fixture.agents.set_files(
+        |path| std::fs::read_to_string(path).ok(),
+        |undo| undo.undo(&mut Disk),
+    );
+    fixture
+        .agents
+        .set_apply(|set| devforge_refactor::apply(&set, &mut Disk));
+    let root = fixture.project.path();
+    let run = |session: Option<i64>, call: &str| {
+        let id = session_of(
+            &fixture
+                .agents
+                .start(Task {
+                    session,
+                    ..task(&fixture, call, None)
+                })
+                .expect("start"),
+        );
+        approve_next(&fixture, id);
+        assert_eq!(finished(&fixture, id), "done");
+        id
+    };
+    let id = run(None, r#"call create_file {"path":"n.txt","text":"one\n"}"#);
+    let edit = r#"call edit_file {"path":"a.txt","oldText":"alpha","newText":"beta"}"#;
+    run(Some(id), edit);
+    let waiting = || -> Vec<(String, &'static str)> {
+        fixture
+            .agents
+            .changed_files(root)
+            .expect("changes")
+            .into_iter()
+            .map(|f| (super::relative_to(root, &f.path), f.status))
+            .collect()
+    };
+    assert_eq!(
+        waiting(),
+        [("a.txt".into(), "modified"), ("n.txt".into(), "added")]
+    );
+    fixture.agents.put_back(&root.join("a.txt")).expect("back");
+    fixture
+        .agents
+        .accept_changes(&root.join("n.txt"), None, false)
+        .expect("accept");
+    assert!(waiting().is_empty());
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.txt")).expect("a"),
+        "alpha\n"
+    );
+    run(Some(id), edit);
+    let messages = fixture.agents.open(id).expect("open")["messages"].to_string();
+    assert_eq!(
+        messages
+            .matches("took back some or all of your changes")
+            .count(),
+        1
+    );
+    assert!(messages.contains("\\n- a.txt"), "{messages}");
+}

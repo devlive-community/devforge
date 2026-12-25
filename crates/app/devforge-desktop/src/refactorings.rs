@@ -12,7 +12,7 @@
 //!   it left them (`refactor.undo-stale`); `refactor.nothing-to-undo` when there is none.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, Result};
@@ -90,6 +90,28 @@ fn unsaved(set: &ChangeSet, documents: &Documents) -> Vec<Conflict> {
         .collect()
 }
 
+/// The open files without unsaved changes.
+fn clean(documents: &Documents) -> BTreeSet<PathBuf> {
+    documents
+        .open_documents()
+        .into_iter()
+        .map(|open| PathBuf::from(open.path))
+        .filter(|path| matches!(documents.open_state(path), Some((_, _, false))))
+        .collect()
+}
+
+/// Saves what `undo` tells was written into the editors of `clean` files: what runs next, a
+/// build or a test, reads the disk. Files with changes of the user's stay unsaved.
+fn save_again(documents: &Documents, clean: &BTreeSet<PathBuf>, undo: &Undo) {
+    for path in undo.files().into_iter().filter(|path| clean.contains(path)) {
+        if let Some((id, _, true)) = documents.open_state(&path)
+            && let Err(error) = documents.save(id)
+        {
+            tracing::warn!(code = error.code(), %error, "a changed file was not saved");
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PreviewParams {
@@ -150,13 +172,19 @@ impl Refactorings {
         let _one = lock(&self.applying);
         set.name_changes();
         set.conflicts.extend(unsaved(&set, documents));
-        devforge_refactor::apply(&set, &mut EditorFiles(documents))
+        let clean = clean(documents);
+        let undo = devforge_refactor::apply(&set, &mut EditorFiles(documents))?;
+        save_again(documents, &clean, &undo);
+        Ok(undo)
     }
 
     /// Takes `undo` back. Errors: `refactor.undo-stale` (`path`) when a file changed since.
     pub fn undo_kept_elsewhere(&self, documents: &Documents, undo: &Undo) -> Result<()> {
         let _one = lock(&self.applying);
-        undo.undo(&mut EditorFiles(documents))
+        let clean = clean(documents);
+        undo.undo(&mut EditorFiles(documents))?;
+        save_again(documents, &clean, undo);
+        Ok(())
     }
 
     /// A file's text as a change set sees it: the editor's when open, else the disk's.

@@ -1026,6 +1026,13 @@ impl Core {
                 undoing.undo_kept_elsewhere(&documents, undo)
             },
         );
+        let (reach, applying) = (Arc::downgrade(&documents), Arc::clone(&refactorings));
+        ai_agents.set_apply(move |set| {
+            let documents = reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("ai.tool-unavailable"))?;
+            applying.apply_kept_elsewhere(&documents, set)
+        });
         let ai_acp = Arc::new(crate::ai_acp::ExternalAgents::new(
             Arc::clone(&settings),
             Arc::clone(&ai_egress),

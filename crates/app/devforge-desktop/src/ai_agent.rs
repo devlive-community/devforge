@@ -32,6 +32,7 @@ use devforge_store::{Migration, Store, sql_error};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::ai_agent_changes::{AgentChanges, ChangedFile};
 use crate::ai_context::{AiContext, Mention};
 use crate::ai_egress::{Egress, Exchange};
 use crate::ai_tools::{AgentTool, TextReader, ToolAnswer, ToolCx};
@@ -83,11 +84,17 @@ const MIGRATIONS: &[Migration] = &[
         version: 3,
         sql: "ALTER TABLE ai_agent_session ADD COLUMN earlier TEXT NOT NULL DEFAULT '[]';",
     },
+    Migration {
+        version: 4,
+        sql: AgentChanges::TABLE,
+    },
 ];
 
 pub const DELTA: &str = "aiAgent/delta";
 pub const STEP: &str = "aiAgent/step";
 pub const DONE: &str = "aiAgent/done";
+/// The files with changes to look at are others now, or what they are compared with is.
+pub const CHANGED: &str = "aiAgent/changed";
 /// Sent to plugins allowed to run agents (`ai = ["agent"]`) when one of their sessions ends.
 pub const FINISHED: &str = "ai.agentFinished";
 /// What the model reads when a call of an unattended run would wait for someone's approval.
@@ -380,10 +387,14 @@ pub struct FileReview {
 }
 
 type UndoHook = dyn Fn(&Undo) -> Result<()> + Send + Sync;
+type ApplyHook = dyn Fn(devforge_refactor::ChangeSet) -> Result<Undo> + Send + Sync;
 
 /// Told to the model after the user takes changes back.
 const ROLLED_BACK: &str = "The user took back the changes of these tool calls; the files are \
 as they were before them:";
+/// Begins the note telling the model which of its changes the user put back in the editor.
+const PUT_BACK: &str = "The user took back some or all of your changes in these files. Read them \
+again before you change them, and do not make the same changes again unless asked:";
 
 fn relative_to(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
@@ -415,6 +426,10 @@ pub struct Agents {
     open_text: OnceLock<Box<TextReader>>,
     /// Reads a file as change sets see it, and takes an undo back.
     files: OnceLock<(Box<TextReader>, Box<UndoHook>)>,
+    /// Applies a change set beside the refactorings' own undo.
+    apply: OnceLock<Box<ApplyHook>>,
+    /// What the user has not looked at yet.
+    changes: AgentChanges,
     listeners: Arc<Listeners>,
     live: Mutex<HashMap<i64, Live>>,
     finished: OnceLock<FinishListener>,
@@ -442,6 +457,8 @@ impl Agents {
     ) -> Result<Self> {
         store.migrate(NAMESPACE, MIGRATIONS)?;
         Ok(Self {
+            changes: AgentChanges::new(Arc::clone(&store)),
+            apply: OnceLock::new(),
             store,
             ai,
             egress,
@@ -566,6 +583,71 @@ impl Agents {
         undo: impl Fn(&Undo) -> Result<()> + Send + Sync + 'static,
     ) {
         let _ = self.files.set((Box::new(read), Box::new(undo)));
+    }
+
+    /// How changes are put back file by file.
+    pub fn set_apply(
+        &self,
+        apply: impl Fn(devforge_refactor::ChangeSet) -> Result<Undo> + Send + Sync + 'static,
+    ) {
+        let _ = self.apply.set(Box::new(apply));
+    }
+
+    fn read_file(&self, path: &Path) -> Option<String> {
+        match self.files.get() {
+            Some((read, _)) => read(path),
+            None => std::fs::read_to_string(path).ok(),
+        }
+    }
+
+    fn tell_changed(&self) {
+        self.listeners.notify(CHANGED, json!({}));
+    }
+
+    /// The files of `workspace` whose changes by the agent wait to be looked at.
+    pub fn changed_files(&self, workspace: &Path) -> Result<Vec<ChangedFile>> {
+        self.changes.list(workspace, &|path| self.read_file(path))
+    }
+
+    /// Accepts the changes of `path` that make `base` of the text it is compared with, or all of
+    /// them. With `put_back`, the user took the others back, which the model hears of.
+    pub fn accept_changes(&self, path: &Path, base: Option<String>, put_back: bool) -> Result<()> {
+        if put_back {
+            self.note_put_back(path)?;
+        }
+        self.changes
+            .accept(path, base, &|path| self.read_file(path))?;
+        self.tell_changed();
+        Ok(())
+    }
+
+    fn note_put_back(&self, path: &Path) -> Result<()> {
+        let Some(session) = self.changes.session_of(path)? else {
+            return Ok(());
+        };
+        // A session deleted meanwhile has no one to tell.
+        let Ok((workspace, _)) = self.load(session) else {
+            return Ok(());
+        };
+        self.changes
+            .note_put_back(session, &relative_to(Path::new(&workspace), path))
+    }
+
+    /// Puts `path` back as it was before the changes that wait. Errors: `refactor.*` when it
+    /// cannot be written.
+    pub fn put_back(&self, path: &Path) -> Result<()> {
+        if let Some((_, set)) = self.changes.restoring(path, &|path| self.read_file(path))? {
+            let apply = self
+                .apply
+                .get()
+                .ok_or_else(|| Error::new("ai.tool-unavailable"))?;
+            apply(set)?;
+            self.note_put_back(path)?;
+        }
+        self.changes
+            .accept(path, None, &|path| self.read_file(path))?;
+        self.tell_changed();
+        Ok(())
     }
 
     fn keep_checkpoint(&self, session: i64, call: &Call, files: &[String], undo: &Undo) {
@@ -716,6 +798,8 @@ impl Agents {
                 error
             }
         })?;
+        self.changes.taken_back(Path::new(&workspace), &joined)?;
+        self.tell_changed();
         let ids: Vec<i64> = rows.iter().map(|(checkpoint, _)| checkpoint.id).collect();
         let mut note = String::from(ROLLED_BACK);
         for (checkpoint, _) in &rows {
@@ -1004,6 +1088,13 @@ impl Agents {
             content.push(Block::text(render(&gathered.budgeted.items)));
         }
         content.push(Block::text(text.clone()));
+        if let Some(id) = task.session {
+            let files = self.changes.take_put_back(id)?;
+            if !files.is_empty() {
+                let list: String = files.iter().map(|file| format!("\n- {file}")).collect();
+                content.insert(0, Block::text(format!("{PUT_BACK}{list}")));
+            }
+        }
         let files: BTreeSet<String> = gathered
             .budgeted
             .items
@@ -1349,6 +1440,17 @@ impl Host for RunHost {
                         .collect();
                     self.agents
                         .keep_checkpoint(self.session, call, &touched, &undo);
+                    // No one looks at a background run's files: its plugin shows them.
+                    if !self.unattended {
+                        if let Err(error) =
+                            self.agents
+                                .changes
+                                .record(&self.workspace, self.session, &undo)
+                        {
+                            tracing::warn!(code = error.code(), %error, "an agent's change is not marked");
+                        }
+                        self.agents.tell_changed();
+                    }
                 }
                 self.files.extend(answer.files);
                 Outcome::ok(cut(answer.text))
@@ -1382,6 +1484,17 @@ struct IdParams {
 struct RollbackParams {
     session: i64,
     to: i64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChangeParams {
+    path: PathBuf,
+    /// The text to compare with from now on; none accepts everything.
+    #[serde(default)]
+    base: Option<String>,
+    #[serde(default)]
+    put_back: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1445,6 +1558,31 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
     router.request("aiAgent/rollback", move |params, _context| {
         let params: RollbackParams = from_value(params)?;
         this.rollback(params.session, params.to)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/changes", move |params, _context| {
+        let params: WorkspaceParams = from_value(params)?;
+        match params.workspace {
+            Some(workspace) => to_value(&this.changed_files(&workspace)?),
+            None => Ok(json!([])),
+        }
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/changeBase", move |params, _context| {
+        let params: ChangeParams = from_value(params)?;
+        to_value(&this.changes.base(&params.path)?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/acceptChanges", move |params, _context| {
+        let params: ChangeParams = from_value(params)?;
+        this.accept_changes(&params.path, params.base, params.put_back)?;
+        Ok(Value::Null)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/putBack", move |params, _context| {
+        let params: ChangeParams = from_value(params)?;
+        this.put_back(&params.path)?;
+        Ok(Value::Null)
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/delete", move |params, _context| {

@@ -62,7 +62,8 @@ export interface SyncChannel {
 
 /** How the sync changes what the editor shows, without the changes coming back as typing. */
 export interface SyncView {
-  apply(changes: ChangeSet): void;
+  /** `origin`: why the core changed the text. */
+  apply(changes: ChangeSet, origin: string): void;
   reset(text: string): void;
   length(): number;
 }
@@ -211,7 +212,7 @@ export class DocumentSync {
       incoming = incoming.map(local, true);
     }
     this.#version = params.version;
-    this.#view.apply(incoming);
+    this.#view.apply(incoming, params.origin);
     this.#versionChanged();
     if (this.#retry && this.#inflight) {
       this.#retry = false;

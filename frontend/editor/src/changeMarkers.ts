@@ -176,8 +176,12 @@ export function rollbackSelected(view: EditorView): boolean {
 
 /** Moves the cursor to the next change after it (`forward`) or the one before, round the end. */
 export function gotoChange(view: EditorView, forward: boolean): boolean {
-  const changes = trackedChanges(view.state);
-  if (!changes || changes.length === 0) return false;
+  return gotoAmong(view, trackedChanges(view.state) ?? [], forward);
+}
+
+/** `gotoChange` among `changes`. */
+export function gotoAmong(view: EditorView, changes: readonly LineChange[], forward: boolean): boolean {
+  if (changes.length === 0) return false;
   const { doc } = view.state;
   const here = doc.lineAt(view.state.selection.main.head).number - 1;
   const start = (change: LineChange) => Math.min(change.from, doc.lines - 1);

@@ -60,6 +60,7 @@ import {
   useEditor,
 } from "./store.ts";
 import { choosePlace } from "./PlacePicker.tsx";
+import { markAgentChanges } from "../ai/agentChanges.ts";
 import { closeChange, showChange } from "./ChangePopup.tsx";
 import { chooseGeneration, chooseRow } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
@@ -412,8 +413,9 @@ export function EditorPane({
         if (keys.includes("templates.custom")) loadTemplates();
       });
     });
-    const detachRevealer = attachRevealer(tab.key, ({ line, from, to, name }) => {
+    const detachRevealer = attachRevealer(tab.key, ({ line, from, to, name, text }) => {
       if (!shown.current) return false;
+      if (text && created.revealText(text)) return true;
       return created.reveal(line, from, to, name);
     });
     void loadDecorations(id, created.layers);
@@ -1213,6 +1215,9 @@ export function EditorPane({
       }, BASE_PAUSE_MS);
     };
     askBase();
+    const stopAgent = tab.document.readonly
+      ? undefined
+      : markAgentChanges(created, tab.document.path, () => settled(created.sync));
     // A change shown is out of date once the text changes.
     const stopChangeShown = created.sync.onVersion(closeChange);
     window.addEventListener("focus", askBase);
@@ -1258,6 +1263,7 @@ export function EditorPane({
       stopResults();
       stopCoverage();
       stopChangeShown();
+      stopAgent?.();
       stopBaseSaved?.();
       stopBaseMarks?.();
       window.removeEventListener("focus", askBase);

@@ -15,6 +15,8 @@ export interface Position {
   to: number;
   /** The name declared there: where the place does not hold it, its declaration is shown. */
   name?: string;
+  /** Text to look for: the first place holding it is shown instead. */
+  text?: string | undefined;
 }
 
 /** Shows `position` if its editor is on screen; whether it did. */

@@ -22,6 +22,8 @@ import {
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { AgentChanges } from "./AgentChanges.tsx";
+import { openAt } from "./agentChanges.ts";
 import { AgentReview } from "./AgentReview.tsx";
 import { McpDialog } from "./McpDialog.tsx";
 import { openMcp } from "./mcpStore.ts";
@@ -35,6 +37,7 @@ import {
   interrupted,
   notRun,
   onlyResults,
+  placeOf,
   resultsOf,
   summarizing,
   summary,
@@ -58,6 +61,7 @@ import {
 } from "./agentStore.ts";
 import { Prose } from "./ChatPanel.tsx";
 import { draftBlocks } from "./model.ts";
+import { workspace } from "./store.ts";
 
 const RISK_ICONS: Record<Risk, ReactNode> = {
   read: <Search size={12} />,
@@ -75,6 +79,9 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
   const edit = editOf(call);
   const detail = detailOf(call);
   const waiting = decision === "ask" && !given && !outcome;
+  // Where to look at it in the editor, once it is done.
+  const place = outcome && !outcome.isError ? placeOf(call) : null;
+  const root = workspace();
   const status = waiting ? (
     <span className="text-warning">{t("ai.agent.call.waiting")}</span>
   ) : decision === "deny" ? (
@@ -114,12 +121,23 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
           {RISK_ICONS[call.risk]}
         </span>
         <span className={cn("font-mono text-fg", waiting && "flex-1")}>{call.name}</span>
-        <span
-          className={cn("min-w-0 font-mono", waiting ? "order-last basis-full break-words whitespace-pre-wrap text-fg" : "flex-1 truncate text-fg-muted")}
-          title={summary(call.name, call.input)}
-        >
-          {summary(call.name, call.input)}
-        </span>
+        {place && root ? (
+          <button
+            type="button"
+            title={t("ai.agent.changes.show")}
+            onClick={() => void openAt(`${root}/${place.path}`, place.text)}
+            className="min-w-0 flex-1 truncate rounded text-left font-mono text-fg-muted hover:text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {summary(call.name, call.input)}
+          </button>
+        ) : (
+          <span
+            className={cn("min-w-0 font-mono", waiting ? "order-last basis-full break-words whitespace-pre-wrap text-fg" : "flex-1 truncate text-fg-muted")}
+            title={summary(call.name, call.input)}
+          >
+            {summary(call.name, call.input)}
+          </span>
+        )}
         {status}
       </div>
       {edit && (waiting || !outcome?.isError) ? (
@@ -368,6 +386,7 @@ export function AgentPanel() {
           <div ref={end} />
         </div>
       </ScrollArea>
+      <AgentChanges />
       <div className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
         <Textarea
           rows={3}

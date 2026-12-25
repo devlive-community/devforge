@@ -7,6 +7,7 @@ mod accounts;
 mod acp;
 mod ai_acp;
 mod ai_agent;
+mod ai_agent_changes;
 mod ai_chat;
 mod ai_context;
 mod ai_edit;

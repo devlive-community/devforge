@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callsOf, detailOf, editOf, interrupted, isSummary, modeAmong, modesListed, notRun, onlyResults, resultsOf, summarizing, summary, waitingOf, type Step } from "./agentModel.ts";
+import { callsOf, detailOf, editOf, interrupted, isSummary, modeAmong, modesListed, notRun, onlyResults, placeOf, relativeTo, resultsOf, summarizing, summary, waitingOf, type Step } from "./agentModel.ts";
 
 const read = { id: "1", name: "read_file", input: { path: "a.rs" }, risk: "read" as const };
 const edit = { id: "2", name: "edit_file", input: { path: "a.rs", oldText: "x", newText: "y" }, risk: "edit" as const };
@@ -78,4 +78,17 @@ test("a run is summarizing until its steps tell how that went", () => {
   assert.equal(summarizing([{ kind: "compacting" }, { kind: "compacted", ok: false }]), false);
   assert.equal(isSummary("The conversation so far was replaced by this summary of it.\n\nx"), true);
   assert.equal(isSummary("Summarize the conversation"), false);
+});
+
+test("a call leads to its file, at the text it put there", () => {
+  const call = (name: string, input: unknown) => ({ id: "1", name, input, risk: "edit" as const });
+  assert.deepEqual(placeOf(call("edit_file", { path: "a", oldText: "x", newText: "y" })), { path: "a", text: "y" });
+  assert.deepEqual(placeOf(call("edit_file", { path: "a", oldText: "x", newText: "" })), { path: "a" });
+  assert.equal(placeOf(call("delete_file", { path: "a" })), null);
+});
+
+test("paths are shown from the project's folder", () => {
+  assert.equal(relativeTo("/p", "/p/src/a"), "src/a");
+  assert.equal(relativeTo("C:\\p", "C:\\p\\a"), "a");
+  assert.equal(relativeTo("/p", "/pq/a"), "/pq/a");
 });

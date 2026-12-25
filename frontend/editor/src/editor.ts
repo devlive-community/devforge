@@ -20,6 +20,7 @@ import {
 } from "@codemirror/view";
 
 import { completionClosers } from "./closers.ts";
+import { agentBase, type AgentChangeHandlers, agentChanges, agentChangesOf, coreOrigin, setAgentBase } from "./agentChanges.ts";
 import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from "./annotations.ts";
 import { coverage, setCoverage, type CoverageLines } from "./coverage.ts";
 import { refreshRunResults, runPlaces, setRunPlaces, type RunPlace, type RunPlaceHandlers } from "./runPlaces.ts";
@@ -234,6 +235,15 @@ export interface Editor {
   /** Marks the lines changed since `base` beside the line numbers, opening a change with
    * `handlers`; `null` takes the marks away. */
   setChangeBase(base: string | null, handlers?: ChangeHandlers): void;
+  /** Marks what the AI agent changed since `base`, to accept or put back with `handlers`; `null`
+   * takes the marks away. */
+  setAgentBase(base: string | null, handlers?: AgentChangeHandlers): void;
+  /** What the agent's changes are compared with, or `null` when none are marked. */
+  agentBase(): string | null;
+  /** Goes to the first of the agent's changes; false when none are marked. */
+  showAgentChange(): boolean;
+  /** Selects the first place that holds `text`, centred on screen; false without one. */
+  revealText(text: string): boolean;
   /** Puts `change` back as the base had it. */
   rollbackChange(change: LineChange): boolean;
   destroy(): void;
@@ -445,8 +455,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     channel: options.channel,
     onError: options.onError ?? (() => {}),
     view: {
-      apply(changes: ChangeSet) {
-        view?.dispatch({ changes, annotations: [fromCore.of(true), Transaction.addToHistory.of(false)] });
+      apply(changes: ChangeSet, origin: string) {
+        view?.dispatch({ changes, annotations: [fromCore.of(true), coreOrigin.of(origin), Transaction.addToHistory.of(false)] });
       },
       reset(text: string) {
         if (!view) return;
@@ -454,7 +464,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
         // a whole replacement would move both to the top, after a jump had shown a place.
         const changes = textDifference(view.state.doc.toString(), text);
         if (!changes) return;
-        view.dispatch({ changes, annotations: [fromCore.of(true)] });
+        view.dispatch({ changes, annotations: [fromCore.of(true), coreOrigin.of("reload")] });
       },
       length() {
         return view?.state.doc.length ?? 0;
@@ -480,6 +490,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     coverage(),
     // The lines changed since the file's base, nearest the text.
     changeMarkers(),
+    agentChanges(),
     conflicts(options.readOnly ? null : (options.conflicts ?? null)),
     options.readOnly ? EditorState.readOnly.of(true) : [],
     decorations(),
@@ -698,6 +709,32 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     setChangeBase(base, handlers) {
       view?.dispatch({ effects: setChangeBase.of(base !== null && handlers ? { base, handlers } : null) });
+    },
+    setAgentBase(base, handlers) {
+      view?.dispatch({ effects: setAgentBase.of(base !== null && handlers ? { base, handlers } : null) });
+    },
+    agentBase() {
+      return view ? agentBase(view.state) : null;
+    },
+    showAgentChange() {
+      const first = view && agentChangesOf(view.state)[0];
+      if (!view || !first) return false;
+      const { doc } = view.state;
+      const pos = doc.line(Math.min(first.from + 1, doc.lines)).from;
+      view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      view.focus();
+      return true;
+    },
+    revealText(text) {
+      const wanted = text.replace(/\r\n/g, "\n");
+      const anchor = view && wanted ? view.state.doc.toString().indexOf(wanted) : -1;
+      if (!view || anchor < 0) return false;
+      view.dispatch({
+        selection: { anchor, head: anchor + wanted.length },
+        effects: EditorView.scrollIntoView(anchor, { y: "center" }),
+      });
+      view.focus();
+      return true;
     },
     rollbackChange(change) {
       return view ? rollbackChanges(view, [change]) : false;

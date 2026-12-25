@@ -169,3 +169,19 @@ export function modeAmong(modes: readonly ModeInfo[], wanted: Mode | null, curre
   if (wanted && available.includes(wanted)) return wanted;
   return available.includes(current) ? current : (available[available.length - 1] ?? "ask");
 }
+
+/** `path` as seen from the folder `root`, with `/`. */
+export function relativeTo(root: string | null, path: string): string {
+  const [folder, file] = [root?.replace(/\\/g, "/").replace(/\/$/, ""), path.replace(/\\/g, "/")];
+  return folder && file.startsWith(`${folder}/`) ? file.slice(folder.length + 1) : file;
+}
+
+const ON_A_FILE = new Set(["read_file", "edit_file", "create_file", "get_diagnostics"]);
+
+/** The file a call is about, from the project's folder, and the text it put there. */
+export function placeOf(call: Call): { path: string; text?: string } | null {
+  const path = field(call.input, "path");
+  if (!path || !ON_A_FILE.has(call.name)) return null;
+  const text = call.name === "edit_file" ? field(call.input, "newText") : undefined;
+  return text ? { path, text } : { path };
+}

@@ -113,6 +113,7 @@ export type { AnnotationLine } from "./annotations.ts";
 export type { CoverageLines } from "./coverage.ts";
 export type { RunPlace, RunPlaceHandlers, RunResult } from "./runPlaces.ts";
 export type { LineMarkerHandlers, LineMarkerInfo } from "./lineMarkers.ts";
+export type { AgentChangeHandlers } from "./agentChanges.ts";
 export type { ChangeHandlers } from "./changeMarkers.ts";
 export { baseLines, lineChanges, rollback, staged, type ChangeKind, type LineChange } from "./lineChanges.ts";
 export {
