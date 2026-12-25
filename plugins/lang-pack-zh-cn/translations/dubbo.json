@@ -61,7 +61,7 @@
   "call.typesPlace": "参数类型（可选）",
   "call.typesHint": "仅在有同名方法时需要，例如 long, java.lang.String",
   "call.args": "参数",
-  "call.argsHint": "参数，写成 JSON 数组。高精度小数请写成字符串，以免丢失精度",
+  "call.argsHint": "参数（JSON 数组，高精度小数写成字符串）",
   "call.answer": "返回结果",
   "call.result": "返回结果",
   "call.answered": "已返回，耗时 {millis} 毫秒",
