@@ -163,6 +163,12 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 - When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files; the call shows how each one is getting on. They use the same model and count towards your use of it.
 
+### Commits and pull requests
+
+Ask the agent to commit, to push, or to open a pull request, and it does so with the Git support of the IDE. It names the files it commits and leaves your other changes alone. For a pull request it makes a branch, commits, pushes, and opens the request on GitHub, GitLab, or Gitee with the account you are signed in with.
+
+It asks before each of these steps, in auto mode too. It never forces a push and never rewrites a commit. A pull request goes from a branch of the repository itself; for one from a fork, use the service's page.
+
 ### Commands that keep running
 
 The agent can leave a server or a watcher running while it goes on, reads later what it says and ends it. Such a command shows in the **Run** window like any other run: you see its output, stop it there, or run it again. It keeps running when the agent is done. An ordinary command that is stopped or takes too long ends together with everything it started.
