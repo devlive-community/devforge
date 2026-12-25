@@ -153,11 +153,46 @@ pub(crate) fn commit_paths(changes: &[&Change]) -> Vec<String> {
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CommitArgs {
+    /// The issue the commit is for (`#12`), added to the message as `Refs: #12` unless the
+    /// message names it.
+    #[serde(default)]
+    pub issue: Option<String>,
     pub message: String,
     /// The changed files to commit, as they are now; the others stay as they are.
     pub paths: Vec<String>,
     /// Replace the last commit instead.
     pub amend: bool,
+}
+
+/// The issue the branch checked out is for (`#12`), as the plugin that made the branch for it
+/// kept it in the repository's settings (`branch.<name>.devforgeIssue`).
+pub fn issue_of(git: &Git, root: &Path, branch: &str) -> Option<String> {
+    let key = format!("branch.{branch}.devforgeIssue");
+    let kept = git
+        .text(root, &["config", "--local", "--get", &key], None)
+        .ok()?;
+    is_issue(kept.trim()).then(|| kept.trim().to_string())
+}
+
+fn is_issue(text: &str) -> bool {
+    let number = text.strip_prefix('#').unwrap_or_default();
+    !number.is_empty() && number.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// `message` naming `issue`: as it is when it does already, else with `Refs: #12` among its
+/// last lines.
+fn naming(git: &Git, root: &Path, message: &str, issue: &str) -> Result<String> {
+    let named = message.match_indices(issue).any(|(at, _)| {
+        let next = message[at + issue.len()..].chars().next();
+        next.is_none_or(|c| !c.is_ascii_alphanumeric())
+    });
+    if named || !is_issue(issue) {
+        return Ok(message.to_string());
+    }
+    let trailer = format!("Refs: {issue}");
+    let args = ["interpret-trailers", "--no-divider", "--trailer", &trailer];
+    let input = format!("{}\n", message.trim_end());
+    git.text(root, &args, Some(input.as_bytes()))
 }
 
 /// Commits the chosen files of the repository at `root` as they are now, with the message;
@@ -210,8 +245,12 @@ pub fn commit(git: &Git, root: &Path, args: &CommitArgs, scratch: &Path) -> Resu
             .with("path", scratch.display().to_string())
             .with("reason", e.to_string())
     })?;
+    let message = match &args.issue {
+        Some(issue) => naming(git, root, &args.message, issue)?,
+        None => args.message.clone(),
+    };
     let file = scratch.join(format!("message-{}.txt", std::process::id()));
-    std::fs::write(&file, args.message.as_bytes()).map_err(|e| {
+    std::fs::write(&file, message.as_bytes()).map_err(|e| {
         Error::new("git.io")
             .with("path", file.display().to_string())
             .with("reason", e.to_string())

@@ -55,6 +55,7 @@ fn message(text: &str) -> CommitArgs {
         message: text.into(),
         paths: Vec::new(),
         amend: false,
+        issue: None,
     }
 }
 
@@ -211,6 +212,7 @@ fn a_cherry_pick_conflict_is_resolved_and_committed() {
             message: "topic, picked".into(),
             paths: vec!["f.txt".into()],
             amend: false,
+            issue: None,
         },
         &scratch,
     )

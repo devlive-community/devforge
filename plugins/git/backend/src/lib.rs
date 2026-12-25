@@ -316,6 +316,7 @@ impl GitPlugin {
             repositories.push(json!({
                 "root": root,
                 "name": name_of(&root),
+                "issue": status.branch.name.as_deref().and_then(|b| ops::issue_of(&git, &root, b)),
                 "branch": status.branch,
                 "changes": changes,
                 "operation": conflicts::operation(&git, &root)?,

@@ -251,5 +251,6 @@
   "rebase.down": "Move down",
   "rebase.message": "Commit message",
   "rebase.confirm": "Rewrite Branch",
-  "rebase.done": "The branch was rewritten"
+  "rebase.done": "The branch was rewritten",
+  "commit.nameIssue": "Name {issues} in the message"
 }

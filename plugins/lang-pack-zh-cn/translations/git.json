@@ -251,5 +251,6 @@
   "rebase.down": "下移",
   "rebase.message": "提交说明",
   "rebase.confirm": "重写分支",
-  "rebase.done": "分支已重写"
+  "rebase.done": "分支已重写",
+  "commit.nameIssue": "在提交信息中附上 {issues}"
 }

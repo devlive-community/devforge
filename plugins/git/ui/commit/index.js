@@ -244,6 +244,8 @@ export default function define(sdk) {
     const [activeId, setActiveId] = useState(null);
     const [message, setMessage] = useState("");
     const [amend, setAmend] = useState(false);
+    // Whether commits name the issue their branch was made for.
+    const [naming, setNaming] = useState(true);
     const [busy, setBusy] = useState(false);
     // Whether the IDE's AI is writing the message.
     const [writing, setWriting] = useState(false);
@@ -439,6 +441,10 @@ export default function define(sdk) {
       }
     };
 
+    const issueOf = (root) => (view ? (view.repositories.find((r) => r.root === root) || {}).issue || null : null);
+    /** The issues of the branches committed to. */
+    const issues = [...new Set((chosen.length > 0 ? chosen.map((c) => c.root) : view && view.repositories.length === 1 ? [view.repositories[0].root] : []).map(issueOf).filter(Boolean))];
+
     /** Repositories a commit ends a merge, cherry-pick or revert of: they commit with no file chosen. */
     const concluding = view ? view.repositories.filter((r) => r.operation && r.operation !== "rebase").map((r) => r.root) : [];
 
@@ -454,7 +460,7 @@ export default function define(sdk) {
         await sdk.saveFiles();
         let last = null;
         for (const target of targets) {
-          last = await sdk.backend.call("commit", { root: target.root, message, paths: target.paths, amend });
+          last = await sdk.backend.call("commit", { root: target.root, message, paths: target.paths, amend, ...(naming && !amend && issueOf(target.root) ? { issue: issueOf(target.root) } : {}) });
         }
         ui.toast({
           tone: "success",
@@ -779,6 +785,9 @@ export default function define(sdk) {
               // In a narrow window the buttons go below the box rather than squeeze its label.
               { style: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8 } },
               h("div", { style: { marginRight: "auto", whiteSpace: "nowrap" } }, h(ui.Checkbox, { checked: amend, onCheckedChange: switchAmend, label: sdk.t("commit.amend"), disabled: busy })),
+              issues.length > 0 && !amend
+                ? h("div", { style: { marginRight: "auto", whiteSpace: "nowrap" } }, h(ui.Checkbox, { checked: naming, onCheckedChange: setNaming, label: sdk.t("commit.nameIssue", { issues: issues.join(", ") }), disabled: busy }))
+                : null,
               sdk.ai
                 ? h(
                     ui.Button,

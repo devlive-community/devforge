@@ -69,6 +69,7 @@ fn only_the_chosen_files_are_committed() {
         message: "Change a\n\n#12 stays".into(),
         paths: vec!["a.txt".into(), "c d.txt".into()],
         amend: false,
+        issue: None,
     };
     let done = commit(&git, root, &args, &scratch).expect("commit");
     assert_eq!(done["summary"], "Change a");
@@ -86,6 +87,7 @@ fn only_the_chosen_files_are_committed() {
         message: "Change a and c".into(),
         paths: vec![],
         amend: true,
+        issue: None,
     };
     commit(&git, root, &amended, &scratch).expect("amend");
     let count = git
@@ -106,6 +108,7 @@ fn a_commit_needs_a_message_and_files() {
         message: " ".into(),
         paths: vec!["a.txt".into()],
         amend: false,
+        issue: None,
     };
     assert_eq!(
         commit(&git, root, &args, &scratch)
@@ -138,6 +141,7 @@ fn deletions_and_renames_are_committed_whole() {
         message: "Move".into(),
         paths: vec!["renamed.txt".into(), "b.txt".into()],
         amend: false,
+        issue: None,
     };
     commit(&git, root, &args, &temp.path().join(".git/s")).expect("commit");
     assert!(paths(&git, root).is_empty());
@@ -191,4 +195,42 @@ fn diffs_show_what_a_commit_would_change() {
             .code(),
         "git.change-unknown"
     );
+}
+
+#[test]
+fn a_commit_names_the_issue_of_its_branch() {
+    let Some((temp, git)) = repository() else {
+        return;
+    };
+    let root = temp.path();
+    let scratch = temp.path().join(".git/devforge-scratch");
+    assert_eq!(issue_of(&git, root, "main"), None);
+    let key = "branch.main.devforgeIssue";
+    git.run(root, &["config", key, "#12"], None)
+        .expect("config");
+    assert_eq!(issue_of(&git, root, "main").as_deref(), Some("#12"));
+    let mut text = String::new();
+    let mut message = |given: &str| {
+        text.push('x');
+        std::fs::write(root.join("a.txt"), &text).expect("a");
+        let args = CommitArgs {
+            message: given.into(),
+            paths: vec!["a.txt".into()],
+            amend: false,
+            issue: Some("#12".into()),
+        };
+        commit(&git, root, &args, &scratch).expect("commit");
+        last_message(&git, root).expect("message")
+    };
+    assert_eq!(message("Fix it"), "Fix it\n\nRefs: #12");
+    assert_eq!(message("Fix it (#12)"), "Fix it (#12)");
+    assert_eq!(message("Not #123"), "Not #123\n\nRefs: #12");
+    assert_eq!(
+        message("Fix\n\nWhy.\n\nReviewed-by: Bo <b@c.d>"),
+        "Fix\n\nWhy.\n\nReviewed-by: Bo <b@c.d>\nRefs: #12"
+    );
+    // Anything else in the settings is no issue.
+    git.run(root, &["config", key, "x y"], None)
+        .expect("config");
+    assert_eq!(issue_of(&git, root, "main"), None);
 }
