@@ -196,6 +196,14 @@ Commands, skills, rules, and memory lie in a folder of the project, `.devforge` 
 
 The files cannot allow what the mode or you do not: changes and commands need the same approval as before. Files listed in `.devforge/aiignore` are not read.
 
+### Your own folder for all projects
+
+What should count everywhere, such as how you like answers or commits, goes into a folder of your own. **Settings › AI › Your folder for all projects** shows what is in it: rules (`AGENTS.md`), commands, skills, and memory. Click an entry to open it, or remove it, which moves it to the trash. The folder is DevForge's own unless you choose another, such as `~/.claude` or `~/.codex`.
+
+- Where a project has a command or skill of the same name, or other rules, the project counts.
+- Ask the agent to remember something for all projects and it does so once you approve. It always asks for this, in auto mode too, because what is remembered reaches every project.
+- The folder stays on this computer. It is not part of settings sync.
+
 ### Commands and skills
 
 Type `@` in the text box of the AI Agent or the AI Chat to mention something: a list offers the kinds of mention and the files, folders, and symbols whose names match. Choose with the arrow keys and Tab or Enter.
