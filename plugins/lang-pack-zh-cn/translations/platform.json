@@ -669,6 +669,7 @@
       "tool-edit-ambiguous": "要替换的文本在 {path} 中出现了 {count} 次",
       "tool-exists": "{path} 已存在",
       "tool-protected": "Agent 不能修改 {path}",
+      "sandbox-unavailable": "已要求限制 Agent 的命令，但当前系统不支持，因此命令没有运行。Linux 上请安装 bubblewrap，或在设置的“AI”中关闭此项",
       "tool-command-refused": "Agent 不会运行这个命令：{command}",
       "tool-command-failed": "无法启动命令：{reason}",
       "tool-unknown": "没有名为 {tool} 的 IDE 工具",
@@ -1355,6 +1356,13 @@
       },
       "mcpServers": "MCP 服务",
       "mcpServersHint": "Agent 可调用其工具的服务，每个写在其名称下：程序填写 command、args 和 env，HTTP 服务填写 url 和 headers。保存在环境变量中的值写作 $'{env:NAME}'。",
+      "sandbox": "限制 Agent 的命令",
+      "sandboxHint": "Agent 运行的命令只能写入项目、临时文件夹和构建缓存，且不能使用 Docker。适用于 macOS，以及安装了 bubblewrap 的 Linux；在其他系统上开启后，命令不会运行。项目或组织只能收紧此限制。",
+      "sandboxes": {
+        "off": "关闭",
+        "project": "只能写入项目",
+        "offline": "同时禁止联网"
+      },
       "hooks": "自动运行的命令",
       "hooksHint": "Agent 工作时在项目文件夹中自动运行，例如格式化工具或测试。'{files}' 代表它改动的文件。命令失败时，Agent 会得知输出内容并加以修正。",
       "hook": {

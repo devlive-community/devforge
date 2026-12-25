@@ -37,7 +37,7 @@ pub use model::{
     Accumulator, Block, Delta, Effort, FimRequest, Message, Options, Request, Response, Role,
     StopReason, SystemPart, ToolDef, Usage,
 };
-pub use policy::{AgentMode, Layer, Policy, Source};
+pub use policy::{AgentMode, Layer, Policy, Sandbox, Source};
 pub use provider::{
     Ai, AiRole, Backend, Capability, ModelInfo, ProviderDef, RetryPolicy, Route, retriable,
 };

@@ -669,6 +669,7 @@
       "tool-edit-ambiguous": "The text to replace appears {count} times in {path}",
       "tool-exists": "{path} already exists",
       "tool-protected": "The agent may not change {path}",
+      "sandbox-unavailable": "The agent’s commands are to be confined, which does not work on this system, so the command did not run. On Linux, install bubblewrap; or turn this off in the settings under AI",
       "tool-command-refused": "This command is never run by the agent: {command}",
       "tool-command-failed": "The command could not be started: {reason}",
       "tool-unknown": "There is no IDE tool named {tool}",
@@ -1355,6 +1356,13 @@
       },
       "mcpServers": "MCP servers",
       "mcpServersHint": "Servers whose tools the agent may call, each under its name: a program with command, args and env, or a server over HTTP with url and headers. Write $'{env:NAME}' for a value kept in an environment variable.",
+      "sandbox": "Confine the agent’s commands",
+      "sandboxHint": "Commands the agent runs write only in the project, temporary folders, and build caches, and cannot use Docker. On macOS, and on Linux with bubblewrap installed; elsewhere they do not run while this is on. A project or your organization can only make it stricter.",
+      "sandboxes": {
+        "off": "Off",
+        "project": "Write only in the project",
+        "offline": "Also without network"
+      },
       "hooks": "Commands that run along",
       "hooksHint": "Run by themselves in the project’s folder while the agent works, such as a formatter or the tests. '{files}' stands for the files it changed. When one fails, the agent is told what it said and puts it right.",
       "hook": {

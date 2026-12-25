@@ -141,7 +141,10 @@ fn a_command_goes_on_in_the_run_window_until_it_is_ended() {
     let root = f.dir.path();
     let token = CancellationToken::new();
     let run = |line: &str, limit: Duration| {
-        let start = Start::Command(line.into());
+        let start = Start::Command {
+            line: line.into(),
+            sandbox: devforge_ai::Sandbox::Off,
+        };
         (f.code.run)(root, &start, limit, &token).expect("run")
     };
     let served = run("echo up; echo bad >&2;\n sleep 60", Duration::from_secs(1));

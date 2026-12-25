@@ -121,6 +121,7 @@ fn the_agent_reads_a_skill_by_name() {
                 token: &token,
                 open_text: &|_| None,
                 tell: &|_| {},
+                sandbox: devforge_ai::Sandbox::Off,
             },
             &json!({ "name": name }),
         )

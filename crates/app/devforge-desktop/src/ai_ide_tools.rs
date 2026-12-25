@@ -902,13 +902,24 @@ impl AgentTool for TerminalCommand {
                 .0
                 .as_ref()
                 .ok_or_else(|| Error::new("ai.tool-no-window"))?;
-            let start = crate::ai_code_tools::Start::Command(command);
+            let start = crate::ai_code_tools::Start::Command {
+                line: command,
+                sandbox: cx.sandbox,
+            };
             let report = (code.run)(cx.root, &start, seconds(BACKGROUND_SECONDS), cx.token)?;
-            return Ok(answer(crate::ai_code_tools::told_report(&report)));
+            let mut text = crate::ai_code_tools::told_report(&report);
+            if !report.running && report.exit_code != Some(0) {
+                text.push_str(crate::ai_sandbox::note(cx.sandbox));
+            }
+            return Ok(answer(text));
         }
         let limit = seconds(COMMAND_DEFAULT_SECONDS);
-        let ran = run_line(cx.root, &command, limit, cx.token)?;
-        Ok(answer(ran.told(limit, cx.token)))
+        let ran = run_line(cx.root, &command, cx.sandbox, limit, cx.token)?;
+        let mut text = ran.told(limit, cx.token);
+        if ran.status.is_some_and(|status| !status.success()) {
+            text.push_str(crate::ai_sandbox::note(cx.sandbox));
+        }
+        Ok(answer(text))
     }
 }
 
@@ -945,20 +956,26 @@ impl Ran {
 }
 
 /// Runs the shell's command line `line` in `root` until it ends, `limit` is over or `token` is
-/// cancelled, with all it started. Errors: `ai.tool-command-failed` (`reason`).
+/// cancelled, with all it started, confined as `sandbox` says. Errors:
+/// `ai.tool-command-failed` (`reason`), `ai.sandbox-unavailable`.
 pub fn run_line(
     root: &Path,
     line: &str,
+    sandbox: devforge_ai::Sandbox,
     limit: Duration,
     token: &CancellationToken,
 ) -> Result<Ran> {
     let failed =
         |e: std::io::Error| Error::new("ai.tool-command-failed").with("reason", e.to_string());
-    let (program, arguments) = shell_line(&if cfg!(windows) {
-        format!("{line} 2>&1")
-    } else {
-        format!("exec 2>&1\n{line}")
-    });
+    let (program, arguments) = crate::ai_sandbox::command(
+        root,
+        &if cfg!(windows) {
+            format!("{line} 2>&1")
+        } else {
+            format!("exec 2>&1\n{line}")
+        },
+        sandbox,
+    )?;
     let mut shell = Command::new(program);
     shell.args(arguments);
     // Its own group, so ending it reaches what it started.

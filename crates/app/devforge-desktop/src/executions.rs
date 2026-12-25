@@ -201,8 +201,11 @@ pub struct Launch {
 impl Launch {
     /// The command line as the console shows it.
     pub fn command_line(&self) -> String {
-        std::iter::once(&self.program)
-            .chain(&self.args)
+        let whole = || std::iter::once(&self.program).chain(&self.args).collect();
+        // How the agent's commands are confined would fill the console.
+        crate::ai_sandbox::confined(&self.program, &self.args)
+            .map_or_else(whole, |parts| parts.iter().collect::<Vec<_>>())
+            .into_iter()
             .map(|part| {
                 if part.is_empty() || part.contains(char::is_whitespace) || part.contains('"') {
                     format!("\"{}\"", part.replace('"', "\\\""))

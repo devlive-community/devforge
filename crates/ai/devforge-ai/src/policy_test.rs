@@ -1,3 +1,4 @@
+use crate::Sandbox;
 use std::collections::BTreeMap;
 
 use crate::provider::Route;
@@ -121,4 +122,23 @@ fn provider_hosts_narrow_to_a_gateway() {
     );
     assert_eq!(policy.hosts, Some(vec!["gw.corp.com".to_string()]));
     assert!(policy.locked.contains("hosts"));
+}
+
+#[test]
+fn commands_are_confined_as_the_strictest_layer_says() {
+    let with = |sandbox| Layer {
+        sandbox: Some(sandbox),
+        ..Layer::default()
+    };
+    let of = |layers: &[(Source, Layer)]| Policy::resolve(layers, true);
+    assert_eq!(of(&[]).sandbox, Sandbox::Off);
+    let user = (Source::User, with(Sandbox::Offline));
+    let project = (Source::Project, with(Sandbox::Off));
+    assert_eq!(of(&[user, project]).sandbox, Sandbox::Offline);
+    let organization = of(&[
+        (Source::Organization, with(Sandbox::Project)),
+        (Source::User, with(Sandbox::Off)),
+    ]);
+    assert_eq!(organization.sandbox, Sandbox::Project);
+    assert!(organization.locked.contains("sandbox"));
 }

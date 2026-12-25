@@ -485,6 +485,13 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "description": "settings.ai.saveBodiesHint", "x-order": 6
                     },
                     // `{name: {command, args?, env?, cwd?} | {url, headers?}}`; see ai_mcp.rs.
+                    // See ai_sandbox.rs.
+                    "sandbox": {
+                        "type": "string", "enum": ["off", "project", "offline"], "default": "off",
+                        "x-enumTitles": ["settings.ai.sandboxes.off", "settings.ai.sandboxes.project", "settings.ai.sandboxes.offline"],
+                        "title": "settings.ai.sandbox",
+                        "description": "settings.ai.sandboxHint", "x-order": 5
+                    },
                     // See ai_hooks.rs. Never from a project: it would run what it likes.
                     "hooks": {
                         "type": "array",

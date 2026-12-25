@@ -1,0 +1,265 @@
+//! Confines the commands the agent runs: they write only in the project, in the system's
+//! temporary folders and in the build tools' caches and, with [`Sandbox::Offline`], reach
+//! nothing but this computer. macOS confines them with Seatbelt, Linux with bubblewrap; where
+//! there is neither, a command that should be confined does not run at all.
+//!
+//! What runs outside of the sandbox later must not come from inside of it: the repository's
+//! hooks and configuration stay as they are, and Docker is out of reach, which would write
+//! anywhere.
+
+use std::path::{Path, PathBuf};
+
+use devforge_ai::Sandbox;
+use devforge_base::{Error, Result};
+
+use crate::ai_ide_tools::shell_line;
+
+/// Said of a command that failed, as that may be why.
+pub fn note(sandbox: Sandbox) -> &'static str {
+    match sandbox {
+        Sandbox::Off => "",
+        Sandbox::Project => {
+            "\nCommands are confined: they can write only in the project (not to .git/hooks and \
+             .git/config), and cannot use Docker. If this failed because of that, tell the user, \
+             who can change it in the settings; do not work around it."
+        }
+        Sandbox::Offline => {
+            "\nCommands are confined: they can write only in the project (not to .git/hooks and \
+             .git/config), and cannot use the network or Docker. If this failed because of that, \
+             tell the user, who can change it in the settings; do not work around it."
+        }
+    }
+}
+
+/// Where a confined command may write, and what stays closed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Places {
+    writable: Vec<PathBuf>,
+    /// Closed though they lie in a writable folder.
+    kept: Vec<PathBuf>,
+    /// The sockets of container engines.
+    engines: Vec<PathBuf>,
+}
+
+/// The build tools' caches below the home folder, none of which holds programs that others run.
+const CACHES: &[&str] = &[
+    ".cache",
+    ".cargo/git",
+    ".cargo/registry",
+    ".cargo/.package-cache",
+    ".gradle/caches",
+    ".gradle/daemon",
+    ".gradle/wrapper",
+    ".gradle/native",
+    ".m2/repository",
+    ".npm",
+    ".local/share/pnpm/store",
+    "go/pkg/mod",
+    "go/pkg/sumdb",
+    "Library/Caches",
+    "Library/pnpm/store",
+];
+
+const ENGINES: &[&str] = &[
+    ".docker/run/docker.sock",
+    ".colima/default/docker.sock",
+    ".orbstack/run/docker.sock",
+    ".rd/docker.sock",
+];
+
+/// The repository a worktree at `root` belongs to, if `root/.git` is a file that names it and
+/// the repository knows the worktree in turn: the file alone could name any folder.
+fn repository_of(root: &Path) -> Option<PathBuf> {
+    let link = std::fs::read_to_string(root.join(".git")).ok()?;
+    let own = root.join(link.strip_prefix("gitdir:")?.trim());
+    let back = std::fs::read_to_string(own.join("gitdir")).ok()?;
+    let known = std::fs::canonicalize(back.trim()).ok()?;
+    let common = std::fs::canonicalize(own.join("../..")).ok()?;
+    let real = common.join("HEAD").is_file() && common.join("objects").is_dir();
+    (real && known == std::fs::canonicalize(root.join(".git")).ok()?).then_some(common)
+}
+
+impl Places {
+    /// Those for the project at `root`, with the folders `temporary` and what `home` has.
+    fn new(root: &Path, temporary: &[PathBuf], home: Option<&Path>) -> Self {
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        let project = real(root).unwrap_or_else(|| root.to_path_buf());
+        let mut places = Self::default();
+        let git = project.join(".git");
+        let repository = if git.is_dir() {
+            Some(git)
+        } else {
+            repository_of(&project)
+        };
+        places.writable.push(project);
+        if let Some(repository) = repository {
+            places.kept.push(repository.join("hooks"));
+            places.kept.push(repository.join("config"));
+            places.writable.push(repository);
+        }
+        places
+            .writable
+            .extend(temporary.iter().filter_map(|p| real(p)));
+        let mut engines = vec![
+            PathBuf::from("/var/run/docker.sock"),
+            PathBuf::from("/run/podman/podman.sock"),
+        ];
+        if let Some(home) = home {
+            let below = |names: &[&str]| names.iter().map(|n| home.join(n)).collect::<Vec<_>>();
+            places
+                .writable
+                .extend(below(CACHES).iter().filter_map(|p| real(p)));
+            engines.extend(below(ENGINES));
+        }
+        // A link and what it leads to: either may be asked for.
+        for engine in engines {
+            if let Some(real) = real(&engine) {
+                if real != engine {
+                    places.engines.push(real);
+                }
+                places.engines.push(engine);
+            }
+        }
+        places.writable.dedup();
+        places
+    }
+
+    fn of(root: &Path) -> Self {
+        let mut temporary = vec![std::env::temp_dir(), PathBuf::from("/tmp")];
+        if cfg!(target_os = "macos") {
+            // The user's own cache lies beside the temporary folder.
+            temporary.push(std::env::temp_dir().join("../C"));
+        }
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        Self::new(root, &temporary, home.as_deref())
+    }
+
+    /// The Seatbelt profile; the last rule that fits wins.
+    fn profile(&self, sandbox: Sandbox) -> String {
+        let quoted = |path: &PathBuf| {
+            let text = path.display().to_string();
+            format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+        };
+        let each = |paths: &[PathBuf], rule: &str| -> String {
+            paths
+                .iter()
+                .map(|path| format!(" ({rule} {})", quoted(path)))
+                .collect()
+        };
+        let writable = each(&self.writable, "subpath");
+        let mut lines = vec![
+            "(version 1)".to_string(),
+            "(allow default)".into(),
+            "(deny file-write*)".into(),
+            format!(
+                "(allow file-write*{writable} (literal \"/dev/null\") (literal \"/dev/zero\") \
+                 (literal \"/dev/tty\") (regex #\"^/dev/(tty|pty|fd/)\"))"
+            ),
+            // Other programs would do it for them.
+            "(deny appleevent-send lsopen job-creation)".into(),
+        ];
+        if !self.kept.is_empty() {
+            // The folder itself neither: moved away, it could be changed and moved back.
+            let folders: Vec<PathBuf> = self
+                .kept
+                .iter()
+                .filter_map(|kept| kept.parent().map(Path::to_path_buf))
+                .collect();
+            lines.push(format!(
+                "(deny file-write*{}{})",
+                each(&self.kept, "subpath"),
+                each(&folders[..1], "literal")
+            ));
+        }
+        if sandbox == Sandbox::Offline {
+            let sockets: String = self
+                .writable
+                .iter()
+                .map(|path| format!(" (remote unix-socket (subpath {}))", quoted(path)))
+                .collect();
+            lines.push("(deny network*)".into());
+            lines.push(
+                "(allow network-bind network-inbound (local ip \"localhost:*\") (local unix-socket))"
+                    .into(),
+            );
+            lines.push(format!(
+                "(allow network-outbound (remote ip \"localhost:*\"){sockets})"
+            ));
+        }
+        if !self.engines.is_empty() {
+            lines.push(format!(
+                "(deny network-outbound{})",
+                each(&self.engines, "literal")
+            ));
+        }
+        lines.join("\n")
+    }
+
+    /// The arguments of bubblewrap, up to the command.
+    fn wrapping(&self, sandbox: Sandbox) -> Vec<String> {
+        let mut arguments: Vec<String> = ["--die-with-parent", "--ro-bind", "/", "/"]
+            .map(String::from)
+            .to_vec();
+        arguments.extend(["--dev", "/dev"].map(String::from));
+        let mut bind = |how: &str, from: &Path, to: &Path| {
+            arguments.push(how.into());
+            arguments.push(from.display().to_string());
+            arguments.push(to.display().to_string());
+        };
+        for path in &self.writable {
+            bind("--bind", path, path);
+        }
+        for path in self.kept.iter().filter(|path| path.exists()) {
+            bind("--ro-bind", path, path);
+        }
+        for path in &self.engines {
+            bind("--ro-bind-try", Path::new("/dev/null"), path);
+        }
+        if sandbox == Sandbox::Offline {
+            arguments.push("--unshare-net".into());
+        }
+        arguments.push("--".into());
+        arguments
+    }
+}
+
+const SEATBELT: &str = "/usr/bin/sandbox-exec";
+const BUBBLEWRAP: &str = "/usr/bin/bwrap";
+
+/// What is confined of the command line `program` with `arguments`, for people to read; none
+/// when it confines nothing.
+pub fn confined<'a>(program: &str, arguments: &'a [String]) -> Option<&'a [String]> {
+    let from = match program {
+        SEATBELT => 2,
+        BUBBLEWRAP => arguments.iter().position(|a| a == "--")? + 1,
+        _ => return None,
+    };
+    arguments.get(from..)
+}
+
+/// The program and arguments that run the shell's command line `line` in the project at `root`,
+/// confined as `sandbox` says. Errors: `ai.sandbox-unavailable`.
+pub fn command(root: &Path, line: &str, sandbox: Sandbox) -> Result<(String, Vec<String>)> {
+    let (shell, shell_arguments) = shell_line(line);
+    if sandbox == Sandbox::Off {
+        return Ok((shell.into(), shell_arguments.into()));
+    }
+    let (program, mut arguments) = if cfg!(target_os = "macos") {
+        let profile = Places::of(root).profile(sandbox);
+        (SEATBELT, vec!["-p".into(), profile])
+    } else if cfg!(target_os = "linux") {
+        (BUBBLEWRAP, Places::of(root).wrapping(sandbox))
+    } else {
+        return Err(Error::new("ai.sandbox-unavailable"));
+    };
+    if !Path::new(program).is_file() {
+        return Err(Error::new("ai.sandbox-unavailable"));
+    }
+    arguments.push(shell.into());
+    arguments.extend(shell_arguments);
+    Ok((program.into(), arguments))
+}
+
+#[cfg(test)]
+#[path = "ai_sandbox_test.rs"]
+mod tests;

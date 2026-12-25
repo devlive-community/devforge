@@ -27,6 +27,7 @@ fn run(tool: &dyn AgentTool, root: &Path, input: &Value) -> Result<ToolAnswer> {
         ignore: &Ignore::default(),
         open_text: &|_| None,
         tell: &|_| {},
+        sandbox: devforge_ai::Sandbox::Off,
     };
     tool.run(&cx, input)
 }

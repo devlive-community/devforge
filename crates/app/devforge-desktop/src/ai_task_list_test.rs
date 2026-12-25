@@ -15,6 +15,7 @@ fn run(value: Value) -> Result<ToolAnswer> {
             token: &CancellationToken::new(),
             open_text: &|_: &Path| None,
             tell: &|_| {},
+            sandbox: devforge_ai::Sandbox::Off,
         },
         &value,
     )

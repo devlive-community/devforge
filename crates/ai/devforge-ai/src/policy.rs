@@ -3,7 +3,7 @@
 //! locking what it sets).
 //!
 //! Each layer can only narrow what the layers below allow — switching AI off, allowing fewer
-//! providers, forbidding `@web`, lowering the agent's highest mode — so a project's file cannot
+//! providers, forbidding `@web`, lowering the agent's highest mode, confining its commands — so a project's file cannot
 //! open up what the user closed. The hosts AI providers may reach (a private gateway) narrow the
 //! same way. Models per role are preferences: the higher layer wins. The
 //! commands the agent may run in a terminal are the user's, plus the project's when the
@@ -28,6 +28,21 @@ pub enum AgentMode {
     Edit,
     /// Applies changes on its own and runs allowed commands; offered by approval policy plugins.
     Auto,
+}
+
+/// How the commands the agent runs are confined, from the loosest.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Sandbox {
+    /// Not at all.
+    #[default]
+    Off,
+    /// They write only in the project.
+    Project,
+    /// Nor do they reach other computers.
+    Offline,
 }
 
 /// Where a layer comes from, from the lowest.
@@ -60,6 +75,8 @@ pub struct Layer {
     pub terminal: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_mode: Option<AgentMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<Sandbox>,
     /// The model of each role (`chat`, `agent`…).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub roles: BTreeMap<String, Route>,
@@ -77,6 +94,8 @@ pub struct Policy {
     pub web: bool,
     pub terminal: Vec<String>,
     pub agent_mode: AgentMode,
+    #[serde(default)]
+    pub sandbox: Sandbox,
     pub roles: BTreeMap<String, Route>,
     /// What the organization set, which the user cannot change.
     pub locked: BTreeSet<String>,
@@ -91,6 +110,7 @@ impl Default for Policy {
             web: false,
             terminal: Vec::new(),
             agent_mode: AgentMode::Edit,
+            sandbox: Sandbox::Off,
             roles: BTreeMap::new(),
             locked: BTreeSet::new(),
         }
@@ -145,6 +165,10 @@ impl Policy {
                 } else {
                     policy.agent_mode.min(mode)
                 };
+            }
+            if let Some(sandbox) = layer.sandbox {
+                set("sandbox".into());
+                policy.sandbox = policy.sandbox.max(sandbox);
             }
             if let Some(commands) = &layer.terminal {
                 set("terminal".into());

@@ -34,6 +34,8 @@ pub struct ToolCx<'a> {
     pub open_text: &'a TextReader,
     /// Tells how the parts of a long call are getting on.
     pub tell: &'a dyn Fn(&[Progress]),
+    /// How the commands it runs are confined.
+    pub sandbox: devforge_ai::Sandbox,
 }
 
 /// A part of a long call, as its card shows it.

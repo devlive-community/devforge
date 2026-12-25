@@ -11,7 +11,7 @@ use devforge_core::DocumentId;
 use serde_json::{Value, json};
 
 use crate::ai_code_tools::{Code, Declared, Direction, Question, Report, Start};
-use crate::ai_ide_tools::{Apply, Ide, Problem, shell_line};
+use crate::ai_ide_tools::{Apply, Ide, Problem};
 use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::executions::Executions;
@@ -307,8 +307,8 @@ impl Reach {
         let window = self.window(root)?;
         let summary = match start {
             Start::Configuration(name) => self.executions.start(&window, name, false, &[])?,
-            Start::Command(line) => {
-                let (program, arguments) = shell_line(line);
+            Start::Command { line, sandbox } => {
+                let (program, arguments) = crate::ai_sandbox::command(root, line, *sandbox)?;
                 let configuration = Configuration {
                     // A name has one line.
                     name: line.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -340,7 +340,7 @@ impl Reach {
             self.report(root, id).map_or(true, |report| !report.running)
         });
         // A program may be meant to run on; what checks the code is not.
-        let goes_on = matches!(start, Start::Configuration(_) | Start::Command(_));
+        let goes_on = matches!(start, Start::Configuration(_) | Start::Command { .. });
         if !ended && (token.is_cancelled() || !goes_on) {
             self.executions.stop(id)?;
             let never = CancellationToken::new();

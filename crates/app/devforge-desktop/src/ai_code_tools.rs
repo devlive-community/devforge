@@ -78,7 +78,10 @@ pub enum Start {
     Build,
     Check,
     /// A command line of the shell, in the project's root.
-    Command(String),
+    Command {
+        line: String,
+        sandbox: devforge_ai::Sandbox,
+    },
 }
 
 /// How a run stands or ended.

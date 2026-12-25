@@ -715,6 +715,7 @@ impl Agents {
             token,
             open_text,
             tell: &|_| {},
+            sandbox: self.sandbox(workspace),
         };
         let mut answer = tool.run(&cx, input)?;
         answer.undo = None;
@@ -1183,6 +1184,13 @@ impl Agents {
     }
 
     /// What tools are given, for as long as `act` takes.
+    /// How the commands run in `workspace` are confined: most, when its policy cannot be read.
+    fn sandbox(&self, workspace: &Path) -> devforge_ai::Sandbox {
+        self.egress
+            .policy(Some(workspace))
+            .map_or(devforge_ai::Sandbox::Offline, |policy| policy.sandbox)
+    }
+
     fn with_tools<T>(
         &self,
         workspace: &Path,
@@ -1202,6 +1210,7 @@ impl Agents {
             token,
             open_text,
             tell,
+            sandbox: self.sandbox(workspace),
         })
     }
 

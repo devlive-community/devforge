@@ -14,6 +14,7 @@ fn run(tool: &dyn AgentTool, value: &Value) -> Result<ToolAnswer> {
             token: &CancellationToken::new(),
             open_text: &|_| None,
             tell: &|_| {},
+            sandbox: devforge_ai::Sandbox::Off,
         },
         value,
     )

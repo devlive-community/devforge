@@ -93,6 +93,7 @@ fn tools_run_in_the_plugin_and_keep_ignored_files_home() {
         token: &token,
         open_text: &open,
         tell: &|_| {},
+        sandbox: devforge_ai::Sandbox::Off,
     };
     let answer = found[0].run(&cx, &json!({})).expect("run");
     assert_eq!(answer.text, "git_status in /w");
@@ -181,6 +182,7 @@ fn a_long_call_is_asked_again_and_its_changes_are_written_or_refused() {
                 token: &token,
                 open_text: &|_: &Path| None,
                 tell: &|parts| told.lock().expect("told").push(parts.to_vec()),
+                sandbox: devforge_ai::Sandbox::Off,
             },
             &json!({}),
         )
