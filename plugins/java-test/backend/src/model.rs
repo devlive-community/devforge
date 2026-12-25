@@ -148,7 +148,43 @@ pub fn test_classes(model: &Value, module: &str) -> Result<Vec<PathBuf>> {
 /// What the tests of `module` run on, nearest first. Its test classes must have been built;
 /// other outputs are left out while they are not there (a module without main sources).
 pub fn test_classpath(model: &Value, module: &str) -> Result<Vec<PathBuf>> {
-    let mut entries = test_classes(model, module)?;
+    classpath(model, module, test_classes(model, module)?)
+}
+
+/// The module of benchmark class `class`, and whether its test sources hold it: the module
+/// named, else the java module with the class in any of its sources.
+pub fn benchmark_module(model: &Value, named: &str, class: &str) -> Result<(String, bool)> {
+    let holds =
+        |module: &str, kind| source_file(&source_roots(model, module, kind), class).is_some();
+    let module = if named.trim().is_empty() {
+        java_modules(model)
+            .into_iter()
+            .find(|module| holds(module, None))
+            .ok_or_else(|| Error::new("java-test.benchmark-not-found").with("class", class))?
+    } else {
+        module_of(model, named, "", "")?
+    };
+    let tests = holds(&module, Some("test"));
+    Ok((module, tests))
+}
+
+/// What the benchmarks of `module` run on: as its tests do, its test classes left out while
+/// they were never built, unless the benchmarks are among them (`tests`).
+pub fn benchmark_classpath(model: &Value, module: &str, tests: bool) -> Result<Vec<PathBuf>> {
+    let classes = test_classes(model, module);
+    classpath(
+        model,
+        module,
+        if tests {
+            classes?
+        } else {
+            classes.unwrap_or_default()
+        },
+    )
+}
+
+/// `entries`, then the rest of what `module` runs on.
+fn classpath(model: &Value, module: &str, mut entries: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     let resources = output(model, module, "testResourceOutput");
     entries.extend(resources.filter(|dir| dir.is_dir()));
     let mut add = |path: PathBuf| {

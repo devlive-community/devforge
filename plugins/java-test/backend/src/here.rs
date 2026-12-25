@@ -21,6 +21,9 @@ const TEST_ANNOTATIONS: [&str; 6] = [
     "Theory",
 ];
 
+/// The annotation that marks a JMH benchmark.
+const BENCHMARK_ANNOTATIONS: [&str; 1] = ["Benchmark"];
+
 /// A test method: its name and its lines, counted from 0, the annotation's first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestMethod {
@@ -49,13 +52,13 @@ struct Source {
 }
 
 impl Source {
-    /// `None` for a file that is no Java source with tests.
-    fn read(path: &Path, text: &str) -> Option<Self> {
+    /// `None` for a file that is no Java source with methods marked by `annotations`.
+    fn read(path: &Path, text: &str, annotations: &[&str]) -> Option<Self> {
         if path.extension().is_none_or(|e| e != "java") {
             return None;
         }
         let code = blank(text);
-        let methods = test_methods(&code);
+        let methods = marked_methods(&code, annotations);
         if methods.is_empty() {
             return None;
         }
@@ -115,7 +118,21 @@ impl Source {
 
 /// The configuration for line `line` (counted from 0) of the source at `path`, its text `text`.
 pub fn produce(path: &Path, text: &str, line: usize) -> Option<Value> {
-    let source = Source::read(path, text)?;
+    configuration(&Source::read(path, text, &TEST_ANNOTATIONS)?, line)
+}
+
+/// The benchmark configuration for line `line` of the source at `path`, as [`produce`] makes
+/// one of tests.
+pub fn produce_benchmark(path: &Path, text: &str, line: usize) -> Option<Value> {
+    let source = Source::read(path, text, &BENCHMARK_ANNOTATIONS)?;
+    let mut made = configuration(&source, line)?;
+    if let Some(options) = made["options"].as_object_mut() {
+        options.remove("scope");
+    }
+    Some(made)
+}
+
+fn configuration(source: &Source, line: usize) -> Option<Value> {
     let class = source.full_class_at(line)?;
     let options = match source.method_at(line) {
         Some(method) => {
@@ -129,9 +146,26 @@ pub fn produce(path: &Path, text: &str, line: usize) -> Option<Value> {
 /// The lines of the source at `path` that run tests, with what [`produce`] calls them and where
 /// the runner says they are.
 pub fn places(path: &Path, text: &str) -> Vec<Value> {
-    let Some(source) = Source::read(path, text) else {
+    let source = Source::read(path, text, &TEST_ANNOTATIONS);
+    source.map(|source| lines_of(&source)).unwrap_or_default()
+}
+
+/// The lines that run benchmarks.
+pub fn benchmark_places(path: &Path, text: &str) -> Vec<Value> {
+    let Some(source) = Source::read(path, text, &BENCHMARK_ANNOTATIONS) else {
         return Vec::new();
     };
+    let mut places = lines_of(&source);
+    for place in &mut places {
+        // Only tests have results there.
+        if let Some(place) = place.as_object_mut() {
+            place.remove("location");
+        }
+    }
+    places
+}
+
+fn lines_of(source: &Source) -> Vec<Value> {
     let mut lines: Vec<usize> = source.classes.iter().map(|class| class.first).collect();
     lines.extend(source.methods.iter().map(|method| method.line));
     lines.sort_unstable();
@@ -326,6 +360,11 @@ fn package_of(code: &str) -> Option<String> {
 
 /// The test methods of `code` (blanked), in order.
 pub fn test_methods(code: &str) -> Vec<TestMethod> {
+    marked_methods(code, &TEST_ANNOTATIONS)
+}
+
+/// The methods of `code` (blanked) with one of `annotations`, in order.
+fn marked_methods(code: &str, annotations: &[&str]) -> Vec<TestMethod> {
     let line_of = |at: usize| code[..at].matches('\n').count();
     let mut found = Vec::new();
     let mut from = 0;
@@ -337,7 +376,7 @@ pub fn test_methods(code: &str) -> Vec<TestMethod> {
             .map_or(code.len(), |end| at + 1 + end);
         let annotation = &code[at + 1..name_end];
         let simple = annotation.rsplit('.').next().unwrap_or_default();
-        if !TEST_ANNOTATIONS.contains(&simple) {
+        if !annotations.contains(&simple) {
             continue;
         }
         let Some((name, name_at, body)) = method_after(code, name_end) else {

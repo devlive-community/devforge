@@ -6,7 +6,10 @@
 //! (`lib/junit-runner.jar`), which reports each test as it runs. `locate` finds where a test
 //! the runner reported is written; `produce` makes the configuration of the test being
 //! edited (see [`here`]).
+//!
+//! A second type runs JMH benchmarks; their results are kept and compared (see [`benchmarks`]).
 
+pub mod benchmarks;
 pub mod here;
 pub mod launch;
 pub mod launcher;
@@ -16,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall};
+use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall, UiCaller};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -144,6 +147,25 @@ impl TestPlugin {
         launch::answer(&options, &java, &classpath, runner)
     }
 
+    /// How to run benchmarks; `debug` runs them in the JVM that is debugged.
+    fn launch_benchmarks(&self, host: &Host, args: LaunchArgs, debug: bool) -> Result<Value> {
+        let options = args.configuration.options;
+        let class = options.class_name.trim();
+        if class.is_empty() {
+            return Err(Error::new("java-test.no-benchmark-class"));
+        }
+        let model = Self::model(host, &args.project)?;
+        let (module, tests) = model::benchmark_module(&model, &options.module, class)?;
+        let classpath = model::benchmark_classpath(&model, &module, tests)?;
+        benchmarks::check(&classpath)?;
+        let folder = benchmarks::folder(self.data.as_deref(), &args.project)?;
+        let result = benchmarks::next_file(&folder)?;
+        let java_home = std::env::var_os("JAVA_HOME").map(PathBuf::from);
+        let java = launch::java(&options, java_home.as_deref())?;
+        let arguments = benchmarks::arguments(&options, &result, debug);
+        launch::command(&options, &java, &classpath, benchmarks::MAIN, arguments)
+    }
+
     /// The module a configuration tests, for the platform to build before it runs.
     fn module(host: &Host, args: LaunchArgs) -> Result<Value> {
         let options = args.configuration.options;
@@ -195,6 +217,27 @@ impl Plugin for TestPlugin {
         reply.send(answer);
     }
 
+    fn ui_request(&self, cx: &Cx, caller: &UiCaller, method: &str, params: Value) -> Result<Value> {
+        let project = caller
+            .project
+            .as_deref()
+            .ok_or_else(|| Error::new("java-test.no-model"))?;
+        match method {
+            "benchmarks" => {
+                let folder = benchmarks::folder(self.data.as_deref(), project)?;
+                benchmarks::view(&folder, params["run"].as_str())
+            }
+            "locate" => {
+                let model = Self::model(cx.host(), project)?;
+                let name = params["benchmark"].as_str().unwrap_or_default();
+                let (path, line) = benchmarks::locate(&model, name)
+                    .ok_or_else(|| Error::new("java-test.source-not-found"))?;
+                Ok(json!({ "path": path, "line": line }))
+            }
+            _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
+        }
+    }
+
     fn call_extension(
         &self,
         host: &Cx,
@@ -211,19 +254,47 @@ impl Plugin for TestPlugin {
             (IMPLEMENTATION, "module") => Self::module(host, parse(args)?),
             (IMPLEMENTATION, "threads") => host.call_service(JVM, "threads", args, ASK_TIMEOUT),
             (IMPLEMENTATION, "locate") => Self::locate(host, &args),
-            (IMPLEMENTATION, "produce") => {
+            (benchmarks::IMPLEMENTATION, "launch") => {
+                self.launch_benchmarks(host, parse(args)?, false)
+            }
+            (benchmarks::IMPLEMENTATION, "debug") => {
+                let launch = self.launch_benchmarks(host, parse(args)?, true)?;
+                Ok(launch::debug_answer(launch, launch::free_port()?))
+            }
+            (benchmarks::IMPLEMENTATION, "module") => {
+                let args: LaunchArgs = parse(args)?;
+                let options = args.configuration.options;
+                let model = Self::model(host, &args.project)?;
+                let class = options.class_name.trim();
+                let (name, tests) = model::benchmark_module(&model, &options.module, class)?;
+                Ok(json!({ "module": model["modules"][&name], "tests": tests }))
+            }
+            (benchmarks::IMPLEMENTATION, "threads") => {
+                host.call_service(JVM, "threads", args, ASK_TIMEOUT)
+            }
+            (IMPLEMENTATION | benchmarks::IMPLEMENTATION, "produce") => {
                 let path = args["path"].as_str().unwrap_or_default();
                 let text = args["text"].as_str().unwrap_or_default();
                 let line = args["line"]
                     .as_u64()
                     .and_then(|l| usize::try_from(l).ok())
                     .unwrap_or(0);
-                Ok(here::produce(Path::new(path), text, line).unwrap_or(Value::Null))
+                let produce = if implementation == IMPLEMENTATION {
+                    here::produce
+                } else {
+                    here::produce_benchmark
+                };
+                Ok(produce(Path::new(path), text, line).unwrap_or(Value::Null))
             }
-            (IMPLEMENTATION, "places") => {
+            (IMPLEMENTATION | benchmarks::IMPLEMENTATION, "places") => {
                 let path = args["path"].as_str().unwrap_or_default();
                 let text = args["text"].as_str().unwrap_or_default();
-                Ok(json!({ "places": here::places(Path::new(path), text) }))
+                let places = if implementation == IMPLEMENTATION {
+                    here::places
+                } else {
+                    here::benchmark_places
+                };
+                Ok(json!({ "places": places(Path::new(path), text) }))
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

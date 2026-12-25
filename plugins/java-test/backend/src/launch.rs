@@ -38,6 +38,9 @@ pub struct Options {
     pub working_directory: String,
     pub environment: Vec<String>,
     pub jdk: String,
+    /// Only of benchmarks: JMH's own arguments, and a short, rough run.
+    pub jmh_arguments: Vec<String>,
+    pub quick: bool,
 }
 
 /// What the platform asks `launch`, `debug` and `locate` with.
@@ -151,6 +154,17 @@ pub fn answer(
     classpath: &[PathBuf],
     runner: Vec<String>,
 ) -> Result<Value> {
+    command(options, java, classpath, RUNNER, runner)
+}
+
+/// `java` running the class `main` with `arguments` on `classpath`.
+pub fn command(
+    options: &Options,
+    java: &Path,
+    classpath: &[PathBuf],
+    main: &str,
+    arguments: Vec<String>,
+) -> Result<Value> {
     let mut args: Vec<String> = options.vm_options.clone();
     let mut env = environment(&options.environment)?;
     let joined = std::env::join_paths(classpath)
@@ -162,8 +176,8 @@ pub fn answer(
     } else {
         args.extend(["-cp".to_string(), joined]);
     }
-    args.push(RUNNER.to_string());
-    args.extend(runner);
+    args.push(main.to_string());
+    args.extend(arguments);
     let mut answer = json!({ "command": java, "args": args, "env": env });
     if !options.working_directory.trim().is_empty() {
         answer["cwd"] = json!(options.working_directory.trim());

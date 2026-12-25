@@ -21,6 +21,7 @@ platform = ">=0.1.0, <2.0.0"
 # Maven Central, checked against the SHA-256 published beside it.
 [permissions]
 network = ["repo.maven.apache.org"]
+ui = ["toolwindow", "ui-module"]
 
 # Tests started for plugins of other languages of the JVM, from run configuration types of their
 # own: `launch`, `debug` and `module` of a `junit` configuration's options (`{project, options,
@@ -63,3 +64,39 @@ vmOptions = { type = "array", items = { type = "string" }, default = [], title =
 workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.junit.workingDirectory", description = "run.junit.workingDirectoryHint", "x-order" = 7 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.junit.environment", description = "run.junit.environmentHint", "x-order" = 8 }
 jdk = { type = "string", default = "", title = "run.junit.jdk", description = "run.junit.jdkHint", "x-order" = 9 }
+
+# JMH benchmarks of a class or one method, run by JMH itself from the project's libraries. What
+# they measured is kept, and the Benchmarks window compares it with the time before.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "jmh"
+title = "run.jmh.title"
+description = "run.jmh.description"
+icon = "activity"
+impl = "benchmarks"
+debugger = "java"
+threads = true
+produces = true
+places = [".java"]
+builds = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["className"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+className = { type = "string", minLength = 1, title = "run.jmh.className", description = "run.jmh.classNameHint", "x-order" = 1 }
+methodName = { type = "string", default = "", title = "run.jmh.methodName", description = "run.jmh.methodNameHint", "x-order" = 2 }
+quick = { type = "boolean", default = false, title = "run.jmh.quick", description = "run.jmh.quickHint", "x-order" = 3 }
+jmhArguments = { type = "array", items = { type = "string" }, default = [], title = "run.jmh.arguments", description = "run.jmh.argumentsHint", "x-order" = 4 }
+module = { type = "string", default = "", title = "run.junit.module", description = "run.jmh.moduleHint", "x-order" = 5 }
+vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.junit.vmOptions", description = "run.junit.vmOptionsHint", "x-order" = 6 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.junit.workingDirectory", description = "run.junit.workingDirectoryHint", "x-order" = 7 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.junit.environment", description = "run.junit.environmentHint", "x-order" = 8 }
+jdk = { type = "string", default = "", title = "run.junit.jdk", description = "run.junit.jdkHint", "x-order" = 9 }
+
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "benchmarks"
+anchor = "bottom"
+title = "toolwindow.benchmarks"
+icon = "activity"
+module = "ui/benchmarks/index.js"
