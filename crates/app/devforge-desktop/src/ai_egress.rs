@@ -155,6 +155,7 @@ pub struct Egress {
     organization: RwLock<Option<Layer>>,
     /// Told each record once its request ended (central audit, see [`Egress::set_audited`]).
     audited: RwLock<Option<AuditListener>>,
+    personal: RwLock<crate::ai_personal::Defaults>,
 }
 
 /// What is told of each finished audit record.
@@ -174,6 +175,7 @@ impl Egress {
             store,
             organization: RwLock::new(None),
             audited: RwLock::new(None),
+            personal: RwLock::default(),
         })
     }
 
@@ -310,6 +312,30 @@ impl Egress {
         crate::ai_folder::folders(setting.as_ref().and_then(Value::as_str))
     }
 
+    /// Where the user's folder for the agent is unless they name one; without this there is none.
+    pub fn set_personal(&self, defaults: crate::ai_personal::Defaults) {
+        *self.personal.write().unwrap_or_else(|p| p.into_inner()) = defaults;
+    }
+
+    pub fn personal_defaults(&self) -> crate::ai_personal::Defaults {
+        let defaults = self.personal.read().unwrap_or_else(|p| p.into_inner());
+        defaults.clone()
+    }
+
+    pub fn personal_setting(&self) -> String {
+        let setting = self.setting(crate::ai_personal::SETTING);
+        setting
+            .as_ref()
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// The user's folder for the agent in every project.
+    pub fn personal(&self) -> Option<crate::ai_personal::Personal> {
+        self.personal_defaults().personal(&self.personal_setting())
+    }
+
     /// As [`Egress::ignore`], for the agent: the Markdown of its folders may go out although
     /// Git ignores them.
     pub fn agent_ignore(&self, root: &Path) -> Ignore {
@@ -332,6 +358,10 @@ impl Egress {
 
     fn check(exchange: &Exchange, root: &Path, ignore: &Ignore) -> Result<()> {
         for file in &exchange.files {
+            // Not of the project; looked at when it was read.
+            if exchange.agent() && file.starts_with(crate::ai_personal::PREFIX) {
+                continue;
+            }
             let path = file
                 .rsplit_once(':')
                 .map_or(file.as_str(), |(path, range)| {

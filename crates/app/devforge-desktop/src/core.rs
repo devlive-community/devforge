@@ -1106,6 +1106,12 @@ impl Core {
         ai_agents.add_tool(Arc::new(crate::ai_skills::UseSkill(Arc::clone(
             ai_agents.egress(),
         ))));
+        ai_agents.add_tool(Arc::new(crate::ai_personal::Recall(Arc::clone(
+            ai_agents.egress(),
+        ))));
+        ai_agents.add_tool(Arc::new(crate::ai_personal::Remember(Arc::clone(
+            ai_agents.egress(),
+        ))));
         let reading = Arc::clone(&downloads);
         let get: Arc<crate::ai_web::Get> = Arc::new(move |url, limit| {
             let read = reading.downloader()?.read_small(url, limit)?;
@@ -1477,6 +1483,7 @@ impl Core {
         self.telemetry.serve(&mut router)?;
         crate::ai_providers::serve(&self.ai, &mut router)?;
         crate::ai_egress::serve(&self.ai_egress, &mut router)?;
+        crate::ai_personal::serve(&self.ai_egress, self.projects.shell(), &mut router)?;
         crate::ai_context::serve(&self.ai_context, &self.ai_egress, &mut router)?;
         crate::ai_chat::serve(&self.ai_chat, &mut router)?;
         crate::ai_edit::serve(&self.ai_edits, &mut router)?;

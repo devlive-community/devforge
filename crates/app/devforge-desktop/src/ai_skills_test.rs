@@ -47,7 +47,8 @@ fn the_folder_the_user_named_goes_before_the_other() {
     std::fs::create_dir_all(&commands).expect("folder");
     std::fs::write(commands.join("fix.md"), "Fix it the other way.\n").expect("file");
     let folders = crate::ai_folder::folders(Some(".claude"));
-    let text = |typed: &str| called(temp.path(), &ignore(), &folders, typed).map(|(file, _)| file);
+    let text =
+        |typed: &str| called(temp.path(), &ignore(), &folders, None, typed).map(|(file, _)| file);
     assert_eq!(text("/fix").as_deref(), Some(".claude/commands/fix.md"));
     assert_eq!(
         text("/review").as_deref(),
@@ -58,7 +59,7 @@ fn the_folder_the_user_named_goes_before_the_other() {
 #[test]
 fn skills_and_commands_are_listed_with_what_they_are_for() {
     let temp = project();
-    let found: Vec<(String, String, Kind)> = all(temp.path(), &ignore(), &folders())
+    let found: Vec<(String, String, Kind)> = all(temp.path(), &ignore(), &folders(), None)
         .into_iter()
         .map(|e| (e.name, e.description, e.kind))
         .collect();
@@ -74,18 +75,18 @@ fn skills_and_commands_are_listed_with_what_they_are_for() {
         ]
     );
     assert_eq!(
-        listed(temp.path(), &ignore(), &folders()).as_deref(),
+        listed(temp.path(), &ignore(), &folders(), None).as_deref(),
         Some("\n- release: How to release")
     );
     let empty = tempfile::tempdir().expect("temp");
-    assert_eq!(listed(empty.path(), &ignore(), &folders()), None);
+    assert_eq!(listed(empty.path(), &ignore(), &folders(), None), None);
 }
 
 #[test]
 fn a_call_stands_for_the_text_with_its_words() {
     let temp = project();
     let text =
-        |typed: &str| called(temp.path(), &ignore(), &folders(), typed).map(|(_, text)| text);
+        |typed: &str| called(temp.path(), &ignore(), &folders(), None, typed).map(|(_, text)| text);
     assert_eq!(
         text("/review src/a.rs").as_deref(),
         Some(

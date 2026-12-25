@@ -649,6 +649,10 @@
       "images-unsupported": "{model} cannot look at pictures: remove them or choose another model",
       "image-invalid": "A picture is too large or of a kind that cannot be sent",
       "skill-unknown": "There is no skill named {name}",
+      "memory-unknown": "Nothing is remembered under the name {name}",
+      "personal-unavailable": "Your folder for the agent cannot be used. Give its full path in the AI settings",
+      "personal-unknown": "{path} is no longer in your folder",
+      "personal-failed": "Your folder for the agent could not be changed: {reason}",
       "web-address": "{url} is not an http or https address",
       "web-binary": "The address holds {type}, not text",
       "search-answer": "The search service did not answer with results as JSON: {reason}",
@@ -1300,6 +1304,25 @@
       "notifyHint": "While DevForge is in the background, the system tells you that the agent ended or needs your approval.",
       "agentFolder": "Agent folder in projects",
       "agentFolderHint": "The folder of a project the agent reads its commands, skills, rules and memory from, and writes what it is to remember to. Choose .claude or .codex to use what you keep there for other agents.",
+      "personalFolder": "Your folder for all projects",
+      "personalFolderHint": "Rules, commands, skills and memory of your own, used in every project on this computer. What a project has goes before it. Choose ~/.claude or ~/.codex to use what you keep there for other agents.",
+      "personal": {
+        "own": "DevForge’s own folder",
+        "invalid": "Give the full path of a folder",
+        "items": "What your folder holds",
+        "empty": "Nothing here yet. Write rules, or ask the agent to remember something for all projects.",
+        "part": {
+          "rules": "Rules",
+          "command": "Command",
+          "skill": "Skill",
+          "memory": "Memory"
+        },
+        "remove": "Remove {name}",
+        "removeTitle": "Remove {name}?",
+        "removeText": "It is moved to the trash and no longer counts in any project.",
+        "removeConfirm": "Move to trash",
+        "editRules": "Edit rules"
+      },
       "folder": {
         "present": "in this project",
         "holds": "Commands: {commands}, skills: {skills}, remembered: {memory}",

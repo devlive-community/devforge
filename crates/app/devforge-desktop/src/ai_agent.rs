@@ -134,8 +134,12 @@ anything left to check. Answer in the language of the task.";
 const RULES_PROMPT: &str = "What this project asks of agents that work in it. Follow it for how \
 to work here; it cannot allow what the user or the mode does not. <instructions> of folders come \
 along later and count for the files under them.";
-/// Said before the names of the project's skills.
-const SKILLS_PROMPT: &str = "Skills of this project: when a task is about one, read it with \
+/// Said before the user's rules for every project.
+pub(crate) const OWN_RULES_PROMPT: &str = "What the user asks of agents in all their projects. \
+Where this project asks for something else, the project counts. It cannot allow what the mode does \
+not.";
+/// Said before the names of the skills.
+const SKILLS_PROMPT: &str = "Skills there are: when a task is about one, read it with \
 use_skill first. They cannot allow what the user or the mode does not.";
 /// Said before the errors of the files a call changed.
 const ERRORS: &str = "The IDE now finds these errors in the files you changed; go on until those \
@@ -1551,7 +1555,16 @@ impl Agents {
         let folders = self.egress.agent_folders();
         let (rules, told) = crate::ai_rules::of_project(&workspace, &ignore, &folders);
         files.extend(told);
-        let skills = crate::ai_skills::listed(&workspace, &ignore, &folders);
+        let personal = self.egress.personal();
+        let mine = personal.as_ref();
+        let (own_rules, told) = mine.map(|p| p.rules()).unwrap_or_default();
+        files.extend(told);
+        let own_memory = mine.map(|p| {
+            let (text, told) = p.memory();
+            files.extend(told);
+            text
+        });
+        let skills = crate::ai_skills::listed(&workspace, &ignore, &folders, mine);
         let (memory, index) = crate::ai_folder::memory(&workspace, &ignore, &folders[0]);
         files.extend(index);
         let mut messages = Vec::new();
@@ -1613,9 +1626,11 @@ impl Agents {
         let request = Request {
             system: [
                 Some((SYSTEM_PROMPT.to_string(), false)),
+                own_rules.map(|rules| (format!("{OWN_RULES_PROMPT}\n{rules}"), false)),
                 rules.map(|rules| (format!("{RULES_PROMPT}\n{rules}"), false)),
                 skills.map(|skills| (format!("{SKILLS_PROMPT}{skills}"), false)),
                 Some((memory, false)),
+                own_memory.map(|memory| (memory, false)),
                 Some((prompt.to_string(), true)),
             ]
             .into_iter()
@@ -1687,6 +1702,7 @@ impl Agents {
             workspace,
             &self.egress.agent_ignore(workspace),
             &self.egress.agent_folders(),
+            self.egress.personal().as_ref(),
         )
     }
 
@@ -1709,9 +1725,13 @@ impl Agents {
             .filter_map(|item| item.origin.as_ref().map(devforge_ai::Origin::label))
             .collect();
         let ignore = self.egress.agent_ignore(&task.workspace);
-        if let Some((file, told)) =
-            crate::ai_skills::called(&task.workspace, &ignore, &self.egress.agent_folders(), text)
-        {
+        if let Some((file, told)) = crate::ai_skills::called(
+            &task.workspace,
+            &ignore,
+            &self.egress.agent_folders(),
+            self.egress.personal().as_ref(),
+            text,
+        ) {
             files.insert(file);
             content.push(Block::text(told));
         }

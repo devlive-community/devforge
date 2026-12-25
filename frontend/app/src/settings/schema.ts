@@ -22,6 +22,7 @@ export type Control =
   | { kind: "toolWindowButtons" }
   /** The project's folder that is the agent's. */
   | { kind: "agentFolder" }
+  | { kind: "personalFolder" }
   | { kind: "select"; options: { value: string; title: string | null }[] }
   | { kind: "number"; integer: boolean; minimum: number | null; maximum: number | null }
   | { kind: "text" }
@@ -49,6 +50,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "liveTemplates") return { kind: "liveTemplates" };
   if (schema["x-control"] === "toolWindowButtons") return { kind: "toolWindowButtons" };
   if (schema["x-control"] === "agentFolder") return { kind: "agentFolder" };
+  if (schema["x-control"] === "personalFolder") return { kind: "personalFolder" };
   if (schema["x-control"] === "telemetryUsage") return { kind: "telemetryUsage" };
   if (schema["x-control"] === "updateChannel") {
     const select = controlFor({ ...schema, "x-control": undefined });

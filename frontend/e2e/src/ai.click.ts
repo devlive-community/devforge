@@ -578,6 +578,55 @@ test("the agent leaves a command running and reads what it says later", async ()
   }
 });
 
+test("what the user has for every project counts, is remembered with approval and removed", async () => {
+  let asked = "";
+  const { server, url } = await model((request) => {
+    asked = JSON.stringify(request.messages);
+    if (request.messages.some((message) => message.role === "tool")) return { delta: { role: "assistant", content: "Kept." }, finish: "stop" };
+    const input = JSON.stringify({ name: "commits", text: "Likes small commits" });
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "remember", arguments: input } }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "a.txt": "x\n" }, { settings: settings(url) });
+  const { page } = app;
+  const mine = async () => {
+    await choose(page, "File", "Settings…");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    return dialog.locator("div.border-b", { hasText: "ai.personalFolder" });
+  };
+  try {
+    let row = await mine();
+    await row.getByText("Nothing here yet.").waitFor();
+    await row.getByRole("textbox").fill("not/whole");
+    await row.getByRole("textbox").press("Enter");
+    await row.getByText("Give the full path of a folder").waitFor();
+    await row.getByRole("button", { name: "Browse" }).click();
+    await page.getByRole("menuitem", { name: "DevForge’s own folder" }).click();
+    await row.getByRole("button", { name: "Edit rules" }).click();
+    const editor = page.locator(".cm-content, [contenteditable=true]").first();
+    await editor.click();
+    await page.keyboard.type("Answer briefly.");
+    await page.keyboard.press("ControlOrMeta+s");
+
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Remember that I like small commits");
+    await box.press("Enter");
+    await window.getByRole("button", { name: "Approve", exact: true }).click();
+    await window.getByText("Kept.").waitFor({ timeout: 30_000 });
+    assert.ok(asked.includes("Answer briefly."));
+
+    row = await mine();
+    await row.getByRole("button", { name: "commits", exact: true }).waitFor();
+    await row.getByRole("button", { name: "Remove commits" }).click();
+    await page.getByRole("button", { name: "Move to trash" }).click();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("files are dropped on the agent's composer and opened from its answers", async () => {
   let asked = "";
   const { server, url } = await model((request) => {

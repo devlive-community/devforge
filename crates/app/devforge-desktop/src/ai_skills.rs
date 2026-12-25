@@ -7,7 +7,8 @@
 //! - `commands/<name>.md`: a command. `/<name> words` stands for its text, with
 //!   `$ARGUMENTS` for the words (they follow the text when it does not name them).
 //!
-//! They lie in the agent's folders ([`crate::ai_folder`]), the first of which wins.
+//! They lie in the agent's folders ([`crate::ai_folder`]), the first of which wins, and in the
+//! user's own folder ([`crate::ai_personal`]), which comes after them.
 //! Both may begin with `---` lines holding `description: …`. Files the project keeps home are
 //! not read, and neither allows the agent anything it may not do otherwise.
 
@@ -23,7 +24,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ai_egress::Egress;
-use crate::ai_paths::kept_home;
+use crate::ai_paths::{Place, kept_home, place};
+use crate::ai_personal::{PREFIX, Personal};
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
 
 /// The most of one kind that is looked at, and the longest text of one.
@@ -85,7 +87,7 @@ pub struct Entry {
 }
 
 /// Whether `name` can be typed after a slash and is no path.
-fn plain(name: &str) -> bool {
+pub fn plain(name: &str) -> bool {
     !name.is_empty()
         && name.chars().count() <= 64
         && name
@@ -93,16 +95,17 @@ fn plain(name: &str) -> bool {
             .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
 }
 
-fn file_of(folder: &str, kind: Kind, name: &str) -> String {
+/// The file of `name`, relative to the folder it is in.
+pub fn file_in(kind: Kind, name: &str) -> String {
     match kind {
-        Kind::Skill => format!("{folder}/skills/{name}/SKILL.md"),
-        Kind::Command => format!("{folder}/commands/{name}.md"),
+        Kind::Skill => format!("skills/{name}/SKILL.md"),
+        Kind::Command => format!("commands/{name}.md"),
         Kind::Builtin => format!("/{name}"),
     }
 }
 
 /// The description and the text of a file, without what stands between its `---` lines.
-fn parted(text: &str) -> (String, &str) {
+pub fn parted(text: &str) -> (String, &str) {
     let text = text.trim_start_matches('\u{feff}');
     let mut description = String::new();
     let mut body = text;
@@ -145,27 +148,46 @@ fn read(
     root: &Path,
     ignore: &Ignore,
     folders: &[String],
+    personal: Option<&Personal>,
     kind: Kind,
     name: &str,
 ) -> Option<(String, String)> {
     if kind == Kind::Builtin {
         let own = BUILTIN.iter().find(|(own, _)| *own == name);
-        return own.map(|(_, text)| (file_of("", kind, name), (*text).to_string()));
+        return own.map(|(_, text)| (file_in(kind, name), (*text).to_string()));
     }
     if !plain(name) {
         return None;
     }
-    folders.iter().find_map(|folder| {
-        let file = file_of(folder, kind, name);
+    let cut = |text: String| text.chars().take(CHARS).collect();
+    let inside = file_in(kind, name);
+    let of_project = folders.iter().find_map(|folder| {
+        let file = format!("{folder}/{inside}");
         if kept_home(ignore, root, &file) {
             return None;
         }
         let text = std::fs::read_to_string(root.join(&file)).ok()?;
-        Some((file, text.chars().take(CHARS).collect()))
+        Some((file, cut(text)))
+    });
+    of_project.or_else(|| {
+        let text = personal?.read(&inside)?;
+        Some((format!("{PREFIX}{inside}"), cut(text)))
     })
 }
 
-fn of_kind(root: &Path, ignore: &Ignore, folders: &[String], kind: Kind) -> Vec<Entry> {
+/// What the user has of `kind` for every project.
+pub fn own(personal: &Personal, kind: Kind) -> Vec<Entry> {
+    let root = &personal.folder;
+    of_kind(root, &personal.ignore, &[], Some(personal), kind)
+}
+
+fn of_kind(
+    root: &Path,
+    ignore: &Ignore,
+    folders: &[String],
+    personal: Option<&Personal>,
+    kind: Kind,
+) -> Vec<Entry> {
     let part = match kind {
         Kind::Skill => "skills",
         Kind::Command => "commands",
@@ -173,7 +195,9 @@ fn of_kind(root: &Path, ignore: &Ignore, folders: &[String], kind: Kind) -> Vec<
     };
     let names: BTreeSet<String> = folders
         .iter()
-        .filter_map(|folder| std::fs::read_dir(root.join(folder).join(part)).ok())
+        .map(|folder| root.join(folder))
+        .chain(personal.map(|personal| personal.folder.clone()))
+        .filter_map(|folder| std::fs::read_dir(folder.join(part)).ok())
         .flat_map(|entries| entries.flatten())
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -187,7 +211,7 @@ fn of_kind(root: &Path, ignore: &Ignore, folders: &[String], kind: Kind) -> Vec<
         .into_iter()
         .take(MOST)
         .filter_map(|name| {
-            let (_, text) = read(root, ignore, folders, kind, &name)?;
+            let (_, text) = read(root, ignore, folders, personal, kind, &name)?;
             let description = parted(&text).0;
             Some(Entry {
                 name,
@@ -200,9 +224,14 @@ fn of_kind(root: &Path, ignore: &Ignore, folders: &[String], kind: Kind) -> Vec<
 
 /// What can be called with a slash in the project at `root`; a command wins over a skill of
 /// its name.
-pub fn all(root: &Path, ignore: &Ignore, folders: &[String]) -> Vec<Entry> {
-    let mut found = of_kind(root, ignore, folders, Kind::Command);
-    for skill in of_kind(root, ignore, folders, Kind::Skill) {
+pub fn all(
+    root: &Path,
+    ignore: &Ignore,
+    folders: &[String],
+    personal: Option<&Personal>,
+) -> Vec<Entry> {
+    let mut found = of_kind(root, ignore, folders, personal, Kind::Command);
+    for skill in of_kind(root, ignore, folders, personal, Kind::Skill) {
         if found.iter().all(|entry| entry.name != skill.name) {
             found.push(skill);
         }
@@ -220,10 +249,15 @@ pub fn all(root: &Path, ignore: &Ignore, folders: &[String]) -> Vec<Entry> {
     found
 }
 
-/// The skills of the project, as they are told with every task.
-pub fn listed(root: &Path, ignore: &Ignore, folders: &[String]) -> Option<String> {
+/// The skills there are, as they are told with every task.
+pub fn listed(
+    root: &Path,
+    ignore: &Ignore,
+    folders: &[String],
+    personal: Option<&Personal>,
+) -> Option<String> {
     let mut text = String::new();
-    for skill in of_kind(root, ignore, folders, Kind::Skill) {
+    for skill in of_kind(root, ignore, folders, personal, Kind::Skill) {
         let line = format!("\n- {}: {}", skill.name, skill.description);
         if estimate_tokens(&text) + estimate_tokens(&line) > LIST_TOKENS {
             break;
@@ -243,13 +277,14 @@ pub fn called(
     root: &Path,
     ignore: &Ignore,
     folders: &[String],
+    personal: Option<&Personal>,
     text: &str,
 ) -> Option<(String, String)> {
     let call = text.trim().strip_prefix('/')?;
     let (name, words) = call
         .split_once(char::is_whitespace)
         .map_or((call, ""), |(name, words)| (name, words.trim()));
-    let of = |kind| read(root, ignore, folders, kind, name);
+    let of = |kind| read(root, ignore, folders, personal, kind, name);
     let skill = of(Kind::Skill);
     let command = of(Kind::Command).or_else(|| {
         // A skill of the project goes before what every project has.
@@ -284,6 +319,23 @@ impl std::fmt::Debug for UseSkill {
 #[derive(Deserialize)]
 struct Input {
     name: String,
+    #[serde(default)]
+    file: Option<String>,
+}
+
+/// The text of `file`, which lies beside the skill at `skill`.
+fn beside(root: &Path, ignore: &Ignore, skill: &str, file: &str) -> Result<(String, String)> {
+    let unknown = || Error::new("ai.tool-not-found").with("path", file);
+    let folder = skill.strip_suffix("SKILL.md").ok_or_else(unknown)?;
+    let relative = format!("{folder}{file}");
+    let inside = root.join(folder);
+    if !matches!(place(&inside, &inside.join(file)), Place::Inside(_))
+        || kept_home(ignore, root, &relative)
+    {
+        return Err(unknown());
+    }
+    let text = std::fs::read_to_string(root.join(&relative)).map_err(|_| unknown())?;
+    Ok((relative, text.chars().take(CHARS).collect()))
 }
 
 impl AgentTool for UseSkill {
@@ -291,13 +343,16 @@ impl AgentTool for UseSkill {
         ToolSpec {
             def: ToolDef {
                 name: "use_skill".into(),
-                description: "Read one of the project's skills, listed by name in your \
-                    instructions, before a task it is about. Files it names lie in its folder, \
-                    beside the path you are given."
+                description: "Read one of the skills listed by name in your \
+                    instructions, before a task it is about. With file, read a file of the \
+                    skill's folder that it names."
                     .into(),
                 input_schema: json!({
                     "type": "object",
-                    "properties": { "name": { "type": "string", "minLength": 1 } },
+                    "properties": {
+                        "name": { "type": "string", "minLength": 1 },
+                        "file": { "type": "string", "minLength": 1 }
+                    },
                     "required": ["name"],
                     "additionalProperties": false
                 }),
@@ -307,11 +362,27 @@ impl AgentTool for UseSkill {
     }
 
     fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
-        let Input { name } = serde_json::from_value(value.clone())
+        let Input { name, file: wanted } = serde_json::from_value(value.clone())
             .map_err(|e| Error::new("ai.tool-input-invalid").with("reason", e.to_string()))?;
         let folders = self.0.agent_folders();
-        let (file, text) = read(cx.root, cx.ignore, &folders, Kind::Skill, &name)
+        let personal = self.0.personal();
+        let mine = personal.as_ref();
+        let (file, text) = read(cx.root, cx.ignore, &folders, mine, Kind::Skill, &name)
             .ok_or_else(|| Error::new("ai.skill-unknown").with("name", name.as_str()))?;
+        if let Some(wanted) = wanted {
+            let (file, text) = match (file.strip_prefix(PREFIX), mine) {
+                (Some(skill), Some(mine)) => {
+                    let (file, text) = beside(&mine.folder, &mine.ignore, skill, &wanted)?;
+                    (format!("{PREFIX}{file}"), text)
+                }
+                _ => beside(cx.root, cx.ignore, &file, &wanted)?,
+            };
+            return Ok(ToolAnswer {
+                text: told(&file, &text),
+                files: vec![file],
+                undo: None,
+            });
+        }
         Ok(ToolAnswer {
             text: told(&file, parted(&text).1),
             files: vec![file],

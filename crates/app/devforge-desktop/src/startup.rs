@@ -99,6 +99,10 @@ pub fn start_core(
         store,
         secrets,
     )?;
+    core.ai_egress().set_personal(crate::ai_personal::Defaults {
+        own: config.as_ref().map(|dir| dir.join("agent")),
+        home: folders.home.clone(),
+    });
     // The user's plugins first: their copy of a plugin wins over the shipped one.
     let mut roots = Vec::new();
     if let Some(data) = &folders.data {

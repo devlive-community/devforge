@@ -13,6 +13,7 @@ import { PLUGINS_PAGE, PluginsPage } from "../plugins/PluginsPage.tsx";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { searchSettings } from "./search.ts";
+import { PersonalFolder } from "./PersonalFolder.tsx";
 import { closeSettings, useSettings } from "./store.ts";
 import { SYNC_PAGE, SyncPage } from "./SyncPage.tsx";
 import { AiRoles } from "./AiRoles.tsx";
@@ -154,6 +155,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "agentFolder":
       field = <AgentFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
+      break;
+    case "personalFolder":
+      field = <PersonalFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
       break;
     case "capabilityRoutes":
       field = <CapabilityRoutes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

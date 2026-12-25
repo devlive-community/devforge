@@ -189,6 +189,14 @@ impl Host for Scout {
 fn look_into(asker: Asker, index: usize, asked: Question) -> (bool, String) {
     let folders = asker.agents.egress().agent_folders();
     let (rules, told) = crate::ai_rules::of_project(&asker.workspace, &asker.ignore, &folders);
+    let personal = asker.agents.egress().personal();
+    let (own, own_told) = personal.map(|p| p.rules()).unwrap_or_default();
+    let own = own.map(|own| format!("{}\n{own}", crate::ai_agent::OWN_RULES_PROMPT));
+    let rules = match (own, rules) {
+        (Some(own), Some(rules)) => Some(format!("{own}\n{rules}")),
+        (own, rules) => own.or(rules),
+    };
+    let told: Vec<String> = told.into_iter().chain(own_told).collect();
     let tools: Vec<ToolSpec> = asker
         .agents
         .specs(&asker.workspace)

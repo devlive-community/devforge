@@ -467,10 +467,17 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.agentFolder",
                         "description": "settings.ai.agentFolderHint", "x-order": 5
                     },
+                    // A full path of this computer; see ai_personal.rs.
+                    "personalFolder": {
+                        "type": "string", "default": "",
+                        "x-control": "personalFolder",
+                        "title": "settings.ai.personalFolder",
+                        "description": "settings.ai.personalFolderHint", "x-order": 5
+                    },
                     "notify": {
                         "type": "boolean", "default": true,
                         "title": "settings.ai.notify",
-                        "description": "settings.ai.notifyHint", "x-order": 5
+                        "description": "settings.ai.notifyHint", "x-order": 6
                     },
                     "saveBodies": {
                         "type": "boolean", "default": false,

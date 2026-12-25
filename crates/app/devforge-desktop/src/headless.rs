@@ -114,6 +114,10 @@ impl Headless {
         core.plugins().set_data_root(home.join("plugin-data"));
         core.indexing().set_root(home.join("index"));
         core.scratches().set_dir(home.join("scratches"));
+        core.ai_egress().set_personal(crate::ai_personal::Defaults {
+            own: Some(home.join("agent")),
+            home: None,
+        });
         core.use_resources(home.join("resources"))?;
         let roots: Vec<_> = plugins
             .iter()
