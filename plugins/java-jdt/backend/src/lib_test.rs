@@ -33,10 +33,10 @@ fn launch(plugin: JdtPlugin) -> Value {
     serve_on(Cursor::new(input), sink.clone(), plugin).expect("served");
     let bytes = sink.0.lock().expect("sink").clone();
     let mut reader = Cursor::new(bytes);
-    // Notifications the plugin sent come first; the answer has the request's id.
+    // What the plugin asks may come first, and has ids of its own that may be the same.
     while let Some(frame) = read_frame(&mut reader).expect("frame") {
         let message = RpcMessage::decode(&frame).expect("message").to_json();
-        if message["id"] == json!(1) {
+        if message["id"] == json!(1) && message["method"].is_null() {
             return message;
         }
     }
