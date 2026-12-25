@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen::{asked, detected};
 use devforge_process_sdk::{
     Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
     SETTINGS_CHANGED,
@@ -40,6 +41,8 @@ const NODE: &str = "node";
 const TEST: &str = "test";
 /// The implementation of the debug adapter.
 const DEBUGGER: &str = "debugger";
+/// The implementation that finds the programs the settings name.
+const SETTINGS: &str = "settings";
 /// The implementation that checks files with ESLint and offers its fixes.
 const ESLINT: &str = "eslint";
 /// The implementation that formats files with Prettier.
@@ -173,11 +176,9 @@ impl JavaScriptPlugin {
             .map(str::trim)
             .filter(|own| !own.is_empty())
         {
-            let program = Path::new(own);
-            return if program.is_file() {
-                Ok(server::answer(program))
-            } else {
-                Err(Error::new("javascript.server-missing").with("path", own))
+            return match server::chosen(Path::new(own)) {
+                Some(program) => Ok(server::answer(&program)),
+                None => Err(Error::new("javascript.server-missing").with("path", own)),
             };
         }
         let package = server::Package::current()?;
@@ -384,6 +385,15 @@ impl Plugin for JavaScriptPlugin {
             (SERVER_CODE, "launch") => {
                 let LaunchArgs { project } = parse(args)?;
                 self.launch(host, &project)
+            }
+            (SETTINGS, "detect") => {
+                let package = server::Package::current()?;
+                let own = server::program(&self.data()?.join(package.folder()));
+                let found: Vec<_> = Some(own).filter(|p| p.is_file()).into_iter().collect();
+                let uses = asked(&args).and_then(|path| server::chosen(&path));
+                let mut answer = detected(&found, uses);
+                answer["downloads"] = json!(true);
+                Ok(answer)
             }
             (VUE, "launch") => {
                 let LaunchArgs { project } = parse(args)?;

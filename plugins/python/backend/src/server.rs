@@ -1,16 +1,17 @@
 //! Pyright, the language server: the user's own, the one on the `PATH`, or a downloaded one
 //! that Node.js runs.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen;
 use serde_json::{Value, json};
 
 use crate::interpreter::{self, Find};
 use crate::tools::PYRIGHT;
 
 /// The program npm installs.
-const PROGRAM: &str = "pyright-langserver";
+pub const PROGRAM: &str = "pyright-langserver";
 
 /// How the IDE starts the language server, or none when it is to be downloaded first; `own` is
 /// the program the user chose, `data` the plugin's folder.
@@ -18,10 +19,10 @@ pub fn launch(own: &str, data: &Path, find: &Find<'_>) -> Result<Option<Value>> 
     let own = own.trim();
     let program = if own.is_empty() {
         find(PROGRAM)
-    } else if Path::new(own).is_file() {
-        Some(PathBuf::from(own))
     } else {
-        return Err(Error::new("python.server-missing").with("path", own));
+        let own = chosen::chosen(Path::new(own), &[PROGRAM])
+            .ok_or_else(|| Error::new("python.server-missing").with("path", own))?;
+        Some(own)
     };
     if let Some(program) = program {
         return Ok(Some(json!({ "command": program, "args": ["--stdio"] })));
@@ -40,7 +41,7 @@ pub fn launch(own: &str, data: &Path, find: &Find<'_>) -> Result<Option<Value>> 
 /// here instead.
 pub fn settings(project: &Path, own: &str, find: &Find<'_>) -> Value {
     let own = Some(own.trim()).filter(|own| !own.is_empty());
-    let chosen = own.map(|own| project.join(own)).filter(|own| own.is_file());
+    let chosen = own.and_then(|own| chosen::chosen(&project.join(own), interpreter::NAMES));
     let packages = match chosen {
         Some(_) => None,
         None => interpreter::environment(project, project)

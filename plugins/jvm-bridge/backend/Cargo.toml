@@ -17,6 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 devforge-base.workspace = true
+devforge-native.workspace = true
 devforge-process-sdk.workspace = true
 flate2.workspace = true
 serde.workspace = true

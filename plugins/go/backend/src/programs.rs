@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen;
 
 /// A program that `go install` installs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,43 +37,34 @@ pub fn variable(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
-/// The program `name` in one of `folders`.
-fn within(folders: impl IntoIterator<Item = PathBuf>, name: &str) -> Option<PathBuf> {
-    let file = if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_string()
-    };
-    folders
-        .into_iter()
-        .map(|folder| folder.join(&file))
-        .find(|candidate| candidate.is_file())
-}
-
 fn path(variable: &Variable<'_>) -> Vec<PathBuf> {
     let path = variable("PATH").unwrap_or_default();
     std::env::split_paths(&path).collect()
 }
 
-/// The user's own program, if one is chosen.
-fn own(chosen: &str) -> Result<Option<PathBuf>> {
+/// The user's own program `name`, if one is chosen: itself, or a folder it is in.
+fn own(name: &str, chosen: &str) -> Result<Option<PathBuf>> {
     let chosen = chosen.trim();
     if chosen.is_empty() {
         return Ok(None);
     }
-    let program = PathBuf::from(chosen);
-    if program.is_file() {
-        Ok(Some(program))
-    } else {
-        Err(Error::new("go.program-not-found").with("path", chosen))
+    match chosen::chosen(Path::new(chosen), &[name]) {
+        Some(program) => Ok(Some(program)),
+        None => Err(Error::new("go.program-not-found").with("path", chosen)),
     }
 }
 
 /// The `go` to use: `chosen` in the settings, that on the `PATH`, or where its installer puts it.
 pub fn go(chosen: &str, variable: &Variable<'_>) -> Result<PathBuf> {
-    if let Some(own) = own(chosen)? {
+    if let Some(own) = own("go", chosen)? {
         return Ok(own);
     }
+    let found = all_go(variable).into_iter().next();
+    found.ok_or_else(|| Error::new("go.missing"))
+}
+
+/// Every `go` of this computer, the one used first.
+pub fn all_go(variable: &Variable<'_>) -> Vec<PathBuf> {
     let mut folders = path(variable);
     if let Some(root) = variable("GOROOT") {
         folders.push(Path::new(&root).join("bin"));
@@ -82,7 +74,7 @@ pub fn go(chosen: &str, variable: &Variable<'_>) -> Result<PathBuf> {
     } else {
         PathBuf::from("/usr/local/go/bin")
     });
-    within(folders, "go").ok_or_else(|| Error::new("go.missing"))
+    chosen::within(&["go"], folders)
 }
 
 /// The folders `go install` puts programs into.
@@ -103,12 +95,17 @@ fn installed(variable: &Variable<'_>) -> Vec<PathBuf> {
 
 /// Where `tool` is: as `chosen` in the settings, else as installed; none when it is not.
 pub fn tool(tool: Tool, chosen: &str, variable: &Variable<'_>) -> Result<Option<PathBuf>> {
-    if let Some(own) = own(chosen)? {
+    if let Some(own) = own(tool.name, chosen)? {
         return Ok(Some(own));
     }
+    Ok(all_of(tool, variable).into_iter().next())
+}
+
+/// Every `tool` of this computer, the one used first.
+pub fn all_of(tool: Tool, variable: &Variable<'_>) -> Vec<PathBuf> {
     let mut folders = path(variable);
     folders.extend(installed(variable));
-    Ok(within(folders, tool.name))
+    chosen::within(&[tool.name], folders)
 }
 
 /// The `PATH` for what itself starts `go`: with the folder of the one in use at its start.

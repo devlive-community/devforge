@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::lldb;
 use devforge_native::programs::{self, variable};
 use devforge_process_sdk::{Cx, Host, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SETTINGS_CHANGED};
@@ -30,6 +31,8 @@ const DEBUGGER: &str = "debugger";
 const OWN_SERVER: &str = "cpp.clangd";
 const OWN_CMAKE: &str = "cpp.cmake";
 const OWN_LLDB: &str = "cpp.lldb";
+/// The implementation that finds the programs the settings name.
+const SETTINGS: &str = "settings";
 /// The notice that clangd is missing.
 const MISSING: &str = "missing-clangd";
 
@@ -95,18 +98,25 @@ fn told(outcome: Result<()>) {
 }
 
 fn clangd(host: &Host) -> Result<Option<PathBuf>> {
-    if let Some(own) = programs::own(&setting(host, OWN_SERVER))? {
+    if let Some(own) = programs::own(SERVER, &setting(host, OWN_SERVER))? {
         return Ok(Some(own));
     }
-    let all = programs::all(SERVER, &programs::llvm_folders(), &variable);
-    // Without Xcode's tools that of macOS only offers to install them.
-    let stands_in = |path: &PathBuf| cfg!(target_os = "macos") && path.starts_with("/usr/bin");
-    let found = all.into_iter().find(|path| !stands_in(path));
-    Ok(found.or_else(|| programs::of_xcode(SERVER)))
+    Ok(clangds().into_iter().next())
 }
 
-fn cmake(host: &Host) -> Result<PathBuf> {
-    let folders: Vec<PathBuf> = if cfg!(windows) {
+/// Every clangd of this computer, the one used first.
+fn clangds() -> Vec<PathBuf> {
+    let mut all = programs::all(SERVER, &programs::llvm_folders(), &variable);
+    // Without Xcode's tools that of macOS only offers to install them.
+    all.retain(|path| !(cfg!(target_os = "macos") && path.starts_with("/usr/bin")));
+    let of_xcode = programs::of_xcode(SERVER).filter(|path| !all.contains(path));
+    all.extend(of_xcode);
+    all
+}
+
+/// Where installers put CMake.
+fn cmake_folders() -> Vec<PathBuf> {
+    if cfg!(windows) {
         vec!["C:\\Program Files\\CMake\\bin".into()]
     } else {
         vec![
@@ -114,9 +124,23 @@ fn cmake(host: &Host) -> Result<PathBuf> {
             "/usr/local/bin".into(),
             "/Applications/CMake.app/Contents/bin".into(),
         ]
-    };
-    programs::find("cmake", &setting(host, OWN_CMAKE), &folders, &variable)?
+    }
+}
+
+fn cmake(host: &Host) -> Result<PathBuf> {
+    let own = setting(host, OWN_CMAKE);
+    programs::find("cmake", &own, &cmake_folders(), &variable)?
         .ok_or_else(|| Error::new("cpp.cmake-missing"))
+}
+
+/// What there is for the setting `args` asks about.
+fn detect(args: &Value) -> Value {
+    let (name, found) = match args["key"].as_str().unwrap_or_default() {
+        OWN_SERVER => (SERVER, clangds()),
+        OWN_CMAKE => ("cmake", programs::all("cmake", &cmake_folders(), &variable)),
+        _ => ("lldb-dap", lldb::all(&variable)),
+    };
+    detected(&found, asked(args).and_then(|path| chosen(&path, &[name])))
 }
 
 impl CppPlugin {
@@ -238,6 +262,7 @@ impl Plugin for CppPlugin {
             }
             (PROGRAM | TEST, "launch") => Self::start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
+            (SETTINGS, "detect") => Ok(detect(&args)),
             (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
             (TEST, "locate") => run::locate(&args["location"]),
             (PROGRAM | TEST, "produce" | "places") => {

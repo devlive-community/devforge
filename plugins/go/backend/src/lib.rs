@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen::{asked, chosen, detected};
 use devforge_process_sdk::{
     Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SETTINGS_CHANGED,
     TASK_CANCELLED,
@@ -31,6 +32,8 @@ const SERVER_CODE: &str = "server";
 const PROGRAM: &str = "program";
 const TEST: &str = "test";
 const DEBUGGER: &str = "debugger";
+/// The implementation that finds the programs the settings name.
+const SETTINGS: &str = "settings";
 /// The setting naming the user's own `go`.
 const OWN_GO: &str = "go.program";
 /// The button of a notice that installs a program.
@@ -97,6 +100,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn io_error(error: &std::io::Error) -> Error {
     Error::new("go.io").with("reason", error.to_string())
+}
+
+/// What there is for the setting `args` asks about.
+fn detect(args: &Value) -> Value {
+    let key = args["key"].as_str().unwrap_or_default();
+    let (name, found) = match programs::TOOLS.into_iter().find(|t| t.setting == key) {
+        Some(tool) => (tool.name, programs::all_of(tool, &variable)),
+        None => ("go", programs::all_go(&variable)),
+    };
+    detected(&found, asked(args).and_then(|path| chosen(&path, &[name])))
 }
 
 /// The id of the notice that offers to install a program, and of the task that does.
@@ -352,6 +365,7 @@ impl Plugin for GoPlugin {
                 let project = args["project"].as_str().unwrap_or_default();
                 self.launch_server(host, Path::new(project))
             }
+            (SETTINGS, "detect") => Ok(detect(&args)),
             (PROGRAM | TEST, "launch") => self.start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => self.start(host, implementation, parse(args)?, true),
             // Delve was started for it and listens.

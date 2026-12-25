@@ -96,6 +96,8 @@ pattern = '^(?<link>(?<file>(?:[A-Za-z]:)?[^\s:][^:]*\.py):(?<line>\d+)):'
 [[settings.properties]]
 key = "interpreter"
 type = "string"
+x-choices = "file"
+x-detect = "settings"
 default = ""
 title = "settings.interpreter"
 description = "settings.interpreter.hint"
@@ -103,6 +105,8 @@ description = "settings.interpreter.hint"
 [[settings.properties]]
 key = "server"
 type = "string"
+x-choices = "file"
+x-detect = "settings"
 default = ""
 title = "settings.server"
 description = "settings.server.hint"

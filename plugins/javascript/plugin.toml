@@ -163,6 +163,8 @@ pattern = '\bat (?:.*\()?(?:file://)?(?<link>(?<file>(?:[A-Za-z]:)?[^\s():]+\.[c
 [[settings.properties]]
 key = "server"
 type = "string"
+x-choices = "file"
+x-detect = "settings"
 default = ""
 title = "settings.server"
 description = "settings.server.hint"

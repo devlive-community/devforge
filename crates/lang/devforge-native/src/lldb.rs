@@ -48,6 +48,20 @@ pub fn find(chosen: &str, variable: &Variable<'_>) -> Result<PathBuf> {
         .ok_or_else(|| Error::new("native.lldb-missing"))
 }
 
+/// Every `lldb-dap` of this computer, in the order [`find`] looks for one.
+pub fn all(variable: &Variable<'_>) -> Vec<PathBuf> {
+    let mut found = programs::all("lldb-dap", &[], variable);
+    found.extend(programs::of_xcode("lldb-dap"));
+    found.extend(programs::all(
+        "lldb-dap",
+        &programs::llvm_folders(),
+        variable,
+    ));
+    let mut seen = std::collections::BTreeSet::new();
+    found.retain(|path| seen.insert(path.clone()));
+    found
+}
+
 /// A port nobody listens on.
 pub fn free_port() -> Result<u16> {
     TcpListener::bind(("127.0.0.1", 0))

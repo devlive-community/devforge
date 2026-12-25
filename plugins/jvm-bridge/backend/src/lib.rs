@@ -31,6 +31,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen::asked;
 use devforge_process_sdk::{
     Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Plugin, Reply, SETTINGS_CHANGED,
     ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
@@ -51,6 +52,8 @@ pub const NOTICE: &str = "runtime-choice";
 pub const IDLE: Duration = Duration::from_secs(5 * 60);
 /// How often idle sidecars are looked for.
 const REAP_EVERY: Duration = Duration::from_secs(30);
+/// The implementation that finds the programs the settings name.
+const SETTINGS: &str = "settings";
 
 /// Where provisioning is.
 #[derive(Debug, Clone, Default)]
@@ -525,6 +528,29 @@ impl Plugin for JvmBridgePlugin {
     fn deactivate(&self, _host: &Cx) -> Result<()> {
         self.pool.shutdown();
         Ok(())
+    }
+
+    fn call_extension(
+        &self,
+        _host: &Cx,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        if (implementation, method) != (SETTINGS, "detect") {
+            return Err(Error::new("plugin.extension.unsupported")
+                .with("implementation", implementation)
+                .with("method", method));
+        }
+        let choices: Vec<Value> = local::find()
+            .iter()
+            .map(|java| {
+                let detail = format!("{} {}", java.product, java.version);
+                json!({ "value": java.home, "detail": detail })
+            })
+            .collect();
+        let uses = asked(&args).and_then(|home| local::inspect(&home));
+        Ok(json!({ "choices": choices, "uses": uses.map(|java| java.home) }))
     }
 
     fn call_service(&self, host: &Cx, call: ServiceCall, reply: Reply) {

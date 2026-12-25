@@ -47,6 +47,8 @@ description = "settings.runtime.hint"
 [[settings.properties]]
 key = "javaHome"
 type = "string"
+x-choices = "directory"
+x-detect = "settings"
 default = ""
 title = "settings.javaHome"
 description = "settings.javaHome.hint"

@@ -5,10 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen::{self, chosen};
 use serde::Deserialize;
 
 /// The folders a virtual environment is usually in.
 const ENVIRONMENTS: &[&str] = &[".venv", "venv", "env"];
+
+/// What an interpreter is called.
+pub const NAMES: &[&str] = &["python3", "python"];
 
 /// Finds a program by its name.
 pub type Find<'a> = dyn Fn(&str) -> Option<PathBuf> + 'a;
@@ -48,16 +52,21 @@ pub fn installed(find: &Find<'_>) -> Option<PathBuf> {
     find("python3").or_else(|| find("python"))
 }
 
+/// Every interpreter for `project`, the one used first.
+pub fn all(project: Option<&Path>) -> Vec<PathBuf> {
+    let own = project
+        .and_then(|project| environment(project, project))
+        .map(|environment| program(&environment))
+        .filter(|program| program.is_file());
+    own.into_iter().chain(chosen::on_path(NAMES)).collect()
+}
+
 /// The interpreter for what is in `start`, a folder of `project`; `own` is the user's choice.
 pub fn choose(project: &Path, start: &Path, own: &str, find: &Find<'_>) -> Result<PathBuf> {
     let own = own.trim();
     if !own.is_empty() {
-        let program = project.join(own);
-        return if program.is_file() {
-            Ok(program)
-        } else {
-            Err(Error::new("python.interpreter-not-found").with("path", own))
-        };
+        return chosen(&project.join(own), NAMES)
+            .ok_or_else(|| Error::new("python.interpreter-not-found").with("path", own));
     }
     environment(project, start)
         .map(|environment| program(&environment))

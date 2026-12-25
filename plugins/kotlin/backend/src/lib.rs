@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen::{asked, chosen, detected, on_path as on_the_path};
 use devforge_process_sdk::{Cx, Host, Plugin, SETTINGS_CHANGED};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -38,8 +39,12 @@ const RUN: &str = "run";
 const TESTS: &str = "tests";
 /// The implementation of the debug adapter, its jar in the package and the JDK it needs.
 const DEBUGGER: &str = "debugger";
+/// The implementation that finds the programs the settings name.
+const SETTINGS: &str = "settings";
 const DEBUGGER_JAR: &str = "lib/kotlin-debugger.jar";
 const DEBUGGER_JAVA: u32 = 17;
+/// The language server's program.
+const SERVER_PROGRAM: &str = "kotlin-lsp";
 /// The setting naming the language server's program.
 const OWN_SERVER: &str = "kotlin.server";
 /// A launcher may have to be downloaded before tests start.
@@ -95,8 +100,10 @@ fn on_path(name: &str) -> Option<PathBuf> {
 fn server(own: &str, found: Option<PathBuf>) -> Result<Value> {
     let program = match own.trim() {
         "" => found,
-        own if Path::new(own).is_file() => Some(PathBuf::from(own)),
-        own => return Err(Error::new("kotlin.server-missing").with("path", own)),
+        own => Some(
+            chosen(Path::new(own), &[SERVER_PROGRAM])
+                .ok_or_else(|| Error::new("kotlin.server-missing").with("path", own))?,
+        ),
     };
     Ok(match program {
         Some(program) => json!({ "command": program, "args": ["--stdio"] }),
@@ -239,7 +246,7 @@ impl KotlinPlugin {
     fn launch_server(&self, host: &Host, args: &Value) -> Result<Value> {
         let own = host.setting(OWN_SERVER).ok().flatten();
         let own = own.as_ref().and_then(Value::as_str).unwrap_or_default();
-        let answer = server(own, on_path("kotlin-lsp"));
+        let answer = server(own, on_path(SERVER_PROGRAM));
         // Asked again when the setting changes.
         if let Some(project) = args["project"].as_str()
             && !answer.as_ref().is_ok_and(|a| a["command"].is_string())
@@ -261,6 +268,10 @@ impl Plugin for KotlinPlugin {
     ) -> Result<Value> {
         match (implementation, method) {
             (SERVER_CODE, "launch") => self.launch_server(host, &args),
+            (SETTINGS, "detect") => {
+                let uses = asked(&args).and_then(|path| chosen(&path, &[SERVER_PROGRAM]));
+                Ok(detected(&on_the_path(&[SERVER_PROGRAM]), uses))
+            }
             (DEBUGGER, "adapter") => self.adapter(host),
             (RUN | TESTS, "launch" | "debug" | "module") => {
                 Self::start(host, implementation, method, parse(args)?)

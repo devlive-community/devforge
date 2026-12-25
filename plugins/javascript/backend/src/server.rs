@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen;
 use serde_json::{Value, json};
 
 /// The version downloaded.
@@ -89,6 +90,12 @@ pub fn program(folder: &Path) -> PathBuf {
     folder
         .join("lib")
         .join(if cfg!(windows) { "tsc.exe" } else { "tsc" })
+}
+
+/// The program at `path`, which the user chose: itself, or in a folder, that of a package too.
+pub fn chosen(path: &Path) -> Option<PathBuf> {
+    let packaged = Some(program(path)).filter(|program| program.is_file());
+    packaged.or_else(|| chosen::chosen(path, &["tsc"]))
 }
 
 /// How the IDE starts the language server `program`.

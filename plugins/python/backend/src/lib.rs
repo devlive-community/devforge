@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen::{asked, chosen, detected, on_path as on_the_path};
 use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, SETTINGS_CHANGED};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -30,6 +31,8 @@ const SERVER_CODE: &str = "server";
 const SCRIPT: &str = "script";
 const TEST: &str = "test";
 const DEBUGGER: &str = "debugger";
+/// The implementation that finds the programs the settings name.
+const SETTINGS: &str = "settings";
 /// The settings naming the user's own programs.
 const OWN_SERVER: &str = "python.server";
 const OWN_INTERPRETER: &str = "python.interpreter";
@@ -245,6 +248,19 @@ fn start_servers(host: &Host, projects: BTreeSet<PathBuf>) {
     }
 }
 
+/// What there is for the setting `args` asks about.
+fn detect(args: &Value) -> Value {
+    if args["key"] == OWN_SERVER {
+        let uses = asked(args).and_then(|path| chosen(&path, &[server::PROGRAM]));
+        let mut answer = detected(&on_the_path(&[server::PROGRAM]), uses);
+        answer["downloads"] = json!(true);
+        return answer;
+    }
+    let found = interpreter::all(args["project"].as_str().map(Path::new));
+    let uses = asked(args).and_then(|path| chosen(&path, interpreter::NAMES));
+    detected(&found, uses)
+}
+
 impl Plugin for PythonPlugin {
     fn call_extension(
         &self,
@@ -258,6 +274,7 @@ impl Plugin for PythonPlugin {
                 let project = args["project"].as_str().unwrap_or_default();
                 self.launch_server(host, Path::new(project))
             }
+            (SETTINGS, "detect") => Ok(detect(&args)),
             (SCRIPT | TEST, "launch") => self.start(host, implementation, parse(args)?, false),
             (SCRIPT | TEST, "debug") => self.start(host, implementation, parse(args)?, true),
             // The program itself listens, once it runs.

@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
+use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::lldb;
 use devforge_native::programs::{self, variable};
 use devforge_process_sdk::{
@@ -36,6 +37,8 @@ const DEBUGGER: &str = "debugger";
 const OWN_CARGO: &str = "rust.cargo";
 const OWN_SERVER: &str = "rust.analyzer";
 const OWN_LLDB: &str = "rust.lldb";
+/// The implementation that finds the programs the settings name.
+const SETTINGS: &str = "settings";
 /// The notice that offers rust-analyzer, and the task that adds it.
 const OFFER: &str = "install-rust-analyzer";
 /// The button of the notice.
@@ -134,6 +137,22 @@ fn works(program: &Path, root: &Path) -> bool {
     status.is_ok_and(|status| status.success())
 }
 
+/// What there is for the setting `args` asks about.
+fn detect(args: &Value) -> Value {
+    let (name, found) = match args["key"].as_str().unwrap_or_default() {
+        OWN_CARGO => ("cargo", programs::all("cargo", &folders(), &variable)),
+        OWN_SERVER => {
+            let root = args["project"].as_str().map(PathBuf::from);
+            let root = root.unwrap_or_else(std::env::temp_dir);
+            let mut found = programs::all(SERVER, &folders(), &variable);
+            found.retain(|program| works(program, &root));
+            (SERVER, found)
+        }
+        _ => ("lldb-dap", lldb::all(&variable)),
+    };
+    detected(&found, asked(args).and_then(|path| chosen(&path, &[name])))
+}
+
 impl RustPlugin {
     pub fn new() -> Self {
         Self::default()
@@ -145,7 +164,7 @@ impl RustPlugin {
     }
 
     fn server(host: &Host, root: &Path) -> Result<Option<PathBuf>> {
-        if let Some(own) = programs::own(&setting(host, OWN_SERVER))? {
+        if let Some(own) = programs::own(SERVER, &setting(host, OWN_SERVER))? {
             return Ok(Some(own));
         }
         let all = programs::all(SERVER, &folders(), &variable);
@@ -349,6 +368,7 @@ impl Plugin for RustPlugin {
             }
             (PROGRAM | TEST, "launch") => Self::start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
+            (SETTINGS, "detect") => Ok(detect(&args)),
             (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
             (TEST, "locate") => run::locate(&args["location"]),
             (PROGRAM | TEST, "produce" | "places") => {

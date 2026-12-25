@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::chosen::chosen as at;
 use devforge_base::{Error, Result};
 use serde_json::{Map, Value, json};
 
@@ -37,17 +38,16 @@ pub fn all(name: &str, folders: &[PathBuf], variable: &Variable<'_>) -> Vec<Path
     found
 }
 
-/// The program the user chose in the settings; none when `chosen` is empty.
-pub fn own(chosen: &str) -> Result<Option<PathBuf>> {
+/// The program `name` the user chose in the settings, itself or a folder it is in; none when
+/// `chosen` is empty.
+pub fn own(name: &str, chosen: &str) -> Result<Option<PathBuf>> {
     let chosen = chosen.trim();
     if chosen.is_empty() {
         return Ok(None);
     }
-    let program = PathBuf::from(chosen);
-    if program.is_file() {
-        Ok(Some(program))
-    } else {
-        Err(Error::new("native.program-not-found").with("path", chosen))
+    match at(Path::new(chosen), &[name]) {
+        Some(program) => Ok(Some(program)),
+        None => Err(Error::new("native.program-not-found").with("path", chosen)),
     }
 }
 
@@ -58,7 +58,7 @@ pub fn find(
     folders: &[PathBuf],
     variable: &Variable<'_>,
 ) -> Result<Option<PathBuf>> {
-    Ok(own(chosen)?.or_else(|| all(name, folders, variable).into_iter().next()))
+    Ok(own(name, chosen)?.or_else(|| all(name, folders, variable).into_iter().next()))
 }
 
 /// Where installers put the programs of LLVM.
