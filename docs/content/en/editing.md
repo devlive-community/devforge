@@ -167,6 +167,10 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 Point at one of your messages and choose the pencil to change it and send it again. The answer and everything after it leave the session, so the agent goes on as if they had never been. Files stay as they are unless you tick **Also undo the changes to files made since**; if one of them was changed by hand in the meantime, nothing is undone or removed and you are told which file it is.
 
+### Notices
+
+While DevForge is in the background, the system tells you when the agent is done, ended early or waits for your approval. On macOS this takes the installed application and your permission, which macOS asks for the first time; the icon in the Dock bounces in any case. On Linux it takes `notify-send`. On Windows the button in the taskbar flashes. You can turn it off under **Settings → AI**.
+
 ### Model and usage
 
 The agent uses the model the AI settings name for it. Below the text box you can choose another one for a session, and how hard it thinks where the model offers that; it counts from the next task on and stays with the session. Below the last answer you see how many tokens the task and the whole session took, sub-agents and summaries included. What they cost depends on your service.
