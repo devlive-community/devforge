@@ -10,8 +10,9 @@
 //! # A program of the plugin's package, which its `process` permission names…
 //! command = "bin/{target}/sample-adapter{exe}"
 //! args = []
-//! # …or the plugin's code, asked `adapter` (`{project, type}`) for `{command, args?, env?,
-//! # cwd?}` (`command` an absolute path) or `{host, port}` of an adapter that listens.
+//! # …or the plugin's code, asked `adapter` (`{project, type, arguments}`, the last what the
+//! # adapter will be asked to debug) for `{command, args?, env?, cwd?}` (`command` an absolute
+//! # path) or `{host, port}` of an adapter that listens.
 //! # impl = "adapter"
 //! # The exceptions it can stop at, by the filters of its protocol; `title` a message key.
 //! exceptions = [{ id = "uncaught", title = "sample.uncaught", default = true }]
@@ -812,7 +813,7 @@ impl Debugger {
         }
     }
 
-    fn connection(&self, def: &AdapterDef, root: &Path, kind: &str) -> Result<Connection> {
+    fn connection(&self, def: &AdapterDef, root: &Path, start: &DebugStart) -> Result<Connection> {
         match &def.launch {
             AdapterLaunch::Program { program, args } => Ok(Connection::Spawn(AdapterCommand {
                 program: program.clone(),
@@ -829,7 +830,7 @@ impl Debugger {
                     &def.plugin,
                     implementation,
                     ADAPTER,
-                    &json!({ "project": root, "type": kind }),
+                    &json!({ "project": root, "type": start.kind, "arguments": start.arguments }),
                 )?;
                 let bad = |reason: &str| {
                     Error::new("debug.adapter.invalid")
@@ -872,7 +873,7 @@ impl Debugger {
             .adapters
             .for_kind(&start.kind)
             .ok_or_else(|| Error::new("debug.adapter.none").with("type", start.kind.clone()))?;
-        let connection = self.connection(&def, root, &start.kind)?;
+        let connection = self.connection(&def, root, &start)?;
         let exceptions = self.exceptions_of(root, &def)?;
         let live = Arc::new(Live {
             id,

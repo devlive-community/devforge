@@ -206,8 +206,12 @@ fn debuggable(f: &Fixture, program: &Path, answer: Value) {
     let caller = move |_: &devforge_base::PluginId,
                        implementation: &str,
                        method: &str,
-                       _: &Value| match (implementation, method) {
-        ("adapter", "adapter") => Ok(json!({ "command": fake_debug_adapter() })),
+                       args: &Value| match (implementation, method) {
+        ("adapter", "adapter") => {
+            assert_eq!(args["type"], "fake");
+            assert_eq!(args["arguments"]["program"], json!(program));
+            Ok(json!({ "command": fake_debug_adapter() }))
+        }
         ("adapter", "reload") => {
             let kept = std::fs::read_to_string(program.with_file_name("reload.json"));
             let arguments: Value =
