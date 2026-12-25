@@ -628,6 +628,54 @@ test("what the user has for every project counts, is remembered with approval an
   }
 });
 
+test("a command of the user's runs after the agent changed a file and tells it what failed", async () => {
+  let told = "";
+  const { server, url } = await model((request) => {
+    const last = request.messages[request.messages.length - 1];
+    if (JSON.stringify(last).includes("A command the user has run")) {
+      told = JSON.stringify(last);
+      return { delta: { role: "assistant", content: "The check is right to fail." }, finish: "stop" };
+    }
+    if (request.messages.some((message) => message.role === "tool")) return { delta: { role: "assistant", content: "Changed it." }, finish: "stop" };
+    const input = JSON.stringify({ path: "a.txt", oldText: "x", newText: "y" });
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "edit_file", arguments: input } }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "a.txt": "x\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await choose(page, "File", "Settings…");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    const add = async (command: string, when?: string) => {
+      await dialog.getByRole("button", { name: "New command" }).click();
+      await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(command);
+      if (when) {
+        await dialog.getByRole("combobox", { name: "When it runs" }).click();
+        await page.getByRole("option", { name: when }).click();
+      }
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await dialog.getByRole("option", { name: command }).waitFor();
+    };
+    await add("echo checked >> {files}");
+    await add("echo two tests are broken; exit 1", "At the end of a task");
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Change a.txt");
+    await box.press("Enter");
+    await window.getByRole("button", { name: "Approve", exact: true }).click();
+    await window.getByText("The check is right to fail.").waitFor({ timeout: 30_000 });
+    assert.match(told, /two tests are broken/);
+    assert.equal(await readFile(join(app.project, "a.txt"), "utf8"), "y\nchecked\n");
+    await window.getByRole("status").filter({ hasText: "exit 1" }).getByText("failed", { exact: true }).waitFor();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("the agent commits the files it names once that is approved", async () => {
   let result = "";
   const { server, url } = await model((request) => {
