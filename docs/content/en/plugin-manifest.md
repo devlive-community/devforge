@@ -66,7 +66,7 @@ network = ["@settings:example.server"]
 
 `ai = ["organization"]` lets a plugin set the organization's AI policy (`ai/organization`): a layer the user cannot widen, which can switch AI off, allow only some providers, lock the models of each role, forbid `@web`, cap the agent's mode, and with `hosts` let provider plugins reach only a private gateway. `ai = ["audit"]` hands the plugin each finished AI request's audit record (the event `ai.audited`, without request or answer text) to send to a central audit.
 
-`ai = ["agent"]` lets a plugin run agent sessions unattended (`ai/agentStart`, `ai/agentStatus`, `ai/agentStop`) in folders inside its own data folder, such as a Git worktree it made for a background task. A call that would need approval is refused and the model is told why; the plugin hears `ai.agentFinished` when a session ends.
+`ai = ["agent"]` lets a plugin run agent sessions (`ai/agentStart`, `ai/agentStatus`, `ai/agentStop`) in folders inside its own data folder, such as a Git worktree it made for a background task. A call that needs approval waits for the user, who finds the session in the agent’s window; the plugin hears `ai.agentFinished` when a session ends.
 
 `ai = ["ask"]` lets a plugin ask the user's edit model about a file (`ai/ask`), as the user's AI settings allow. A question that holds the text of other files too (a review's) names them in `files`: each must lie inside the project and pass the AI ignore rules, and the request log lists them all.
 

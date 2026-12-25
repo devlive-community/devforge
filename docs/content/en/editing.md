@@ -215,6 +215,12 @@ The name of the session at the top of the window opens the list of the project's
 
 Point at one of your messages and choose the pencil to change it and send it again. The answer and everything after it leave the session, so the agent goes on as if they had never been. Files stay as they are unless you tick **Also undo the changes to files made since**; if one of them was changed by hand in the meantime, nothing is undone or removed and you are told which file it is.
 
+### Several tasks at once
+
+A task goes on when you leave its session: choose **Go on in the background** or start a new session. What goes on is listed there, and a note tells you when a task you left is done or waits for your approval; **Open** takes you to it.
+
+When you start a task while another one is changing the project, and a plugin offers it, the new task works in a copy of the project by itself, so the two do not get in each other’s way. The copy starts from your files as they are, in a Git repository with at least one commit. When the task is done you look at its changes and apply them to the project, commit them to a branch, or discard them.
+
 ### Notices
 
 While DevForge is in the background, the system tells you when the agent is done, ended early or waits for your approval. On macOS this takes the installed application and your permission, which macOS asks for the first time; the icon in the Dock bounces in any case. On Linux it takes `notify-send`. On Windows the button in the taskbar flashes. You can turn it off under **Settings → AI**.
