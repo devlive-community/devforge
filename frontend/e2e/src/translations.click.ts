@@ -1,0 +1,58 @@
+// The Translations window: texts of several languages beside each other, and keys in code.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { open, openFile } from "./app.ts";
+
+test("translations are filled in beside each other, and code leads to them", async () => {
+  const app = await open({
+    "messages.properties": "hello=Hello\nbye=Good bye\n",
+    "messages_de.properties": "bye=Auf Wiedersehen\n",
+    "page.html": '<p th:text="#{hello}">x</p>\n',
+  });
+  const { page } = app;
+  const german = () => readFileSync(join(app.project, "messages_de.properties"), "utf8");
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 100 && !done(); i++) await page.waitForTimeout(100);
+    assert.ok(done(), german());
+  };
+  try {
+    await page.getByRole("button", { name: "Translations", exact: true }).click();
+    const table = page.getByRole("table", { name: "messages" });
+    await table.getByRole("cell", { name: "hello de", exact: true }).getByText("Missing").waitFor();
+    await page.getByText("2 keys, 1 text missing").waitFor();
+
+    await table.getByRole("cell", { name: "hello de", exact: true }).click();
+    await page.keyboard.type("Grüß Gott");
+    await page.keyboard.press("Enter");
+    await table.getByText("Grüß Gott").waitFor();
+    await until(() => german() === "hello=Grüß Gott\nbye=Auf Wiedersehen\n");
+    await page.getByText("2 keys, 0 texts missing").waitFor();
+
+    await page.getByRole("button", { name: "Add Key" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Key").fill("hello");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await dialog.getByText("The key hello is there already").waitFor();
+    await dialog.getByLabel("Key").fill("thanks");
+    await dialog.getByLabel("Text (Default)").fill("Thank you");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await table.getByRole("cell", { name: "thanks de", exact: true }).getByText("Missing").waitFor();
+
+    await page.getByRole("button", { name: "Add Language" }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("zh-CN");
+    await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+    await table.getByRole("columnheader", { name: "zh_CN" }).waitFor();
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "translations.png") });
+
+    // A key in a page leads to its texts.
+    await openFile(page, "page.html");
+    await page.locator(".cm-line:visible", { hasText: "#{hello}" }).getByText("hello").first().hover();
+    await page.locator(".cm-tooltip").getByText("Grüß Gott").waitFor();
+  } finally {
+    await app.close();
+  }
+});
