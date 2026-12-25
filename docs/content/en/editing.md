@@ -34,6 +34,12 @@ Pictures open in a tab of their own: PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO fi
 
 CSV and TSV files can show a table beside the text, and SVG files their drawing: click the eye at the top right of the editor. In a table, click a column’s name to order by it, type to filter, and click a row to go to its line. The table is for reading; change the values in the text.
 
+## Translations
+
+`.properties` files that differ only in their language, such as `messages.properties` and `messages_zh_CN.properties`, show beside each other in the **Translations** window. What a language lacks is marked; **Only missing** hides the rest. Click a text to change it: Enter keeps it, Escape does not, Shift+Enter starts a new line, and an emptied text is taken out of that language. **Add Key** and **Add Language** add to the files, and each change can be undone. If a file already writes characters as `\uXXXX`, so do changes to it.
+
+In Java, Kotlin, and HTML files, a string or `#{…}` that names one of the keys leads to it with Go to Definition, and hovering it shows its texts. Keys are completed inside `getMessage("…")` and similar calls, `"{…}"` messages of constraints, and `#{…}`.
+
 ## Class and method lines at the top
 
 While you scroll, the first lines of the class and method you are in stay at the top of the editor. Click one to go to it. Turn this off in **Settings > Editor**.
