@@ -21,10 +21,11 @@
 //!
 //! A type that can be debugged names its debugger (`debugger = "sample"`), the type of a
 //! debug adapter (see [`crate::debugger`]). To debug a configuration its code is asked `debug`
-//! with the same arguments and answers `{request, arguments, launch?, waitFor?}`: `request`
-//! `launch` or `attach` with the adapter's own `arguments`; `launch`, in `launch`'s answer's
-//! shape, a program the platform starts first, such as one waiting for a debugger, and
-//! `waitFor`, text the program writes once the adapter can be reached.
+//! with the same arguments and answers `{request, arguments, launch?, waitFor?, waitSeconds?}`:
+//! `request` is `launch` or `attach` with the adapter's own `arguments`; `launch`, in `launch`'s
+//! answer's shape, a program the platform starts first, such as one waiting for a debugger, and
+//! `waitFor`, text the program writes once the adapter can be reached, within `waitSeconds` when
+//! it builds something first.
 //!
 //! A type whose programs already run elsewhere, which a debugger only attaches to, says so
 //! (`attaches = true`): starting a configuration of it always debugs it, `launch` is not asked.

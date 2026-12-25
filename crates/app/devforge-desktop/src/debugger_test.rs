@@ -327,6 +327,7 @@ fn a_program_of_its_own_is_started_and_waited_for() {
             "arguments": { "stopOnEntry": true },
             "launch": { "command": "sh", "args": ["-c", "echo listening; sleep 30"] },
             "waitFor": "listening",
+            "waitSeconds": 90,
         }),
     );
     let id = f.executions.start(WINDOW, "App", true, &[]).expect("start")["id"]

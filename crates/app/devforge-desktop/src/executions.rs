@@ -226,6 +226,9 @@ struct DebugAnswer {
     launch: Option<LaunchAnswer>,
     #[serde(default)]
     wait_for: Option<String>,
+    /// How long that may take, when the program is built first.
+    #[serde(default)]
+    wait_seconds: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1667,10 +1670,12 @@ impl Executions {
             self.spawn(execution, &launch)?;
             if let Some(text) = answer.wait_for.as_deref().filter(|t| !t.is_empty()) {
                 // Elsewhere what it runs in may have to be fetched first.
-                let timeout = match configuration.target {
+                let usual = match configuration.target {
                     Some(_) => LAUNCH_TIMEOUT,
                     None => READY_TIMEOUT,
                 };
+                let own = answer.wait_seconds.map(Duration::from_secs);
+                let timeout = own.map_or(usual, |own| own.max(usual));
                 self.wait_for(execution, text, timeout)?;
             }
         }
