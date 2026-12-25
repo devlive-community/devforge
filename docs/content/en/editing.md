@@ -167,7 +167,14 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 Put an `AGENTS.md` file into the project's root folder to tell the agent how to work there: how to build and test, which conventions count, what to leave alone. It goes along with every task. An `AGENTS.md` in a folder below counts for the files in that folder and goes along once the agent has to do with one of them.
 
-The file cannot allow what the mode or you do not: changes and commands need the same approval as before. Files listed in `.devforge/aiignore` are not read.
+### The agent's folder
+
+Commands, skills, rules, and memory lie in a folder of the project, `.devforge` unless you choose another one under **Settings › AI › Agent folder in projects**. Choose `.claude` or `.codex` to use what you already keep there, or any other folder inside the project; the line below the field tells what the open project has in it. `.devforge` is still looked at after it. With `.claude`, `CLAUDE.md` counts like `AGENTS.md`.
+
+- `memory/` holds what the agent is to remember about the project: Markdown files, and `MEMORY.md` with a line for each. The list goes along with every task. Ask the agent to remember something and it writes it there, with your approval as for any change. To make it forget, edit or delete the file.
+- The Markdown files and skills in this folder are read and may go to the model even when Git ignores the folder. Keys and `.env` files are not, nor is what `.devforge/aiignore` lists.
+
+The files cannot allow what the mode or you do not: changes and commands need the same approval as before. Files listed in `.devforge/aiignore` are not read.
 
 ### Commands and skills
 
@@ -175,8 +182,8 @@ Drag a file or folder from the project view, or an editor tab, onto the text box
 
 Type `/` in the text box for what is asked often. Every project has `/explain`, `/fix`, `/init` (writes `AGENTS.md`), `/review`, and `/test`. Keep your own in the project; one of the same name takes the place of a built-in one:
 
-- A **command** is a file `.devforge/commands/<name>.md`. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words.
-- A **skill** is a file `.devforge/skills/<name>/SKILL.md` that explains how to do something, such as making a release. The agent is told what each skill is about and reads the one a task needs by itself; `/<name>` gives it one directly.
+- A **command** is a file `commands/<name>.md` in the agent's folder. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words.
+- A **skill** is a file `skills/<name>/SKILL.md` there that explains how to do something, such as making a release. The agent is told what each skill is about and reads the one a task needs by itself; `/<name>` gives it one directly.
 
 Both may begin with a line `description: …` between two lines of `---`. Neither can allow the agent more than the mode does.
 
