@@ -155,3 +155,14 @@ What the AI Agent changes in your files is marked in the editor until you have l
 - A file that is open without unsaved changes is saved after the agent changes it, so builds and tests see the change. A file with unsaved changes stays unsaved.
 
 **Review changes** in the AI Agent window still takes back whole steps, whether you accepted them or not.
+
+### What the agent can use of the IDE
+
+Besides reading, searching and editing files and running commands, the AI Agent works with what the IDE knows of your project:
+
+- It finds the usages and the declaration of a name, who calls a method and what it calls, and the types above and below a class.
+- It renames, moves, inlines and safely deletes as the refactorings in the editor do, where the language offers them. You approve each one like any other change.
+- It builds the project, runs its code checks, the tests of a file and your run configurations. They show in the Run window, and you approve each start unless the mode allows it.
+- After it changes a file, it is told the errors the IDE finds there, also in files that are not open, and goes on fixing them.
+
+These work while the project is open in a window. What a language offers depends on its plugin.
