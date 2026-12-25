@@ -53,6 +53,20 @@ title = "settings.repeat"
 
 Without a `page` table, the page is named after the plugin. Use `schema = "settings.schema.json"` instead of `properties` for a long list. Raise `version` when stored values need migrating.
 
+A setting that names a program or a folder of the user’s computer says so, and can have the plugin find it:
+
+```toml
+[[settings.properties]]
+key = "compiler"
+type = "string"
+x-choices = "file"             # a program; "directory" for a folder
+x-detect = "settings"          # an implementation of the plugin's code
+default = ""
+title = "settings.compiler"
+```
+
+The page then has a button to browse for it, and a line that says what was found. For `x-detect`, the plugin’s code is asked `detect` with `{key, value, project?}` and answers `{choices: [{value, detail?}], uses?, downloads?}`: the paths it found, the one it uses by itself first; the path that the setting’s own value comes to, or null when nothing is there; and whether the plugin downloads one when none is found. The user may choose the program or a folder it is in, so accept both.
+
 With settings sync, the values of switches, numbers, and choices (`enum`) are shared between the computers of a user; texts, lists, and objects are not, as they may hold a password or a path. Set `"x-sync" = true` on a setting to share it anyway, or `"x-sync" = false` on one that is about a single computer or gives a consent.
 
 ## Tool windows

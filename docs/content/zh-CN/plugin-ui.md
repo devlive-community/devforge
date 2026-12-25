@@ -53,6 +53,20 @@ title = "settings.repeat"
 
 没有 `page` 表时页面以插件命名。设置项较多时可用 `schema = "settings.schema.json"` 代替 `properties`。已存的值需要迁移时提高 `version`。
 
+如果某项设置是用户电脑上的程序或文件夹，请在声明中写明，还可以由插件自动查找：
+
+```toml
+[[settings.properties]]
+key = "compiler"
+type = "string"
+x-choices = "file"             # 程序；文件夹用 "directory"
+x-detect = "settings"          # 插件代码中的一个实现
+default = ""
+title = "settings.compiler"
+```
+
+设置页会显示浏览按钮，并在下方显示查找结果。声明了 `x-detect` 时，插件代码会收到 `detect` 调用，参数为 `{key, value, project?}`，返回 `{choices: [{value, detail?}], uses?, downloads?}`：找到的路径，默认使用的排在最前；当前设置值实际对应的路径，找不到时为 null；以及没有找到时插件是否会自行下载。用户可能选择程序本身，也可能选择它所在的文件夹，两种都要支持。
+
 使用设置同步时，开关、数字和选项（`enum`）的值会在用户的多台电脑间共用；文本、列表和对象不会，因为其中可能有密码或路径。要同步这类设置，请声明 `"x-sync" = true`；只适用于一台电脑或表示授权的设置，请声明 `"x-sync" = false`。
 
 ## 工具窗口

@@ -106,6 +106,8 @@ Rust 插件用 `rust-analyzer` 分析 `.rs` 文件。如果项目所用的工具
 
 C/C++ 插件用 `clangd` 分析 C 和 C++ 文件。它使用 `PATH`、Xcode 或已安装的 LLVM 中的 `clangd`，也可以在**设置 → C/C++** 中指定。`clangd` 需要知道文件如何编译：构建或运行一次 CMake 目标后，它会在 `build` 目录中找到这些信息。使用其他构建系统时，请把 `compile_commands.json` 放到项目目录。
 
+语言设置里的程序路径（如 `clangd`、`gopls`）会显示在本机找到的程序。要换一个，点击文件夹按钮，选择列出的程序、其他程序，或者程序所在的文件夹。
+
 Dockerfile 插件读取名为 `Dockerfile` 或 `Containerfile` 的文件，也包括带后缀的（`Dockerfile.dev`）和以它结尾的（`dev.Dockerfile`）。它为文件着色，折叠构建阶段和指令，在大纲里列出构建阶段，并提示未知指令、缺少参数的指令、写在第一个 `FROM` 之前的指令、重复的阶段名和没有结束的 heredoc。补全提供指令、指令的选项、`--from=` 之后的前面各阶段，以及 `$` 之后的变量。跳转到定义、查找用法和悬停可用于阶段和变量。
 
 Shell 插件读取脚本（`.sh`、`.bash`、`.zsh`、`.ksh`）以及 `.bashrc`、`.zshrc`、`.envrc` 等文件。它为文件着色和折叠，在大纲里列出函数，并标出没有结束的引号、代码块和 heredoc。补全提供脚本里的函数、Shell 命令、`PATH` 中的程序，以及 `$` 之后的变量。跳转到定义、查找用法和悬停可用于函数和变量。如果安装了 [ShellCheck](https://www.shellcheck.net)，打开或保存脚本时会显示它发现的问题；DevForge 不会下载它。第一行写明用什么程序运行的脚本（例如 `#!/bin/bash`），这一行旁边有运行标记。zsh 脚本只着色，不检查。
