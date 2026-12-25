@@ -331,6 +331,11 @@ impl Egress {
             .to_string()
     }
 
+    /// The user's commands that run while the agent works.
+    pub fn hooks(&self) -> Vec<crate::ai_hooks::Hook> {
+        crate::ai_hooks::hooks(self.setting(crate::ai_hooks::SETTING).as_ref())
+    }
+
     /// The user's folder for the agent in every project.
     pub fn personal(&self) -> Option<crate::ai_personal::Personal> {
         self.personal_defaults().personal(&self.personal_setting())

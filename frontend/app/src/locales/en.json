@@ -1355,6 +1355,19 @@
       },
       "mcpServers": "MCP servers",
       "mcpServersHint": "Servers whose tools the agent may call, each under its name: a program with command, args and env, or a server over HTTP with url and headers. Write $'{env:NAME}' for a value kept in an environment variable.",
+      "hooks": "Commands that run along",
+      "hooksHint": "Run by themselves in the project’s folder while the agent works, such as a formatter or the tests. '{files}' stands for the files it changed. When one fails, the agent is told what it said and puts it right.",
+      "hook": {
+        "add": "New command",
+        "remove": "Remove command",
+        "command": "Command",
+        "commandExample": "Command, e.g. prettier --write '{files}'",
+        "when": "When it runs",
+        "changed": "After files changed",
+        "done": "At the end of a task",
+        "files": "Files it is for",
+        "filesExample": "Files, e.g. *.ts web/ (all when empty)"
+      },
       "externalAgents": "External agents",
       "externalAgentsHint": "Coding agents the External Agent window can start, each under its name: the command that speaks the Agent Client Protocol, with args and env."
     },
@@ -2191,6 +2204,13 @@
         "show": "Show in the editor",
         "confirmTitle": "Reject the agent’s changes?",
         "confirmMessage": "{count, plural, one {The file goes back to what it was before the agent changed it.} other {# files go back to what they were before the agent changed them.}} What you accepted stays."
+      },
+      "hook": {
+        "running": "running…",
+        "done": "succeeded",
+        "failed": "failed",
+        "told": "This command failed, which the agent was told:",
+        "stopped": "stopped"
       },
       "summarizing": "The conversation is long: summarizing it…",
       "summarized": "The agent goes on from a summary of the conversation above",

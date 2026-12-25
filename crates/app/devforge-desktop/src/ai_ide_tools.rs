@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use devforge_ai::{Risk, ToolDef, ToolSpec};
-use devforge_base::{Error, Result};
+use devforge_base::{CancellationToken, Error, Result};
 use devforge_refactor::{ChangeSet, FileChange, Operation, TextChange, Undo};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -906,74 +906,107 @@ impl AgentTool for TerminalCommand {
             let report = (code.run)(cx.root, &start, seconds(BACKGROUND_SECONDS), cx.token)?;
             return Ok(answer(crate::ai_code_tools::told_report(&report)));
         }
-        let failed =
-            |e: std::io::Error| Error::new("ai.tool-command-failed").with("reason", e.to_string());
-        let (program, arguments) = shell_line(&if cfg!(windows) {
-            format!("{command} 2>&1")
-        } else {
-            format!("exec 2>&1\n{command}")
-        });
-        let mut shell = Command::new(program);
-        shell.args(arguments);
-        // Its own group, so ending it reaches what it started.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut shell, 0);
-        let mut child = devforge_base::programs::on_search_path(&mut shell)
-            .current_dir(cx.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(failed)?;
-        let written = Arc::new(Mutex::new(Vec::new()));
-        let (read, ended) = std::sync::mpsc::channel::<()>();
-        if let Some(mut stdout) = child.stdout.take() {
-            let written = Arc::clone(&written);
-            std::thread::spawn(move || {
-                let mut piece = [0; 8192];
-                while let Ok(count @ 1..) = stdout.read(&mut piece) {
-                    lock(&written).extend_from_slice(&piece[..count]);
-                }
-                drop(read);
-            });
-        }
         let limit = seconds(COMMAND_DEFAULT_SECONDS);
-        let started = Instant::now();
-        let status = loop {
-            if let Some(status) = child.try_wait().map_err(failed)? {
-                break Some(status);
-            }
-            if cx.token.is_cancelled() || started.elapsed() > limit {
-                crate::executions::terminate(child.id(), true);
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        // The channel closes with the output; it stays open while something left behind holds it.
-        let left = ended.recv_timeout(OUTPUT_GRACE) == Err(RecvTimeoutError::Timeout);
-        if left {
-            crate::executions::terminate(child.id(), true);
-        }
-        let output = clip(&String::from_utf8_lossy(&lock(&written)));
-        let mut head = match status {
+        let ran = run_line(cx.root, &command, limit, cx.token)?;
+        Ok(answer(ran.told(limit, cx.token)))
+    }
+}
+
+/// How a command line went.
+#[derive(Debug)]
+pub struct Ran {
+    /// None when it was stopped.
+    pub status: Option<std::process::ExitStatus>,
+    output: String,
+    /// Whether something it had started went on after it, and was ended.
+    left: bool,
+}
+
+impl Ran {
+    /// What the model is told of it; `limit` and `token` are those it ran with.
+    pub fn told(&self, limit: Duration, token: &CancellationToken) -> String {
+        let mut head = match self.status {
             Some(status) => match status.code() {
                 Some(code) => format!("Exit code {code}."),
                 None => "Ended by a signal.".to_string(),
             },
-            None if cx.token.is_cancelled() => "Stopped by the user.".to_string(),
+            None if token.is_cancelled() => "Stopped by the user.".to_string(),
             None => format!("Stopped after {} seconds.", limit.as_secs()),
         };
-        if left && status.is_some() {
+        if self.left && self.status.is_some() {
             head.push_str(" What it left running was ended.");
         }
-        Ok(answer(if output.trim().is_empty() {
+        if self.output.trim().is_empty() {
             format!("{head} No output.")
         } else {
-            format!("{head} Output:\n{output}")
-        }))
+            format!("{head} Output:\n{}", self.output)
+        }
     }
+}
+
+/// Runs the shell's command line `line` in `root` until it ends, `limit` is over or `token` is
+/// cancelled, with all it started. Errors: `ai.tool-command-failed` (`reason`).
+pub fn run_line(
+    root: &Path,
+    line: &str,
+    limit: Duration,
+    token: &CancellationToken,
+) -> Result<Ran> {
+    let failed =
+        |e: std::io::Error| Error::new("ai.tool-command-failed").with("reason", e.to_string());
+    let (program, arguments) = shell_line(&if cfg!(windows) {
+        format!("{line} 2>&1")
+    } else {
+        format!("exec 2>&1\n{line}")
+    });
+    let mut shell = Command::new(program);
+    shell.args(arguments);
+    // Its own group, so ending it reaches what it started.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut shell, 0);
+    let mut child = devforge_base::programs::on_search_path(&mut shell)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(failed)?;
+    let written = Arc::new(Mutex::new(Vec::new()));
+    let (read, ended) = std::sync::mpsc::channel::<()>();
+    if let Some(mut stdout) = child.stdout.take() {
+        let written = Arc::clone(&written);
+        std::thread::spawn(move || {
+            let mut piece = [0; 8192];
+            while let Ok(count @ 1..) = stdout.read(&mut piece) {
+                lock(&written).extend_from_slice(&piece[..count]);
+            }
+            drop(read);
+        });
+    }
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(failed)? {
+            break Some(status);
+        }
+        if token.is_cancelled() || started.elapsed() > limit {
+            crate::executions::terminate(child.id(), true);
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    // The channel closes with the output; it stays open while something left behind holds it.
+    let left = ended.recv_timeout(OUTPUT_GRACE) == Err(RecvTimeoutError::Timeout);
+    if left {
+        crate::executions::terminate(child.id(), true);
+    }
+    let output = clip(&String::from_utf8_lossy(&lock(&written)));
+    Ok(Ran {
+        status,
+        output,
+        left,
+    })
 }
 
 /// The tools that need the IDE, and the others of this module.

@@ -5,6 +5,9 @@ import { endedAs,
   callsOf,
   detailOf,
   editOf,
+  failedHooks,
+  hooksOf,
+  isNote,
   interrupted,
   isSummary,
   modeAmong,
@@ -140,6 +143,16 @@ test("a folder's rules that come with results are no task", () => {
   const result = { type: "toolResult" as const, toolUseId: "1", content: "ok" };
   assert.equal(onlyResults([result, { type: "text", text: '<instructions path="a/AGENTS.md">' }]), true);
   assert.equal(onlyResults([result, { type: "text", text: "and the tests" }]), false);
+});
+
+test("each command of the user's is told once, as it went last", () => {
+  const hook = (command: string, state: "running" | "failed" | "done"): Step => ({ kind: "hook", command, state });
+  const steps = [hook("fmt", "running"), hook("fmt", "done"), hook("test", "running"), hook("test", "failed"), hook("fmt", "running")];
+  assert.deepEqual(hooksOf(steps), [{ command: "fmt", state: "running" }, { command: "test", state: "failed" }]);
+  const note = "A command the user has run after your work failed. Put it right.\ntest\nExit code 1.";
+  assert.equal(isNote(note), true);
+  assert.equal(failedHooks(note), "test\nExit code 1.");
+  assert.equal(failedHooks("The user took back x"), null);
 });
 
 test("the agents a call has at work are told with it", () => {

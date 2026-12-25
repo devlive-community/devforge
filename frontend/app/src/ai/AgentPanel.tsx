@@ -47,6 +47,8 @@ import {
   callsOf,
   detailOf,
   editOf,
+  failedHooks,
+  hooksOf,
   isContext,
   isNote,
   isSummary,
@@ -348,7 +350,10 @@ function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls:
         if (message.role === "user") {
           const texts = message.content.flatMap((b) => (b.type === "text" && !isContext(b.text) ? [b.text] : []));
           const summaries = texts.filter(isSummary);
-          const notes = texts.filter(isNote);
+          const notes = texts.filter(isNote).map((note) => {
+            const failed = failedHooks(note);
+            return failed === null ? note : `${t("ai.agent.hook.told")}\n${failed}`;
+          });
           const task = texts.filter((text) => !isNote(text) && !isSummary(text)).join("\n");
           if (onlyResults(message.content) && !notes.length) return null;
           return (
@@ -711,6 +716,13 @@ export function AgentPanel() {
           {trail.map((part, i) =>
             part.kind === "call" ? <CallCard key={part.state.call.id} state={part.state} onAnswer /> : <Task key={`said ${i}`} text={part.text} />,
           )}
+          {hooksOf(steps).map((hook) => (
+            <p key={hook.command} role="status" className="flex items-center gap-2 text-xs text-fg-muted">
+              {hook.state === "running" ? <Spinner className="size-3" /> : null}
+              <span className="min-w-0 truncate font-mono">{hook.command}</span>
+              <span className={cn("shrink-0", hook.state === "failed" && "text-danger")}>{t(`ai.agent.hook.${hook.state}`)}</span>
+            </p>
+          ))}
           {busy && draft ? (
             <div className="flex flex-col gap-1 text-[13px] text-fg">
               {draftBlocks(draft)

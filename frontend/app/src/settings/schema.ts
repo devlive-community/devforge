@@ -18,6 +18,7 @@ export type Control =
   | { kind: "aiRoles" }
   /** The user's own live templates. */
   | { kind: "liveTemplates" }
+  | { kind: "agentHooks" }
   /** Which tool windows have a button. */
   | { kind: "toolWindowButtons" }
   /** The project's folder that is the agent's. */
@@ -48,6 +49,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "capabilityRoutes") return { kind: "capabilityRoutes" };
   if (schema["x-control"] === "aiRoles") return { kind: "aiRoles" };
   if (schema["x-control"] === "liveTemplates") return { kind: "liveTemplates" };
+  if (schema["x-control"] === "agentHooks") return { kind: "agentHooks" };
   if (schema["x-control"] === "toolWindowButtons") return { kind: "toolWindowButtons" };
   if (schema["x-control"] === "agentFolder") return { kind: "agentFolder" };
   if (schema["x-control"] === "personalFolder") return { kind: "personalFolder" };
@@ -176,6 +178,23 @@ export function templatesOf(value: unknown): CustomTemplate[] {
   return value.filter((one: unknown): one is CustomTemplate => {
     const t = one as Partial<CustomTemplate> | null;
     return typeof t?.abbreviation === "string" && typeof t.body === "string" && Array.isArray(t.extensions);
+  });
+}
+
+/** A command run while the agent works: after it changed files, or once it is done. */
+export interface AgentHook {
+  when: "changed" | "done";
+  command: string;
+  /** Patterns of the files it is for, separated by spaces; all when empty. */
+  files: string;
+}
+
+export function agentHooksOf(value: unknown): AgentHook[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((one: unknown): AgentHook[] => {
+    const hook = one as Partial<AgentHook> | null;
+    if (typeof hook?.command !== "string" || (hook.when !== "changed" && hook.when !== "done")) return [];
+    return [{ when: hook.when, command: hook.command, files: hook.files ?? "" }];
   });
 }
 

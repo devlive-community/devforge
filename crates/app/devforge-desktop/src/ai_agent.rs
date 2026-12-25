@@ -35,6 +35,7 @@ use serde_json::{Value, json};
 use crate::ai_agent_changes::{AgentChanges, ChangedFile};
 use crate::ai_context::{AiContext, Mention};
 use crate::ai_egress::{Egress, Exchange};
+use crate::ai_hooks::{FAILED as HOOK_FAILED, When};
 use crate::ai_tools::{AgentTool, Progress, ProgressState, TextReader, ToolAnswer, ToolCx};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 
@@ -1553,6 +1554,17 @@ impl Agents {
                 content.insert(0, Block::text(format!("{PUT_BACK}{list}")));
             }
         }
+        if let Some(id) = task.session {
+            // How the last task's commands went is told until the next one.
+            self.store.with(|db| {
+                db.execute(
+                    "DELETE FROM ai_agent_step
+                     WHERE session = ?1 AND json_extract(step, '$.kind') = 'hook'",
+                    params![id],
+                )
+                .map_err(|e| sql_error(&e))
+            })?;
+        }
         let ignore = self.egress.agent_ignore(&workspace);
         let folders = self.egress.agent_folders();
         let (rules, told) = crate::ai_rules::of_project(&workspace, &ignore, &folders);
@@ -1667,6 +1679,10 @@ impl Agents {
             ignore: Some(ignore),
             rules: crate::ai_rules::Told::new(&folders),
             unattended: task.unattended,
+            hooks: self.egress.hooks(),
+            changed: BTreeSet::new(),
+            unchecked: false,
+            sent_back: 0,
         };
         let agents = Arc::clone(self);
         std::thread::Builder::new()
@@ -1896,6 +1912,13 @@ struct RunHost {
     /// The rules of the folders it had to do with.
     rules: crate::ai_rules::Told,
     unattended: bool,
+    /// The user's commands that run along.
+    hooks: Vec<crate::ai_hooks::Hook>,
+    /// The files it changed, relative to the workspace.
+    changed: BTreeSet<String>,
+    /// Whether files changed since the commands for the end of a task ran.
+    unchecked: bool,
+    sent_back: u32,
 }
 
 pub(crate) fn cut(mut text: String) -> String {
@@ -1932,6 +1955,90 @@ pub(crate) fn sub_step(id: &str, index: usize, part: &Progress) -> Value {
         step.extend(part);
     }
     step
+}
+
+/// How often what a command after the task said is given back to the agent.
+const SENT_BACK: u32 = 3;
+
+impl RunHost {
+    /// Runs `hook` for `files`, and shows how that goes; what it said when it failed.
+    fn hook(&self, hook: &crate::ai_hooks::Hook, files: &[&String]) -> Option<String> {
+        let tell = |state: &str| {
+            let step = json!({ "kind": "hook", "command": hook.command, "state": state });
+            self.agents.record(self.session, &step);
+        };
+        tell("running");
+        let failed = hook.run(&self.workspace, files, &self.token);
+        tell(match failed {
+            Some(_) => "failed",
+            None if self.token.is_cancelled() => "stopped",
+            None => "done",
+        });
+        failed
+    }
+
+    /// Runs the user's commands for the files a call changed (`touched`): the undo with what
+    /// they changed in turn, and what the agent has to know.
+    fn after_change(&mut self, mut undo: Undo, touched: &[String]) -> (Undo, String) {
+        self.changed.extend(touched.iter().cloned());
+        self.unchecked = true;
+        let mut told = String::new();
+        let there: Vec<String> = touched
+            .iter()
+            .filter(|file| self.workspace.join(file).is_file())
+            .cloned()
+            .collect();
+        for hook in &self.hooks {
+            let files = hook.of(&there);
+            if hook.when != When::Changed || files.is_empty() || self.token.is_cancelled() {
+                continue;
+            }
+            let read = |file: &String| std::fs::read_to_string(self.workspace.join(file)).ok();
+            let before: Vec<Option<String>> = there.iter().map(read).collect();
+            if let Some(failed) = self.hook(hook, &files) {
+                told.push_str(&format!("\n{HOOK_FAILED}\n{failed}"));
+            }
+            for (file, before) in there.iter().zip(before) {
+                let (Some(before), Some(after)) = (before, read(file)) else {
+                    continue;
+                };
+                if before != after {
+                    let path = self.workspace.join(file);
+                    undo = Undo::joined([&undo, &Undo::rewritten(path, before, after)]);
+                    told.push_str(&format!(
+                        "\n{} changed {file} since; read it before you edit it again.",
+                        hook.command
+                    ));
+                }
+            }
+        }
+        (undo, told)
+    }
+
+    /// Runs the user's commands for the end of a task, when files changed since they last ran;
+    /// what the agent has to put right.
+    fn after_task(&mut self) -> Option<Block> {
+        if !std::mem::take(&mut self.unchecked) {
+            return None;
+        }
+        let failed: Vec<String> = self
+            .hooks
+            .iter()
+            .filter(|hook| hook.when == When::Done && !self.token.is_cancelled())
+            .filter_map(|hook| {
+                let files = hook.of(&self.changed);
+                (!files.is_empty()).then(|| self.hook(hook, &files))?
+            })
+            .collect();
+        if failed.is_empty() || self.sent_back >= SENT_BACK {
+            return None;
+        }
+        self.sent_back += 1;
+        Some(Block::text(format!(
+            "{HOOK_FAILED}\n{}",
+            failed.join("\n\n")
+        )))
+    }
 }
 
 impl Host for RunHost {
@@ -2043,6 +2150,8 @@ impl Host for RunHost {
                         .collect();
                     let changed = touched.iter().map(String::as_str);
                     self.rules.touch(&self.workspace, &ignore, changed);
+                    let (undo, told) = self.after_change(undo, &touched);
+                    answer.text.push_str(&told);
                     self.agents
                         .keep_checkpoint(self.session, call, &touched, &undo);
                     // No one looks at a background run's files: its plugin shows them.
@@ -2105,6 +2214,9 @@ impl Host for RunHost {
         } else {
             self.rules.take()
         };
+        if ending && said.is_empty() {
+            blocks.extend(self.after_task());
+        }
         for said in said {
             self.note(&Step::Said { text: said.text });
             blocks.extend(said.content);

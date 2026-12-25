@@ -485,6 +485,24 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "description": "settings.ai.saveBodiesHint", "x-order": 6
                     },
                     // `{name: {command, args?, env?, cwd?} | {url, headers?}}`; see ai_mcp.rs.
+                    // See ai_hooks.rs. Never from a project: it would run what it likes.
+                    "hooks": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "when": { "type": "string", "enum": ["changed", "done"] },
+                                "command": { "type": "string", "minLength": 1 },
+                                "files": { "type": "string" }
+                            },
+                            "required": ["when", "command"],
+                            "additionalProperties": false
+                        },
+                        "default": [],
+                        "x-control": "agentHooks",
+                        "title": "settings.ai.hooks",
+                        "description": "settings.ai.hooksHint", "x-order": 5
+                    },
                     "mcpServers": {
                         "type": "object",
                         "additionalProperties": { "type": "object" },

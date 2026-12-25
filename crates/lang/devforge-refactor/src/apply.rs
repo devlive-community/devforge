@@ -85,6 +85,17 @@ impl Undo {
         }
     }
 
+    /// A change made to the file at `path` by something else, as if it had been applied.
+    pub fn rewritten(path: PathBuf, before: String, after: String) -> Undo {
+        Undo {
+            steps: vec![Step::Write {
+                path,
+                before: Some(before),
+                after,
+            }],
+        }
+    }
+
     /// Each file's change over all the steps, in the order the files were first touched. A
     /// file made and then deleted is left out.
     pub fn net(&self) -> Vec<NetChange> {

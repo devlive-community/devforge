@@ -1106,3 +1106,64 @@ fn a_command_and_a_picture_go_along_with_a_task() {
     let error = fixture.agents.start(looking).expect_err("tiff");
     assert_eq!(error.code(), "ai.image-invalid");
 }
+
+#[cfg(unix)]
+#[test]
+fn the_users_commands_run_along_and_their_failures_are_told() {
+    let fixture = configured();
+    let ide = Arc::new(crate::ai_ide_tools::Ide {
+        symbols: Box::new(|_: &std::path::Path, _: &str, _: usize| Vec::new()),
+        problems: Box::new(|_: &std::path::Path| None),
+        open_files: Box::new(Vec::new),
+        apply: Box::new(|set: devforge_refactor::ChangeSet| {
+            devforge_refactor::apply(&set, &mut Disk)
+        }),
+    });
+    fixture.agents.add_tools(crate::ai_ide_tools::tools(&ide));
+    fixture.agents.set_files(
+        |path| std::fs::read_to_string(path).ok(),
+        |undo| undo.undo(&mut Disk),
+    );
+    fixture
+        .settings
+        .set(
+            crate::ai_hooks::SETTING,
+            json!([
+                { "when": "changed", "command": "echo formatted >> {files}", "files": "*.txt" },
+                { "when": "changed", "command": "touch never", "files": "*.rs" },
+                { "when": "done", "command": "echo ran >> ../ran; echo broken; exit 1" },
+            ]),
+        )
+        .expect("hooks");
+    let root = fixture.project.path();
+    let edit = r#"call edit_file {"path":"a.txt","oldText":"alpha","newText":"beta"}"#;
+    let id = session_of(
+        &fixture
+            .agents
+            .start(task(&fixture, edit, None))
+            .expect("start"),
+    );
+    approve_next(&fixture, id);
+    assert_eq!(finished(&fixture, id), "done");
+    let text = || std::fs::read_to_string(root.join("a.txt")).expect("a");
+    assert_eq!(text(), "beta\nformatted\n");
+    assert!(!root.join("never").exists());
+    let opened = fixture.agents.open(id).expect("open");
+    let messages = opened["messages"].to_string();
+    assert!(messages.contains("changed a.txt since"), "{messages}");
+    assert!(messages.contains(crate::ai_hooks::FAILED), "{messages}");
+    assert!(messages.contains("broken"), "{messages}");
+    let states: Vec<&str> = opened["steps"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .filter(|step| step["kind"] == "hook")
+        .filter_map(|step| step["state"].as_str())
+        .collect();
+    assert_eq!(states, ["running", "done", "running", "failed"]);
+
+    // What the command changed goes with the change it followed.
+    let made = fixture.agents.checkpoints(id).expect("checkpoints");
+    fixture.agents.rollback(id, made[0].id).expect("rollback");
+    assert_eq!(text(), "alpha\n");
+}

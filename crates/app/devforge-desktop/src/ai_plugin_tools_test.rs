@@ -125,7 +125,8 @@ fn the_git_plugin_declares_its_agent_tools() {
         .flatten()
         .map(|payload| tool_def(&manifest, payload).expect("tool").spec.def.name)
         .collect();
-    assert_eq!(names, ["git_status", "git_diff", "git_log"]);
+    assert_eq!(names[..3], ["git_status", "git_diff", "git_log"]);
+    assert_eq!(names[3..], ["git_new_branch", "git_commit", "git_push"]);
 }
 
 #[test]

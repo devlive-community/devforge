@@ -71,6 +71,7 @@ test("sets and clears an AI role", () => {
 
 test("reads and checks the user's live templates", () => {
   assert.deepEqual(controlFor({ type: "array", "x-control": "liveTemplates" }), { kind: "liveTemplates" });
+  assert.deepEqual(controlFor({ type: "array", "x-control": "agentHooks" }), { kind: "agentHooks" });
   assert.deepEqual(extensionsOf(" .java, kt;*.xml .java ."), [".java", ".kt", ".xml"]);
   const log = { abbreviation: "log", body: "log.info($MESSAGE$);$END$", extensions: [".java"] };
   assert.deepEqual(templatesOf([log, { abbreviation: 1 }, null]), [log]);

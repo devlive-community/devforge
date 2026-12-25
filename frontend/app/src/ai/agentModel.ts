@@ -27,12 +27,19 @@ export interface Sub {
   doing?: string;
 }
 
+/** How one of the user's own commands (`ai.hooks`) went. */
+export interface HookRun {
+  command: string;
+  state: "running" | "done" | "failed" | "stopped";
+}
+
 export type Step =
   | { kind: "call"; call: Call; decision: Decision }
   | { kind: "answered"; id: string; answer: Answer }
   | { kind: "result"; id: string; outcome: Outcome }
   | { kind: "said"; text: string }
   | ({ kind: "sub"; id: string; index: number } & Sub)
+  | ({ kind: "hook" } & HookRun)
   | { kind: "wrapUp" }
   | { kind: "compacting" }
   | { kind: "compacted"; ok: boolean };
@@ -114,6 +121,13 @@ export function notRun(outcome: Outcome | undefined): boolean {
 /** Whether the user stopped a call while it ran: that is no failure of the call either. */
 export function interrupted(outcome: Outcome | undefined): boolean {
   return Boolean(outcome?.isError && outcome.content.startsWith("Stopped by the user while it ran."));
+}
+
+/** How each of the user's commands went last, in the order they first ran. */
+export function hooksOf(steps: readonly Step[]): HookRun[] {
+  const last = new Map<string, HookRun>();
+  for (const step of steps) if (step.kind === "hook") last.set(step.command, { command: step.command, state: step.state });
+  return [...last.values()];
 }
 
 /** The calls waiting for the user. */
@@ -229,9 +243,17 @@ export function summarizing(steps: readonly Step[]): boolean {
   return steps[steps.length - 1]?.kind === "compacting";
 }
 
-/** Text the platform adds to a user message: the budget's wrap-up, a rollback's note. */
+// How crates/app/devforge-desktop/src/ai_hooks.rs starts it.
+const HOOK_FAILED = "A command the user has run after your work failed.";
+
+/** The failed commands and what they said, of a note that tells the agent; null for other notes. */
+export function failedHooks(note: string): string | null {
+  return note.startsWith(HOOK_FAILED) ? note.slice(note.indexOf("\n") + 1) : null;
+}
+
+/** Text the platform adds to a user message: the budget's wrap-up, a rollback's note, a failed command's output. */
 export function isNote(text: string): boolean {
-  return text.startsWith("The budget of this task") || text.startsWith("The user took back");
+  return text.startsWith("The budget of this task") || text.startsWith("The user took back") || text.startsWith(HOOK_FAILED);
 }
 
 export type Mode = "ask" | "plan" | "edit" | "auto";

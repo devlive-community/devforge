@@ -1355,6 +1355,19 @@
       },
       "mcpServers": "MCP 服务",
       "mcpServersHint": "Agent 可调用其工具的服务，每个写在其名称下：程序填写 command、args 和 env，HTTP 服务填写 url 和 headers。保存在环境变量中的值写作 $'{env:NAME}'。",
+      "hooks": "自动运行的命令",
+      "hooksHint": "Agent 工作时在项目文件夹中自动运行，例如格式化工具或测试。'{files}' 代表它改动的文件。命令失败时，Agent 会得知输出内容并加以修正。",
+      "hook": {
+        "add": "新建命令",
+        "remove": "移除命令",
+        "command": "命令",
+        "commandExample": "命令，如 prettier --write '{files}'",
+        "when": "运行时机",
+        "changed": "改动文件后",
+        "done": "任务结束时",
+        "files": "适用的文件",
+        "filesExample": "文件，如 *.ts web/（留空为全部）"
+      },
       "externalAgents": "外部 Agent",
       "externalAgentsHint": "外部 Agent 窗口可启动的编码 Agent，每个写在其名称下：支持 Agent Client Protocol 的命令，以及 args 和 env。"
     },
@@ -2191,6 +2204,13 @@
         "show": "在编辑器中查看",
         "confirmTitle": "拒绝 Agent 的修改？",
         "confirmMessage": "{count} 个文件将恢复到 Agent 修改之前的内容，你已接受的部分会保留。"
+      },
+      "hook": {
+        "running": "运行中…",
+        "done": "成功",
+        "failed": "失败",
+        "told": "以下命令运行失败，已告知 Agent：",
+        "stopped": "已停止"
       },
       "summarizing": "会话较长，正在整理摘要…",
       "summarized": "Agent 从这里起依据上文的摘要继续",
