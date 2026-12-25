@@ -83,6 +83,7 @@ A tool window is a panel at the left, right, or bottom of a project window. It i
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "counter"
 anchor = "bottom"
+button = false                 # optional: opened from “…” until the user wants a button
 title = "toolwindow.counter"
 icon = "terminal"
 module = "ui/module/index.js"

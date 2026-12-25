@@ -22,6 +22,8 @@ The **Issues** tool window lists the issues of the project’s repositories on G
 
 The project view presents directories and files as a tree. A single click opens a preview, and double-clicking the tab pins it. Enabled plugins can contribute tool windows at the left, right, or bottom. Drag the splitters to resize panels or arrange editor tabs side by side or one above another.
 
+Windows without a button at the edge are under **…** there, as are those that do not fit. Right-click a button to hide it, or choose which windows have one in **Settings → Appearance**.
+
 ## Terminal and background tasks
 
 The terminal plugin provides interactive sessions in the project window. Files and web addresses in a terminal's output open with a click; while a program such as an editor uses the mouse itself, hold `Cmd` or `Ctrl`. The split button beside the tabs opens another terminal to the right, and the border between them can be dragged.

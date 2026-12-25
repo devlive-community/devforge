@@ -171,7 +171,9 @@ The file cannot allow what the mode or you do not: changes and commands need the
 
 ### Commands and skills
 
-Keep what you ask for often in the project, and call it by typing `/` in the text box:
+Drag a file or folder from the project view, or an editor tab, onto the text box to mention it. Files named in the conversation open in the editor when you click them.
+
+Type `/` in the text box for what is asked often. Every project has `/explain`, `/fix`, `/init` (writes `AGENTS.md`), `/review`, and `/test`. Keep your own in the project; one of the same name takes the place of a built-in one:
 
 - A **command** is a file `.devforge/commands/<name>.md`. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words.
 - A **skill** is a file `.devforge/skills/<name>/SKILL.md` that explains how to do something, such as making a release. The agent is told what each skill is about and reads the one a task needs by itself; `/<name>` gives it one directly.

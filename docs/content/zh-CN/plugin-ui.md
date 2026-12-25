@@ -83,6 +83,7 @@ title = "settings.compiler"
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "counter"
 anchor = "bottom"
+button = false                 # 可选：默认不占按钮，从“…”里打开
 title = "toolwindow.counter"
 icon = "terminal"
 module = "ui/module/index.js"
