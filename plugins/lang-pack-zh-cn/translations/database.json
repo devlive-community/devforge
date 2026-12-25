@@ -245,5 +245,18 @@
   "compare.migration": "保存为迁移…",
   "compare.migrationHint": "把让 {name} 与前者一致的 SQL 写入新的 Flyway 脚本",
   "error.database.migration-name": "请用几个词说明这次迁移",
-  "error.database.migration-failed": "无法写入 {file}：{reason}"
+  "error.database.migration-failed": "无法写入 {file}：{reason}",
+  "ai.write": "用 AI 写 SQL",
+  "ai.writeHint": "用文字描述需求，由您设置的 AI 模型写出 SQL",
+  "ai.wish": "SQL 要做什么",
+  "ai.placeholder": "例如：今年没有下过单的客户",
+  "ai.ask": "生成",
+  "ai.sent": "会把这句话和表结构发给 AI 模型，不会发送数据行。生成的 SQL 不会自动运行。",
+  "ai.written": "SQL 已写到控制台末尾，请看过后再运行",
+  "ai.explain": "用 AI 解释",
+  "ai.explainHint": "会把语句（去掉引号里的文本）、执行计划和表结构发给您设置的 AI 模型",
+  "ai.explanation": "AI 对执行计划的解释",
+  "ai.asking": "正在询问 AI 模型…",
+  "error.database.ai-unavailable": "没有询问 AI 模型：AI 已关闭、没有设置编辑或对话模型，或 AI 忽略规则排除了这个数据库文件。请查看“设置 > AI”",
+  "error.database.ai-no-question": "请写出 SQL 要做什么"
 }
