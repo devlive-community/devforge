@@ -51,6 +51,14 @@ A JUnit configuration can run tests by class, method, package, or module. The ru
 
 JUnit Platform supports JUnit 5 and 6, and can run JUnit 4 tests through the project’s Vintage engine.
 
+## Run JMH benchmarks
+
+Click the mark beside a class or a method with `@Benchmark` to run it with JMH. The project needs `jmh-core` as a dependency and `jmh-generator-annprocess` as an annotation processor of its build.
+
+The **Benchmarks** window shows what each run measured, its error, and how it changed since the last run that measured the same. A change smaller than the two errors together is marked as within the error. Select a benchmark to open its source. The last 50 runs of a project are kept on this computer.
+
+JMH takes several minutes for each benchmark unless its annotations say otherwise. Choose **Quick, rough run** in the configuration for a first impression, or give your own JMH arguments there. Debugging runs the benchmark without a separate JVM, so do not trust what it measures then.
+
 ## Run JavaScript tests
 
 In a test file, click the mark beside a test or a suite to run or debug it. **Run Current File** runs the whole file. DevForge uses the runner that the file imports, then Vitest or Jest if the project has it installed, and the runner built into Node.js otherwise. The results appear in the same test tree as JUnit’s.
