@@ -52,6 +52,18 @@ The Spelling plugin marks English words its dictionary does not have, in comment
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.
 
+## Find Java code by its structure
+
+The **Java Patterns** tool window at the bottom finds Java code by what it is, not by how it is laid out: write the code you are looking for, with variables for the parts that may differ. White space and comments do not matter.
+
+- `$name$` stands for one expression, type, statement, or name. Written twice, it must be the same code both times: `$a$ == $a$`.
+- `$name...$` stands for any number of them: `log($all...$)`, or `if ($a$ != null) { $body...$; }`.
+- `$name:get.*$` stands for one that matches a regular expression.
+
+Annotations and modifiers you leave out may still be there: `@Autowired $T$ $field$;` also finds private fields. Fill in **Replace with** to see what each place becomes, clear the ones to keep, and select **Replace**. A place that would no longer be right Java is left as it is. Imports are not added, and types are not looked at, only the code as written.
+
+The **Duplicates** tab of the same window lists statements and members that are in the project’s Java files more than once, the longest first. Open one to go to its places or to compare two of them. Choose how long a duplicate must be, and whether code that differs only in names and values counts.
+
 ## Inspect the whole project
 
 **Run > Inspect Code** looks through every file of the project, not only the open ones, and lists what it finds in the **Problems** tool window, grouped by file: errors, warnings, and suggestions from the language plugins and the code checkers you use. Click a problem to go to it, then press `Alt+Enter` for its quick fixes. Narrow the list by severity, or by typing part of a message or path. Hidden folders, dependencies, and build output are left out, and so are problems only a language server reports, such as those of JavaScript and TypeScript.
