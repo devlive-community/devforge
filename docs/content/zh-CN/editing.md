@@ -88,8 +88,12 @@ JSON、YAML 和 XML 文件也能格式化。格式化只改变空白，注释留
 
 参见[Java 与构建工具](../java/)和[工具链与网络](../toolchains/)。
 
-## 样式表、Vue 与 ESLint
+## 样式表、Vue、ESLint 与 Prettier
 
-CSS、SCSS、Less、HTML 和 Vue 文件会着色，`<script>` 和 `<style>` 里的代码也一样。在样式表和 `<style>` 里，补全会给出属性、取值、@ 规则、伪类和本文件的变量，鼠标悬停可以查看说明。Vue 组件的 `<script>` 和模板只着色，不提供补全和类型检查。
+CSS、SCSS、Less、HTML 和 Vue 文件会着色，`<script>` 和 `<style>` 里的代码也一样。在样式表和 `<style>` 里，补全会给出属性、取值、@ 规则、伪类和本文件的变量，鼠标悬停可以查看说明。
 
-如果项目的 `node_modules` 里装了 ESLint，并且有它的配置，打开或保存 JavaScript、TypeScript 和 Vue 文件时会用它检查。ESLint 会运行项目自带的代码，所以每个项目第一次运行前，DevForge 都会先询问。在标出的位置选择**编辑 > 显示快速修复…**，可以应用 ESLint 自己的修复，也可以一次修复整个文件。需要安装 Node.js。要停用 ESLint 并忘记已允许的项目，请在**设置 > JavaScript 与 TypeScript** 里关闭它。
+有些工具是项目自带的。它们会运行项目里的代码，所以每个项目第一次使用前，DevForge 都会先询问。需要安装 Node.js。要停用它们并忘记已允许的项目，请在**设置 > JavaScript 与 TypeScript** 里关闭。
+
+- **Vue**：如果项目的 `node_modules` 里有 `vue-tsc`（2 或更高版本）和 `typescript`，就会对组件做类型检查（包括模板），并提供补全、悬停说明、跳转到定义、查找使用和重命名。在 TypeScript 文件里，从 `.vue` 文件导入的组件暂时没有自己的类型，从那里重命名也不会改到组件。
+- **Prettier**：如果项目使用并安装了 Prettier，**编辑 > 重新格式化代码**会用它格式化，遵循项目的配置和 `.prettierignore`。支持 JavaScript、TypeScript、Vue、样式表、HTML、JSON、Markdown 和 YAML。
+- **ESLint**：如果项目的 `node_modules` 里装了 ESLint，并且有它的配置，打开或保存 JavaScript、TypeScript 和 Vue 文件时会用它检查。在标出的位置选择**编辑 > 显示快速修复…**，可以应用 ESLint 自己的修复，也可以一次修复整个文件。

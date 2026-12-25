@@ -88,8 +88,12 @@ Use Language settings to choose providers for individual capabilities where appl
 
 See [Java and build tools](../java/) and [Toolchains and network](../toolchains/).
 
-## Style sheets, Vue, and ESLint
+## Style sheets, Vue, ESLint, and Prettier
 
-CSS, SCSS, Less, HTML, and Vue files are colored, the code inside `<script>` and `<style>` too. In style sheets and in `<style>`, completion offers properties, their values, at-rules, pseudo-classes, and the variables of the file, and hovering a word describes it. The code in a Vue component’s `<script>` and template is colored but not completed or checked for types.
+CSS, SCSS, Less, HTML, and Vue files are colored, the code inside `<script>` and `<style>` too. In style sheets and in `<style>`, completion offers properties, their values, at-rules, pseudo-classes, and the variables of the file, and hovering a word describes it.
 
-If a project has ESLint installed in `node_modules` and a configuration for it, JavaScript, TypeScript, and Vue files are checked with it when they are opened or saved. ESLint runs code that came with the project, so DevForge asks once for each project before it runs. **Edit > Show Quick Fixes…** at a marked place offers ESLint’s own fix, or all of the file’s at once. It needs Node.js. To stop using ESLint and forget the projects you allowed, turn it off in **Settings > JavaScript and TypeScript**.
+Some tools come with the project itself. They run code of the project, so DevForge asks once for each project before it uses them. They need Node.js. To stop using them and forget the projects you allowed, turn them off in **Settings > JavaScript and TypeScript**.
+
+- **Vue.** If the project has `vue-tsc` 2 or later and `typescript` in `node_modules`, components are checked for types, template included, with completion, hover, going to a definition, finding uses, and renaming. In TypeScript files, a component imported from a `.vue` file has no type of its own yet, and renaming from there does not reach components.
+- **Prettier.** If the project uses Prettier and has it installed, **Edit > Reformat Code** formats with it, by the project’s configuration and `.prettierignore`. This covers JavaScript, TypeScript, Vue, style sheets, HTML, JSON, Markdown, and YAML.
+- **ESLint.** If a project has ESLint installed in `node_modules` and a configuration for it, JavaScript, TypeScript, and Vue files are checked with it when they are opened or saved. **Edit > Show Quick Fixes…** at a marked place offers ESLint’s own fix, or all of the file’s at once.
