@@ -81,6 +81,16 @@ Click the mark beside `func main()` of a main package, or beside a test, fuzz te
 
 Debugging needs Delve. If `dlv` is not installed, a notice offers to install it with `go install`. Delve debugs the tests of one package at a time. On macOS the system may ask for your password before the first program is debugged; until you answer, the program does not start.
 
+## Rust
+
+Click the mark beside `fn main()` or a test. Programs run with `cargo run`, tests with `cargo test`.
+
+## C and C++
+
+Click the mark beside `main`. If a `CMakeLists.txt` builds the file, DevForge configures and builds that target in the `build` folder and runs it; otherwise it compiles the single file. Tests registered with CTest run from the marks beside `TEST`, `TEST_F`, and `TEST_CASE`.
+
+Debugging Rust, C, and C++ needs `lldb-dap`, which comes with Xcode and LLVM. One test is debugged at a time. If macOS does not let programs be debugged, run `sudo DevToolsSecurity -enable` once in a terminal.
+
 ## Open a program’s address
 
 When a program such as a Spring Boot application writes the address it listens on, a globe button beside its output opens that address in the browser. With the Spring Boot plugin, the marks beside an application's class run it as a Spring Boot application.

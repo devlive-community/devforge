@@ -102,6 +102,10 @@ The Python plugin asks Pyright about `.py` and `.pyi` files: errors, completion,
 
 The Go plugin asks `gopls` about `.go`, `go.mod`, and `go.work` files. If it is not installed, a notice offers to install it with `go install`; nothing is downloaded before you click **Install**.
 
+The Rust plugin asks `rust-analyzer` about `.rs` files. If it is not installed for the project’s toolchain, a notice offers to add it with `rustup`; nothing is downloaded before you click **Install**.
+
+The C/C++ plugin asks `clangd` about C and C++ files. It uses the one on the `PATH`, of Xcode, or of an installed LLVM, or the one named in **Settings → C/C++**. `clangd` needs to know how files are compiled: build or run a CMake target once, and it finds that in the `build` folder. For other build systems, put a `compile_commands.json` into the project folder.
+
 The Dockerfile plugin reads files named `Dockerfile` or `Containerfile`, with any ending (`Dockerfile.dev`) or as an ending (`dev.Dockerfile`). It colors them, folds stages and instructions, lists the build stages in the outline, and marks unknown instructions, instructions without arguments, instructions before the first `FROM`, repeated stage names, and heredocs that never end. Completion offers instructions, their options, earlier stages after `--from=`, and variables after `$`. Go to Definition, Find Usages, and hover work on stages and variables.
 
 The Shell plugin reads scripts (`.sh`, `.bash`, `.zsh`, `.ksh`) and files such as `.bashrc`, `.zshrc`, and `.envrc`. It colors and folds them, lists functions in the outline, and marks quotes, blocks, and heredocs that never end. Completion offers the script's functions, shell commands, programs on the `PATH`, and variables after `$`. Go to Definition, Find Usages, and hover work on functions and variables. If [ShellCheck](https://www.shellcheck.net) is installed, its findings appear when you open or save a script; DevForge does not download it. A script whose first line names its program, such as `#!/bin/bash`, has a run mark beside that line. Scripts for zsh are colored but not checked.

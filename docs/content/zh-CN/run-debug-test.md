@@ -81,6 +81,16 @@ Kotlin 插件自带调试器，需要本机有 JDK 17 或更高版本，不会�
 
 调试需要 Delve。没有安装 `dlv` 时会显示通知，可以用 `go install` 安装。Delve 一次只能调试一个包的测试。在 macOS 上，第一次调试前系统可能会要求输入密码，输入之前程序不会启动。
 
+## Rust
+
+点击 `fn main()` 或测试旁的标记。程序用 `cargo run` 运行，测试用 `cargo test` 运行。
+
+## C 和 C++
+
+点击 `main` 旁的标记。如果该文件由某个 `CMakeLists.txt` 构建，DevForge 会在 `build` 目录中配置并构建对应的目标，然后运行；否则单独编译这个文件。注册到 CTest 的测试可以点击 `TEST`、`TEST_F`、`TEST_CASE` 旁的标记运行。
+
+调试 Rust、C 和 C++ 需要 `lldb-dap`，Xcode 和 LLVM 都自带。一次只能调试一个测试。如果 macOS 不允许调试程序，请在终端中执行一次 `sudo DevToolsSecurity -enable`。
+
 ## 打开程序的地址
 
 程序（例如 Spring Boot 应用）输出自己监听的地址后，输出区旁会出现地球按钮，点击即可在浏览器中打开。安装 Spring Boot 插件后，启动类旁的图标会按 Spring Boot 应用来运行。
