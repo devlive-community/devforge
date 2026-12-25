@@ -55,6 +55,7 @@ targets = [
   { plugin = "org.devlive.devforge.kubernetes", version = ">=0.1.0, <1.0.0", file = "translations/kubernetes.json" },
   { plugin = "org.devlive.devforge.run-targets", version = ">=0.1.0, <1.0.0", file = "translations/run-targets.json" },
   { plugin = "org.devlive.devforge.mongodb", version = ">=0.1.0, <1.0.0", file = "translations/mongodb.json" },
+  { plugin = "org.devlive.devforge.nacos", version = ">=0.1.0, <1.0.0", file = "translations/nacos.json" },
   { plugin = "org.devlive.devforge.messaging", version = ">=0.1.0, <1.0.0", file = "translations/messaging.json" },
   { plugin = "org.devlive.devforge.docker", version = ">=0.1.0, <1.0.0", file = "translations/docker.json" },
   { plugin = "org.devlive.devforge.jvm", version = ">=0.1.0, <1.0.0", file = "translations/jvm.json" },
