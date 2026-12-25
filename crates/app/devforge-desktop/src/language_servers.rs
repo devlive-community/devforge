@@ -363,6 +363,8 @@ struct Running {
     /// none for a server that publishes them by itself.
     asker: Option<Sender<()>>,
     /// Set when the IDE stops it, so its end is not a failure.
+    /// Whether the documents that waited for it are still being told to it.
+    opening: AtomicBool,
     stopping: AtomicBool,
 }
 
@@ -699,13 +701,18 @@ impl LanguageServers {
             .collect()
     }
 
-    /// Whether a server for the file at `path` of the project at `root` is still starting.
+    /// Whether a server for the file at `path` of the project at `root` is still starting, or
+    /// has yet to be told of the files that waited for it.
     pub fn starting(&self, root: &Path, path: &Path) -> bool {
         let defs = self.defs_for(path);
         let state = lock(&self.state);
         defs.into_iter().any(|def| {
             let key = (root.to_path_buf(), def.plugin, def.id);
-            matches!(state.servers.get(&key), Some(Slot::Starting(_)))
+            match state.servers.get(&key) {
+                Some(Slot::Starting(_)) => true,
+                Some(Slot::Ready(running)) => running.opening.load(Ordering::SeqCst),
+                None => false,
+            }
         })
     }
 
@@ -890,6 +897,7 @@ impl LanguageServers {
             def,
             server,
             documents: Mutex::default(),
+            opening: AtomicBool::new(true),
             stopping: AtomicBool::new(false),
         });
         if pulls {
@@ -916,6 +924,7 @@ impl LanguageServers {
                 self.listeners.notify(CHANGED, json!({ "id": id }));
             }
         }
+        running.opening.store(false, Ordering::SeqCst);
     }
 
     /// Asks the server `running` of `key` for the problems of its documents each time `asked`

@@ -147,7 +147,10 @@ fn a_command_goes_on_in_the_run_window_until_it_is_ended() {
     let served = run("echo up; echo bad >&2;\n sleep 60", Duration::from_secs(1));
     assert!(served.running);
     assert_eq!(served.name, "echo up; echo bad >&2; sleep 60");
-    assert!(served.output.contains("up\n") && served.output.contains("bad\n"));
+    assert!(wait(Duration::from_secs(10), &token, || {
+        let output = (f.code.report)(root, served.id).expect("report").output;
+        output.contains("up\n") && output.contains("bad\n")
+    }));
     (f.code.stop)(root, served.id).expect("stop");
     assert!(wait(Duration::from_secs(10), &token, || {
         !(f.code.report)(root, served.id).expect("report").running
