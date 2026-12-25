@@ -27,6 +27,7 @@
 //!   `signOut` (`{root, remote}`) forgets it.
 
 pub mod accounts;
+pub mod agent;
 pub mod api;
 pub mod git;
 pub mod issues;
@@ -546,6 +547,9 @@ impl Plugin for HostingPlugin {
         method: &str,
         args: Value,
     ) -> Result<Value> {
+        if (implementation, method) == ("agent", "run") {
+            return agent::run(args, &Git::located()?, &HostOf(cx));
+        }
         if implementation != "accounts" {
             return Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

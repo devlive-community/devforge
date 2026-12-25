@@ -67,12 +67,12 @@ impl Host for FakeHost {
     }
 }
 
-fn run(root: &Path, args: &[&str]) {
+pub(crate) fn run(root: &Path, args: &[&str]) {
     Git::located().expect("git").run(root, args).expect("git");
 }
 
 /// A project that is a repository with `remotes`.
-fn project(remotes: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+pub(crate) fn project(remotes: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().expect("temp");
     let root = temp.path().join("app");
     std::fs::create_dir(&root).expect("dir");

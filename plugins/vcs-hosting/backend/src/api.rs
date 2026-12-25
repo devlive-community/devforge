@@ -27,6 +27,16 @@ pub enum State {
     All,
 }
 
+/// A pull request to open, between branches of one project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewPull {
+    pub title: String,
+    pub body: String,
+    pub head: String,
+    pub base: String,
+    pub draft: bool,
+}
+
 /// A service's API for one host, with the user's token there if they gave one.
 #[derive(Debug, Clone)]
 pub struct Api {
@@ -170,6 +180,38 @@ impl Api {
             Service::Gitee => format!("{}/comments", self.pull_url(project, number)),
         };
         self.call("POST", url, Some(json!({ "body": body })))
+    }
+
+    /// The project itself, which names its default branch.
+    pub fn about(&self, project: &str) -> Call {
+        self.call("GET", self.project(project), None)
+    }
+
+    /// Opens a pull request.
+    pub fn create_pull(&self, project: &str, new: &NewPull) -> Call {
+        let project = self.project(project);
+        match self.service {
+            Service::GitLab => {
+                // A draft is told by its title there.
+                let title = if new.draft {
+                    format!("Draft: {}", new.title)
+                } else {
+                    new.title.clone()
+                };
+                let body = json!({
+                    "title": title, "description": new.body,
+                    "source_branch": new.head, "target_branch": new.base,
+                });
+                self.call("POST", format!("{project}/merge_requests"), Some(body))
+            }
+            _ => {
+                let body = json!({
+                    "title": new.title, "body": new.body,
+                    "head": new.head, "base": new.base, "draft": new.draft,
+                });
+                self.call("POST", format!("{project}/pulls"), Some(body))
+            }
+        }
     }
 
     /// The ref the remote keeps a pull request's commits under.
@@ -435,6 +477,14 @@ pub fn failure(host: &str, status: u16, body: &str) -> Error {
             other => Some(other.to_string()),
         })
         .unwrap_or_default();
+    // GitHub says only here what was wrong, such as that there is such a pull request already.
+    let detail = answer["errors"]
+        .as_array()
+        .and_then(|errors| errors.iter().find_map(|error| error["message"].as_str()));
+    let message = match detail {
+        Some(detail) => format!("{message}: {detail}"),
+        None => message,
+    };
     let code = match status {
         401 => "vcs-hosting.unauthorized",
         403 | 429 => "vcs-hosting.forbidden",

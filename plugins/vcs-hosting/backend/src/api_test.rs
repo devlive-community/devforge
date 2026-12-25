@@ -200,3 +200,29 @@ fn refusals_carry_the_service_s_message() {
     );
     assert_eq!(failure("gitee.com", 500, "").code(), "vcs-hosting.failed");
 }
+
+#[test]
+fn a_merge_request_is_opened_in_gitlabs_words() {
+    let api = Api::new(Service::GitLab, "gitlab.com", None, Some("t".into()));
+    let new = NewPull {
+        title: "Do it".into(),
+        body: "Why".into(),
+        head: "work".into(),
+        base: "main".into(),
+        draft: true,
+    };
+    let call = api.create_pull("me/app", &new);
+    assert_eq!(
+        call.url,
+        "https://gitlab.com/api/v4/projects/me%2Fapp/merge_requests"
+    );
+    let body: Value = serde_json::from_str(&call.body.expect("body")).expect("json");
+    assert_eq!(
+        body,
+        json!({ "title": "Draft: Do it", "description": "Why",
+                "source_branch": "work", "target_branch": "main" })
+    );
+    let refused = r#"{"message":"Validation Failed","errors":[{"message":"There is one"}]}"#;
+    let error = failure("github.com", 422, refused);
+    assert!(format!("{:?}", error.params()).contains("Validation Failed: There is one"));
+}
