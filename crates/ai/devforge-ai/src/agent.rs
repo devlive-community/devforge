@@ -215,13 +215,6 @@ const STOPPED: &str = "Not run: the user stopped the task.";
 const INTERRUPTED: &str = "Stopped by the user while it ran.";
 const OUT_OF_BUDGET: &str = "Not run: the budget of the task is spent.";
 
-fn add_usage(total: &mut Usage, more: &Usage) {
-    total.input += more.input;
-    total.output += more.output;
-    total.cache_read += more.cache_read;
-    total.cache_write += more.cache_write;
-}
-
 fn spent(usage: &Usage) -> u64 {
     usage.input + usage.output + usage.cache_read + usage.cache_write
 }
@@ -346,7 +339,7 @@ impl Compactor {
         host.note(&Step::Compacting);
         let summary = match host.summarize(&compact::ask(request)) {
             Ok(response) => {
-                add_usage(usage, &response.usage);
+                usage.add(&response.usage);
                 compact::summary(&response, &self.task)
             }
             Err(error) if error.is_cancelled() => {
@@ -421,7 +414,7 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
             }
         };
         turns += 1;
-        add_usage(&mut usage, &response.usage);
+        usage.add(&response.usage);
         let calls: Vec<(String, String, Value)> = response
             .message
             .tool_uses()

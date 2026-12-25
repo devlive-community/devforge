@@ -2078,6 +2078,17 @@
       "pictureRemove": "Remove the picture",
       "pictureUnreadable": "A file is not a picture that can be read",
       "pictureMost": "At most {count} pictures go along",
+      "model": {
+        "title": "Model",
+        "default": "From settings: {model}",
+        "none": "From settings: none chosen",
+        "effort": "Effort"
+      },
+      "usage": {
+        "last": "This task: {input} tokens in, {output} out",
+        "total": "Session: {input} in, {output} out",
+        "cached": "{count} of the session’s input tokens came from the service’s cache"
+      },
       "slash": {
         "title": "Commands and skills",
         "command": "Command",

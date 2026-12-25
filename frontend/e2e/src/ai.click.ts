@@ -28,7 +28,7 @@ async function model(reply: (asked: Asked) => Reply | Promise<Reply>): Promise<{
     void read(request).then(async (body) => {
       if (request.method === "GET") {
         response.setHeader("content-type", "application/json");
-        response.end(JSON.stringify({ object: "list", data: [{ id: "tiny", object: "model" }] }));
+        response.end(JSON.stringify({ object: "list", data: ["tiny", "other"].map((id) => ({ id, object: "model" })) }));
         return;
       }
       const { delta, finish } = await reply(JSON.parse(body) as Asked);
@@ -36,6 +36,7 @@ async function model(reply: (asked: Asked) => Reply | Promise<Reply>): Promise<{
       for (const choice of [{ index: 0, delta }, { index: 0, delta: {}, finish_reason: finish }]) {
         response.write(`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", model: "tiny", choices: [choice] })}\n\n`);
       }
+      response.write(`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", choices: [], usage: { prompt_tokens: 1234, completion_tokens: 30 } })}\n\n`);
       response.end("data: [DONE]\n\n");
     });
   });
@@ -453,6 +454,42 @@ test("what a mention could name is offered while it is typed", async () => {
     await box.press("Enter");
     await window.getByText("Read.", { exact: true }).waitFor({ timeout: 30_000 });
     assert.match(asked, /the note's words/);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+test("a session is given another model and tells what it took", async () => {
+  const asked: string[] = [];
+  const { server, url } = await model((request) => {
+    asked.push((request as Asked & { model: string }).model);
+    return { delta: { role: "assistant", content: "Answered." }, finish: "stop" };
+  });
+  const app = await open({ "a.txt": "x\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const choice = window.getByRole("combobox", { name: "Model", exact: true });
+    await choice.getByText("From settings: tiny").waitFor();
+    await choice.click();
+    await page.getByRole("option", { name: /^other · / }).click();
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Say something");
+    await box.press("Enter");
+    await window.getByText("This task: 1.2K tokens in, 30 out").waitFor({ timeout: 30_000 });
+    await box.fill("And more");
+    await box.press("Enter");
+    await window.getByText("Session: 2.5K in, 60 out").waitFor({ timeout: 30_000 });
+    assert.deepEqual(asked, ["other", "other"]);
+    // Another session begins with it too; the first one's choice comes back with it.
+    await window.getByRole("button", { name: "New session" }).click();
+    await choice.click();
+    await page.getByRole("option", { name: /^From settings/ }).click();
+    await window.getByRole("combobox").first().click();
+    await page.getByRole("option", { name: "Say something" }).click();
+    await choice.getByText(/^other/).waitFor();
   } finally {
     await app.close();
     server.close();

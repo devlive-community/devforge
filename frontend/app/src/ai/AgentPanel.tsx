@@ -33,6 +33,8 @@ import { useBackground } from "./backgroundStore.ts";
 import { fileDrop } from "./files.ts";
 import { MOST_PICTURES, pictureOf, picturesIn, urlOf, type Picture } from "./images.ts";
 import { Said } from "./Said.tsx";
+import { sent } from "./agentRoutes.ts";
+import { ModelChoice } from "./ModelChoice.tsx";
 import { useMentioning } from "./MentionList.tsx";
 import { SlashList } from "./SlashList.tsx";
 import { McpDialog } from "./McpDialog.tsx";
@@ -74,6 +76,7 @@ import {
   slashEntries,
   startBehind,
   startTask,
+  type Session,
   takeUnsaid,
   useAgent,
   type AgentMessage,
@@ -318,6 +321,24 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
   );
 }
 
+/** What the session took: its last task, and all of them once there were more. */
+function UsageLine({ session: { usage } }: { session: Session }) {
+  const { t, i18n } = useTranslation();
+  const short = new Intl.NumberFormat(i18n.language, { notation: "compact", maximumFractionDigits: 1 });
+  const told = ({ last, total }: Session["usage"], which: "last" | "total") => {
+    const one = which === "last" ? last : total;
+    return t(`ai.agent.usage.${which}`, { input: short.format(sent(one)), output: short.format(one.output) });
+  };
+  const more = sent(usage.total) > sent(usage.last);
+  const cached = usage.total.cacheRead;
+  return (
+    <p className="text-[11px] text-fg-subtle" title={cached ? t("ai.agent.usage.cached", { count: short.format(cached) }) : undefined}>
+      {told(usage, "last")}
+      {more ? ` · ${told(usage, "total")}` : null}
+    </p>
+  );
+}
+
 export function AgentPanel() {
   const { t } = useTranslation();
   const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, background, loaded, review } = useAgent();
@@ -489,6 +510,7 @@ export function AgentPanel() {
           aria-label={t("ai.agent.task")}
         />
         {background && !busy ? <p className="text-[11px] text-fg-muted">{t("ai.agent.background.hint")}</p> : null}
+        {background && !busy ? null : <ModelChoice disabled={busy} />}
         <div className="flex items-center gap-1.5">
           <input
             ref={files}
@@ -607,6 +629,7 @@ export function AgentPanel() {
               </Button>
             </div>
           ) : null}
+          {!busy && session && sent(session.usage.total) ? <UsageLine session={session} /> : null}
           <div ref={end} />
         </div>
       </ScrollArea>

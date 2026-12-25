@@ -20,8 +20,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use devforge_ai::{
     AgentMode, Ai, Answer, Block, Budget, Call, ContextItem, Decision, Delta, Host, Ignore,
-    Message, Options, Outcome, Request, Response, Risk, Role, Route, Step, SystemPart, ToolSpec,
-    builtin_decision, offered, render,
+    Message, ModelInfo, Options, Outcome, Request, Response, Risk, Role, Route, Step, SystemPart,
+    ToolSpec, Usage, builtin_decision, offered, render,
 };
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
@@ -87,6 +87,12 @@ const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 4,
         sql: AgentChanges::TABLE,
+    },
+    // The model the user chose for the session, and what it took.
+    Migration {
+        version: 5,
+        sql: "ALTER TABLE ai_agent_session ADD COLUMN route TEXT;
+          ALTER TABLE ai_agent_session ADD COLUMN usage TEXT NOT NULL DEFAULT '{}';",
     },
 ];
 
@@ -344,6 +350,36 @@ pub struct Session {
     pub finish: Option<String>,
     pub updated: i64,
     pub running: bool,
+    /// The model the user chose for it; none while it follows the settings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub route: Option<Route>,
+    pub usage: SessionUsage,
+}
+
+/// The tokens a session took, those of its sub-agents and summaries among them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionUsage {
+    /// Its last run.
+    pub last: Usage,
+    pub total: Usage,
+}
+
+/// The models there are to choose from.
+#[derive(Debug, Serialize)]
+pub struct Routes {
+    /// Where the settings send the agent's requests.
+    pub default: Option<Route>,
+    pub providers: Vec<RouteProvider>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RouteProvider {
+    pub id: String,
+    pub plugin: PluginId,
+    /// A message of the plugin.
+    pub title: String,
+    pub models: Vec<ModelInfo>,
 }
 
 /// What a task asks.
@@ -444,6 +480,8 @@ struct Live {
     approved: HashSet<String>,
     /// What the user said since the model was last sent anything.
     said: Vec<Said>,
+    /// What went besides the run's own requests: its sub-agents'.
+    spent: Usage,
 }
 
 /// Something the user adds while a run goes on.
@@ -1038,13 +1076,18 @@ impl Agents {
         self.store.with(|db| {
             let mut query = db
                 .prepare(
-                    "SELECT id, title, workspace, mode, finish, updated FROM ai_agent_session
+                    "SELECT id, title, workspace, mode, finish, updated, route, usage
+                     FROM ai_agent_session
                      WHERE ?1 IS NULL OR workspace = ?1 ORDER BY updated DESC, id DESC",
                 )
                 .map_err(|e| sql_error(&e))?;
             let rows = query
                 .query_map(params![workspace], |row| {
+                    let route: Option<String> = row.get(6)?;
+                    let usage: String = row.get(7)?;
                     Ok(Session {
+                        route: route.and_then(|route| serde_json::from_str(&route).ok()),
+                        usage: serde_json::from_str(&usage).unwrap_or_default(),
                         id: row.get(0)?,
                         title: row.get(1)?,
                         workspace: row.get(2)?,
@@ -1173,6 +1216,73 @@ impl Agents {
         Ok(())
     }
 
+    /// The models a session in `workspace` may use. A provider that cannot tell its models, as
+    /// one not signed in to, is left out.
+    pub fn routes(&self, workspace: Option<&Path>) -> Result<Routes> {
+        let policy = self.egress.policy(workspace)?;
+        let mut providers = self.ai.providers();
+        providers.retain(|provider| policy.allows(&provider.id).is_ok());
+        let models: Vec<Vec<ModelInfo>> = std::thread::scope(|scope| {
+            let asked: Vec<_> = providers
+                .iter()
+                .map(|provider| scope.spawn(|| self.ai.models(&provider.id).unwrap_or_default()))
+                .collect();
+            asked
+                .into_iter()
+                .map(|models| models.join().unwrap_or_default())
+                .collect()
+        });
+        Ok(Routes {
+            default: self.route(workspace).ok(),
+            providers: providers
+                .into_iter()
+                .zip(models)
+                .filter(|(_, models)| !models.is_empty())
+                .map(|(provider, models)| RouteProvider {
+                    id: provider.id,
+                    plugin: provider.plugin,
+                    title: provider.title,
+                    models,
+                })
+                .collect(),
+        })
+    }
+
+    /// Adds what a sub-agent of the run of `session` took.
+    pub(crate) fn spent(&self, session: i64, usage: &Usage) {
+        if let Some(live) = lock(&self.live).get_mut(&session) {
+            live.spent.add(usage);
+        }
+    }
+
+    /// Keeps the model the user chose for session `id`; none follows the settings.
+    fn keep_route(&self, id: i64, route: Option<&Route>) -> Result<()> {
+        let route = route.and_then(|route| serde_json::to_string(route).ok());
+        self.store.with(|db| {
+            db.execute(
+                "UPDATE ai_agent_session SET route = ?2 WHERE id = ?1",
+                params![id, route],
+            )
+            .map(|_| ())
+            .map_err(|e| sql_error(&e))
+        })
+    }
+
+    fn usage(&self, id: i64) -> SessionUsage {
+        let kept: Result<Option<String>> = self.store.with(|db| {
+            db.query_row(
+                "SELECT usage FROM ai_agent_session WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| sql_error(&e))
+        });
+        let kept = kept.ok().flatten();
+        kept.and_then(|usage| serde_json::from_str(&usage).ok())
+            .unwrap_or_default()
+    }
+
     /// The model of the agent role, else the chat role's. Errors: `ai.not-configured`.
     pub fn route(&self, workspace: Option<&Path>) -> Result<Route> {
         let roles = self.egress.policy(workspace)?.roles;
@@ -1244,6 +1354,9 @@ impl Agents {
             live.insert(session, Live::default());
             session
         };
+        if let Err(error) = self.keep_route(session, task.route.as_ref()) {
+            tracing::warn!(code = error.code(), %error, "the session's model was not stored");
+        }
         // After a stop the last message holds the calls' results: the task joins it.
         match messages.last_mut() {
             Some(last) if last.role == Role::User => last.content.extend(content),
@@ -1451,10 +1564,13 @@ impl Agents {
         let workspace = host.workspace.clone();
         let run = devforge_ai::agent::run(&mut host, request, tools, budget);
         // Said too late to go along: the page gives it back to the user.
-        let unsaid: Vec<String> = lock(&self.live)
-            .remove(&session)
-            .map(|live| live.said.into_iter().map(|said| said.text).collect())
-            .unwrap_or_default();
+        let live = lock(&self.live).remove(&session).unwrap_or_default();
+        let unsaid: Vec<String> = live.said.into_iter().map(|said| said.text).collect();
+        let mut usage = self.usage(session);
+        usage.last = run.usage;
+        usage.last.add(&live.spent);
+        let last = usage.last;
+        usage.total.add(&last);
         let finish = serde_json::to_value(run.finish)
             .ok()
             .and_then(|v| v.as_str().map(str::to_string))
@@ -1473,14 +1589,15 @@ impl Agents {
                 self.store.with(|db| {
                     db.execute(
                         "UPDATE ai_agent_session SET messages = ?2, finish = ?3, mode = ?4,
-                         updated = ?5, earlier = ?6 WHERE id = ?1",
+                         updated = ?5, earlier = ?6, usage = ?7 WHERE id = ?1",
                         params![
                             session,
                             messages,
                             finish,
                             mode_name(mode),
                             now_ms(),
-                            earlier
+                            earlier,
+                            serde_json::to_string(&usage).unwrap_or_else(|_| "{}".into())
                         ],
                     )
                     .map(|_| ())
@@ -1496,7 +1613,7 @@ impl Agents {
                 "session": session,
                 "finish": run.finish,
                 "turns": run.turns,
-                "usage": run.usage,
+                "usage": usage.last,
                 "error": run.error,
                 "unsaid": unsaid,
             }),
@@ -1841,6 +1958,11 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
                 .map(|root| this.commands(&root))
                 .unwrap_or_default(),
         )
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/routes", move |params, _context| {
+        let params: WorkspaceParams = from_value(params)?;
+        to_value(&this.routes(params.workspace.as_deref())?)
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/folder", move |params, _context| {

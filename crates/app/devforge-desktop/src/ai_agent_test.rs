@@ -30,6 +30,17 @@ impl Backend for Caller {
     ) -> Result<()> {
         self.0.lock().expect("seen").push(request.clone());
         sink(Delta::Start { model: "m".into() });
+        // A long conversation tells none: its length is then estimated, as it really is.
+        let said: usize = request.messages.iter().map(|m| m.text().len()).sum();
+        if said < 10_000 {
+            sink(Delta::Usage {
+                usage: devforge_ai::Usage {
+                    input: 10,
+                    output: 1,
+                    ..Default::default()
+                },
+            });
+        }
         let last = request.messages.last().expect("message");
         if last.text().contains("Write only the summary") {
             sink(Delta::Text {
@@ -866,6 +877,40 @@ fn the_projects_rules_go_along_and_only_a_running_session_takes_more() {
 }
 
 #[test]
+fn a_session_keeps_the_model_chosen_for_it_and_adds_up_what_it_took() {
+    let fixture = configured();
+    let chosen = devforge_ai::Route {
+        provider: "com.example.ai.p".into(),
+        model: "m".into(),
+        effort: Some(devforge_ai::Effort::High),
+    };
+    let listed = |fixture: &Fixture| fixture.agents.list(None).expect("list").swap_remove(0);
+    let mut first = task(&fixture, "please call read_file a.txt", None);
+    first.route = Some(chosen.clone());
+    let id = session_of(&fixture.agents.start(first).expect("start"));
+    assert_eq!(finished(&fixture, id), "done");
+    let session = listed(&fixture);
+    assert_eq!(session.route, Some(chosen));
+    assert_eq!(session.usage.last.input, 20);
+    assert_eq!(session.usage.total, session.usage.last);
+
+    // Without one it follows the settings again.
+    let mut next = task(&fixture, "please call read_file a.txt", None);
+    next.session = Some(id);
+    fixture.agents.start(next).expect("start");
+    wait(|| listed(&fixture).usage.total.input == 40);
+    let session = listed(&fixture);
+    assert_eq!((session.route, session.usage.last.input), (None, 20));
+
+    let routes = fixture.agents.routes(None).expect("routes");
+    assert_eq!(
+        routes.default.map(|route| route.model).as_deref(),
+        Some("m")
+    );
+    assert_eq!(routes.providers[0].models[0].id, "m");
+}
+
+#[test]
 fn questions_are_looked_into_by_agents_that_only_read() {
     let fixture = configured();
     fixture
@@ -900,6 +945,10 @@ fn questions_are_looked_into_by_agents_that_only_read() {
         .filter_map(|step| step["title"].as_str())
         .collect();
     assert_eq!(ended.len(), 2);
+    // Two requests of its own, and those of both sub-agents.
+    let took = fixture.agents.list(None).expect("list")[0].usage;
+    let asked = fixture.backend.0.lock().expect("seen").len() as u64;
+    assert_eq!((took.last.input, took.last.output), (asked * 10, asked));
     let seen = fixture.backend.0.lock().expect("seen");
     let theirs = seen
         .iter()

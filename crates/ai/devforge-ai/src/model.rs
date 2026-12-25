@@ -211,6 +211,14 @@ pub struct Usage {
 }
 
 impl Usage {
+    /// Adds what another response took.
+    pub fn add(&mut self, other: &Self) {
+        self.input += other.input;
+        self.output += other.output;
+        self.cache_read += other.cache_read;
+        self.cache_write += other.cache_write;
+    }
+
     /// Adds `other` (a later report of the same response replaces fields it gives).
     fn merge(&mut self, other: Self) {
         let pick = |old: u64, new: u64| if new > 0 { new } else { old };

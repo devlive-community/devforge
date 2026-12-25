@@ -222,6 +222,8 @@ fn look_into(asker: Asker, index: usize, asked: Question) -> (bool, String) {
     };
     scout.tell(ProgressState::Running, None);
     let run = devforge_ai::agent::run(&mut scout, request, &tools, BUDGET);
+    let (agents, session) = (&scout.asker.agents, scout.asker.session);
+    agents.spent(session, &run.usage);
     let said = run
         .messages
         .iter()

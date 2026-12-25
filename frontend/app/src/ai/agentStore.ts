@@ -7,6 +7,9 @@ import i18next from "i18next";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
+import { loadNamespaces } from "../i18n.ts";
+import type { AiRoute } from "../settings/schema.ts";
+import type { Routes, Usage } from "./agentRoutes.ts";
 import { errorText } from "../errors.ts";
 import { EMPTY_DRAFT, apply, type Block, type Delta, type Draft } from "./model.ts";
 import { openSettings } from "../settings/store.ts";
@@ -33,6 +36,9 @@ export interface Session {
   finish: string | null;
   updated: number;
   running: boolean;
+  /** The model chosen for it; none follows the settings. */
+  route?: AiRoute;
+  usage: { last: Usage; total: Usage };
 }
 
 export interface AgentMessage {
@@ -74,6 +80,10 @@ interface AgentStore {
   mode: Mode;
   /** Whether what is typed starts a background task instead of working in `mode`. */
   background: boolean;
+  /** The models there are, once they are known. */
+  routes: Routes | null;
+  /** The model chosen for the next task; none follows the settings. */
+  route: AiRoute | null;
   loaded: boolean;
   /** The review of the session shown, while it is open. */
   review: { files: FileReview[]; checkpoints: Checkpoint[] } | null;
@@ -92,6 +102,8 @@ export const useAgent = create<AgentStore>()(() => ({
   modes: [],
   mode: "edit",
   background: false,
+  routes: null,
+  route: null,
   loaded: false,
   review: null,
 }));
@@ -135,7 +147,12 @@ export async function loadAgent(): Promise<void> {
         return { steps: [...state.steps, step], queued: state.queued.filter((_, i) => i !== taken) };
       });
     });
-    client.subscribe("settings/changed", () => void refreshModes());
+    client.subscribe("settings/changed", (params) => {
+      void refreshModes();
+      // Asking providers for their models may reach a service: only when it could matter.
+      const keys = ((params as { keys?: unknown } | null)?.keys ?? []) as string[];
+      if (keys.some((key) => key.startsWith("ai"))) void refreshRoutes();
+    });
     client.subscribe("aiAgent/done", (params) => {
       const { session, finish, error, unsaid } = params as { session: number; finish: string; error: unknown; unsaid?: string[] };
       useAgent.setState((state) => ({
@@ -149,6 +166,8 @@ export async function loadAgent(): Promise<void> {
       void refreshSessions();
     });
   }
+  // Not waited for: a service that does not answer would hold up the window.
+  void refreshRoutes();
   await Promise.all([refreshModes(), loadBackground(() => void refreshSessions())]);
   await refreshSessions();
   useAgent.setState({ loaded: true });
@@ -166,12 +185,25 @@ async function refreshModes(): Promise<void> {
   });
 }
 
+async function refreshRoutes(): Promise<void> {
+  // Without them the settings' own model is used, and a start says what is wrong.
+  const routes = await call<Routes>("aiAgent/routes", { workspace: workspace() }).catch(() => null);
+  const client = await core();
+  if (routes && client) await loadNamespaces(client, [...new Set(routes.providers.map((provider) => provider.plugin))]);
+  useAgent.setState({ routes });
+}
+
 export async function refreshSessions(): Promise<void> {
   const sessions = await attempt<Session[]>("aiAgent/list", { workspace: workspace() });
   if (sessions) {
     const behind = useBackground.getState().tasks.flatMap((task) => (task.state === "running" && task.session ? [task.session] : []));
     useAgent.setState({ sessions, running: [...sessions.filter((s) => s.running).map((s) => s.id), ...behind] });
   }
+}
+
+function routeAfter({ sessions, route }: AgentStore, id: number): AiRoute | null {
+  const listed = sessions.find((session) => session.id === id);
+  return listed ? (listed.route ?? null) : route;
 }
 
 export async function openSession(id: number | null): Promise<void> {
@@ -183,6 +215,8 @@ export async function openSession(id: number | null): Promise<void> {
   if (!opened) return;
   useAgent.setState((state) => ({
     current: id,
+    // One just started is not listed yet: it works with what was chosen.
+    route: state.current === id ? state.route : routeAfter(state, id),
     messages: opened.messages,
     steps: opened.steps,
     task: opened.running && state.current === id ? state.task : null,
@@ -232,6 +266,7 @@ export async function startTask(text: string, mode: Mode = useAgent.getState().m
     text,
     mode,
     images,
+    route: useAgent.getState().route,
     ...context,
   });
   if (!started) return false;
