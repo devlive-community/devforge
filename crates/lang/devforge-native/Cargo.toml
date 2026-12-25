@@ -1,0 +1,21 @@
+[package]
+name = "devforge-native"
+description = "What plugins for languages compiled to machine code share: finding tools, debugging with LLDB, telling tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+devforge-dap-bridge.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

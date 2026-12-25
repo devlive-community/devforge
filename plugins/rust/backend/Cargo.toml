@@ -1,0 +1,31 @@
+# The Rust plugin’s own code: starts rust-analyzer, runs, tests and debugs with Cargo. Built into
+# the plugin package as `bin/<target>/devforge-rust`; the IDE starts it as a process plugin.
+
+[package]
+name = "devforge-rust-backend"
+description = "The Rust plugin's process: rust-analyzer, running, testing and debugging Rust"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-rust"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-native.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

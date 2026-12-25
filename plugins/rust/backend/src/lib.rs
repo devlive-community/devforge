@@ -1,0 +1,402 @@
+//! The Rust plugin's own code: how the IDE starts rust-analyzer, the language server, and runs,
+//! tests and debugs with Cargo (see [`run`]). All are the user's; rust-analyzer is added with
+//! rustup when it is missing and the user asks.
+
+pub mod package;
+pub mod run;
+pub mod runner;
+pub mod source;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use devforge_base::{Error, Result};
+use devforge_native::lldb;
+use devforge_native::programs::{self, variable};
+use devforge_process_sdk::{
+    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SETTINGS_CHANGED,
+    TASK_CANCELLED,
+};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+/// The language server's id in the manifest, which is its program's name too, and its
+/// implementation's.
+const SERVER: &str = "rust-analyzer";
+const SERVER_CODE: &str = "server";
+/// The implementations of the run configuration types and the debug adapter.
+const PROGRAM: &str = "program";
+const TEST: &str = "test";
+const DEBUGGER: &str = "debugger";
+/// The settings that name the user's own programs.
+const OWN_CARGO: &str = "rust.cargo";
+const OWN_SERVER: &str = "rust.analyzer";
+const OWN_LLDB: &str = "rust.lldb";
+/// The notice that offers rust-analyzer, and the task that adds it.
+const OFFER: &str = "install-rust-analyzer";
+/// The button of the notice.
+const INSTALL: &str = "install";
+/// How often a running installation is looked at.
+const PAUSE: Duration = Duration::from_millis(100);
+
+#[derive(Debug, Default)]
+struct State {
+    /// The project each window shows.
+    windows: BTreeMap<String, PathBuf>,
+    /// The projects whose language server is wanted.
+    projects: BTreeSet<PathBuf>,
+    /// Those of them that wait for it to be installed.
+    missing: BTreeSet<PathBuf>,
+    /// Whether the user does not want it installed, until the IDE starts next.
+    refused: bool,
+    /// The installation that runs.
+    installing: Option<Arc<Mutex<Child>>>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RustPlugin {
+    state: Arc<Mutex<State>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RunArgs {
+    project: PathBuf,
+    configuration: Configuration,
+    /// The ids of the only tests to run.
+    #[serde(default)]
+    tests: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Configuration {
+    options: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct SourceArgs {
+    project: PathBuf,
+    path: PathBuf,
+    text: String,
+    #[serde(default)]
+    line: usize,
+}
+
+fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
+    serde_json::from_value(args)
+        .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))
+}
+
+fn setting(host: &Host, key: &str) -> String {
+    let value = host.setting(key).ok().flatten();
+    let text = value.as_ref().and_then(Value::as_str);
+    text.unwrap_or_default().trim().to_string()
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn io_error(error: &std::io::Error) -> Error {
+    Error::new("native.io").with("reason", error.to_string())
+}
+
+fn told(outcome: Result<()>) {
+    if let Err(error) = outcome {
+        eprintln!("devforge-rust: {error}");
+    }
+}
+
+/// Where rustup puts programs, and Homebrew.
+fn folders() -> Vec<PathBuf> {
+    let own = variable("CARGO_HOME").map(PathBuf::from);
+    let own = own.or_else(|| Some(programs::home(&variable)?.join(".cargo")));
+    let mut folders: Vec<PathBuf> = own.map(|own| own.join("bin")).into_iter().collect();
+    if !cfg!(windows) {
+        folders.extend(["/opt/homebrew/bin".into(), "/usr/local/bin".into()]);
+    }
+    folders
+}
+
+/// Whether `program` is there for the toolchain of the project at `root`: that of rustup only
+/// passes on, and may have nothing to pass on to.
+fn works(program: &Path, root: &Path) -> bool {
+    let status = Command::new(program)
+        .arg("--version")
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    status.is_ok_and(|status| status.success())
+}
+
+impl RustPlugin {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn cargo(host: &Host) -> Result<PathBuf> {
+        programs::find("cargo", &setting(host, OWN_CARGO), &folders(), &variable)?
+            .ok_or_else(|| Error::new("rust.missing"))
+    }
+
+    fn server(host: &Host, root: &Path) -> Result<Option<PathBuf>> {
+        if let Some(own) = programs::own(&setting(host, OWN_SERVER))? {
+            return Ok(Some(own));
+        }
+        let all = programs::all(SERVER, &folders(), &variable);
+        Ok(all.into_iter().find(|program| works(program, root)))
+    }
+
+    /// How to start rust-analyzer for the project at `root`, or that it starts later.
+    fn launch_server(&self, host: &Host, root: &Path) -> Result<Value> {
+        lock(&self.state).projects.insert(root.to_path_buf());
+        // It asks Cargo about every package.
+        let cargo = Self::cargo(host)?;
+        let Some(program) = Self::server(host, root)? else {
+            let windows = {
+                let mut state = lock(&self.state);
+                state.missing.insert(root.to_path_buf());
+                if state.refused {
+                    Vec::new()
+                } else {
+                    showing(&state, root)
+                }
+            };
+            for window in windows {
+                told(offer(host, &window));
+            }
+            return Ok(json!({ "waiting": true }));
+        };
+        let mut env = json!({});
+        if let Some(path) = programs::path_with(&cargo, &variable) {
+            env["PATH"] = json!(path);
+        }
+        Ok(json!({ "command": program, "env": env }))
+    }
+
+    /// How to run or debug a program or tests.
+    fn start(host: &Host, implementation: &str, args: RunArgs, debug: bool) -> Result<Value> {
+        let RunArgs {
+            project,
+            configuration: Configuration { options },
+            tests,
+        } = args;
+        let cargo = Self::cargo(host)?;
+        let own = std::env::current_exe().map_err(|e| io_error(&e))?;
+        let path = programs::path_with(&cargo, &variable);
+        let programs = run::Programs {
+            cargo: &cargo,
+            own: &own,
+            path: path.as_deref(),
+        };
+        let lldb = || lldb::find(&setting(host, OWN_LLDB), &variable);
+        match (implementation == PROGRAM, debug) {
+            (true, false) => run::program(&project, &parse(options)?, &programs),
+            (true, true) => run::debug_program(&project, &parse(options)?, &programs, lldb()?),
+            (false, false) => run::tests(&project, &parse(options)?, &tests, &programs),
+            (false, true) => {
+                run::debug_tests(&project, &parse(options)?, &tests, &programs, lldb()?)
+            }
+        }
+    }
+
+    /// Adds rust-analyzer in a task of its own, then starts what waits for it.
+    fn install(&self, host: &Host) {
+        self.clear(host);
+        if lock(&self.state).installing.is_some() {
+            return;
+        }
+        let (this, host) = (self.clone(), host.clone());
+        let started = std::thread::Builder::new()
+            .name("rustup".into())
+            .spawn(move || {
+                let task = match host.start_task(OFFER, "task.install", json!({}), true) {
+                    Ok(task) => task,
+                    Err(error) => return told(Err(error)),
+                };
+                let missing = lock(&this.state).missing.clone();
+                let installed = missing
+                    .iter()
+                    .try_for_each(|project| this.run_install(&host, project));
+                lock(&this.state).installing = None;
+                match installed {
+                    Ok(()) => {
+                        told(task.succeed());
+                        this.there(&host);
+                    }
+                    Err(error) => told(task.fail(&error)),
+                }
+            });
+        if let Err(error) = started {
+            told(Err(io_error(&error)));
+        }
+    }
+
+    /// Adds it to the toolchain of `project`, which may ask for one of its own.
+    fn run_install(&self, host: &Host, project: &Path) -> Result<()> {
+        let rustup = programs::find("rustup", "", &folders(), &variable)?
+            .ok_or_else(|| Error::new("rust.rustup-missing"))?;
+        let mut child = Command::new(rustup)
+            .args(["component", "add", SERVER])
+            .current_dir(project)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| io_error(&e))?;
+        let errors = child.stderr.take();
+        let child = Arc::new(Mutex::new(child));
+        lock(&self.state).installing = Some(Arc::clone(&child));
+        let said = errors.map(|errors| std::io::read_to_string(errors).unwrap_or_default());
+        let status = loop {
+            if let Some(status) = lock(&child).try_wait().map_err(|e| io_error(&e))? {
+                break status;
+            }
+            std::thread::sleep(PAUSE);
+        };
+        if !status.success() {
+            if status.code().is_none() {
+                return Err(Error::cancelled());
+            }
+            let said = said.unwrap_or_default();
+            let last = said.trim().lines().last().unwrap_or_default().to_string();
+            return Err(Error::new("rust.install-failed").with("reason", last));
+        }
+        // Another toolchain may have been meant than the one it was added to.
+        match Self::server(host, project)? {
+            Some(_) => Ok(()),
+            None => Err(Error::new("rust.install-elsewhere")),
+        }
+    }
+
+    fn clear(&self, host: &Host) {
+        let windows: Vec<String> = lock(&self.state).windows.keys().cloned().collect();
+        for window in windows {
+            told(host.clear_notice(&window, OFFER));
+        }
+    }
+
+    /// The server is there, or another one: what waited for it starts.
+    fn there(&self, host: &Host) {
+        self.clear(host);
+        let projects = {
+            let mut state = lock(&self.state);
+            state.missing.clear();
+            state.projects.clone()
+        };
+        for project in projects {
+            let args = json!({ "project": project, "server": SERVER });
+            told(host.request("language/start", args).map(drop));
+        }
+    }
+
+    /// `window` shows `project` now, or shows it anew.
+    fn opened(&self, host: &Host, window: &str, project: &Path) {
+        let (changed, missing) = {
+            let mut state = lock(&self.state);
+            let before = state.windows.insert(window.into(), project.to_path_buf());
+            let missing = !state.refused && state.missing.contains(project);
+            (before.is_some_and(|before| before != project), missing)
+        };
+        if missing {
+            told(offer(host, window));
+        } else if changed {
+            told(host.clear_notice(window, OFFER));
+        }
+    }
+}
+
+/// The windows that show `project`.
+fn showing(state: &State, project: &Path) -> Vec<String> {
+    state
+        .windows
+        .iter()
+        .filter(|(_, shown)| shown.as_path() == project)
+        .map(|(window, _)| window.clone())
+        .collect()
+}
+
+/// Has `window` offer to add rust-analyzer.
+fn offer(host: &Host, window: &str) -> Result<()> {
+    host.notice(
+        window,
+        json!({
+            "id": OFFER,
+            "tone": "info",
+            "message": "missing.analyzer",
+            "actions": [{ "id": INSTALL, "label": "missing.install", "primary": true }],
+        }),
+    )
+}
+
+impl Plugin for RustPlugin {
+    fn call_extension(
+        &self,
+        host: &Cx,
+        implementation: &str,
+        method: &str,
+        args: Value,
+    ) -> Result<Value> {
+        match (implementation, method) {
+            (SERVER_CODE, "launch") => {
+                let project = args["project"].as_str().unwrap_or_default();
+                self.launch_server(host, Path::new(project))
+            }
+            (PROGRAM | TEST, "launch") => Self::start(host, implementation, parse(args)?, false),
+            (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
+            (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
+            (TEST, "locate") => run::locate(&args["location"]),
+            (PROGRAM | TEST, "produce" | "places") => {
+                let SourceArgs {
+                    project,
+                    path,
+                    text,
+                    line,
+                } = parse(args)?;
+                Ok(match (implementation, method) {
+                    (PROGRAM, "produce") => json!(run::produce_program(&project, &path, &text)),
+                    (PROGRAM, _) => {
+                        json!({ "places": run::program_places(&project, &path, &text) })
+                    }
+                    (_, "produce") => json!(run::produce_test(&project, &path, &text, line)),
+                    _ => json!({ "places": run::test_places(&project, &path, &text) }),
+                })
+            }
+            _ => Err(Error::new("plugin.extension.unsupported")
+                .with("implementation", implementation)
+                .with("method", method)),
+        }
+    }
+
+    fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or_default();
+        match topic {
+            PROJECT_OPENED => self.opened(cx, text("window"), Path::new(text("project"))),
+            NOTICE_ACTION if text("id") == OFFER && text("action") == INSTALL => self.install(cx),
+            NOTICE_DISMISSED if text("id") == OFFER => {
+                lock(&self.state).refused = true;
+                self.clear(cx);
+            }
+            TASK_CANCELLED if text("key") == OFFER => {
+                let running = lock(&self.state).installing.clone();
+                if let Some(child) = running {
+                    let _ = lock(&child).kill();
+                }
+            }
+            SETTINGS_CHANGED => {
+                let keys = event["keys"].as_array();
+                let changed =
+                    |setting: &str| keys.is_some_and(|keys| keys.iter().any(|key| key == setting));
+                if changed(OWN_CARGO) || changed(OWN_SERVER) {
+                    self.there(cx);
+                }
+            }
+            _ => {}
+        }
+    }
+}

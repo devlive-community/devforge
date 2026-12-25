@@ -1,0 +1,118 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.cpp"
+name = "plugin.cpp.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It also runs
+# tests, to tell the test tree about each.
+runtime = "process"
+entry = "bin/{target}/devforge-cpp{exe}"
+
+[compatibility]
+# A debug adapter that is told what it will debug.
+platform = ">=0.2.0, <2.0.0"
+
+# Started with a project that has C or C++, to hear which windows show it: they are told when clangd is
+# missing.
+[activation]
+on = ["workspaceContains:CMakeLists.txt", "workspaceContains:**/CMakeLists.txt", "workspaceContains:**/*.c", "workspaceContains:**/*.cpp", "workspaceContains:**/*.cc"]
+
+# clangd, which the user has.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "clangd"
+languageId = "cpp"
+languageIds = { ".c" = "c" }
+extensions = [".c", ".cpp", ".cc", ".cxx", ".c++", ".h", ".hpp", ".hh", ".hxx", ".h++", ".ipp", ".inl"]
+impl = "server"
+
+# A target of CMake, or a single file.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "program"
+title = "run.program.title"
+description = "run.program.description"
+icon = "play"
+impl = "program"
+debugger = "cpp"
+produces = true
+places = [".cpp", ".cc", ".cxx", ".c++", ".c"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+target = { type = "string", default = "", title = "run.program.target", description = "run.program.targetHint", "x-order" = 1 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.program.arguments", description = "run.oneArgumentPerLine", "x-order" = 2 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.program.workingDirectory", description = "run.program.workingDirectoryHint", "x-order" = 3 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.folder", description = "run.folderHint", "x-order" = 4 }
+buildFolder = { type = "string", default = "build", title = "run.buildFolder", description = "run.buildFolderHint", "x-order" = 5 }
+buildType = { type = "string", enum = ["Debug", "Release", "RelWithDebInfo", "MinSizeRel"], default = "Debug", title = "run.buildType", "x-order" = 6 }
+configure = { type = "array", items = { type = "string" }, default = [], title = "run.configure", description = "run.configureHint", "x-order" = 7 }
+file = { type = "string", default = "", "x-choices" = "file", title = "run.program.file", description = "run.program.fileHint", "x-order" = 8 }
+compilerFlags = { type = "array", items = { type = "string" }, default = [], title = "run.program.compilerFlags", description = "run.program.compilerFlagsHint", "x-order" = 9 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 10 }
+
+# Tests, run with CTest.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+description = "run.test.description"
+icon = "test"
+impl = "test"
+debugger = "cpp"
+tests = true
+produces = true
+places = [".cpp", ".cc", ".cxx", ".c++", ".c"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+test = { type = "string", default = "", title = "run.test.test", description = "run.test.testHint", "x-order" = 1 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.folder", description = "run.folderHint", "x-order" = 2 }
+buildFolder = { type = "string", default = "build", title = "run.buildFolder", description = "run.buildFolderHint", "x-order" = 3 }
+buildType = { type = "string", enum = ["Debug", "Release", "RelWithDebInfo", "MinSizeRel"], default = "Debug", title = "run.buildType", "x-order" = 4 }
+configure = { type = "array", items = { type = "string" }, default = [], title = "run.configure", description = "run.configureHint", "x-order" = 5 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.test.flags", description = "run.test.flagsHint", "x-order" = 6 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 7 }
+
+# LLDB's adapter, which the plugin's program starts once the program is built.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "cpp"
+type = "cpp"
+impl = "debugger"
+
+# What compilers, tests and CMake say of a place: `/work/main.cpp:3:5: error: …`,
+# `/work/cart_test.cc:12: Failure`, `CMake Error at CMakeLists.txt:4 (add_executable):`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "place"
+pattern = '(?:^|\s)(?<link>(?<file>(?:[A-Za-z]:)?[^\s:]+\.(?:c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|ipp|inl)):(?<line>\d+)(?::(?<column>\d+))?):'
+
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "cmake"
+pattern = '^CMake (?:Error|Warning)[^/]*? at (?<link>(?<file>[^:]+):(?<line>\d+)) \('
+
+[settings]
+
+[[settings.properties]]
+key = "clangd"
+type = "string"
+default = ""
+title = "settings.clangd"
+description = "settings.clangd.hint"
+
+[[settings.properties]]
+key = "cmake"
+type = "string"
+default = ""
+title = "settings.cmake"
+description = "settings.cmake.hint"
+
+[[settings.properties]]
+key = "lldb"
+type = "string"
+default = ""
+title = "settings.lldb"
+description = "settings.lldb.hint"

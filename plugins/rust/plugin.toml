@@ -1,0 +1,109 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.rust"
+name = "plugin.rust.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It also runs
+# tests, to tell the test tree about each.
+runtime = "process"
+entry = "bin/{target}/devforge-rust{exe}"
+
+[compatibility]
+# A debug adapter that is told what it will debug.
+platform = ">=0.2.0, <2.0.0"
+
+# Started with a project that has packages, to hear which windows show it: they offer to install
+# what is missing.
+[activation]
+on = ["workspaceContains:Cargo.toml", "workspaceContains:**/Cargo.toml"]
+
+# The user's own, or added with rustup from a notice.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "rust-analyzer"
+languageId = "rust"
+extensions = [".rs"]
+impl = "server"
+
+# A binary or an example.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "program"
+title = "run.program.title"
+description = "run.program.description"
+icon = "play"
+impl = "program"
+debugger = "rust"
+produces = true
+places = [".rs"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+binary = { type = "string", default = "", title = "run.program.binary", description = "run.program.binaryHint", "x-order" = 1 }
+example = { type = "string", default = "", title = "run.program.example", description = "run.program.exampleHint", "x-order" = 2 }
+package = { type = "string", default = "", title = "run.package", description = "run.packageHint", "x-order" = 3 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.program.arguments", description = "run.oneArgumentPerLine", "x-order" = 4 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.folder", description = "run.folderHint", "x-order" = 5 }
+buildFlags = { type = "array", items = { type = "string" }, default = [], title = "run.program.buildFlags", description = "run.program.buildFlagsHint", "x-order" = 6 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 7 }
+
+# Tests, run with `cargo test`.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+description = "run.test.description"
+icon = "test"
+impl = "test"
+debugger = "rust"
+tests = true
+produces = true
+places = [".rs"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+test = { type = "string", default = "", title = "run.test.test", description = "run.test.testHint", "x-order" = 1 }
+target = { type = "string", default = "", title = "run.test.target", description = "run.test.targetHint", "x-order" = 2 }
+package = { type = "string", default = "", title = "run.package", description = "run.packageHint", "x-order" = 3 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.folder", description = "run.folderHint", "x-order" = 4 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.test.flags", description = "run.test.flagsHint", "x-order" = 5 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
+
+# LLDB's adapter, which the plugin's program starts once the program is built.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "rust"
+type = "rust"
+impl = "debugger"
+
+# What the compiler and panics say of a place: `  --> src/main.rs:3:5`,
+# `thread 'main' panicked at src/main.rs:3:5:`, `             at ./src/main.rs:3:5`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "place"
+pattern = '(?:-->|:::|panicked at|^\s+at) (?<link>(?<file>(?:[A-Za-z]:)?[^\s:]+\.rs):(?<line>\d+)(?::(?<column>\d+))?)'
+
+[settings]
+
+[[settings.properties]]
+key = "cargo"
+type = "string"
+default = ""
+title = "settings.cargo"
+description = "settings.cargo.hint"
+
+[[settings.properties]]
+key = "analyzer"
+type = "string"
+default = ""
+title = "settings.analyzer"
+description = "settings.analyzer.hint"
+
+[[settings.properties]]
+key = "lldb"
+type = "string"
+default = ""
+title = "settings.lldb"
+description = "settings.lldb.hint"

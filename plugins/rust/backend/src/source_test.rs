@@ -1,0 +1,58 @@
+use super::*;
+
+#[test]
+fn tests_are_named_with_the_modules_around_them() {
+    let text = r##"
+mod shop;
+/* fn main() {} /* nested */ #[test] */
+const A: &str = r#"fn main() { "#;
+const B: char = '{'; const C: char = '\''; const D: &str = "\"{";
+fn first<'a>(x: &'a str) -> &'a str { x }
+
+#[allow(dead_code)]
+mod checks {
+    use super::*;
+    #[test]
+    #[should_panic(expected = "]")]
+    fn adds() { fn main() {} }
+
+    mod inner {
+        #[tokio::test(flavor = "multi_thread")]
+        pub async fn waits() {}
+    }
+    #[test_case(1)]
+    fn cases() {}
+    fn helper() {}
+}
+
+fn main() {}
+"##;
+    let source = read(text);
+    assert_eq!(source.main, Some(23));
+    assert_eq!(
+        source.tests,
+        [
+            (12, "checks::adds".to_string()),
+            (16, "checks::inner::waits".to_string())
+        ]
+    );
+    assert_eq!(source.modules, ["shop"]);
+}
+
+#[test]
+fn half_written_text_is_read_too() {
+    for text in [
+        "#[test",
+        "fn main() { \"",
+        "/* ",
+        "r#\"",
+        "'",
+        "'\\",
+        "mod",
+        "}}} fn main() {}",
+        "é'é",
+    ] {
+        read(text);
+    }
+    assert_eq!(read("}\nfn main() {}").main, Some(1));
+}

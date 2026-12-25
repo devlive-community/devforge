@@ -1466,6 +1466,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-cpp-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-native",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-css-backend"
 version = "0.1.0"
 dependencies = [
@@ -2073,6 +2085,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-native"
+version = "0.2.0"
+dependencies = [
+ "devforge-base",
+ "devforge-dap-bridge",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-nginx-backend"
 version = "0.1.0"
 dependencies = [
@@ -2292,6 +2314,19 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "devforge-rust-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-native",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
