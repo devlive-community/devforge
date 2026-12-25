@@ -1294,6 +1294,16 @@
       },
       "terminal": "Agent 无需询问即可运行的命令",
       "terminalHint": "以其中某项开头的命令行无需询问即可运行，例如 git status 或 cargo test。",
+      "agentFolder": "项目中的 Agent 目录",
+      "agentFolderHint": "Agent 从项目的这个文件夹读取命令、技能、规则和记忆，需要记住的内容也写到这里。选择 .claude 或 .codex，即可沿用您为其他 Agent 准备的内容。",
+      "folder": {
+        "present": "此项目中有",
+        "holds": "命令 {commands} 个，技能 {skills} 个，记忆 {memory} 条",
+        "absent": "此项目中还没有 {folder}，首次需要时会创建",
+        "noProject": "打开项目后可查看其中的内容",
+        "invalid": "请填写项目内的文件夹，例如 .claude",
+        "outside": "请选择当前项目内的文件夹"
+      },
       "saveBodies": "在记录中保留 AI 请求的正文",
       "saveBodiesHint": "用于调试。记录始终保留时间、模型、文件和 token 用量；开启后还会保留发送和返回的内容（已去除密钥）。",
       "roles": "模型",
@@ -2073,7 +2083,7 @@
         "skill": "技能",
         "builtin": "内置",
         "none": "没有这个名称的命令或技能",
-        "hint": "添加自己的：.devforge/commands/名称.md 或 .devforge/skills/名称/SKILL.md",
+        "hint": "添加自己的：{folder}/commands/名称.md 或 {folder}/skills/名称/SKILL.md",
         "about": {
           "explain": "讲解某个文件、符号或整个项目",
           "fix": "查找问题的原因并修复",
