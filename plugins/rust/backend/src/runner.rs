@@ -387,6 +387,8 @@ fn work(job: &Job) -> std::io::Result<i32> {
     // the order they were written.
     let (read, write) = std::io::pipe()?;
     let mut command = cargo(job, &args);
+    // What it says is read here: colors the user's environment asks for would hide it.
+    command.env("CARGO_TERM_COLOR", "never");
     command.stdout(write.try_clone()?).stderr(write);
     let mut child = command.spawn()?;
     // It holds the pipe open.
