@@ -467,6 +467,11 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.agentFolder",
                         "description": "settings.ai.agentFolderHint", "x-order": 5
                     },
+                    "notify": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.ai.notify",
+                        "description": "settings.ai.notifyHint", "x-order": 5
+                    },
                     "saveBodies": {
                         "type": "boolean", "default": false,
                         "title": "settings.ai.saveBodies",

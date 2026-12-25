@@ -87,6 +87,12 @@ impl Shell for Far {
         self.line.json(Kind::Errand, &Errand::OpenUrl { url })
     }
 
+    fn notify(&self, _window: &str, title: &str, body: &str) -> Result<()> {
+        let (title, body) = (title.to_string(), body.to_string());
+        self.line
+            .json(Kind::Errand, &Errand::Notify { title, body })
+    }
+
     fn reveal(&self, _path: &Path) -> Result<()> {
         Err(Error::new("remote.unavailable"))
     }

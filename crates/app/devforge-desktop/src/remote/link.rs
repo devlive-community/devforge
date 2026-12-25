@@ -107,6 +107,10 @@ pub enum Errand {
     OpenUrl {
         url: String,
     },
+    Notify {
+        title: String,
+        body: String,
+    },
     /// Another project there, in a window of its own.
     OpenProject {
         path: String,

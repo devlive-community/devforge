@@ -8,6 +8,8 @@ import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { loadNamespaces } from "../i18n.ts";
+import { endedAs, type NoticeKind } from "./agentModel.ts";
+import { tell } from "./notice.ts";
 import type { AiRoute } from "../settings/schema.ts";
 import type { Routes, Usage } from "./agentRoutes.ts";
 import { errorText } from "../errors.ts";
@@ -123,6 +125,12 @@ const FINISH_NOTES: Record<string, string> = {
   truncated: "ai.agent.finish.truncated",
 };
 
+/** Tells of a session of this window's project; every window hears of all. */
+function tellOf(kind: NoticeKind, id: number): void {
+  const { running, sessions } = useAgent.getState();
+  if (running.includes(id)) void tell(kind, sessions.find((session) => session.id === id)?.title);
+}
+
 let subscribed = false;
 
 /** Loads the sessions and modes and follows runs; once. */
@@ -141,6 +149,7 @@ export async function loadAgent(): Promise<void> {
     });
     client.subscribe("aiAgent/step", (params) => {
       const { session, step } = params as { session: number; step: Step };
+      if (step.kind === "call" && step.decision === "ask") tellOf("waiting", session);
       useAgent.setState((state) => {
         if (state.current !== session) return {};
         const taken = step.kind === "said" ? state.queued.indexOf(step.text) : -1;
@@ -155,6 +164,8 @@ export async function loadAgent(): Promise<void> {
     });
     client.subscribe("aiAgent/done", (params) => {
       const { session, finish, error, unsaid } = params as { session: number; finish: string; error: unknown; unsaid?: string[] };
+      const ended = endedAs(finish, error);
+      if (ended) tellOf(ended, session);
       useAgent.setState((state) => ({
         running: state.running.filter((id) => id !== session),
         queued: state.current === session ? [] : state.queued,

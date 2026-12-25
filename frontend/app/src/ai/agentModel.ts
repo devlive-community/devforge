@@ -270,3 +270,13 @@ export function placeOf(call: Call): { path: string; text?: string } | null {
   const text = call.name === "edit_file" ? field(call.input, "newText") : undefined;
   return text ? { path, text } : { path };
 }
+
+/** What the user is told of while they look at something else. */
+export type NoticeKind = "done" | "failed" | "waiting";
+
+/** What an ended run is told as; one the user stopped is no news. */
+export function endedAs(finish: string, error: unknown): NoticeKind | null {
+  if (error) return "failed";
+  if (finish === "stopped") return null;
+  return finish === "done" ? "done" : "failed";
+}

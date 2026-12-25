@@ -8,6 +8,7 @@ import { core } from "../dfp.ts";
 
 /** Settings this page applies itself. */
 const WATCHED = [
+  "ai.notify",
   "appearance.theme",
   "appearance.toolWindowButtons",
   "editor.fontSize",

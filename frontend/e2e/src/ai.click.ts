@@ -508,6 +508,13 @@ test("an earlier message is changed and sent again", async () => {
     await page.getByRole("button", { name: "AI Agent", exact: true }).click();
     const window = page.getByRole("region", { name: "AI Agent", exact: true });
     const box = window.getByRole("textbox", { name: "Task" });
+    // The user looks elsewhere: the system is to tell of the end.
+    const notices: string[] = [];
+    page.on("request", (request) => {
+      const body = request.postData() ?? "";
+      if (body.includes("shell/notify")) notices.push(body);
+    });
+    await page.evaluate(() => (document.hasFocus = () => false));
     for (const [i, words] of ["Say apples", "Say pears"].entries()) {
       await box.fill(words);
       await box.press("Enter");
@@ -522,6 +529,7 @@ test("an earlier message is changed and sent again", async () => {
     await window.getByText("Answer 3.").waitFor({ timeout: 30_000 });
     assert.equal(await window.getByText("Say pears").count(), 0);
     assert.equal(await window.getByText("Answer 1.").count(), 0);
+    assert.ok(notices[0]?.includes("The agent is done") && notices[0].includes("Say apples"));
     assert.ok(heard[2]?.includes("Say plums") && !heard[2].includes("apples"));
   } finally {
     await app.close();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
+import { endedAs,
   callsOf,
   detailOf,
   editOf,
@@ -161,4 +161,11 @@ test("a slash and the beginning of a name find commands", () => {
   assert.deepEqual(names("/RE"), ["review", "release"]);
   assert.deepEqual(names("/review "), []);
   assert.deepEqual(names("a /re"), []);
+});
+
+test("a run's end is told as what it was, one the user stopped not at all", () => {
+  assert.equal(endedAs("done", null), "done");
+  assert.equal(endedAs("budget", null), "failed");
+  assert.equal(endedAs("failed", { code: "x" }), "failed");
+  assert.equal(endedAs("stopped", null), null);
 });

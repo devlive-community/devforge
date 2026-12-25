@@ -36,7 +36,15 @@ required-features = ["headless"]
 [features]
 default = ["shell"]
 # The windows on this computer. Without it there is only the core, for `devforge-server`.
-shell = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog"]
+shell = [
+    "dep:tauri",
+    "dep:tauri-build",
+    "dep:tauri-plugin-dialog",
+    "dep:block2",
+    "dep:objc2",
+    "dep:objc2-foundation",
+    "dep:objc2-user-notifications",
+]
 # The core without windows, for tests of plugins against the real host (src/headless.rs).
 headless = []
 
@@ -83,6 +91,20 @@ tauri-plugin-dialog = { workspace = true, optional = true }
 toml.workspace = true
 tracing.workspace = true
 trash.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = { version = "0.6", optional = true }
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSBundle", "NSString", "NSError"] }
+objc2-user-notifications = { version = "0.3", optional = true, default-features = false, features = [
+    "std",
+    "block2",
+    "bitflags",
+    "UNNotificationContent",
+    "UNNotificationRequest",
+    "UNNotificationTrigger",
+    "UNUserNotificationCenter",
+] }
 
 [dev-dependencies]
 tempfile.workspace = true

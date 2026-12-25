@@ -129,6 +129,12 @@ fn a_window_works_with_the_core_at_the_other_end() {
     let errand = || told.recv_timeout(Duration::from_secs(20)).expect("errand");
     let url = "https://example.org/".to_string();
     assert_eq!(errand(), Errand::OpenUrl { url });
+    let notice = json!({ "title": "Done\nnow", "body": "x".repeat(300) });
+    page.ask("shell/notify", notice);
+    let Errand::Notify { title, body } = errand() else {
+        panic!("no notice");
+    };
+    assert_eq!((title.as_str(), body.chars().count()), ("Done now", 200));
     page.ask("project/open", json!({ "path": other.path() }));
     let path = devforge_base::path::canonical(other.path()).expect("path");
     let path = path.display().to_string();

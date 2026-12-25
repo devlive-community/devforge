@@ -1295,6 +1295,8 @@
       },
       "terminal": "Commands the agent may run without asking",
       "terminalHint": "A command line starting with one of these runs without asking, as git status or cargo test.",
+      "notify": "Notify when the agent is done or waits",
+      "notifyHint": "While DevForge is in the background, the system tells you that the agent ended or needs your approval.",
       "agentFolder": "Agent folder in projects",
       "agentFolderHint": "The folder of a project the agent reads its commands, skills, rules and memory from, and writes what it is to remember to. Choose .claude or .codex to use what you keep there for other agents.",
       "folder": {
@@ -2096,6 +2098,11 @@
         "hint": "The answer and everything after this message are removed from the session.",
         "undo": "Also undo the changes to files made since",
         "send": "Send again"
+      },
+      "notice": {
+        "done": "The agent is done",
+        "failed": "The agent ended before it was done",
+        "waiting": "The agent waits for your approval"
       },
       "slash": {
         "title": "Commands and skills",

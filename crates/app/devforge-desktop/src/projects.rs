@@ -51,6 +51,11 @@ pub trait Shell: Send + Sync + Debug {
     fn quit(&self);
     /// Opens `url` (an `http` or `https` address, checked before) in the user's browser.
     fn open_url(&self, url: &str) -> Result<()>;
+    /// Tells the user of something in `window` while they look elsewhere: the system's own
+    /// notice, and its sign that a window wants attention. Where there is none, nothing.
+    fn notify(&self, _window: &str, _title: &str, _body: &str) -> Result<()> {
+        Ok(())
+    }
     /// Shows `path` in the system's file manager (Finder, Explorer…), selected.
     fn reveal(&self, path: &Path) -> Result<()>;
     /// Moves `paths` to the system's trash, where the user can get them back.
@@ -181,6 +186,20 @@ impl Projects {
         })?;
         let this = Arc::clone(self);
         let shown = window.to_string();
+        router.request("shell/notify", move |params, _context| {
+            #[derive(Deserialize)]
+            struct Args {
+                title: String,
+                #[serde(default)]
+                body: String,
+            }
+            let Args { title, body } = from_value(params)?;
+            this.shell
+                .notify(&shown, &one_line(&title), &one_line(&body))?;
+            Ok(Value::Null)
+        })?;
+        let this = Arc::clone(self);
+        let shown = window.to_string();
         router.request("shell/pickFile", move |_params, _context| {
             let project = this.shell.project_of(&shown);
             Ok(json!({ "path": this.shell.pick_file(project.as_deref()) }))
@@ -215,6 +234,19 @@ impl Projects {
         }
         self.shell.open_url(url)
     }
+}
+
+/// The longest a line of a notice gets.
+const NOTICE_CHARS: usize = 200;
+
+/// `text` as one line a notice has room for.
+fn one_line(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= NOTICE_CHARS {
+        return line;
+    }
+    let kept: String = line.chars().take(NOTICE_CHARS - 1).collect();
+    format!("{kept}…")
 }
 
 #[cfg(test)]

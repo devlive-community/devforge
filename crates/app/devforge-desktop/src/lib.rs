@@ -42,6 +42,8 @@ mod declared_indexes;
 mod decorations;
 #[cfg(feature = "shell")]
 mod desktop;
+#[cfg(feature = "shell")]
+mod desktop_notice;
 mod documents;
 mod downloads;
 mod execution_targets;

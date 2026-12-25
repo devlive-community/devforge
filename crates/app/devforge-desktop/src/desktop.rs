@@ -208,6 +208,18 @@ impl Shell for TauriShell {
             })
     }
 
+    fn notify(&self, window: &str, title: &str, body: &str) -> Result<(), devforge_base::Error> {
+        let Some(window) = self.app.get_webview_window(window) else {
+            return Ok(());
+        };
+        if window.is_focused().unwrap_or(false) {
+            return Ok(());
+        }
+        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        crate::desktop_notice::show(title, body);
+        Ok(())
+    }
+
     fn reveal(&self, path: &std::path::Path) -> Result<(), devforge_base::Error> {
         let mut command = if cfg!(target_os = "macos") {
             let mut command = std::process::Command::new("open");
@@ -368,6 +380,7 @@ impl Here for LinkedWindow {
             let shell = Arc::clone(app.state::<Arc<TauriShell>>().inner());
             let done = match errand {
                 Errand::OpenUrl { url } => core.projects().open_url(&url),
+                Errand::Notify { title, body } => shell.notify(&label, &title, &body),
                 Errand::OpenProject { path } => match shell.link(&label) {
                     Some(link) => shell.show_remote(&link.reach, &path),
                     None => Ok(()),
