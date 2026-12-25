@@ -78,7 +78,11 @@ export interface PluginUiSdk {
     /** A message key of the plugin that says what the change is. */
     title?: string;
     titleParams?: Record<string, unknown>;
-    changes: { path: string; kind: "edit"; edits: { start: number; end: number; old?: string; text: string }[] }[];
+    changes: (
+      | { path: string; kind: "edit"; edits: { start: number; end: number; old?: string; text: string }[] }
+      /** A new file. */
+      | { path: string; kind: "create"; text: string }
+    )[];
   }): Promise<void>;
   /** Lets the user choose a file in the system's dialog; its full path, or null when they cancel. */
   pickFile(): Promise<string | null>;
