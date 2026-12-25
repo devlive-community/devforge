@@ -17,7 +17,7 @@ pub mod wire;
 pub use client::{AdapterCommand, AdapterEvents, AdapterOptions, Connection, DebugAdapter};
 pub use session::{
     Breakpoint, BreakpointState, Frame, Request, Scope, Session, SessionEvent, SessionListener,
-    SessionOptions, State, Step, Stopped, Thread, Variable,
+    SessionOptions, State, Step, Stopped, Thread, Variable, Watch, WatchAccess,
 };
 
 #[cfg(test)]

@@ -196,6 +196,28 @@ pub enum Step {
     Out,
 }
 
+/// What of a watched field stops the program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WatchAccess {
+    Read,
+    Write,
+    ReadWrite,
+}
+
+/// A field the program stops at when it is used.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Watch {
+    /// The adapter's name for it.
+    pub id: String,
+    /// What it is, for the user.
+    pub description: String,
+    pub access: WatchAccess,
+    /// Whether the adapter could watch it.
+    pub verified: bool,
+}
+
 /// What happened in the session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SessionEvent {
@@ -227,6 +249,7 @@ struct Status {
     breakpoints: BTreeMap<PathBuf, (Vec<Breakpoint>, Vec<BreakpointState>)>,
     /// The exception filters the user chose, when they did.
     exceptions: Option<Vec<String>>,
+    watches: Vec<Watch>,
     exit_code: Option<i64>,
     /// How many times the program stopped, so an answer that comes after a newer stop does
     /// not undo it.
@@ -424,6 +447,7 @@ impl Session {
                     })
                     .collect(),
                 exceptions: options.exceptions.clone(),
+                watches: Vec::new(),
                 exit_code: None,
                 stops: 0,
                 initialized: false,
@@ -636,6 +660,66 @@ impl Session {
         } else {
             Ok(())
         }
+    }
+
+    /// Whether the program can stop when a field is used.
+    pub fn can_watch(&self) -> bool {
+        self.adapter.supports("supportsDataBreakpoints")
+    }
+
+    /// The fields watched.
+    pub fn watches(&self) -> Vec<Watch> {
+        lock(&self.shared.status).watches.clone()
+    }
+
+    /// Stops when `name`, a child of the variable `reference`, is used as `access` says;
+    /// `dap.not-watchable` for what the adapter cannot watch, such as a local variable.
+    pub fn watch(&self, reference: i64, name: &str, access: WatchAccess) -> Result<Vec<Watch>> {
+        let answer = self.adapter.request(
+            "dataBreakpointInfo",
+            json!({ "variablesReference": reference, "name": name }),
+            REQUEST_TIMEOUT,
+        )?;
+        let Some(id) = text(&answer["dataId"]) else {
+            return Err(Error::new("dap.not-watchable").with("name", name));
+        };
+        let description = text(&answer["description"]).unwrap_or_else(|| name.to_string());
+        let mut watches = self.watches();
+        watches.retain(|w| w.id != id);
+        watches.push(Watch {
+            id,
+            description,
+            access,
+            verified: false,
+        });
+        self.send_watches(watches)
+    }
+
+    /// Watches the field `id` no more.
+    pub fn unwatch(&self, id: &str) -> Result<Vec<Watch>> {
+        let mut watches = self.watches();
+        watches.retain(|w| w.id != id);
+        self.send_watches(watches)
+    }
+
+    fn send_watches(&self, mut watches: Vec<Watch>) -> Result<Vec<Watch>> {
+        let wanted: Vec<Value> = watches
+            .iter()
+            .map(|w| json!({ "dataId": w.id, "accessType": w.access }))
+            .collect();
+        let answer = self.adapter.request(
+            "setDataBreakpoints",
+            json!({ "breakpoints": wanted }),
+            REQUEST_TIMEOUT,
+        )?;
+        for (index, watch) in watches.iter_mut().enumerate() {
+            watch.verified = answer["breakpoints"][index]["verified"]
+                .as_bool()
+                .unwrap_or(false);
+        }
+        self.shared
+            .update(|status| status.watches.clone_from(&watches));
+        Ok(watches)
     }
 
     /// The exception `thread` stopped at; none when the adapter cannot say.

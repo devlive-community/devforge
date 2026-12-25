@@ -44,6 +44,8 @@ struct Adapter<W: Write> {
     breakpoints: BTreeMap<String, BTreeMap<usize, (i64, Option<String>, Option<String>)>>,
     next_id: i64,
     filters: Vec<String>,
+    /// Whether a field is watched: every line then changes it.
+    watching: bool,
     stop_on_entry: bool,
     launch_seq: Option<i64>,
 }
@@ -86,6 +88,10 @@ impl<W: Write> Adapter<W> {
     /// Runs from `start` to the next breakpoint or the end.
     fn run_from(&mut self, start: usize) {
         let marks = self.breakpoints.get(&self.path).cloned().unwrap_or_default();
+        if self.watching && start <= self.lines.len() {
+            self.stop("data breakpoint", start);
+            return;
+        }
         for line in start..=self.lines.len() {
             if let Some((_, condition, log)) = marks.get(&line) {
                 if let Some(message) = log {
@@ -119,6 +125,7 @@ impl<W: Write> Adapter<W> {
                 "supportsConfigurationDoneRequest": true,
                 "supportsTerminateRequest": true,
                 "supportsExceptionInfoRequest": true,
+                "supportsDataBreakpoints": true,
                 "exceptionBreakpointFilters": [
                     { "filter": "uncaught", "label": "Uncaught", "default": true },
                     { "filter": "all", "label": "All", "default": false },
@@ -180,6 +187,23 @@ impl<W: Write> Adapter<W> {
                     .filter_map(|f| f.as_str().map(str::to_string))
                     .collect();
                 self.respond(seq, &command, json!({}));
+            }
+            "dataBreakpointInfo" => {
+                let field = args["variablesReference"] == 11 && args["name"] == "field";
+                self.respond(seq, &command, if field {
+                    json!({ "dataId": "Obj#field", "description": "Obj.field : String" })
+                } else {
+                    json!({ "dataId": null, "description": "not a field" })
+                });
+            }
+            "setDataBreakpoints" => {
+                let wanted = args["breakpoints"].as_array().cloned().unwrap_or_default();
+                self.watching = !wanted.is_empty();
+                let answers: Vec<Value> = wanted
+                    .iter()
+                    .map(|w| json!({ "verified": w["accessType"] != "read" }))
+                    .collect();
+                self.respond(seq, &command, json!({ "breakpoints": answers }));
             }
             "exceptionInfo" => self.respond(seq, &command, json!({
                 "exceptionId": "Oops", "description": "it broke", "breakMode": "always",
@@ -289,6 +313,7 @@ fn serve(input: impl Read, output: impl Write) {
         breakpoints: BTreeMap::new(),
         next_id: 0,
         filters: Vec::new(),
+        watching: false,
         stop_on_entry: false,
         launch_seq: None,
     };

@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::{
     Breakpoint, Request, Session, SessionEvent, SessionListener, SessionOptions, State, Step,
+    WatchAccess,
 };
 use crate::client::{AdapterCommand, AdapterOptions, Connection};
 use crate::fixture::fake_adapter;
@@ -220,6 +221,44 @@ fn stopping_ends_the_session() {
             .iter()
             .any(|e| matches!(e, SessionEvent::Ended { .. }))
     });
+}
+
+#[test]
+fn a_program_stops_when_a_watched_field_changes() {
+    let dir = tempfile::tempdir().expect("temp");
+    let path = program(dir.path());
+    let heard = Arc::new(Heard::default());
+    let session = Session::start(
+        &options(&path, json!({ "stopOnEntry": true })),
+        BTreeMap::new(),
+        Arc::clone(&heard) as Arc<dyn SessionListener>,
+    )
+    .expect("start");
+    heard.until("the entry stop", |_| session.state() == State::Stopped);
+    assert!(session.can_watch());
+    let refused = session
+        .watch(10, "line", WatchAccess::Write)
+        .expect_err("a local variable");
+    assert_eq!(refused.code(), "dap.not-watchable");
+
+    let watches = session
+        .watch(11, "field", WatchAccess::Write)
+        .expect("watch");
+    assert_eq!(watches[0].description, "Obj.field : String");
+    assert!(watches[0].verified);
+    // Watched otherwise, not twice.
+    let watches = session.watch(11, "field", WatchAccess::Read).expect("read");
+    assert_eq!(watches.len(), 1);
+    assert!(!watches[0].verified);
+    session.resume(1).expect("resume");
+    heard.until("the change", |_| {
+        session
+            .stopped()
+            .is_some_and(|s| s.reason == "data breakpoint")
+    });
+    assert!(session.unwatch(&watches[0].id).expect("unwatch").is_empty());
+    session.resume(1).expect("resume");
+    heard.until("the end", |_| session.state() == State::Terminated);
 }
 
 #[test]
