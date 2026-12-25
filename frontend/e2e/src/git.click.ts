@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { type App, choose, open, openFile } from "./app.ts";
+import { type App, choose, open, openFile, toolWindow } from "./app.ts";
 
 /** Opens a project with the commits Start, "Teach it to count" (by Bo) and "Say goodbye". */
 async function repository(): Promise<{ app: App; git: (...args: string[]) => string }> {
@@ -46,7 +46,7 @@ test("a commit is found, undone, and the branch moved", async () => {
   const { app, git } = await repository();
   const { page, project } = app;
   try {
-    await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Git Log" }).click();
+    await toolWindow(page, "Git Log");
     await row(page, "Say goodbye").waitFor();
     const words = log(page).getByRole("searchbox", { name: "Message or hash" });
     await words.fill("COUNT");
@@ -154,7 +154,7 @@ test("what was typed and not saved is committed, and goes when rolled back", asy
     await page.keyboard.press("Home");
     await page.keyboard.type("saved ");
     await page.keyboard.press("ControlOrMeta+s");
-    await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Commit", exact: true }).click();
+    await toolWindow(page, "Commit");
     const commit = page.getByRole("region", { name: "Commit", exact: true });
     await commit.getByRole("treeitem").filter({ hasText: "a.txt" }).waitFor();
     await page.locator(".cm-line:visible").first().click();
@@ -184,7 +184,7 @@ test("a commit is tagged, and commits are joined and renamed", async () => {
   const { page } = app;
   const dialog = page.getByRole("dialog");
   try {
-    await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Git Log" }).click();
+    await toolWindow(page, "Git Log");
     await row(page, "Say goodbye").waitFor();
     await fromMenu(page, "Teach it to count", "New Tag…");
     await dialog.getByRole("textbox", { name: "Tag name" }).fill("v1");
@@ -232,7 +232,7 @@ test("a conflict is resolved in the editor and marked resolved", async () => {
     await conflict.waitFor();
 
     const commit = page.getByRole("region", { name: "Commit", exact: true });
-    if (!(await commit.isVisible())) await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Commit", exact: true }).click();
+    if (!(await commit.isVisible())) await toolWindow(page, "Commit");
     await commit.getByRole("treeitem").filter({ hasText: "b.txt" }).click();
     await commit.getByRole("button", { name: "Mark as Resolved" }).click();
     await commit.getByText("b.txt still has conflicts in it").waitFor();

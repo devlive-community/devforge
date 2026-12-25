@@ -1,7 +1,7 @@
 // A JMH benchmark runs from the mark beside it, and the second run is compared with the first.
 import { test } from "node:test";
 
-import { choose, open } from "./app.ts";
+import { choose, open, toolWindow } from "./app.ts";
 
 const POM = `<project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -77,13 +77,13 @@ test("a benchmark runs from its mark and is compared with the time before", asyn
     await page.locator(".cm-df-runPlace").nth(1).click(patient);
     await page.getByRole("menuitem", { name: /^Run “[^”]+”$/ }).click();
     await page.getByText("# Run complete").first().waitFor(patient);
-    await page.getByRole("button", { name: "Benchmarks" }).first().click();
+    await toolWindow(page, "Benchmarks");
     const results = page.getByRole("table", { name: "Benchmarks" });
     await results.getByText("Not measured before").waitFor(patient);
 
     await page.locator(".cm-df-runPlace").nth(1).click();
     await page.getByRole("menuitem", { name: /^Run “[^”]+”$/ }).click();
-    await page.getByRole("button", { name: "Benchmarks" }).first().click();
+    await toolWindow(page, "Benchmarks");
     await results.getByText(/(within the error|better|worse)$/).waitFor(patient);
     // The name leads to its source.
     await results.getByRole("button", { name: "Sums.loop" }).click();

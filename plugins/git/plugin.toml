@@ -26,7 +26,7 @@ on = ["workspaceContains:*"]
 id = "commit"
 anchor = "left"
 title = "toolwindow.commit"
-icon = "git-branch"
+icon = "git-commit"
 module = "ui/commit/index.js"
 
 # The log window: the history of the project's repositories with its graph, each commit's

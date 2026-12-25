@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { open } from "./app.ts";
+import { open, toolWindow } from "./app.ts";
 
 const issue = (iid: number, title: string, more = {}) => ({
   iid,
@@ -55,7 +55,7 @@ test("an issue is read, started on a branch and named by a commit", async () => 
     git("config", "user.email", "click@example.com");
     git("config", "commit.gpgsign", "false");
     git("remote", "add", "origin", `${address}/team/app.git`);
-    await page.getByRole("button", { name: "Issues", exact: true }).first().click();
+    await toolWindow(page, "Issues");
     const list = page.getByRole("listbox", { name: "Issues" });
     await list.getByText("Add colors").waitFor(patient);
 

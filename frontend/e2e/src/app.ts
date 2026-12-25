@@ -204,6 +204,19 @@ export async function changes(page: Page, before: string): Promise<boolean> {
   return false;
 }
 
+/** Clicks the button of the tool window `name`, or its entry among those without a button. */
+export async function toolWindow(page: Page, name: string): Promise<void> {
+  const stripe = page.getByRole("navigation", { name: "Left tool windows" });
+  await stripe.getByRole("button", { name: "Project", exact: true }).waitFor();
+  const button = stripe.getByRole("button", { name, exact: true });
+  const more = stripe.getByRole("button", { name: "More tool windows", exact: true });
+  // Windows of plugins may come after the project's.
+  await button.or(more).first().waitFor();
+  if (await button.isVisible()) return button.click();
+  await more.click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
 /** Opens a file at the top of the project from the project view, with the cursor on `line`. */
 export async function openFile(page: Page, name: string, line = 1): Promise<void> {
   const project = page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Project", exact: true });

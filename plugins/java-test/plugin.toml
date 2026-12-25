@@ -98,5 +98,7 @@ jdk = { type = "string", default = "", title = "run.junit.jdk", description = "r
 id = "benchmarks"
 anchor = "bottom"
 title = "toolwindow.benchmarks"
-icon = "activity"
+icon = "gauge"
+# Opened from the list of the others until the user wants a button.
+button = false
 module = "ui/benchmarks/index.js"

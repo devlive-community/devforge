@@ -4,6 +4,9 @@ import { test } from "node:test";
 
 import { choose, open, openFile, settled } from "./app.ts";
 
+/** Whether `item` of an open menu is a tool window: not the title bar's menus, nor the choice of buttons. */
+const titlesMayBe = (item: string) => !["File", "Edit", "View", "Navigate", "Code", "Refactor", "Build", "Run", "Tools", "VCS", "Git", "Window", "Help", "Choose Buttons…"].includes(item.trim());
+
 test("every tool window opens and closes", async () => {
   const app = await open({ "notes.txt": "one\n" });
   const { page } = app;
@@ -11,10 +14,25 @@ test("every tool window opens and closes", async () => {
     for (const side of ["Left tool windows", "Right tool windows"]) {
       const stripe = page.getByRole("navigation", { name: side });
       await stripe.getByRole("button").first().waitFor();
-      for (const button of await stripe.getByRole("button").all()) {
-        const title = (await button.getAttribute("aria-label")) ?? "";
+      const more = stripe.getByRole("button", { name: "More tool windows", exact: true });
+      const titles: string[] = [];
+      for (const button of await stripe.getByRole("button").all()) titles.push((await button.getAttribute("aria-label")) ?? "");
+      if (titles.includes("More tool windows")) {
+        titles.splice(titles.indexOf("More tool windows"), 1);
+        await more.click();
+        titles.push(...(await page.getByRole("menuitem").allInnerTexts()).filter((item) => titlesMayBe(item)));
+        await page.keyboard.press("Escape");
+      }
+      for (const title of titles) {
+        const button = stripe.getByRole("button", { name: title, exact: true });
         const region = page.getByRole("region", { name: title, exact: true });
-        if ((await region.count()) === 0) await button.click();
+        if ((await region.count()) === 0) {
+          if (await button.isVisible()) await button.click();
+          else {
+            await more.click();
+            await page.getByRole("menuitem", { name: title, exact: true }).click();
+          }
+        }
         await region.waitFor();
         await settled(page);
         // A plugin's window may still load its module.
@@ -140,13 +158,38 @@ test("every tool window can be reached in a low window", async () => {
   const { page } = app;
   try {
     await page.setViewportSize({ width: 900, height: 260 });
-    const last = page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button").last();
-    await last.scrollIntoViewIfNeeded();
+    const stripe = page.getByRole("navigation", { name: "Left tool windows" });
+    const last = stripe.getByRole("button").last();
     const box = await last.boundingBox();
     assert.ok(box && box.y >= 0 && box.y + box.height <= 260, JSON.stringify(box));
-    // Only the buttons were scrolled, not the whole page.
+    // Those that do not fit are in the list, and one opened from there gets its button.
+    await stripe.getByRole("button", { name: "More tool windows", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
+    await stripe.getByRole("button", { name: "Terminal", exact: true }).waitFor();
     const menu = await page.getByRole("menuitem", { name: "File" }).boundingBox();
     assert.ok(menu && menu.y >= 0, JSON.stringify(menu));
+  } finally {
+    await app.close();
+  }
+});
+
+test("a tool window's button is hidden and shown again", async () => {
+  const app = await open({ "a.txt": "" });
+  const { page } = app;
+  try {
+    const stripe = page.getByRole("navigation", { name: "Left tool windows" });
+    const log = stripe.getByRole("button", { name: "TODO", exact: true });
+    await log.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Hide Button" }).click();
+    await log.waitFor({ state: "detached" });
+    // The upper and the lower buttons stay apart.
+    const boxes = await Promise.all((await stripe.locator(":scope > div").all()).map((part) => part.boundingBox()));
+    assert.ok(boxes[0] && boxes[1] && boxes[1].y - (boxes[0].y + boxes[0].height) >= 24, JSON.stringify(boxes));
+    await stripe.getByRole("button", { name: "More tool windows", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Choose Buttons…" }).click();
+    await page.getByRole("dialog").getByRole("checkbox", { name: "TODO", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    await log.waitFor();
   } finally {
     await app.close();
   }

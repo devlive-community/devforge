@@ -70,7 +70,9 @@ module = "ui/maven/index.js"
 id = "analyzer"
 anchor = "bottom"
 title = "toolwindow.analyzer"
-icon = "list-tree"
+icon = "network"
+# Opened from the list of the others until the user wants a button.
+button = false
 module = "ui/analyzer/index.js"
 
 # Compiles a Maven module, with the modules it needs, before a program or test of it runs.

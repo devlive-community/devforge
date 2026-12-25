@@ -1543,6 +1543,9 @@ struct ToolWindowPayload {
     /// Lower comes first on its side's stripe.
     #[serde(default)]
     order: i32,
+    /// `false` for a window few need all day: no button until the user wants one.
+    #[serde(default = "crate::workbench::shown")]
+    button: bool,
 }
 
 /// The permission a plugin needs to put its own components in the page.
@@ -1653,6 +1656,7 @@ pub fn tool_window(
         version: manifest.plugin.version.to_string(),
         builtin: None,
         order: window.order,
+        button: window.button,
     };
     Ok((tool_window, view))
 }

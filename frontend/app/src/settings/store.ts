@@ -9,6 +9,7 @@ import { core } from "../dfp.ts";
 /** Settings this page applies itself. */
 const WATCHED = [
   "appearance.theme",
+  "appearance.toolWindowButtons",
   "editor.fontSize",
   "editor.tabSize",
   "editor.insertSpaces",
@@ -30,6 +31,11 @@ interface SettingsStore {
 export const useSettings = create<SettingsStore>()(() => ({ values: {}, open: false, page: null }));
 
 export const openSettings = (page: string | null = null) => useSettings.setState({ open: true, page });
+/** Saves the user's value of a setting. */
+export async function saveSetting(key: string, value: unknown): Promise<void> {
+  const client = await core();
+  await client?.request("settings/set", { key, value });
+}
 export const closeSettings = () => useSettings.setState({ open: false });
 
 /** The editor settings from `values`, defaults filling gaps. */

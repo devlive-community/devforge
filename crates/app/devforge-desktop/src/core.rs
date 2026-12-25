@@ -264,6 +264,7 @@ impl Core {
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("run".into()),
             order: 0,
+            button: true,
         });
         // What is being debugged: threads, frames and variables.
         workbench.add_tool_window(ToolWindow {
@@ -279,6 +280,7 @@ impl Core {
             builtin: Some("debug".into()),
             // After the run console.
             order: 10,
+            button: true,
         });
         // The problems of the project's code, once inspected.
         workbench.add_tool_window(ToolWindow {
@@ -293,6 +295,7 @@ impl Core {
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("problems".into()),
             order: 15,
+            button: true,
         });
         // The notes left in the project's code (TODO, FIXME).
         workbench.add_tool_window(ToolWindow {
@@ -307,6 +310,7 @@ impl Core {
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("todo".into()),
             order: 20,
+            button: true,
         });
         // Questions to the chat role's model about the code.
         workbench.add_tool_window(ToolWindow {
@@ -321,6 +325,7 @@ impl Core {
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("aiChat".into()),
             order: 0,
+            button: true,
         });
         // Tasks the agent carries out with the IDE's tools.
         workbench.add_tool_window(ToolWindow {
@@ -335,6 +340,7 @@ impl Core {
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("aiAgent".into()),
             order: 1,
+            button: true,
         });
         // An external coding agent hosted over the Agent Client Protocol.
         workbench.add_tool_window(ToolWindow {
@@ -349,6 +355,7 @@ impl Core {
             version: env!("CARGO_PKG_VERSION").to_string(),
             builtin: Some("aiExternalAgent".into()),
             order: 2,
+            button: true,
         });
         let grammars = Arc::new(Grammars::new());
         let themes = Arc::new(Themes::new());

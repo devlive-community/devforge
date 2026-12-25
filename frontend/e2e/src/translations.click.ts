@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { open, openFile } from "./app.ts";
+import { open, openFile, toolWindow } from "./app.ts";
 
 test("translations are filled in beside each other, and code leads to them", async () => {
   const app = await open({
@@ -19,7 +19,7 @@ test("translations are filled in beside each other, and code leads to them", asy
     assert.ok(done(), german());
   };
   try {
-    await page.getByRole("button", { name: "Translations", exact: true }).click();
+    await toolWindow(page, "Translations");
     const table = page.getByRole("table", { name: "messages" });
     await table.getByRole("cell", { name: "hello de", exact: true }).getByText("Missing").waitFor();
     await page.getByText("2 keys, 1 text missing").waitFor();

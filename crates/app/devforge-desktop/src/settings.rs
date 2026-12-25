@@ -188,6 +188,16 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "description": "settings.appearance.languageHint",
                         "x-control": "language",
                         "x-order": 2
+                    },
+                    // The user's choices by window id; the others are as their plugins say.
+                    "toolWindowButtons": {
+                        "type": "object",
+                        "additionalProperties": { "type": "boolean" },
+                        "default": {},
+                        "title": "settings.appearance.toolWindowButtons",
+                        "description": "settings.appearance.toolWindowButtonsHint",
+                        "x-control": "toolWindowButtons",
+                        "x-order": 3
                     }
                 }
             }),

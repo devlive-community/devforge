@@ -37,6 +37,8 @@ id = "issues"
 anchor = "bottom"
 title = "toolwindow.issues"
 icon = "circle-dot"
+# Opened from the list of the others until the user wants a button.
+button = false
 module = "ui/pulls/issues.js"
 
 # The user's accounts with the services, on the Accounts settings page: signed in with a code

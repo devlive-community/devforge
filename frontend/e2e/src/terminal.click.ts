@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { open } from "./app.ts";
+import { open, toolWindow } from "./app.ts";
 
 test("a terminal runs a command and still shows it after another tool window", async () => {
   const app = await open({ "notes.txt": "one\n" });
@@ -35,7 +35,7 @@ test("a file named in the terminal opens at its line, and terminals stand side b
   const app = await open({ "src/deep/notes.txt": "one\ntwo\nthree\n" });
   const { page } = app;
   try {
-    await page.getByRole("navigation", { name: "Left tool windows" }).getByRole("button", { name: "Terminal" }).click();
+    await toolWindow(page, "Terminal");
     const panel = page.getByRole("region", { name: "Terminal", exact: true });
     const screens = panel.locator("[data-terminal]:visible");
     await screens.locator(".xterm-rows").getByText(/\S/).first().waitFor();

@@ -25,6 +25,7 @@ fn window(name: &str, anchor: Anchor) -> ToolWindow {
         version: "1.0.0".into(),
         builtin: None,
         order: 0,
+        button: true,
     }
 }
 

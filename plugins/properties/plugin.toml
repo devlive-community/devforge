@@ -38,6 +38,8 @@ id = "translations"
 anchor = "bottom"
 title = "toolwindow.translations"
 icon = "languages"
+# Opened from the list of the others until the user wants a button.
+button = false
 module = "ui/translations/index.js"
 
 # Code that names a key of theirs: completes it, leads to it, and shows its texts.

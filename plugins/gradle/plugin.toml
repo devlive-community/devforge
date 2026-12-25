@@ -61,7 +61,7 @@ watch = ["**/*.gradle", "**/*.gradle.kts", "**/gradle.properties", "gradle/*.ver
 id = "gradle"
 anchor = "right"
 title = "toolwindow.gradle"
-icon = "package"
+icon = "boxes"
 module = "ui/gradle/index.js"
 
 # Compiles a Gradle project's classes before a program or test of it runs.

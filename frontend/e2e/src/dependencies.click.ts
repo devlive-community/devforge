@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { open } from "./app.ts";
+import { open, toolWindow } from "./app.ts";
 
 const POM = `<project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -40,7 +40,7 @@ test("a POM's property goes to the newest version", async () => {
   try {
     await page.getByRole("treeitem", { name: "pom.xml" }).dblclick();
     await line(page, "5.10.2").waitFor();
-    await page.getByRole("button", { name: "Dependency Analyzer" }).click();
+    await toolWindow(page, "Dependency Analyzer");
     await page.getByRole("combobox", { name: "Show", exact: true }).click(patient);
     await page.getByRole("option", { name: "Dependency updates" }).click();
     await page.getByRole("button", { name: "Check for Updates" }).click();
@@ -60,7 +60,7 @@ test("a dependency another one brings is excluded", async () => {
   try {
     await page.getByRole("button", { name: /^Use / }).click();
     await page.getByRole("treeitem", { name: "pom.xml" }).dblclick();
-    await page.getByRole("button", { name: "Dependency Analyzer" }).click();
+    await toolWindow(page, "Dependency Analyzer");
     await page.getByRole("combobox", { name: "Show", exact: true }).click(patient);
     await page.getByRole("option", { name: "All dependencies" }).click();
     await page.getByRole("option", { name: /junit-jupiter-params/ }).click(patient);

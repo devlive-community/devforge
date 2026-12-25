@@ -24,6 +24,8 @@ id = "history"
 anchor = "bottom"
 title = "toolwindow.history"
 icon = "history"
+# Opened from the list of the others until the user wants a button.
+button = false
 module = "ui/history/index.js"
 
 [settings]

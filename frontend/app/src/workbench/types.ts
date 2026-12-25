@@ -22,6 +22,8 @@ export interface ToolWindow {
   builtin?: string | null;
   /** Lower comes first on its side's stripe. */
   order?: number;
+  /** Whether it has a button on its stripe unless the user chooses otherwise. */
+  button?: boolean;
 }
 
 export interface StatusBarWidget {

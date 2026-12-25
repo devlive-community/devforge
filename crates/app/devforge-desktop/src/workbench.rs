@@ -56,6 +56,14 @@ pub struct ToolWindow {
     /// Lower comes first on its side's stripe; ties go by id.
     #[serde(default)]
     pub order: i32,
+    /// Whether it has a button on its stripe unless the user chooses otherwise; without one it
+    /// is opened from the list of the others.
+    #[serde(default = "shown")]
+    pub button: bool,
+}
+
+pub(crate) fn shown() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
