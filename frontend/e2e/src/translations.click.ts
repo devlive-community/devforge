@@ -48,6 +48,8 @@ test("translations are filled in beside each other, and code leads to them", asy
     await table.getByRole("columnheader", { name: "zh_CN" }).waitFor();
     if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "translations.png") });
 
+    // The new file moves the page down in the tree, which could happen between two clicks.
+    await page.getByRole("treeitem", { name: "messages_zh_CN.properties" }).waitFor();
     // A key in a page leads to its texts.
     await openFile(page, "page.html");
     await page.locator(".cm-line:visible", { hasText: "#{hello}" }).getByText("hello").first().hover();

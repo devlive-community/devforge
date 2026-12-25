@@ -57,6 +57,21 @@ interface Options {
   remote?: boolean;
 }
 
+/**
+ * Removes `folder`. A language server may still be saving there after the host has ended, and
+ * `maxRetries` of `rmSync` does not look for the files that came since.
+ */
+async function removed(folder: string) {
+  for (let left = 20; ; left--) {
+    try {
+      return rmSync(folder, { recursive: true, force: true });
+    } catch (error) {
+      if (left === 0) throw error;
+      await new Promise((done) => setTimeout(done, 250));
+    }
+  }
+}
+
 /** Opens a project of `files` (path to text). */
 export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs, remote = false }: Options = {}): Promise<App> {
   for (const [what, how] of [
@@ -123,7 +138,7 @@ export async function open(files: Record<string, string>, { git = false, without
     const late = setTimeout(() => host.kill("SIGKILL"), 15_000);
     await ended;
     clearTimeout(late);
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await removed(folder);
   };
   try {
     const url = await address(host);
