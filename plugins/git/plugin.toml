@@ -123,6 +123,51 @@ additionalProperties = false
 properties.path = { type = "string" }
 properties.limit = { type = "integer", minimum = 1, maximum = 50 }
 
+# What the agent changes in a repository. These run only once the user approved, in the auto mode
+# too unless the user listed them there. None of them forces anything or rewrites a commit.
+[[extensions."org.devlive.devforge.platform.aiTool"]]
+id = "newBranch"
+tool = "git_new_branch"
+instructions = "Make a branch from the commit checked out and switch to it; changes not committed stay. Only when the user asked for a branch, a commit apart from the current branch, or a pull request. repository is the repository's folder, needed only when the project has several."
+risk = "execute"
+impl = "agent"
+
+[extensions."org.devlive.devforge.platform.aiTool".schema]
+type = "object"
+additionalProperties = false
+required = ["name"]
+properties.name = { type = "string", minLength = 1 }
+properties.repository = { type = "string" }
+
+[[extensions."org.devlive.devforge.platform.aiTool"]]
+id = "commit"
+tool = "git_commit"
+instructions = "Commit files as they are now, only when the user asked for a commit. paths are the changed files (or folders) to commit, relative to the project; name just what belongs to this change and leave the others alone. Look at git_status and git_diff first, and at git_log for how this project writes its messages. repository is the repository's folder, needed only when the project has several."
+risk = "execute"
+impl = "agent"
+
+[extensions."org.devlive.devforge.platform.aiTool".schema]
+type = "object"
+additionalProperties = false
+required = ["message", "paths"]
+properties.message = { type = "string", minLength = 1 }
+properties.paths = { type = "array", minItems = 1, items = { type = "string", minLength = 1 } }
+properties.repository = { type = "string" }
+
+[[extensions."org.devlive.devforge.platform.aiTool"]]
+id = "push"
+tool = "git_push"
+instructions = "Push the commits of the branch checked out to its remote, only when the user asked to push or for a pull request. branch is that branch's name, so the user sees what is pushed. Never forced. repository is the repository's folder, needed only when the project has several."
+risk = "execute"
+impl = "agent"
+
+[extensions."org.devlive.devforge.platform.aiTool".schema]
+type = "object"
+additionalProperties = false
+required = ["branch"]
+properties.branch = { type = "string", minLength = 1 }
+properties.repository = { type = "string" }
+
 [[actions]]
 id = "org.devlive.devforge.git.showHistory"
 command = "org.devlive.devforge.git.log.showHistory"

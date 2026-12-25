@@ -261,6 +261,14 @@ fn parse<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))
 }
 
+/// Where a commit's message is put on its way to git.
+fn scratch() -> PathBuf {
+    std::env::var_os("DEVFORGE_PLUGIN_DATA")
+        .filter(|value| !value.is_empty())
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join("messages")
+}
+
 fn name_of(root: &Path) -> String {
     root.file_name().map_or_else(
         || root.display().to_string(),
@@ -363,9 +371,17 @@ impl GitPlugin {
         root: &Path,
         write: impl FnOnce(&Git, &Path) -> Result<Value>,
     ) -> Result<Value> {
-        let root = Self::repository(project, root)?;
+        self.write_at(host, &Self::repository(project, root)?, write)
+    }
+
+    fn write_at(
+        &self,
+        host: &Host,
+        root: &Path,
+        write: impl FnOnce(&Git, &Path) -> Result<Value>,
+    ) -> Result<Value> {
         let git = self.git()?;
-        let done = self.writing.run(root.clone(), || write(&git, &root));
+        let done = self.writing.run(root.to_path_buf(), || write(&git, root));
         let data = json!({ "root": root });
         if let Err(error) = host.emit(None, CHANGED, data) {
             eprintln!("git: the commit window was not told of a change: {error}");
@@ -401,12 +417,8 @@ impl GitPlugin {
             }
             "commit" => {
                 let CommitArgs { root, commit } = parse(params)?;
-                let scratch = std::env::var_os("DEVFORGE_PLUGIN_DATA")
-                    .filter(|value| !value.is_empty())
-                    .map_or_else(std::env::temp_dir, PathBuf::from)
-                    .join("messages");
                 self.write(host, project, &root, |git, root| {
-                    ops::commit(git, root, &commit, &scratch)
+                    ops::commit(git, root, &commit, &scratch())
                 })
             }
             "heads" => self.heads(project),
@@ -667,7 +679,13 @@ impl Plugin for GitPlugin {
                 let auth = remotes::Auth::new(|at| account_credential(cx.host(), at));
                 remotes::clone(&self.git()?, &directory, &options, &auth).map(|()| Value::Null)
             }
-            ("agent", "run") => agent::run(&self.git()?, args),
+            ("agent", "run") => match agent::asked(&args)? {
+                Some(act) => self.write_at(cx.host(), &act.root, |git, _| {
+                    let auth = remotes::Auth::new(|at| account_credential(cx.host(), at));
+                    agent::act(git, &act, &scratch(), &auth)
+                }),
+                None => agent::run(&self.git()?, args),
+            },
             ("changes", "base") => {
                 let AnnotateArgs { path, .. } = parse(args)?;
                 changes::base(&self.git()?, &path)
