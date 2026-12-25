@@ -29,11 +29,19 @@ Open the Remote Projects tool window, choose **Add…**, and name the host (`use
 
 Use the title bar to run or stop a configuration. The Run tool window shows standard output and standard error. It also accepts input where the running process supports it. Each execution has its own state.
 
+## Read stack traces and threads
+
+Files of the project named in the output are links. To follow a stack trace, a thread dump, or a log from somewhere else, choose **Run › Show Pasted Output…** and paste it.
+
+While a Java program runs, the layers button beside its output shows what its threads do at that moment. Threads that wait for each other for good are listed first, in red. This needs a JDK on this computer and does not work for programs on a run target.
+
 ## Debug with breakpoints
 
 Set a breakpoint beside the line numbers in the editor. A configuration with an available debugger offers a debug action in the title bar. The Debug tool window supports threads, stack frames, variables, continue, pause, stepping, and expression evaluation.
 
 Java debugging uses a debug adapter and the Java language service. Its first run may need access to download resources. Check background tasks and the Debug tool window if preparation fails.
+
+To stop when a field changes, point at the field of an object under Variables and click the eye. Watched fields are listed under Breakpoints and last until the program ends. A breakpoint on the line that declares a Java method stops whenever the method starts.
 
 JavaScript and TypeScript files run by Node.js can be debugged too, with conditional breakpoints and source maps. This needs Node.js 22 or later and downloads nothing. Scripts of a `package.json` cannot be debugged yet; debug the file they run instead.
 
