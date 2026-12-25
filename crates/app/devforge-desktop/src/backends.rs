@@ -773,7 +773,7 @@ fn agent_request(
         #[serde(default)]
         mode: Option<devforge_ai::AgentMode>,
         #[serde(default)]
-        options: Options,
+        options: Option<Options>,
     }
     /// What the user chose with the task, as the page told the plugin.
     #[derive(Default, Deserialize)]
@@ -809,20 +809,21 @@ fn agent_request(
         "ai/agentStart" => {
             let args: Start = from_value(params)?;
             let workspace = own(&args.workspace)?;
+            let options = args.options.unwrap_or_default();
             agents.start(crate::ai_agent::Task {
                 session: None,
                 workspace,
                 text: args.text,
                 mode: Some(
                     args.mode
-                        .or(args.options.mode)
+                        .or(options.mode)
                         .unwrap_or(devforge_ai::AgentMode::Auto),
                 ),
-                mentions: args.options.mentions,
-                items: args.options.items,
-                route: args.options.route,
+                mentions: options.mentions,
+                items: options.items,
+                route: options.route,
                 instead: None,
-                images: args.options.images,
+                images: options.images,
                 apart: true,
             })
         }
