@@ -20,16 +20,18 @@ async function read(request: IncomingMessage): Promise<string> {
   return text;
 }
 
+type Reply = { delta: object; finish: string };
+
 /** A service speaking the OpenAI protocol whose answers `reply` gives, as the `delta` of a choice. */
-async function model(reply: (asked: Asked) => { delta: object; finish: string }): Promise<{ server: Server; url: string }> {
+async function model(reply: (asked: Asked) => Reply | Promise<Reply>): Promise<{ server: Server; url: string }> {
   const server = createServer((request, response) => {
-    void read(request).then((body) => {
+    void read(request).then(async (body) => {
       if (request.method === "GET") {
         response.setHeader("content-type", "application/json");
         response.end(JSON.stringify({ object: "list", data: [{ id: "tiny", object: "model" }] }));
         return;
       }
-      const { delta, finish } = reply(JSON.parse(body) as Asked);
+      const { delta, finish } = await reply(JSON.parse(body) as Asked);
       response.setHeader("content-type", "text/event-stream");
       for (const choice of [{ index: 0, delta }, { index: 0, delta: {}, finish_reason: finish }]) {
         response.write(`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", model: "tiny", choices: [choice] })}\n\n`);
@@ -222,6 +224,54 @@ test("the agent renames a table everywhere and runs the tests of a file", { skip
     assert.match(await readFile(join(app.project, "schema.sql"), "utf8"), /TABLE people/);
     assert.match(results[2] ?? "", /1 passed, 1 failed.*test_bad/);
   } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+test("the agent follows the project's rules, keeps a list of steps and takes along what is added", async () => {
+  const systems: string[] = [];
+  const sent: string[] = [];
+  let go = () => {};
+  const added = new Promise<void>((done) => (go = done));
+  const list = (first: string, second: string) => ({
+    name: "update_tasks",
+    arguments: JSON.stringify({ tasks: [{ title: "Read the note", status: first }, { title: "Write the answer", status: second }] }),
+  });
+  const calls = [list("active", "pending"), { name: "read_file", arguments: JSON.stringify({ path: "web/note.txt" }) }, list("done", "active")];
+  const { server, url } = await model(async ({ messages }) => {
+    systems.push(JSON.stringify(messages.filter((message) => message.role === "system")));
+    sent.push(JSON.stringify(messages.filter((message) => message.role !== "system")));
+    const at = messages.filter((message) => message.role === "tool").length;
+    if (at === 1) await added;
+    const call = calls[at];
+    if (!call) return { delta: { role: "assistant", content: "Answered." }, finish: "stop" };
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: `call_${at}`, type: "function", function: call }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "AGENTS.md": "Answer in rhymes.\n", "web/AGENTS.md": "Web needs spaces.\n", "web/note.txt": "hello\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Answer the note");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    const steps = window.getByRole("region", { name: "Steps of the task" });
+    await steps.getByText("0 of 2 steps done").waitFor({ timeout: 30_000 });
+    await box.fill("Keep it short");
+    await window.getByRole("button", { name: "Add", exact: true }).click();
+    await window.getByText("Goes along with the next step").waitFor();
+    go();
+    await window.getByText("Answered.").waitFor({ timeout: 30_000 });
+    await steps.getByText("1 of 2 steps done").waitFor();
+    assert.equal(await window.getByText("Goes along with the next step").count(), 0);
+    assert.equal(await window.getByText("Keep it short", { exact: true }).count(), 1);
+    assert.match(systems[0] ?? "", /Answer in rhymes/);
+    assert.doesNotMatch(sent[1] ?? "", /Keep it short|Web needs spaces/);
+    assert.match(sent.at(-1) ?? "", /Keep it short/);
+    assert.match(sent.at(-1) ?? "", /Web needs spaces/);
+  } finally {
+    go();
     await app.close();
     server.close();
   }
