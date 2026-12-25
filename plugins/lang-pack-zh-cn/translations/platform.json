@@ -1996,6 +1996,7 @@
   "ai": {
     "mentions": {
       "file": "文件",
+      "list": "可以提及的内容",
       "fileArgument": "路径，或 路径:起始行-结束行",
       "folder": "文件夹",
       "folderArgument": "文件夹路径",
