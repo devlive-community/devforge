@@ -679,7 +679,8 @@
       "tool-answer-invalid": "{plugin} 的工具给出了 Agent 无法读取的答复（{reason}）",
       "not-permitted": "插件 {plugin} 无权调用 AI 模型",
       "tool-approval-required": "{tool} 会修改或运行内容，需要在 IDE 中经你批准",
-      "workspace-not-own": "插件只能在自己的文件夹中运行 Agent：{workspace}"
+      "workspace-not-own": "插件只能在自己的文件夹中运行 Agent：{workspace}",
+      "background-unavailable": "没有安装能运行后台任务的插件"
     },
     "accounts.host-required": "请填写服务的地址",
     "changes": {
@@ -2171,6 +2172,38 @@
         "confirmTitle": "撤回改动？",
         "confirmMessage": "将撤回 Agent 的 {count} 步。之后你改过的文件不会被动到；如果会动到，就什么都不撤回。",
         "confirm": "撤回"
+      },
+      "background": {
+        "title": "后台任务",
+        "task": "后台任务",
+        "mode": "后台运行",
+        "named": "后台：{title}",
+        "hint": "它从最近一次提交开始，在项目的独立副本里自主工作。应用改动之前，您的文件保持不变；需要批准的操作会被拒绝。",
+        "onlyText": "后台任务只能使用项目里的文件，不能附带图片、选中内容和运行输出",
+        "onBranch": "改动在分支 {branch} 上",
+        "settled": "改动已经处理完毕。",
+        "changes": "任务改动的文件",
+        "noChanges": "没有文件改动",
+        "before": "之前",
+        "after": "任务",
+        "stop": "停止",
+        "apply": "应用到项目",
+        "commit": "提交到分支",
+        "discard": "丢弃",
+        "confirmTitle": "丢弃这个任务？",
+        "confirmMessage": "它的项目副本和分支会连同其中所有改动一起删除，无法撤销。",
+        "state": {
+          "preparing": "准备中",
+          "running": "运行中",
+          "finished": "已完成",
+          "applied": "已应用",
+          "committed": "已提交",
+          "stopped": "已停止",
+          "refused": "模型拒绝了任务",
+          "truncated": "回答被截断",
+          "budget": "预算用完",
+          "failed": "失败"
+        }
       }
     },
     "mcp": {
