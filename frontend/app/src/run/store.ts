@@ -12,7 +12,7 @@ import i18next from "i18next";
 
 import { activeTab } from "../editor/layout.ts";
 import { activeCommands, openFile, sendTyping, useEditor } from "../editor/store.ts";
-import { command as debugCommand, reloadClasses } from "../debug/store.ts";
+import { command as debugCommand, reloadClasses, sendBreakpoints } from "../debug/store.ts";
 import { openToolWindow } from "../workbench/openToolWindow.ts";
 import { connectCoverage } from "./coverageStore.ts";
 import { connectLinks, forgetPlaces } from "./linkStore.ts";
@@ -199,6 +199,7 @@ const flags = (mode: RunMode) => ({ debug: mode === "debug", coverage: mode === 
 /** Runs the configuration called `name`; `tests`, when given, are the only tests to run. */
 export async function run(name: string, mode: RunMode = "run", tests: string[] = []): Promise<void> {
   await sendTyping();
+  await sendBreakpoints();
   const execution = await attempt<Execution>("run/start", { name, ...flags(mode), tests });
   if (execution) adopt(execution);
 }
@@ -255,6 +256,7 @@ export async function runHere(debug = false): Promise<void> {
 export async function runAt(at: { path: string; text: string; line: number; mode: RunMode; type?: string }): Promise<void> {
   const { mode, ...place } = at;
   await sendTyping();
+  await sendBreakpoints();
   const started = await attempt<{ configuration: string; execution: Execution }>("run/startHere", { ...place, ...flags(mode) });
   if (!started) return;
   adopt(started.execution);

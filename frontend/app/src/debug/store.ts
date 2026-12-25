@@ -177,23 +177,27 @@ export async function loadBreakpoints(): Promise<void> {
 
 /** How long a file's breakpoints rest before they go to the core, so typing sends them once. */
 const SEND_PAUSE_MS = 250;
-const sending = new Map<string, ReturnType<typeof setTimeout>>();
+/** The files whose breakpoints rest, and what sends them at once. */
+const sending = new Map<string, { timer: ReturnType<typeof setTimeout>; send: () => Promise<void> }>();
 
 /** Sets the breakpoints of `path`: shown at once, sent to the core after a pause. */
 export function setFileBreakpoints(path: string, list: BreakpointSetting[]): void {
   const sorted = [...list].sort((a, b) => a.line - b.line);
   useDebug.setState((state) => ({ breakpoints: { ...state.breakpoints, [path]: sorted } }));
-  clearTimeout(sending.get(path));
-  sending.set(
-    path,
-    setTimeout(() => {
-      sending.delete(path);
-      void attempt<Listing>("debug/setBreakpoints", { path, breakpoints: sorted.map(setting) }).then((listing) => {
-        // Newer changes are on their way: the answer would undo them for a moment.
-        if (listing && !sending.has(path)) applyListing(listing);
-      });
-    }, SEND_PAUSE_MS),
-  );
+  clearTimeout(sending.get(path)?.timer);
+  const send = async (): Promise<void> => {
+    clearTimeout(sending.get(path)?.timer);
+    sending.delete(path);
+    const listing = await attempt<Listing>("debug/setBreakpoints", { path, breakpoints: sorted.map(setting) });
+    // Newer changes are on their way: the answer would undo them for a moment.
+    if (listing && !sending.has(path)) applyListing(listing);
+  };
+  sending.set(path, { timer: setTimeout(() => void send(), SEND_PAUSE_MS), send });
+}
+
+/** Sends the breakpoints that still rest, for a program about to start. */
+export async function sendBreakpoints(): Promise<void> {
+  await Promise.all([...sending.values()].map(({ send }) => send()));
 }
 
 function setting(b: Breakpoint): BreakpointSetting {
