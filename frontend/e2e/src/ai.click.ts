@@ -276,3 +276,45 @@ test("the agent follows the project's rules, keeps a list of steps and takes alo
     server.close();
   }
 });
+
+test("the agent has two questions looked into side by side", async () => {
+  let asked: string[] = [];
+  let result = "";
+  const { server, url } = await model(({ messages }) => {
+    const system = JSON.stringify(messages.filter((message) => message.role === "system"));
+    const answer = messages.find((message) => message.role === "tool");
+    if (system.includes("for another agent")) {
+      const question = JSON.stringify(messages.find((message) => message.role === "user")?.content);
+      const path = question.includes("first") ? "one.txt" : "two.txt";
+      if (answer) return { delta: { role: "assistant", content: `Found in ${path}: ${JSON.stringify(answer.content)}` }, finish: "stop" };
+      asked = [...asked, path];
+      const call = { name: "read_file", arguments: JSON.stringify({ path }) };
+      return { delta: { role: "assistant", tool_calls: [{ index: 0, id: `sub_${path}`, type: "function", function: call }] }, finish: "tool_calls" };
+    }
+    if (answer) {
+      result = JSON.stringify(answer.content);
+      return { delta: { role: "assistant", content: "Both are known." }, finish: "stop" };
+    }
+    const questions = [
+      { title: "The first file", question: "What does the first file say?" },
+      { title: "The second file", question: "What does the second file say?" },
+    ];
+    const call = { name: "investigate", arguments: JSON.stringify({ questions }) };
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "call_0", type: "function", function: call }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "one.txt": "alpha\n", "two.txt": "beta\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("textbox", { name: "Task" }).fill("What do the files say?");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    await window.getByText("Both are known.").waitFor({ timeout: 30_000 });
+    assert.equal(await window.getByRole("img", { name: "Answered", exact: true }).count(), 2);
+    assert.deepEqual([...asked].sort(), ["one.txt", "two.txt"]);
+    assert.match(result, /The first file.*alpha.*The second file.*beta/);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
