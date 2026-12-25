@@ -1,0 +1,11 @@
+{
+  "plugin.nginx.name": "Nginx",
+  "error.unknown": "Something went wrong ({code})",
+  "nginx.no-semicolon": "A {name} is missing after this",
+  "nginx.no-block": "{name} needs a block",
+  "nginx.open-block": "The {name} that ends this is missing",
+  "nginx.unexpected": "Nothing before this goes with {name}",
+  "nginx.open-quote": "Nothing closes this {name}",
+  "nginx.wrong-place": "{name} cannot be in {block}",
+  "nginx.meant": "There is no directive {name}; {meant} is probably meant"
+}

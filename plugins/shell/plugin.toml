@@ -1,0 +1,90 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.shell"
+name = "plugin.shell.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-shell{exe}"
+
+[compatibility]
+# File names with any ending (`.env.*`).
+platform = ">=0.2.0, <2.0.0"
+
+# How scripts and `.env` files write comments and strings, for the id index.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "shell"
+extensions = [".sh", ".bash", ".zsh", ".ksh"]
+filenames = [".bashrc", ".bash_profile", ".bash_aliases", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".envrc"]
+lineComments = ["#"]
+strings = ['"', "'"]
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "dotenv"
+filenames = [".env", ".env.*"]
+extensions = [".env"]
+lineComments = ["#"]
+strings = ['"', "'"]
+
+# Token colors, folds, the outline, selection ranges and problems.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "shell"
+impl = "shell"
+extensions = [".sh", ".bash", ".zsh", ".ksh"]
+filenames = [".bashrc", ".bash_profile", ".bash_aliases", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".envrc"]
+
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "dotenv"
+impl = "dotenv"
+filenames = [".env", ".env.*"]
+extensions = [".env"]
+
+# Commands, functions and variables.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "shell"
+language = "shell"
+impl = "shell"
+extensions = [".sh", ".bash", ".zsh", ".ksh"]
+filenames = [".bashrc", ".bash_profile", ".bash_aliases", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".envrc"]
+capabilities = ["completion", "definition", "references", "hover"]
+triggers = ["$", "{"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "dotenv"
+language = "dotenv"
+impl = "dotenv"
+filenames = [".env", ".env.*"]
+extensions = [".env"]
+capabilities = ["completion", "definition", "references"]
+triggers = ["$", "{"]
+
+# What ShellCheck finds, when it is installed.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "shellcheck"
+impl = "shellcheck"
+extensions = [".sh", ".bash", ".zsh", ".ksh"]
+filenames = [".bashrc", ".bash_profile", ".bash_aliases", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".envrc"]
+
+# A script, run with the program its first line names.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "script"
+title = "run.script.title"
+description = "run.script.description"
+icon = "terminal"
+impl = "script"
+produces = true
+places = [".sh", ".bash", ".zsh", ".ksh"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["file"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", minLength = 1, "x-choices" = "file", title = "run.script.file", "x-order" = 1 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 2 }
+shell = { type = "string", default = "", title = "run.script.shell", description = "run.script.shellHint", "x-order" = 3 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.script.workingDirectory", description = "run.script.workingDirectoryHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }

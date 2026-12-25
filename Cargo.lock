@@ -2027,6 +2027,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-nginx-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-parser-kit"
 version = "0.2.0"
 dependencies = [
@@ -2273,6 +2283,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
+name = "devforge-shell-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

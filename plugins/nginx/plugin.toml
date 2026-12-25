@@ -1,0 +1,36 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.nginx"
+name = "plugin.nginx.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-nginx{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# How configurations write comments and strings, for the id index. Other programs' `.conf` files
+# are given no colors and no problems.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "nginx"
+extensions = [".conf", ".nginx", ".vhost"]
+lineComments = ["#"]
+strings = ['"', "'"]
+
+# Token colors, folds, the outline of blocks, selection ranges and problems.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "nginx"
+impl = "nginx"
+extensions = [".conf", ".nginx", ".vhost"]
+
+# Directives, variables, upstreams, named locations and log formats.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "nginx"
+language = "nginx"
+impl = "nginx"
+extensions = [".conf", ".nginx", ".vhost"]
+capabilities = ["completion", "definition", "references", "hover"]
+triggers = ["$", "{", "@", "/"]

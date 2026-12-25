@@ -1,0 +1,11 @@
+{
+  "plugin.nginx.name": "Nginx",
+  "error.unknown": "出了点问题（{code}）",
+  "nginx.no-semicolon": "这后面缺少 {name}",
+  "nginx.no-block": "{name} 后面需要一对大括号",
+  "nginx.open-block": "缺少与它对应的 {name}",
+  "nginx.unexpected": "前面没有与 {name} 对应的内容",
+  "nginx.open-quote": "这个 {name} 没有结束",
+  "nginx.wrong-place": "{name} 不能写在 {block} 里",
+  "nginx.meant": "没有 {name} 这个指令，可能是想写 {meant}"
+}
