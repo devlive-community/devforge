@@ -2,7 +2,7 @@
 // `node -e <this> <eslint's folder> <flat|rc>` in the folder of the configuration. A line of
 // input is a file's path as JSON; the answer is a line of `MARK` and JSON, `{messages}` or
 // `{error}`. What a configuration prints goes to the error output.
-const MARK = "\u0001eslint ";
+const MARK = "\u0001devforge ";
 const [folder, kind] = process.argv.slice(1);
 const answer = process.stdout.write.bind(process.stdout);
 process.stdout.write = process.stderr.write.bind(process.stderr);

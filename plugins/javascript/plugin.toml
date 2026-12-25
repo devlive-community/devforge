@@ -14,7 +14,7 @@ entry = "bin/{target}/devforge-javascript{exe}"
 platform = ">=0.2.0, <2.0.0"
 
 # Started with a project that has packages, to hear which windows show it: they are asked
-# whether its ESLint may run.
+# whether its own tools may run.
 [activation]
 on = ["workspaceContains:package.json", "workspaceContains:**/package.json"]
 
@@ -25,6 +25,21 @@ languageId = "typescript"
 languageIds = { ".tsx" = "typescriptreact", ".jsx" = "javascriptreact", ".js" = "javascript", ".mjs" = "javascript", ".cjs" = "javascript" }
 extensions = [".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"]
 impl = "server"
+
+# Vue components, with the `vue-tsc` and the TypeScript the project installed, in projects the
+# user allowed that for.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "vue"
+languageId = "vue"
+extensions = [".vue"]
+impl = "vue"
+
+# The project's own Prettier; files of projects without one are left to other formatters.
+[[extensions."org.devlive.devforge.platform.formatter"]]
+id = "prettier"
+extensions = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".css", ".scss", ".less", ".html", ".htm", ".json", ".jsonc", ".json5", ".md", ".yaml", ".yml", ".graphql", ".hbs"]
+impl = "prettier"
+first = true
 
 # The project's own ESLint, in projects the user allowed it for: it runs their code.
 [[extensions."org.devlive.devforge.platform.fileChecker"]]
@@ -153,12 +168,12 @@ title = "settings.server"
 description = "settings.server.hint"
 
 [[settings.properties]]
-key = "eslint"
+key = "projectTools"
 "x-sync" = false
 type = "boolean"
 default = true
-title = "settings.eslint"
-description = "settings.eslint.hint"
+title = "settings.projectTools"
+description = "settings.projectTools.hint"
 
 # TypeScript's language server is downloaded the first time a file needs it.
 [permissions]

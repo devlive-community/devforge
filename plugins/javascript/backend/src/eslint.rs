@@ -1,26 +1,20 @@
 //! Checking files with the ESLint a project has installed, and its fixes.
 //!
 //! ESLint runs code of the project: its configuration, plugins and ESLint itself. So it runs
-//! only in projects the user allowed (see [`crate::consent`]). It stays loaded between files:
-//! [`Worker`] is a Node.js process that is asked for one file after another.
+//! only in projects the user allowed (see [`crate::consent`]). It stays loaded between files
+//! (see [`crate::worker`]).
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::sync::Mutex;
 
 use devforge_base::{Error, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::worker::{Program, Stop, Workers, lock};
+
 const SCRIPT: &str = include_str!("eslint.js");
-/// What an answer of the script starts with.
-const MARK: &str = "\u{1}eslint ";
-/// How long a file may take; the first one loads the configuration.
-const PATIENCE: Duration = Duration::from_secs(60);
 /// How many files' findings are kept for their fixes.
 const KEPT: usize = 64;
 
@@ -125,102 +119,10 @@ pub struct Fix {
 struct Answer {
     #[serde(default)]
     messages: Vec<Message>,
-    #[serde(default)]
-    error: Option<String>,
 }
 
 fn failed(reason: impl ToString) -> Error {
     Error::new("javascript.eslint-failed").with("reason", reason.to_string())
-}
-
-/// A running ESLint.
-#[derive(Debug)]
-struct Worker {
-    child: Child,
-    input: ChildStdin,
-    answers: Receiver<String>,
-    setup: Setup,
-    /// When the configuration was written, as it was loaded.
-    written: Option<SystemTime>,
-}
-
-fn written(config: &Path) -> Option<SystemTime> {
-    std::fs::metadata(config).ok()?.modified().ok()
-}
-
-impl Worker {
-    fn start(node: &Path, setup: &Setup) -> Result<Self> {
-        let mut command = Command::new(node);
-        command
-            .arg("-e")
-            .arg(SCRIPT)
-            .arg(&setup.package)
-            .arg(if setup.flat { "flat" } else { "rc" })
-            .current_dir(&setup.folder)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            // No console window.
-            command.creation_flags(0x0800_0000);
-        }
-        let mut child = command.spawn().map_err(failed)?;
-        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(failed("no pipes"));
-        };
-        let (send, answers) = channel();
-        std::thread::Builder::new()
-            .name("eslint-answers".into())
-            .spawn(move || {
-                for line in BufReader::new(output).lines().map_while(|line| line.ok()) {
-                    if let Some(answer) = line.strip_prefix(MARK)
-                        && send.send(answer.to_string()).is_err()
-                    {
-                        break;
-                    }
-                }
-            })
-            .map_err(failed)?;
-        Ok(Self {
-            child,
-            input,
-            answers,
-            setup: setup.clone(),
-            written: written(&setup.config),
-        })
-    }
-
-    fn fits(&mut self, setup: &Setup) -> bool {
-        self.setup == *setup
-            && self.written == written(&setup.config)
-            && matches!(self.child.try_wait(), Ok(None))
-    }
-
-    fn ask(&mut self, file: &Path) -> Result<Vec<Message>> {
-        writeln!(self.input, "{}", json!(file)).map_err(failed)?;
-        self.input.flush().map_err(failed)?;
-        let answer = self
-            .answers
-            .recv_timeout(PATIENCE)
-            .map_err(|error| match error {
-                RecvTimeoutError::Timeout => Error::new("javascript.eslint-slow"),
-                RecvTimeoutError::Disconnected => failed("ESLint ended"),
-            })?;
-        let answer: Answer = serde_json::from_str(&answer).map_err(failed)?;
-        match answer.error {
-            Some(reason) => Err(failed(reason.lines().next().unwrap_or_default())),
-            None => Ok(answer.messages),
-        }
-    }
-}
-
-impl Drop for Worker {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
 }
 
 /// A file as it was checked.
@@ -233,35 +135,31 @@ struct Checked {
 /// The running ESLints by the folder of their configuration, and what they found.
 #[derive(Debug, Default)]
 pub struct Linters {
-    workers: Mutex<HashMap<PathBuf, Arc<Mutex<Option<Worker>>>>>,
+    workers: Workers,
     checked: Mutex<HashMap<PathBuf, Checked>>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Linters {
     /// The findings for `file`, as a file checker answers them.
     pub fn check(&self, node: &Path, setup: &Setup, file: &Path) -> Result<Value> {
         let text = std::fs::read_to_string(file).map_err(failed)?;
-        let place = Arc::clone(lock(&self.workers).entry(setup.folder.clone()).or_default());
-        let messages = {
-            let mut worker = lock(&place);
-            if !worker.as_mut().is_some_and(|worker| worker.fits(setup)) {
-                // The old one ends before the new one starts.
-                drop(worker.take());
-                *worker = Some(Worker::start(node, setup)?);
-            }
-            let answer = match worker.as_mut() {
-                Some(worker) => worker.ask(file),
-                None => Err(failed("ESLint ended")),
-            };
-            if answer.is_err() {
-                *worker = None;
-            }
-            answer?
+        let program = Program {
+            script: SCRIPT,
+            args: vec![
+                setup.package.display().to_string(),
+                if setup.flat { "flat" } else { "rc" }.into(),
+            ],
+            folder: setup.folder.clone(),
+            config: Some(setup.config.clone()),
         };
+        let answer = self
+            .workers
+            .ask(node, &program, &json!(file))
+            .map_err(|stop| match stop {
+                Stop::Slow => Error::new("javascript.eslint-slow"),
+                Stop::Failed(reason) => failed(reason),
+            })?;
+        let Answer { messages } = serde_json::from_value(answer).map_err(failed)?;
         let findings: Vec<Value> = messages.iter().filter_map(|m| finding(&text, m)).collect();
         let mut checked = lock(&self.checked);
         checked.remove(file);
@@ -276,7 +174,7 @@ impl Linters {
 
     /// Ends every ESLint and forgets what they found.
     pub fn stop(&self) {
-        lock(&self.workers).clear();
+        self.workers.stop();
         lock(&self.checked).clear();
     }
 

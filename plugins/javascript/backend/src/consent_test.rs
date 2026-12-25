@@ -20,13 +20,23 @@ fn a_project_is_asked_for_once_and_remembered() {
     assert!(consent.opened("a", shop).is_empty());
     let (may, changes) = consent.ask(shop);
     assert!(!may);
-    assert_eq!(shown(&changes), ["a+eslint"]);
+    assert_eq!(shown(&changes), ["a+project-tools"]);
     assert!(consent.ask(shop).1.is_empty(), "asked already");
     // A window that shows it later, or whose page loads again, is asked too.
-    assert_eq!(shown(&consent.opened("b", shop)), ["b+eslint"]);
-    assert_eq!(shown(&consent.allow("b")), ["a-eslint", "b-eslint"]);
+    assert_eq!(shown(&consent.opened("b", shop)), ["b+project-tools"]);
+    assert_eq!(
+        shown(&consent.allow("b")),
+        ["a-project-tools", "b-project-tools"]
+    );
     assert!(consent.ask(shop).0);
     assert!(!consent.ask(other).0);
+    assert!(consent.asking(other) && !consent.asking(shop));
+    consent.opened("c", Path::new("/work"));
+    assert_eq!(
+        consent.project_of(&shop.join("a.ts")).as_deref(),
+        Some(shop)
+    );
+    assert_eq!(consent.project_of(Path::new("/else/a.ts")), None);
 
     let mut again = Consent::load(Some(data.path()));
     assert!(again.ask(shop).0);
@@ -41,7 +51,7 @@ fn a_closed_question_is_not_asked_again_and_allows_nothing() {
     let mut consent = Consent::load(None);
     consent.opened("a", shop);
     consent.ask(shop);
-    assert_eq!(shown(&consent.close("a")), ["a-eslint"]);
+    assert_eq!(shown(&consent.close("a")), ["a-project-tools"]);
     assert_eq!(consent.ask(shop), (false, Vec::new()));
     assert!(consent.opened("a", shop).is_empty());
 }

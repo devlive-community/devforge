@@ -1,14 +1,18 @@
 //! The JavaScript and TypeScript plugin's own code: how the IDE starts TypeScript's language
 //! server (see [`server`]), how it runs scripts and files (see [`run`]) and tests (see
-//! [`testing`]), how it debugs them (see [`debugging`]), and how files are checked by the
-//! project's own ESLint (see [`eslint`]).
+//! [`testing`]), how it debugs them (see [`debugging`]), and how the project's own tools check
+//! files (see [`eslint`]), format them (see [`prettier`]) and understand Vue components (see
+//! [`vue`]).
 
 pub mod consent;
 pub mod debugging;
 pub mod eslint;
+pub mod prettier;
 pub mod run;
 pub mod server;
 pub mod testing;
+pub mod vue;
+pub mod worker;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -25,6 +29,7 @@ use serde_json::{Value, json};
 
 use crate::consent::{Change, Consent};
 use crate::eslint::Linters;
+use crate::prettier::Formatters;
 
 /// The language server's id in the manifest, and its implementation's.
 const SERVER: &str = "typescript";
@@ -37,8 +42,12 @@ const TEST: &str = "test";
 const DEBUGGER: &str = "debugger";
 /// The implementation that checks files with ESLint and offers its fixes.
 const ESLINT: &str = "eslint";
-/// The setting that turns ESLint off.
-const ESLINT_ON: &str = "javascript.eslint";
+/// The implementation that formats files with Prettier.
+const PRETTIER: &str = "prettier";
+/// The language server for Vue components: its id, and its implementation's.
+const VUE: &str = "vue";
+/// The setting that turns the projects' own tools off.
+const TOOLS_ON: &str = "javascript.projectTools";
 /// The task that shows the download.
 const TASK: &str = "prepare";
 /// The setting naming the user's own program.
@@ -49,6 +58,10 @@ struct State {
     /// The projects whose server starts once the program is there.
     waiting: BTreeSet<PathBuf>,
     preparing: bool,
+    /// The projects whose Vue server starts once the user allows it.
+    components: BTreeSet<PathBuf>,
+    /// The projects told that Vue components need more than they have.
+    without_vue: BTreeSet<PathBuf>,
     /// Why the program could not be had, told to each project that waited, once.
     failed: Option<(Error, BTreeSet<PathBuf>)>,
 }
@@ -59,6 +72,7 @@ pub struct JavaScriptPlugin {
     state: Arc<Mutex<State>>,
     consent: Arc<Mutex<Consent>>,
     linters: Arc<Linters>,
+    formatters: Arc<Formatters>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,6 +110,12 @@ struct CheckArgs {
 }
 
 #[derive(Debug, Deserialize)]
+struct FormatArgs {
+    path: PathBuf,
+    text: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct FixArgs {
     path: PathBuf,
     text: String,
@@ -105,8 +125,8 @@ struct FixArgs {
     fix: String,
 }
 
-fn uses_eslint(host: &Host) -> bool {
-    !matches!(host.setting(ESLINT_ON), Ok(Some(Value::Bool(false))))
+fn uses_tools(host: &Host) -> bool {
+    !matches!(host.setting(TOOLS_ON), Ok(Some(Value::Bool(false))))
 }
 
 fn show(host: &Host, changes: Vec<Change>) {
@@ -216,17 +236,75 @@ impl JavaScriptPlugin {
         self.consent.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether the tools of `project` may run; asks the user when that is not known.
+    fn may_run(&self, host: &Host, project: &Path) -> bool {
+        if !uses_tools(host) {
+            return false;
+        }
+        let (allowed, changes) = self.consent().ask(project);
+        show(host, changes);
+        allowed
+    }
+
+    /// A file as the project's Prettier writes it; files of projects without one are left to
+    /// other formatters.
+    fn format(&self, host: &Host, args: &FormatArgs) -> Result<Value> {
+        let pass = json!({ "pass": true });
+        let Some(project) = self.consent().project_of(&args.path) else {
+            return Ok(pass);
+        };
+        let Some(folder) = prettier::installed(&project, &args.path) else {
+            return Ok(pass);
+        };
+        if !self.may_run(host, &project) {
+            let asking = self.consent().asking(&project);
+            return Ok(if asking && uses_tools(host) {
+                json!({ "reason": "prettier.asked" })
+            } else {
+                pass
+            });
+        }
+        let node = run::found(&run::on_path, "node")?;
+        self.formatters
+            .format(&node, &folder, &args.path, &args.text)
+    }
+
+    /// How to start the server for the Vue components of `project`, once its tools may run.
+    fn components(&self, host: &Host, project: &Path) -> Result<Value> {
+        let waiting = json!({ "waiting": true });
+        let Some(checker) = vue::checker(project) else {
+            if uses_tools(host) && self.lock().without_vue.insert(project.to_path_buf()) {
+                let changes = self.consent().without_vue(project);
+                show(host, changes);
+            }
+            return Ok(waiting);
+        };
+        // Told first, so that the answer finds it.
+        self.lock().components.insert(project.to_path_buf());
+        if !self.may_run(host, project) {
+            return Ok(waiting);
+        }
+        self.lock().components.remove(project);
+        vue::answer(self.data()?, &checker, &run::on_path)
+    }
+
+    /// Starts the Vue servers that waited for the user.
+    fn start_components(&self, host: &Host) {
+        let waiting = std::mem::take(&mut self.lock().components);
+        for project in waiting {
+            let args = json!({ "project": project, "server": VUE });
+            if let Err(error) = host.request("language/start", args) {
+                eprintln!("devforge-javascript: {error}");
+            }
+        }
+    }
+
     /// What the project's ESLint finds in a file, once the user allowed it to run.
     fn check(&self, host: &Host, args: &CheckArgs) -> Result<Value> {
         let Some(setup) = eslint::setup(&args.project, &args.path) else {
             return Ok(Value::Null);
         };
-        if !uses_eslint(host) {
-            return Ok(Value::Null);
-        }
-        let (allowed, changes) = self.consent().ask(&args.project);
-        show(host, changes);
-        if !allowed {
+        if !self.may_run(host, &args.project) {
             return Ok(Value::Null);
         }
         let outcome = run::on_path("node")
@@ -307,6 +385,11 @@ impl Plugin for JavaScriptPlugin {
                 let LaunchArgs { project } = parse(args)?;
                 self.launch(host, &project)
             }
+            (VUE, "launch") => {
+                let LaunchArgs { project } = parse(args)?;
+                self.components(host, &project)
+            }
+            (PRETTIER, "format") => self.format(host, &parse(args)?),
             (ESLINT, "check") => self.check(host, &parse(args)?),
             (ESLINT, "quickFixes") => {
                 let args: FixArgs = parse(args)?;
@@ -381,27 +464,31 @@ impl Plugin for JavaScriptPlugin {
                 self.consent().allow(window)
             }
             NOTICE_ACTION if about == consent::NOTICE && text("action") == consent::NEVER => {
-                if let Err(error) = host.set_setting(ESLINT_ON, Value::Bool(false)) {
-                    eprintln!("devforge-javascript: ESLint was not turned off: {error}");
+                if let Err(error) = host.set_setting(TOOLS_ON, Value::Bool(false)) {
+                    eprintln!("devforge-javascript: the tools were not turned off: {error}");
                 }
                 self.consent().close(window)
             }
             SETTINGS_CHANGED
                 if event["keys"]
                     .as_array()
-                    .is_some_and(|keys| keys.iter().any(|key| key == ESLINT_ON)) =>
+                    .is_some_and(|keys| keys.iter().any(|key| key == TOOLS_ON)) =>
             {
                 again = true;
-                if uses_eslint(host) {
+                if uses_tools(host) {
                     Vec::new()
                 } else {
                     self.linters.stop();
+                    self.formatters.stop();
                     self.consent().forget()
                 }
             }
             _ => return,
         };
         show(host, changes);
+        if again {
+            self.start_components(host);
+        }
         if again && let Err(error) = host.check_files() {
             eprintln!("devforge-javascript: open files are not checked again: {error}");
         }
