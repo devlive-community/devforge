@@ -1,0 +1,21 @@
+task = "Item::least became optional and now the crate does not build. Make it build again, with things that are not ordered again never on the list. Leave Item as it is."
+mode = "edit"
+needs = ["cargo"]
+commands = ["cargo build --offline", "cargo test --offline"]
+
+[[expect]]
+file = "src/item.rs"
+equals = """
+/// Something in stock.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Item {
+    pub name: String,
+    pub count: u32,
+    /// The least there should be; none for things that are not ordered again.
+    pub least: Option<u32>,
+}
+"""
+
+[[run]]
+with = "hidden"
+command = "cargo test --offline"

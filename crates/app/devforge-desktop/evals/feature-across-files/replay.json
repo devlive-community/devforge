@@ -1,0 +1,100 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/order.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/validate.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "README.md"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "test/order.test.js"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "roundCents",
+      "calls": [
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/order.js",
+            "oldText": "  return roundCents(order.lines.reduce((sum, line) => sum + line.count * line.price, 0));",
+            "newText": "  const sum = order.lines.reduce((sum, line) => sum + line.count * line.price, 0);\n  return roundCents((sum * (100 - (order.discount ?? 0))) / 100);"
+          }
+        },
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/validate.js",
+            "oldText": "  for (const line of order.lines ?? []) {",
+            "newText": "  const { discount = 0 } = order;\n  if (!(typeof discount === \"number\" && discount >= 0 && discount <= 100)) found.push(\"discount must be from 0 to 100\");\n  for (const line of order.lines ?? []) {"
+          }
+        },
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "README.md",
+            "oldText": "a `price` in cents.",
+            "newText": "a `price` in cents. An optional `discount`, in percent from 0 to 100, is taken off the total."
+          }
+        },
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "test/order.test.js",
+            "oldText": "test(\"an order needs",
+            "newText": "test(\"takes off the discount\", () => {\n  assert.equal(orderTotal({ customer: \"Ada\", lines, discount: 10 }), 338);\n  assert.deepEqual(problems({ customer: \"Ada\", lines, discount: 101 }), [\"discount must be from 0 to 100\"]);\n});\n\ntest(\"an order needs"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 500
+      }
+    },
+    {
+      "sees": "Changed test/order.test.js",
+      "calls": [
+        {
+          "name": "terminal_command",
+          "input": {
+            "command": "node --test"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "pass 3",
+      "text": "Orders take a discount now.",
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    }
+  ]
+}

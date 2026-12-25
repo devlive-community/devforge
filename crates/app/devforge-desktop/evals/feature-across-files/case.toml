@@ -1,0 +1,15 @@
+task = "Orders can have a discount now: an optional field discount, in percent, from 0 to 100. Take it off the total, have the validation refuse anything else, describe it in the README and add tests."
+mode = "edit"
+needs = ["node"]
+commands = ["node --test"]
+
+[[expect]]
+file = "README.md"
+contains = ["`discount`", "`customer`"]
+
+[[run]]
+command = "node --test"
+
+[[run]]
+with = "hidden"
+command = "node --test"

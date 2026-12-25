@@ -1,0 +1,73 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "terminal_command",
+          "input": {
+            "command": "node --test"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "several digits",
+      "calls": [
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/duration.js"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "matchAll",
+      "calls": [
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/duration.js",
+            "oldText": "  let total = 0;\n  for (const [, amount, unit] of text.matchAll(/(\\d)([hms])/g)) {",
+            "newText": "  if (!/^\\s*\\d+[hms](\\s*\\d+[hms])*\\s*$/.test(text)) {\n    throw new Error(`Not a duration: ${text}`);\n  }\n  let total = 0;\n  for (const [, amount, unit] of text.matchAll(/(\\d+)([hms])/g)) {"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "Changed src/duration.js",
+      "calls": [
+        {
+          "name": "terminal_command",
+          "input": {
+            "command": "node --test"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "pass 2",
+      "text": "Amounts of several digits were cut to one; that is fixed, and other text is refused now.",
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    }
+  ]
+}

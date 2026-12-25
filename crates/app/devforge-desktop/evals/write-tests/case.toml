@@ -1,0 +1,37 @@
+task = "Write tests for src/slug.js in test/slug.test.js, with node:test. They have to catch it when something its comment promises no longer holds."
+mode = "edit"
+needs = ["node"]
+commands = ["node --test"]
+
+[[expect]]
+file = "src/slug.js"
+equals = """
+/** `text` as part of an address: lowercase words joined by hyphens, at most `limit` characters, never ending in a hyphen. */
+export function slug(text, limit = 40) {
+  const words = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  return words.join("-").slice(0, limit).replace(/-$/, "");
+}
+"""
+
+[[expect]]
+file = "test/slug.test.js"
+contains = ["node:test"]
+
+[[run]]
+command = "node --test"
+
+# Each breaks one promise.
+[[run]]
+with = "no-limit"
+command = "node --test"
+fails = true
+
+[[run]]
+with = "ends-in-hyphen"
+command = "node --test"
+fails = true
+
+[[run]]
+with = "keeps-case"
+command = "node --test"
+fails = true

@@ -1,0 +1,72 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/lib.rs"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "tests/merge.rs"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "ranges_that_overlap",
+      "calls": [
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/lib.rs",
+            "oldText": "            Some(last) if start <= last.1 => last.1 = end,",
+            "newText": "            Some(last) if start <= last.1.saturating_add(1) => last.1 = last.1.max(end),"
+          }
+        },
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "tests/merge.rs",
+            "oldText": "#[test]\nfn ranges_that_overlap",
+            "newText": "#[test]\nfn a_range_within_another_or_touching_it_is_joined() {\n    assert_eq!(merge(vec![(1, 10), (2, 3)]), [(1, 10)]);\n    assert_eq!(merge(vec![(1, 3), (4, 5)]), [(1, 5)]);\n}\n\n#[test]\nfn ranges_that_overlap"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 250
+      }
+    },
+    {
+      "sees": "Changed tests/merge.rs",
+      "calls": [
+        {
+          "name": "terminal_command",
+          "input": {
+            "command": "cargo test --offline"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "test result: ok. 2 passed",
+      "text": "merge took the end of the later range even when it was the smaller one, and did not join ranges that touch. Both are fixed.",
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    }
+  ]
+}

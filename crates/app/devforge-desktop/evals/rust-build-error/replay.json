@@ -1,0 +1,87 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "terminal_command",
+          "input": {
+            "command": "cargo build --offline"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "src/shelf.rs",
+      "calls": [
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/shelf.rs"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/report.rs"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "order_list",
+      "calls": [
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/shelf.rs",
+            "oldText": "    items.iter().filter(|item| item.count < item.least).collect()",
+            "newText": "    items\n        .iter()\n        .filter(|item| item.least.is_some_and(|least| item.count < least))\n        .collect()"
+          }
+        },
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/report.rs",
+            "oldText": "        .map(|item| format!(\"{}: {} of {}\\n\", item.name, item.count, item.least))",
+            "newText": "        .filter_map(|item| {\n            let least = item.least?;\n            Some(format!(\"{}: {} of {}\\n\", item.name, item.count, least))\n        })"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 200
+      }
+    },
+    {
+      "sees": "Changed src/report.rs",
+      "calls": [
+        {
+          "name": "terminal_command",
+          "input": {
+            "command": "cargo build --offline"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "Finished",
+      "text": "It builds again; items without a least are left out.",
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    }
+  ]
+}

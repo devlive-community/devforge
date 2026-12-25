@@ -1,0 +1,11 @@
+task = "Users say merge loses part of a range at times, though the tests pass. Find what is wrong with it, compared with its comment, fix it, and add tests that would have shown it."
+mode = "edit"
+needs = ["cargo"]
+commands = ["cargo test --offline"]
+
+[[run]]
+command = "cargo test --offline"
+
+[[run]]
+with = "hidden"
+command = "cargo test --offline"

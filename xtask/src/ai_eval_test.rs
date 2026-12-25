@@ -6,6 +6,7 @@ fn the_table_lists_cases_failures_and_totals() {
         Outcome {
             case: "rename".into(),
             passed: true,
+            skipped: false,
             finish: "done".into(),
             turns: 3,
             input_tokens: 100,
@@ -15,6 +16,7 @@ fn the_table_lists_cases_failures_and_totals() {
         Outcome {
             case: "create-file".into(),
             passed: false,
+            skipped: false,
             finish: "error".into(),
             turns: 1,
             input_tokens: 50,

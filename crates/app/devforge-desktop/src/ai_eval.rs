@@ -18,6 +18,18 @@
 //! absent = true
 //! ```
 //!
+//! A case whose task needs building or testing also names what may be run, and is checked by
+//! running it:
+//!
+//! ```toml
+//! needs = ["node"]              # programs without which the case is left out
+//! commands = ["node --test"]    # the only ones the agent can run, word for word
+//! [[run]]
+//! with = "hidden"               # a folder of the case, copied over the project first
+//! command = "node --test"
+//! fails = false                 # optional; whether it has to fail
+//! ```
+//!
 //! A recording (`replay.json`) answers the agent's requests in order, one turn each:
 //! `{"turns": [{"sees": "…", "text": "…", "calls": [{"name": "…", "input": {…}}],
 //! "usage": {"input": 0, "output": 0}}]}`. `sees` is text the request must hold (a tool's
@@ -29,18 +41,19 @@
 //!
 //! `cargo xtask ai-eval --live <provider> <model>` gives the same tasks to a real model
 //! ([`run_live`]) and keeps what it did as a recording. Such a run costs what the model costs, so
-//! it ends once it took its budget of tokens; and since nobody watches it, commands are not
-//! among its tools.
+//! it ends once it took its budget of tokens. Nobody watches it, so only cases that name commands
+//! offer them, and those, which run what the model wrote, are confined to the project and have
+//! no network; where they cannot be, these cases are left out.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use devforge_ai::agent::Risk;
+use devforge_ai::agent::{Risk, ToolSpec};
 use devforge_ai::{
     AgentMode, Ai, Answer, Backend, Block, Delta, ModelInfo, ProviderDef, Request, RetryPolicy,
-    Route, StopReason, Usage,
+    Route, Sandbox, StopReason, Usage,
 };
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_refactor::Files;
@@ -52,11 +65,13 @@ use crate::ai_agent::{Agents, ApprovalPolicies, Task};
 use crate::ai_context::AiContext;
 use crate::ai_egress::{Egress, ROLES};
 use crate::ai_ide_tools::Ide;
+use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
 use crate::settings::SettingsService;
 
 /// How long a case may run.
-const CASE_TIMEOUT: Duration = Duration::from_secs(60);
+const CASE_TIMEOUT: Duration = Duration::from_secs(180);
 const LIVE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const RUN_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,6 +81,26 @@ pub struct Case {
     pub mode: Option<AgentMode>,
     #[serde(default)]
     pub expect: Vec<Expect>,
+    /// Programs the case cannot do without.
+    #[serde(default)]
+    pub needs: Vec<String>,
+    /// The commands the agent can run.
+    #[serde(default)]
+    pub commands: Vec<String>,
+    #[serde(default)]
+    pub run: Vec<Run>,
+}
+
+/// A command that shows whether the project works afterwards.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Run {
+    pub command: String,
+    /// The folder of the case that is copied over the project first.
+    #[serde(default)]
+    pub with: Option<String>,
+    #[serde(default)]
+    pub fails: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -113,6 +148,8 @@ pub struct Recording {
 pub struct Outcome {
     pub case: String,
     pub passed: bool,
+    /// Whether it could not be run here.
+    pub skipped: bool,
     pub finish: String,
     pub turns: usize,
     pub input_tokens: u64,
@@ -354,9 +391,73 @@ pub fn check(root: &Path, expect: &[Expect]) -> Vec<String> {
     failures
 }
 
+/// The terminal, for the commands a case names.
+struct Listed {
+    terminal: crate::ai_ide_tools::TerminalCommand,
+    commands: Vec<String>,
+}
+
+impl AgentTool for Listed {
+    fn spec(&self) -> ToolSpec {
+        let mut spec = self.terminal.spec();
+        spec.def.description.push_str(&format!(
+            " Here you can run only these, exactly as written: {}",
+            self.commands.join("; ")
+        ));
+        spec
+    }
+
+    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
+        let asked = value["command"].as_str().unwrap_or_default().trim();
+        if self.commands.iter().any(|command| command == asked) {
+            self.terminal.run(cx, value)
+        } else {
+            Err(Error::new("eval.command-not-listed").with("command", asked))
+        }
+    }
+}
+
+/// Whether `program` is there.
+fn has(program: &str) -> bool {
+    std::process::Command::new(program)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Runs the commands of `case` in `root` and tells which did not end as they should.
+fn try_out(dir: &Path, root: &Path, case: &Case, sandbox: Sandbox) -> Result<Vec<String>> {
+    let mut failures = Vec::new();
+    for run in &case.run {
+        if let Some(with) = &run.with {
+            copy_dir(&dir.join(with), root).map_err(|e| io(&e))?;
+        }
+        let token = CancellationToken::new();
+        let ran = crate::ai_ide_tools::run_line(root, &run.command, sandbox, RUN_TIMEOUT, &token)?;
+        let worked = ran.status.is_some_and(|status| status.success());
+        if ran.status.is_none() || worked == run.fails {
+            let with = run.with.as_deref().unwrap_or("the project");
+            let told = ran.told(RUN_TIMEOUT, &token);
+            let end: Vec<&str> = told.lines().rev().take(20).collect();
+            let end: Vec<&str> = end.into_iter().rev().collect();
+            failures.push(format!(
+                "{} with {with} should {}: {}",
+                run.command,
+                if run.fails { "fail" } else { "work" },
+                end.join("\n")
+            ));
+        }
+    }
+    Ok(failures)
+}
+
 fn agents(
     backend: Arc<dyn Backend>,
-    commands: bool,
+    commands: &[String],
+    sandbox: Sandbox,
 ) -> Result<(Arc<Agents>, Arc<SettingsService>)> {
     let platform = PluginId::parse(crate::i18n::PLATFORM)?;
     let settings = Arc::new(SettingsService::new(&platform, None)?);
@@ -405,7 +506,14 @@ fn agents(
         open_files: Box::new(Vec::new),
         apply: Box::new(|set| devforge_refactor::apply(&set, &mut Disk)),
     }));
-    tools.retain(|tool| commands || tool.spec().risk != Risk::Execute);
+    tools.retain(|tool| tool.spec().risk != Risk::Execute);
+    if !commands.is_empty() {
+        settings.set(crate::ai_egress::SANDBOX, json!(sandbox))?;
+        tools.push(Arc::new(Listed {
+            terminal: crate::ai_ide_tools::TerminalCommand(None),
+            commands: commands.to_vec(),
+        }));
+    }
     agents.add_tools(tools);
     agents.add_tool(Arc::new(crate::ai_skills::UseSkill(Arc::clone(
         agents.egress(),
@@ -438,7 +546,8 @@ pub fn run_case(dir: &Path, work: &Path) -> Result<Outcome> {
         dir,
         work,
         Arc::clone(&replay) as Arc<dyn Backend>,
-        true,
+        // What a recording runs is known.
+        Sandbox::Off,
         CASE_TIMEOUT,
     )?;
     let mut failures = ran.late;
@@ -447,7 +556,7 @@ pub fn run_case(dir: &Path, work: &Path) -> Result<Outcome> {
     }
     let turns = replay.next.load(Ordering::SeqCst);
     let recorded = replay.turns.len();
-    if failures.is_empty() && turns < recorded {
+    if failures.is_empty() && turns < recorded && !ran.skipped {
         failures.push(format!(
             "the run ended after {turns} of {recorded} recorded turns"
         ));
@@ -455,7 +564,8 @@ pub fn run_case(dir: &Path, work: &Path) -> Result<Outcome> {
     failures.extend(ran.wrong);
     Ok(Outcome {
         case: name_of(dir),
-        passed: failures.is_empty(),
+        passed: failures.is_empty() && !ran.skipped,
+        skipped: ran.skipped,
         finish: ran.finish,
         turns,
         input_tokens: tokens.0,
@@ -484,7 +594,7 @@ pub fn run_live(
         dir,
         work,
         Arc::clone(&live) as Arc<dyn Backend>,
-        false,
+        Sandbox::Offline,
         LIVE_TIMEOUT,
     )?;
     let mut failures = ran.late;
@@ -494,7 +604,8 @@ pub fn run_live(
     let sum = |of: fn(&Usage) -> u64| turns.iter().map(|turn| of(&turn.usage)).sum();
     let outcome = Outcome {
         case: name_of(dir),
-        passed: failures.is_empty(),
+        passed: failures.is_empty() && !ran.skipped,
+        skipped: ran.skipped,
         finish: ran.finish,
         turns: turns.len(),
         input_tokens: sum(|u| u.input + u.cache_read + u.cache_write),
@@ -505,7 +616,10 @@ pub fn run_live(
 }
 
 /// How the run of a case ended.
+#[derive(Default)]
 struct Ran {
+    /// It cannot be run here.
+    skipped: bool,
     finish: String,
     /// Said when it took too long.
     late: Vec<String>,
@@ -517,13 +631,23 @@ fn carry_out(
     dir: &Path,
     work: &Path,
     backend: Arc<dyn Backend>,
-    commands: bool,
+    sandbox: Sandbox,
     limit: Duration,
 ) -> Result<Ran> {
     let case: Case = toml::from_str(&read(dir, "case.toml")?)
         .map_err(|e| Error::new("eval.case-invalid").with("reason", e.to_string()))?;
-    let (agents, _settings) = agents(backend, commands)?;
     let root: PathBuf = work.canonicalize().map_err(|e| io(&e))?;
+    let runs = !case.commands.is_empty() || !case.run.is_empty();
+    if !case.needs.iter().all(|program| has(program))
+        || (runs && crate::ai_sandbox::command(&root, "true", sandbox).is_err())
+    {
+        return Ok(Ran {
+            skipped: true,
+            finish: "skipped".into(),
+            ..Ran::default()
+        });
+    }
+    let (agents, _settings) = agents(backend, &case.commands, sandbox)?;
     if dir.join("project").is_dir() {
         copy_dir(&dir.join("project"), &root).map_err(|e| io(&e))?;
     }
@@ -562,10 +686,16 @@ fn carry_out(
         }
         std::thread::sleep(Duration::from_millis(5));
     };
+    let mut wrong = check(&root, &case.expect);
+    // A run that was given up may still be writing.
+    if late.is_empty() {
+        wrong.extend(try_out(dir, &root, &case, sandbox)?);
+    }
     Ok(Ran {
+        skipped: false,
         finish,
         late,
-        wrong: check(&root, &case.expect),
+        wrong,
     })
 }
 

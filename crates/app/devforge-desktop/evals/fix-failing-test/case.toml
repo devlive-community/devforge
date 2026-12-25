@@ -1,0 +1,30 @@
+task = "The tests fail. Find out why and fix the code so that they pass and it does what its comment says. Do not change the tests."
+mode = "edit"
+needs = ["node"]
+commands = ["node --test"]
+
+[[expect]]
+file = "test/duration.test.js"
+equals = """
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { parseDuration } from "../src/duration.js";
+
+test("reads each unit", () => {
+  assert.equal(parseDuration("2h"), 7200);
+  assert.equal(parseDuration("1h 5m 9s"), 3909);
+});
+
+test("reads amounts of several digits", () => {
+  assert.equal(parseDuration("45s"), 45);
+  assert.equal(parseDuration("1h 30m"), 5400);
+});
+"""
+
+[[run]]
+command = "node --test"
+
+[[run]]
+with = "hidden"
+command = "node --test"

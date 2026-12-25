@@ -1,0 +1,57 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/slug.js"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "never ending in a hyphen",
+      "calls": [
+        {
+          "name": "create_file",
+          "input": {
+            "path": "test/slug.test.js",
+            "text": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\n\nimport { slug } from \"../src/slug.js\";\n\ntest(\"joins lowercase words by hyphens\", () => {\n  assert.equal(slug(\"Hello, World 2!\"), \"hello-world-2\");\n  assert.equal(slug(\"?!\"), \"\");\n});\n\ntest(\"keeps to the limit\", () => {\n  assert.equal(slug(\"a\".repeat(50)).length, 40);\n  assert.equal(slug(\"abcdef\", 3), \"abc\");\n});\n\ntest(\"does not end in a hyphen when cut\", () => {\n  assert.equal(slug(\"abc def\", 4), \"abc\");\n});\n"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 300
+      }
+    },
+    {
+      "sees": "Made test/slug.test.js",
+      "calls": [
+        {
+          "name": "terminal_command",
+          "input": {
+            "command": "node --test"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    },
+    {
+      "sees": "pass 3",
+      "text": "test/slug.test.js covers the words, the limit and the end.",
+      "usage": {
+        "input": 2500,
+        "output": 80
+      }
+    }
+  ]
+}

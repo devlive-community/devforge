@@ -20,6 +20,9 @@ use crate::shell::repo_root;
 pub struct Outcome {
     pub case: String,
     pub passed: bool,
+    /// Whether it could not be run here.
+    #[serde(default)]
+    pub skipped: bool,
     pub finish: String,
     pub turns: usize,
     pub input_tokens: u64,
@@ -43,7 +46,11 @@ pub fn table(outcomes: &[Outcome]) -> String {
         out.push_str(&format!(
             "{:<width$}  {:<6}  {:>5}  {:>9}  {:>9}\n",
             o.case,
-            if o.passed { "pass" } else { "FAIL" },
+            match (o.passed, o.skipped) {
+                (true, _) => "pass",
+                (false, true) => "skip",
+                (false, false) => "FAIL",
+            },
             o.turns,
             o.input_tokens,
             o.output_tokens
@@ -53,8 +60,12 @@ pub fn table(outcomes: &[Outcome]) -> String {
         }
     }
     let passed = outcomes.iter().filter(|o| o.passed).count();
+    let skipped = match outcomes.iter().filter(|o| o.skipped).count() {
+        0 => String::new(),
+        count => format!(", {count} skipped"),
+    };
     out.push_str(&format!(
-        "{passed}/{} passed, {} turns, {} input and {} output tokens\n",
+        "{passed}/{} passed{skipped}, {} turns, {} input and {} output tokens\n",
         outcomes.len(),
         outcomes.iter().map(|o| o.turns).sum::<usize>(),
         outcomes.iter().map(|o| o.input_tokens).sum::<u64>(),
@@ -174,7 +185,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let outcomes =
         read_report(&file).ok_or_else(|| format!("the evaluation did not run ({status})"))?;
     print!("{}", table(&outcomes));
-    if status.success() && outcomes.iter().all(|o| o.passed) {
+    if status.success() && outcomes.iter().all(|o| o.passed || o.skipped) {
         Ok(())
     } else {
         Err("some evaluation cases failed".into())
