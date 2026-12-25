@@ -36,6 +36,7 @@ network = ["api.adoptium.net", "github.com"]
 
 [[settings.properties]]
 key = "runtime"
+"x-sync" = false
 type = "string"
 enum = ["ask", "local", "download"]
 x-enumTitles = ["settings.runtime.ask", "settings.runtime.local", "settings.runtime.download"]

@@ -154,6 +154,7 @@ description = "settings.server.hint"
 
 [[settings.properties]]
 key = "eslint"
+"x-sync" = false
 type = "boolean"
 default = true
 title = "settings.eslint"

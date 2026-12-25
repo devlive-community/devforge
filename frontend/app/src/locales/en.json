@@ -207,7 +207,10 @@
         "read-only": "These settings ({layer}) cannot be changed here"
       },
       "not-owner": "The setting {key} belongs to another plugin",
-      "type-mismatch": "The setting {key} has a value of the wrong type: {reason}"
+      "type-mismatch": "The setting {key} has a value of the wrong type: {reason}",
+      "sync": {
+        "io": "The shared settings folder cannot be used: {reason}"
+      }
     },
     "search": {
       "pattern": {
@@ -1266,6 +1269,16 @@
       "mcpServersHint": "Servers whose tools the agent may call, each under its name: a program with command, args and env, or a server over HTTP with url and headers. Write $'{env:NAME}' for a value kept in an environment variable.",
       "externalAgents": "External agents",
       "externalAgentsHint": "Coding agents the External Agent window can start, each under its name: the command that speaks the Agent Client Protocol, with args and env."
+    },
+    "sync": {
+      "title": "Settings Sync",
+      "about": "Uses the same settings and shortcuts on several computers through a folder they share, such as one of a cloud drive. Choose the same folder on each computer. DevForge itself sends nothing.",
+      "join": "Choose Folder…",
+      "now": "Sync Now",
+      "leave": "Stop Syncing",
+      "others": "{count, plural, =0 {No other computer uses this folder yet} one {Shared with # other computer} other {Shared with # other computers}}",
+      "at": "Last compared at {time}",
+      "left": "Appearance, editor, template, and system settings, shortcuts, and the switches, numbers, and choices of plugins are synced. Network and AI settings, passwords, paths, and installed plugins are not."
     }
   },
   "plugins": {

@@ -69,6 +69,7 @@ items = { type = "object", required = ["fileMatch", "url"], properties = { fileM
 
 [[settings.properties]]
 key = "schemaDownload"
+"x-sync" = false
 type = "boolean"
 default = true
 title = "settings.schemaDownload"

@@ -54,6 +54,7 @@ use crate::run_history::RunHistory;
 use crate::search::Search;
 use crate::sessions::Windows;
 use crate::settings::SettingsService;
+use crate::settings_sync::SettingsSync;
 use crate::shared_indexes::SHARED_URL_KEY;
 use crate::structure::Structures;
 use crate::symbols::SymbolSources;
@@ -111,6 +112,7 @@ pub struct Core {
     documents: Arc<Documents>,
     hot_exit: Arc<HotExit>,
     onboarding: Arc<Onboarding>,
+    settings_sync: Arc<SettingsSync>,
     licensing: Arc<Licensing>,
     marketplace: Arc<Marketplace>,
     updater: Arc<Updater>,
@@ -1048,6 +1050,12 @@ impl Core {
             Arc::clone(&downloads),
         )?);
         telemetry.observe(menus.commands(), Arc::clone(plugins.registry()));
+        let settings_sync = Arc::new(SettingsSync::new(
+            Arc::clone(&store),
+            Arc::clone(&settings),
+            Arc::clone(&menus),
+        )?);
+        settings_sync.set_shell(Arc::clone(projects.shell()));
         let onboarding = Arc::new(Onboarding::new(
             devforge_base::PluginId::parse(crate::i18n::PLATFORM)?,
             store,
@@ -1099,6 +1107,7 @@ impl Core {
             documents,
             hot_exit,
             onboarding,
+            settings_sync,
             licensing,
             marketplace,
             updater,
@@ -1274,6 +1283,10 @@ impl Core {
         problems
     }
 
+    pub fn settings_sync(&self) -> &Arc<SettingsSync> {
+        &self.settings_sync
+    }
+
     pub fn menus(&self) -> &Arc<Menus> {
         &self.menus
     }
@@ -1369,6 +1382,7 @@ impl Core {
         self.decorations.serve(&mut router)?;
         self.plugins.serve(&mut router)?;
         self.onboarding.serve(&mut router)?;
+        self.settings_sync.serve(&mut router)?;
         self.licensing.serve(&mut router)?;
         self.marketplace.serve(&mut router)?;
         self.updater.serve(&mut router)?;

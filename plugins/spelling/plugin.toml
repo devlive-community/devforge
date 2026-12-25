@@ -60,6 +60,7 @@ description = "settings.enabled.hint"
 
 [[settings.properties]]
 key = "words"
+"x-sync" = true
 type = "array"
 items = { type = "string", minLength = 1 }
 default = []

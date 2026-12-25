@@ -41,7 +41,7 @@ fn unavailable() -> Error {
 
 impl Shell for NoShell {
     fn pick_folder(&self) -> Option<PathBuf> {
-        None
+        lock(&self.saves).clone()
     }
 
     fn pick_file(&self, _directory: Option<&Path>) -> Option<PathBuf> {
@@ -129,7 +129,8 @@ impl Headless {
     }
 
     /// Answers the dialogs that ask for a file as a user would who saves each in `folder`, and
-    /// then chooses the one saved last. Without this they are cancelled.
+    /// then chooses the one saved last, and those that ask for a folder with `folder`. Without
+    /// this they are cancelled.
     pub fn save_files_in(&self, folder: &Path) {
         *lock(&self.shell.saves) = Some(folder.to_path_buf());
     }

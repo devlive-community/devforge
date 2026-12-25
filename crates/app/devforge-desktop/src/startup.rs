@@ -162,5 +162,9 @@ pub fn start_core(
     {
         tracing::warn!(code = error.code(), %error, "the keymap is unreadable");
     }
+    // Once all settings and shortcuts are there: what is not would seem to be removed.
+    if let Err(error) = core.settings_sync().watch() {
+        tracing::warn!(code = error.code(), %error, "settings are not shared");
+    }
     Ok(core)
 }

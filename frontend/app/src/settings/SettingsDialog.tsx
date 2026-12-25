@@ -14,6 +14,7 @@ import { PluginModule } from "../workbench/PluginModule.tsx";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { searchSettings } from "./search.ts";
 import { closeSettings, useSettings } from "./store.ts";
+import { SYNC_PAGE, SyncPage } from "./SyncPage.tsx";
 import { AiRoles } from "./AiRoles.tsx";
 import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
 import { LiveTemplates } from "./LiveTemplates.tsx";
@@ -245,7 +246,7 @@ export function SettingsDialog() {
         if (!live) return;
         setPages(found);
         // A page gone with its plugin leaves the first page showing.
-        const fixed = (id: string) => id === ACCOUNTS_PAGE || id === KEYMAP_PAGE || id === PLUGINS_PAGE || id === LICENSE_PAGE || found.some((p) => p.id === id);
+        const fixed = (id: string) => id === ACCOUNTS_PAGE || id === KEYMAP_PAGE || id === PLUGINS_PAGE || id === LICENSE_PAGE || id === SYNC_PAGE || found.some((p) => p.id === id);
         setCurrent((id) => (id && fixed(id) ? id : (ordered(found)[0]?.page.id ?? null)));
       },
       (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
@@ -255,7 +256,7 @@ export function SettingsDialog() {
     };
   }, [open, pluginsChanged]);
 
-  const own = current === ACCOUNTS_PAGE || current === KEYMAP_PAGE || current === PLUGINS_PAGE || current === LICENSE_PAGE;
+  const own = current === ACCOUNTS_PAGE || current === KEYMAP_PAGE || current === PLUGINS_PAGE || current === LICENSE_PAGE || current === SYNC_PAGE;
 
   const loadPage = useCallback(async (id: string) => {
     try {
@@ -342,6 +343,7 @@ export function SettingsDialog() {
             { id: KEYMAP_PAGE, title: t("keymap.title") },
             { id: PLUGINS_PAGE, title: t("plugins.title") },
             { id: LICENSE_PAGE, title: t("license.title") },
+            { id: SYNC_PAGE, title: t("settings.sync.title") },
           ].filter((entry) => matches(entry.title)).map((entry) => (
             <button
               key={entry.id}
@@ -393,6 +395,8 @@ export function SettingsDialog() {
             <KeymapPage />
           ) : current === LICENSE_PAGE ? (
             <LicensePage />
+          ) : current === SYNC_PAGE ? (
+            <SyncPage />
           ) : !content ? (
             <div className="flex h-full items-center justify-center">
               <Spinner className="size-4" />

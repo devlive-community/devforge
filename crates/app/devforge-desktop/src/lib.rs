@@ -86,6 +86,7 @@ mod scratches;
 mod search;
 mod sessions;
 mod settings;
+mod settings_sync;
 mod shared_indexes;
 mod startup;
 mod structure;
