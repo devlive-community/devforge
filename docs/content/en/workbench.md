@@ -26,4 +26,10 @@ Long operations, including project imports and downloads, run as background task
 
 In Appearance settings, choose a theme and interface language. The bundled Simplified Chinese language pack supplies translations. Enable the hot-exit option to restore open files and their unsaved edits when reopening a project.
 
+## Use the same settings on several computers
+
+Open **Settings → Settings Sync**, choose **Choose Folder…**, and pick a folder that all your computers share, such as one of a cloud drive. Do the same on each computer. The settings already in the folder replace those of a computer that joins; afterwards, the latest change of each setting applies everywhere within a few seconds of the folder being updated. DevForge has no server for this and sends nothing itself.
+
+Appearance, editor, template, and system settings, shortcuts, and the switches, numbers, and choices of plugins are synced. Network and AI settings, passwords, paths, and the list of installed plugins stay on each computer. **Stop Syncing** leaves your settings and the files in the folder as they are.
+
 See [Editing, search, and navigation](../editing/) and [Bundled plugins](../../plugins/).

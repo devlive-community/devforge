@@ -53,6 +53,8 @@ title = "settings.repeat"
 
 Without a `page` table, the page is named after the plugin. Use `schema = "settings.schema.json"` instead of `properties` for a long list. Raise `version` when stored values need migrating.
 
+With settings sync, the values of switches, numbers, and choices (`enum`) are shared between the computers of a user; texts, lists, and objects are not, as they may hold a password or a path. Set `"x-sync" = true` on a setting to share it anyway, or `"x-sync" = false` on one that is about a single computer or gives a consent.
+
 ## Tool windows
 
 A tool window is a panel at the left, right, or bottom of a project window. It is drawn in one of three ways:
