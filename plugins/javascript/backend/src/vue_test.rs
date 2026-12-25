@@ -26,7 +26,7 @@ fn the_checker_of_a_package_of_the_project_is_found() {
 
     let node = |name: &str| Some(PathBuf::from("/bin").join(name));
     let answer = answer(root, Path::new("/p/vue-tsc"), &node).expect("answer");
-    assert_eq!(answer["command"], "/bin/node");
+    assert_eq!(answer["command"], json!(node("node")));
     assert_eq!(answer["args"][1], "/p/vue-tsc");
     let script = fs::read_to_string(answer["args"][0].as_str().expect("path")).expect("script");
     assert!(script.contains("textDocument/completion"));

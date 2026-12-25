@@ -74,7 +74,8 @@ fn configurations_are_made_from_files() {
     let dir = tempfile::tempdir().expect("a folder");
     let project = dir.path();
     let write = |path: &str, text: &str| {
-        let path = project.join(path);
+        // With the separators of the system, as paths are told.
+        let path: PathBuf = project.join(path).components().collect();
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
         std::fs::write(&path, text).expect("written");
         path

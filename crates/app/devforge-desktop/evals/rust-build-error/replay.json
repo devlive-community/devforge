@@ -15,7 +15,7 @@
       }
     },
     {
-      "sees": "src/shelf.rs",
+      "sees": "shelf.rs",
       "calls": [
         {
           "name": "read_file",

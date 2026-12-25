@@ -1,6 +1,8 @@
 use super::*;
 
-/// A project with a repository, and a folder beside it.
+/// A project with a repository, and a folder beside it. Commands are not confined on Windows,
+/// which has no such names either.
+#[cfg(unix)]
 fn project() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let temp = tempfile::tempdir().expect("temp");
     let base = std::fs::canonicalize(temp.path()).expect("real");
@@ -14,6 +16,7 @@ fn project() -> (tempfile::TempDir, PathBuf, PathBuf) {
     (temp, root, beside)
 }
 
+#[cfg(unix)]
 #[test]
 fn a_worktree_reaches_its_repository_only_when_that_knows_it() {
     let (_temp, root, beside) = project();
@@ -28,6 +31,7 @@ fn a_worktree_reaches_its_repository_only_when_that_knows_it() {
     assert!(places.kept.contains(&root.join(".git/hooks")));
 }
 
+#[cfg(unix)]
 #[test]
 fn bubblewrap_opens_the_project_and_keeps_the_hooks() {
     let (_temp, root, _beside) = project();
