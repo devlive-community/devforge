@@ -169,6 +169,20 @@ Put an `AGENTS.md` file into the project's root folder to tell the agent how to 
 
 The file cannot allow what the mode or you do not: changes and commands need the same approval as before. Files listed in `.devforge/aiignore` are not read.
 
+### Commands and skills
+
+Keep what you ask for often in the project, and call it by typing `/` in the text box:
+
+- A **command** is a file `.devforge/commands/<name>.md`. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words.
+- A **skill** is a file `.devforge/skills/<name>/SKILL.md` that explains how to do something, such as making a release. The agent is told what each skill is about and reads the one a task needs by itself; `/<name>` gives it one directly.
+
+Both may begin with a line `description: …` between two lines of `---`. Neither can allow the agent more than the mode does.
+
+### Pictures and the web
+
+- Paste pictures into the text box, or add them with the picture button, for example a screenshot of a problem. The model has to be able to look at pictures.
+- With **Let AI fetch web pages** turned on in the AI settings, the agent can read web pages. With the address of a search service that answers with JSON as SearXNG does, it can also search. In edit mode it asks before each.
+
 ### What the agent can use of the IDE
 
 Besides reading, searching and editing files and running commands, the AI Agent works with what the IDE knows of your project:
