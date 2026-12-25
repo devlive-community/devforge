@@ -1,0 +1,32 @@
+# The Developer Tools plugin's own code: classes from JSON, regular expressions, conversions.
+# Built into the plugin package as `bin/<target>/devforge-dev-tools`; the IDE starts it as a
+# process plugin.
+[package]
+name = "devforge-dev-tools-backend"
+description = "The Developer Tools plugin's process: classes from JSON, regular expressions, conversions"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-dev-tools"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.23"
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+fancy-regex = "0.19"
+jiff = "1.1"
+md-5 = "0.10"
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

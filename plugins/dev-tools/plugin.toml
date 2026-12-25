@@ -1,0 +1,25 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.dev-tools"
+name = "plugin.dev-tools.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-dev-tools{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# Classes from JSON, a regular expression tried on a text, and conversions such as Base64 and
+# times. Nothing leaves this computer.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "tools"
+anchor = "right"
+title = "toolwindow.tools"
+icon = "wrench"
+module = "ui/tools/index.js"
+
+[permissions]
+ui = ["toolwindow", "ui-module"]

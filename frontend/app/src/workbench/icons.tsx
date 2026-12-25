@@ -26,6 +26,7 @@ import {
   TriangleAlert,
   Waypoints,
   Workflow,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -58,6 +59,7 @@ const ICONS: Record<string, LucideIcon> = {
   "triangle-alert": TriangleAlert,
   waypoints: Waypoints,
   workflow: Workflow,
+  wrench: Wrench,
 };
 
 /** The named icon, or the title's first letter. */
