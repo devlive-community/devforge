@@ -74,5 +74,9 @@
   "error.kubernetes.port": "请填写要转发的端口",
   "error.kubernetes.name": "{name} 不是有效的资源名称",
   "error.kubernetes.kind": "窗口不支持资源类型 {kind}",
-  "error.kubernetes.action": "不能对这个资源执行 {action}"
+  "error.kubernetes.action": "不能对这个资源执行 {action}",
+  "settings.config": "集群配置文件（kubeconfig）",
+  "settings.config.hint": "Kubernetes 窗口可选的集群来自这个文件，本机和远程集群都可以。留空时与 kubectl 一样，使用 KUBECONFIG 环境变量或 ~/.kube/config。",
+  "error.kubernetes.not-running": "本机的集群没有运行：{reason}。请先启动它（Docker Desktop 在“设置 → Kubernetes”中启用），或选择其他集群上下文。",
+  "error.kubernetes.config-missing": "找不到集群配置文件 {path}，请在设置中重新选择。"
 }
