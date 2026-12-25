@@ -161,6 +161,8 @@ pub struct PluginSummary {
     pub rollback: Option<String>,
     /// Where its settings are shown when they are part of another page.
     pub settings: Option<SettingsPlace>,
+    /// The extension points it contributes to, also while it cannot work.
+    pub offers: Vec<String>,
 }
 
 /// The part of a settings page that shows a plugin's settings.
@@ -833,6 +835,7 @@ impl Plugins {
                         .and_then(|dirs| kept_version(dirs, &id))
                         .map(|kept| kept.manifest.plugin.version.to_string()),
                     settings: self.settings_place(&record),
+                    offers: record.manifest.extensions.keys().cloned().collect(),
                     id,
                 }
             })

@@ -459,7 +459,7 @@ function UsageLine({ session: { usage } }: { session: Session }) {
 
 export function AgentPanel() {
   const { t } = useTranslation();
-  const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, loaded, review } = useAgent();
+  const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, autoProblem, loaded, review } = useAgent();
   const behind = useBackground((state) => state.tasks);
   // The background task whose session is shown.
   const shown = current === null ? undefined : behind.find((one) => one.session === current);
@@ -648,9 +648,9 @@ export function AgentPanel() {
               value={busy && session ? session.mode : mode}
               onValueChange={setMode}
               disabled={busy}
-              options={modesListed(modes).map((m) => {
+              options={modesListed(modes, autoProblem !== null).map((m) => {
                 const label = t(`ai.agent.modes.${m.mode}`);
-                return { value: m.mode, label: m.available ? label : t("ai.agent.modeOff", { mode: label }) };
+                return { value: m.mode, label: m.available || (m.mode === "auto" && autoProblem) ? label : t("ai.agent.modeOff", { mode: label }) };
               })}
             />
           </div>

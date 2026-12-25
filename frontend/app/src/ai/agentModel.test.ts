@@ -87,6 +87,7 @@ test("a mode the settings keep off is listed and taken once they allow it", () =
   ];
   assert.deepEqual(modesListed(modes(false)).map((m) => m.mode), ["ask", "edit", "auto"]);
   assert.deepEqual(modesListed(modes(false, false)).map((m) => m.mode), ["ask", "edit"], "no plugin decides it");
+  assert.deepEqual(modesListed(modes(false, false), true).map((m) => m.mode), ["ask", "edit", "auto"], "the one there is cannot work");
   assert.equal(modeAmong(modes(false), "auto", "edit"), "edit");
   assert.equal(modeAmong(modes(true), "auto", "edit"), "auto");
   assert.equal(modeAmong(modes(true), null, "ask"), "ask");

@@ -1,5 +1,5 @@
 {
-  "plugin.ai-enterprise.name": "AI 企业策略",
+  "plugin.ai-enterprise.name": "组织的 AI 策略",
   "settings.title": "组织的策略",
   "settings.policyUrl": "策略地址",
   "settings.policyUrl.hint": "组织 AI 策略（JSON）的 HTTPS 地址。启动时获取，之后定期再取；服务器无法访问时沿用上次取到的策略",

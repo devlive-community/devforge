@@ -1,5 +1,5 @@
 {
-  "plugin.ai-agent-pro.name": "AI Agent 专业版",
+  "plugin.ai-agent-pro.name": "Agent：自动模式与并行任务",
   "settings.title": "自动模式",
   "policy.auto": "自动",
   "settings.deniedCommands": "自动模式下禁止的命令",

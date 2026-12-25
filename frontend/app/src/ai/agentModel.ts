@@ -266,9 +266,12 @@ export interface ModeInfo {
   policy?: { plugin: string; title: string } | null;
 }
 
-/** The modes to list: those available, and those only the settings keep off. */
-export function modesListed(modes: readonly ModeInfo[]): ModeInfo[] {
-  return modes.filter((m) => m.available || m.mode !== "auto" || Boolean(m.policy));
+/**
+ * The modes to list: those available, those only the settings keep off, and `auto` too where
+ * a plugin would decide it but cannot work (`stuck`).
+ */
+export function modesListed(modes: readonly ModeInfo[], stuck = false): ModeInfo[] {
+  return modes.filter((m) => m.available || m.mode !== "auto" || Boolean(m.policy) || stuck);
 }
 
 /** The mode to work in: the one `wanted` once available, else `current`, else the furthest. */

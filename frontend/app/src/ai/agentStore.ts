@@ -2,6 +2,7 @@
 // `aiAgent/step`, `aiAgent/done`), the calls waiting for the user, and the review of what a
 // session changed.
 
+import type { DfpError } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
 import i18next from "i18next";
 import { create } from "zustand";
@@ -14,6 +15,7 @@ import { fileNameOf, markdownOf } from "./agentExport.ts";
 import type { AiRoute } from "../settings/schema.ts";
 import type { Routes, Usage } from "./agentRoutes.ts";
 import { errorText } from "../errors.ts";
+import { problemText } from "../plugins/problems.ts";
 import { EMPTY_DRAFT, apply, type Block, type Delta, type Draft } from "./model.ts";
 import { openSettings, useSettings } from "../settings/store.ts";
 import { openToolWindow } from "../workbench/openToolWindow.ts";
@@ -85,6 +87,8 @@ interface AgentStore {
   waiting: number[];
   modes: ModeInfo[];
   mode: Mode;
+  /** Why the plugin that would decide the auto mode cannot work. */
+  autoProblem: string | null;
   /** The models there are, once they are known. */
   routes: Routes | null;
   /** The model chosen for the next task; none follows the settings. */
@@ -107,6 +111,7 @@ export const useAgent = create<AgentStore>()(() => ({
   waiting: [],
   modes: [],
   mode: "edit",
+  autoProblem: null,
   routes: null,
   route: null,
   loaded: false,
@@ -202,6 +207,7 @@ export async function loadAgent(): Promise<void> {
       const keys = ((params as { keys?: unknown } | null)?.keys ?? []) as string[];
       if (keys.some((key) => key.startsWith("ai"))) void refreshRoutes();
     });
+    client.subscribe("plugins/changed", () => void refreshModes());
     client.subscribe("aiAgent/done", (params) => {
       const { session, finish, error, unsaid } = params as { session: number; finish: string; error: unknown; unsaid?: string[] };
       const ended = endedAs(finish, error);
@@ -224,15 +230,26 @@ export async function loadAgent(): Promise<void> {
   useAgent.setState({ loaded: true });
 }
 
+const AUTO_POINT = "org.devlive.devforge.platform.aiApprovalPolicy";
+
 /** A mode chosen before the settings allowed it: taken once they do. */
 let wanted: Mode | null = null;
 
+/** What keeps the plugin that decides the auto mode from working, if there is one. */
+async function problemOfAuto(): Promise<string | null> {
+  type Listed = { id: string; label: string; problem: DfpError | null; offers: string[] };
+  const plugins = await call<Listed[]>("plugins/list", { query: "" }).catch(() => []);
+  const problem = plugins.find((plugin) => plugin.problem && plugin.offers.includes(AUTO_POINT))?.problem;
+  return problem ? problemText(problem, plugins) : null;
+}
+
 async function refreshModes(): Promise<void> {
   const modes = (await attempt<ModeInfo[]>("aiAgent/modes", { workspace: workspace() })) ?? [];
+  const autoProblem = modes.some((m) => m.mode === "auto" && !m.policy) ? await problemOfAuto() : null;
   useAgent.setState((state) => {
     const mode = modeAmong(modes, wanted, state.mode);
     if (mode === wanted) wanted = null;
-    return { modes, mode };
+    return { modes, mode, autoProblem };
   });
 }
 
@@ -285,7 +302,12 @@ export async function openSession(id: number | null): Promise<void> {
 
 /** Chooses `mode`; one the settings keep off opens the page that allows it. */
 export function setMode(mode: Mode): void {
-  if (useAgent.getState().modes.some((m) => m.mode === mode && !m.available)) {
+  const { modes, autoProblem } = useAgent.getState();
+  if (mode === "auto" && autoProblem) {
+    toast({ title: autoProblem, tone: "warning", action: { label: i18next.t("ai.acp.settings"), onClick: () => openSettings("ai#agent") } });
+    return;
+  }
+  if (modes.some((m) => m.mode === mode && !m.available)) {
     wanted = mode;
     openSettings("ai#agent");
     return;
