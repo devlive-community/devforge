@@ -2,7 +2,7 @@
 // the stepping commands, and every breakpoint of the project.
 
 import { Checkbox, Empty, IconButton, Input, Select, Spinner, cn } from "@devforge/ui";
-import { ArrowDownToLine, ArrowUpFromLine, Bug, ChevronRight, Pause, Play, Redo2, RefreshCw, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Bug, ChevronRight, Eye, Pause, Play, Redo2, RefreshCw, Square, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,8 +21,10 @@ import {
   selectThread,
   stopAtExceptions,
   toggleNode,
+  unwatchField,
   updateBreakpoint,
   useDebug,
+  watchField,
 } from "./store.ts";
 
 type View = "variables" | "breakpoints";
@@ -107,16 +109,20 @@ function Frames() {
   );
 }
 
-function VariableRow({ variable, path, depth }: { variable: Variable; path: string; depth: number }) {
+/** `parent` is the object `variable` is a field of. */
+function VariableRow({ variable, path, depth, parent }: { variable: Variable; path: string; depth: number; parent?: number | undefined }) {
+  const { t } = useTranslation();
+  const watchable = useDebug((state) => state.sessions.find((s) => s.id === state.current)?.canWatch ?? false);
   const open = useDebug((state) => state.open[path] ?? false);
   const expandable = variable.reference > 0;
   return (
     <li>
+      <div className="group flex items-center pr-2 hover:bg-hover">
       <button
         type="button"
         onClick={() => expandable && void toggleNode(path, variable.reference)}
         style={{ paddingLeft: 8 + depth * 14 }}
-        className="flex w-full cursor-default items-center gap-1 py-0.5 pr-2 text-left outline-none hover:bg-hover focus-visible:bg-hover"
+        className="flex min-w-0 flex-1 cursor-default items-center gap-1 py-0.5 text-left outline-none focus-visible:bg-hover"
       >
         <ChevronRight size={12} className={cn("shrink-0 text-fg-subtle transition-transform", !expandable && "invisible", open && "rotate-90")} />
         <span className="shrink-0 font-mono text-(--df-syntax-property)">{variable.name}</span>
@@ -124,6 +130,16 @@ function VariableRow({ variable, path, depth }: { variable: Variable; path: stri
         <span className="min-w-0 truncate font-mono text-fg">{variable.value}</span>
         {variable.type && <span className="shrink-0 truncate text-fg-subtle">{variable.type}</span>}
       </button>
+      {watchable && parent !== undefined && (
+        <IconButton
+          size="sm"
+          label={t("debug.watches.add", { field: variable.name })}
+          icon={<Eye size={13} />}
+          onClick={() => void watchField(parent, variable.name, "write")}
+          className="-my-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        />
+      )}
+      </div>
       {open && expandable && <Children reference={variable.reference} path={path} depth={depth + 1} />}
     </li>
   );
@@ -158,7 +174,7 @@ function Children({ reference, path, depth }: { reference: number; path: string;
   return (
     <ul>
       {children.variables.map((variable, index) => (
-        <VariableRow key={`${variable.name}#${index}`} variable={variable} path={`${path}/${variable.name}#${index}`} depth={depth} />
+        <VariableRow key={`${variable.name}#${index}`} variable={variable} path={`${path}/${variable.name}#${index}`} depth={depth} parent={depth > 1 ? reference : undefined} />
       ))}
     </ul>
   );
@@ -301,6 +317,28 @@ function Exceptions() {
   );
 }
 
+/** The fields the program shown stops at. */
+function Watches() {
+  const { t } = useTranslation();
+  const session = useDebug((state) => state.current);
+  const watches = useDebug((state) => (session === null ? undefined : state.watches[session]));
+  if (!watches || watches.length === 0) return null;
+  return (
+    <ul aria-label={t("debug.watches.title")} className="shrink-0 border-b border-border py-1 text-xs">
+      {watches.map((watch) => (
+        <li key={watch.id} className="flex items-center gap-2 px-2.5 py-1 hover:bg-hover">
+          <Eye size={13} className="shrink-0 text-fg-muted" />
+          <span className="min-w-0 flex-1 truncate font-mono">
+            {watch.description}
+            {!watch.verified && <span className="ml-2 font-sans text-fg-subtle">{t("debug.breakpoints.unverified")}</span>}
+          </span>
+          <IconButton size="sm" label={t("debug.watches.remove", { field: watch.description })} icon={<X size={13} />} onClick={() => void unwatchField(watch.id)} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Breakpoints() {
   const { t } = useTranslation();
   const files = useDebug((state) => state.breakpoints);
@@ -308,6 +346,7 @@ function Breakpoints() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Exceptions />
+      <Watches />
       {listed.length === 0 ? (
         <div className="flex min-h-0 flex-1 items-center justify-center">
           <Empty title={t("debug.breakpoints.empty")} />

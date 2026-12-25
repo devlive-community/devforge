@@ -397,6 +397,7 @@
       }
     },
     "dap": {
+      "not-watchable": "只能监视对象的字段，不能监视 {name}",
       "spawn-failed": "无法启动调试器 {adapter}",
       "connect-failed": "无法在 {address} 连接调试器 {adapter}",
       "initialize-failed": "调试器 {adapter} 启动失败",
@@ -1744,6 +1745,13 @@
       "disabled": "已禁用",
       "when": "当 {condition} 时停下",
       "logs": "记录：{message}"
+    },
+    "watches": {
+      "title": "监视的字段",
+      "add": "{field} 改变时停下",
+      "remove": "不再监视 {field}",
+      "added": "{field} 改变时程序会停下",
+      "refused": "调试器无法监视 {field}"
     },
     "exceptions": {
       "title": "遇到异常时停下"

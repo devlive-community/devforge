@@ -42,6 +42,8 @@ export interface Session {
   exitCode?: number | null;
   /** Whether changed code can be put into the running program. */
   canReload?: boolean;
+  /** Whether the program can stop when a field is used. */
+  canWatch?: boolean;
 }
 
 /** The exception the program stopped at. */
@@ -92,6 +94,16 @@ export interface Variable {
 /** Children of a scope or variable: asked for once, when first opened. */
 export type Children = { state: "loading" } | { state: "loaded"; variables: Variable[] } | { state: "failed"; error: string };
 
+export type WatchAccess = "write" | "read" | "readWrite";
+
+/** A field the program stops at when it is used. */
+export interface Watch {
+  id: string;
+  description: string;
+  access: WatchAccess;
+  verified: boolean;
+}
+
 interface Evaluation {
   expression: string;
   result?: Variable;
@@ -118,6 +130,8 @@ interface DebugStore {
   open: Record<string, boolean>;
   evaluation: Evaluation | null;
   exception: ExceptionInfo | null;
+  /** The fields watched, by session. */
+  watches: Record<number, Watch[]>;
   /** Where the program stopped, for the editors: 1-based. */
   location: { path: string; line: number } | null;
 }
@@ -141,6 +155,7 @@ export const useDebug = create<DebugStore>()(() => ({
   reloading: null,
   sessions: [],
   current: null,
+  watches: {},
   ...EMPTY_STOP,
 }));
 
@@ -331,6 +346,27 @@ export async function toggleNode(key: string, reference: number): Promise<void> 
   } catch (reason) {
     useDebug.setState((s) => ({ children: { ...s.children, [reference]: { state: "failed", error: errorText(reason) } } }));
   }
+}
+
+function keepWatches(session: number, watches: Watch[] | undefined): void {
+  if (watches) useDebug.setState((state) => ({ watches: { ...state.watches, [session]: watches } }));
+}
+
+/** Stops the program when `name`, in the variable `reference`, is used as `access` says. */
+export async function watchField(reference: number, name: string, access: WatchAccess): Promise<void> {
+  const session = currentSession();
+  if (!session) return;
+  const watches = await attempt<Watch[]>("debug/watch", { session: session.id, reference, name, access });
+  keepWatches(session.id, watches);
+  const watch = watches?.at(-1);
+  if (!watch) return;
+  if (watch.verified) toast({ title: i18next.t("debug.watches.added", { field: watch.description }), tone: "success" });
+  else toast({ title: i18next.t("debug.watches.refused", { field: watch.description }), tone: "warning" });
+}
+
+export async function unwatchField(id: string): Promise<void> {
+  const session = currentSession();
+  if (session) keepWatches(session.id, await attempt<Watch[]>("debug/unwatch", { session: session.id, id }));
 }
 
 export async function evaluate(expression: string): Promise<void> {

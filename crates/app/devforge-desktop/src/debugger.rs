@@ -50,7 +50,7 @@ use std::time::Duration;
 use devforge_base::{Error, PluginId, Result};
 use devforge_dap_bridge::{
     AdapterCommand, AdapterOptions, Breakpoint, BreakpointState, Connection, Request, Session,
-    SessionEvent, SessionListener, SessionOptions, State, Step,
+    SessionEvent, SessionListener, SessionOptions, State, Step, WatchAccess,
 };
 use devforge_plugin_manifest::Manifest;
 use devforge_protocol::Router;
@@ -342,6 +342,7 @@ impl Live {
             "exitCode": session.exit_code(),
             "canPause": true,
             "canReload": self.def.reloads,
+            "canWatch": session.can_watch(),
         })
     }
 }
@@ -495,6 +496,23 @@ struct EvaluateParams {
     frame: Option<i64>,
     #[serde(default)]
     context: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WatchParams {
+    session: u64,
+    /// The variable the field is in.
+    reference: i64,
+    name: String,
+    access: WatchAccess,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UnwatchParams {
+    session: u64,
+    id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1062,6 +1080,22 @@ impl Debugger {
                 params.frame,
                 context,
             )?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("debug/watches", move |params, _context| {
+            let params: SessionParams = from_value(params)?;
+            to_value(&this.session(params.session)?.watches())
+        })?;
+        let this = Arc::clone(self);
+        router.request("debug/watch", move |params, _context| {
+            let params: WatchParams = from_value(params)?;
+            let session = this.session(params.session)?;
+            to_value(&session.watch(params.reference, &params.name, params.access)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("debug/unwatch", move |params, _context| {
+            let params: UnwatchParams = from_value(params)?;
+            to_value(&this.session(params.session)?.unwatch(&params.id)?)
         })?;
         let this = Arc::clone(self);
         router.request("debug/resume", move |params, _context| {

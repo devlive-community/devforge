@@ -397,6 +397,7 @@
       }
     },
     "dap": {
+      "not-watchable": "Only a field of an object can be watched, not {name}",
       "spawn-failed": "The debugger {adapter} could not be started",
       "connect-failed": "The debugger {adapter} could not be reached at {address}",
       "initialize-failed": "The debugger {adapter} failed to start",
@@ -1744,6 +1745,13 @@
       "disabled": "Disabled",
       "when": "Stops when {condition}",
       "logs": "Logs: {message}"
+    },
+    "watches": {
+      "title": "Watched fields",
+      "add": "Stop when {field} changes",
+      "remove": "Watch {field} no more",
+      "added": "The program stops when {field} changes",
+      "refused": "The debugger could not watch {field}"
     },
     "exceptions": {
       "title": "Stop at exceptions"
