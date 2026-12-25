@@ -4,7 +4,7 @@ import { RefreshCw, Search, ShieldAlert, Store } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { core } from "../dfp.ts";
+import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
 import { openSettings } from "../settings/store.ts";
@@ -55,12 +55,8 @@ async function call<T>(method: string, params: unknown): Promise<T> {
 export function useMarket(): MarketView | null {
   const [view, setView] = useState<MarketView | null>(null);
   useEffect(() => {
-    let stop: (() => void) | undefined;
     void call<MarketView>("marketplace/state", null).then(setView, () => {});
-    void core()?.then((client) => {
-      stop = client.subscribe("marketplace/changed", (next) => setView(next as MarketView));
-    });
-    return () => stop?.();
+    return follow("marketplace/changed", (next) => setView(next as MarketView));
   }, []);
   return view;
 }
@@ -108,13 +104,7 @@ export function Marketplace({ view, busy, onReview }: { view: MarketView | null;
   }, [load, view]);
 
   // What is installed changes what is offered as an update.
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    void core()?.then((client) => {
-      stop = client.subscribe("plugins/changed", () => void load());
-    });
-    return () => stop?.();
-  }, [load]);
+  useEffect(() => follow("plugins/changed", () => void load()), [load]);
 
   const refresh = async () => {
     setRefreshing(true);

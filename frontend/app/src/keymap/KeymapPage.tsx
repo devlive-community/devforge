@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { boot } from "../boot.ts";
 import { formatKeybinding, keystrokes } from "../chrome/format.ts";
-import { core } from "../dfp.ts";
+import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { MAX_CHORD, keystroke } from "./keys.ts";
 import { clashes, conflicting, filterActions, type KeymapAction, type KeymapView } from "./view.ts";
@@ -183,12 +183,8 @@ export function KeymapPage() {
 
   useEffect(() => {
     void load();
-    let stop: (() => void) | undefined;
-    void core()?.then((client) => {
-      // Keymap edits, here or in another window, show as menu changes.
-      stop = client.subscribe("menus/changed", () => void load());
-    });
-    return () => stop?.();
+    // Keymap edits, here or in another window, show as menu changes.
+    return follow("menus/changed", () => void load());
   }, [load]);
 
   const change = async (method: string, params: unknown) => {

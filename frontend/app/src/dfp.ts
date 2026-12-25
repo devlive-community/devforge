@@ -4,6 +4,7 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { DfpClient, type InboundFrame, type Transport } from "@devforge/protocol";
 
+import { followOn } from "./follow.ts";
 import i18n from "./i18n.ts";
 
 const tauriTransport: Transport = {
@@ -28,4 +29,9 @@ export function core(): Promise<DfpClient> | undefined {
     locale: i18n.language,
   });
   return connection;
+}
+
+/** Calls `listener` for each `topic` notification of the core until the returned function is called. */
+export function follow(topic: string, listener: (params: unknown) => void): () => void {
+  return followOn(core(), topic, listener);
 }

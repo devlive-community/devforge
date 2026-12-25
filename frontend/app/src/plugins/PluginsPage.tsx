@@ -4,7 +4,7 @@ import { History, PackagePlus, Search, Settings, ShieldAlert, Trash2 } from "luc
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { core } from "../dfp.ts";
+import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
 import { openSettings } from "../settings/store.ts";
@@ -263,13 +263,7 @@ export function PluginsPage({ settingsOf, onSettings }: { settingsOf: (plugin: s
     // Names come translated from the core: ask again when the language changes.
   }, [load, active.language]);
 
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    void core()?.then((client) => {
-      stop = client.subscribe("plugins/changed", () => void load());
-    });
-    return () => stop?.();
-  }, [load]);
+  useEffect(() => follow("plugins/changed", () => void load()), [load]);
 
   // A package picked but neither installed nor cancelled is let go when the page goes away.
   const reviewing = useRef<PackageInfo | null>(null);

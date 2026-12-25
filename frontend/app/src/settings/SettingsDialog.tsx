@@ -1,9 +1,9 @@
 import { Badge, IconButton, Input, Modal, ScrollArea, Select, Spinner, Switch, Textarea, cn, toast } from "@devforge/ui";
 import { Lock, RotateCcw, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { core } from "../dfp.ts";
+import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
 import { ACCOUNTS_PAGE, AccountsPage } from "../accounts/AccountsPage.tsx";
@@ -254,15 +254,14 @@ export function SettingsDialog() {
   const [pluginsChanged, setPluginsChanged] = useState(0);
   useEffect(() => {
     if (!open) return;
-    let stop: (() => void) | undefined;
-    void core()?.then((client) => {
-      stop = client.subscribe("plugins/changed", () => setPluginsChanged((n) => n + 1));
-    });
-    return () => stop?.();
+    return follow("plugins/changed", () => setPluginsChanged((n) => n + 1));
   }, [open]);
 
   useEffect(() => {
-    if (open && requested) setCurrent(requested);
+    if (!open || !requested) return;
+    setCurrent(requested);
+    // Asked for once: the same page can be asked for again after looking at another.
+    useSettings.setState({ page: null });
   }, [open, requested]);
 
   useEffect(() => {
@@ -287,9 +286,13 @@ export function SettingsDialog() {
 
   const own = current === ACCOUNTS_PAGE || current === KEYMAP_PAGE || current === PLUGINS_PAGE || current === LICENSE_PAGE || current === SYNC_PAGE;
 
+  // An answer that comes after another page was chosen is not shown on that page.
+  const chosen = useRef(current);
+  chosen.current = current;
   const loadPage = useCallback(async (id: string) => {
     try {
-      setContent(await call<PageContent>("settings/page", { id }));
+      const page = await call<PageContent>("settings/page", { id });
+      if (chosen.current === id) setContent(page);
     } catch (reason) {
       toast({ title: errorText(reason), tone: "danger" });
     }
@@ -304,26 +307,14 @@ export function SettingsDialog() {
   // Changes made elsewhere (another window, a file) show at once.
   useEffect(() => {
     if (!open || !current || own) return;
-    let stop: (() => void) | undefined;
-    void core()?.then((client) => {
-      stop = client.subscribe("settings/changed", () => void loadPage(current));
-    });
-    return () => stop?.();
+    return follow("settings/changed", () => void loadPage(current));
   }, [open, current, own, loadPage]);
 
   // What is searched is asked for again whenever settings or plugins change meanwhile.
   useEffect(() => {
     if (!open || !searching) return;
     void loadAll();
-    let stopped = false;
-    let stop: (() => void) | undefined;
-    void core()?.then((client) => {
-      if (!stopped) stop = client.subscribe("settings/changed", () => void loadAll());
-    });
-    return () => {
-      stopped = true;
-      stop?.();
-    };
+    return follow("settings/changed", () => void loadAll());
   }, [open, searching, loadAll, pluginsChanged]);
 
   const show = (id: string) => {

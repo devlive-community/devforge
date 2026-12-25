@@ -4,7 +4,7 @@ import { CircleAlert, CircleCheck, Download, RefreshCw, RotateCw } from "lucide-
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { core } from "../dfp.ts";
+import { core, follow } from "../dfp.ts";
 import { errorMessage, errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
 import { openSettings } from "../settings/store.ts";
@@ -45,12 +45,8 @@ function notesOf(release: Release): string | null {
 function useUpdate(): [UpdateView | null, (view: UpdateView) => void] {
   const [view, setView] = useState<UpdateView | null>(null);
   useEffect(() => {
-    let stop: (() => void) | undefined;
     void call<UpdateView>("update/state").then(setView, () => {});
-    void core()?.then((client) => {
-      stop = client.subscribe("update/changed", (next) => setView(next as UpdateView));
-    });
-    return () => stop?.();
+    return follow("update/changed", (next) => setView(next as UpdateView));
   }, []);
   return [view, setView];
 }

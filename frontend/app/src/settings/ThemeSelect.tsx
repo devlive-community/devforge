@@ -4,7 +4,7 @@ import { Select, toast } from "@devforge/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { core } from "../dfp.ts";
+import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
 
@@ -28,7 +28,6 @@ export function ThemeSelect({ value, disabled, onChange }: { value: unknown; dis
 
   useEffect(() => {
     let live = true;
-    let stop: (() => void) | undefined;
     const load = async () => {
       const client = await core();
       if (!client) return;
@@ -40,13 +39,11 @@ export function ThemeSelect({ value, disabled, onChange }: { value: unknown; dis
         toast({ title: errorText(reason), tone: "danger" });
       }
     };
-    void core()?.then((client) => {
-      stop = client.subscribe("themes/changed", () => void load());
-    });
+    const stop = follow("themes/changed", () => void load());
     void load();
     return () => {
       live = false;
-      stop?.();
+      stop();
     };
   }, []);
 
