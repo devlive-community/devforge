@@ -11,9 +11,11 @@ export interface CheckboxProps {
   disabled?: boolean | undefined;
   className?: string | undefined;
   id?: string | undefined;
+  /** Its name when it has no label. */
+  "aria-label"?: string | undefined;
 }
 
-export function Checkbox({ checked, onCheckedChange, label, description, disabled, className, id }: CheckboxProps) {
+export function Checkbox({ checked, onCheckedChange, label, description, disabled, className, id, "aria-label": name }: CheckboxProps) {
   const fallback = useId();
   const boxId = id ?? fallback;
   const on = checked !== false;
@@ -23,6 +25,7 @@ export function Checkbox({ checked, onCheckedChange, label, description, disable
         id={boxId}
         type="button"
         role="checkbox"
+        aria-label={name}
         aria-checked={checked === "mixed" ? "mixed" : checked}
         disabled={disabled}
         onClick={() => onCheckedChange(checked !== true)}
