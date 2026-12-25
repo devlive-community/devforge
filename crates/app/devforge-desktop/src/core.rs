@@ -1064,6 +1064,26 @@ impl Core {
             &translations,
         ));
         ai_agents.add_tools(crate::ai_ide_tools::tools(&ide));
+        let (reach, applying) = (Arc::downgrade(&documents), Arc::clone(&refactorings));
+        let code = crate::ai_code_reach::Links {
+            documents: Arc::downgrade(&documents),
+            servers: Arc::downgrade(&language_servers),
+            executions: Arc::downgrade(&executions),
+            decorations: Arc::downgrade(&decorations),
+            translations: Arc::downgrade(&translations),
+            windows: Arc::downgrade(&windows),
+            shell: Arc::clone(projects.shell()),
+            ide: Arc::clone(&ide),
+        }
+        .code(Box::new(move |set| {
+            let documents = reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("ai.tool-unavailable"))?;
+            applying.apply_kept_elsewhere(&documents, set)
+        }));
+        let code = Arc::new(code);
+        ai_agents.add_tools(crate::ai_code_tools::tools(&code, &ide));
+        ai_agents.set_code(code);
         ai_context.set_problems(move |root, ignore| {
             crate::ai_ide_tools::open_problems(&ide, root, ignore)
         });

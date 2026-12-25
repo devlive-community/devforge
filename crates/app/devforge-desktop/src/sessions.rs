@@ -76,6 +76,11 @@ impl Windows {
         lock(&self.endpoints).remove(window);
     }
 
+    /// The windows that have a session.
+    pub fn labels(&self) -> Vec<String> {
+        lock(&self.endpoints).keys().cloned().collect()
+    }
+
     /// Sends a notification to `window`'s page; `false` if it has no session.
     pub fn notify(&self, window: &str, method: &str, params: Value) -> bool {
         let message = Message::notification(method, params);

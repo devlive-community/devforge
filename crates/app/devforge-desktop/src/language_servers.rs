@@ -699,6 +699,23 @@ impl LanguageServers {
             .collect()
     }
 
+    /// Whether a server for the file at `path` of the project at `root` is still starting.
+    pub fn starting(&self, root: &Path, path: &Path) -> bool {
+        let defs = self.defs_for(path);
+        let state = lock(&self.state);
+        defs.into_iter().any(|def| {
+            let key = (root.to_path_buf(), def.plugin, def.id);
+            matches!(state.servers.get(&key), Some(Slot::Starting(_)))
+        })
+    }
+
+    /// Whether a server knows document `id`.
+    pub fn serves(&self, id: DocumentId) -> bool {
+        self.running()
+            .iter()
+            .any(|running| lock(&running.documents).contains_key(&id))
+    }
+
     /// Window `window` opened `snapshot`: its servers learn of it, started first if need be.
     pub fn opened(&self, window: &str, snapshot: &DocumentSnapshot) {
         let Some(root) = self.shell.project_of(window) else {

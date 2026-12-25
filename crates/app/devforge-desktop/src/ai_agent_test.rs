@@ -777,3 +777,53 @@ fn changes_wait_to_be_looked_at_and_the_model_hears_what_was_put_back() {
     );
     assert!(messages.contains("\\n- a.txt"), "{messages}");
 }
+
+#[test]
+fn a_change_is_answered_with_the_errors_it_leaves() {
+    let fixture = configured();
+    let ide = Arc::new(crate::ai_ide_tools::Ide {
+        symbols: Box::new(|_: &std::path::Path, _: &str, _: usize| Vec::new()),
+        problems: Box::new(|_: &std::path::Path| None),
+        open_files: Box::new(Vec::new),
+        apply: Box::new(|set: devforge_refactor::ChangeSet| {
+            devforge_refactor::apply(&set, &mut Disk)
+        }),
+    });
+    fixture.agents.add_tools(crate::ai_ide_tools::tools(&ide));
+    let gone = || devforge_base::Error::new("ai.tool-unavailable");
+    fixture
+        .agents
+        .set_code(Arc::new(crate::ai_code_tools::Code {
+            ask: Box::new(move |_, _, _, _, _| Err(gone())),
+            run: Box::new(move |_, _, _, _| Err(gone())),
+            configurations: Box::new(|_| Vec::new()),
+            report: Box::new(move |_, _| Err(gone())),
+            stop: Box::new(|_, _| Ok(())),
+            check: Box::new(|_, file, _, _| {
+                let text = std::fs::read_to_string(file).unwrap_or_default();
+                Ok(Some(
+                    text.lines()
+                        .enumerate()
+                        .filter(|(_, line)| line.contains("wrong"))
+                        .map(|(at, line)| crate::ai_ide_tools::Problem {
+                            line: at + 1,
+                            severity: "error".into(),
+                            message: format!("bad: {line}"),
+                            source: None,
+                        })
+                        .collect(),
+                ))
+            }),
+            apply: Box::new(move |_| Err(gone())),
+        }));
+    let told = |text: &str| {
+        let made = format!(r#"call create_file {{"path":"{text}.txt","text":"{text}\n"}}"#);
+        let started = fixture.agents.start(task(&fixture, &made, None));
+        let id = session_of(&started.expect("start"));
+        approve_next(&fixture, id);
+        assert_eq!(finished(&fixture, id), "done");
+        fixture.agents.open(id).expect("open")["messages"].to_string()
+    };
+    assert!(told("wrong").contains("wrong.txt:1: error: bad: wrong"));
+    assert!(!told("right").contains("The IDE now finds"));
+}

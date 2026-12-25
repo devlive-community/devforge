@@ -387,47 +387,7 @@ impl AgentTool for SearchSymbols {
     }
 }
 
-/// The problems the IDE shows in open files.
-pub struct GetDiagnostics(pub Arc<Ide>);
-
-#[derive(Deserialize)]
-struct DiagnosticsInput {
-    #[serde(default)]
-    path: Option<String>,
-}
-
-impl AgentTool for GetDiagnostics {
-    fn spec(&self) -> ToolSpec {
-        spec(
-            "get_diagnostics",
-            "The problems (errors, warnings) the IDE shows for a file open in an editor, or for \
-             every open file of the project when path is left out. A file that is not open has \
-             none to report.",
-            Risk::Read,
-            json!({
-                "type": "object",
-                "properties": { "path": { "type": "string" } },
-                "additionalProperties": false
-            }),
-        )
-    }
-
-    fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
-        let DiagnosticsInput { path } = input(value)?;
-        Ok(answer(match path {
-            Some(path) => {
-                let (file, relative) = resolve(cx, &path)?;
-                match (self.0.problems)(&file) {
-                    None => format!("{relative}: not open in an editor"),
-                    Some(problems) => told(problem_lines(&relative, problems)),
-                }
-            }
-            None => open_problems(&self.0, cx.root, cx.ignore),
-        }))
-    }
-}
-
-fn problem_lines(relative: &str, problems: Vec<Problem>) -> Vec<String> {
+pub fn problem_lines(relative: &str, problems: Vec<Problem>) -> Vec<String> {
     problems
         .into_iter()
         .map(|problem| {
@@ -445,7 +405,7 @@ fn problem_lines(relative: &str, problems: Vec<Problem>) -> Vec<String> {
         .collect()
 }
 
-fn told(lines: Vec<String>) -> String {
+pub fn told(lines: Vec<String>) -> String {
     if lines.is_empty() {
         "(no problems)".to_string()
     } else {
@@ -748,7 +708,7 @@ pub fn dangerous(command: &str) -> bool {
 }
 
 /// Keeps the start and the end of long output.
-fn clip(text: &str) -> String {
+pub fn clip(text: &str) -> String {
     if text.chars().count() <= OUTPUT_CHARS {
         return text.to_string();
     }
@@ -866,7 +826,6 @@ pub fn tools(ide: &Arc<Ide>) -> Vec<Arc<dyn AgentTool>> {
         Arc::new(FindFiles),
         Arc::new(SearchText),
         Arc::new(SearchSymbols(Arc::clone(ide))),
-        Arc::new(GetDiagnostics(Arc::clone(ide))),
         Arc::new(EditFile(Arc::clone(ide))),
         Arc::new(CreateFile(Arc::clone(ide))),
         Arc::new(MoveFile(Arc::clone(ide))),

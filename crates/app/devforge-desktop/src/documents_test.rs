@@ -264,3 +264,27 @@ fn open_files_changed_on_disk_show_what_is_there_unless_unsaved() {
     f.documents.files_changed(&changes);
     assert_eq!(f.documents.get(opened.id).expect("get").text, "xtwo");
 }
+
+#[test]
+fn a_borrowed_file_leaves_kept_changes_for_the_editor() {
+    let f = fixture("on disk");
+    let discarded = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&discarded);
+    f.documents
+        .set_restorer(|_, _| Some("not saved yet".into()));
+    f.documents.on_discarded(move |_, _| {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    let borrowed = f.documents.borrow_file(&f.file).expect("borrowed");
+    assert_eq!(borrowed.text.to_string(), "on disk");
+    assert!(f.documents.open_documents().is_empty(), "no window has it");
+    // An editor that opens it meanwhile gets the kept changes, and keeps the file.
+    let shown = f.documents.open("main", &f.file).expect("open");
+    assert_eq!(shown.text, "not saved yet");
+    f.documents.give_back(borrowed.id).expect("given back");
+    assert_eq!(
+        f.documents.text_of(&f.file).as_deref(),
+        Some("not saved yet")
+    );
+    assert_eq!(discarded.load(std::sync::atomic::Ordering::SeqCst), 0);
+}

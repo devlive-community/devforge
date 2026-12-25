@@ -32,6 +32,13 @@ test("a call that never ran is told from a failed one", () => {
 test("calls are summed up by what they act on", () => {
   assert.equal(summary("read_file", { path: "a.rs" }), "a.rs");
   assert.equal(summary("terminal_command", { command: "cargo test" }), "cargo test");
+  assert.equal(
+    summary("refactor_symbol", { path: "a.rs", symbol: "one", action: "rename", newName: "two" }),
+    "rename one → two (a.rs)",
+  );
+  assert.equal(summary("find_usages", { path: "a.rs", symbol: "one" }), "one (a.rs)");
+  assert.equal(summary("run_tests", { path: "ATest.java", test: "adds" }), "ATest.java › adds");
+  assert.equal(summary("run_configuration", { name: "App" }), "App");
   assert.equal(summary("move_file", { from: "a", to: "b" }), "a → b");
   assert.equal(summary("list_dir", {}), "");
   assert.deepEqual(editOf(edit), { before: "x", after: "y" });

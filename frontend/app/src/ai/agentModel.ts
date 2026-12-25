@@ -79,14 +79,21 @@ function field(input: unknown, name: string): string | undefined {
   return undefined;
 }
 
-/** What a call is about, in a few words: its path, command, pattern or query. */
+/** What a call is about, in a few words: its path, command, pattern, query or name in the code. */
 export function summary(name: string, input: unknown): string {
   if (name === "move_file") {
     const from = field(input, "from");
     const to = field(input, "to");
     return from && to ? `${from} → ${to}` : "";
   }
-  for (const key of ["command", "path", "pattern", "query"]) {
+  const symbol = field(input, "symbol");
+  if (symbol !== undefined) {
+    const words = [field(input, "action") ?? field(input, "direction") ?? "", symbol].filter(Boolean).join(" ");
+    const to = field(input, "newName") ?? field(input, "folder");
+    return `${words}${to ? ` → ${to}` : ""} (${field(input, "path") ?? ""})`;
+  }
+  if (name === "run_tests") return [field(input, "path"), field(input, "test")].filter(Boolean).join(" › ");
+  for (const key of ["command", "path", "pattern", "query", "name"]) {
     const value = field(input, key);
     if (value !== undefined) return value;
   }
@@ -176,7 +183,16 @@ export function relativeTo(root: string | null, path: string): string {
   return folder && file.startsWith(`${folder}/`) ? file.slice(folder.length + 1) : file;
 }
 
-const ON_A_FILE = new Set(["read_file", "edit_file", "create_file", "get_diagnostics"]);
+const ON_A_FILE = new Set([
+  "read_file",
+  "edit_file",
+  "create_file",
+  "get_diagnostics",
+  "find_usages",
+  "find_declaration",
+  "show_hierarchy",
+  "run_tests",
+]);
 
 /** The file a call is about, from the project's folder, and the text it put there. */
 export function placeOf(call: Call): { path: string; text?: string } | null {

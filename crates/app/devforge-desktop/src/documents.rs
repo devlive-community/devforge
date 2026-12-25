@@ -394,7 +394,11 @@ impl Documents {
         let snapshot = self.manager.open(&path, FALLBACK_ENCODING)?;
         let first = {
             let mut shadows = lock(&self.shadows);
-            let first = !shadows.texts.contains_key(&snapshot.id);
+            // One only borrowed (see `borrow_file`) has not taken its unsaved changes yet.
+            let first = !shadows
+                .opened
+                .values()
+                .any(|open| open.contains(&snapshot.id));
             shadows
                 .texts
                 .entry(snapshot.id)
@@ -719,6 +723,23 @@ impl Documents {
             }
         }
         Ok(())
+    }
+
+    /// Opens the file at `path` for the IDE's own use, shown by no window: nobody is told, and
+    /// the unsaved changes kept for it stay where they are. [`Self::give_back`] ends it.
+    pub fn borrow_file(&self, path: &Path) -> Result<DocumentSnapshot> {
+        let path = VfsPath::from_local(path)?;
+        let snapshot = self.manager.open(&path, FALLBACK_ENCODING)?;
+        lock(&self.shadows)
+            .texts
+            .entry(snapshot.id)
+            .or_insert_with(|| snapshot.text.clone());
+        Ok(snapshot)
+    }
+
+    /// Ends one [`Self::borrow_file`] of `id`.
+    pub fn give_back(&self, id: DocumentId) -> Result<()> {
+        self.release(id).map(drop)
     }
 
     /// Releases one open of `id` by `window`.

@@ -127,17 +127,9 @@ fn symbols_and_problems_come_from_the_ide() {
             symbols.run(cx, &json!({ "query": "Foo" })).expect("s").text,
             "FooImpl — src/a.rs:2"
         );
-        let problems = GetDiagnostics(Arc::clone(&fake.ide));
         assert_eq!(
-            problems.run(cx, &json!({})).expect("all").text,
+            open_problems(&fake.ide, cx.root, cx.ignore),
             "src/a.rs:2: error: duplicate (rust)"
-        );
-        assert_eq!(
-            problems
-                .run(cx, &json!({ "path": "README.md" }))
-                .expect("one")
-                .text,
-            "README.md: not open in an editor"
         );
     });
 }
