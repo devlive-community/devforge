@@ -1,0 +1,43 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "search_text",
+          "input": {
+            "query": "average"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2300,
+        "output": 90
+      }
+    },
+    {
+      "sees": "src/stats.js",
+      "calls": [
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/stats.js",
+            "oldText": "  return sum(values) / values.length;",
+            "newText": "  if (values.length === 0) return 0;\n  return sum(values) / values.length;"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2600,
+        "output": 90
+      }
+    },
+    {
+      "sees": "Changed src/stats.js",
+      "text": "average now gives 0 for an empty list.",
+      "usage": {
+        "input": 2900,
+        "output": 40
+      }
+    }
+  ]
+}

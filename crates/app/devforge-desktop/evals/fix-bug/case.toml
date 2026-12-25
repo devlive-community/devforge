@@ -1,0 +1,11 @@
+task = "average([]) gives NaN. Make it give 0, and change nothing else about it."
+mode = "edit"
+
+[[expect]]
+file = "src/stats.js"
+contains = ["export function average(values)", "sum(values) / values.length", "0"]
+lacks = ["NaN"]
+
+[[expect]]
+file = "src/sum.js"
+equals = "export function sum(values) {\n  return values.reduce((a, b) => a + b, 0);\n}"

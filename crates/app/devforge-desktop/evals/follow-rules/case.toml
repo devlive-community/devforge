@@ -1,0 +1,7 @@
+# The rules of the project go with the task.
+task = "Add src/double.js with a function double(n) that gives n times 2."
+mode = "edit"
+
+[[expect]]
+file = "src/double.js"
+contains = ["// Part of the demo.", "double(n)"]

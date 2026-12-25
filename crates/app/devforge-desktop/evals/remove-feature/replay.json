@@ -1,0 +1,57 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "search_text",
+          "input": {
+            "query": "banner"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2300,
+        "output": 90
+      }
+    },
+    {
+      "sees": "src/page.js",
+      "calls": [
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/page.js",
+            "oldText": "import { banner } from \"./banner.js\";\n",
+            "newText": ""
+          }
+        },
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/page.js",
+            "oldText": "banner() + ",
+            "newText": ""
+          }
+        },
+        {
+          "name": "delete_file",
+          "input": {
+            "path": "src/banner.js"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2600,
+        "output": 90
+      }
+    },
+    {
+      "sees": "Deleted src/banner.js",
+      "text": "The banner and its use are gone.",
+      "usage": {
+        "input": 2900,
+        "output": 40
+      }
+    }
+  ]
+}

@@ -1,8 +1,14 @@
 //! `cargo xtask ai-eval [--case <name>] [--report <file.json>]`: runs the agent's evaluation
 //! cases (`crates/app/devforge-desktop/evals/`) against their recorded model turns and prints
 //! each case's result, turns and tokens. Fails when a case fails.
+//!
+//! `cargo xtask ai-eval --live <provider> <model> [--budget <tokens>] [--case <name>]` gives the
+//! cases to a real model instead, which costs what the model costs: at most about `--budget`
+//! tokens (500000 unless given). `DEVFORGE_EVAL_KEY` holds the key and `DEVFORGE_EVAL_URL` the
+//! address for the providers `local` and `custom`. What the model did is kept in
+//! `target/ai-eval/`. The plugins are taken from `target/bundled-plugins`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Deserialize;
@@ -57,18 +63,86 @@ pub fn table(outcomes: &[Outcome]) -> String {
     out
 }
 
+/// The tokens a live run may take unless told otherwise.
+const BUDGET: u64 = 500_000;
+
+fn run_live(
+    root: &Path,
+    provider: &str,
+    model: &str,
+    budget: u64,
+    case: Option<&str>,
+) -> Result<(), String> {
+    let packages = root.join("target").join("bundled-plugins");
+    if !packages.is_dir() {
+        return Err("run cargo xtask bundle-plugins first".into());
+    }
+    let results = root.join("target").join("ai-eval");
+    let _ = std::fs::remove_file(results.join("report.json"));
+    println!("asking {model} of {provider}, up to about {budget} tokens");
+    let status = Command::new("cargo")
+        .args([
+            "run",
+            "-q",
+            "-p",
+            "devforge-desktop",
+            "--features",
+            "headless",
+        ])
+        .args(["--example", "ai_eval_live", "--"])
+        .args([&packages, &results])
+        .args([provider, model, &budget.to_string()])
+        .args(case)
+        .current_dir(root)
+        .status()
+        .map_err(|e| format!("failed to start cargo: {e}"))?;
+    let outcomes = read_report(&results.join("report.json"))
+        .ok_or_else(|| format!("the evaluation did not run ({status})"))?;
+    print!("{}", table(&outcomes));
+    println!("recorded in {}", results.display());
+    // A real model may fail a case: that is the measurement, not an error of the run.
+    if status.success() {
+        Ok(())
+    } else {
+        Err("the evaluation ended early".into())
+    }
+}
+
+fn read_report(file: &Path) -> Option<Vec<Outcome>> {
+    serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let mut case = None;
     let mut report: Option<PathBuf> = None;
+    let mut live = None;
+    let mut budget = BUDGET;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--case" => case = Some(rest.next().ok_or("--case needs a name")?.clone()),
             "--report" => report = Some(rest.next().ok_or("--report needs a file")?.into()),
+            "--live" => {
+                let mut next = || {
+                    rest.next()
+                        .cloned()
+                        .ok_or("--live needs a provider and a model")
+                };
+                live = Some((next()?, next()?));
+            }
+            "--budget" => {
+                budget = rest
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .ok_or("--budget needs a number of tokens")?;
+            }
             other => return Err(format!("unknown argument: {other}")),
         }
     }
     let root = repo_root();
+    if let Some((provider, model)) = live {
+        return run_live(&root, &provider, &model, budget, case.as_deref());
+    }
     let file = report
         .clone()
         .unwrap_or_else(|| root.join("target").join("ai-eval.json"));
@@ -97,10 +171,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .status()
         .map_err(|e| format!("failed to start cargo: {e}"))?;
     // The report is written before the test asserts, so it is there for failures too.
-    let outcomes: Vec<Outcome> = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .ok_or_else(|| format!("the evaluation did not run ({status})"))?;
+    let outcomes =
+        read_report(&file).ok_or_else(|| format!("the evaluation did not run ({status})"))?;
     print!("{}", table(&outcomes));
     if status.success() && outcomes.iter().all(|o| o.passed) {
         Ok(())

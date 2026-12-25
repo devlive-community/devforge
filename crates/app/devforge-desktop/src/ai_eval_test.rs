@@ -2,7 +2,13 @@ use std::path::Path;
 
 use serde_json::json;
 
-use super::{Expect, Recording, Turn, cases, check, run_case};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use devforge_ai::{Ai, ProviderDef, Route};
+use devforge_base::PluginId;
+
+use super::{Expect, Recording, Replay, Turn, cases, check, run_case, run_live};
 
 /// Every case under `evals/` passes; `cargo xtask ai-eval` runs this with a report file and,
 /// to run one case, its name.
@@ -13,7 +19,10 @@ fn every_case_passes() {
     let outcomes: Vec<_> = cases(&root)
         .into_iter()
         .filter(|dir| only.as_deref().is_none_or(|name| dir.ends_with(name)))
-        .map(|dir| run_case(&dir).expect("case"))
+        .map(|dir| {
+            let work = tempfile::tempdir().expect("work");
+            run_case(&dir, work.path()).expect("case")
+        })
         .collect();
     assert!(!outcomes.is_empty(), "no case");
     if let Ok(report) = std::env::var("DEVFORGE_AI_EVAL_REPORT") {
@@ -55,7 +64,8 @@ fn a_recording_that_no_longer_fits_fails_the_case() {
         serde_json::to_string(&recording).expect("json"),
     )
     .expect("replay");
-    let outcome = run_case(&case).expect("run");
+    let work = tempfile::tempdir().expect("work");
+    let outcome = run_case(&case, work.path()).expect("run");
     assert!(!outcome.passed);
     assert!(
         outcome.failures[0].contains("beta"),
@@ -80,4 +90,45 @@ fn files_are_checked_against_what_is_expected() {
         ["a.txt still holds \"two\""]
     );
     assert_eq!(check(dir.path(), &[expect("b.txt")]), ["b.txt is missing"]);
+}
+
+#[test]
+fn a_live_run_is_recorded_and_ends_with_its_budget() {
+    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("evals/fix-bug");
+    let text = std::fs::read_to_string(case.join("replay.json")).expect("replay");
+    let recorded: Recording = serde_json::from_str(&text).expect("json");
+    let run = |budget: u64| {
+        // The model is a recording here too, reached as a real one is.
+        let ai = Arc::new(Ai::new(Arc::new(Replay::new(recorded.clone()))));
+        ai.add(ProviderDef {
+            id: "org.example.models.one".into(),
+            plugin: PluginId::parse("org.example.models").expect("id"),
+            title: "one".into(),
+            implementation: "provider".into(),
+            models: vec![],
+            dynamic_models: false,
+            hosts: vec![],
+        });
+        let route = Route {
+            provider: "org.example.models.one".into(),
+            model: "m".into(),
+            effort: None,
+        };
+        let work = tempfile::tempdir().expect("work");
+        let left = Arc::new(AtomicU64::new(budget));
+        let ran = run_live(&case, work.path(), &ai, &route, &left).expect("run");
+        (ran, left.load(Ordering::SeqCst))
+    };
+    let ((outcome, recording), left) = run(1_000_000);
+    assert!(outcome.passed, "{:?}", outcome.failures);
+    assert_eq!(recording.turns.len(), recorded.turns.len());
+    assert_eq!(recording.turns[1].calls[0].name, "edit_file");
+    assert_eq!(
+        left,
+        1_000_000 - outcome.input_tokens - outcome.output_tokens
+    );
+    let ((outcome, recording), left) = run(1);
+    assert!(!outcome.passed);
+    assert_eq!((recording.turns.len(), left), (1, 0));
+    assert!(outcome.failures[0].contains("eval.budget-spent"));
 }

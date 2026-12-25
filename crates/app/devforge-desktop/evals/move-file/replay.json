@@ -1,0 +1,50 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "search_text",
+          "input": {
+            "query": "helpers"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2300,
+        "output": 90
+      }
+    },
+    {
+      "sees": "src/main.js",
+      "calls": [
+        {
+          "name": "move_file",
+          "input": {
+            "from": "src/helpers.js",
+            "to": "src/lib/text.js"
+          }
+        },
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "src/main.js",
+            "oldText": "./helpers.js",
+            "newText": "./lib/text.js"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2600,
+        "output": 90
+      }
+    },
+    {
+      "sees": "Changed src/main.js",
+      "text": "Moved the helpers and updated the import.",
+      "usage": {
+        "input": 2900,
+        "output": 40
+      }
+    }
+  ]
+}

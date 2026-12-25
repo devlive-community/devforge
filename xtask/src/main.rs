@@ -56,6 +56,9 @@ fn print_usage() {
         "  ai-eval [--case <name>] [--report <file.json>]  run the agent's evaluation cases on their recordings"
     );
     println!(
+        "  ai-eval --live <provider> <model> [--budget <tokens>] [--case <name>]  the same with a real model, at its cost"
+    );
+    println!(
         "  bench [--quick] [--baseline <results.json>] [--fail-on-regression]  run the editor benchmarks against perf-budgets.toml"
     );
     println!(

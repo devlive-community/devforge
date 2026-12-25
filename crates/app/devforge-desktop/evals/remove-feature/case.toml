@@ -1,0 +1,11 @@
+task = "Remove the beta banner: its file, and every use of it."
+mode = "edit"
+
+[[expect]]
+file = "src/banner.js"
+absent = true
+
+[[expect]]
+file = "src/page.js"
+contains = ["title()"]
+lacks = ["banner"]

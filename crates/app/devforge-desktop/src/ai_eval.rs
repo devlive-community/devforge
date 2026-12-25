@@ -26,15 +26,21 @@
 //!
 //! The calls the agent asks the user about are approved: the case measures what the agent does,
 //! not the user.
+//!
+//! `cargo xtask ai-eval --live <provider> <model>` gives the same tasks to a real model
+//! ([`run_live`]) and keeps what it did as a recording. Such a run costs what the model costs, so
+//! it ends once it took its budget of tokens; and since nobody watches it, commands are not
+//! among its tools.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use devforge_ai::agent::Risk;
 use devforge_ai::{
-    AgentMode, Ai, Answer, Backend, Block, Delta, ModelInfo, ProviderDef, Request, StopReason,
-    Usage,
+    AgentMode, Ai, Answer, Backend, Block, Delta, ModelInfo, ProviderDef, Request, RetryPolicy,
+    Route, StopReason, Usage,
 };
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_refactor::Files;
@@ -50,6 +56,7 @@ use crate::settings::SettingsService;
 
 /// How long a case may run.
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
+const LIVE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -134,6 +141,7 @@ fn last_text(request: &Request) -> String {
 }
 
 /// Answers each request with the next recorded turn.
+#[derive(Debug)]
 pub struct Replay {
     turns: Vec<Turn>,
     next: AtomicUsize,
@@ -219,6 +227,61 @@ impl Backend for Replay {
     }
 }
 
+/// Hands each request to a real model and keeps its answers.
+struct Live {
+    ai: Arc<Ai>,
+    route: Route,
+    turns: Mutex<Vec<Turn>>,
+    /// The tokens all cases may still take.
+    left: Arc<AtomicU64>,
+    trouble: Mutex<Option<String>>,
+}
+
+impl Backend for Live {
+    fn stream(
+        &self,
+        _provider: &ProviderDef,
+        _model: &str,
+        request: &Request,
+        token: &CancellationToken,
+        sink: &mut dyn FnMut(Delta),
+    ) -> Result<()> {
+        let fail = |error: Error| {
+            *self.trouble.lock().expect("trouble") = Some(error.to_string());
+            error
+        };
+        if self.left.load(Ordering::SeqCst) == 0 {
+            return Err(fail(Error::new("eval.budget-spent")));
+        }
+        let response = self
+            .ai
+            .run(&self.route, request, token, &mut |delta| {
+                sink(delta.clone())
+            })
+            .map_err(fail)?;
+        let usage = response.usage;
+        let took = usage.input + usage.output + usage.cache_read + usage.cache_write;
+        let _ = self
+            .left
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                Some(left.saturating_sub(took))
+            });
+        let mut turn = Turn {
+            usage,
+            ..Turn::default()
+        };
+        for block in response.message.content {
+            match block {
+                Block::Text { text, .. } => turn.text.push_str(&text),
+                Block::ToolUse { name, input, .. } => turn.calls.push(Call { name, input }),
+                _ => {}
+            }
+        }
+        self.turns.lock().expect("turns").push(turn);
+        Ok(())
+    }
+}
+
 /// Files on disk, for change sets.
 struct Disk;
 
@@ -237,6 +300,9 @@ impl Files for Disk {
         std::fs::write(path, text).map_err(|e| io(&e))
     }
     fn rename(&mut self, from: &Path, to: &Path) -> Result<()> {
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| io(&e))?;
+        }
         std::fs::rename(from, to).map_err(|e| io(&e))
     }
     fn delete(&mut self, path: &Path) -> Result<()> {
@@ -288,12 +354,19 @@ pub fn check(root: &Path, expect: &[Expect]) -> Vec<String> {
     failures
 }
 
-fn agents(backend: Arc<dyn Backend>) -> Result<(Arc<Agents>, Arc<SettingsService>)> {
+fn agents(
+    backend: Arc<dyn Backend>,
+    commands: bool,
+) -> Result<(Arc<Agents>, Arc<SettingsService>)> {
     let platform = PluginId::parse(crate::i18n::PLATFORM)?;
     let settings = Arc::new(SettingsService::new(&platform, None)?);
     let store = Arc::new(Store::in_memory()?);
     let egress = Arc::new(Egress::new(Arc::clone(&settings), Arc::clone(&store))?);
-    let ai = Arc::new(Ai::new(backend));
+    // A real model's service is asked again by its own `Ai`.
+    let ai = Arc::new(Ai::new(backend).with_retry(RetryPolicy {
+        attempts: 1,
+        ..RetryPolicy::default()
+    }));
     ai.add(ProviderDef {
         id: "org.devlive.devforge.eval.replay".into(),
         plugin: PluginId::parse("org.devlive.devforge.eval")?,
@@ -326,38 +399,129 @@ fn agents(backend: Arc<dyn Backend>) -> Result<(Arc<Agents>, Arc<SettingsService
         |path| std::fs::read_to_string(path).ok(),
         |undo| undo.undo(&mut Disk),
     );
-    agents.add_tools(crate::ai_ide_tools::tools(&Arc::new(Ide {
+    let mut tools = crate::ai_ide_tools::tools(&Arc::new(Ide {
         symbols: Box::new(|_, _, _| Vec::new()),
         problems: Box::new(|_| None),
         open_files: Box::new(Vec::new),
         apply: Box::new(|set| devforge_refactor::apply(&set, &mut Disk)),
-    })));
+    }));
+    tools.retain(|tool| commands || tool.spec().risk != Risk::Execute);
+    agents.add_tools(tools);
+    agents.add_tool(Arc::new(crate::ai_skills::UseSkill));
     Ok((agents, settings))
 }
 
-/// Runs case `dir` with the model `backend`, which has `replay` say what went wrong.
-pub fn run_case(dir: &Path) -> Result<Outcome> {
-    let name = dir
-        .file_name()
+fn name_of(dir: &Path) -> String {
+    dir.file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let read = |file: &str| {
-        std::fs::read_to_string(dir.join(file)).map_err(|e| {
-            Error::new("eval.io").with("reason", format!("{}: {e}", dir.join(file).display()))
-        })
-    };
-    let case: Case = toml::from_str(&read("case.toml")?)
-        .map_err(|e| Error::new("eval.case-invalid").with("reason", e.to_string()))?;
-    let recording: Recording = serde_json::from_str(&read("replay.json")?)
+        .unwrap_or_default()
+}
+
+fn read(dir: &Path, file: &str) -> Result<String> {
+    std::fs::read_to_string(dir.join(file)).map_err(|e| {
+        Error::new("eval.io").with("reason", format!("{}: {e}", dir.join(file).display()))
+    })
+}
+
+/// Runs case `dir` on its recording, in the empty folder `work`.
+pub fn run_case(dir: &Path, work: &Path) -> Result<Outcome> {
+    let recording: Recording = serde_json::from_str(&read(dir, "replay.json")?)
         .map_err(|e| Error::new("eval.case-invalid").with("reason", e.to_string()))?;
     let tokens = recording
         .turns
         .iter()
         .fold((0, 0), |(i, o), t| (i + t.usage.input, o + t.usage.output));
     let replay = Arc::new(Replay::new(recording));
-    let (agents, _settings) = agents(Arc::clone(&replay) as Arc<dyn Backend>)?;
-    let project = tempfile::tempdir().map_err(|e| io(&e))?;
-    let root: PathBuf = project.path().canonicalize().map_err(|e| io(&e))?;
+    let ran = carry_out(
+        dir,
+        work,
+        Arc::clone(&replay) as Arc<dyn Backend>,
+        true,
+        CASE_TIMEOUT,
+    )?;
+    let mut failures = ran.late;
+    if let Some(trouble) = replay.trouble.lock().expect("trouble").take() {
+        failures.push(trouble);
+    }
+    let turns = replay.next.load(Ordering::SeqCst);
+    let recorded = replay.turns.len();
+    if failures.is_empty() && turns < recorded {
+        failures.push(format!(
+            "the run ended after {turns} of {recorded} recorded turns"
+        ));
+    }
+    failures.extend(ran.wrong);
+    Ok(Outcome {
+        case: name_of(dir),
+        passed: failures.is_empty(),
+        finish: ran.finish,
+        turns,
+        input_tokens: tokens.0,
+        output_tokens: tokens.1,
+        failures,
+    })
+}
+
+/// Runs case `dir` with the model of `route`, in the empty folder `work`, taking its tokens off
+/// `left`. Also gives what the model did, as a recording.
+pub fn run_live(
+    dir: &Path,
+    work: &Path,
+    ai: &Arc<Ai>,
+    route: &Route,
+    left: &Arc<AtomicU64>,
+) -> Result<(Outcome, Recording)> {
+    let live = Arc::new(Live {
+        ai: Arc::clone(ai),
+        route: route.clone(),
+        turns: Mutex::default(),
+        left: Arc::clone(left),
+        trouble: Mutex::default(),
+    });
+    let ran = carry_out(
+        dir,
+        work,
+        Arc::clone(&live) as Arc<dyn Backend>,
+        false,
+        LIVE_TIMEOUT,
+    )?;
+    let mut failures = ran.late;
+    failures.extend(live.trouble.lock().expect("trouble").take());
+    failures.extend(ran.wrong);
+    let turns = std::mem::take(&mut *live.turns.lock().expect("turns"));
+    let sum = |of: fn(&Usage) -> u64| turns.iter().map(|turn| of(&turn.usage)).sum();
+    let outcome = Outcome {
+        case: name_of(dir),
+        passed: failures.is_empty(),
+        finish: ran.finish,
+        turns: turns.len(),
+        input_tokens: sum(|u| u.input + u.cache_read + u.cache_write),
+        output_tokens: sum(|u| u.output),
+        failures,
+    };
+    Ok((outcome, Recording { turns }))
+}
+
+/// How the run of a case ended.
+struct Ran {
+    finish: String,
+    /// Said when it took too long.
+    late: Vec<String>,
+    /// What the project is not as it should be.
+    wrong: Vec<String>,
+}
+
+fn carry_out(
+    dir: &Path,
+    work: &Path,
+    backend: Arc<dyn Backend>,
+    commands: bool,
+    limit: Duration,
+) -> Result<Ran> {
+    let case: Case = toml::from_str(&read(dir, "case.toml")?)
+        .map_err(|e| Error::new("eval.case-invalid").with("reason", e.to_string()))?;
+    let (agents, _settings) = agents(backend, commands)?;
+    let root: PathBuf = work.canonicalize().map_err(|e| io(&e))?;
     if dir.join("project").is_dir() {
         copy_dir(&dir.join("project"), &root).map_err(|e| io(&e))?;
     }
@@ -375,8 +539,8 @@ pub fn run_case(dir: &Path) -> Result<Outcome> {
     let id = started["session"]
         .as_i64()
         .ok_or_else(|| Error::new("eval.case-invalid").with("reason", "no session"))?;
-    let until = Instant::now() + CASE_TIMEOUT;
-    let mut failures = Vec::new();
+    let until = Instant::now() + limit;
+    let mut late = Vec::new();
     let finish = loop {
         let open = agents.open(id)?;
         for call in open["waiting"].as_array().into_iter().flatten() {
@@ -389,30 +553,16 @@ pub fn run_case(dir: &Path) -> Result<Outcome> {
             break session.and_then(|s| s.finish).unwrap_or_default();
         }
         if Instant::now() > until {
-            failures.push("the run took too long".to_string());
+            agents.cancel(id);
+            late.push("the run took too long".to_string());
             break "timeout".to_string();
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    if let Some(trouble) = replay.trouble.lock().expect("trouble").take() {
-        failures.push(trouble);
-    }
-    let turns = replay.next.load(Ordering::SeqCst);
-    let recorded = replay.turns.len();
-    if failures.is_empty() && turns < recorded {
-        failures.push(format!(
-            "the run ended after {turns} of {recorded} recorded turns"
-        ));
-    }
-    failures.extend(check(&root, &case.expect));
-    Ok(Outcome {
-        case: name,
-        passed: failures.is_empty(),
+    Ok(Ran {
         finish,
-        turns,
-        input_tokens: tokens.0,
-        output_tokens: tokens.1,
-        failures,
+        late,
+        wrong: check(&root, &case.expect),
     })
 }
 

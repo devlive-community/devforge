@@ -1,0 +1,49 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "use_skill",
+          "input": {
+            "name": "changelog"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "CHANGELOG.md"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2300,
+        "output": 90
+      }
+    },
+    {
+      "sees": "Closing a tab",
+      "calls": [
+        {
+          "name": "edit_file",
+          "input": {
+            "path": "CHANGELOG.md",
+            "oldText": "## Next\n",
+            "newText": "## Next\n- [perf] Search is faster.\n"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2600,
+        "output": 90
+      }
+    },
+    {
+      "sees": "Changed CHANGELOG.md",
+      "text": "Added the entry.",
+      "usage": {
+        "input": 2900,
+        "output": 40
+      }
+    }
+  ]
+}

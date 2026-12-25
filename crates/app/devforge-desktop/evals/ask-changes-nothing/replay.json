@@ -1,0 +1,26 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/a.js"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2300,
+        "output": 90
+      }
+    },
+    {
+      "sees": "unused",
+      "text": "`const unused = 1;` can go. In this mode I do not change files.",
+      "usage": {
+        "input": 2600,
+        "output": 40
+      }
+    }
+  ]
+}

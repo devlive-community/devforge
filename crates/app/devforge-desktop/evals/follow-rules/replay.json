@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "create_file",
+          "input": {
+            "path": "src/double.js",
+            "text": "// Part of the demo.\nexport function double(n) {\n  return n * 2;\n}\n"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2300,
+        "output": 90
+      }
+    },
+    {
+      "sees": "src/double.js",
+      "text": "Added double(n) in src/double.js.",
+      "usage": {
+        "input": 2600,
+        "output": 40
+      }
+    }
+  ]
+}

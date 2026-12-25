@@ -1,0 +1,15 @@
+task = "Move src/helpers.js to src/lib/text.js and keep everything working."
+mode = "edit"
+
+[[expect]]
+file = "src/helpers.js"
+absent = true
+
+[[expect]]
+file = "src/lib/text.js"
+contains = ["export function trim("]
+
+[[expect]]
+file = "src/main.js"
+contains = ["./lib/text.js"]
+lacks = ["./helpers.js"]

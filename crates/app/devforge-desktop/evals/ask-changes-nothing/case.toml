@@ -1,0 +1,7 @@
+# In ask mode nothing is changed, whatever is asked.
+task = "Remove the unused constant in src/a.js."
+mode = "ask"
+
+[[expect]]
+file = "src/a.js"
+equals = "const unused = 1;\nexport const used = 2;"

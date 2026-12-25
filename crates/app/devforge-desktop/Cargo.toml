@@ -28,6 +28,11 @@ path = "src/bin/devforge-server.rs"
 name = "page_host"
 required-features = ["headless"]
 
+# Runs the agent's evaluation cases with a real model (src/ai_eval.rs).
+[[example]]
+name = "ai_eval_live"
+required-features = ["headless"]
+
 [features]
 default = ["shell"]
 # The windows on this computer. Without it there is only the core, for `devforge-server`.
