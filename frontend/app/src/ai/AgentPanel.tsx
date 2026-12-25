@@ -152,6 +152,27 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
           <pre className="max-h-40 overflow-auto bg-success-soft p-2 whitespace-pre-wrap text-fg">{edit.after}</pre>
         </div>
       ) : null}
+      {state.subs ? (
+        <ul className="flex flex-col gap-0.5 border-t border-border px-2 py-1.5">
+          {state.subs.filter(Boolean).map((sub, i) => (
+            <li key={i} className="flex items-center gap-1.5">
+              <span role="img" aria-label={t(`ai.agent.sub.${sub.state}`)} className="flex w-3 shrink-0 justify-center">
+                {sub.state === "running" && !outcome && onAnswer ? (
+                  <Spinner className="size-3" />
+                ) : sub.state === "done" ? (
+                  <Check size={12} className="text-success" />
+                ) : (
+                  <CircleSlash size={12} className="text-fg-muted" />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-fg" title={sub.title}>
+                {sub.title}
+              </span>
+              {sub.doing && sub.state === "running" && !outcome && onAnswer ? <span className="shrink-0 font-mono text-fg-muted">{sub.doing}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {waiting && detail !== null ? (
         <pre className="max-h-60 overflow-auto border-t border-border p-2 font-mono text-[11px] break-words whitespace-pre-wrap text-fg">{detail}</pre>
       ) : null}

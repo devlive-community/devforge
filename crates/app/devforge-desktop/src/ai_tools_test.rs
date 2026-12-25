@@ -26,6 +26,7 @@ fn with<T>(root: &Path, f: impl FnOnce(&ToolCx<'_>) -> T) -> T {
         ignore: &ignore,
         token: &token,
         open_text: &open,
+        tell: &|_| {},
     })
 }
 

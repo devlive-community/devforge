@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 use crate::ai_agent_changes::{AgentChanges, ChangedFile};
 use crate::ai_context::{AiContext, Mention};
 use crate::ai_egress::{Egress, Exchange};
-use crate::ai_tools::{AgentTool, TextReader, ToolAnswer, ToolCx};
+use crate::ai_tools::{AgentTool, Progress, ProgressState, TextReader, ToolAnswer, ToolCx};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 
 pub const AI_APPROVAL_POINT: &str = "org.devlive.devforge.platform.aiApprovalPolicy";
@@ -522,7 +522,18 @@ impl Agents {
         let (workspace, finish) =
             row.ok_or_else(|| Error::new("ai.session-unknown").with("id", id))?;
         let running = lock(&self.live).contains_key(&id);
+        // What it said last, once it ended.
+        let answer = if running {
+            None
+        } else {
+            self.open(id)?["messages"]
+                .as_array()
+                .and_then(|all| all.iter().rfind(|message| message["role"] == "assistant"))
+                .and_then(|message| serde_json::from_value::<Message>(message.clone()).ok())
+                .map(|message| message.text())
+        };
         Ok(json!({
+            "answer": answer,
             "session": id,
             "workspace": workspace,
             "running": running,
@@ -546,6 +557,7 @@ impl Agents {
             .chain(self.plugin_tools.tools().iter())
             .map(|tool| tool.spec())
             .filter(|spec| spec.risk == Risk::Read)
+            .filter(|spec| !crate::ai_subagents::WATCHED_ONLY.contains(&spec.def.name.as_str()))
             .collect();
         let mut seen = HashSet::new();
         specs.retain(|spec| seen.insert(spec.def.name.clone()));
@@ -571,6 +583,7 @@ impl Agents {
             .cloned()
             .chain(self.plugin_tools.tools())
             .find(|tool| tool.spec().def.name == name)
+            .filter(|_| !crate::ai_subagents::WATCHED_ONLY.contains(&name))
             .ok_or_else(|| Error::new("ai.tool-unknown").with("tool", name))?;
         if tool.spec().risk != Risk::Read {
             return Err(Error::new("ai.tool-approval-required").with("tool", name));
@@ -586,6 +599,7 @@ impl Agents {
             ignore: &ignore,
             token,
             open_text,
+            tell: &|_| {},
         };
         let mut answer = tool.run(&cx, input)?;
         answer.undo = None;
@@ -900,6 +914,79 @@ impl Agents {
             }
         }
         tools
+    }
+
+    /// What the tools for `workspace` are.
+    pub(crate) fn specs(&self, workspace: &Path) -> Vec<ToolSpec> {
+        let tools = self.all_tools(Some(workspace));
+        tools.iter().map(|tool| tool.spec()).collect()
+    }
+
+    /// Runs the tool of `call`. Errors: the tool's, `ai.tool-unknown`.
+    pub(crate) fn run_tool(
+        &self,
+        workspace: &Path,
+        ignore: &Ignore,
+        token: &CancellationToken,
+        call: &Call,
+        tell: &dyn Fn(&[Progress]),
+    ) -> Result<crate::ai_tools::ToolAnswer> {
+        let tool = self
+            .all_tools(Some(workspace))
+            .into_iter()
+            .find(|tool| tool.spec().def.name == call.name)
+            .ok_or_else(|| Error::new("ai.tool-unknown").with("tool", call.name.as_str()))?;
+        self.with_tools(workspace, ignore, token, tell, |cx| {
+            tool.run(cx, &call.input)
+        })
+    }
+
+    /// What tools are given, for as long as `act` takes.
+    fn with_tools<T>(
+        &self,
+        workspace: &Path,
+        ignore: &Ignore,
+        token: &CancellationToken,
+        tell: &dyn Fn(&[Progress]),
+        act: impl FnOnce(&ToolCx<'_>) -> T,
+    ) -> T {
+        let none = |_: &Path| None;
+        let open_text: &TextReader = match self.open_text.get() {
+            Some(reader) => reader.as_ref(),
+            None => &none,
+        };
+        act(&ToolCx {
+            root: workspace,
+            ignore,
+            token,
+            open_text,
+            tell,
+        })
+    }
+
+    /// Lends the plugins' tools what writes the files they changed.
+    pub fn lend(&self, ide: &Arc<crate::ai_ide_tools::Ide>) {
+        self.plugin_tools.set_ide(ide);
+    }
+
+    /// Sends `request` for the project `workspace`, `files` having gone into it.
+    pub(crate) fn exchange(
+        &self,
+        workspace: &Path,
+        route: &Route,
+        files: &BTreeSet<String>,
+        request: &Request,
+        token: &CancellationToken,
+        sink: &mut dyn FnMut(&Delta),
+    ) -> Result<Response> {
+        let exchange = Exchange {
+            workspace: Some(workspace.to_path_buf()),
+            role: ROLE.into(),
+            files: files.iter().cloned().collect(),
+        };
+        self.egress
+            .send(&self.ai, &exchange, route, request, token, sink)
+            .map(|sent| sent.response)
     }
 
     /// The modes, and which of them `workspace` may use.
@@ -1272,7 +1359,7 @@ impl Agents {
         })
     }
 
-    fn record(&self, session: i64, step: &Value) {
+    pub(crate) fn record(&self, session: i64, step: &Value) {
         let text = step.to_string();
         let stored = self.store.with(|db| {
             db.execute(
@@ -1375,7 +1462,7 @@ struct RunHost {
     unattended: bool,
 }
 
-fn cut(mut text: String) -> String {
+pub(crate) fn cut(mut text: String) -> String {
     if text.len() > RESULT_CHARS {
         let mut end = RESULT_CHARS;
         while !text.is_char_boundary(end) {
@@ -1389,23 +1476,26 @@ fn cut(mut text: String) -> String {
 
 impl RunHost {
     fn exchange(&mut self, request: &Request, sink: &mut dyn FnMut(&Delta)) -> Result<Response> {
-        let exchange = Exchange {
-            workspace: Some(self.workspace.clone()),
-            role: ROLE.into(),
-            files: self.files.iter().cloned().collect(),
-        };
-        self.agents
-            .egress
-            .send(
-                &self.agents.ai,
-                &exchange,
-                &self.route,
-                request,
-                &self.token,
-                sink,
-            )
-            .map(|sent| sent.response)
+        self.agents.exchange(
+            &self.workspace,
+            &self.route,
+            &self.files,
+            request,
+            &self.token,
+            sink,
+        )
     }
+}
+
+/// The step that tells how part `index` of call `id` is getting on.
+pub(crate) fn sub_step(id: &str, index: usize, part: &Progress) -> Value {
+    let mut step = json!({ "kind": "sub", "id": id, "index": index });
+    if let (Some(step), Ok(Value::Object(part))) =
+        (step.as_object_mut(), serde_json::to_value(part))
+    {
+        step.extend(part);
+    }
+    step
 }
 
 impl Host for RunHost {
@@ -1475,30 +1565,37 @@ impl Host for RunHost {
     }
 
     fn run(&mut self, call: &Call) -> Outcome {
-        let tool = self
-            .agents
-            .all_tools(Some(&self.workspace))
-            .into_iter()
-            .find(|tool| tool.spec().def.name == call.name);
-        let Some(tool) = tool else {
-            return Outcome::error(format!("There is no tool named \"{}\".", call.name));
-        };
         let ignore = self
             .ignore
             .get_or_insert_with(|| Egress::ignore(&self.workspace))
             .clone();
-        let none = |_: &Path| None;
-        let open_text: &TextReader = match self.agents.open_text.get() {
-            Some(reader) => reader.as_ref(),
-            None => &none,
+        if call.name == crate::ai_subagents::TOOL {
+            let asker = crate::ai_subagents::Asker {
+                agents: Arc::clone(&self.agents),
+                session: self.session,
+                call: call.id.clone(),
+                workspace: self.workspace.clone(),
+                route: self.route.clone(),
+                token: self.token.clone(),
+                ignore,
+            };
+            return crate::ai_subagents::investigate(&asker, &call.input);
+        }
+        let told = std::cell::RefCell::new(Vec::<Progress>::new());
+        let tell = |parts: &[Progress]| {
+            let mut told = told.borrow_mut();
+            for (index, part) in parts.iter().enumerate() {
+                if told.get(index) != Some(part) {
+                    self.agents
+                        .record(self.session, &sub_step(&call.id, index, part));
+                }
+            }
+            *told = parts.to_vec();
         };
-        let cx = ToolCx {
-            root: &self.workspace,
-            ignore: &ignore,
-            token: &self.token,
-            open_text,
-        };
-        match tool.run(&cx, &call.input) {
+        let ran = self
+            .agents
+            .run_tool(&self.workspace, &ignore, &self.token, call, &tell);
+        match ran {
             Ok(mut answer) => {
                 let read = answer.files.iter().map(String::as_str);
                 self.rules.touch(&self.workspace, &ignore, read);
@@ -1529,7 +1626,13 @@ impl Host for RunHost {
                             .iter()
                             .map(|change| change.path.clone())
                             .collect();
-                        let mut errors = crate::ai_code_tools::errors_in(code, &cx, &files);
+                        let mut errors = self.agents.with_tools(
+                            &self.workspace,
+                            &ignore,
+                            &self.token,
+                            &|_| {},
+                            |cx| crate::ai_code_tools::errors_in(code, cx, &files),
+                        );
                         if !errors.is_empty() {
                             errors.truncate(ERRORS_TOLD);
                             answer
@@ -1541,7 +1644,18 @@ impl Host for RunHost {
                 self.files.extend(answer.files);
                 Outcome::ok(cut(answer.text))
             }
-            Err(error) => Outcome::error(format!("Error: {error}")),
+            Err(error) => {
+                // What was still going on ended with the call.
+                let parts: Vec<Progress> = told.borrow().clone();
+                let ended = |mut part: Progress| {
+                    if part.state == ProgressState::Running {
+                        part.state = ProgressState::Failed;
+                    }
+                    part
+                };
+                tell(&parts.into_iter().map(ended).collect::<Vec<_>>());
+                Outcome::error(format!("Error: {error}"))
+            }
         }
     }
 

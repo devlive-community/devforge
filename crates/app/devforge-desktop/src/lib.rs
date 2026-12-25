@@ -22,6 +22,7 @@ mod ai_paths;
 mod ai_plugin_tools;
 mod ai_providers;
 mod ai_rules;
+mod ai_subagents;
 mod ai_task_list;
 mod ai_tools;
 mod annotations;

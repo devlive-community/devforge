@@ -1064,6 +1064,7 @@ impl Core {
             &translations,
         ));
         ai_agents.add_tools(crate::ai_ide_tools::tools(&ide));
+        ai_agents.lend(&ide);
         let (reach, applying) = (Arc::downgrade(&documents), Arc::clone(&refactorings));
         let code = crate::ai_code_reach::Links {
             documents: Arc::downgrade(&documents),
@@ -1084,6 +1085,7 @@ impl Core {
         let code = Arc::new(code);
         ai_agents.add_tools(crate::ai_code_tools::tools(&code, &ide));
         ai_agents.add_tool(Arc::new(crate::ai_task_list::UpdateTasks));
+        ai_agents.add_tool(Arc::new(crate::ai_subagents::Investigate));
         ai_agents.set_code(code);
         ai_context.set_problems(move |root, ignore| {
             crate::ai_ide_tools::open_problems(&ide, root, ignore)

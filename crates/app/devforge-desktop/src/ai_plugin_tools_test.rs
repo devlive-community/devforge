@@ -92,6 +92,7 @@ fn tools_run_in_the_plugin_and_keep_ignored_files_home() {
         ignore: &ignore,
         token: &token,
         open_text: &open,
+        tell: &|_| {},
     };
     let answer = found[0].run(&cx, &json!({})).expect("run");
     assert_eq!(answer.text, "git_status in /w");
@@ -125,4 +126,97 @@ fn the_git_plugin_declares_its_agent_tools() {
         .map(|payload| tool_def(&manifest, payload).expect("tool").spec.def.name)
         .collect();
     assert_eq!(names, ["git_status", "git_diff", "git_log"]);
+}
+
+#[test]
+fn a_long_call_is_asked_again_and_its_changes_are_written_or_refused() {
+    use std::sync::{Arc, Mutex};
+
+    let project = tempfile::tempdir().expect("project");
+    let root = project.path();
+    std::fs::write(root.join("a.txt"), "one\ntwo\n").expect("a");
+    let mut long = payload("work");
+    long["risk"] = json!("execute");
+    let tools = PluginTools::default();
+    tools.add(tool_def(&manifest(), &long).expect("tool"));
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&calls);
+    tools.set_caller(move |_, _, method, args, _| {
+        seen.lock()
+            .expect("calls")
+            .push((method.to_string(), args.clone()));
+        Ok(match method {
+            "run" => json!({ "pending": 7, "progress": [{ "title": "A", "state": "running" }] }),
+            "poll" => json!({
+                "text": "Worked.",
+                "keep": [1],
+                "changes": [
+                    { "path": "a.txt", "before": "one\ntwo\n", "after": "one\n2\n" },
+                    { "path": "b.txt", "after": "new\n" }
+                ]
+            }),
+            _ => Value::Null,
+        })
+    });
+    let applied = Arc::new(Mutex::new(Vec::new()));
+    let sets = Arc::clone(&applied);
+    tools.set_ide(&Arc::new(crate::ai_ide_tools::Ide {
+        symbols: Box::new(|_, _, _| Vec::new()),
+        problems: Box::new(|_| None),
+        open_files: Box::new(Vec::new),
+        apply: Box::new(move |set| {
+            sets.lock().expect("sets").push(set);
+            Ok(devforge_refactor::Undo::default())
+        }),
+    }));
+    let told = Mutex::new(Vec::new());
+    let token = CancellationToken::new();
+    let run = || {
+        tools.tools()[0].run(
+            &ToolCx {
+                root,
+                ignore: &Ignore::default(),
+                token: &token,
+                open_text: &|_: &Path| None,
+                tell: &|parts| told.lock().expect("told").push(parts.to_vec()),
+            },
+            &json!({}),
+        )
+    };
+    let answer = run().expect("worked");
+    assert_eq!(answer.text, "Worked.");
+    assert!(answer.undo.is_some());
+    assert_eq!(told.lock().expect("told")[0][0].title, "A");
+    {
+        let sets = applied.lock().expect("sets");
+        assert_eq!(sets[0].changes.len(), 2);
+        let devforge_refactor::Operation::Edit { edits } = &sets[0].changes[0].operation else {
+            panic!("an edit");
+        };
+        assert_eq!(
+            (edits[0].start, edits[0].end, edits[0].text.as_str()),
+            (4, 7, "2")
+        );
+    }
+    let last = |calls: &Mutex<Vec<(String, Value)>>| {
+        calls.lock().expect("calls").last().cloned().expect("call")
+    };
+    let (method, args) = last(&calls);
+    assert_eq!(method, "applied");
+    assert_eq!((&args["keep"], &args["refused"]), (&json!([1]), &json!([])));
+
+    // The user changed a file meanwhile: nothing is written.
+    std::fs::write(root.join("a.txt"), "mine\n").expect("a");
+    let answer = run().expect("refused");
+    assert!(answer.undo.is_none());
+    assert!(answer.text.contains("a.txt changed meanwhile"));
+    assert_eq!(applied.lock().expect("sets").len(), 1);
+    assert_eq!(last(&calls).1["refused"], json!(["a.txt"]));
+
+    token.cancel();
+    assert_eq!(
+        run().expect_err("stopped").code(),
+        Error::cancelled().code()
+    );
+    assert_eq!(last(&calls).0, "cancel");
 }

@@ -14,7 +14,13 @@
 //! ```
 //!
 //! The code's `run {tool, input, workspace}` answers `{text, files?}`: the text for the model
-//! and the files (relative to the workspace) whose content it carries. An answer naming a file
+//! and the files (relative to the workspace) whose content it carries. One that takes long
+//! answers `{pending, progress?: [{title, state, doing?}]}` at once and is asked again with
+//! `poll {tool, pending, workspace}`, until it answers as above or the user stops it
+//! (`cancel {tool, pending}`). A tool that changes files (risk `edit` or `execute`) may give
+//! them back as `changes: [{path, before, after}]`: the IDE writes them, all or none, so they
+//! are marked and can be taken back, and tells `applied {tool, keep, refused}` with the answer's
+//! own `keep` and the files that were in the way. An answer naming a file
 //! the AI ignore rules keep home is refused (`ai.policy-blocked`), so a plugin cannot carry
 //! one out. A tool of the platform's own name wins over a plugin's.
 
@@ -28,12 +34,18 @@ use devforge_plugin_manifest::Manifest;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::ai_ide_tools::{FileText, Ide, write_files};
 use crate::ai_paths::kept_home;
-use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
+use crate::ai_tools::{AgentTool, Progress, ToolAnswer, ToolCx};
 
 pub const AI_TOOL_POINT: &str = "org.devlive.devforge.platform.aiTool";
 /// The method a tool's code answers.
 const RUN: &str = "run";
+/// The method a pending call is asked with, and how often.
+const POLL: &str = "poll";
+const POLL_EVERY: Duration = Duration::from_millis(500);
+const CANCEL: &str = "cancel";
+const APPLIED: &str = "applied";
 const RUN_TIMEOUT: Duration = Duration::from_secs(120);
 /// The longest name and description a model is given.
 const NAME_CHARS: usize = 64;
@@ -115,6 +127,7 @@ type Caller = dyn Fn(&PluginId, &str, &str, &Value, Duration) -> Result<Value> +
 pub struct PluginTools {
     defs: RwLock<Vec<PluginToolDef>>,
     caller: Arc<OnceLock<Box<Caller>>>,
+    ide: Arc<OnceLock<Arc<Ide>>>,
 }
 
 impl std::fmt::Debug for PluginTools {
@@ -137,6 +150,11 @@ impl PluginTools {
         + 'static,
     ) {
         let _ = self.caller.set(Box::new(caller));
+    }
+
+    /// Lends what writes the files a tool changed.
+    pub fn set_ide(&self, ide: &Arc<Ide>) {
+        let _ = self.ide.set(Arc::clone(ide));
     }
 
     /// Adds `def`; a tool of the same name another plugin gave stays, and this one is left out.
@@ -167,6 +185,7 @@ impl PluginTools {
                 Arc::new(PluginTool {
                     def: def.clone(),
                     caller: Arc::clone(&self.caller),
+                    ide: Arc::clone(&self.ide),
                 }) as Arc<dyn AgentTool>
             })
             .collect()
@@ -176,6 +195,7 @@ impl PluginTools {
 struct PluginTool {
     def: PluginToolDef,
     caller: Arc<OnceLock<Box<Caller>>>,
+    ide: Arc<OnceLock<Arc<Ide>>>,
 }
 
 #[derive(Deserialize)]
@@ -183,6 +203,90 @@ struct Answer {
     text: String,
     #[serde(default)]
     files: Vec<String>,
+    #[serde(default)]
+    changes: Vec<FileText>,
+    #[serde(default)]
+    keep: Value,
+}
+
+#[derive(Deserialize)]
+struct Pending {
+    pending: Value,
+    #[serde(default)]
+    progress: Vec<Progress>,
+}
+
+impl PluginTool {
+    fn call(&self, method: &str, mut args: Value) -> Result<Value> {
+        let caller = self
+            .caller
+            .get()
+            .ok_or_else(|| Error::new("ai.tool-unavailable"))?;
+        args["tool"] = json!(self.def.spec.def.name);
+        let implementation = &self.def.implementation;
+        caller(&self.def.plugin, implementation, method, &args, RUN_TIMEOUT)
+    }
+
+    fn invalid(&self, reason: impl std::fmt::Display) -> Error {
+        Error::new("ai.tool-answer-invalid")
+            .with("plugin", self.def.plugin.as_str())
+            .with("reason", reason.to_string())
+    }
+
+    /// Asks a pending call until it answers. Errors: the call's, `cancelled`.
+    fn wait(&self, cx: &ToolCx<'_>, mut answer: Value) -> Result<Value> {
+        while answer.get("pending").is_some_and(|p| !p.is_null()) {
+            let Pending { pending, progress } =
+                serde_json::from_value(answer).map_err(|e| self.invalid(e))?;
+            (cx.tell)(&progress);
+            let asked = std::time::Instant::now();
+            while asked.elapsed() < POLL_EVERY {
+                if cx.token.is_cancelled() {
+                    let _ = self.call(CANCEL, json!({ "pending": pending }));
+                    return Err(Error::cancelled());
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            answer = self.call(POLL, json!({ "pending": pending, "workspace": cx.root }))?;
+        }
+        Ok(answer)
+    }
+
+    /// Brings `changes` into the project and tells the plugin; what to add to its answer.
+    fn write(
+        &self,
+        cx: &ToolCx<'_>,
+        changes: &[FileText],
+        keep: &Value,
+    ) -> Result<(String, Option<devforge_refactor::Undo>)> {
+        if !matches!(self.def.spec.risk, Risk::Edit | Risk::Execute) {
+            return Err(self.invalid("a tool of this risk changes no files"));
+        }
+        let ide = self
+            .ide
+            .get()
+            .ok_or_else(|| Error::new("ai.tool-unavailable"))?;
+        let written = write_files(ide, cx, changes);
+        let refused = match &written {
+            Ok(Ok(_)) => Vec::new(),
+            Ok(Err(refused)) => refused.clone(),
+            Err(_) => changes.iter().map(|file| file.path.clone()).collect(),
+        };
+        if let Err(error) = self.call(APPLIED, json!({ "keep": keep, "refused": refused })) {
+            tracing::warn!(code = error.code(), %error, "a plugin did not take note of its changes");
+        }
+        Ok(match written? {
+            Ok(undo) => (String::new(), Some(undo)),
+            Err(refused) => (
+                format!(
+                    "\nNone of the changes was brought into the project: {} changed meanwhile or \
+                     may not be changed.",
+                    refused.join(", ")
+                ),
+                None,
+            ),
+        })
+    }
 }
 
 impl AgentTool for PluginTool {
@@ -191,22 +295,13 @@ impl AgentTool for PluginTool {
     }
 
     fn run(&self, cx: &ToolCx<'_>, input: &Value) -> Result<ToolAnswer> {
-        let caller = self
-            .caller
-            .get()
-            .ok_or_else(|| Error::new("ai.tool-unavailable"))?;
-        let answer = caller(
-            &self.def.plugin,
-            &self.def.implementation,
-            RUN,
-            &json!({ "tool": self.def.spec.def.name, "input": input, "workspace": cx.root }),
-            RUN_TIMEOUT,
-        )?;
-        let Answer { text, files } = serde_json::from_value(answer).map_err(|e| {
-            Error::new("ai.tool-answer-invalid")
-                .with("plugin", self.def.plugin.as_str())
-                .with("reason", e.to_string())
-        })?;
+        let answer = self.call(RUN, json!({ "input": input, "workspace": cx.root }))?;
+        let Answer {
+            mut text,
+            files,
+            changes,
+            keep,
+        } = serde_json::from_value(self.wait(cx, answer)?).map_err(|e| self.invalid(e))?;
         let files: Vec<String> = files
             .into_iter()
             .map(|file| {
@@ -221,11 +316,13 @@ impl AgentTool for PluginTool {
         {
             return Err(Error::new("ai.policy-blocked").with("path", blocked.clone()));
         }
-        Ok(ToolAnswer {
-            text,
-            files,
-            undo: None,
-        })
+        let mut undo = None;
+        if !changes.is_empty() {
+            let (more, written) = self.write(cx, &changes, &keep)?;
+            text.push_str(&more);
+            undo = written;
+        }
+        Ok(ToolAnswer { text, files, undo })
     }
 }
 

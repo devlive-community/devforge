@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use devforge_ai::{Ignore, Risk, ToolDef, ToolSpec};
 use devforge_base::{CancellationToken, Error, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ai_paths::{Place, place};
@@ -32,6 +32,27 @@ pub struct ToolCx<'a> {
     pub token: &'a CancellationToken,
     /// The text of a file open in an editor, which may be newer than the disk's.
     pub open_text: &'a TextReader,
+    /// Tells how the parts of a long call are getting on.
+    pub tell: &'a dyn Fn(&[Progress]),
+}
+
+/// A part of a long call, as its card shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub title: String,
+    pub state: ProgressState,
+    /// The tool it used last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doing: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProgressState {
+    Running,
+    Done,
+    Failed,
 }
 
 impl std::fmt::Debug for ToolCx<'_> {

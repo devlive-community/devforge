@@ -863,3 +863,59 @@ fn the_projects_rules_go_along_and_only_a_running_session_takes_more() {
         "ai.agent-not-running"
     );
 }
+
+#[test]
+fn questions_are_looked_into_by_agents_that_only_read() {
+    let fixture = configured();
+    fixture
+        .agents
+        .add_tool(Arc::new(crate::ai_subagents::Investigate));
+    let asked = json!({ "questions": [
+        { "title": "One", "question": "please call read_file a.txt" },
+        { "title": "Two", "question": "please call touch a.txt" },
+    ] });
+    let started = fixture
+        .agents
+        .start(task(
+            &fixture,
+            &format!("please call investigate {asked}"),
+            None,
+        ))
+        .expect("start");
+    let id = session_of(&started);
+    assert_eq!(finished(&fixture, id), "done");
+    // Nothing was changed, whatever the question asked for.
+    assert!(fixture.touch.0.lock().expect("touched").is_empty());
+    let opened = fixture.agents.open(id).expect("open");
+    let result = opened["messages"][2]["content"][0]["content"]
+        .as_str()
+        .expect("result");
+    assert!(result.contains("## One\ndone:     1| alpha"), "{result}");
+    assert!(result.contains("## Two\n"), "{result}");
+    let steps = opened["steps"].as_array().expect("steps");
+    let ended: Vec<&str> = steps
+        .iter()
+        .filter(|step| step["kind"] == "sub" && step["state"] == "done")
+        .filter_map(|step| step["title"].as_str())
+        .collect();
+    assert_eq!(ended.len(), 2);
+    let seen = fixture.backend.0.lock().expect("seen");
+    let theirs = seen
+        .iter()
+        .find(|request| request.system[0].text.contains("for another agent"))
+        .expect("theirs");
+    let names: Vec<&str> = theirs.tools.iter().map(|t| t.name.as_str()).collect();
+    assert!(!names.contains(&"touch") && !names.contains(&"investigate"));
+    drop(seen);
+    let outside = fixture
+        .agents
+        .external_tools(fixture.project.path())
+        .expect("tools");
+    assert!(outside.iter().all(|spec| spec.def.name != "investigate"));
+    let status = fixture.agents.status(id).expect("status");
+    assert!(
+        status["answer"]
+            .as_str()
+            .is_some_and(|a| a.starts_with("done:"))
+    );
+}

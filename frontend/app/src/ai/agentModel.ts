@@ -20,11 +20,19 @@ export interface Outcome {
 
 export type Answer = { answer: "approve" } | { answer: "deny"; reason?: string };
 
+/** One of the agents a call has at work, and the tool it used last. */
+export interface Sub {
+  title: string;
+  state: "running" | "done" | "failed";
+  doing?: string;
+}
+
 export type Step =
   | { kind: "call"; call: Call; decision: Decision }
   | { kind: "answered"; id: string; answer: Answer }
   | { kind: "result"; id: string; outcome: Outcome }
   | { kind: "said"; text: string }
+  | ({ kind: "sub"; id: string; index: number } & Sub)
   | { kind: "wrapUp" }
   | { kind: "compacting" }
   | { kind: "compacted"; ok: boolean };
@@ -35,6 +43,8 @@ export interface CallState {
   decision: Decision;
   answer?: Answer;
   outcome?: Outcome;
+  /** The agents it has at work, when it has any. */
+  subs?: Sub[];
 }
 
 /** The calls of `steps`, in order, each with what became of it. */
@@ -49,6 +59,10 @@ export function callsOf(steps: readonly Step[]): CallState[] {
     } else if (step.kind === "result") {
       const found = find(step.id);
       if (found) found.outcome = step.outcome;
+    } else if (step.kind === "sub") {
+      const found = find(step.id);
+      const { title, state, doing } = step;
+      if (found) (found.subs ??= [])[step.index] = doing ? { title, state, doing } : { title, state };
     }
   }
   return calls;

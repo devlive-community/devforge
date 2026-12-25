@@ -70,6 +70,12 @@ pub struct Ide {
     pub apply: Box<Apply>,
 }
 
+impl std::fmt::Debug for Ide {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ide").finish_non_exhaustive()
+    }
+}
+
 fn input<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T> {
     serde_json::from_value(value.clone())
         .map_err(|e| Error::new("ai.tool-input-invalid").with("reason", e.to_string()))
@@ -462,6 +468,97 @@ fn current_text(cx: &ToolCx<'_>, file: &Path, relative: &str) -> Result<String> 
             .with("path", relative)
             .with("reason", e.to_string())
     })
+}
+
+/// A file as something outside the IDE leaves it: `None` where there is none.
+#[derive(Debug, Clone, Deserialize)]
+pub struct FileText {
+    pub path: String,
+    #[serde(default)]
+    pub before: Option<String>,
+    #[serde(default)]
+    pub after: Option<String>,
+}
+
+/// The replacement that makes `before` into `after`, without what they begin and end with alike.
+fn between(before: &str, after: &str) -> TextChange {
+    let same = |a: Option<(char, char)>| a.filter(|(a, b)| a == b).map(|(a, _)| a.len_utf8());
+    let mut start = 0;
+    while let Some(len) = same(
+        before[start..]
+            .chars()
+            .next()
+            .zip(after[start..].chars().next()),
+    ) {
+        start += len;
+    }
+    let (left, right) = (&before[start..], &after[start..]);
+    let mut tail = 0;
+    while let Some(len) = same(
+        left[..left.len() - tail]
+            .chars()
+            .next_back()
+            .zip(right[..right.len() - tail].chars().next_back()),
+    ) {
+        tail += len;
+    }
+    let old = &left[..left.len() - tail];
+    TextChange {
+        id: String::new(),
+        start,
+        end: start + old.len(),
+        old: Some(old.to_string()),
+        text: right[..right.len() - tail].to_string(),
+        category: devforge_refactor::Category::Code,
+    }
+}
+
+/// Brings `files` into the project, all or none: `Err` names those that may not be changed or
+/// are no longer as they were `before`.
+pub fn write_files(
+    ide: &Ide,
+    cx: &ToolCx<'_>,
+    files: &[FileText],
+) -> Result<std::result::Result<Undo, Vec<String>>> {
+    let mut changes = Vec::new();
+    let mut refused = Vec::new();
+    for file in files {
+        let allowed = resolve(cx, &file.path)
+            .and_then(|(path, relative)| protected(cx.root, &path, &relative).map(|()| path));
+        let Ok(path) = allowed else {
+            refused.push(file.path.clone());
+            continue;
+        };
+        let now = if path.exists() {
+            current_text(cx, &path, &file.path).ok()
+        } else {
+            None
+        };
+        if now != file.before || (now.is_none() && path.exists()) {
+            refused.push(file.path.clone());
+            continue;
+        }
+        let operation = match (&file.before, &file.after) {
+            (Some(before), Some(after)) if before != after => Operation::Edit {
+                edits: vec![between(before, after)],
+            },
+            (Some(_), None) => Operation::Delete,
+            (None, Some(text)) => Operation::Create { text: text.clone() },
+            _ => continue,
+        };
+        changes.push(FileChange {
+            id: String::new(),
+            path,
+            operation,
+        });
+    }
+    if !refused.is_empty() {
+        return Ok(Err(refused));
+    }
+    if changes.is_empty() {
+        return Ok(Ok(Undo::default()));
+    }
+    (ide.apply)(change_set(changes)).map(Ok)
 }
 
 /// Replaces a piece of a file's text.

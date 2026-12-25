@@ -657,6 +657,7 @@
       "tool-protected": "The agent may not change {path}",
       "tool-command-refused": "This command is never run by the agent: {command}",
       "tool-command-failed": "The command could not be started: {reason}",
+      "tool-unknown": "There is no tool named {tool}",
       "tool-unavailable": "This tool is not available now",
       "tool-no-window": "This works only in a project that is open in a window",
       "tool-symbol-not-found": "{path} does not contain the name {symbol}",
@@ -2048,6 +2049,11 @@
       "placeholderMore": "Add something for the agent to take along while it works.",
       "add": "Add",
       "queued": "Goes along with the next step",
+      "sub": {
+        "running": "Looking into it",
+        "done": "Answered",
+        "failed": "No answer"
+      },
       "tasks": {
         "title": "Steps of the task",
         "progress": "{done} of {count} steps done",

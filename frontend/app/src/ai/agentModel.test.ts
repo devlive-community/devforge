@@ -138,3 +138,17 @@ test("a folder's rules that come with results are no task", () => {
   assert.equal(onlyResults([result, { type: "text", text: '<instructions path="a/AGENTS.md">' }]), true);
   assert.equal(onlyResults([result, { type: "text", text: "and the tests" }]), false);
 });
+
+test("the agents a call has at work are told with it", () => {
+  const call = { id: "1", name: "investigate", input: {}, risk: "read" as const };
+  const steps: Step[] = [
+    { kind: "call", call, decision: "allow" },
+    { kind: "sub", id: "1", index: 0, title: "Login", state: "running" },
+    { kind: "sub", id: "1", index: 1, title: "Orders", state: "running", doing: "read_file" },
+    { kind: "sub", id: "1", index: 0, title: "Login", state: "done" },
+  ];
+  assert.deepEqual(callsOf(steps)[0]?.subs, [
+    { title: "Login", state: "done" },
+    { title: "Orders", state: "running", doing: "read_file" },
+  ]);
+});

@@ -94,6 +94,7 @@ impl Fake {
             ignore: &ignore,
             token: &CancellationToken::new(),
             open_text: &|_: &Path| None,
+            tell: &|_| {},
         })
     }
 }

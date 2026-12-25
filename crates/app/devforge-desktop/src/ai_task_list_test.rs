@@ -14,6 +14,7 @@ fn run(value: Value) -> Result<ToolAnswer> {
             ignore: &Ignore::default(),
             token: &CancellationToken::new(),
             open_text: &|_: &Path| None,
+            tell: &|_| {},
         },
         &value,
     )
