@@ -13,6 +13,7 @@ pub mod launcher;
 pub mod model;
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall};
@@ -168,6 +169,10 @@ impl TestPlugin {
     }
 }
 
+/// The JVM plugin's service, which asks a running JVM what its threads do.
+const JVM: &str = "devforge:jvm/launcher@1.0.0";
+const ASK_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// What a plugin of another language asks of the service: a configuration's options as they are.
 fn asked(args: &Value) -> Value {
     json!({
@@ -204,6 +209,7 @@ impl Plugin for TestPlugin {
                 Ok(launch::debug_answer(launch, launch::free_port()?))
             }
             (IMPLEMENTATION, "module") => Self::module(host, parse(args)?),
+            (IMPLEMENTATION, "threads") => host.call_service(JVM, "threads", args, ASK_TIMEOUT),
             (IMPLEMENTATION, "locate") => Self::locate(host, &args),
             (IMPLEMENTATION, "produce") => {
                 let path = args["path"].as_str().unwrap_or_default();

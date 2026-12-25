@@ -34,6 +34,8 @@ description = "run.application.description"
 icon = "play"
 impl = "run"
 debugger = "kotlin"
+# What its threads do, asked of the JVM.
+threads = true
 produces = true
 places = [".kt"]
 builds = true
@@ -59,6 +61,8 @@ description = "run.junit.description"
 icon = "test"
 impl = "tests"
 debugger = "kotlin"
+# What its threads do, asked of the JVM.
+threads = true
 tests = true
 produces = true
 insteadOf = ["org.devlive.devforge.kotlin/application"]

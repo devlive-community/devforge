@@ -13,6 +13,10 @@ entry = "bin/{target}/devforge-java-test{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# Its service `devforge:jvm/launcher@1.0.0` tells what the threads of a test run do.
+[dependencies]
+"org.devlive.devforge.jvm" = ">=0.1.0, <1.0.0"
+
 # A JUnit Platform launcher of the project's version, when the machine has none: downloaded from
 # Maven Central, checked against the SHA-256 published beside it.
 [permissions]
@@ -36,6 +40,8 @@ description = "run.junit.description"
 icon = "test"
 impl = "tests"
 debugger = "java"
+# What its threads do, asked of the JVM.
+threads = true
 tests = true
 # Run Current File in a test class makes one: of the method on that line, else of the class.
 produces = true

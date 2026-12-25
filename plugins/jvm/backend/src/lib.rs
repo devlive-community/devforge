@@ -34,6 +34,7 @@ pub mod detect;
 pub mod release;
 pub mod requirements;
 pub mod run;
+mod threads;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Cx, Host, Plugin, PluginMutex, Reply, ServiceCall};
@@ -198,6 +199,19 @@ impl JvmPlugin {
         Ok(json!({ "java": java }))
     }
 
+    /// What the threads of a running JVM do.
+    fn threads(&self, args: Value) -> Result<Value> {
+        let args: threads::Args = parse(args)?;
+        // A runtime has no `jcmd`, but that of any JDK here can ask.
+        let any = || {
+            let found = detect(&self.places());
+            run::choose(&found, run::Wanted::AtLeast(8), None)
+                .and_then(|jdk| jdk.executables.get("java").cloned())
+        };
+        let jcmd = threads::jcmd(&args.program, any)?;
+        threads::dump(&jcmd, args.pid)
+    }
+
     /// What the classes service is asked.
     fn classes(&self, host: &Host, method: &str, args: Value) -> Result<Value> {
         let ProjectArgs { project } = parse(args)?;
@@ -293,6 +307,7 @@ impl Plugin for JvmPlugin {
             ("jdk", "detect") => Ok(json!({ "toolchains": detect(&self.places()) })),
             (run::IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
             (run::IMPLEMENTATION, "module") => Self::module(host, parse(args)?),
+            (run::IMPLEMENTATION, "threads") => self.threads(args),
             (run::IMPLEMENTATION, "choices") => self.choices(host, parse(args)?),
             (run::IMPLEMENTATION, "produce" | "places") => Ok(in_source(method, &args)),
             (run::IMPLEMENTATION, "debug")
@@ -359,6 +374,7 @@ impl Plugin for JvmPlugin {
             (LAUNCHER, "module") => {
                 parse::<LauncherArgs>(call.args).and_then(|args| Self::module(cx, args.into()))
             }
+            (LAUNCHER, "threads") => self.threads(call.args),
             (LAUNCHER, "java") => {
                 parse::<JavaArgs>(call.args).and_then(|args| self.java(args.at_least))
             }

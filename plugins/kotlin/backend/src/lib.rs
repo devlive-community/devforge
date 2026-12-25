@@ -265,6 +265,7 @@ impl Plugin for KotlinPlugin {
             (RUN | TESTS, "launch" | "debug" | "module") => {
                 Self::start(host, implementation, method, parse(args)?)
             }
+            (RUN | TESTS, "threads") => host.call_service(LAUNCHER, "threads", args, TIMEOUT),
             (RUN | TESTS, "choices") => Self::choices(host, &args),
             (TESTS, "locate") => Self::locate(host, &args),
             (RUN | TESTS, "produce") => {
