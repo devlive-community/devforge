@@ -76,6 +76,14 @@ The **Developer Tools** window at the right has three tools. They work on this c
 - **Regular Expression** marks the matches of an expression in a text, lists their groups, and shows the text after replacing. The expression is also given as a Java string. The rules are close to Java’s but not the same everywhere, so try rare constructs in your program too.
 - **Convert** changes Base64, URL encoding, JSON layout, Java strings, timestamps and dates, hashes, name styles, and number bases.
 
+## Macros and focus mode
+
+Choose **Edit > Macros > Start or Stop Recording**, wait for the red mark in the title bar, and work in the editor with the keyboard. Choose it again, or click the mark, to stop. **Play Last Macro** repeats the keys at the cursor, and **Macros…** plays a macro up to 1000 times, or keeps it under a name for all your projects. One undo takes back everything a macro did.
+
+Clicks and what you do in dialogs are not recorded. A completion is recorded as the text it put in. Undoing while you record also takes the undone keys out of the macro.
+
+**Window > Focus Mode** leaves only the editors. **Leave Focus Mode** in the title bar brings the tool windows back as they were.
+
 ## Notes in the code
 
 The **TODO** tool window at the bottom lists the `TODO` and `FIXME` notes in the project’s files, grouped by file; click one to go to it. The list follows the files as they are saved. Hidden folders, dependencies, and build output are left out. Choose other words in **Settings > Editor > Words the TODO window lists**.
