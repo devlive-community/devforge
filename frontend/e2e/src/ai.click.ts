@@ -739,3 +739,58 @@ test("files are dropped on the agent's composer and opened from its answers", as
     server.close();
   }
 });
+
+test("the agent looks at a page this computer serves, and is told of its errors", async () => {
+  // It draws itself late and asks for something that never comes, as pages being worked on do.
+  const site = createServer((request, response) => {
+    if (request.url !== "/") return;
+    response.setHeader("content-type", "text/html");
+    response.end(`<body style="background:#0a7;color:#fff;font:48px sans-serif"><p id="p">wait</p>
+      <script>setTimeout(() => { p.textContent = "Shop " + innerWidth; console.error("no prices"); }, 500); fetch("/never");</script>`);
+  });
+  await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
+  const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`;
+  let seen: Asked | undefined;
+  const { server, url } = await model((request) => {
+    if (!request.messages.some((message) => message.role === "tool")) {
+      const call = { name: "view_page", arguments: JSON.stringify({ url: address, width: 480, height: 320, waitSeconds: 2 }) };
+      return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "v", type: "function", function: call }] }, finish: "tool_calls" };
+    }
+    seen = request;
+    return { delta: { role: "assistant", content: "It is green." }, finish: "stop" };
+  });
+  const app = await open({ "a.txt": "a\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("How does the page look?");
+    await box.press("Enter");
+    await window.getByRole("button", { name: "Approve", exact: true }).click();
+    const picture = window.getByRole("img", { name: "What the agent saw" });
+    await picture.waitFor({ timeout: 60_000 });
+    await window.getByText("It is green.").waitFor({ timeout: 60_000 });
+    const drawn = await picture.evaluate((image: HTMLImageElement) => {
+      const canvas = document.createElement("canvas");
+      const [width, height] = [(canvas.width = image.naturalWidth), (canvas.height = image.naturalHeight)];
+      const context = canvas.getContext("2d");
+      context?.drawImage(image, 0, 0);
+      return { width, height, corner: [...(context?.getImageData(width - 2, height - 2, 1, 1).data ?? [])] };
+    });
+    assert.deepEqual(drawn, { width: 480, height: 320, corner: [0, 170, 119, 255] });
+    const told = JSON.stringify(seen?.messages);
+    assert.match(told, /error: no prices/);
+    assert.match(told, /data:image\/png;base64,/);
+    // It is kept with the session.
+    await app.reload();
+    await window.getByRole("button", { name: "Sessions", exact: true }).click();
+    await page.getByRole("option", { name: /How does the page look/ }).click();
+    await picture.waitFor();
+  } finally {
+    await app.close();
+    server.close();
+    site.closeAllConnections();
+    site.close();
+  }
+});
