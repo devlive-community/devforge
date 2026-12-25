@@ -163,6 +163,10 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 - When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files; the call shows how each one is getting on. They use the same model and count towards your use of it.
 
+### Finding and keeping sessions
+
+The name of the session at the top of the window opens the list of the project's sessions. What you type there is looked for in everything you and the agent said, not only in the titles. The arrow beside it saves the session as a Markdown file: what was said and which tools were used, without the contents the tools returned. Point at an answer to copy it.
+
 ### Changing an earlier message
 
 Point at one of your messages and choose the pencil to change it and send it again. The answer and everything after it leave the session, so the agent goes on as if they had never been. Files stay as they are unless you tick **Also undo the changes to files made since**; if one of them was changed by hand in the meantime, nothing is undone or removed and you are told which file it is.
