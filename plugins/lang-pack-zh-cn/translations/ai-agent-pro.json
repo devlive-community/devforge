@@ -41,6 +41,7 @@
   "error.ai-agent-pro.task-unknown": "该后台任务已不存在",
   "error.ai-agent-pro.task-running": "任务仍在运行",
   "error.ai-agent-pro.task-done": "该任务的改动已经处理过了",
+  "error.ai-agent-pro.parts": "Agent 需要给出 1 到 {most} 个部分，每个都要有标题和任务",
   "error.ai-agent-pro.no-project": "请先打开一个项目",
   "error.ai-agent-pro.no-data": "插件没有可以保存任务的数据文件夹",
   "error.ai-agent-pro.store": "无法读写插件的记录：{reason}",
