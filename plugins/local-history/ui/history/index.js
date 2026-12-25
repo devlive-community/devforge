@@ -20,7 +20,15 @@ export default function define(sdk) {
     return text === key ? sdk.t("error.unknown", { code }) : text;
   }
 
-  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+  // Dates in the language of the interface, which may change while the window is open.
+  let dates = null;
+  const dateFormat = {
+    format: (date) => {
+      const language = document.documentElement.lang;
+      if (!dates || dates.language !== language) dates = { language, format: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" }) };
+      return dates.format.format(date);
+    },
+  };
   const formatTime = (ms) => dateFormat.format(new Date(ms));
   const formatSize = (bytes) => (bytes < 1024 ? sdk.t("history.bytes", { count: bytes }) : sdk.t("history.kilobytes", { count: Math.round(bytes / 102.4) / 10 }));
   const nameOf = (path) => path.split(/[\\/]/).pop() || path;

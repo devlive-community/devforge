@@ -48,7 +48,15 @@ export default function define(sdk) {
     return text === key ? sdk.t("error.unknown", { code }) : text;
   }
 
-  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  // Dates in the language of the interface, which may change while the window is open.
+  let dates = null;
+  const dateFormat = {
+    format: (date) => {
+      const language = document.documentElement.lang;
+      if (!dates || dates.language !== language) dates = { language, format: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }) };
+      return dates.format.format(date);
+    },
+  };
   const formatTime = (seconds) => dateFormat.format(new Date(seconds * 1000));
 
   const x = (lane) => 6 + Math.min(lane, MAX_LANES) * LANE;
