@@ -163,6 +163,17 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 - When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files; the call shows how each one is getting on. They use the same model and count towards your use of it.
 
+### Commands that run along
+
+Under Settings › AI › Commands that run along, name commands of your own that run in the project’s folder while the agent works:
+
+- **After files changed**: such as a formatter. `{files}` in the command stands for the files the agent just changed.
+- **At the end of a task**: such as the tests, when the task changed files.
+
+Say which files a command is for, such as `*.ts web/`, or leave that empty for all. When a command fails, the agent is told what it said and tries to put it right, up to three times at the end of a task. What a formatter changes is taken back together with the agent’s change.
+
+The commands are yours alone: a project cannot bring its own. They run without asking, so name only what you would run yourself.
+
 ### Commits and pull requests
 
 Ask the agent to commit, to push, or to open a pull request, and it does so with the Git support of the IDE. It names the files it commits and leaves your other changes alone. For a pull request it makes a branch, commits, pushes, and opens the request on GitHub, GitLab, or Gitee with the account you are signed in with.
