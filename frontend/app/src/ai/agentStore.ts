@@ -246,7 +246,7 @@ export async function openSession(id: number | null): Promise<void> {
 export function setMode(mode: Mode): void {
   if (useAgent.getState().modes.some((m) => m.mode === mode && !m.available)) {
     wanted = mode;
-    openSettings("ai");
+    openSettings("ai#agent");
     return;
   }
   wanted = null;

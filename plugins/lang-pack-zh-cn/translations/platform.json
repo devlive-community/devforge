@@ -1291,6 +1291,14 @@
       "exported": "设置已导出到 {path}"
     },
     "ai": {
+      "groups": {
+        "models": "模型与密钥",
+        "agent": "Agent",
+        "tools": "工具与 MCP",
+        "organization": "组织策略"
+      },
+      "keys": "API 密钥保存在系统钥匙串中，在“账户”页面填写。",
+      "openKeys": "打开账户",
       "enabled": "使用 AI 功能",
       "enabledHint": "关闭后不会向任何模型发送内容。",
       "web": "允许 AI 获取网页",

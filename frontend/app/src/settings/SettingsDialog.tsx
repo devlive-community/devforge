@@ -1,7 +1,9 @@
-import { Badge, IconButton, Input, Modal, ScrollArea, Select, Spinner, Switch, Textarea, cn, toast } from "@devforge/ui";
+import { Badge, Button, IconButton, Input, Modal, ScrollArea, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from "@devforge/ui";
 import { Lock, RotateCcw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import type { DfpError } from "@devforge/protocol";
 
 import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
@@ -10,7 +12,9 @@ import { ACCOUNTS_PAGE, AccountsPage } from "../accounts/AccountsPage.tsx";
 import { KEYMAP_PAGE, KeymapPage } from "../keymap/KeymapPage.tsx";
 import { LICENSE_PAGE, LicensePage } from "../license/LicensePage.tsx";
 import { PLUGINS_PAGE, PluginsPage } from "../plugins/PluginsPage.tsx";
+import { problemText } from "../plugins/problems.ts";
 import { PluginModule } from "../workbench/PluginModule.tsx";
+import { guestsOf, hostOf, placeOf } from "./pages.ts";
 import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { searchSettings } from "./search.ts";
 import { PersonalFolder } from "./PersonalFolder.tsx";
@@ -34,6 +38,9 @@ interface PageInfo {
   plugin: string;
   title: string;
   parent: string | null;
+  /** The group of the parent that shows its settings. */
+  group?: string;
+  groups?: { id: string; title: string }[];
   /** A page the plugin draws with its own UI module. */
   module?: { path: string; version: string };
 }
@@ -49,6 +56,14 @@ export interface Property {
 
 interface PageContent extends PageInfo {
   properties: Property[];
+}
+
+/** A plugin, as far as it says where its settings would be and why they are not there. */
+interface PluginState {
+  id: string;
+  label: string;
+  problem: DfpError | null;
+  settings: { page: string; group: string; label: string } | null;
 }
 
 async function call<T>(method: string, params: unknown): Promise<T> {
@@ -225,6 +240,91 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
   );
 }
 
+function Section({ content, onSet }: { content: PageContent; onSet: (key: string, value: unknown) => void }) {
+  return (
+    <>
+      <h3 className="py-2 text-sm font-semibold text-fg">{pluginText(content.plugin, content.title)}</h3>
+      {content.properties.map((property) => (
+        <PropertyRow key={property.key} plugin={content.plugin} property={property} onSet={onSet} />
+      ))}
+    </>
+  );
+}
+
+/** A page in groups: its own settings, then those of plugins, or why a plugin has none there. */
+function GroupedPage({
+  contents,
+  absent,
+  plugins,
+  group,
+  onGroup,
+  onAccounts,
+  onSet,
+}: {
+  contents: PageContent[];
+  absent: PluginState[];
+  plugins: PluginState[];
+  group: string | null;
+  onGroup: (group: string) => void;
+  onAccounts: () => void;
+  onSet: (key: string, value: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const [page, ...guests] = contents;
+  if (!page) return null;
+  const first = page.groups?.[0]?.id;
+  const parts = (page.groups ?? [])
+    .map(({ id, title }) => ({
+      id,
+      title,
+      own: page.properties.filter(({ schema }) => (typeof schema["x-group"] === "string" ? schema["x-group"] : first) === id),
+      guests: guests.filter((guest) => guest.group === id),
+      absent: absent.filter((plugin) => plugin.settings?.group === id),
+    }))
+    .filter((part) => part.own.length + part.guests.length + part.absent.length > 0);
+  const chosen = parts.find((part) => part.id === group) ?? parts[0];
+  if (!chosen) return null;
+  const title = pluginText(page.plugin, page.title);
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <h3 className="shrink-0 px-5 pt-4 pb-1 text-sm font-semibold text-fg">{title}</h3>
+      <Tabs
+        value={chosen.id}
+        onValueChange={onGroup}
+        aria-label={title}
+        items={parts.map((part) => ({ value: part.id, label: pluginText(page.plugin, part.title) }))}
+        className="shrink-0 px-4"
+      />
+      <ScrollArea key={chosen.id} className="flex-1 px-5">
+        <div className="pb-2">
+          {page.id === "ai" && chosen.id === "models" && (
+            <div className="flex items-center justify-between gap-6 border-b border-border py-3">
+              <p className="text-xs text-fg-muted">{t("settings.ai.keys")}</p>
+              <Button size="sm" variant="secondary" onClick={onAccounts}>
+                {t("settings.ai.openKeys")}
+              </Button>
+            </div>
+          )}
+          {chosen.own.map((property) => (
+            <PropertyRow key={property.key} plugin={page.plugin} property={property} onSet={onSet} />
+          ))}
+          {chosen.guests.map((guest) => (
+            <section key={guest.id} aria-label={pluginText(guest.plugin, guest.title)} className="pt-3">
+              <Section content={guest} onSet={onSet} />
+            </section>
+          ))}
+          {chosen.absent.map((plugin) => (
+            <section key={plugin.id} aria-label={plugin.settings?.label} className="pt-3">
+              <h3 className="py-2 text-sm font-semibold text-fg">{plugin.settings?.label}</h3>
+              {plugin.problem && <p className="pb-3 text-xs text-fg-muted">{problemText(plugin.problem, plugins)}</p>}
+            </section>
+          ))}
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}
+
 /** The settings dialog: pages declared by the platform and plugins, drawn from their schemas. */
 export function SettingsDialog() {
   const { t } = useTranslation();
@@ -232,7 +332,10 @@ export function SettingsDialog() {
   const requested = useSettings((state) => state.page);
   const [pages, setPages] = useState<PageInfo[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
-  const [content, setContent] = useState<PageContent | null>(null);
+  // The page shown, and those shown within it.
+  const [contents, setContents] = useState<PageContent[] | null>(null);
+  const place = useMemo(() => (current ? placeOf(pages, current) : null), [pages, current]);
+  const shown = place?.page ?? null;
 
   // What is searched for, and every page's settings while something is.
   const [query, setQuery] = useState("");
@@ -274,7 +377,7 @@ export function SettingsDialog() {
         if (!live) return;
         setPages(found);
         // A page gone with its plugin leaves the first page showing.
-        const fixed = (id: string) => id === ACCOUNTS_PAGE || id === KEYMAP_PAGE || id === PLUGINS_PAGE || id === LICENSE_PAGE || id === SYNC_PAGE || found.some((p) => p.id === id);
+        const fixed = (id: string) => id === ACCOUNTS_PAGE || id === KEYMAP_PAGE || id === PLUGINS_PAGE || id === LICENSE_PAGE || id === SYNC_PAGE || found.some((p) => p.id === placeOf(found, id).page);
         setCurrent((id) => (id && fixed(id) ? id : (ordered(found)[0]?.page.id ?? null)));
       },
       (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
@@ -287,28 +390,45 @@ export function SettingsDialog() {
   const own = current === ACCOUNTS_PAGE || current === KEYMAP_PAGE || current === PLUGINS_PAGE || current === LICENSE_PAGE || current === SYNC_PAGE;
 
   // An answer that comes after another page was chosen is not shown on that page.
-  const chosen = useRef(current);
-  chosen.current = current;
+  const chosen = useRef(shown);
+  chosen.current = shown;
   const loadPage = useCallback(async (id: string) => {
     try {
-      const page = await call<PageContent>("settings/page", { id });
-      if (chosen.current === id) setContent(page);
+      const found = await Promise.all([id, ...guestsOf(pages, id).map((guest) => guest.id)].map((one) => call<PageContent>("settings/page", { id: one })));
+      if (chosen.current === id) setContents(found);
     } catch (reason) {
       toast({ title: errorText(reason), tone: "danger" });
     }
-  }, []);
+  }, [pages]);
 
   const drawn = pages.find((page) => page.id === current && page.module);
 
+  // Before the pages are known it is not known where one is shown.
+  const known = pages.length > 0;
   useEffect(() => {
-    if (open && current && !own && !drawn) void loadPage(current);
-  }, [open, current, own, loadPage, drawn]);
+    if (open && known && shown && !own && !drawn) void loadPage(shown);
+  }, [open, known, shown, own, loadPage, drawn]);
+
+  // Plugins that would have settings on the page, were they working.
+  const [plugins, setPlugins] = useState<PluginState[]>([]);
+  const grouped = Boolean(pages.find((page) => page.id === shown)?.groups);
+  useEffect(() => {
+    if (!open || !grouped) return;
+    let live = true;
+    call<PluginState[]>("plugins/list", { query: "" }).then(
+      (found) => live && setPlugins(found),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, grouped, pluginsChanged]);
 
   // Changes made elsewhere (another window, a file) show at once.
   useEffect(() => {
-    if (!open || !current || own) return;
-    return follow("settings/changed", () => void loadPage(current));
-  }, [open, current, own, loadPage]);
+    if (!open || !known || !shown || own || drawn) return;
+    return follow("settings/changed", () => void loadPage(shown));
+  }, [open, known, shown, own, loadPage, drawn]);
 
   // What is searched is asked for again whenever settings or plugins change meanwhile.
   useEffect(() => {
@@ -330,7 +450,7 @@ export function SettingsDialog() {
       toast({ title: errorText(reason), tone: "danger" });
     }
     if (searching) await loadAll();
-    if (current && !own && !drawn) await loadPage(current);
+    if (shown && !own && !drawn) await loadPage(shown);
   };
 
   return (
@@ -342,17 +462,18 @@ export function SettingsDialog() {
         </div>
         <nav aria-label={t("settings.pageList")} className="min-h-0 flex-1 space-y-1 overflow-auto p-2">
           {ordered(pages)
-            .filter(({ page }) => matches(pluginText(page.plugin, page.title)) || found.some((f) => f.id === page.id))
+            .filter(({ page }) => !hostOf(pages, page))
+            .filter(({ page }) => matches(pluginText(page.plugin, page.title)) || found.some((f) => placeOf(pages, f.id).page === page.id))
             .map(({ page, depth }) => (
             <button
               key={page.id}
               type="button"
-              aria-current={!searching && page.id === current ? "page" : undefined}
+              aria-current={!searching && page.id === shown ? "page" : undefined}
               onClick={() => show(page.id)}
               style={{ paddingLeft: 8 + depth * 12 }}
               className={cn(
                 "flex h-control-md w-full cursor-default items-center rounded-control pr-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                !searching && page.id === current ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
+                !searching && page.id === shown ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover",
               )}
             >
               <span className="truncate">{pluginText(page.plugin, page.title)}</span>
@@ -407,6 +528,16 @@ export function SettingsDialog() {
           <div className="flex min-w-0 flex-1 flex-col">
             <PluginModule key={drawn.id} plugin={drawn.plugin} module={drawn.module.path} version={drawn.module.version} />
           </div>
+        ) : !own && contents?.[0]?.groups ? (
+          <GroupedPage
+            contents={contents}
+            absent={plugins.filter((plugin) => plugin.problem && plugin.settings?.page === shown)}
+            plugins={plugins}
+            group={place?.group ?? null}
+            onGroup={(group) => setCurrent(`${contents[0]?.id}#${group}`)}
+            onAccounts={() => setCurrent(ACCOUNTS_PAGE)}
+            onSet={(key, value) => void set(key, value)}
+          />
         ) : (
         <ScrollArea className="flex-1 px-5">
           {current === ACCOUNTS_PAGE ? (
@@ -417,18 +548,15 @@ export function SettingsDialog() {
             <LicensePage />
           ) : current === SYNC_PAGE ? (
             <SyncPage />
-          ) : !content ? (
+          ) : !contents?.[0] ? (
             <div className="flex h-full items-center justify-center">
               <Spinner className="size-4" />
             </div>
-          ) : content.properties.length === 0 ? (
+          ) : contents[0].properties.length === 0 ? (
             <p className="py-6 text-[13px] text-fg-muted">{t("settings.noSettings")}</p>
           ) : (
             <div className="py-2">
-              <h3 className="py-2 text-sm font-semibold text-fg">{pluginText(content.plugin, content.title)}</h3>
-              {content.properties.map((property) => (
-                <PropertyRow key={property.key} plugin={content.plugin} property={property} onSet={(key, value) => void set(key, value)} />
-              ))}
+              <Section content={contents[0]} onSet={(key, value) => void set(key, value)} />
             </div>
           )}
         </ScrollArea>

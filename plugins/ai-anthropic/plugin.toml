@@ -63,6 +63,7 @@ impl = "accounts"
 host = "api.anthropic.com"
 
 [settings]
+page = { parent = "ai", group = "models" }
 
 # Another address for the Claude API, such as a gateway of the user's company.
 [[settings.properties]]

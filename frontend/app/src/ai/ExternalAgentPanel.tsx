@@ -187,7 +187,7 @@ export function ExternalAgentPanel() {
             </Button>
           </div>
         ) : null}
-        <Button size="sm" variant="secondary" onClick={() => openSettings("ai")}>
+        <Button size="sm" variant="secondary" onClick={() => openSettings("ai#tools")}>
           <Settings size={12} />
           {t("ai.acp.settings")}
         </Button>

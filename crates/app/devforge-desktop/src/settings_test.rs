@@ -269,3 +269,24 @@ fn a_plugin_reads_and_writes_only_its_own_settings_and_hears_of_changes() {
         "settings.rejected"
     );
 }
+
+#[test]
+fn a_page_in_a_group_of_another_says_so_and_every_ai_setting_has_its_group() {
+    let service = SettingsService::new(&platform(), None).expect("service");
+    let maker = PluginId::parse("org.example.maker").expect("id");
+    let schema =
+        json!({ "type": "object", "properties": { "url": { "type": "string", "default": "" } } });
+    service
+        .add_page(&maker, "maker", "t", Some("ai"), "maker", &schema)
+        .expect("page");
+    service.group_page("maker", "models");
+    let pages = service.pages();
+    let of = |id: &str| pages.iter().find(|page| page.id == id).expect("page");
+    assert_eq!(of("maker").group.as_deref(), Some("models"));
+    let groups: Vec<&str> = of("ai").groups.iter().map(|g| g.id.as_str()).collect();
+    assert!(groups.contains(&"models"));
+    for property in service.page("ai").expect("page").properties {
+        let group = property.schema["x-group"].as_str().expect("a group");
+        assert!(groups.contains(&group), "{}", property.key);
+    }
+}

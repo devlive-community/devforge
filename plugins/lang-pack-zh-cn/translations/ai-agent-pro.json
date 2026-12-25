@@ -1,5 +1,6 @@
 {
   "plugin.ai-agent-pro.name": "AI Agent 专业版",
+  "settings.title": "自动模式",
   "policy.auto": "自动",
   "settings.deniedCommands": "自动模式下禁止的命令",
   "settings.deniedCommands.hint": "以这些开头的命令一律拒绝，即使在命令链中。只有 AI 设置中允许在终端运行的命令，才会不经询问直接运行",

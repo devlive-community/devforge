@@ -3,6 +3,44 @@ import { test } from "node:test";
 
 import { choose, open } from "./app.ts";
 
+test("everything about AI is on one page, plugins' settings too", async () => {
+  const app = await open({ "a.txt": "a\n" });
+  try {
+    const { page } = app;
+    await choose(page, "File", "Settings…");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const pages = settings.getByRole("navigation");
+    await pages.getByRole("button", { name: "AI", exact: true }).click();
+    // The providers' addresses are with the models, not on pages of their own.
+    const own = settings.getByRole("region", { name: "Claude", exact: true });
+    await own.getByText("ai-anthropic.fallbacks").waitFor();
+    assert.equal(await pages.getByRole("button", { name: "Claude", exact: true }).count(), 0);
+    await own.getByRole("switch").click();
+    await own.getByLabel("Changed from the default").waitFor();
+
+    await settings.getByRole("tab", { name: "Agent", exact: true }).click();
+    await settings.getByText("ai.agentMode", { exact: true }).waitFor();
+    assert.equal(await settings.getByText("ai.web", { exact: true }).count(), 0);
+    await settings.getByRole("tab", { name: "Tools and MCP" }).click();
+    await settings.getByText("ai.mcpServers", { exact: true }).waitFor();
+    // Nothing here is from an organization.
+    assert.equal(await settings.getByRole("tab", { name: "Organization" }).count(), 0);
+    await settings.getByRole("tab", { name: "Models and Keys" }).click();
+    await settings.getByRole("button", { name: "Open Accounts" }).click();
+    await pages.locator("[aria-current=page]", { hasText: "Accounts" }).waitFor();
+    await settings.getByRole("button", { name: "Close" }).click();
+    await settings.waitFor({ state: "detached" });
+
+    // A setting that is found opens the part it is in.
+    await choose(page, "Navigate", "Search Everywhere…");
+    await page.getByPlaceholder(/^Type to search/).fill("Highest agent mode");
+    await page.getByRole("option", { name: /^Highest agent mode/ }).first().click();
+    await settings.getByRole("tab", { name: "Agent", exact: true, selected: true }).waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
 test("a changed setting keeps its page, whichever pages were looked at before", async () => {
   const app = await open({ "a.txt": "a\n" });
   try {

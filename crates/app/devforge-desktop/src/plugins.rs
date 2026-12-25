@@ -159,6 +159,18 @@ pub struct PluginSummary {
     pub removable: bool,
     /// The version a rollback returns to, if one is kept.
     pub rollback: Option<String>,
+    /// Where its settings are shown when they are part of another page.
+    pub settings: Option<SettingsPlace>,
+}
+
+/// The part of a settings page that shows a plugin's settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsPlace {
+    pub page: String,
+    pub group: String,
+    /// What they are called, in the active locale.
+    pub label: String,
 }
 
 /// What a change did, for the page.
@@ -820,10 +832,22 @@ impl Plugins {
                     rollback: user
                         .and_then(|dirs| kept_version(dirs, &id))
                         .map(|kept| kept.manifest.plugin.version.to_string()),
+                    settings: self.settings_place(&record),
                     id,
                 }
             })
             .collect()
+    }
+
+    fn settings_place(&self, record: &PluginRecord) -> Option<SettingsPlace> {
+        let (id, manifest) = (record.id(), &record.manifest);
+        let declared = manifest.settings.as_ref()?.page.as_ref();
+        let page = settings_page(id, &manifest.plugin.name, declared).ok()?;
+        Some(SettingsPlace {
+            page: page.parent?,
+            group: page.group?,
+            label: self.label(id, &record.location, &page.title),
+        })
     }
 
     /// `key` of `plugin` in the active locale: from its registered messages (with what
@@ -1124,8 +1148,7 @@ impl Plugins {
             locales,
         );
         if let Some(decl) = &manifest.settings {
-            let (page, title, parent, section) =
-                settings_page(&id, &manifest.plugin.name, decl.page.as_ref())?;
+            let page = settings_page(&id, &manifest.plugin.name, decl.page.as_ref())?;
             // Written in the manifest, or in a schema file of the package.
             let schema = match (manifest.inline_settings_schema(), &decl.schema) {
                 (Some(schema), _) => schema,
@@ -1141,12 +1164,15 @@ impl Plugins {
             };
             self.targets.settings.add_page(
                 &id,
-                &page,
-                &title,
-                parent.as_deref(),
-                &section,
+                &page.id,
+                &page.title,
+                page.parent.as_deref(),
+                &page.section,
                 &schema,
             )?;
+            if let Some(group) = &page.group {
+                self.targets.settings.group_page(&page.id, group);
+            }
         }
         for action in &manifest.actions {
             self.targets.menus.add_action(action_def(&id, action)?);
@@ -1608,6 +1634,8 @@ pub fn module_page(manifest: &Manifest, payload: &Value) -> Result<PageInfo> {
         plugin: plugin.clone(),
         title: page.title,
         parent: page.parent,
+        group: None,
+        groups: Vec::new(),
         module: Some(PageModule {
             path: page.module,
             version: manifest.plugin.version.to_string(),
@@ -1719,18 +1747,27 @@ struct SettingsPagePayload {
     title: Option<String>,
     #[serde(default)]
     parent: Option<String>,
+    /// The part of the parent that shows them, instead of a page of their own.
+    #[serde(default)]
+    group: Option<String>,
     #[serde(default)]
     section: Option<String>,
 }
 
-/// Where a plugin's settings go: `(page id, title key, parent page, section)`. Without a page
+/// Where a plugin's settings go.
+struct SettingsPage {
+    id: String,
+    /// Translation key.
+    title: String,
+    parent: Option<String>,
+    group: Option<String>,
+    section: String,
+}
+
+/// Where the settings of `plugin` go. Without a page
 /// table the page and section are named after the plugin (`maven` for `…devforge.maven`) and
 /// the page is titled with the plugin's name.
-fn settings_page(
-    plugin: &PluginId,
-    name: &str,
-    page: Option<&Value>,
-) -> Result<(String, String, Option<String>, String)> {
+fn settings_page(plugin: &PluginId, name: &str, page: Option<&Value>) -> Result<SettingsPage> {
     let payload: SettingsPagePayload = match page {
         Some(page) => serde_json::from_value(page.clone())
             .map_err(|e| invalid(plugin, "settings", e.to_string()))?,
@@ -1742,12 +1779,13 @@ fn settings_page(
         .next()
         .unwrap_or(plugin.as_str())
         .to_string();
-    Ok((
-        payload.id.unwrap_or_else(|| short.clone()),
-        payload.title.unwrap_or_else(|| name.to_string()),
-        payload.parent,
-        payload.section.unwrap_or(short),
-    ))
+    Ok(SettingsPage {
+        id: payload.id.unwrap_or_else(|| short.clone()),
+        title: payload.title.unwrap_or_else(|| name.to_string()),
+        parent: payload.parent,
+        group: payload.group,
+        section: payload.section.unwrap_or(short),
+    })
 }
 
 #[derive(Debug, Deserialize)]

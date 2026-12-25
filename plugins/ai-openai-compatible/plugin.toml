@@ -114,6 +114,7 @@ title = "provider.custom"
 impl = "accounts"
 
 [settings]
+page = { parent = "ai", group = "models" }
 
 [[settings.properties]]
 key = "localUrl"

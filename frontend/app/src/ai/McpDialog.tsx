@@ -74,7 +74,7 @@ export function McpDialog() {
             variant="secondary"
             onClick={() => {
               closeMcp();
-              openSettings("ai");
+              openSettings("ai#tools");
             }}
           >
             <Settings size={14} />

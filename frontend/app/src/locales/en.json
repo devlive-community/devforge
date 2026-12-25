@@ -1291,6 +1291,14 @@
       "exported": "Settings exported to {path}"
     },
     "ai": {
+      "groups": {
+        "models": "Models and Keys",
+        "agent": "Agent",
+        "tools": "Tools and MCP",
+        "organization": "Organization"
+      },
+      "keys": "API keys are kept in the system’s keychain, on the Accounts page.",
+      "openKeys": "Open Accounts",
       "enabled": "Use AI features",
       "enabledHint": "When off, nothing is sent to any model.",
       "web": "Let AI fetch web pages",

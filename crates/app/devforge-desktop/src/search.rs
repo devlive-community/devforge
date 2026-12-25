@@ -410,6 +410,10 @@ impl Search {
             };
             let page_title = text(&page.plugin, &page.title);
             for property in content.properties {
+                // A part of the page is opened with it.
+                let part = property.schema.get("x-group").and_then(Value::as_str);
+                let shown =
+                    part.map_or_else(|| page.id.clone(), |part| format!("{}#{part}", page.id));
                 let title = property
                     .schema
                     .get("title")
@@ -428,7 +432,7 @@ impl Search {
                     detail: page_title.clone(),
                     positions: found.positions,
                     score: found.score,
-                    data: json!({ "page": page.id, "key": property.key }),
+                    data: json!({ "page": shown, "key": property.key }),
                     enabled: !property.locked,
                     keybinding: None,
                 });

@@ -355,6 +355,7 @@ test("the agent works from the folder the user chooses", async () => {
     await choose(page, "File", "Settings…");
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Agent", exact: true }).click();
     const row = dialog.locator("div.border-b", { hasText: "ai.agentFolder" });
     await row.getByText("This project has no .devforge yet").waitFor();
     await row.getByRole("textbox").fill("../elsewhere");
@@ -555,6 +556,7 @@ test("what the user has for every project counts, is remembered with approval an
     await choose(page, "File", "Settings…");
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Agent", exact: true }).click();
     return dialog.locator("div.border-b", { hasText: "ai.personalFolder" });
   };
   try {
@@ -608,6 +610,7 @@ test("a command of the user's runs after the agent changed a file and tells it w
     await choose(page, "File", "Settings…");
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Agent", exact: true }).click();
     const add = async (command: string, when?: string) => {
       await dialog.getByRole("button", { name: "New command" }).click();
       await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(command);

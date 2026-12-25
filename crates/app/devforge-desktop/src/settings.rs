@@ -59,10 +59,24 @@ pub struct PageInfo {
     pub title: String,
     /// The page it sits under, if any.
     pub parent: Option<String>,
+    /// The group of the parent's settings these are shown in, instead of on a page of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// What the settings are divided into, those of plugins too; none when they are one list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<PageGroup>,
     /// A page the plugin draws itself: its UI module (under `ui/`) and the plugin's version,
     /// instead of settings from a schema.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<PageModule>,
+}
+
+/// A part of a page: settings name it with `x-group`, plugins with `group` beside `parent`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageGroup {
+    pub id: String,
+    /// Translation key in the messages of the page's plugin.
+    pub title: String,
 }
 
 /// The UI module a plugin draws one of its settings pages with.
@@ -415,6 +429,12 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
             "settings.pages.ai",
             json!({
                 "type": "object",
+                "x-groups": [
+                    { "id": "models", "title": "settings.ai.groups.models" },
+                    { "id": "agent", "title": "settings.ai.groups.agent" },
+                    { "id": "tools", "title": "settings.ai.groups.tools" },
+                    { "id": "organization", "title": "settings.ai.groups.organization" }
+                ],
                 "properties": {
                     // `{role: {provider, model, effort?}}`; the page lists the roles.
                     "roles": {
@@ -431,32 +451,38 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         },
                         "default": {},
                         "x-control": "aiRoles",
+                        "x-group": "models",
                         "title": "settings.ai.roles",
                         "description": "settings.ai.rolesHint", "x-order": 0
                     },
                     "enabled": {
                         "type": "boolean", "default": true,
+                        "x-group": "models",
                         "title": "settings.ai.enabled",
-                        "description": "settings.ai.enabledHint", "x-order": 1
+                        "description": "settings.ai.enabledHint", "x-order": -1
                     },
                     "web": {
                         "type": "boolean", "default": false,
+                        "x-group": "tools",
                         "title": "settings.ai.web",
                         "description": "settings.ai.webHint", "x-order": 2
                     },
                     "searchUrl": {
                         "type": "string", "default": "",
+                        "x-group": "tools",
                         "title": "settings.ai.searchUrl",
                         "description": "settings.ai.searchUrlHint", "x-order": 3
                     },
                     "agentMode": {
                         "type": "string", "enum": ["ask", "plan", "edit", "auto"], "default": "edit",
                         "x-enumTitles": ["settings.ai.modes.ask", "settings.ai.modes.plan", "settings.ai.modes.edit", "settings.ai.modes.auto"],
+                        "x-group": "agent",
                         "title": "settings.ai.agentMode",
                         "description": "settings.ai.agentModeHint", "x-order": 4
                     },
                     "terminal": {
                         "type": "array", "items": { "type": "string", "minLength": 1 }, "default": [],
+                        "x-group": "agent",
                         "title": "settings.ai.terminal",
                         "description": "settings.ai.terminalHint", "x-order": 5
                     },
@@ -464,33 +490,37 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                     "agentFolder": {
                         "type": "string", "default": ".devforge",
                         "x-control": "agentFolder",
+                        "x-group": "agent",
                         "title": "settings.ai.agentFolder",
-                        "description": "settings.ai.agentFolderHint", "x-order": 5
+                        "description": "settings.ai.agentFolderHint", "x-order": 7
                     },
                     // A full path of this computer; see ai_personal.rs.
                     "personalFolder": {
                         "type": "string", "default": "",
                         "x-control": "personalFolder",
+                        "x-group": "agent",
                         "title": "settings.ai.personalFolder",
-                        "description": "settings.ai.personalFolderHint", "x-order": 5
+                        "description": "settings.ai.personalFolderHint", "x-order": 8
                     },
                     "notify": {
                         "type": "boolean", "default": true,
+                        "x-group": "agent",
                         "title": "settings.ai.notify",
-                        "description": "settings.ai.notifyHint", "x-order": 6
+                        "description": "settings.ai.notifyHint", "x-order": 10
                     },
                     "saveBodies": {
                         "type": "boolean", "default": false,
+                        "x-group": "models",
                         "title": "settings.ai.saveBodies",
                         "description": "settings.ai.saveBodiesHint", "x-order": 6
                     },
-                    // `{name: {command, args?, env?, cwd?} | {url, headers?}}`; see ai_mcp.rs.
                     // See ai_sandbox.rs.
                     "sandbox": {
                         "type": "string", "enum": ["off", "project", "offline"], "default": "off",
                         "x-enumTitles": ["settings.ai.sandboxes.off", "settings.ai.sandboxes.project", "settings.ai.sandboxes.offline"],
+                        "x-group": "agent",
                         "title": "settings.ai.sandbox",
-                        "description": "settings.ai.sandboxHint", "x-order": 5
+                        "description": "settings.ai.sandboxHint", "x-order": 6
                     },
                     // See ai_hooks.rs. Never from a project: it would run what it likes.
                     "hooks": {
@@ -507,13 +537,16 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         },
                         "default": [],
                         "x-control": "agentHooks",
+                        "x-group": "agent",
                         "title": "settings.ai.hooks",
-                        "description": "settings.ai.hooksHint", "x-order": 5
+                        "description": "settings.ai.hooksHint", "x-order": 9
                     },
+                    // `{name: {command, args?, env?, cwd?} | {url, headers?}}`; see ai_mcp.rs.
                     "mcpServers": {
                         "type": "object",
                         "additionalProperties": { "type": "object" },
                         "default": {},
+                        "x-group": "tools",
                         "title": "settings.ai.mcpServers",
                         "description": "settings.ai.mcpServersHint", "x-order": 7
                     },
@@ -531,6 +564,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                             "additionalProperties": false
                         },
                         "default": {},
+                        "x-group": "tools",
                         "title": "settings.ai.externalAgents",
                         "description": "settings.ai.externalAgentsHint", "x-order": 8
                     }
@@ -717,12 +751,25 @@ impl SettingsService {
                 plugin: plugin.clone(),
                 title: title.to_string(),
                 parent: parent.map(ToString::to_string),
+                group: None,
+                groups: schema
+                    .get("x-groups")
+                    .and_then(|groups| serde_json::from_value(groups.clone()).ok())
+                    .unwrap_or_default(),
                 module: None,
             },
             section: section.to_string(),
             schema: schema.clone(),
         });
         Ok(())
+    }
+
+    /// Shows the settings of page `id` in `group` of its parent.
+    pub fn group_page(&self, id: &str, group: &str) {
+        let mut pages = self.pages.write().unwrap_or_else(|p| p.into_inner());
+        if let Some(page) = pages.iter_mut().find(|page| page.info.id == id) {
+            page.info.group = Some(group.to_string());
+        }
     }
 
     /// Shows page `id`, which `plugin` draws itself with `module`; it declares no settings.
