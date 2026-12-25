@@ -606,7 +606,7 @@ fn now_millis() -> u64 {
 }
 
 /// Asks the process `pid` and what it started to end; `force` ends them.
-fn terminate(pid: u32, force: bool) {
+pub(crate) fn terminate(pid: u32, force: bool) {
     #[cfg(unix)]
     let result = Command::new("kill")
         .args([
@@ -940,17 +940,29 @@ impl Executions {
         let configuration = match saved {
             Some(saved) => saved,
             None => {
-                let mut temporary = lock(&self.temporary);
-                let list = temporary.entry(root.clone()).or_default();
-                list.retain(|c| c.name != made.name);
-                list.insert(0, made.clone());
-                list.truncate(run_configurations::TEMPORARY_LIMIT);
+                self.keep_temporary(&root, &made);
                 made
             }
         };
         let name = configuration.name.clone();
         let execution = self.start_configuration(window, root, configuration, mode.into(), &[])?;
         Ok(json!({ "configuration": name, "execution": execution }))
+    }
+
+    /// Keeps `made` as a temporary configuration of the project at `root`, the oldest making way.
+    fn keep_temporary(&self, root: &Path, made: &Configuration) {
+        let mut temporary = lock(&self.temporary);
+        let list = temporary.entry(root.to_path_buf()).or_default();
+        list.retain(|c| c.name != made.name);
+        list.insert(0, made.clone());
+        list.truncate(run_configurations::TEMPORARY_LIMIT);
+    }
+
+    /// Runs `configuration` in `window`, keeping it as temporary so that it can be run again.
+    pub fn start_temporary(&self, window: &str, configuration: Configuration) -> Result<Value> {
+        let root = self.root(window)?;
+        self.keep_temporary(&root, &configuration);
+        self.start_configuration(window, root, configuration, Mode::Run, &[])
     }
 
     /// What a plugin's code asks: `run/start {window, configuration: {name, type, options},

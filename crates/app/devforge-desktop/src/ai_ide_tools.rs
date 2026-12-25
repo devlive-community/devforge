@@ -10,7 +10,8 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::mpsc::RecvTimeoutError;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use devforge_ai::{Risk, ToolDef, ToolSpec};
@@ -22,6 +23,7 @@ use serde_json::{Value, json};
 use crate::ai_paths::{Place, kept_home, place};
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx, resolve};
 use crate::find_in_files::{FindQuery, Scope, find};
+use crate::sessions::lock;
 
 /// Files a search walks at most.
 const WALK_FILES: usize = 50_000;
@@ -821,8 +823,17 @@ pub fn clip(text: &str) -> String {
     format!("{head}\n(… output left out …)\n{tail}")
 }
 
-/// Runs a command in the project's root.
-pub struct TerminalCommand;
+/// The program and arguments that have the system's shell run `line`.
+pub fn shell_line(line: &str) -> (&'static str, [String; 2]) {
+    if cfg!(windows) {
+        ("cmd", ["/C".into(), line.into()])
+    } else {
+        ("sh", ["-c".into(), line.into()])
+    }
+}
+
+/// Runs a command in the project's root; with what the IDE runs, also in the background.
+pub struct TerminalCommand(pub Option<Arc<crate::ai_code_tools::Code>>);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -830,23 +841,44 @@ struct CommandInput {
     command: String,
     #[serde(default)]
     timeout_seconds: Option<u64>,
+    #[serde(default)]
+    background: bool,
 }
+
+/// How long the output of a command that ended is waited for: what it left running may hold it.
+const OUTPUT_GRACE: Duration = Duration::from_secs(2);
+/// How long a command in the background is followed when the model says nothing: long enough
+/// to see one fail at once.
+const BACKGROUND_SECONDS: u64 = 5;
 
 impl AgentTool for TerminalCommand {
     fn spec(&self) -> ToolSpec {
-        spec(
-            "terminal_command",
+        let mut description = String::from(
             "Run a shell command in the project's root folder and get its exit code and output \
              (standard output and error together). Not interactive: the command gets no input. \
              Commands that reach past the project, such as sudo or deleting outside it, are \
              refused.",
+        );
+        let mut properties = json!({
+            "command": { "type": "string", "minLength": 1 },
+            "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": COMMAND_SECONDS }
+        });
+        if self.0.is_some() {
+            description.push_str(
+                " With background, a command that does not end by itself, such as a server or a \
+                 watcher, goes on in the IDE's Run window while you work: you get what it says in \
+                 the first timeoutSeconds, then get_run_output tells more and stop_run ends it. \
+                 Do not use & for that.",
+            );
+            properties["background"] = json!({ "type": "boolean" });
+        }
+        spec(
+            "terminal_command",
+            &description,
             Risk::Execute,
             json!({
                 "type": "object",
-                "properties": {
-                    "command": { "type": "string", "minLength": 1 },
-                    "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": COMMAND_SECONDS }
-                },
+                "properties": properties,
                 "required": ["command"],
                 "additionalProperties": false
             }),
@@ -857,21 +889,35 @@ impl AgentTool for TerminalCommand {
         let CommandInput {
             command,
             timeout_seconds,
+            background,
         } = input(value)?;
         if dangerous(&command) {
             return Err(Error::new("ai.tool-command-refused").with("command", command));
         }
+        let seconds = |default: u64| {
+            Duration::from_secs(timeout_seconds.unwrap_or(default).clamp(1, COMMAND_SECONDS))
+        };
+        if background {
+            let code = self
+                .0
+                .as_ref()
+                .ok_or_else(|| Error::new("ai.tool-no-window"))?;
+            let start = crate::ai_code_tools::Start::Command(command);
+            let report = (code.run)(cx.root, &start, seconds(BACKGROUND_SECONDS), cx.token)?;
+            return Ok(answer(crate::ai_code_tools::told_report(&report)));
+        }
         let failed =
             |e: std::io::Error| Error::new("ai.tool-command-failed").with("reason", e.to_string());
-        let mut shell = if cfg!(windows) {
-            let mut shell = Command::new("cmd");
-            shell.args(["/C", &format!("{command} 2>&1")]);
-            shell
+        let (program, arguments) = shell_line(&if cfg!(windows) {
+            format!("{command} 2>&1")
         } else {
-            let mut shell = Command::new("sh");
-            shell.args(["-c", &format!("exec 2>&1\n{command}")]);
-            shell
-        };
+            format!("exec 2>&1\n{command}")
+        });
+        let mut shell = Command::new(program);
+        shell.args(arguments);
+        // Its own group, so ending it reaches what it started.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut shell, 0);
         let mut child = devforge_base::programs::on_search_path(&mut shell)
             .current_dir(cx.root)
             .stdin(Stdio::null())
@@ -879,34 +925,39 @@ impl AgentTool for TerminalCommand {
             .stderr(Stdio::null())
             .spawn()
             .map_err(failed)?;
-        let mut stdout = child.stdout.take();
-        let reader = std::thread::spawn(move || {
-            let mut out = Vec::new();
-            if let Some(stdout) = stdout.as_mut() {
-                let _ = stdout.read_to_end(&mut out);
-            }
-            out
-        });
-        let limit = Duration::from_secs(
-            timeout_seconds
-                .unwrap_or(COMMAND_DEFAULT_SECONDS)
-                .clamp(1, COMMAND_SECONDS),
-        );
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let (read, ended) = std::sync::mpsc::channel::<()>();
+        if let Some(mut stdout) = child.stdout.take() {
+            let written = Arc::clone(&written);
+            std::thread::spawn(move || {
+                let mut piece = [0; 8192];
+                while let Ok(count @ 1..) = stdout.read(&mut piece) {
+                    lock(&written).extend_from_slice(&piece[..count]);
+                }
+                drop(read);
+            });
+        }
+        let limit = seconds(COMMAND_DEFAULT_SECONDS);
         let started = Instant::now();
         let status = loop {
             if let Some(status) = child.try_wait().map_err(failed)? {
                 break Some(status);
             }
             if cx.token.is_cancelled() || started.elapsed() > limit {
+                crate::executions::terminate(child.id(), true);
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;
             }
             std::thread::sleep(Duration::from_millis(50));
         };
-        let output = reader.join().unwrap_or_default();
-        let output = clip(&String::from_utf8_lossy(&output));
-        let head = match status {
+        // The channel closes with the output; it stays open while something left behind holds it.
+        let left = ended.recv_timeout(OUTPUT_GRACE) == Err(RecvTimeoutError::Timeout);
+        if left {
+            crate::executions::terminate(child.id(), true);
+        }
+        let output = clip(&String::from_utf8_lossy(&lock(&written)));
+        let mut head = match status {
             Some(status) => match status.code() {
                 Some(code) => format!("Exit code {code}."),
                 None => "Ended by a signal.".to_string(),
@@ -914,6 +965,9 @@ impl AgentTool for TerminalCommand {
             None if cx.token.is_cancelled() => "Stopped by the user.".to_string(),
             None => format!("Stopped after {} seconds.", limit.as_secs()),
         };
+        if left && status.is_some() {
+            head.push_str(" What it left running was ended.");
+        }
         Ok(answer(if output.trim().is_empty() {
             format!("{head} No output.")
         } else {
@@ -932,7 +986,7 @@ pub fn tools(ide: &Arc<Ide>) -> Vec<Arc<dyn AgentTool>> {
         Arc::new(CreateFile(Arc::clone(ide))),
         Arc::new(MoveFile(Arc::clone(ide))),
         Arc::new(DeleteFile(Arc::clone(ide))),
-        Arc::new(TerminalCommand),
+        Arc::new(TerminalCommand(None)),
     ]
 }
 

@@ -550,6 +550,34 @@ test("an earlier message is changed and sent again", async () => {
   }
 });
 
+test("the agent leaves a command running and reads what it says later", async () => {
+  const { server, url } = await model((request) => {
+    const results = request.messages.filter((message) => message.role === "tool").map((message) => String(message.content));
+    const call = (id: string, name: string, input: unknown) => ({
+      delta: { role: "assistant", tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(input) } }] },
+      finish: "tool_calls",
+    });
+    if (!results.length) return call("c1", "terminal_command", { command: "echo serving; sleep 2; echo later; sleep 60", background: true, timeoutSeconds: 1 });
+    const run = Number(/run (\d+)/.exec(results[0] ?? "")?.[1]);
+    if (!results.at(-1)?.includes("later")) return call(`c${results.length + 1}`, "get_run_output", { run });
+    return { delta: { role: "assistant", content: `It says ${results.at(-1)?.includes("serving") ? "all" : "little"}.` }, finish: "stop" };
+  });
+  const app = await open({ "a.txt": "x\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Serve it");
+    await box.press("Enter");
+    await window.getByRole("button", { name: "Approve", exact: true }).click();
+    await window.getByText("It says all.").waitFor({ timeout: 30_000 });
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("files are dropped on the agent's composer and opened from its answers", async () => {
   let asked = "";
   const { server, url } = await model((request) => {

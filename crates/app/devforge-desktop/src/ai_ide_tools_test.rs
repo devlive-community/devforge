@@ -259,7 +259,7 @@ fn dangerous_commands_are_refused() {
 fn commands_run_in_the_project_with_their_output() {
     let temp = project();
     with(temp.path(), |cx| {
-        let run = |input| TerminalCommand.run(cx, &input);
+        let run = |input| TerminalCommand(None).run(cx, &input);
         assert_eq!(
             run(json!({ "command": "cat README.md; echo oops >&2; exit 3" }))
                 .expect("run")
@@ -275,6 +275,28 @@ fn commands_run_in_the_project_with_their_output() {
                 .expect("run")
                 .text,
             "Stopped after 1 seconds. No output."
+        );
+        // What a command starts goes with it, and does not hold up the answer.
+        let begun = std::time::Instant::now();
+        assert_eq!(
+            run(json!({ "command": "(sleep 2; touch late) & echo on; wait", "timeoutSeconds": 1 }))
+                .expect("run")
+                .text,
+            "Stopped after 1 seconds. Output:\non\n"
+        );
+        assert_eq!(
+            run(json!({ "command": "sleep 30 & echo on" }))
+                .expect("run")
+                .text,
+            "Exit code 0. What it left running was ended. Output:\non\n"
+        );
+        assert!(begun.elapsed().as_secs() < 15);
+        assert!(!temp.path().join("late").exists());
+        assert_eq!(
+            run(json!({ "command": "true", "background": true }))
+                .expect_err("no window")
+                .code(),
+            "ai.tool-no-window"
         );
         assert_eq!(
             run(json!({ "command": "sudo ls" }))

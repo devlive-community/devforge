@@ -77,6 +77,8 @@ pub enum Start {
     },
     Build,
     Check,
+    /// A command line of the shell, in the project's root.
+    Command(String),
 }
 
 /// How a run stands or ended.
@@ -565,7 +567,7 @@ pub fn plain(text: &str) -> String {
 }
 
 /// How a run went, for the model: its end, its tests, then its output.
-fn told_report(report: &Report) -> String {
+pub(crate) fn told_report(report: &Report) -> String {
     let mut text = match (&report.error, report.exit_code) {
         _ if report.running => format!(
             "\"{}\" still runs (run {}): get_run_output tells more, stop_run ends it.",
@@ -946,6 +948,8 @@ pub fn tools(code: &Arc<Code>, ide: &Arc<crate::ai_ide_tools::Ide>) -> Vec<Arc<d
         Arc::new(RunConfiguration(Arc::clone(code))),
         Arc::new(GetRunOutput(Arc::clone(code))),
         Arc::new(StopRun(Arc::clone(code))),
+        // In place of the one that cannot leave a command running.
+        Arc::new(crate::ai_ide_tools::TerminalCommand(Some(Arc::clone(code)))),
     ]
 }
 
