@@ -1,12 +1,12 @@
 // The chat and the agent, answered by a model of the test's own on this computer.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { type IncomingMessage, type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { open } from "./app.ts";
+import { open, openFile } from "./app.ts";
 
 interface Asked {
   messages: { role: string; content: unknown }[];
@@ -96,6 +96,71 @@ test("the agent changes a file once that is approved", async () => {
         if (Date.now() > end) throw new Error(`the file says ${await text()}`);
       }
     });
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+test("the agent's changes are accepted and rejected one by one in the editor", async () => {
+  const edits = [
+    ["line 3\n", "third line\n"],
+    ["line 30\n", "thirtieth line\n"],
+  ];
+  const calls: { name: string; arguments: string }[] = [
+    ...edits.map(([oldText, newText]) => ({ name: "edit_file", arguments: JSON.stringify({ path: "note.txt", oldText, newText }) })),
+    { name: "create_file", arguments: JSON.stringify({ path: "made.txt", text: "made\n" }) },
+  ];
+  const { server, url } = await model(({ messages }) => {
+    const call = calls[messages.filter((message) => message.role === "tool").length];
+    if (!call) return { delta: { role: "assistant", content: "Changed them." }, finish: "stop" };
+    const id = `call_${calls.indexOf(call)}`;
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id, type: "function", function: call }] }, finish: "tool_calls" };
+  });
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${i + 1}\n`);
+  const app = await open({ "note.txt": lines.join("") }, { settings: settings(url) });
+  const { page } = app;
+  const until = async (what: () => Promise<boolean>, message: string) => {
+    for (const end = Date.now() + 15_000; !(await what()); await page.waitForTimeout(100)) assert.ok(Date.now() < end, message);
+  };
+  const text = () => readFile(join(app.project, "note.txt"), "utf8");
+  try {
+    await openFile(page, "note.txt");
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("textbox", { name: "Task" }).fill("Spell the numbers");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    await window.getByRole("button", { name: "Approve all edit_file calls" }).click({ timeout: 30_000 });
+    await window.getByRole("button", { name: "Approve", exact: true }).click({ timeout: 30_000 });
+    await window.getByText("Changed them.").waitFor({ timeout: 30_000 });
+    // A file open without unsaved changes is saved again: what runs next reads the disk.
+    await until(async () => (await text()).includes("thirtieth line"), "the file was not saved");
+    await window.getByRole("heading", { name: "2 changed files to look at" }).waitFor();
+
+    const bar = page.getByRole("toolbar", { name: "2 AI Agent changes to look at" });
+    await bar.waitFor();
+    // From a step to what it did.
+    await window.getByRole("button", { name: "note.txt", exact: true }).nth(1).click();
+    const change = page.getByRole("group", { name: "AI agent change" });
+    await page.locator(".cm-line", { hasText: "thirtieth line" }).waitFor();
+    // What the user types elsewhere is not the agent's.
+    await page.locator(".cm-line", { hasText: "line 28" }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" mine");
+    await bar.waitFor();
+    await change.filter({ hasText: "line 30" }).getByRole("button", { name: "Reject", exact: true }).click();
+    await page.getByRole("toolbar", { name: "1 AI Agent change to look at" }).getByRole("button", { name: "Next", exact: true }).click();
+    await change.filter({ hasText: "line 3" }).getByRole("button", { name: "Accept", exact: true }).click();
+    await page.locator(".cm-df-agent-top").waitFor({ state: "detached" });
+    await window.getByRole("heading", { name: "1 changed file to look at" }).waitFor();
+    await page.keyboard.press("ControlOrMeta+s");
+    const wanted = lines.map((line, i) => (i === 2 ? "third line\n" : i === 27 ? "line 28 mine\n" : line)).join("");
+    await until(async () => (await text()) === wanted, "the file is not as it was left");
+
+    await window.getByRole("button", { name: "Reject the changes in made.txt" }).click();
+    await page.getByRole("button", { name: "Reject", exact: true }).click();
+    await until(() => access(join(app.project, "made.txt")).then(() => false, () => true), "the file is still there");
+    await window.getByRole("heading", { name: /to look at/ }).waitFor({ state: "detached" });
   } finally {
     await app.close();
     server.close();
