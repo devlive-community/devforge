@@ -197,6 +197,12 @@ When reading the code does not tell why something goes wrong, the agent can debu
 
 It asks before it sets breakpoints, starts the program, steps, or evaluates an expression. This works for every language whose plugin has a debugger.
 
+### Looking at web pages
+
+The agent can look at a page that your computer serves, such as the one you are working on: it opens the address in Chrome, Edge, or Chromium without a window, and gets a picture of the page and the messages of its console. You see the same picture in the conversation. Ask it to check how the page looks on a phone, and it uses a narrower window.
+
+It only opens addresses of your own computer, such as `http://localhost:5173`, and asks you first. The browser starts with an empty profile, so pages that need you to sign in show their sign-in page. The model has to be able to look at pictures; others get only the messages.
+
 ### Commands that keep running
 
 The agent can leave a server or a watcher running while it goes on, reads later what it says and ends it. Such a command shows in the **Run** window like any other run: you see its output, stop it there, or run it again. It keeps running when the agent is done. An ordinary command that is stopped or takes too long ends together with everything it started.
