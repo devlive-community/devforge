@@ -2192,6 +2192,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-python-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "flate2",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "devforge-query"
 version = "0.2.0"
 dependencies = [

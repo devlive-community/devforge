@@ -1,0 +1,112 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.python"
+name = "plugin.python.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-python{exe}"
+
+[compatibility]
+# A debug adapter that is told what it will debug.
+platform = ">=0.2.0, <2.0.0"
+
+# Pyright: the user's own, else a downloaded one.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "pyright"
+languageId = "python"
+extensions = [".py", ".pyi"]
+impl = "server"
+
+# A file or a module.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "script"
+title = "run.script.title"
+description = "run.script.description"
+icon = "play"
+impl = "script"
+debugger = "python"
+produces = true
+places = [".py"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", default = "", "x-choices" = "file", title = "run.script.file", description = "run.script.fileHint", "x-order" = 1 }
+module = { type = "string", default = "", title = "run.script.module", description = "run.script.moduleHint", "x-order" = 2 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 3 }
+interpreter = { type = "string", default = "", "x-choices" = "file", title = "run.interpreter", description = "run.interpreterHint", "x-order" = 4 }
+interpreterOptions = { type = "array", items = { type = "string" }, default = [], title = "run.script.options", description = "run.script.optionsHint", "x-order" = 5 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.script.workingDirectory", description = "run.script.workingDirectoryHint", "x-order" = 6 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 7 }
+
+# Tests with pytest or unittest, run by backend/src/runner.py, which tells the test tree about
+# every test.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+description = "run.test.description"
+icon = "test"
+impl = "test"
+debugger = "python"
+tests = true
+produces = true
+insteadOf = ["org.devlive.devforge.python/script"]
+places = [".py"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", default = "", "x-choices" = "file", title = "run.test.file", description = "run.test.fileHint", "x-order" = 1 }
+names = { type = "array", items = { type = "string" }, default = [], title = "run.test.names", description = "run.test.namesHint", "x-order" = 2 }
+runner = { type = "string", enum = ["auto", "pytest", "unittest"], "x-enumTitles" = ["run.test.auto", "run.test.pytest", "run.test.unittest"], default = "auto", title = "run.test.runner", description = "run.test.runnerHint", "x-order" = 3 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.test.folder", description = "run.test.folderHint", "x-order" = 4 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 5 }
+interpreter = { type = "string", default = "", "x-choices" = "file", title = "run.interpreter", description = "run.interpreterHint", "x-order" = 6 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 7 }
+
+# debugpy, which the program starts and which listens for the IDE.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "python"
+type = "python"
+impl = "debugger"
+exceptions = [
+    { id = "uncaught", title = "debug.exceptions.uncaught" },
+    { id = "userUnhandled", title = "debug.exceptions.unhandled" },
+    { id = "raised", title = "debug.exceptions.raised" },
+]
+
+# The frames of a traceback: `  File "/work/a.py", line 3, in run`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "traceback"
+pattern = '^\s*File (?<link>"(?<file>[^"<>]+)", line (?<line>\d+))'
+
+# pytest's: `tests/test_a.py:12: AssertionError`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "pytest"
+pattern = '^(?<link>(?<file>(?:[A-Za-z]:)?[^\s:][^:]*\.py):(?<line>\d+)):'
+
+[settings]
+
+[[settings.properties]]
+key = "interpreter"
+type = "string"
+default = ""
+title = "settings.interpreter"
+description = "settings.interpreter.hint"
+
+[[settings.properties]]
+key = "server"
+type = "string"
+default = ""
+title = "settings.server"
+description = "settings.server.hint"
+
+# Pyright and debugpy are downloaded the first time they are needed.
+[permissions]
+network = ["registry.npmjs.org", "files.pythonhosted.org"]
