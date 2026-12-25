@@ -72,6 +72,7 @@ targets = [
   { plugin = "org.devlive.devforge.css", version = ">=0.1.0, <1.0.0", file = "translations/css.json" },
   { plugin = "org.devlive.devforge.javascript", version = ">=0.1.0, <1.0.0", file = "translations/javascript.json" },
   { plugin = "org.devlive.devforge.kotlin", version = ">=0.1.0, <1.0.0", file = "translations/kotlin.json" },
+  { plugin = "org.devlive.devforge.go", version = ">=0.1.0, <1.0.0", file = "translations/go.json" },
   { plugin = "org.devlive.devforge.python", version = ">=0.1.0, <1.0.0", file = "translations/python.json" },
   { plugin = "org.devlive.devforge.project-view", version = ">=0.1.0, <1.0.0", file = "translations/project-view.json" },
   { plugin = "org.devlive.devforge.terminal", version = ">=0.1.0, <1.0.0", file = "translations/terminal.json" },

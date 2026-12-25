@@ -1,0 +1,108 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.go"
+name = "plugin.go.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It also runs
+# tests, to tell the test tree about each.
+runtime = "process"
+entry = "bin/{target}/devforge-go{exe}"
+
+[compatibility]
+# A debug adapter that is told what it will debug.
+platform = ">=0.2.0, <2.0.0"
+
+# Started with a project that has modules, to hear which windows show it: they offer to install
+# what is missing.
+[activation]
+on = ["workspaceContains:go.mod", "workspaceContains:**/go.mod"]
+
+# gopls, which the user has or has installed from a notice.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "gopls"
+languageId = "go"
+languageIds = { ".mod" = "go.mod", ".work" = "go.work" }
+extensions = [".go"]
+filenames = ["go.mod", "go.work"]
+impl = "server"
+
+# A main package.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "program"
+title = "run.program.title"
+description = "run.program.description"
+icon = "play"
+impl = "program"
+debugger = "go"
+produces = true
+places = [".go"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+package = { type = "string", default = ".", title = "run.package", description = "run.program.packageHint", "x-order" = 1 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.program.arguments", description = "run.oneArgumentPerLine", "x-order" = 2 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.folder", description = "run.folderHint", "x-order" = 3 }
+buildFlags = { type = "array", items = { type = "string" }, default = [], title = "run.program.buildFlags", description = "run.program.buildFlagsHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# Tests, benchmarks and examples, run with `go test`.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+description = "run.test.description"
+icon = "test"
+impl = "test"
+debugger = "go"
+tests = true
+produces = true
+places = [".go"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+package = { type = "string", default = "./...", title = "run.package", description = "run.test.packageHint", "x-order" = 1 }
+test = { type = "string", default = "", title = "run.test.test", description = "run.test.testHint", "x-order" = 2 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.folder", description = "run.folderHint", "x-order" = 3 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.test.flags", description = "run.test.flagsHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# Delve, which the user has or has installed from a notice.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "go"
+type = "go"
+impl = "debugger"
+
+# What the compiler, tests and panics say of a place: `./main.go:3:5: undefined: x`,
+# `    shop_test.go:12: got 3`, `	/work/main.go:8 +0x1d`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "place"
+pattern = '^\s*(?:vet: )?(?<link>(?<file>(?:[A-Za-z]:)?[^\s:]+\.go):(?<line>\d+)(?::(?<column>\d+))?)(?:: | \+0x|$)'
+
+[settings]
+
+[[settings.properties]]
+key = "program"
+type = "string"
+default = ""
+title = "settings.program"
+description = "settings.program.hint"
+
+[[settings.properties]]
+key = "gopls"
+type = "string"
+default = ""
+title = "settings.gopls"
+description = "settings.gopls.hint"
+
+[[settings.properties]]
+key = "delve"
+type = "string"
+default = ""
+title = "settings.delve"
+description = "settings.delve.hint"
