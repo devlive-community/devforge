@@ -59,6 +59,12 @@ The Kotlin plugin brings its own debugger, which needs a JDK 17 or later on this
 
 Click the mark beside `if __name__ == "__main__":` to run or debug a file, or beside a test class or function to run its tests. DevForge uses pytest if the interpreter has it, and `unittest` otherwise. Debugging uses the `debugpy` of the interpreter; if it has none, DevForge downloads it from the Python package index.
 
+## Run, test, and debug Go
+
+Click the mark beside `func main()` of a main package, or beside a test, fuzz test, example, or benchmark. Tests run with `go test`, and subtests appear below their test. A package that does not compile is shown as a failed test with what the compiler said.
+
+Debugging needs Delve. If `dlv` is not installed, a notice offers to install it with `go install`. Delve debugs the tests of one package at a time. On macOS the system may ask for your password before the first program is debugged; until you answer, the program does not start.
+
 ## Open a program’s address
 
 When a program such as a Spring Boot application writes the address it listens on, a globe button beside its output opens that address in the browser. With the Spring Boot plugin, the marks beside an application's class run it as a Spring Boot application.
