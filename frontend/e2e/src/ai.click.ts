@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { type IncomingMessage, type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -670,6 +671,38 @@ test("a command of the user's runs after the agent changed a file and tells it w
     assert.match(told, /two tests are broken/);
     assert.equal(await readFile(join(app.project, "a.txt"), "utf8"), "y\nchecked\n");
     await window.getByRole("status").filter({ hasText: "exit 1" }).getByText("failed", { exact: true }).waitFor();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+test("the agent's commands write only in the project when they are confined", { skip: process.platform !== "darwin" }, async () => {
+  const results: string[] = [];
+  const outside = join(homedir(), `.devforge-click-${process.pid}`);
+  const commands = [{ command: "echo in > in.txt" }, { command: `echo out > '${outside}'` }, { command: "echo served; sleep 30", background: true, timeoutSeconds: 2 }];
+  const { server, url } = await model((request) => {
+    const told = request.messages.filter((message) => message.role === "tool");
+    results.splice(0, results.length, ...told.map((message) => String(message.content)));
+    const next = commands[told.length];
+    if (!next) return { delta: { role: "assistant", content: "Tried them all." }, finish: "stop" };
+    const call = { index: 0, id: `c${told.length}`, type: "function", function: { name: "terminal_command", arguments: JSON.stringify(next) } };
+    return { delta: { role: "assistant", tool_calls: [call] }, finish: "tool_calls" };
+  });
+  const app = await open({ "a.txt": "x\n" }, { settings: { ...settings(url), "ai.sandbox": "project" } });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Try them");
+    await box.press("Enter");
+    await window.getByRole("button", { name: /^Approve all/ }).click();
+    await window.getByText("Tried them all.").waitFor({ timeout: 30_000 });
+    assert.equal(await readFile(join(app.project, "in.txt"), "utf8"), "in\n");
+    await assert.rejects(access(outside));
+    assert.match(results[1] ?? "", /not permitted[\s\S]*Commands are confined/);
+    assert.match(results[2] ?? "", /served/);
   } finally {
     await app.close();
     server.close();
