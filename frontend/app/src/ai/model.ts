@@ -5,7 +5,7 @@ export type Block =
   | { type: "text"; text: string }
   | { type: "thinking"; text: string; signature?: string | null; data?: string | null }
   | { type: "toolUse"; id: string; name: string; input: unknown }
-  | { type: "toolResult"; toolUseId: string; content: string; isError?: boolean }
+  | { type: "toolResult"; toolUseId: string; content: string; isError?: boolean; pictures?: { mediaType: string; data: string }[] }
   | { type: "image"; mediaType: string; data: string }
   | { type: "opaque"; provider: string; data: unknown };
 

@@ -34,8 +34,8 @@ pub use context::{
 };
 pub use ignore::Ignore;
 pub use model::{
-    Accumulator, Block, Delta, Effort, FimRequest, Message, Options, Request, Response, Role,
-    StopReason, SystemPart, ToolDef, Usage,
+    Accumulator, Block, Delta, Effort, FimRequest, Message, Options, Picture, Request, Response,
+    Role, StopReason, SystemPart, ToolDef, Usage,
 };
 pub use policy::{AgentMode, Layer, Policy, Sandbox, Source};
 pub use provider::{

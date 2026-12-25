@@ -20,8 +20,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use devforge_ai::{
     AgentMode, Ai, Answer, Block, Budget, Call, ContextItem, Decision, Delta, Host, Ignore,
-    Message, ModelInfo, Options, Outcome, Request, Response, Risk, Role, Route, Step, SystemPart,
-    ToolSpec, Usage, builtin_decision, offered, render,
+    Message, ModelInfo, Options, Outcome, Picture, Request, Response, Risk, Role, Route, Step,
+    SystemPart, ToolSpec, Usage, builtin_decision, offered, render,
 };
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
@@ -452,14 +452,6 @@ pub struct Instead {
     /// Whether the changes made since are taken back as well.
     #[serde(default)]
     pub undo: bool,
-}
-
-/// A picture of a task's, base64-encoded.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Picture {
-    pub media_type: String,
-    pub data: String,
 }
 
 /// The most pictures of one message, what one may take, and the kinds models look at.
@@ -1701,6 +1693,16 @@ impl Agents {
         Ok(json!({ "session": session, "mode": mode }))
     }
 
+    /// Whether the model of `route` looks at pictures. Only what the provider's plugin declares
+    /// is known; of others the service says so.
+    fn looks(&self, route: &Route) -> bool {
+        let Ok(provider) = self.ai.provider(&route.provider) else {
+            return true;
+        };
+        let declared = provider.models.iter().find(|m| m.id == route.model);
+        declared.is_none_or(|m| m.can(devforge_ai::Capability::Images))
+    }
+
     /// Fails when the model of `route` is known not to look at `images`, or one of them is
     /// not to be sent. Errors: `ai.images-unsupported` (`model`), `ai.image-invalid`.
     fn sees(&self, route: &Route, images: &[Picture]) -> Result<()> {
@@ -1714,10 +1716,7 @@ impl Agents {
         if images.len() > PICTURES || !images.iter().all(fits) {
             return Err(Error::new("ai.image-invalid"));
         }
-        // Only what the provider's plugin declares is known; of others the service says so.
-        let declared = self.ai.provider(&route.provider)?;
-        let declared = declared.models.iter().find(|m| m.id == route.model);
-        if declared.is_some_and(|m| !m.can(devforge_ai::Capability::Images)) {
+        if !self.looks(route) {
             return Err(Error::new("ai.images-unsupported").with("model", route.model.as_str()));
         }
         Ok(())
@@ -1942,8 +1941,35 @@ pub(crate) fn cut(mut text: String) -> String {
     text
 }
 
+/// What a model that cannot look at pictures is told instead.
+const BLIND: &str = "\n(There is a picture too, but you cannot look at pictures.)";
+
+fn pictured(request: &Request) -> bool {
+    let mut blocks = request.messages.iter().flat_map(|m| &m.content);
+    blocks.any(|b| matches!(b, Block::ToolResult { pictures, .. } if !pictures.is_empty()))
+}
+
+/// `request` without the pictures tools answered with.
+fn without_pictures(mut request: Request) -> Request {
+    for block in request.messages.iter_mut().flat_map(|m| &mut m.content) {
+        if let Block::ToolResult {
+            content, pictures, ..
+        } = block
+            && !pictures.is_empty()
+        {
+            pictures.clear();
+            content.push_str(BLIND);
+        }
+    }
+    request
+}
+
 impl RunHost {
     fn exchange(&mut self, request: &Request, sink: &mut dyn FnMut(&Delta)) -> Result<Response> {
+        // The session may have gone on with another model than the one that looked.
+        let blind = pictured(request) && !self.agents.looks(&self.route);
+        let blind = blind.then(|| without_pictures(request.clone()));
+        let request = blind.as_ref().unwrap_or(request);
         self.agents.exchange(
             &self.workspace,
             &self.route,
@@ -2196,7 +2222,11 @@ impl Host for RunHost {
                     }
                 }
                 self.files.extend(answer.files);
-                Outcome::ok(cut(answer.text))
+                if !answer.pictures.is_empty() && !self.agents.looks(&self.route) {
+                    answer.pictures.clear();
+                    answer.text.push_str(BLIND);
+                }
+                Outcome::ok(cut(answer.text)).with_pictures(answer.pictures)
             }
             Err(error) => {
                 // What was still going on ended with the call.

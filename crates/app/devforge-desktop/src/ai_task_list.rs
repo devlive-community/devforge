@@ -86,6 +86,7 @@ impl AgentTool for UpdateTasks {
             },
             files: Vec::new(),
             undo: None,
+            ..ToolAnswer::default()
         })
     }
 }

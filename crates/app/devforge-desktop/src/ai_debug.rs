@@ -76,6 +76,7 @@ fn answer(text: String) -> ToolAnswer {
         text,
         files: Vec::new(),
         undo: None,
+        ..ToolAnswer::default()
     }
 }
 

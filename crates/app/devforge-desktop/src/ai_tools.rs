@@ -71,6 +71,8 @@ pub struct ToolAnswer {
     pub text: String,
     /// Relative to the workspace, for the request log.
     pub files: Vec<String>,
+    /// What there is to look at beside the text.
+    pub pictures: Vec<devforge_ai::Picture>,
     /// What it changed, to take back: kept as a checkpoint of the session.
     pub undo: Option<devforge_refactor::Undo>,
 }
@@ -236,6 +238,7 @@ impl AgentTool for ReadFile {
                 relative
             }],
             undo: None,
+            ..ToolAnswer::default()
         })
     }
 }
@@ -333,6 +336,7 @@ impl AgentTool for ListDir {
             text,
             files: Vec::new(),
             undo: None,
+            ..ToolAnswer::default()
         })
     }
 }

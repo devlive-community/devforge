@@ -172,7 +172,7 @@ impl Host for Scout {
         match ran {
             Ok(answer) => {
                 self.files.extend(answer.files);
-                Outcome::ok(crate::ai_agent::cut(answer.text))
+                Outcome::ok(crate::ai_agent::cut(answer.text)).with_pictures(answer.pictures)
             }
             Err(error) => Outcome::error(format!("Error: {error}")),
         }

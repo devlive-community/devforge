@@ -1107,6 +1107,7 @@ impl Core {
             windows: Arc::downgrade(&windows),
             shell: Arc::clone(projects.shell()),
         }));
+        ai_agents.add_tool(Arc::new(crate::ai_view::ViewPage));
         ai_agents.add_tool(Arc::new(crate::ai_task_list::UpdateTasks));
         ai_agents.add_tool(Arc::new(crate::ai_subagents::Investigate));
         ai_agents.add_tool(Arc::new(crate::ai_skills::UseSkill(Arc::clone(

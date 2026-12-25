@@ -104,6 +104,7 @@ fn answer(text: impl Into<String>) -> ToolAnswer {
         text: text.into(),
         files: Vec::new(),
         undo: None,
+        ..ToolAnswer::default()
     }
 }
 
@@ -112,6 +113,7 @@ fn changed(text: String, undo: Undo) -> ToolAnswer {
         text,
         files: Vec::new(),
         undo: Some(undo),
+        ..ToolAnswer::default()
     }
 }
 
@@ -351,6 +353,7 @@ impl AgentTool for SearchText {
             text,
             files: matched_files,
             undo: None,
+            ..ToolAnswer::default()
         })
     }
 }
@@ -644,6 +647,7 @@ impl AgentTool for EditFile {
             text: format!("Changed {relative} ({} replacement(s)).", found.len()),
             files: vec![relative],
             undo: Some(undo),
+            ..ToolAnswer::default()
         })
     }
 }

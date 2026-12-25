@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::compact;
-use crate::model::{Block, Message, Request, Response, Role, StopReason, ToolDef, Usage};
+use crate::model::{Block, Message, Picture, Request, Response, Role, StopReason, ToolDef, Usage};
 use crate::policy::AgentMode;
 use crate::schema;
 
@@ -99,6 +99,8 @@ pub struct Outcome {
     pub content: String,
     #[serde(default)]
     pub is_error: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<Picture>,
 }
 
 impl Outcome {
@@ -106,13 +108,21 @@ impl Outcome {
         Self {
             content: content.into(),
             is_error: false,
+            pictures: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_pictures(mut self, pictures: Vec<Picture>) -> Self {
+        self.pictures = pictures;
+        self
     }
 
     pub fn error(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
             is_error: true,
+            pictures: Vec::new(),
         }
     }
 }
@@ -488,6 +498,7 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
                 tool_use_id: id.clone(),
                 content: outcome.content,
                 is_error: outcome.is_error,
+                pictures: outcome.pictures,
             });
         }
         if !stopped && !wrapping {

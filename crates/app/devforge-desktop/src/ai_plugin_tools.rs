@@ -327,7 +327,12 @@ impl AgentTool for PluginTool {
             text.push_str(&more);
             undo = written;
         }
-        Ok(ToolAnswer { text, files, undo })
+        Ok(ToolAnswer {
+            text,
+            files,
+            undo,
+            ..ToolAnswer::default()
+        })
     }
 }
 

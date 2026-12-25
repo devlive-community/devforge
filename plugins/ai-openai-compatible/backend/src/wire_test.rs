@@ -51,6 +51,7 @@ fn request() -> Request {
                     tool_use_id: "c1".into(),
                     content: "gone".into(),
                     is_error: true,
+                    pictures: Vec::new(),
                 }],
             },
         ],
@@ -224,4 +225,32 @@ fn models_fim_and_failures() {
         status_error(400, "", None).param("reason"),
         Some(&devforge_base::ParamValue::Text("HTTP 400".into()))
     );
+}
+
+#[test]
+fn the_pictures_of_a_tool_come_after_all_answers() {
+    let result = |id: &str, pictures: Vec<devforge_ai::Picture>| Block::ToolResult {
+        tool_use_id: id.into(),
+        content: "seen".into(),
+        is_error: false,
+        pictures,
+    };
+    let picture = devforge_ai::Picture {
+        media_type: "image/png".into(),
+        data: "AAAA".into(),
+    };
+    let message = Message {
+        role: Role::User,
+        content: vec![result("a", vec![picture]), result("b", Vec::new())],
+    };
+    let mut out = Vec::new();
+    super::messages(&message, &mut out);
+    assert_eq!(out[0]["tool_call_id"], "a");
+    assert_eq!(out[1]["tool_call_id"], "b");
+    assert_eq!(out[2]["role"], "user");
+    assert_eq!(
+        out[2]["content"][1]["image_url"]["url"],
+        "data:image/png;base64,AAAA"
+    );
+    assert_eq!(out.len(), 3);
 }

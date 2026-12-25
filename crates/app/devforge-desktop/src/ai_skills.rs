@@ -381,12 +381,14 @@ impl AgentTool for UseSkill {
                 text: told(&file, &text),
                 files: vec![file],
                 undo: None,
+                ..ToolAnswer::default()
             });
         }
         Ok(ToolAnswer {
             text: told(&file, parted(&text).1),
             files: vec![file],
             undo: None,
+            ..ToolAnswer::default()
         })
     }
 }

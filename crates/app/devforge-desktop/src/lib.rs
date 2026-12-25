@@ -32,6 +32,7 @@ mod ai_skills;
 mod ai_subagents;
 mod ai_task_list;
 mod ai_tools;
+mod ai_view;
 mod ai_web;
 mod annotations;
 mod backends;

@@ -2,7 +2,7 @@
 //! SDK sends, the stream's events read back as deltas, and the SDK's errors as the IDE's codes.
 
 use anthropic::{CallError, StreamError};
-use devforge_ai::{Block, Delta, Message, Request, Role, StopReason, Usage};
+use devforge_ai::{Block, Delta, Message, Picture, Request, Role, StopReason, Usage};
 use devforge_base::Error;
 use serde_json::{Map, Value, json};
 
@@ -18,16 +18,30 @@ pub fn falls_back(model: &str, enabled: bool) -> bool {
     enabled && FALLBACK_MODELS.contains(&model)
 }
 
+fn image(media_type: &str, data: &str) -> Value {
+    json!({
+        "type": "image",
+        "source": { "type": "base64", "media_type": media_type, "data": data },
+    })
+}
+
+/// What a tool answered: a text, or parts when there are pictures.
+fn answered(content: &str, pictures: &[Picture]) -> Value {
+    if pictures.is_empty() {
+        return json!(content);
+    }
+    let text = (!content.is_empty()).then(|| json!({ "type": "text", "text": content }));
+    let pictures = pictures.iter().map(|p| image(&p.media_type, &p.data));
+    text.into_iter().chain(pictures).collect()
+}
+
 /// A block as the API takes it, or `None` for one it cannot take back (empty text, reasoning
 /// without its signature, another provider's opaque block).
 fn block(block: &Block) -> Option<Value> {
     Some(match block {
         Block::Text { text } if text.is_empty() => return None,
         Block::Text { text } => json!({ "type": "text", "text": text }),
-        Block::Image { media_type, data } => json!({
-            "type": "image",
-            "source": { "type": "base64", "media_type": media_type, "data": data },
-        }),
+        Block::Image { media_type, data } => image(media_type, data),
         Block::ToolUse { id, name, input } => {
             json!({ "type": "tool_use", "id": id, "name": name, "input": input })
         }
@@ -35,10 +49,11 @@ fn block(block: &Block) -> Option<Value> {
             tool_use_id,
             content,
             is_error,
+            pictures,
         } => json!({
             "type": "tool_result",
             "tool_use_id": tool_use_id,
-            "content": content,
+            "content": answered(content, pictures),
             "is_error": is_error,
         }),
         // A redacted block was kept whole; a readable one goes back with its signature.

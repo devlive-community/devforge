@@ -15,6 +15,14 @@ pub enum Role {
     Assistant,
 }
 
+/// A picture, base64-encoded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Picture {
+    pub media_type: String,
+    pub data: String,
+}
+
 /// A piece of a message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -42,6 +50,9 @@ pub enum Block {
         content: String,
         #[serde(default)]
         is_error: bool,
+        /// What there is to look at beside the text.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pictures: Vec<Picture>,
     },
     /// The model's reasoning: `text` may be empty or a summary; `signature` and `data` belong
     /// to the provider and are sent back unchanged.

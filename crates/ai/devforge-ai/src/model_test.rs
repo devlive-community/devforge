@@ -205,6 +205,7 @@ fn the_wire_form_is_tagged_and_camel_case() {
             tool_use_id: "t".into(),
             content: "ok".into(),
             is_error: false,
+            pictures: Vec::new(),
         }],
     };
     assert_eq!(

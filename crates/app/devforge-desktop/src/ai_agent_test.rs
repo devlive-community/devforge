@@ -120,6 +120,7 @@ impl AgentTool for Touch {
             text: "touched".into(),
             files: vec![],
             undo: None,
+            ..ToolAnswer::default()
         })
     }
 }

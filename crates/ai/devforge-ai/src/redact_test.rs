@@ -58,6 +58,7 @@ fn requests_lose_secrets_in_what_the_user_sends() {
                     tool_use_id: "t".into(),
                     content: "API_KEY=abcdef123".into(),
                     is_error: false,
+                    pictures: Vec::new(),
                 }],
             },
         ],

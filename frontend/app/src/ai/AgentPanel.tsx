@@ -234,6 +234,13 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
           )}
         </div>
       ) : null}
+      {outcome?.pictures?.length ? (
+        <div className="flex flex-wrap gap-1 border-t border-border p-2">
+          {outcome.pictures.map((picture, i) => (
+            <img key={i} src={urlOf(picture)} alt={t("ai.agent.seen")} className="max-h-64 max-w-full rounded-md border border-border" />
+          ))}
+        </div>
+      ) : null}
       {outcome && !waiting ? (
         <details className="border-t border-border">
           <summary className="cursor-pointer px-2 py-1 text-fg-muted select-none">{t("ai.agent.call.result")}</summary>

@@ -28,15 +28,25 @@ fn text_of(content: &[Block]) -> String {
         .join("\n")
 }
 
+fn image(media_type: &str, data: &str) -> Value {
+    json!({
+        "type": "image_url",
+        "image_url": { "url": format!("data:{media_type};base64,{data}") },
+    })
+}
+
 /// The protocol's messages for one of ours: tool results become `tool` messages of their own.
 fn messages(message: &Message, out: &mut Vec<Value>) {
     match message.role {
         Role::User => {
+            // The protocol takes pictures only from the user, so a tool's follow its answer.
+            let mut shown = Vec::new();
             for block in &message.content {
                 if let Block::ToolResult {
                     tool_use_id,
                     content,
                     is_error,
+                    pictures,
                 } = block
                 {
                     let content = if *is_error {
@@ -47,6 +57,11 @@ fn messages(message: &Message, out: &mut Vec<Value>) {
                     out.push(
                         json!({ "role": "tool", "tool_call_id": tool_use_id, "content": content }),
                     );
+                    if !pictures.is_empty() {
+                        let of = format!("The pictures of the answer to tool call {tool_use_id}:");
+                        shown.push(json!({ "type": "text", "text": of }));
+                        shown.extend(pictures.iter().map(|p| image(&p.media_type, &p.data)));
+                    }
                 }
             }
             let images = message
@@ -54,22 +69,15 @@ fn messages(message: &Message, out: &mut Vec<Value>) {
                 .iter()
                 .any(|block| matches!(block, Block::Image { .. }));
             let text = text_of(&message.content);
-            if images {
-                let parts: Vec<Value> = message
-                    .content
-                    .iter()
-                    .filter_map(|block| match block {
-                        Block::Text { text } if !text.is_empty() => {
-                            Some(json!({ "type": "text", "text": text }))
-                        }
-                        Block::Image { media_type, data } => Some(json!({
-                            "type": "image_url",
-                            "image_url": { "url": format!("data:{media_type};base64,{data}") },
-                        })),
-                        _ => None,
-                    })
-                    .collect();
-                out.push(json!({ "role": "user", "content": parts }));
+            if images || !shown.is_empty() {
+                shown.extend(message.content.iter().filter_map(|block| match block {
+                    Block::Text { text } if !text.is_empty() => {
+                        Some(json!({ "type": "text", "text": text }))
+                    }
+                    Block::Image { media_type, data } => Some(image(media_type, data)),
+                    _ => None,
+                }));
+                out.push(json!({ "role": "user", "content": shown }));
             } else if !text.is_empty() {
                 out.push(json!({ "role": "user", "content": text }));
             }

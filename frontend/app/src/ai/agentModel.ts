@@ -16,6 +16,7 @@ export interface Call {
 export interface Outcome {
   content: string;
   isError?: boolean;
+  pictures?: { mediaType: string; data: string }[];
 }
 
 export type Answer = { answer: "approve" } | { answer: "deny"; reason?: string };
@@ -202,7 +203,7 @@ export function resultsOf(messages: readonly { content: Block[] }[]): Map<string
   for (const message of messages) {
     for (const block of message.content) {
       if (block.type === "toolResult") {
-        results.set(block.toolUseId, { content: block.content, isError: block.isError ?? false });
+        results.set(block.toolUseId, { content: block.content, isError: block.isError ?? false, ...(block.pictures && { pictures: block.pictures }) });
       }
     }
   }

@@ -81,6 +81,8 @@ devforge-vfs.workspace = true
 devforge-workspace.workspace = true
 regex.workspace = true
 base64 = "0.23"
+tempfile.workspace = true
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -107,7 +109,6 @@ objc2-user-notifications = { version = "0.3", optional = true, default-features 
 ] }
 
 [dev-dependencies]
-tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -379,6 +379,7 @@ impl AgentTool for Recall {
             text: text.chars().take(CHARS).collect(),
             files: vec![format!("{PREFIX}{file}")],
             undo: None,
+            ..ToolAnswer::default()
         })
     }
 }
@@ -432,6 +433,7 @@ impl AgentTool for Remember {
             text: said.into(),
             files: Vec::new(),
             undo: None,
+            ..ToolAnswer::default()
         })
     }
 }

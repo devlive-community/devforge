@@ -61,6 +61,7 @@ fn request() -> Request {
                         tool_use_id: "t1".into(),
                         content: "fn main() {}".into(),
                         is_error: false,
+                        pictures: Vec::new(),
                     },
                     Block::Image {
                         media_type: "image/png".into(),
@@ -244,5 +245,21 @@ fn a_refused_request_always_has_a_reason() {
     assert_eq!(
         reason(status_error(404, None, None)),
         Some(devforge_base::ParamValue::Text("HTTP 404".into()))
+    );
+}
+
+#[test]
+fn the_pictures_of_a_tool_are_parts_of_its_answer() {
+    let pictures = [devforge_ai::Picture {
+        media_type: "image/png".into(),
+        data: "AAAA".into(),
+    }];
+    assert_eq!(super::answered("seen", &[]), json!("seen"));
+    assert_eq!(
+        super::answered("seen", &pictures),
+        json!([
+            { "type": "text", "text": "seen" },
+            { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AAAA" } },
+        ])
     );
 }

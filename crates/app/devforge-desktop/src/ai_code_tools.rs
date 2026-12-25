@@ -152,6 +152,7 @@ fn answer(text: String, files: Vec<String>) -> ToolAnswer {
         text,
         files,
         undo: None,
+        ..ToolAnswer::default()
     }
 }
 
@@ -543,6 +544,7 @@ impl AgentTool for RefactorSymbol {
             text,
             files: Vec::new(),
             undo: Some(undo),
+            ..ToolAnswer::default()
         })
     }
 }

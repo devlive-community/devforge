@@ -44,7 +44,9 @@ pub(crate) fn tokens_of(messages: &[Message]) -> u64 {
         .flat_map(|message| &message.content)
         .map(|block| match block {
             Block::Text { text } => estimate_tokens(text),
-            Block::ToolResult { content, .. } => estimate_tokens(content),
+            Block::ToolResult {
+                content, pictures, ..
+            } => estimate_tokens(content) + IMAGE_TOKENS * pictures.len() as u64,
             Block::ToolUse { name, input, .. } => estimate_tokens(name) + json_tokens(input),
             Block::Image { .. } => IMAGE_TOKENS,
             other => serde_json::to_value(other).map_or(0, |value| json_tokens(&value)),
