@@ -483,6 +483,7 @@
       "write-failed": "无法创建 {path}：{reason}"
     },
     "shell": {
+      "save-failed": "无法保存 {path}：{reason}",
       "url-invalid": "{url} 不是网页地址",
       "open-failed": "无法打开浏览器：{reason}",
       "reveal-failed": "无法打开文件管理器：{reason}"
@@ -2104,6 +2105,21 @@
         "failed": "Agent 未完成就结束了",
         "waiting": "Agent 正在等待您批准"
       },
+      "sessions": {
+        "title": "会话",
+        "search": "在会话中搜索",
+        "none": "没有会话包含这些词",
+        "empty": "还没有会话"
+      },
+      "export": {
+        "title": "导出会话",
+        "user": "我",
+        "agent": "Agent",
+        "tool": "工具",
+        "saved": "已保存到 {path}"
+      },
+      "copy": "复制回答",
+      "copied": "已复制",
       "slash": {
         "title": "命令与技能",
         "command": "命令",
