@@ -19,6 +19,7 @@ import {
   type SlashEntry,
 } from "./agentModel.ts";
 import type { Picture } from "./images.ts";
+import { loadBackground, startInBackground, useBackground } from "./backgroundStore.ts";
 import { contextOf } from "./context.ts";
 import { call, mentionKinds, workspace } from "./store.ts";
 
@@ -71,6 +72,8 @@ interface AgentStore {
   running: number[];
   modes: ModeInfo[];
   mode: Mode;
+  /** Whether what is typed starts a background task instead of working in `mode`. */
+  background: boolean;
   loaded: boolean;
   /** The review of the session shown, while it is open. */
   review: { files: FileReview[]; checkpoints: Checkpoint[] } | null;
@@ -88,6 +91,7 @@ export const useAgent = create<AgentStore>()(() => ({
   running: [],
   modes: [],
   mode: "edit",
+  background: false,
   loaded: false,
   review: null,
 }));
@@ -145,7 +149,7 @@ export async function loadAgent(): Promise<void> {
       void refreshSessions();
     });
   }
-  await refreshModes();
+  await Promise.all([refreshModes(), loadBackground(() => void refreshSessions())]);
   await refreshSessions();
   useAgent.setState({ loaded: true });
 }
@@ -165,7 +169,8 @@ async function refreshModes(): Promise<void> {
 export async function refreshSessions(): Promise<void> {
   const sessions = await attempt<Session[]>("aiAgent/list", { workspace: workspace() });
   if (sessions) {
-    useAgent.setState({ sessions, running: sessions.filter((s) => s.running).map((s) => s.id) });
+    const behind = useBackground.getState().tasks.flatMap((task) => (task.state === "running" && task.session ? [task.session] : []));
+    useAgent.setState({ sessions, running: [...sessions.filter((s) => s.running).map((s) => s.id), ...behind] });
   }
 }
 
@@ -199,7 +204,16 @@ export function setMode(mode: Mode): void {
     return;
   }
   wanted = null;
-  useAgent.setState({ mode });
+  useAgent.setState({ mode, background: false });
+}
+
+/** Starts `text` as a background task and opens its session. */
+export async function startBehind(text: string, pictures: number): Promise<boolean> {
+  const task = await startInBackground(text, pictures);
+  if (!task) return false;
+  await refreshSessions();
+  if (task.session) await openSession(task.session);
+  return true;
 }
 
 /** Starts `text` in the session shown (a new one when none is), in `mode`. */

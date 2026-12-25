@@ -136,6 +136,7 @@ pub struct Targets {
     pub ai: Arc<devforge_ai::Ai>,
     pub ai_context: Arc<crate::ai_context::AiContext>,
     pub ai_approvals: Arc<crate::ai_agent::ApprovalPolicies>,
+    pub ai_background: Arc<crate::ai_background::Background>,
     pub ai_tools: Arc<crate::ai_plugin_tools::PluginTools>,
     pub file_decorations: Arc<crate::file_decorations::FileDecorations>,
 }
@@ -1170,6 +1171,11 @@ impl Plugins {
                 .ai_tools
                 .add(crate::ai_plugin_tools::tool_def(manifest, payload)?);
         }
+        for payload in extensions(manifest, crate::ai_background::AI_BACKGROUND_POINT) {
+            self.targets
+                .ai_background
+                .add(crate::ai_background::background_def(manifest, payload)?);
+        }
         for payload in extensions(manifest, crate::ai_agent::AI_APPROVAL_POINT) {
             self.targets
                 .ai_approvals
@@ -1340,6 +1346,7 @@ impl Plugins {
         self.targets.ai.remove_plugin(plugin);
         self.targets.ai_context.remove_plugin(plugin);
         self.targets.ai_approvals.remove_plugin(plugin);
+        self.targets.ai_background.remove_plugin(plugin);
         self.targets.ai_tools.remove_plugin(plugin);
         self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);

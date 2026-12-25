@@ -125,6 +125,7 @@ pub struct Core {
     ai_chat: Arc<crate::ai_chat::Chat>,
     ai_edits: Arc<crate::ai_edit::Edits>,
     ai_agents: Arc<crate::ai_agent::Agents>,
+    ai_background: Arc<crate::ai_background::Background>,
     ai_mcp: Arc<crate::ai_mcp::McpServers>,
     ai_acp: Arc<crate::ai_acp::ExternalAgents>,
     downloads: Arc<Downloads>,
@@ -393,6 +394,7 @@ impl Core {
         let ai_backend = Arc::new(crate::ai_providers::PluginBackend::default());
         let ai_context = Arc::new(crate::ai_context::AiContext::default());
         let ai_approvals = Arc::new(crate::ai_agent::ApprovalPolicies::default());
+        let ai_background = Arc::new(crate::ai_background::Background::default());
         let ai_plugin_tools = Arc::new(crate::ai_plugin_tools::PluginTools::default());
         let ai = Arc::new(devforge_ai::Ai::new(
             Arc::clone(&ai_backend) as Arc<dyn devforge_ai::Backend>
@@ -439,6 +441,7 @@ impl Core {
             ai: Arc::clone(&ai),
             ai_context: Arc::clone(&ai_context),
             ai_approvals: Arc::clone(&ai_approvals),
+            ai_background: Arc::clone(&ai_background),
             ai_tools: Arc::clone(&ai_plugin_tools),
             file_decorations: Arc::clone(&file_decorations),
         }));
@@ -874,6 +877,13 @@ impl Core {
                 .call_code_within(plugin, implementation, method, args, timeout)
         });
         let reach = Arc::downgrade(&plugins);
+        ai_background.set_caller(move |plugin, implementation, method, args, timeout| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("ai.background-unavailable"))?
+                .call_code_within(plugin, implementation, method, args, timeout)
+        });
+        let reach = Arc::downgrade(&plugins);
         ai_approvals.set_caller(move |plugin, implementation, method, args, timeout| {
             reach
                 .upgrade()
@@ -1192,6 +1202,7 @@ impl Core {
             ai_chat,
             ai_edits,
             ai_agents,
+            ai_background,
             ai_mcp,
             ai_acp,
             downloads,
@@ -1468,6 +1479,7 @@ impl Core {
         crate::ai_chat::serve(&self.ai_chat, &mut router)?;
         crate::ai_edit::serve(&self.ai_edits, &mut router)?;
         crate::ai_agent::serve(&self.ai_agents, &mut router)?;
+        crate::ai_background::serve(&self.ai_background, &mut router)?;
         crate::ai_mcp::serve(&self.ai_mcp, &mut router)?;
         crate::ai_acp::serve(&self.ai_acp, &mut router)?;
         self.downloads.serve(&mut router)?;

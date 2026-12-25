@@ -103,6 +103,7 @@ fn fixture() -> Fixture {
         ai: crate::testing::ai(),
         ai_context: Default::default(),
         ai_approvals: Default::default(),
+        ai_background: Default::default(),
         ai_tools: Default::default(),
         file_decorations: Arc::new(crate::file_decorations::FileDecorations::new(Arc::default())),
         settings: Arc::new(

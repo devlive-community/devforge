@@ -8,6 +8,7 @@ mod acp;
 mod ai_acp;
 mod ai_agent;
 mod ai_agent_changes;
+mod ai_background;
 mod ai_chat;
 mod ai_code_reach;
 mod ai_code_tools;

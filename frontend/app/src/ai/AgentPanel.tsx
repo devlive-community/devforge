@@ -23,10 +23,13 @@ import {
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { BackgroundBar, BackgroundList } from "./AgentBackground.tsx";
 import { AgentChanges } from "./AgentChanges.tsx";
 import { openAt } from "./agentChanges.ts";
 import { AgentReview } from "./AgentReview.tsx";
 import { AgentTasks } from "./AgentTasks.tsx";
+import { titleOf } from "./backgroundModel.ts";
+import { useBackground } from "./backgroundStore.ts";
 import { fileDrop } from "./files.ts";
 import { MOST_PICTURES, pictureOf, picturesIn, urlOf, type Picture } from "./images.ts";
 import { Said } from "./Said.tsx";
@@ -67,6 +70,7 @@ import {
   sayMore,
   setMode,
   slashEntries,
+  startBehind,
   startTask,
   takeUnsaid,
   useAgent,
@@ -314,7 +318,10 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
 
 export function AgentPanel() {
   const { t } = useTranslation();
-  const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, loaded, review } = useAgent();
+  const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, background, loaded, review } = useAgent();
+  const { plugin: runner, available: canRunBehind, tasks: behind } = useBackground();
+  // The background task whose session is shown.
+  const shown = current === null ? undefined : behind.find((one) => one.session === current);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [pictures, setPictures] = useState<Picture[]>([]);
@@ -387,7 +394,7 @@ export function AgentPanel() {
     // What the task mentions is gathered first, which can take a while.
     setSending(true);
     try {
-      if (await (busy ? sayMore(text, pictures) : startTask(text, undefined, pictures))) {
+      if (await (busy ? sayMore(text, pictures) : background ? startBehind(text, pictures.length) : startTask(text, undefined, pictures))) {
         setText("");
         setPictures([]);
       }
@@ -429,74 +436,8 @@ export function AgentPanel() {
     );
   }
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1">
-        <div className="min-w-0 flex-1">
-          <Select
-            size="sm"
-            value={current}
-            placeholder={t("ai.agent.newSession")}
-            onValueChange={(id: number) => void openSession(id)}
-            options={sessions.map((s) => ({ value: s.id, label: s.title }))}
-          />
-        </div>
-        <IconButton size="sm" label={t("ai.agent.new")} icon={<Plus size={14} />} onClick={() => void openSession(null)} />
-        <IconButton
-          size="sm"
-          label={t("ai.agent.review.open")}
-          icon={<FileDiff size={14} />}
-          disabled={current === null || busy}
-          onClick={() => void openReview()}
-        />
-        <IconButton size="sm" label={t("ai.mcp.open")} icon={<Plug size={14} />} onClick={() => void openMcp()} />
-        <IconButton
-          size="sm"
-          label={t("ai.agent.delete")}
-          icon={<Trash2 size={14} />}
-          disabled={current === null || busy}
-          onClick={() => current !== null && void deleteSession(current)}
-        />
-      </div>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-3 p-3">
-          {messages.length === 0 && !task ? (
-            <Empty icon={<Bot size={24} strokeWidth={1.5} />} title={t("ai.agent.emptyTitle")} description={t("ai.agent.emptyHint")} />
-          ) : null}
-          <Saved messages={messages} calls={calls} />
-          {busy && task && !messages.some((m) => m.role === "user" && m.content.some((b) => b.type === "text" && b.text === task)) ? (
-            <Task text={task} />
-          ) : null}
-          {trail.map((part, i) =>
-            part.kind === "call" ? <CallCard key={part.state.call.id} state={part.state} onAnswer /> : <Task key={`said ${i}`} text={part.text} />,
-          )}
-          {busy && draft ? (
-            <div className="flex flex-col gap-1 text-[13px] text-fg">
-              {draftBlocks(draft)
-                .filter((b) => b.type === "text")
-                .map((b, i) => (b.type === "text" && b.text.trim() ? <Prose key={i} text={b.text} /> : null))}
-              {!waiting.length && !summarizing(steps) ? <Spinner className="size-3" /> : null}
-            </div>
-          ) : null}
-          {busy && summarizing(steps) ? (
-            <p role="status" className="flex items-center gap-2 text-xs text-fg-muted">
-              <Spinner className="size-3" />
-              {t("ai.agent.summarizing")}
-            </p>
-          ) : null}
-          {busy ? queued.map((words, i) => <Task key={`queued ${i}`} text={words} notes={[t("ai.agent.queued")]} />) : null}
-          {planned && available.includes("edit") ? (
-            <div className="flex justify-start">
-              <Button size="sm" onClick={() => void startTask(t("ai.agent.carryOutTask"), "edit")}>
-                {t("ai.agent.carryOut")}
-              </Button>
-            </div>
-          ) : null}
-          <div ref={end} />
-        </div>
-      </ScrollArea>
-      <AgentTasks busy={busy} />
-      <AgentChanges />
+  const composer = (
+    <>
       {listing ? <SlashList entries={matches} active={chosen} onPick={pick} /> : null}
       <div
         {...fileDrop(setText, { mentions: true, onFiles: (found) => void attach(found) })}
@@ -533,6 +474,7 @@ export function AgentPanel() {
           placeholder={t(busy ? "ai.agent.placeholderMore" : "ai.agent.placeholder")}
           aria-label={t("ai.agent.task")}
         />
+        {background && !busy ? <p className="text-[11px] text-fg-muted">{t("ai.agent.background.hint")}</p> : null}
         <div className="flex items-center gap-1.5">
           <input
             ref={files}
@@ -550,13 +492,16 @@ export function AgentPanel() {
           <div className="mr-auto w-40 min-w-0">
             <Select
               size="sm"
-              value={busy && session ? session.mode : mode}
-              onValueChange={(next: Mode) => setMode(next)}
+              value={busy && session ? session.mode : background ? "background" : mode}
+              onValueChange={(next: Mode | "background") => (next === "background" ? useAgent.setState({ background: true }) : setMode(next))}
               disabled={busy}
-              options={modesListed(modes).map((m) => {
-                const label = t(`ai.agent.modes.${m.mode}`);
-                return { value: m.mode, label: m.available ? label : t("ai.agent.modeOff", { mode: label }) };
-              })}
+              options={[
+                ...modesListed(modes).map((m) => {
+                  const label = t(`ai.agent.modes.${m.mode}`);
+                  return { value: m.mode, label: m.available ? label : t("ai.agent.modeOff", { mode: label }) };
+                }),
+                ...(runner ? [{ value: "background" as const, label: t("ai.agent.background.mode"), disabled: !canRunBehind }] : []),
+              ]}
             />
           </div>
           {busy ? (
@@ -578,6 +523,82 @@ export function AgentPanel() {
           )}
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1">
+        <div className="min-w-0 flex-1">
+          <Select
+            size="sm"
+            value={current}
+            placeholder={t("ai.agent.newSession")}
+            onValueChange={(id: number) => void openSession(id)}
+            options={[
+              ...sessions.map((s) => ({ value: s.id, label: s.title })),
+              ...behind.flatMap((one) => (one.session ? [{ value: one.session, label: t("ai.agent.background.named", { title: titleOf(one) }) }] : [])),
+            ]}
+          />
+        </div>
+        <IconButton size="sm" label={t("ai.agent.new")} icon={<Plus size={14} />} onClick={() => void openSession(null)} />
+        <IconButton
+          size="sm"
+          label={t("ai.agent.review.open")}
+          icon={<FileDiff size={14} />}
+          disabled={current === null || busy || shown !== undefined}
+          onClick={() => void openReview()}
+        />
+        <IconButton size="sm" label={t("ai.mcp.open")} icon={<Plug size={14} />} onClick={() => void openMcp()} />
+        <IconButton
+          size="sm"
+          label={t("ai.agent.delete")}
+          icon={<Trash2 size={14} />}
+          disabled={current === null || busy || shown !== undefined}
+          onClick={() => current !== null && void deleteSession(current)}
+        />
+      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-3 p-3">
+          {messages.length === 0 && !task ? (
+            <Empty icon={<Bot size={24} strokeWidth={1.5} />} title={t("ai.agent.emptyTitle")} description={t("ai.agent.emptyHint")} />
+          ) : null}
+          {current === null ? <BackgroundList onOpen={(session) => void openSession(session)} /> : null}
+          <Saved messages={messages} calls={calls} />
+          {busy && task && !messages.some((m) => m.role === "user" && m.content.some((b) => b.type === "text" && b.text === task)) ? (
+            <Task text={task} />
+          ) : null}
+          {trail.map((part, i) =>
+            part.kind === "call" ? <CallCard key={part.state.call.id} state={part.state} onAnswer /> : <Task key={`said ${i}`} text={part.text} />,
+          )}
+          {busy && draft ? (
+            <div className="flex flex-col gap-1 text-[13px] text-fg">
+              {draftBlocks(draft)
+                .filter((b) => b.type === "text")
+                .map((b, i) => (b.type === "text" && b.text.trim() ? <Prose key={i} text={b.text} /> : null))}
+              {!waiting.length && !summarizing(steps) ? <Spinner className="size-3" /> : null}
+            </div>
+          ) : null}
+          {busy && summarizing(steps) ? (
+            <p role="status" className="flex items-center gap-2 text-xs text-fg-muted">
+              <Spinner className="size-3" />
+              {t("ai.agent.summarizing")}
+            </p>
+          ) : null}
+          {busy ? queued.map((words, i) => <Task key={`queued ${i}`} text={words} notes={[t("ai.agent.queued")]} />) : null}
+          {planned && available.includes("edit") ? (
+            <div className="flex justify-start">
+              <Button size="sm" onClick={() => void startTask(t("ai.agent.carryOutTask"), "edit")}>
+                {t("ai.agent.carryOut")}
+              </Button>
+            </div>
+          ) : null}
+          <div ref={end} />
+        </div>
+      </ScrollArea>
+      <AgentTasks busy={busy} />
+      <AgentChanges />
+      {shown ? <BackgroundBar key={shown.id} task={shown} onGone={() => void openSession(null)} /> : composer}
       <AgentReview review={review} />
       <McpDialog />
     </div>

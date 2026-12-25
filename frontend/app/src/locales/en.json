@@ -679,7 +679,8 @@
       "tool-answer-invalid": "The tool of {plugin} gave an answer the agent cannot read ({reason})",
       "not-permitted": "The plugin {plugin} may not ask the AI models",
       "tool-approval-required": "{tool} changes or runs something, and needs your approval in the IDE",
-      "workspace-not-own": "A plugin may run an agent only in a folder of its own: {workspace}"
+      "workspace-not-own": "A plugin may run an agent only in a folder of its own: {workspace}",
+      "background-unavailable": "No plugin is installed that runs background tasks"
     },
     "accounts.host-required": "Enter the address of the service",
     "changes": {
@@ -2171,6 +2172,38 @@
         "confirmTitle": "Take changes back?",
         "confirmMessage": "{count, plural, one {# step of the agent is taken back. Files you changed since are not touched; if one would be, nothing is taken back.} other {# steps of the agent are taken back. Files you changed since are not touched; if one would be, nothing is taken back.}}",
         "confirm": "Take back"
+      },
+      "background": {
+        "title": "Background tasks",
+        "task": "Background task",
+        "mode": "In the background",
+        "named": "Background: {title}",
+        "hint": "It works on its own in a copy of the project from the last commit. Your files stay as they are until you apply its changes; what would need your approval is refused.",
+        "onlyText": "A background task works from the project’s files: pictures, the selection and run output cannot go along",
+        "onBranch": "Its changes are on the branch {branch}",
+        "settled": "Its changes were taken care of.",
+        "changes": "Files the task changed",
+        "noChanges": "No files changed",
+        "before": "Before",
+        "after": "Task",
+        "stop": "Stop",
+        "apply": "Apply to project",
+        "commit": "Commit to branch",
+        "discard": "Discard",
+        "confirmTitle": "Discard this task?",
+        "confirmMessage": "Its copy of the project and its branch are removed with every change in them. This cannot be undone.",
+        "state": {
+          "preparing": "Preparing",
+          "running": "Running",
+          "finished": "Finished",
+          "applied": "Applied",
+          "committed": "Committed",
+          "stopped": "Stopped",
+          "refused": "Refused by the model",
+          "truncated": "Answer cut off",
+          "budget": "Ran out of budget",
+          "failed": "Failed"
+        }
       }
     },
     "mcp": {
