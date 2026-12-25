@@ -318,3 +318,57 @@ test("the agent has two questions looked into side by side", async () => {
     server.close();
   }
 });
+
+test("a command of the project, a picture and a web page reach the model", async () => {
+  const site = createServer((_, response) => {
+    response.setHeader("content-type", "text/html");
+    response.end("<html><head><title>Guide</title></head><body><script>no()</script><p>Use the blue one.</p></body></html>");
+  });
+  await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
+  const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/guide`;
+  let first = "";
+  let pageText = "";
+  const { server, url } = await model(({ messages }) => {
+    const answer = messages.find((message) => message.role === "tool");
+    if (answer) {
+      pageText = JSON.stringify(answer.content);
+      return { delta: { role: "assistant", content: "Blue it is." }, finish: "stop" };
+    }
+    first = JSON.stringify(messages);
+    const call = { name: "read_web_page", arguments: JSON.stringify({ url: address }) };
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "call_0", type: "function", function: call }] }, finish: "tool_calls" };
+  });
+  const app = await open(
+    { ".devforge/commands/look.md": "---\ndescription: Look closely\n---\nLook at $ARGUMENTS twice.\n" },
+    { settings: { ...settings(url), "ai.web": true } },
+  );
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("/lo");
+    await window.getByRole("option", { name: /\/look.*Look closely/ }).waitFor();
+    await box.press("Enter");
+    assert.equal(await box.inputValue(), "/look ");
+    await box.pressSequentially("this");
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    await window.locator("input[type=file]").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+    await window.getByRole("list", { name: "Pictures that go along" }).getByRole("img", { name: "Picture" }).waitFor();
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    await window.getByText(address).first().waitFor({ timeout: 30_000 });
+    await window.getByRole("button", { name: "Approve", exact: true }).click();
+    await window.getByText("Blue it is.").waitFor({ timeout: 30_000 });
+    assert.match(first, /Look at this twice/);
+    assert.ok(first.includes(`data:image/png;base64,${png}`));
+    assert.match(pageText, /Guide.*Use the blue one/);
+    assert.doesNotMatch(pageText, /no\(\)/);
+    // The task shows what was typed and the picture, not what stood for it.
+    assert.equal(await window.getByText("Look at this twice").count(), 0);
+    assert.equal(await window.getByRole("img", { name: "Picture" }).count(), 1);
+  } finally {
+    await app.close();
+    server.close();
+    site.close();
+  }
+});
