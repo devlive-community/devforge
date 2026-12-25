@@ -365,6 +365,32 @@ pub struct SessionUsage {
     pub total: Usage,
 }
 
+/// A session a search found.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Hit {
+    pub session: i64,
+    /// Where one of the words is said; empty when only the title has them.
+    pub text: String,
+}
+
+/// Whether `text` went along for the model only: pieces of context, the project's rules.
+fn is_told(text: &str) -> bool {
+    text.starts_with("<context ") || text.starts_with("<instructions ")
+}
+
+/// `line` around the first of `words` (in lower case) it has.
+fn around(line: &str, words: &[String]) -> Option<String> {
+    const BEFORE: usize = 30;
+    const MOST: usize = 160;
+    let low = line.to_lowercase();
+    let at = words.iter().filter_map(|word| low.find(word)).min()?;
+    // Counted in characters: lower case may take other bytes than the line itself.
+    let from = low[..at].chars().count().saturating_sub(BEFORE);
+    let text: String = line.chars().skip(from).take(MOST).collect();
+    let cut = if from > 0 { "…" } else { "" };
+    Some(format!("{cut}{}", text.trim()))
+}
+
 /// The models there are to choose from.
 #[derive(Debug, Serialize)]
 pub struct Routes {
@@ -1258,6 +1284,43 @@ impl Agents {
         })
     }
 
+    /// The sessions of `workspace` whose title or words have every word of `query`, whatever
+    /// their case, the latest first, with the first place that has one of them.
+    pub fn search(&self, workspace: Option<&Path>, query: &str) -> Result<Vec<Hit>> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let sessions = self.list(workspace)?;
+        let mut hits = Vec::new();
+        for session in sessions {
+            let mut messages = self.earlier(session.id).unwrap_or_default();
+            messages.extend(self.load(session.id).map(|(_, m)| m).unwrap_or_default());
+            let said: Vec<&str> = messages
+                .iter()
+                .flat_map(|message| &message.content)
+                .filter_map(|block| match block {
+                    Block::Text { text, .. } if !is_told(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let low: Vec<String> = said.iter().map(|text| text.to_lowercase()).collect();
+            let title = session.title.to_lowercase();
+            if !words
+                .iter()
+                .all(|word| title.contains(word) || low.iter().any(|text| text.contains(word)))
+            {
+                continue;
+            }
+            let place = said
+                .iter()
+                .flat_map(|text| text.lines())
+                .find_map(|line| around(line, &words));
+            hits.push(Hit {
+                session: session.id,
+                text: place.unwrap_or_default(),
+            });
+        }
+        Ok(hits)
+    }
+
     /// Session `id`: its messages and steps. Errors: `ai.session-unknown`.
     pub fn open(&self, id: i64) -> Result<Value> {
         let (workspace, messages) = self.load(id)?;
@@ -2036,6 +2099,13 @@ struct WorkspaceParams {
 }
 
 #[derive(Debug, Deserialize)]
+struct SearchParams {
+    #[serde(default)]
+    workspace: Option<PathBuf>,
+    query: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct IdParams {
     id: i64,
 }
@@ -2089,6 +2159,11 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
     router.request("aiAgent/list", move |params, _context| {
         let params: WorkspaceParams = from_value(params)?;
         to_value(&this.list(params.workspace.as_deref())?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/search", move |params, _context| {
+        let params: SearchParams = from_value(params)?;
+        to_value(&this.search(params.workspace.as_deref(), &params.query)?)
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/open", move |params, _context| {

@@ -5,6 +5,8 @@ import { Button, Checkbox, Empty, IconButton, ScrollArea, Select, Spinner, Texta
 import {
   Bot,
   Check,
+  Copy,
+  Download,
   CircleAlert,
   CircleSlash,
   FileDiff,
@@ -37,6 +39,7 @@ import { Said } from "./Said.tsx";
 import { sent } from "./agentRoutes.ts";
 import { ModelChoice } from "./ModelChoice.tsx";
 import { useMentioning } from "./MentionList.tsx";
+import { SessionList } from "./SessionList.tsx";
 import { SlashList } from "./SlashList.tsx";
 import { McpDialog } from "./McpDialog.tsx";
 import { openMcp } from "./mcpStore.ts";
@@ -76,6 +79,7 @@ import {
   agentFolder,
   slashEntries,
   startBehind,
+  exportSession,
   startTask,
   type Session,
   takeUnsaid,
@@ -377,7 +381,7 @@ function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls:
           );
         }
         return (
-          <div key={i} className="flex flex-col gap-2 text-[13px] text-fg">
+          <div key={i} className="group relative flex flex-col gap-2 text-[13px] text-fg">
             {message.content.map((block, j) =>
               block.type === "text" && block.text.trim() ? (
                 <Prose key={j} text={block.text} />
@@ -393,10 +397,33 @@ function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls:
                 />
               ) : null,
             )}
+            <CopyAnswer message={message} />
           </div>
         );
       })}
     </>
+  );
+}
+
+/** Copies what the agent said in `message`, as the Markdown it wrote. */
+function CopyAnswer({ message }: { message: AgentMessage }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const text = message.content.flatMap((block) => (block.type === "text" && block.text.trim() ? [block.text.trim()] : [])).join("\n\n");
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  if (!text) return null;
+  return (
+    <IconButton
+      size="sm"
+      label={t(copied ? "ai.agent.copied" : "ai.agent.copy")}
+      icon={copied ? <Check size={12} /> : <Copy size={12} />}
+      className="absolute -top-1 right-0 bg-surface opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
+    />
   );
 }
 
@@ -645,16 +672,7 @@ export function AgentPanel() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1">
         <div className="min-w-0 flex-1">
-          <Select
-            size="sm"
-            value={current}
-            placeholder={t("ai.agent.newSession")}
-            onValueChange={(id: number) => void openSession(id)}
-            options={[
-              ...sessions.map((s) => ({ value: s.id, label: s.title })),
-              ...behind.flatMap((one) => (one.session ? [{ value: one.session, label: t("ai.agent.background.named", { title: titleOf(one) }) }] : [])),
-            ]}
-          />
+          <SessionList />
         </div>
         <IconButton size="sm" label={t("ai.agent.new")} icon={<Plus size={14} />} onClick={() => void openSession(null)} />
         <IconButton
@@ -663,6 +681,13 @@ export function AgentPanel() {
           icon={<FileDiff size={14} />}
           disabled={current === null || busy || shown !== undefined}
           onClick={() => void openReview()}
+        />
+        <IconButton
+          size="sm"
+          label={t("ai.agent.export.title")}
+          icon={<Download size={14} />}
+          disabled={!messages.length || busy}
+          onClick={() => void exportSession()}
         />
         <IconButton size="sm" label={t("ai.mcp.open")} icon={<Plug size={14} />} onClick={() => void openMcp()} />
         <IconButton

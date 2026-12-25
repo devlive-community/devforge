@@ -10,6 +10,7 @@ import { core } from "../dfp.ts";
 import { loadNamespaces } from "../i18n.ts";
 import { endedAs, type NoticeKind } from "./agentModel.ts";
 import { tell } from "./notice.ts";
+import { fileNameOf, markdownOf } from "./agentExport.ts";
 import type { AiRoute } from "../settings/schema.ts";
 import type { Routes, Usage } from "./agentRoutes.ts";
 import { errorText } from "../errors.ts";
@@ -296,6 +297,24 @@ export async function startTask(
   }));
   void refreshSessions();
   return true;
+}
+
+/** The sessions of the project in which `query` is said, and where. */
+export async function searchSessions(query: string): Promise<{ session: number; text: string }[]> {
+  return (await attempt<{ session: number; text: string }[]>("aiAgent/search", { workspace: workspace(), query })) ?? [];
+}
+
+/** Saves the session shown as Markdown where the user says. */
+export async function exportSession(): Promise<void> {
+  const { current, sessions, messages } = useAgent.getState();
+  const title = sessions.find((session) => session.id === current)?.title ?? i18next.t("ai.agent.newSession");
+  const text = markdownOf(title, messages, {
+    user: i18next.t("ai.agent.export.user"),
+    agent: i18next.t("ai.agent.export.agent"),
+    tool: i18next.t("ai.agent.export.tool"),
+  });
+  const saved = await attempt<{ path: string | null }>("shell/saveText", { name: fileNameOf(title), text });
+  if (saved?.path) toast({ title: i18next.t("ai.agent.export.saved", { path: saved.path }), tone: "success" });
 }
 
 /** The commands and skills of the project; none when they cannot be read. */

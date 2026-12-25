@@ -737,6 +737,30 @@ fn an_earlier_message_is_replaced_with_all_that_came_after_it() {
 }
 
 #[test]
+fn sessions_are_found_by_what_was_said_in_them() {
+    let fixture = configured();
+    let start = |text: &str| {
+        let id = session_of(&fixture.agents.start(task(&fixture, text, None)).expect("s"));
+        assert_eq!(finished(&fixture, id), "done");
+        id
+    };
+    let long = format!("Look at İstanbul\n{} PEARS and more", "x ".repeat(40));
+    let first = start(&long);
+    let second = start("Say apples");
+    let found = |query: &str| fixture.agents.search(None, query).expect("search");
+    let ids = |query: &str| -> Vec<i64> { found(query).iter().map(|hit| hit.session).collect() };
+    let hits = found("pears look");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].session, first);
+    assert_eq!(hits[0].text, "Look at İstanbul");
+    assert!(found("pears")[0].text.starts_with("…x x"));
+    assert!(found("pears")[0].text.ends_with("PEARS and more"));
+    assert_eq!(ids("APPLES"), [second]);
+    assert_eq!(ids(""), [second, first]);
+    assert!(ids("plums").is_empty());
+}
+
+#[test]
 fn outside_agents_get_only_the_read_tools() {
     let fixture = setup();
     let root = fixture.project.path();

@@ -217,6 +217,25 @@ impl Projects {
             let Args { name } = from_value(params)?;
             Ok(json!({ "path": this.shell.save_file(&name) }))
         })?;
+        // The user says where; the page never names a path itself.
+        let this = Arc::clone(self);
+        router.request("shell/saveText", move |params, _context| {
+            #[derive(Deserialize)]
+            struct Args {
+                name: String,
+                text: String,
+            }
+            let Args { name, text } = from_value(params)?;
+            let path = this.shell.save_file(&name);
+            if let Some(path) = &path {
+                std::fs::write(path, text).map_err(|e| {
+                    Error::new("shell.save-failed")
+                        .with("path", path.display().to_string())
+                        .with("reason", e.to_string())
+                })?;
+            }
+            Ok(json!({ "path": path }))
+        })?;
         Ok(())
     }
 }

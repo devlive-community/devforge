@@ -483,6 +483,7 @@
       "write-failed": "Could not make {path}: {reason}"
     },
     "shell": {
+      "save-failed": "Could not save {path}: {reason}",
       "url-invalid": "{url} is not a web address",
       "open-failed": "The browser could not be opened: {reason}",
       "reveal-failed": "The file manager could not be opened: {reason}"
@@ -2104,6 +2105,21 @@
         "failed": "The agent ended before it was done",
         "waiting": "The agent waits for your approval"
       },
+      "sessions": {
+        "title": "Sessions",
+        "search": "Search in sessions",
+        "none": "No session has these words",
+        "empty": "No sessions yet"
+      },
+      "export": {
+        "title": "Export session",
+        "user": "You",
+        "agent": "Agent",
+        "tool": "Tool",
+        "saved": "Saved to {path}"
+      },
+      "copy": "Copy answer",
+      "copied": "Copied",
       "slash": {
         "title": "Commands and skills",
         "command": "Command",

@@ -487,9 +487,22 @@ test("a session is given another model and tells what it took", async () => {
     await window.getByRole("button", { name: "New session" }).click();
     await choice.click();
     await page.getByRole("option", { name: /^From settings/ }).click();
-    await window.getByRole("combobox").first().click();
-    await page.getByRole("option", { name: "Say something" }).click();
+    await window.getByRole("button", { name: "Sessions" }).click();
+    await page.getByRole("textbox", { name: "Search in sessions" }).fill("nothing like it");
+    await page.getByText("No session has these words").waitFor();
+    // Found by an answer, not by the title.
+    await page.getByRole("textbox", { name: "Search in sessions" }).fill("answered");
+    await page.getByRole("option", { name: "Say something" }).getByText("Answered.").waitFor();
+    await page.keyboard.press("Enter");
     await choice.getByText(/^other/).waitFor();
+    await page.evaluate(() => Object.assign(navigator.clipboard, { writeText: (text: string) => Promise.resolve(Object.assign(globalThis, { copied: text })) }));
+    await window.getByText("Answered.").first().hover();
+    await window.getByRole("button", { name: "Copy answer" }).first().click();
+    await window.getByRole("button", { name: "Copied" }).waitFor();
+    assert.equal(await page.evaluate(() => (globalThis as unknown as { copied: string }).copied), "Answered.");
+    await window.getByRole("button", { name: "Export session" }).click();
+    const saved = (await page.getByText(/^Saved to /).textContent()) ?? "";
+    assert.equal(await readFile(saved.replace("Saved to ", ""), "utf8"), "# Say something\n\n## You\n\nSay something\n\n## Agent\n\nAnswered.\n\n## You\n\nAnd more\n\n## Agent\n\nAnswered.\n");
   } finally {
     await app.close();
     server.close();
