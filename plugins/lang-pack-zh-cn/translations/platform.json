@@ -2078,6 +2078,17 @@
       "pictureRemove": "移除这张图片",
       "pictureUnreadable": "有文件不是可读取的图片",
       "pictureMost": "最多附带 {count} 张图片",
+      "model": {
+        "title": "模型",
+        "default": "跟随设置：{model}",
+        "none": "跟随设置：未选择",
+        "effort": "思考强度"
+      },
+      "usage": {
+        "last": "本次任务：输入 {input} token，输出 {output}",
+        "total": "整个会话：输入 {input}，输出 {output}",
+        "cached": "整个会话的输入中有 {count} token 来自服务的缓存"
+      },
       "slash": {
         "title": "命令与技能",
         "command": "命令",
