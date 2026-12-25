@@ -197,3 +197,59 @@ test("a program stops where a method begins, and when a field changes", { skip: 
     await app.close();
   }
 });
+
+const STUCK = `package com.example;
+
+public class Stuck {
+    static final Object A = new Object();
+    static final Object B = new Object();
+
+    static void take(Object first, Object second) {
+        synchronized (first) {
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                return;
+            }
+            synchronized (second) {
+                System.out.println("never");
+            }
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        new Thread(() -> take(A, B), "left").start();
+        new Thread(() -> take(B, A), "right").start();
+        Thread.sleep(1500);
+        System.out.println("stuck now");
+    }
+}
+`;
+
+test("the threads of a program that hangs are shown, and a pasted stack trace leads to the code", async () => {
+  const app = await open({ "pom.xml": POM, "src/main/java/com/example/Stuck.java": STUCK });
+  const { page } = app;
+  const patient = { timeout: 180_000 };
+  try {
+    await show(page, "Stuck.java");
+    await page.locator(".cm-df-runPlace").first().click(patient);
+    await page.getByRole("menuitem", { name: /^Run “[^”]+”$/ }).click();
+    await page.locator("pre").getByText("stuck now").waitFor(patient);
+    await page.getByRole("button", { name: "Show what the threads do" }).click();
+    await page.getByRole("tab", { name: "Threads of Stuck" }).waitFor(patient);
+    await page.getByText("Deadlock: these threads wait for each other").waitFor();
+    await page.getByText("Found one Java-level deadlock").waitFor();
+    await page.getByRole("link", { name: /Stuck\.java:15/ }).first().waitFor();
+    await page.getByRole("tab", { name: "Threads of Stuck" }).getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Stop", exact: true }).last().click();
+
+    await choose(page, "Run", "Show Pasted Output…");
+    await page.getByRole("textbox", { name: "Output" }).fill("java.lang.IllegalStateException: from a server\n\tat com.example.Stuck.take(Stuck.java:14)\n\tat java.base/java.lang.Thread.run(Thread.java:840)\n");
+    await page.getByRole("button", { name: "Show", exact: true }).click();
+    await page.getByRole("tab", { name: "Pasted Output" }).waitFor();
+    await page.getByRole("link").filter({ hasText: "Stuck.java:14" }).click();
+    await page.locator(".cm-activeLine", { hasText: "synchronized (second)" }).waitFor();
+  } finally {
+    await app.close();
+  }
+});
