@@ -40,6 +40,7 @@ fn keys_and_values_unescape_as_java_reads_them() {
     assert_eq!(unescape("x\\\r\n\ty"), "xy");
     assert_eq!(unescape("\\u4e2d\\t\\q"), "中\tq");
     assert_eq!(unescape("\\u12"), "\\u12");
+    assert_eq!(unescape("\\ud83d\\ude00 \\ud83d"), "😀 \u{fffd}");
 }
 
 #[test]

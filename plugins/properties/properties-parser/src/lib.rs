@@ -66,11 +66,13 @@ fn file(p: &mut Parser<'_>) {
 /// space dropped) and escapes read (`\t`, `\n`, `\r`, `\f`, `\uXXXX`, and `\` before any other
 /// character standing for it). A malformed `\u` is kept as written.
 pub fn unescape(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+    // In UTF-16, as escapes are: a character beyond `\uffff` is written as two of them.
+    let mut out: Vec<u16> = Vec::with_capacity(raw.len());
+    let push = |out: &mut Vec<u16>, c: char| out.extend_from_slice(c.encode_utf16(&mut [0; 2]));
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
         if c != '\\' {
-            out.push(c);
+            push(&mut out, c);
             continue;
         }
         match chars.next() {
@@ -86,30 +88,30 @@ pub fn unescape(raw: &str) -> String {
                     chars.next();
                 }
             }
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('f') => out.push('\u{c}'),
+            Some('t') => push(&mut out, '\t'),
+            Some('n') => push(&mut out, '\n'),
+            Some('r') => push(&mut out, '\r'),
+            Some('f') => push(&mut out, '\u{c}'),
             Some('u') => {
                 let hex: String = chars.clone().take(4).collect();
-                match u32::from_str_radix(&hex, 16)
+                match u16::from_str_radix(&hex, 16)
                     .ok()
                     .filter(|_| hex.len() == 4)
                 {
                     Some(code) => {
-                        out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+                        out.push(code);
                         for _ in 0..4 {
                             chars.next();
                         }
                     }
-                    None => out.push_str("\\u"),
+                    None => out.extend("\\u".encode_utf16()),
                 }
             }
-            Some(other) => out.push(other),
+            Some(other) => push(&mut out, other),
             None => {}
         }
     }
-    out
+    String::from_utf16_lossy(&out)
 }
 
 #[cfg(test)]
