@@ -1295,6 +1295,8 @@
       },
       "terminal": "Agent 无需询问即可运行的命令",
       "terminalHint": "以其中某项开头的命令行无需询问即可运行，例如 git status 或 cargo test。",
+      "notify": "Agent 完成或等待时通知我",
+      "notifyHint": "DevForge 在后台时，由系统通知您 Agent 已结束或需要您批准。",
       "agentFolder": "项目中的 Agent 目录",
       "agentFolderHint": "Agent 从项目的这个文件夹读取命令、技能、规则和记忆，需要记住的内容也写到这里。选择 .claude 或 .codex，即可沿用您为其他 Agent 准备的内容。",
       "folder": {
@@ -2096,6 +2098,11 @@
         "hint": "这条消息之后的回答和全部内容会从会话中移除。",
         "undo": "同时撤销此后对文件的变更",
         "send": "重新发送"
+      },
+      "notice": {
+        "done": "Agent 已完成任务",
+        "failed": "Agent 未完成就结束了",
+        "waiting": "Agent 正在等待您批准"
       },
       "slash": {
         "title": "命令与技能",
