@@ -191,6 +191,20 @@ export function onlyResults(content: readonly Block[]): boolean {
   return content.some((b) => b.type === "toolResult") && !content.some((b) => b.type === "text" && !isNote(b.text) && !isContext(b.text));
 }
 
+/** A command or skill of the project, called with a slash (`aiAgent/commands`). */
+export interface SlashEntry {
+  name: string;
+  description: string;
+  kind: "skill" | "command";
+}
+
+/** The entries whose name begins as `text` does, while it is nothing but a slash and a name. */
+export function slashMatches(text: string, entries: readonly SlashEntry[]): SlashEntry[] {
+  const typed = /^\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
+  if (typed === undefined) return [];
+  return entries.filter((entry) => entry.name.toLowerCase().startsWith(typed));
+}
+
 /** Whether `text` went along for the model only: pieces of context, the project's rules. */
 export function isContext(text: string): boolean {
   return text.startsWith("<context ") || text.startsWith("<instructions ");

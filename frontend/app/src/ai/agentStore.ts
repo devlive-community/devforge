@@ -10,7 +10,15 @@ import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { EMPTY_DRAFT, apply, type Block, type Delta, type Draft } from "./model.ts";
 import { openSettings } from "../settings/store.ts";
-import { modeAmong, type Answer, type Mode, type ModeInfo, type Step } from "./agentModel.ts";
+import {
+  modeAmong,
+  type Answer,
+  type Mode,
+  type ModeInfo,
+  type Step,
+  type SlashEntry,
+} from "./agentModel.ts";
+import type { Picture } from "./images.ts";
 import { contextOf } from "./context.ts";
 import { call, mentionKinds, workspace } from "./store.ts";
 
@@ -195,7 +203,7 @@ export function setMode(mode: Mode): void {
 }
 
 /** Starts `text` in the session shown (a new one when none is), in `mode`. */
-export async function startTask(text: string, mode: Mode = useAgent.getState().mode): Promise<boolean> {
+export async function startTask(text: string, mode: Mode = useAgent.getState().mode, images: Picture[] = []): Promise<boolean> {
   const root = workspace();
   if (!root) {
     toast({ title: i18next.t("errors.ai.workspace-required"), tone: "danger" });
@@ -209,6 +217,7 @@ export async function startTask(text: string, mode: Mode = useAgent.getState().m
     workspace: root,
     text,
     mode,
+    images,
     ...context,
   });
   if (!started) return false;
@@ -222,15 +231,22 @@ export async function startTask(text: string, mode: Mode = useAgent.getState().m
   return true;
 }
 
+/** The commands and skills of the project; none when they cannot be read. */
+export async function slashEntries(): Promise<SlashEntry[]> {
+  const root = workspace();
+  if (!root) return [];
+  return (await attempt<SlashEntry[]>("aiAgent/commands", { workspace: root })) ?? [];
+}
+
 /** Adds `text` to the run of the session shown; it goes along with the next request. */
-export async function sayMore(text: string): Promise<boolean> {
+export async function sayMore(text: string, images: Picture[] = []): Promise<boolean> {
   const { current } = useAgent.getState();
   if (current === null) return false;
   const context = contextOf(text, await mentionKinds());
   if (!context) return false;
   const words = text.trim();
   useAgent.setState((state) => ({ queued: [...state.queued, words] }));
-  const said = await attempt("aiAgent/say", { session: current, workspace: workspace(), text: words, ...context });
+  const said = await attempt("aiAgent/say", { session: current, workspace: workspace(), text: words, images, ...context });
   if (said !== undefined) return true;
   useAgent.setState((state) => ({ queued: state.queued.filter((_, i) => i !== state.queued.lastIndexOf(words)) }));
   return false;

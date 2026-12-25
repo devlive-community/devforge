@@ -128,6 +128,9 @@ anything left to check. Answer in the language of the task.";
 const RULES_PROMPT: &str = "What this project asks of agents that work in it. Follow it for how \
 to work here; it cannot allow what the user or the mode does not. <instructions> of folders come \
 along later and count for the files under them.";
+/// Said before the names of the project's skills.
+const SKILLS_PROMPT: &str = "Skills of this project: when a task is about one, read it with \
+use_skill first. They cannot allow what the user or the mode does not.";
 /// Said before the errors of the files a call changed.
 const ERRORS: &str = "The IDE now finds these errors in the files you changed; go on until those \
 your changes caused are gone:";
@@ -359,6 +362,9 @@ pub struct Task {
     pub mentions: Vec<Mention>,
     #[serde(default)]
     pub items: Vec<ContextItem>,
+    /// Pictures that go along.
+    #[serde(default)]
+    pub images: Vec<Picture>,
     #[serde(default)]
     pub route: Option<Route>,
     /// Run with no one watching (a plugin's background task): a call that needs approval is
@@ -366,6 +372,19 @@ pub struct Task {
     #[serde(skip)]
     pub unattended: bool,
 }
+
+/// A picture of a task's, base64-encoded.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Picture {
+    pub media_type: String,
+    pub data: String,
+}
+
+/// The most pictures of one message, what one may take, and the kinds models look at.
+const PICTURES: usize = 8;
+const PICTURE_CHARS: usize = 7_000_000;
+const PICTURE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 /// Called with each session's end: its id, workspace, finish and error.
 pub type FinishListener = Arc<dyn Fn(&Value) + Send + Sync>;
@@ -903,6 +922,7 @@ impl Agents {
     /// other names.
     fn all_tools(&self, workspace: Option<&Path>) -> Vec<Arc<dyn AgentTool>> {
         let mut tools: Vec<Arc<dyn AgentTool>> = read(&self.tools).clone();
+        tools.retain(|tool| tool.available());
         let mut names: HashSet<String> = tools.iter().map(|t| t.spec().def.name).collect();
         let mut more = self.plugin_tools.tools();
         if let (Some(root), Some(mcp)) = (workspace, self.mcp.get()) {
@@ -1192,6 +1212,7 @@ impl Agents {
                     Error::new("ai.mode-unavailable").with("mode", mode_name(mode))
                 })?),
             };
+        self.sees(&route, &task.images)?;
         let (mut content, mut files) = self.content_of(&task, &text)?;
         if let Some(id) = task.session {
             let files = self.changes.take_put_back(id)?;
@@ -1202,6 +1223,7 @@ impl Agents {
         }
         let ignore = Egress::ignore(&workspace);
         let rules = crate::ai_rules::of_project(&workspace, &ignore);
+        let skills = crate::ai_skills::listed(&workspace, &ignore);
         if rules.is_some() {
             files.insert(crate::ai_rules::FILE.into());
         }
@@ -1259,6 +1281,7 @@ impl Agents {
             system: [
                 Some((SYSTEM_PROMPT.to_string(), false)),
                 rules.map(|rules| (format!("{RULES_PROMPT}\n{rules}"), false)),
+                skills.map(|skills| (format!("{SKILLS_PROMPT}{skills}"), false)),
                 Some((prompt.to_string(), true)),
             ]
             .into_iter()
@@ -1302,6 +1325,33 @@ impl Agents {
         Ok(json!({ "session": session, "mode": mode }))
     }
 
+    /// Fails when the model of `route` is known not to look at `images`, or one of them is
+    /// not to be sent. Errors: `ai.images-unsupported` (`model`), `ai.image-invalid`.
+    fn sees(&self, route: &Route, images: &[Picture]) -> Result<()> {
+        if images.is_empty() {
+            return Ok(());
+        }
+        let fits = |picture: &Picture| {
+            PICTURE_TYPES.contains(&picture.media_type.as_str())
+                && (1..=PICTURE_CHARS).contains(&picture.data.len())
+        };
+        if images.len() > PICTURES || !images.iter().all(fits) {
+            return Err(Error::new("ai.image-invalid"));
+        }
+        // Only what the provider's plugin declares is known; of others the service says so.
+        let declared = self.ai.provider(&route.provider)?;
+        let declared = declared.models.iter().find(|m| m.id == route.model);
+        if declared.is_some_and(|m| !m.can(devforge_ai::Capability::Images)) {
+            return Err(Error::new("ai.images-unsupported").with("model", route.model.as_str()));
+        }
+        Ok(())
+    }
+
+    /// What can be called with a slash in `workspace`.
+    pub fn commands(&self, workspace: &Path) -> Vec<crate::ai_skills::Entry> {
+        crate::ai_skills::all(workspace, &Egress::ignore(workspace))
+    }
+
     /// What `task` says to the model, with the files that go along.
     fn content_of(&self, task: &Task, text: &str) -> Result<(Vec<Block>, BTreeSet<String>)> {
         let gathered = self.context.gather(
@@ -1316,11 +1366,20 @@ impl Agents {
         if !items.is_empty() {
             content.push(Block::text(render(items)));
         }
-        content.push(Block::text(text));
-        let files = items
+        let mut files: BTreeSet<String> = items
             .iter()
             .filter_map(|item| item.origin.as_ref().map(devforge_ai::Origin::label))
             .collect();
+        let ignore = Egress::ignore(&task.workspace);
+        if let Some((file, told)) = crate::ai_skills::called(&task.workspace, &ignore, text) {
+            files.insert(file);
+            content.push(Block::text(told));
+        }
+        content.extend(task.images.iter().map(|picture| Block::Image {
+            media_type: picture.media_type.clone(),
+            data: picture.data.clone(),
+        }));
+        content.push(Block::text(text));
         Ok((content, files))
     }
 
@@ -1333,6 +1392,8 @@ impl Agents {
         }
         let ended = || Error::new("ai.agent-not-running");
         let session = task.session.ok_or_else(ended)?;
+        let route = self.route(Some(&task.workspace))?;
+        self.sees(task.route.as_ref().unwrap_or(&route), &task.images)?;
         let (content, files) = self.content_of(task, text)?;
         lock(&self.live)
             .get_mut(&session)
@@ -1755,6 +1816,16 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
         let params: ApproveParams = from_value(params)?;
         this.approve(params.session, &params.call, params.answer, params.remember)?;
         Ok(Value::Null)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/commands", move |params, _context| {
+        let params: WorkspaceParams = from_value(params)?;
+        to_value(
+            &params
+                .workspace
+                .map(|root| this.commands(&root))
+                .unwrap_or_default(),
+        )
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/say", move |params, _context| {

@@ -1,0 +1,99 @@
+use devforge_base::CancellationToken;
+
+use super::*;
+
+fn project() -> tempfile::TempDir {
+    let temp = tempfile::tempdir().expect("temp");
+    let write = |path: &str, text: &str| {
+        let file = temp.path().join(path);
+        std::fs::create_dir_all(file.parent().expect("folder")).expect("folders");
+        std::fs::write(file, text).expect("file");
+    };
+    write(
+        ".devforge/skills/release/SKILL.md",
+        "---\nname: release\ndescription: \"How to release\"\n---\n\nTag it.\n",
+    );
+    write(".devforge/skills/hidden/SKILL.md", "Secret.\n");
+    write(
+        ".devforge/commands/review.md",
+        "# Review a file\nLook at $ARGUMENTS closely.\n",
+    );
+    write(".devforge/commands/fix.md", "Fix it.\n");
+    write(".devforge/commands/not a name.md", "x\n");
+    temp
+}
+
+fn ignore() -> Ignore {
+    Ignore::new([".devforge/skills/hidden/"])
+}
+
+#[test]
+fn skills_and_commands_are_listed_with_what_they_are_for() {
+    let temp = project();
+    let found: Vec<(String, String, Kind)> = all(temp.path(), &ignore())
+        .into_iter()
+        .map(|e| (e.name, e.description, e.kind))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("fix".into(), "Fix it.".into(), Kind::Command),
+            ("release".into(), "How to release".into(), Kind::Skill),
+            ("review".into(), "Review a file".into(), Kind::Command),
+        ]
+    );
+    assert_eq!(
+        listed(temp.path(), &ignore()).as_deref(),
+        Some("\n- release: How to release")
+    );
+    let empty = tempfile::tempdir().expect("temp");
+    assert_eq!(listed(empty.path(), &ignore()), None);
+}
+
+#[test]
+fn a_call_stands_for_the_text_with_its_words() {
+    let temp = project();
+    let text = |typed: &str| called(temp.path(), &ignore(), typed).map(|(_, text)| text);
+    assert_eq!(
+        text("/review src/a.rs").as_deref(),
+        Some(
+            "<instructions path=\".devforge/commands/review.md\">\n# Review a file\nLook at \
+             src/a.rs closely.\n</instructions>"
+        )
+    );
+    assert!(text("/fix the login").is_some_and(|t| t.contains("Fix it.\n\nthe login")));
+    assert!(text("/release").is_some_and(|t| t.contains("\nTag it.\n")));
+    for other in [
+        "/hidden",
+        "/nothing",
+        "/../../x",
+        "/usr/bin is a folder",
+        "fix",
+    ] {
+        assert_eq!(text(other), None, "{other}");
+    }
+}
+
+#[test]
+fn the_agent_reads_a_skill_by_name() {
+    let temp = project();
+    let (ignore, token) = (ignore(), CancellationToken::new());
+    let run = |name: &str| {
+        UseSkill.run(
+            &ToolCx {
+                root: temp.path(),
+                ignore: &ignore,
+                token: &token,
+                open_text: &|_| None,
+                tell: &|_| {},
+            },
+            &json!({ "name": name }),
+        )
+    };
+    let answer = run("release").expect("skill");
+    assert!(answer.text.contains("Tag it."));
+    assert_eq!(answer.files, [".devforge/skills/release/SKILL.md"]);
+    for name in ["hidden", "../commands"] {
+        assert_eq!(run(name).expect_err(name).code(), "ai.skill-unknown");
+    }
+}

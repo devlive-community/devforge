@@ -76,6 +76,10 @@ pub struct ToolAnswer {
 /// A tool the agent may call.
 pub trait AgentTool: Send + Sync {
     fn spec(&self) -> ToolSpec;
+    /// Whether it can be offered as the IDE is set up.
+    fn available(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &ToolCx<'_>, input: &Value) -> Result<ToolAnswer>;
 }
 

@@ -1,7 +1,7 @@
 // The agent tool window: a session's tasks, each call the agent makes with what became of it,
 // the calls waiting for the user, plans to carry out and the review of what the session changed.
 
-import { Button, Empty, IconButton, ScrollArea, Select, Spinner, Textarea, cn } from "@devforge/ui";
+import { Button, Empty, IconButton, ScrollArea, Select, Spinner, Textarea, cn, toast } from "@devforge/ui";
 import {
   Bot,
   Check,
@@ -10,6 +10,7 @@ import {
   FileDiff,
   FilePen,
   Globe,
+  ImagePlus,
   Plug,
   Plus,
   Search,
@@ -26,6 +27,8 @@ import { AgentChanges } from "./AgentChanges.tsx";
 import { openAt } from "./agentChanges.ts";
 import { AgentReview } from "./AgentReview.tsx";
 import { AgentTasks } from "./AgentTasks.tsx";
+import { MOST_PICTURES, pictureOf, picturesIn, urlOf, type Picture } from "./images.ts";
+import { SlashList } from "./SlashList.tsx";
 import { McpDialog } from "./McpDialog.tsx";
 import { openMcp } from "./mcpStore.ts";
 import {
@@ -43,12 +46,14 @@ import {
   placeOf,
   resultsOf,
   summarizing,
+  slashMatches,
   summary,
   trailOf,
   waitingOf,
   type CallState,
   type Outcome,
   type Risk,
+  type SlashEntry,
 } from "./agentModel.ts";
 import {
   answer,
@@ -59,6 +64,7 @@ import {
   openSession,
   sayMore,
   setMode,
+  slashEntries,
   startTask,
   takeUnsaid,
   useAgent,
@@ -222,7 +228,8 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
   );
 }
 
-export function Task({ text, notes }: { text: string; notes?: string[] }) {
+export function Task({ text, notes, pictures }: { text: string; notes?: string[]; pictures?: Picture[] }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-end gap-1">
       {notes?.map((note, i) => (
@@ -230,6 +237,13 @@ export function Task({ text, notes }: { text: string; notes?: string[] }) {
           {note}
         </p>
       ))}
+      {pictures?.length ? (
+        <div className="flex max-w-[90%] flex-wrap justify-end gap-1">
+          {pictures.map((picture, i) => (
+            <img key={i} src={urlOf(picture)} alt={t("ai.agent.picture")} className="max-h-40 max-w-full rounded-md border border-border" />
+          ))}
+        </div>
+      ) : null}
       {text ? (
         <div className="max-w-[90%] rounded-lg bg-primary-soft px-3 py-2 text-[13px] text-fg">
           <p className="whitespace-pre-wrap break-words">{text}</p>
@@ -266,7 +280,9 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
                   <p className="mt-1 whitespace-pre-wrap break-words">{text}</p>
                 </details>
               ))}
-              {task || notes.length ? <Task text={task} notes={notes} /> : null}
+              {task || notes.length ? (
+                <Task text={task} notes={notes} pictures={message.content.filter((b) => b.type === "image")} />
+              ) : null}
             </Fragment>
           );
         }
@@ -299,6 +315,11 @@ export function AgentPanel() {
   const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, loaded, review } = useAgent();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [pictures, setPictures] = useState<Picture[]>([]);
+  const [entries, setEntries] = useState<SlashEntry[]>([]);
+  const [active, setActive] = useState(0);
+  const [closed, setClosed] = useState(false);
+  const files = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const busy = current !== null && running.includes(current);
   const session = sessions.find((s) => s.id === current);
@@ -334,17 +355,62 @@ export function AgentPanel() {
   const planned =
     !busy && session?.mode === "plan" && session.finish === "done" && lastAnswer?.content.some((b) => b.type === "text");
 
+  // Read anew each time a slash is typed: they are files the user may just have written.
+  const slashed = text.startsWith("/");
+  useEffect(() => {
+    setClosed(false);
+    if (slashed) void slashEntries().then(setEntries);
+  }, [slashed]);
+  const matches = closed ? [] : slashMatches(text, entries);
+  const chosen = Math.min(active, Math.max(0, matches.length - 1));
+  const pick = (entry: SlashEntry) => {
+    setText(`/${entry.name} `);
+    setActive(0);
+  };
+
+  const attach = async (found: File[]) => {
+    const made = await Promise.all(found.map(pictureOf));
+    const read = made.filter((picture) => picture !== null);
+    if (read.length < found.length) toast({ title: t("ai.agent.pictureUnreadable"), tone: "warning" });
+    setPictures((now) => {
+      if (now.length + read.length > MOST_PICTURES) toast({ title: t("ai.agent.pictureMost", { count: MOST_PICTURES }), tone: "warning" });
+      return [...now, ...read].slice(0, MOST_PICTURES);
+    });
+  };
+
   const send = async () => {
     if (!text.trim() || sending) return;
     // What the task mentions is gathered first, which can take a while.
     setSending(true);
     try {
-      if (await (busy ? sayMore(text) : startTask(text))) setText("");
+      if (await (busy ? sayMore(text, pictures) : startTask(text, undefined, pictures))) {
+        setText("");
+        setPictures([]);
+      }
     } finally {
       setSending(false);
     }
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    const entry = matches[chosen];
+    if (entry && !event.nativeEvent.isComposing) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setActive((chosen + (event.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
+        return;
+      }
+      // The whole name typed: Enter sends it.
+      if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && text !== `/${entry.name}`)) {
+        event.preventDefault();
+        pick(entry);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setClosed(true);
+        return;
+      }
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void send();
@@ -427,7 +493,33 @@ export function AgentPanel() {
       </ScrollArea>
       <AgentTasks busy={busy} />
       <AgentChanges />
-      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
+      <SlashList entries={matches} active={chosen} onPick={pick} />
+      <div
+        className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2"
+        onPaste={(event) => {
+          const found = picturesIn(event.clipboardData);
+          if (!found.length) return;
+          event.preventDefault();
+          void attach(found);
+        }}
+      >
+        {pictures.length ? (
+          <ul aria-label={t("ai.agent.pictures")} className="flex flex-wrap gap-1">
+            {pictures.map((picture, i) => (
+              <li key={i} className="relative">
+                <img src={urlOf(picture)} alt={t("ai.agent.picture")} className="size-12 rounded-md border border-border object-cover" />
+                <button
+                  type="button"
+                  aria-label={t("ai.agent.pictureRemove")}
+                  onClick={() => setPictures((now) => now.filter((_, j) => j !== i))}
+                  className="absolute -top-1 -right-1 rounded-full border border-border bg-elevated p-0.5 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X size={10} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <Textarea
           rows={3}
           value={text}
@@ -437,7 +529,20 @@ export function AgentPanel() {
           aria-label={t("ai.agent.task")}
         />
         <div className="flex items-center justify-between gap-2">
-          <div className="w-48">
+          <input
+            ref={files}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            aria-label={t("ai.agent.pictureAdd")}
+            onChange={(event) => {
+              void attach([...(event.target.files ?? [])]);
+              event.target.value = "";
+            }}
+          />
+          <IconButton size="sm" label={t("ai.agent.pictureAdd")} icon={<ImagePlus size={14} />} onClick={() => files.current?.click()} />
+          <div className="min-w-0 max-w-48 flex-1">
             <Select
               size="sm"
               value={busy && session ? session.mode : mode}

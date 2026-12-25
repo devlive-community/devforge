@@ -16,6 +16,7 @@ import {
   resultsOf,
   summarizing,
   summary,
+  slashMatches,
   tasksOf,
   trailOf,
   waitingOf,
@@ -151,4 +152,13 @@ test("the agents a call has at work are told with it", () => {
     { title: "Login", state: "done" },
     { title: "Orders", state: "running", doing: "read_file" },
   ]);
+});
+
+test("a slash and the beginning of a name find commands", () => {
+  const entries = ["review", "release", "fix"].map((name) => ({ name, description: "", kind: "command" as const }));
+  const names = (text: string) => slashMatches(text, entries).map((entry) => entry.name);
+  assert.deepEqual(names("/"), ["review", "release", "fix"]);
+  assert.deepEqual(names("/RE"), ["review", "release"]);
+  assert.deepEqual(names("/review "), []);
+  assert.deepEqual(names("a /re"), []);
 });

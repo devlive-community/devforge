@@ -139,7 +139,7 @@ fn setup() -> Fixture {
             title: None,
             context: 200_000,
             max_output: 64_000,
-            capabilities: vec![],
+            capabilities: vec![devforge_ai::Capability::Images],
             efforts: vec![],
         }],
         dynamic_models: false,
@@ -192,6 +192,7 @@ fn task(fixture: &Fixture, text: &str, mode: Option<AgentMode>) -> Task {
         mentions: vec![],
         items: vec![],
         route: None,
+        images: Vec::new(),
         unattended: false,
     }
 }
@@ -918,4 +919,28 @@ fn questions_are_looked_into_by_agents_that_only_read() {
             .as_str()
             .is_some_and(|a| a.starts_with("done:"))
     );
+}
+
+#[test]
+fn a_command_and_a_picture_go_along_with_a_task() {
+    let fixture = configured();
+    let commands = fixture.project.path().join(".devforge/commands");
+    std::fs::create_dir_all(&commands).expect("folder");
+    std::fs::write(commands.join("look.md"), "Look at $ARGUMENTS.\n").expect("command");
+    let mut looking = task(&fixture, "/look a.txt", None);
+    looking.images = vec![crate::ai_agent::Picture {
+        media_type: "image/png".into(),
+        data: "AAAA".into(),
+    }];
+    let id = session_of(&fixture.agents.start(looking.clone()).expect("start"));
+    finished(&fixture, id);
+    let seen = fixture.backend.0.lock().expect("seen").clone();
+    let content = &seen[0].messages[0].content;
+    assert!(matches!(&content[0], Block::Text { text } if text.contains("Look at a.txt.")));
+    assert!(matches!(&content[1], Block::Image { data, .. } if data == "AAAA"));
+    assert_eq!(content[2], Block::text("/look a.txt"));
+    assert_eq!(fixture.agents.commands(fixture.project.path()).len(), 1);
+    looking.images[0].media_type = "image/tiff".into();
+    let error = fixture.agents.start(looking).expect_err("tiff");
+    assert_eq!(error.code(), "ai.image-invalid");
 }

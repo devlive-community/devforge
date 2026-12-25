@@ -434,21 +434,26 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.web",
                         "description": "settings.ai.webHint", "x-order": 2
                     },
+                    "searchUrl": {
+                        "type": "string", "default": "",
+                        "title": "settings.ai.searchUrl",
+                        "description": "settings.ai.searchUrlHint", "x-order": 3
+                    },
                     "agentMode": {
                         "type": "string", "enum": ["ask", "plan", "edit", "auto"], "default": "edit",
                         "x-enumTitles": ["settings.ai.modes.ask", "settings.ai.modes.plan", "settings.ai.modes.edit", "settings.ai.modes.auto"],
                         "title": "settings.ai.agentMode",
-                        "description": "settings.ai.agentModeHint", "x-order": 3
+                        "description": "settings.ai.agentModeHint", "x-order": 4
                     },
                     "terminal": {
                         "type": "array", "items": { "type": "string", "minLength": 1 }, "default": [],
                         "title": "settings.ai.terminal",
-                        "description": "settings.ai.terminalHint", "x-order": 4
+                        "description": "settings.ai.terminalHint", "x-order": 5
                     },
                     "saveBodies": {
                         "type": "boolean", "default": false,
                         "title": "settings.ai.saveBodies",
-                        "description": "settings.ai.saveBodiesHint", "x-order": 5
+                        "description": "settings.ai.saveBodiesHint", "x-order": 6
                     },
                     // `{name: {command, args?, env?, cwd?} | {url, headers?}}`; see ai_mcp.rs.
                     "mcpServers": {
@@ -456,7 +461,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "additionalProperties": { "type": "object" },
                         "default": {},
                         "title": "settings.ai.mcpServers",
-                        "description": "settings.ai.mcpServersHint", "x-order": 6
+                        "description": "settings.ai.mcpServersHint", "x-order": 7
                     },
                     // `{name: {command, args?, env?}}`; see ai_acp.rs.
                     "externalAgents": {
@@ -473,7 +478,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         },
                         "default": {},
                         "title": "settings.ai.externalAgents",
-                        "description": "settings.ai.externalAgentsHint", "x-order": 7
+                        "description": "settings.ai.externalAgentsHint", "x-order": 8
                     }
                 }
             }),

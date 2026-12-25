@@ -1086,6 +1086,26 @@ impl Core {
         ai_agents.add_tools(crate::ai_code_tools::tools(&code, &ide));
         ai_agents.add_tool(Arc::new(crate::ai_task_list::UpdateTasks));
         ai_agents.add_tool(Arc::new(crate::ai_subagents::Investigate));
+        ai_agents.add_tool(Arc::new(crate::ai_skills::UseSkill));
+        let reading = Arc::clone(&downloads);
+        let get: Arc<crate::ai_web::Get> = Arc::new(move |url, limit| {
+            let read = reading.downloader()?.read_small(url, limit)?;
+            Ok(crate::ai_web::Page {
+                content_type: read.content_type,
+                text: String::from_utf8_lossy(&read.body).into_owned(),
+            })
+        });
+        ai_agents.add_tool(Arc::new(crate::ai_web::ReadPage(Arc::clone(&get))));
+        let searching = Arc::clone(&settings);
+        ai_agents.add_tool(Arc::new(crate::ai_web::SearchWeb {
+            get,
+            url: Box::new(move || {
+                let set = searching.settings();
+                let url = set.get(crate::ai_web::SEARCH_URL);
+                url.and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default()
+            }),
+        }));
         ai_agents.set_code(code);
         ai_context.set_problems(move |root, ignore| {
             crate::ai_ide_tools::open_problems(&ide, root, ignore)
