@@ -1,7 +1,7 @@
 import { Toaster } from "@devforge/ui";
 import { useTranslation } from "react-i18next";
 
-import type { ProjectInfo } from "./boot.ts";
+import { boot, type ProjectInfo } from "./boot.ts";
 import { CompareDialogs } from "./compare/CompareDialogs.tsx";
 import { DiffDialog } from "./diff/DiffDialog.tsx";
 import { MergeDialog } from "./merge/MergeDialog.tsx";
@@ -25,6 +25,7 @@ import { RenameBox } from "./editor/RenameBox.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
 import { TelemetryQuestion } from "./telemetry/Telemetry.tsx";
 import { RefactorPreview } from "./refactor/RefactorPreview.tsx";
+import { ConnectionLost } from "./remote/ConnectionLost.tsx";
 import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
 import { RunWidget } from "./run/RunWidget.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
@@ -39,7 +40,7 @@ export function App({ project }: { project: ProjectInfo }) {
   const { t } = useTranslation();
   return (
     <>
-      <Workbench title={project.name} actions={<RunWidget />}>
+      <Workbench title={project.name} host={boot().remote} actions={<RunWidget />}>
         <EditorArea />
       </Workbench>
       <SettingsDialog />
@@ -70,6 +71,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <RunConfigurationsDialog />
       <QuitDialog />
       <TelemetryQuestion />
+      <ConnectionLost />
       <Toaster closeLabel={t("common.close")} />
     </>
   );

@@ -16,6 +16,7 @@ import { connectTelemetry } from "./telemetry/Telemetry.tsx";
 import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
 import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectDebug } from "./debug/store.ts";
+import { connectRemote } from "./remote/ConnectionLost.tsx";
 import { connectRun } from "./run/store.ts";
 import { connectProblems } from "./problems/store.ts";
 import { connectFindInFiles } from "./search/FindInFiles.tsx";
@@ -67,6 +68,7 @@ if (root) {
   void connectQuit();
   void connectMenuRoles();
   if (boot().view.kind === "project") {
+    void connectRemote();
     void connectWorkbench();
     void connectPluginCommands();
     void connectEditor();

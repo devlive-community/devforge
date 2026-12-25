@@ -9,6 +9,7 @@ fn boot(theme: ThemePreference) -> Boot {
         theme,
         colors: None,
         view: View::Welcome,
+        remote: None,
     }
 }
 

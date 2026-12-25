@@ -760,6 +760,12 @@
     },
     "views": {
       "state-too-large": "The view’s state is too large to keep (at most {max} bytes)"
+    },
+    "remote": {
+      "unreachable": "{host} cannot be reached: {reason}",
+      "version": "The other computer has DevForge {there}, this one {here}. Both need the same version",
+      "link": "The other computer did not answer as DevForge does: {reason}",
+      "unavailable": "This cannot be done for a project on another computer"
     }
   },
   "menu": {
@@ -2072,6 +2078,14 @@
         "max_turn_requests": "The agent stopped: it reached its limit of steps",
         "refusal": "The agent declined to go on"
       }
+    }
+  },
+  "remote": {
+    "lost": {
+      "title": "The connection to {host} was lost",
+      "hint": "The project’s core ran there. Changes that were not saved are offered again after reconnecting.",
+      "reconnect": "Reconnect",
+      "closeWindow": "Close Window"
     }
   }
 }

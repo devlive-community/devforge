@@ -4,12 +4,9 @@
 
 use devforge_core::MenuNode;
 
-use crate::menus::menu_accelerator;
+use crate::menus::{QUIT_ACTION, menu_accelerator};
 use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
-
-/// The action the application menu's Quit item runs.
-pub const QUIT_ACTION: &str = "platform.quit";
 
 /// Texts of the application menu, translated.
 #[derive(Debug, Clone)]

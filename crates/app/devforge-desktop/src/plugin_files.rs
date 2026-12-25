@@ -10,6 +10,7 @@ use devforge_base::{Error, PluginId, Result};
 use devforge_plugin_manager::check_path;
 
 /// The scheme the page loads plugin files from.
+#[cfg_attr(not(feature = "shell"), allow(dead_code))]
 pub const SCHEME: &str = "devforge-plugin";
 
 /// The folder of a plugin package the page may read.
@@ -104,6 +105,7 @@ impl PluginFiles {
 }
 
 /// Percent-decodes a URL path.
+#[cfg_attr(not(feature = "shell"), allow(dead_code))]
 pub fn decode_path(path: &str) -> String {
     let bytes = path.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

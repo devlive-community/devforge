@@ -9,5 +9,6 @@ fn main() {
             plugins.display()
         );
     }
+    #[cfg(feature = "shell")]
     tauri_build::build();
 }

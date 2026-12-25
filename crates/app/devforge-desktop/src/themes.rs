@@ -117,6 +117,7 @@ pub fn read_colors(file: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 /// The page background of a theme, when its `bg` is a `#rrggbb` color.
+#[cfg_attr(not(feature = "shell"), allow(dead_code))]
 pub fn background(colors: &BTreeMap<String, String>) -> Option<(u8, u8, u8)> {
     let hex = colors.get("bg")?.strip_prefix('#')?;
     if hex.len() != 6 {

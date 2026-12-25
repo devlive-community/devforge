@@ -24,8 +24,6 @@ use crate::themes::{Base, Themes};
 use crate::window_state::{self, Area, Bounds, Placement, WindowStates};
 
 pub const WELCOME_WINDOW: &str = "welcome";
-/// Project windows are labelled `project-<n>`.
-pub const PROJECT_WINDOW_PREFIX: &str = "project-";
 
 /// The global the boot script defines for the page.
 pub const BOOT_GLOBAL: &str = "__DEVFORGE_BOOT__";
@@ -58,6 +56,9 @@ pub struct Boot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colors: Option<BTreeMap<String, String>>,
     pub view: View,
+    /// The computer the project is on, when that is another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
 }
 
 /// The theme a new window starts with.
@@ -101,6 +102,7 @@ impl Boot {
             theme: ThemePreference::System,
             colors: None,
             view,
+            remote: None,
         }
     }
 
@@ -185,14 +187,19 @@ pub fn create_project(
     app: &AppHandle,
     label: &str,
     project: &ProjectInfo,
+    remote: Option<&str>,
     theme: WindowTheme,
 ) -> tauri::Result<()> {
-    let title = format!("{} - DevForge", project.name);
-    let boot = Boot::new(View::Project {
+    let title = match remote {
+        Some(host) => format!("{} [{host}] - DevForge", project.name),
+        None => format!("{} - DevForge", project.name),
+    };
+    let mut boot = Boot::new(View::Project {
         project: project.clone(),
     })
     .with_theme(theme);
-    let key = window_state::project_key(&project.path);
+    boot.remote = remote.map(str::to_string);
+    let key = window_state::project_key(&place(remote, &project.path));
     create(
         app,
         label,
@@ -202,6 +209,14 @@ pub fn create_project(
         (1280.0, 800.0),
         (800.0, 560.0),
     )
+}
+
+/// What tells the place of a project's window from others'.
+pub fn place(remote: Option<&str>, path: &str) -> String {
+    match remote {
+        Some(host) => format!("{host}:{path}"),
+        None => path.to_string(),
+    }
 }
 
 fn create(

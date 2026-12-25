@@ -16,6 +16,8 @@ export interface Boot {
   /** A plugin's theme colors over the platform's, by token name (see themes.rs). */
   colors?: Record<string, string>;
   view: View;
+  /** The computer the project is on, when that is another one. */
+  remote?: string;
 }
 
 declare global {

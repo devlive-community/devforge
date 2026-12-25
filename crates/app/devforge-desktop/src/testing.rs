@@ -25,6 +25,8 @@ pub struct FakeShell {
     pub revealed: Mutex<Vec<PathBuf>>,
     /// The paths moved to the trash.
     pub trashed: Mutex<Vec<PathBuf>>,
+    /// The projects of other computers shown: how they are reached, and their paths.
+    pub remote: Mutex<Vec<(crate::remote::Reach, String)>>,
 }
 
 impl Shell for FakeShell {
@@ -42,6 +44,12 @@ impl Shell for FakeShell {
 
     fn show_project(&self, project: &ProjectInfo) -> Result<()> {
         self.shown.lock().expect("shown").push(project.clone());
+        Ok(())
+    }
+
+    fn show_remote(&self, reach: &crate::remote::Reach, path: &str) -> Result<()> {
+        let shown = (reach.clone(), path.to_string());
+        self.remote.lock().expect("remote").push(shown);
         Ok(())
     }
 

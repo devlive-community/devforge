@@ -33,6 +33,7 @@ pub const CHANGED: &str = "settings/changed";
 pub const PLUGIN_CHANGED_EVENT: &str = "platform.settings.changed";
 
 /// Platform settings every window reads.
+#[cfg_attr(not(feature = "shell"), allow(dead_code))]
 pub const THEME: &str = "appearance.theme";
 /// The interface language: `system`, or a locale an installed language pack provides.
 pub const LANGUAGE: &str = "appearance.language";
@@ -43,6 +44,7 @@ pub const HOT_EXIT: &str = "system.hotExit";
 /// Whether what runs is built from the project's sources first (see `executions.rs`).
 pub const BUILD_BEFORE_RUN: &str = "system.buildBeforeRun";
 /// Whether the projects open at quit open again at start.
+#[cfg_attr(not(feature = "shell"), allow(dead_code))]
 pub const REOPEN_PROJECTS: &str = "system.reopenProjects";
 /// The network section: proxy, certificates and mirrors for downloads (see `downloads.rs`).
 pub const NETWORK: &str = "network";

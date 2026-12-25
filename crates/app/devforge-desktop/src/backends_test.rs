@@ -450,3 +450,36 @@ fn agents_of_plugins_run_only_in_folders_of_their_own() {
     }
     assert!(super::own_folder(None, &tree).is_err());
 }
+
+#[test]
+fn a_plugin_that_reaches_another_computer_opens_its_projects() {
+    let f = fixture();
+    let shell = Arc::new(FakeShell::default());
+    f.plugins.set_shell(Arc::clone(&shell) as _);
+    let events = BackendEvents::new(
+        Arc::clone(&f._windows),
+        Arc::clone(&f.views),
+        Arc::new(Tasks::new()),
+        Arc::downgrade(&f.plugins),
+    );
+    let echo = PluginId::parse(ECHO).expect("id");
+    let version = events.request(&echo, "remote/version", json!({}));
+    assert_eq!(
+        version.expect("version"),
+        json!({ "version": env!("CARGO_PKG_VERSION") })
+    );
+    let reach = json!({ "title": "box", "program": "ssh", "args": ["box"] });
+    events
+        .request(
+            &echo,
+            "remote/open",
+            json!({ "reach": reach, "path": "~/shop" }),
+        )
+        .expect("opened");
+    let shown = shell.remote.lock().expect("remote");
+    assert_eq!(shown.len(), 1);
+    assert_eq!(
+        (shown[0].0.title.as_str(), shown[0].1.as_str()),
+        ("box", "~/shop")
+    );
+}

@@ -8,7 +8,7 @@ import { WindowControls } from "./WindowControls.tsx";
  * The window's title bar. Empty space drags the window; a double click maximizes it. Where the
  * system has no menu bar of its own, the main menu sits here.
  */
-export function TitleBar({ title, actions }: { title: string; actions?: ReactNode }) {
+export function TitleBar({ title, host, actions }: { title: string; host?: string | undefined; actions?: ReactNode }) {
   const native = usesNativeWindowControls();
   return (
     <header
@@ -21,6 +21,11 @@ export function TitleBar({ title, actions }: { title: string; actions?: ReactNod
       <span data-tauri-drag-region className={native ? "truncate font-medium text-fg" : "ml-3 truncate font-medium text-fg"}>
         {title}
       </span>
+      {host && (
+        <span data-tauri-drag-region className="ml-2 shrink-0 rounded-control bg-primary-soft px-1.5 py-0.5 text-xs text-primary">
+          {host}
+        </span>
+      )}
       <div data-tauri-drag-region className="h-full flex-1" />
       {actions && <div className="flex shrink-0 items-center px-2">{actions}</div>}
       {!native && <WindowControls />}

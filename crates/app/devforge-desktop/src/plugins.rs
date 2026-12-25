@@ -460,6 +460,20 @@ impl Plugins {
         let _ = self.shell.set(shell);
     }
 
+    /// Shows a project of another computer for a plugin that knows how to reach it.
+    pub fn show_remote(&self, params: Value) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct Args {
+            reach: crate::remote::Reach,
+            path: String,
+        }
+        let Args { reach, path } = crate::sessions::from_value(params)?;
+        let shell = self.shell.get();
+        let shell = shell.ok_or_else(|| Error::new("remote.unavailable"))?;
+        shell.show_remote(&reach, &path)?;
+        Ok(Value::Null)
+    }
+
     /// The resources plugins download when they need them; set once.
     pub fn set_resources(&self, resources: Arc<PluginResources>) {
         let _ = self.resources.set(resources);

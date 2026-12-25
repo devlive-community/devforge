@@ -8,7 +8,7 @@
 //! out by whoever draws the menu.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{
@@ -23,9 +23,9 @@ use serde_json::{Value, json};
 use crate::documents::Documents;
 use crate::i18n::{PLATFORM, Translations};
 use crate::keymaps::UserKeymap;
+use crate::projects::PROJECT_WINDOW_PREFIX;
 use crate::projects::Projects;
 use crate::sessions::{Listeners, Windows, from_value, to_value};
-use crate::window::PROJECT_WINDOW_PREFIX;
 
 /// The context menu of the editor's text.
 pub const EDITOR_POPUP: &str = "Editor.Popup";
@@ -44,6 +44,8 @@ pub const CHANGED: &str = "menus/changed";
 pub const OPEN_PROJECT: &str = "platform.project.open";
 pub const CLOSE_WINDOW: &str = "platform.window.close";
 pub const QUIT: &str = "platform.app.quit";
+/// The action the application menu's Quit item runs.
+pub const QUIT_ACTION: &str = "platform.quit";
 pub const OPEN_FILE: &str = "platform.file.open";
 pub const SAVE_ALL: &str = "platform.file.saveAll";
 
@@ -317,6 +319,27 @@ impl std::fmt::Debug for QuitHook {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("QuitHook")
     }
+}
+
+static CLIENT_OS: OnceLock<String> = OnceLock::new();
+
+/// Tells which system the windows are on, when that is not this computer. Before the menus are
+/// made.
+pub fn set_client_os(os: &str) {
+    let _ = CLIENT_OS.set(os.to_string());
+}
+
+/// The system the user sits at, which decides the shortcuts.
+fn client_os() -> &'static str {
+    CLIENT_OS.get().map_or(std::env::consts::OS, String::as_str)
+}
+
+fn on_mac() -> bool {
+    client_os() == "macos"
+}
+
+fn key_os() -> KeyOs {
+    if on_mac() { KeyOs::Mac } else { KeyOs::Other }
 }
 
 /// What `when` conditions and commands see for `window`.
@@ -630,7 +653,7 @@ impl Menus {
 
     /// The defaults of every action that runs a command, and the user's bindings.
     pub fn keymap(&self) -> Keymap {
-        let os = KeyOs::current();
+        let os = key_os();
         let defaults = self
             .menus
             .actions()
@@ -708,7 +731,7 @@ impl Menus {
         let context = context(window);
         // macOS menu accelerators: what the menu bar shows and runs.
         let mut native: HashMap<String, String> = HashMap::new();
-        if cfg!(target_os = "macos") {
+        if on_mac() {
             fn walk(nodes: &[MenuNode], out: &mut HashMap<String, String>) {
                 for node in nodes {
                     match node {
@@ -755,7 +778,7 @@ impl Menus {
             .action(action)
             .filter(|def| def.role.is_none())
             .ok_or_else(|| Error::new("menu.action.not-found").with("action", action))?;
-        let os = KeyOs::current();
+        let os = key_os();
         let mut sequences = keys
             .iter()
             .map(|key| KeySequence::parse(key, os))
@@ -838,7 +861,7 @@ impl Menus {
     pub fn run_native(&self, window: &str, id: &str) -> Result<Value> {
         // The application menu's Quit: of the menus of a window only those of other systems
         // have one, so the action itself is not available here.
-        if id == crate::native_menu::QUIT_ACTION {
+        if id == QUIT_ACTION {
             return self.commands.execute(QUIT, &context(window), Value::Null);
         }
         match self.menus.action(id).and_then(|action| action.role) {
@@ -1334,11 +1357,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.editor.generate",
         )
         // Ctrl+Enter on macOS, which has no Insert key and where Cmd+N is Go to Class.
-        .keys(if cfg!(target_os = "macos") {
-            "Ctrl+Enter"
-        } else {
-            "Alt+Insert"
-        })
+        .keys(if on_mac() { "Ctrl+Enter" } else { "Alt+Insert" })
         .when("window.kind == 'project'")
         .in_group("Edit.Format")
         .also_in(&["Editor.Popup.Code@first"]),
@@ -1415,11 +1434,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.editor.toggleBookmark",
         )
         // macOS keeps F11 for itself.
-        .keys(if cfg!(target_os = "macos") {
-            "CmdOrCtrl+Alt+K"
-        } else {
-            "F11"
-        })
+        .keys(if on_mac() { "CmdOrCtrl+Alt+K" } else { "F11" })
         .when("window.kind == 'project'")
         .in_group("Navigate.Visited")
         .also_in(&["Editor.Popup.Navigate@after:platform.findUsages"]),
@@ -1428,7 +1443,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "action.bookmarks",
             "platform.visited.bookmarks",
         )
-        .keys(if cfg!(target_os = "macos") {
+        .keys(if on_mac() {
             "CmdOrCtrl+Alt+Shift+K"
         } else {
             "Shift+F11"
@@ -1589,11 +1604,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.editor.quickDocumentation",
         )
         // F1 on macOS, where Cmd+Q quits; Ctrl+Q elsewhere.
-        .keys(if cfg!(target_os = "macos") {
-            "F1"
-        } else {
-            "Ctrl+Q"
-        })
+        .keys(if on_mac() { "F1" } else { "Ctrl+Q" })
         .when("window.kind == 'project'")
         .in_group("Navigate.Code"),
         command(
@@ -1863,9 +1874,9 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .in_group("ProjectView.Popup.Refactor"),
         command(
             "platform.revealFile",
-            if cfg!(target_os = "macos") {
+            if on_mac() {
                 "action.revealInFinder"
-            } else if cfg!(windows) {
+            } else if client_os() == "windows" {
                 "action.revealInExplorer"
             } else {
                 "action.revealInFileManager"

@@ -230,6 +230,13 @@ impl HostHandler for BackendEvents {
             let servers = plugins.language_servers().ok_or_else(not_found)?;
             return servers.plugin_request(plugin, method, params);
         }
+        // The version of the core another computer needs.
+        if method == "remote/version" {
+            return Ok(serde_json::json!({ "version": env!("CARGO_PKG_VERSION") }));
+        }
+        if method == "remote/open" {
+            return plugins.show_remote(params);
+        }
         if method == "resources/ensure" {
             let resources = plugins.resources().ok_or_else(not_found)?;
             // A resource of a plugin contributing to one of the caller's extension points.

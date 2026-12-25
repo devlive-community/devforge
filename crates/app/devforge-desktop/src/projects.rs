@@ -12,7 +12,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::recent::{RecentProjects, project_name};
+use crate::remote::Reach;
 use crate::sessions::{Listeners, from_value, to_value};
+
+/// Project windows are labelled `project-<n>`.
+pub const PROJECT_WINDOW_PREFIX: &str = "project-";
 
 /// Sent to every session when the recent projects change.
 pub const RECENT_CHANGED: &str = "recentProjects/changed";
@@ -35,6 +39,10 @@ pub trait Shell: Send + Sync + Debug {
     fn save_file(&self, name: &str) -> Option<PathBuf>;
     /// Shows `project` in its window, creating the window or focusing the one it has.
     fn show_project(&self, project: &ProjectInfo) -> Result<()>;
+    /// Shows the project `path` of the computer `reach` reaches, whose core runs there.
+    fn show_remote(&self, _reach: &Reach, _path: &str) -> Result<()> {
+        Err(Error::new("remote.unavailable"))
+    }
     /// The directory of the project shown in `window`, if it shows one.
     fn project_of(&self, window: &str) -> Option<PathBuf>;
     /// Closes the window labelled `window`.

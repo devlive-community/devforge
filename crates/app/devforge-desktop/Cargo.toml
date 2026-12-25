@@ -16,6 +16,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [[bin]]
 name = "devforge"
 path = "src/main.rs"
+required-features = ["shell"]
+
+# The core for a window on another computer. Built for shipping with --no-default-features.
+[[bin]]
+name = "devforge-server"
+path = "src/bin/devforge-server.rs"
 
 # Serves the pages to a browser (src/headless_site.rs), for the click tests.
 [[example]]
@@ -23,11 +29,14 @@ name = "page_host"
 required-features = ["headless"]
 
 [features]
+default = ["shell"]
+# The windows on this computer. Without it there is only the core, for `devforge-server`.
+shell = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog"]
 # The core without windows, for tests of plugins against the real host (src/headless.rs).
 headless = []
 
 [build-dependencies]
-tauri-build.workspace = true
+tauri-build = { workspace = true, optional = true }
 
 [dependencies]
 devforge-log.workspace = true
@@ -64,8 +73,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sys-locale.workspace = true
-tauri.workspace = true
-tauri-plugin-dialog.workspace = true
+tauri = { workspace = true, optional = true }
+tauri-plugin-dialog = { workspace = true, optional = true }
 toml.workspace = true
 tracing.workspace = true
 trash.workspace = true
