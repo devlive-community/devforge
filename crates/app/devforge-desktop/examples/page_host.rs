@@ -3,12 +3,16 @@
 //! `cargo run -p devforge-desktop --features headless --example page_host -- <page folder>
 //! <home> <project> <plugin packages>...`
 //!
+//! With `CLICK_SERVER`, the path of a `devforge-server`, the core runs in that one, as for a
+//! project on another computer; the one folder of packages is then its resources.
+//!
 //! Prints the address once it answers, and ends with its input. Everything is kept under `<home>`.
 
 use std::path::PathBuf;
 
 use devforge_desktop::headless::Headless;
 use devforge_desktop::headless::site::Site;
+use devforge_desktop::remote::Reach;
 use serde_json::json;
 
 fn main() -> devforge_base::Result<()> {
@@ -17,6 +21,21 @@ fn main() -> devforge_base::Result<()> {
         eprintln!("page_host <page folder> <home> <project> <plugin packages>...");
         std::process::exit(2);
     };
+    if let Some(server) = std::env::var_os("CLICK_SERVER") {
+        let mut args = vec!["--home".into(), home.display().to_string()];
+        for folder in packages {
+            args.extend(["--resources".into(), folder.display().to_string()]);
+        }
+        let reach = Reach {
+            title: "far".into(),
+            program: server.to_string_lossy().into_owned(),
+            args,
+        };
+        let site = Site::far(reach, page, project)?;
+        println!("{}", site.url());
+        site.serve_while_asked();
+        return Ok(());
+    }
     let mut settings = json!({ "appearance.language": "en" });
     // Those a test adds, as a JSON object.
     if let Some(Ok(more)) = std::env::var("CLICK_SETTINGS")

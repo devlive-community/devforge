@@ -91,6 +91,7 @@ jobs:
           git config --global core.autocrlf false
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy -p devforge-desktop --no-default-features --bin devforge-server --locked -- -D warnings
       - run: cargo test --workspace --locked --no-fail-fast
       - name: Check protocol bindings are current
         run: cargo xtask codegen --check
@@ -147,7 +148,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @devforge/app build
       - run: cargo xtask bundle-plugins
-      - run: cargo build -p devforge-desktop --features headless --example page_host --locked
+      - run: cargo build -p devforge-desktop --features headless --example page_host --bin devforge-server --locked
       - run: JAVA_HOME="$JAVA_HOME_25_X64" pnpm --filter @devforge/e2e click
         env:
           # The runner has it installed.

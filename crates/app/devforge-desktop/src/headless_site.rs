@@ -12,6 +12,9 @@ use devforge_base::{Error, Result};
 use serde_json::json;
 
 use super::{Headless, lock};
+use crate::remote::Reach;
+use crate::remote::client::{Here, Link};
+use crate::remote::link::{Errand, Start};
 use crate::{Bridge, Outbound};
 
 /// The label of the one window there is.
@@ -56,6 +59,26 @@ window.__TAURI_INTERNALS__ = {
 };
 "#;
 
+/// Where the core of the pages is.
+#[derive(Debug)]
+enum Behind {
+    /// In this program.
+    Here { host: Headless, bridge: Bridge },
+    /// In a `devforge-server`, as for a project on another computer.
+    There(Arc<Link>),
+}
+
+/// Nobody sits here: what the other computer wants of this one is not done.
+struct Nobody;
+
+impl Here for Nobody {
+    fn errand(&self, errand: Errand) {
+        eprintln!("asked by the other computer: {errand:?}");
+    }
+
+    fn menu(&self) {}
+}
+
 /// The pages in a folder, as `vite build` wrote them, showing one project.
 #[derive(Debug)]
 pub struct Site {
@@ -64,8 +87,7 @@ pub struct Site {
     token: String,
     listener: TcpListener,
     port: u16,
-    host: Headless,
-    bridge: Bridge,
+    behind: Behind,
 }
 
 struct Asked {
@@ -114,12 +136,32 @@ fn reply(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) {
 impl Site {
     /// The pages in `page`, showing `project` with `host`, on a free port or on `port`.
     pub fn new(host: Headless, page: &Path, project: &Path, port: Option<u16>) -> Result<Self> {
-        let failed = |e: std::io::Error| Error::new("headless.site").with("reason", e.to_string());
         // Tells the shell which project the window shows.
         drop(host.window(WINDOW, project, |_, _| {})?);
+        let core = Arc::clone(host.core());
+        let bridge = Bridge::new(Arc::new(move |window, endpoint| {
+            core.session(window, endpoint)
+        }));
+        Self::over(Behind::Here { host, bridge }, page, project, port)
+    }
+
+    /// The pages in `page`, showing `project` with the core that `reach` runs.
+    pub fn far(reach: Reach, page: &Path, project: &Path) -> Result<Self> {
+        let start = Start {
+            path: project.display().to_string(),
+            os: "linux".into(),
+            locale: "en".into(),
+            ..Start::default()
+        };
+        let link = Link::open(reach, start, Arc::new(Nobody))?;
+        let project = PathBuf::from(&link.project.path);
+        Self::over(Behind::There(link), page, &project, None)
+    }
+
+    fn over(behind: Behind, page: &Path, project: &Path, port: Option<u16>) -> Result<Self> {
+        let failed = |e: std::io::Error| Error::new("headless.site").with("reason", e.to_string());
         let listener = TcpListener::bind(("127.0.0.1", port.unwrap_or(0))).map_err(failed)?;
         let port = listener.local_addr().map_err(failed)?.port();
-        let core = Arc::clone(host.core());
         let seed = std::time::UNIX_EPOCH
             .elapsed()
             .map_or(0, |since| since.as_nanos());
@@ -129,10 +171,7 @@ impl Site {
             token: format!("{:x}{seed:x}", std::process::id()),
             listener,
             port,
-            host,
-            bridge: Bridge::new(Arc::new(move |window, endpoint| {
-                core.session(window, endpoint)
-            })),
+            behind,
         })
     }
 
@@ -143,10 +182,16 @@ impl Site {
     /// Answers until the input of this program ends, then stops what the pages started and the
     /// program.
     pub fn serve_while_asked(self) {
-        let core = Arc::clone(self.host.core());
+        let core = match &self.behind {
+            Behind::Here { host, .. } => Some(Arc::clone(host.core())),
+            // It ends with this program.
+            Behind::There(_) => None,
+        };
         std::thread::spawn(move || {
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
-            core.exiting();
+            if let Some(core) = core {
+                core.exiting();
+            }
             std::process::exit(0);
         });
         self.serve();
@@ -175,7 +220,11 @@ impl Site {
         match (method, path) {
             ("POST", "/send") if trusted => {
                 let text = String::from_utf8_lossy(&asked.body);
-                match self.bridge.send(WINDOW, &text) {
+                let sent = match &self.behind {
+                    Behind::Here { bridge, .. } => bridge.send(WINDOW, &text),
+                    Behind::There(link) => link.message(&text),
+                };
+                match sent {
                     Ok(()) => reply(&mut stream, "200 OK", "text/plain", b""),
                     Err(error) => {
                         let body = serde_json::to_vec(&error).unwrap_or_default();
@@ -196,8 +245,11 @@ impl Site {
         };
         let name = self.project.file_name().map(|n| n.to_string_lossy());
         // Not macOS: the menus are then in the page.
-        let boot = json!({ "os": "linux", "theme": "light", "view": { "kind": "project",
+        let mut boot = json!({ "os": "linux", "theme": "light", "view": { "kind": "project",
             "project": { "path": self.project, "name": name } } });
+        if let Behind::There(link) = &self.behind {
+            boot["remote"] = link.reach.title.as_str().into();
+        }
         let script = format!(
             "<script>const TOKEN = {:?}; window.__DEVFORGE_BOOT__ = {boot};{SHIM}</script>",
             self.token
@@ -213,12 +265,17 @@ impl Site {
 
     fn file(&self, stream: &mut TcpStream, path: &str) {
         if let Some(asked) = path.strip_prefix("/plugin/") {
-            let found = self.host.core().plugin_files().resolve(asked);
-            return match found
-                .ok()
-                .and_then(|f| Some((std::fs::read(&f.file).ok()?, f.mime)))
-            {
-                Some((body, kind)) => reply(stream, "200 OK", kind, &body),
+            let found = match &self.behind {
+                Behind::Here { host, .. } => host
+                    .core()
+                    .plugin_files()
+                    .resolve(asked)
+                    .ok()
+                    .and_then(|f| Some((std::fs::read(&f.file).ok()?, f.mime.to_string()))),
+                Behind::There(link) => link.file(asked).map(|(body, kind, _)| (body, kind)),
+            };
+            return match found {
+                Some((body, kind)) => reply(stream, "200 OK", &kind, &body),
                 None => reply(stream, "404 Not Found", "text/plain", b""),
             };
         }
@@ -253,7 +310,7 @@ impl Site {
         );
         let Ok(out) = stream.try_clone() else { return };
         let out = Mutex::new(out);
-        let connected = self.bridge.connect(WINDOW, move |outbound| {
+        let deliver = move |outbound| {
             let message = match outbound {
                 Outbound::Json(text) => format!("{{\"json\":{text}}}"),
                 Outbound::Bytes(bytes) => json!({ "bytes": bytes }).to_string(),
@@ -262,7 +319,11 @@ impl Site {
             write!(out, "data: {message}\n\n")
                 .and_then(|()| out.flush())
                 .is_ok()
-        });
+        };
+        let connected = match &self.behind {
+            Behind::Here { bridge, .. } => bridge.connect(WINDOW, deliver),
+            Behind::There(link) => link.page(deliver),
+        };
         if connected.is_ok() {
             let _ = write!(stream, "event: ready\ndata: 1\n\n");
             let _ = stream.flush();

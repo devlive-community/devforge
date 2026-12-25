@@ -12,6 +12,8 @@ const ROOT = resolve(import.meta.dirname, "../../..");
 const TARGET = process.env.CARGO_TARGET_DIR ?? join(ROOT, "target");
 /** Another distribution brings its own host, and folders of plugins besides these. */
 const HOST = process.env.CLICK_HOST ?? join(TARGET, "debug/examples", process.platform === "win32" ? "page_host.exe" : "page_host");
+/** The core without windows, for projects on other computers. */
+const SERVER = join(TARGET, "debug", process.platform === "win32" ? "devforge-server.exe" : "devforge-server");
 const PAGE = join(ROOT, "frontend/app/dist");
 const PLUGINS = [join(TARGET, "bundled-plugins"), ...(process.env.CLICK_PLUGINS?.split(delimiter) ?? [])];
 
@@ -27,6 +29,8 @@ export interface App {
   project: string;
   /** Loads the page again, as opening the project's window again does. */
   reload(): Promise<void>;
+  /** The program the page talks to. */
+  host: ChildProcess;
   /** Ends it all; throws when the page reported an error nobody expected. */
   close(): Promise<void>;
 }
@@ -49,13 +53,16 @@ interface Options {
   settings?: Record<string, unknown>;
   /** A folder whose programs are found before all others. */
   programs?: string;
+  /** Runs the core in a `devforge-server`, as for a project on another computer. */
+  remote?: boolean;
 }
 
 /** Opens a project of `files` (path to text). */
-export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs }: Options = {}): Promise<App> {
+export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs, remote = false }: Options = {}): Promise<App> {
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
+    ...(remote ? [[SERVER, "cargo build -p devforge-desktop --features headless --bin devforge-server"] as const] : []),
     ...PLUGINS.map((plugins) => [plugins, "cargo xtask bundle-plugins"] as const),
   ] as const) {
     if (!existsSync(what)) throw new Error(`${what} is missing: run ${how}`);
@@ -86,6 +93,16 @@ export async function open(files: Record<string, string>, { git = false, without
     plugins = [some];
   }
   if (RESOURCES) cpSync(RESOURCES, join(folder, "home/resources"), { recursive: true, mode: constants.COPYFILE_FICLONE });
+  if (remote) {
+    // One folder of resources, as the package for other computers has it.
+    const resources = join(folder, "far");
+    for (const from of plugins) {
+      cpSync(from, join(resources, "plugins"), { recursive: true, mode: constants.COPYFILE_FICLONE });
+    }
+    plugins = [resources];
+    mkdirSync(join(folder, "home/devforge"), { recursive: true });
+    writeFileSync(join(folder, "home/devforge/settings.json"), JSON.stringify({ "appearance.language": "en", ...settings }));
+  }
   const host = spawn(HOST, [PAGE, join(folder, "home"), project, ...plugins], {
     stdio: ["pipe", "pipe", "inherit"],
     env: {
@@ -93,6 +110,7 @@ export async function open(files: Record<string, string>, { git = false, without
       // Else a program run by the IDE takes itself for one of these tests.
       NODE_TEST_CONTEXT: undefined,
       CLICK_SETTINGS: JSON.stringify(settings),
+      CLICK_SERVER: remote ? SERVER : undefined,
       ...(programs ? { PATH: `${programs}${delimiter}${process.env.PATH ?? ""}` } : {}),
     },
   });
@@ -123,6 +141,7 @@ export async function open(files: Record<string, string>, { git = false, without
     return {
       page,
       project,
+      host,
       reload: async () => {
         await page.reload();
         await ready();
