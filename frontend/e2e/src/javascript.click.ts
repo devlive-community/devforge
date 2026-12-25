@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { choose, open } from "./app.ts";
+import { model, settings as answering } from "./model.ts";
 
 // The compiler this repository uses has the language server; the plugin would download it.
 const compiler = realpathSync(fileURLToPath(new URL("../../app/node_modules/typescript", import.meta.url)));
@@ -131,5 +132,53 @@ test("a test stops at a breakpoint, steps and goes on", async () => {
     await page.getByText("1 passed, 0 failed, 0 skipped of 1").waitFor(patient);
   } finally {
     await app.close();
+  }
+});
+
+test("the agent debugs a test: it sets a breakpoint, looks at what holds there and steps", async () => {
+  const results: string[] = [];
+  const calls: [string, (run: number) => object][] = [
+    ["set_breakpoints", () => ({ path: "sum.test.mjs", add: [{ line: 7 }] })],
+    ["debug_program", () => ({ path: "sum.test.mjs", line: 5 })],
+    ["debug_evaluate", (run) => ({ run, expression: "total + 1" })],
+    ["debug_step", (run) => ({ run, action: "over" })],
+    ["debug_state", (run) => ({ run })],
+    ["debug_step", (run) => ({ run, action: "resume" })],
+    ["set_breakpoints", () => ({ path: "sum.test.mjs", remove: [7] })],
+  ];
+  const { server, url } = await model((request) => {
+    const told = request.messages.filter((message) => message.role === "tool");
+    results.splice(0, results.length, ...told.map((message) => String(message.content)));
+    const next = calls[told.length];
+    if (!next) return { delta: { role: "assistant", content: "It adds up." }, finish: "stop" };
+    const run = Number(/Run (\d+)/.exec(results[1] ?? "")?.[1]);
+    const call = { index: 0, id: `c${told.length}`, type: "function", function: { name: next[0], arguments: JSON.stringify(next[1](run)) } };
+    return { delta: { role: "assistant", tool_calls: [call] }, finish: "tool_calls" };
+  });
+  const app = await open(TESTS, { settings: { ...settings, ...answering(url) } });
+  const { page } = app;
+  try {
+    await page.getByRole("treeitem", { name: "sum.test.mjs" }).dblclick();
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Why does it fail?");
+    await box.press("Enter");
+    for (const name of ["set_breakpoints", "debug_program", "debug_evaluate"]) {
+      await window.getByRole("button", { name: `Approve all ${name} calls` }).click({ timeout: 60_000 });
+      if (name === "set_breakpoints") await page.locator(".cm-df-breakpoint").first().waitFor();
+    }
+    await window.getByRole("button", { name: "Approve all debug_step calls" }).waitFor({ timeout: 60_000 });
+    await window.getByRole("button", { name: "Approve all debug_step calls" }).click();
+    await window.getByText("It adds up.").waitFor({ timeout: 60_000 });
+    assert.match(results[1] ?? "", /stopped \(breakpoint\)[\s\S]*sum\.test\.mjs:7[\s\S]*total: number = 40/);
+    assert.match(results[2] ?? "", /= 41/);
+    assert.match(results[4] ?? "", /sum\.test\.mjs:8[\s\S]*total: number = 42/);
+    assert.match(results[5] ?? "", /ended with exit code 0/);
+    assert.equal(results[6], "sum.test.mjs has no breakpoints.");
+    await page.locator(".cm-df-breakpoint").first().waitFor({ state: "detached" });
+  } finally {
+    await app.close();
+    server.close();
   }
 });
