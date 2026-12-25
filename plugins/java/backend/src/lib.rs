@@ -46,6 +46,7 @@ pub mod augment;
 pub mod inspect;
 pub mod jdk_index;
 pub mod navigation;
+mod patterns;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -53,7 +54,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use devforge_base::{Error, Result};
 use devforge_java_format::JavaStyle;
-use devforge_process_sdk::{Cx, Host, Plugin, Reply, ServiceCall};
+use devforge_process_sdk::{Cx, Host, Plugin, Reply, ServiceCall, UiCaller};
 use serde_json::{Map, Value, json};
 
 use navigation::Asked;
@@ -163,6 +164,11 @@ impl JavaPlugin {
 }
 
 impl Plugin for JavaPlugin {
+    /// The Java Patterns window.
+    fn ui_request(&self, cx: &Cx, caller: &UiCaller, method: &str, params: Value) -> Result<Value> {
+        patterns::answer(cx.host(), caller, method, params)
+    }
+
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
         self.augment_through(cx.host());
         if topic == devforge_process_sdk::PROJECT_OPENED {

@@ -32,6 +32,15 @@ impl = "model"
 name = "augmentProvider"
 dynamic = true
 
+# Java code found by its structure, and replaced; and code that is in the project more than once
+# (java-patterns/, answered by backend/src/patterns.rs).
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "patterns"
+anchor = "bottom"
+title = "toolwindow.patterns"
+icon = "search"
+module = "ui/patterns/index.js"
+
 # How Java writes comments and strings, so the id index tells a name in code from one in a
 # comment or a string.
 [[extensions."org.devlive.devforge.platform.language"]]
@@ -384,3 +393,6 @@ id = "annotation"
 text = "java.template.annotation"
 extension = "java"
 body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic @interface $NAME$ {\n    $END$\n}\n"
+
+[permissions]
+ui = ["toolwindow", "ui-module"]

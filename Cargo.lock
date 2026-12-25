@@ -1624,6 +1624,7 @@ dependencies = [
  "devforge-index",
  "devforge-java-format",
  "devforge-java-ide",
+ "devforge-java-patterns",
  "devforge-java-resolve",
  "devforge-java-stubs",
  "devforge-process-sdk",
@@ -1755,6 +1756,20 @@ dependencies = [
  "devforge-parser-kit",
  "devforge-syntax",
  "devforge-text",
+]
+
+[[package]]
+name = "devforge-java-patterns"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-java-parser",
+ "devforge-java-syntax",
+ "devforge-syntax",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

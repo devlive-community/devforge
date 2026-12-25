@@ -78,6 +78,7 @@ devforge-jvm-archive = { path = "plugins/jvm/jvm-archive" }
 devforge-jvm-api = { path = "plugins/jvm/jvm-api" }
 devforge-java-parser = { path = "plugins/java/java-parser" }
 devforge-java-format = { path = "plugins/java/java-format" }
+devforge-java-patterns = { path = "plugins/java/java-patterns" }
 devforge-java-ide = { path = "plugins/java/java-ide" }
 devforge-xml-syntax = { path = "plugins/xml/xml-syntax" }
 devforge-xml-parser = { path = "plugins/xml/xml-parser" }
