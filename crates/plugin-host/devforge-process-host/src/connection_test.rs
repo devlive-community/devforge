@@ -173,11 +173,12 @@ fn a_slow_call_times_out_and_the_plugin_stays_usable() {
 #[test]
 fn a_window_waits_longer_than_other_callers() {
     let mut spec = spec();
-    spec.timeout = Duration::from_secs(1);
+    // Also the time the process has to start, on a busy machine too.
+    spec.timeout = Duration::from_secs(3);
     let plugin = ProcessPlugin::launch(&spec, Arc::new(NoHost)).expect("launch");
     let caller = json!({ "window": "w" });
     plugin
-        .ui_request(&caller, "sleep", &json!(1300))
+        .ui_request(&caller, "sleep", &json!(3300))
         .expect("answered after the usual limit");
 }
 
