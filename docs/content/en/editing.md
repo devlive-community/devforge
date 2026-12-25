@@ -143,3 +143,15 @@ Some tools come with the project itself. They run code of the project, so DevFor
 - **Vue.** If the project has `vue-tsc` 2 or later and `typescript` in `node_modules`, components are checked for types, template included, with completion, hover, going to a definition, finding uses, and renaming. In TypeScript files, a component imported from a `.vue` file has no type of its own yet, and renaming from there does not reach components.
 - **Prettier.** If the project uses Prettier and has it installed, **Edit > Reformat Code** formats with it, by the project’s configuration and `.prettierignore`. This covers JavaScript, TypeScript, Vue, style sheets, HTML, JSON, Markdown, and YAML.
 - **ESLint.** If a project has ESLint installed in `node_modules` and a configuration for it, JavaScript, TypeScript, and Vue files are checked with it when they are opened or saved. **Edit > Show Quick Fixes…** at a marked place offers ESLint’s own fix, or all of the file’s at once.
+
+## Changes by the AI Agent
+
+What the AI Agent changes in your files is marked in the editor until you have looked at it. New lines are colored, the lines they replaced are shown above them, and each change has **Accept** and **Reject**. The bar at the top of the editor goes to the previous or next change, and accepts or rejects all of them.
+
+- The AI Agent window lists the changed files. Click a file to see its first change, or accept or reject the whole file there. Rejecting a file the agent created deletes it.
+- Click the file of a step to go to the place that step changed.
+- What you type elsewhere in the file is yours and is not marked.
+- The agent is told which files you rejected changes in when you give it the next task.
+- A file that is open without unsaved changes is saved after the agent changes it, so builds and tests see the change. A file with unsaved changes stays unsaved.
+
+**Review changes** in the AI Agent window still takes back whole steps, whether you accepted them or not.
