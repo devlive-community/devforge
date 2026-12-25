@@ -806,6 +806,7 @@ fn agent_request(
                 mentions: Vec::new(),
                 items: Vec::new(),
                 route: None,
+                instead: None,
                 images: Vec::new(),
                 unattended: true,
             })

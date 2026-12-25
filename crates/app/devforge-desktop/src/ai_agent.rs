@@ -27,7 +27,7 @@ use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
 use devforge_protocol::{Endpoint, Router};
 use devforge_refactor::Undo;
-use devforge_store::rusqlite::{OptionalExtension, params};
+use devforge_store::rusqlite::{Connection, OptionalExtension, params};
 use devforge_store::{Migration, Store, sql_error};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -403,10 +403,24 @@ pub struct Task {
     pub images: Vec<Picture>,
     #[serde(default)]
     pub route: Option<Route>,
+    /// Takes the place of a message of the session and all that came after it.
+    #[serde(default)]
+    pub instead: Option<Instead>,
     /// Run with no one watching (a plugin's background task): a call that needs approval is
     /// refused and the model told why. Never read from a page's request.
     #[serde(skip)]
     pub unattended: bool,
+}
+
+/// The message a task takes the place of.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Instead {
+    /// Its place among those [`Agents::open`] gives.
+    pub message: usize,
+    /// Whether the changes made since are taken back as well.
+    #[serde(default)]
+    pub undo: bool,
 }
 
 /// A picture of a task's, base64-encoded.
@@ -518,6 +532,17 @@ pub struct Agents {
 impl std::fmt::Debug for Agents {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Agents").finish_non_exhaustive()
+    }
+}
+
+/// Takes one of the calls `id` off `left`; false when there is none left.
+fn take(left: &mut HashMap<&str, usize>, id: &str) -> bool {
+    match left.get_mut(id) {
+        Some(count) if *count > 0 => {
+            *count -= 1;
+            true
+        }
+        _ => false,
     }
 }
 
@@ -936,6 +961,131 @@ impl Agents {
         Ok(json!({ "checkpoints": ids, "files": joined.files().len() }))
     }
 
+    fn rename(&self, id: i64, title: &str) -> Result<()> {
+        self.store.with(|db| {
+            db.execute(
+                "UPDATE ai_agent_session SET title = ?2 WHERE id = ?1",
+                params![id, title],
+            )
+            .map(|_| ())
+            .map_err(|e| sql_error(&e))
+        })
+    }
+
+    /// Forgets message `instead` of session `id` and what came after it, the results of calls
+    /// before it aside. Errors: `ai.answer-running`, `ai.message-unknown` and, taking changes
+    /// back, those of [`Agents::rollback`]; nothing is forgotten then.
+    fn go_back(&self, id: i64, instead: Instead) -> Result<()> {
+        if lock(&self.live).contains_key(&id) {
+            return Err(Error::new("ai.answer-running"));
+        }
+        let mut kept = self.earlier(id)?;
+        kept.extend(self.load(id)?.1);
+        let is_task = |message: &Message| {
+            let said = |block: &Block| !matches!(block, Block::ToolResult { .. });
+            message.role == Role::User && message.content.iter().any(said)
+        };
+        if !kept.get(instead.message).is_some_and(is_task) {
+            return Err(Error::new("ai.message-unknown"));
+        }
+        let gone = kept.split_off(instead.message);
+        // How often each: services may give a call's id again, and then the last ones are meant.
+        let mut calls: HashMap<&str, usize> = HashMap::new();
+        for block in gone.iter().flat_map(|message| &message.content) {
+            if let Block::ToolUse { id, .. } = block {
+                *calls.entry(id).or_default() += 1;
+            }
+        }
+        if instead.undo {
+            let mut left = calls.clone();
+            let first = self
+                .checkpoint_rows(id)?
+                .into_iter()
+                .rev()
+                .map(|(checkpoint, _)| checkpoint)
+                .take_while(|checkpoint| take(&mut left, &checkpoint.call))
+                .filter(|checkpoint| !checkpoint.rolled_back)
+                .last();
+            if let Some(first) = first {
+                self.rollback(id, first.id)?;
+            }
+        }
+        // Results answer the calls of the message before them, which stays.
+        let results: Vec<Block> = gone[0]
+            .content
+            .iter()
+            .filter(|block| matches!(block, Block::ToolResult { .. }))
+            .cloned()
+            .collect();
+        if !results.is_empty() {
+            kept.push(Message {
+                role: Role::User,
+                content: results,
+            });
+        }
+        // What the last summary left stands before it still.
+        let is_summary = |message: &Message| {
+            message.content.iter().any(|block| {
+                matches!(block, Block::Text { text, .. }
+                    if text.starts_with(devforge_ai::compact::SUMMARY_START))
+            })
+        };
+        let from = kept.iter().rposition(is_summary).unwrap_or(0);
+        let messages = kept.split_off(from);
+        let text = |messages: &[Message]| {
+            serde_json::to_string(messages)
+                .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))
+        };
+        let (messages, earlier) = (text(&messages)?, text(&kept)?);
+        self.store.with(|db| {
+            db.execute(
+                "UPDATE ai_agent_session SET messages = ?2, earlier = ?3 WHERE id = ?1",
+                params![id, messages, earlier],
+            )
+            .map_err(|e| sql_error(&e))?;
+            Self::forget_steps(db, id, calls, &gone)
+        })
+    }
+
+    /// Deletes the steps of session `id` that tell of `calls`, the last ones there are, and of
+    /// what `gone` says.
+    fn forget_steps(
+        db: &Connection,
+        id: i64,
+        mut calls: HashMap<&str, usize>,
+        gone: &[Message],
+    ) -> Result<()> {
+        let mut query = db
+            .prepare("SELECT id, step FROM ai_agent_step WHERE session = ?1 ORDER BY id DESC")
+            .map_err(|e| sql_error(&e))?;
+        let steps: Vec<(i64, String)> = query
+            .query_map(params![id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(|e| sql_error(&e))?
+            .collect::<std::result::Result<_, _>>()
+            .map_err(|e| sql_error(&e))?;
+        let mut within = !calls.is_empty();
+        for (row, step) in steps {
+            let step: Value = serde_json::from_str(&step).unwrap_or_default();
+            let forget = if step["kind"] == "said" {
+                let text = step["text"].as_str().unwrap_or_default();
+                gone.iter().any(|message| message.text().contains(text))
+            } else {
+                // Newest first: a call's own step comes after its answer and result.
+                if let Some(call) = step["call"]["id"].as_str() {
+                    within = within && take(&mut calls, call);
+                } else if let Some(call) = step["id"].as_str() {
+                    within = within && calls.get(call).is_some_and(|left| *left > 0);
+                }
+                within
+            };
+            if forget {
+                db.execute("DELETE FROM ai_agent_step WHERE id = ?1", params![row])
+                    .map_err(|e| sql_error(&e))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Adds tools; one of the same name as one there is replaced.
     pub fn add_tools(&self, tools: Vec<Arc<dyn AgentTool>>) {
         for tool in tools {
@@ -1324,6 +1474,9 @@ impl Agents {
             };
         self.sees(&route, &task.images)?;
         let (mut content, mut files) = self.content_of(&task, &text)?;
+        if let (Some(id), Some(instead)) = (task.session, task.instead) {
+            self.go_back(id, instead)?;
+        }
         if let Some(id) = task.session {
             let files = self.changes.take_put_back(id)?;
             if !files.is_empty() {
@@ -1347,6 +1500,9 @@ impl Agents {
                         return Err(Error::new("ai.answer-running"));
                     }
                     messages = self.load(id)?.1;
+                    if messages.is_empty() {
+                        self.rename(id, &title_of(&text))?;
+                    }
                     id
                 }
                 None => self.create(&workspace, &title_of(&text), mode)?,

@@ -1,7 +1,7 @@
 // The agent tool window: a session's tasks, each call the agent makes with what became of it,
 // the calls waiting for the user, plans to carry out and the review of what the session changed.
 
-import { Button, Empty, IconButton, ScrollArea, Select, Spinner, Textarea, cn, toast } from "@devforge/ui";
+import { Button, Checkbox, Empty, IconButton, ScrollArea, Select, Spinner, Textarea, cn, toast } from "@devforge/ui";
 import {
   Bot,
   Check,
@@ -11,6 +11,7 @@ import {
   FilePen,
   Globe,
   ImagePlus,
+  Pencil,
   Plug,
   Plus,
   Search,
@@ -239,10 +240,10 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
   );
 }
 
-export function Task({ text, notes, pictures }: { text: string; notes?: string[]; pictures?: Picture[] }) {
+export function Task({ text, notes, pictures, onEdit }: { text: string; notes?: string[]; pictures?: Picture[]; onEdit?: (() => void) | undefined }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="group flex flex-col items-end gap-1">
       {notes?.map((note, i) => (
         <p key={i} className="max-w-[90%] rounded bg-hover px-2 py-1 text-[11px] whitespace-pre-wrap text-fg-muted">
           {note}
@@ -256,10 +257,65 @@ export function Task({ text, notes, pictures }: { text: string; notes?: string[]
         </div>
       ) : null}
       {text ? (
-        <div className="max-w-[90%] rounded-lg bg-primary-soft px-3 py-2 text-[13px] text-fg">
-          <Said text={text} />
+        <div className="flex max-w-[90%] items-center gap-1">
+          {onEdit ? (
+            <IconButton
+              size="sm"
+              label={t("ai.agent.edit.title")}
+              icon={<Pencil size={12} />}
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              onClick={onEdit}
+            />
+          ) : null}
+          <div className="min-w-0 rounded-lg bg-primary-soft px-3 py-2 text-[13px] text-fg">
+            <Said text={text} />
+          </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** An earlier message being changed; sent, it takes the place of that one and of what followed. */
+function EditTask({ message, text, pictures, changed, onDone }: { message: number; text: string; pictures: Picture[]; changed: boolean; onDone: () => void }) {
+  const { t } = useTranslation();
+  const [words, setWords] = useState(text);
+  const [undo, setUndo] = useState(false);
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (!words.trim() || sending) return;
+    setSending(true);
+    const started = await startTask(words, undefined, pictures, { message, undo: changed && undo });
+    setSending(false);
+    if (started) onDone();
+  };
+  return (
+    <div role="group" aria-label={t("ai.agent.edit.title")} className="flex flex-col gap-2 rounded-lg border border-border p-2">
+      <Textarea
+        autoFocus
+        aria-label={t("ai.agent.edit.text")}
+        rows={3}
+        value={words}
+        onValueChange={setWords}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") onDone();
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            void send();
+          }
+        }}
+      />
+      <p className="text-[11px] text-fg-muted">{t("ai.agent.edit.hint")}</p>
+      {changed ? <Checkbox checked={undo} onCheckedChange={setUndo} label={t("ai.agent.edit.undo")} /> : null}
+      <div className="flex justify-end gap-1.5">
+        <Button size="sm" variant="ghost" onClick={onDone}>
+          {t("common.cancel")}
+        </Button>
+        <Button size="sm" variant="primary" disabled={!words.trim() || sending} onClick={() => void send()}>
+          {t("ai.agent.edit.send")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -271,8 +327,16 @@ function savedCall(id: string, name: string, input: unknown, outcome: Outcome | 
 }
 
 /** The saved part of the session: tasks, the agent's words and its calls. */
-function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<string, CallState> }) {
+function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls: Map<string, CallState>; editable: boolean }) {
   const { t } = useTranslation();
+  const [editing, setEditing] = useState<number | null>(null);
+  const changedAfter = (from: number) =>
+    messages.slice(from).some((message) =>
+      message.content.some((block) => {
+        const call = block.type === "toolUse" ? calls.get(block.id) : undefined;
+        return call?.call.risk === "edit" && call.outcome && !call.outcome.isError;
+      }),
+    );
   const results = useMemo(() => resultsOf(messages), [messages]);
   return (
     <>
@@ -292,7 +356,22 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
                 </details>
               ))}
               {task || notes.length ? (
-                <Task text={task} notes={notes} pictures={message.content.filter((b) => b.type === "image")} />
+                editable && editing === i ? (
+                  <EditTask
+                    message={i}
+                    text={task}
+                    pictures={message.content.filter((b) => b.type === "image")}
+                    changed={changedAfter(i)}
+                    onDone={() => setEditing(null)}
+                  />
+                ) : (
+                  <Task
+                    text={task}
+                    notes={notes}
+                    pictures={message.content.filter((b) => b.type === "image")}
+                    onEdit={editable && task ? () => setEditing(i) : undefined}
+                  />
+                )
               ) : null}
             </Fragment>
           );
@@ -600,7 +679,7 @@ export function AgentPanel() {
             <Empty icon={<Bot size={24} strokeWidth={1.5} />} title={t("ai.agent.emptyTitle")} description={t("ai.agent.emptyHint")} />
           ) : null}
           {current === null ? <BackgroundList onOpen={(session) => void openSession(session)} /> : null}
-          <Saved messages={messages} calls={calls} />
+          <Saved key={current} messages={messages} calls={calls} editable={!busy && shown === undefined} />
           {busy && task && !messages.some((m) => m.role === "user" && m.content.some((b) => b.type === "text" && b.text === task)) ? (
             <Task text={task} />
           ) : null}

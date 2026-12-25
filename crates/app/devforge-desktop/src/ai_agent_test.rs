@@ -203,6 +203,7 @@ fn task(fixture: &Fixture, text: &str, mode: Option<AgentMode>) -> Task {
         mentions: vec![],
         items: vec![],
         route: None,
+        instead: None,
         images: Vec::new(),
         unattended: false,
     }
@@ -646,6 +647,93 @@ fn checkpoints_are_reviewed_and_rolled_back() {
     fixture.agents.rollback(id, first).expect("all");
     assert!(!root.join("n.txt").exists());
     assert!(fixture.agents.review(id).expect("review").is_empty());
+}
+
+#[test]
+fn an_earlier_message_is_replaced_with_all_that_came_after_it() {
+    let fixture = configured();
+    let ide = Arc::new(crate::ai_ide_tools::Ide {
+        symbols: Box::new(|_: &std::path::Path, _: &str, _: usize| Vec::new()),
+        problems: Box::new(|_: &std::path::Path| None),
+        open_files: Box::new(Vec::new),
+        apply: Box::new(|set: devforge_refactor::ChangeSet| {
+            devforge_refactor::apply(&set, &mut Disk)
+        }),
+    });
+    fixture.agents.add_tools(crate::ai_ide_tools::tools(&ide));
+    fixture.agents.set_files(
+        |path| std::fs::read_to_string(path).ok(),
+        |undo| undo.undo(&mut Disk),
+    );
+    let root = fixture.project.path();
+    let content = || std::fs::read_to_string(root.join("a.txt")).expect("a");
+    let run = |session: Option<i64>, text: &str, instead: Option<super::Instead>, edits: bool| {
+        let id = session_of(
+            &fixture
+                .agents
+                .start(Task {
+                    session,
+                    instead,
+                    ..task(&fixture, text, None)
+                })
+                .expect("start"),
+        );
+        if edits {
+            approve_next(&fixture, id);
+        }
+        assert_eq!(finished(&fixture, id), "done");
+        id
+    };
+    let edit = |from: &str, to: &str| {
+        format!(r#"call edit_file {{"path":"a.txt","oldText":"{from}","newText":"{to}"}}"#)
+    };
+    // Every call of this model has the same id: only the last one's change is taken back.
+    let id = run(None, &edit("alpha", "beta"), None, true);
+    run(Some(id), &edit("beta", "gamma"), None, true);
+    assert_eq!(content(), "gamma\n");
+    let second = super::Instead {
+        message: 4,
+        undo: true,
+    };
+    run(Some(id), "call read_file a.txt", Some(second), false);
+    assert_eq!(content(), "beta\n");
+    let opened = fixture.agents.open(id).expect("open");
+    let messages = opened["messages"].as_array().expect("messages");
+    assert_eq!(messages.len(), 8);
+    assert!(messages[4].to_string().contains("call read_file"));
+    assert!(!opened["messages"].to_string().contains("gamma"));
+    let calls: Vec<&str> = opened["steps"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .filter_map(|step| step["call"]["name"].as_str())
+        .collect();
+    assert_eq!(calls, ["edit_file", "read_file"]);
+
+    // Results are no message to change, nor is an answer.
+    for message in [1, 2, 99] {
+        let wrong = fixture.agents.start(Task {
+            session: Some(id),
+            instead: Some(super::Instead {
+                message,
+                undo: false,
+            }),
+            ..task(&fixture, "again", None)
+        });
+        assert_eq!(wrong.expect_err("wrong").code(), "ai.message-unknown");
+    }
+
+    // The first one, and the files stay as they are.
+    let first = super::Instead {
+        message: 0,
+        undo: false,
+    };
+    run(Some(id), "call read_file a.txt", Some(first), false);
+    assert_eq!(content(), "beta\n");
+    let opened = fixture.agents.open(id).expect("open");
+    assert_eq!(opened["messages"].as_array().expect("messages").len(), 4);
+    let session = fixture.agents.list(None).expect("list").swap_remove(0);
+    assert_eq!(session.title, "call read_file a.txt");
 }
 
 #[test]

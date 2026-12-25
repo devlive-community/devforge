@@ -496,6 +496,39 @@ test("a session is given another model and tells what it took", async () => {
   }
 });
 
+test("an earlier message is changed and sent again", async () => {
+  const heard: string[] = [];
+  const { server, url } = await model((request) => {
+    heard.push(JSON.stringify(request.messages));
+    return { delta: { role: "assistant", content: `Answer ${heard.length}.` }, finish: "stop" };
+  });
+  const app = await open({ "a.txt": "x\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    for (const [i, words] of ["Say apples", "Say pears"].entries()) {
+      await box.fill(words);
+      await box.press("Enter");
+      await window.getByText(`Answer ${i + 1}.`).waitFor({ timeout: 30_000 });
+    }
+    await window.getByText("This task:").waitFor();
+    await window.getByText("Say apples").last().hover();
+    await window.getByRole("button", { name: "Edit message" }).first().click();
+    const changed = window.getByRole("textbox", { name: "Changed message" });
+    await changed.fill("Say plums");
+    await window.getByRole("button", { name: "Send again" }).click();
+    await window.getByText("Answer 3.").waitFor({ timeout: 30_000 });
+    assert.equal(await window.getByText("Say pears").count(), 0);
+    assert.equal(await window.getByText("Answer 1.").count(), 0);
+    assert.ok(heard[2]?.includes("Say plums") && !heard[2].includes("apples"));
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("files are dropped on the agent's composer and opened from its answers", async () => {
   let asked = "";
   const { server, url } = await model((request) => {

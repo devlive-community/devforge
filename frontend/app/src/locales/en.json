@@ -674,6 +674,7 @@
       "tool-refactor-refused": "The refactoring was not done: {reason}",
       "tool-refactor-unsupported": "This refactoring is not offered for {symbol} in {path}",
       "tool-no-tests": "No tests that can be run were found in {path}",
+      "message-unknown": "This message is no longer in the session",
       "checkpoint-unknown": "This checkpoint was already taken back",
       "rollback-stale": "{path} was changed after the agent changed it, so nothing was taken back",
       "tool-answer-invalid": "The tool of {plugin} gave an answer the agent cannot read ({reason})",
@@ -2088,6 +2089,13 @@
         "last": "This task: {input} tokens in, {output} out",
         "total": "Session: {input} in, {output} out",
         "cached": "{count} of the session’s input tokens came from the service’s cache"
+      },
+      "edit": {
+        "title": "Edit message",
+        "text": "Changed message",
+        "hint": "The answer and everything after this message are removed from the session.",
+        "undo": "Also undo the changes to files made since",
+        "send": "Send again"
       },
       "slash": {
         "title": "Commands and skills",

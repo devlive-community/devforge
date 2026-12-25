@@ -251,7 +251,13 @@ export async function startBehind(text: string, pictures: number): Promise<boole
 }
 
 /** Starts `text` in the session shown (a new one when none is), in `mode`. */
-export async function startTask(text: string, mode: Mode = useAgent.getState().mode, images: Picture[] = []): Promise<boolean> {
+export async function startTask(
+  text: string,
+  mode: Mode = useAgent.getState().mode,
+  images: Picture[] = [],
+  /** The message it takes the place of, with all that came after it. */
+  instead?: { message: number; undo: boolean },
+): Promise<boolean> {
   const root = workspace();
   if (!root) {
     toast({ title: i18next.t("errors.ai.workspace-required"), tone: "danger" });
@@ -267,10 +273,11 @@ export async function startTask(text: string, mode: Mode = useAgent.getState().m
     mode,
     images,
     route: useAgent.getState().route,
+    ...(instead ? { instead } : {}),
     ...context,
   });
   if (!started) return false;
-  if (current !== started.session) await openSession(started.session);
+  if (current !== started.session || instead) await openSession(started.session);
   useAgent.setState((state) => ({
     task: text,
     draft: EMPTY_DRAFT,
