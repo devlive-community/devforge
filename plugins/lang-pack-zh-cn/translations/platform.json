@@ -207,7 +207,10 @@
         "read-only": "这些设置（{layer}）不能在此修改"
       },
       "not-owner": "设置 {key} 属于其他插件",
-      "type-mismatch": "设置 {key} 的值类型不对：{reason}"
+      "type-mismatch": "设置 {key} 的值类型不对：{reason}",
+      "sync": {
+        "io": "无法使用同步设置的文件夹：{reason}"
+      }
     },
     "search": {
       "pattern": {
@@ -1266,6 +1269,16 @@
       "mcpServersHint": "Agent 可调用其工具的服务，每个写在其名称下：程序填写 command、args 和 env，HTTP 服务填写 url 和 headers。保存在环境变量中的值写作 $'{env:NAME}'。",
       "externalAgents": "外部 Agent",
       "externalAgentsHint": "外部 Agent 窗口可启动的编码 Agent，每个写在其名称下：支持 Agent Client Protocol 的命令，以及 args 和 env。"
+    },
+    "sync": {
+      "title": "设置同步",
+      "about": "通过多台电脑共用的文件夹（例如网盘里的文件夹）使用相同的设置和快捷键。请在每台电脑上选择同一个文件夹。DevForge 自己不会发送任何内容。",
+      "join": "选择文件夹…",
+      "now": "立即同步",
+      "leave": "停止同步",
+      "others": "{count, plural, =0 {还没有其他电脑使用这个文件夹} other {与另外 # 台电脑同步}}",
+      "at": "上次比较时间：{time}",
+      "left": "同步的内容包括外观、编辑器、模板和系统设置、快捷键，以及插件的开关、数字和选项。网络和 AI 设置、密码、路径以及已安装的插件不会同步。"
     }
   },
   "plugins": {
