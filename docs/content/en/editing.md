@@ -181,7 +181,7 @@ Under Settings › AI › Confine the agent’s commands, choose how far the com
 - **Write only in the project**: they write in the project, in temporary folders, and in the caches of build tools, and nowhere else. The repository’s hooks and configuration stay as they are, and Docker is out of reach.
 - **Also without network**: they also reach no other computer. Servers on your own computer still work.
 
-This works on macOS, and on Linux with bubblewrap installed. On other systems, commands do not run while it is on. A project (`sandbox = "project"` or `"offline"` in `.devforge/ai.toml`) or your organization can make it stricter, never looser.
+This works on macOS, and on Linux with bubblewrap installed and allowed to make user namespaces, which recent Ubuntu versions do not do by default. On other systems, commands do not run while it is on. A project (`sandbox = "project"` or `"offline"` in `.devforge/ai.toml`) or your organization can make it stricter, never looser.
 
 It guards against mistakes, and is no perfect barrier. Commands still read your files. Your run configurations, the commands that run along, and MCP servers are not confined.
 

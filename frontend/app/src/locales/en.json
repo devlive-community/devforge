@@ -669,7 +669,7 @@
       "tool-edit-ambiguous": "The text to replace appears {count} times in {path}",
       "tool-exists": "{path} already exists",
       "tool-protected": "The agent may not change {path}",
-      "sandbox-unavailable": "The agent’s commands are to be confined, which does not work on this system, so the command did not run. On Linux, install bubblewrap; or turn this off in the settings under AI",
+      "sandbox-unavailable": "The agent’s commands are to be confined, which does not work on this system, so the command did not run. On Linux, install bubblewrap and let it make user namespaces; or turn this off in the settings under AI",
       "tool-command-refused": "This command is never run by the agent: {command}",
       "tool-command-failed": "The command could not be started: {reason}",
       "tool-unknown": "There is no IDE tool named {tool}",

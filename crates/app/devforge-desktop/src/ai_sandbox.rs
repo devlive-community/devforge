@@ -8,6 +8,8 @@
 //! anywhere.
 
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::OnceLock;
 
 use devforge_ai::Sandbox;
 use devforge_base::{Error, Result};
@@ -237,6 +239,28 @@ pub fn confined<'a>(program: &str, arguments: &'a [String]) -> Option<&'a [Strin
     arguments.get(from..)
 }
 
+/// Whether bubblewrap may confine as `sandbox` says: some systems have it installed and do not
+/// let it, and then every command would fail without a word. Tried once.
+fn bubblewrap_works(sandbox: Sandbox) -> bool {
+    static PROJECT: OnceLock<bool> = OnceLock::new();
+    static OFFLINE: OnceLock<bool> = OnceLock::new();
+    let tried = if sandbox == Sandbox::Offline {
+        &OFFLINE
+    } else {
+        &PROJECT
+    };
+    *tried.get_or_init(|| {
+        let status = std::process::Command::new(BUBBLEWRAP)
+            .args(Places::default().wrapping(sandbox))
+            .arg("true")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        status.is_ok_and(|status| status.success())
+    })
+}
+
 /// The program and arguments that run the shell's command line `line` in the project at `root`,
 /// confined as `sandbox` says. Errors: `ai.sandbox-unavailable`.
 pub fn command(root: &Path, line: &str, sandbox: Sandbox) -> Result<(String, Vec<String>)> {
@@ -252,7 +276,7 @@ pub fn command(root: &Path, line: &str, sandbox: Sandbox) -> Result<(String, Vec
     } else {
         return Err(Error::new("ai.sandbox-unavailable"));
     };
-    if !Path::new(program).is_file() {
+    if !Path::new(program).is_file() || (program == BUBBLEWRAP && !bubblewrap_works(sandbox)) {
         return Err(Error::new("ai.sandbox-unavailable"));
     }
     arguments.push(shell.into());

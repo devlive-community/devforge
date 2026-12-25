@@ -669,7 +669,7 @@
       "tool-edit-ambiguous": "要替换的文本在 {path} 中出现了 {count} 次",
       "tool-exists": "{path} 已存在",
       "tool-protected": "Agent 不能修改 {path}",
-      "sandbox-unavailable": "已要求限制 Agent 的命令，但当前系统不支持，因此命令没有运行。Linux 上请安装 bubblewrap，或在设置的“AI”中关闭此项",
+      "sandbox-unavailable": "已要求限制 Agent 的命令，但当前系统不支持，因此命令没有运行。Linux 上请安装 bubblewrap 并允许它创建用户命名空间，或在设置的“AI”中关闭此项",
       "tool-command-refused": "Agent 不会运行这个命令：{command}",
       "tool-command-failed": "无法启动命令：{reason}",
       "tool-unknown": "没有名为 {tool} 的 IDE 工具",
