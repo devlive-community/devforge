@@ -95,7 +95,9 @@ test("what a call would do is told in full before it is approved", () => {
   assert.equal(detailOf(call("create_file", { path: "a", text: "one\ntwo\n" })), "one\ntwo\n");
   assert.equal(detailOf(call("terminal_command", { command: "a command" })), null, "its line shows it whole");
   assert.equal(detailOf(call("edit_file", { path: "a", oldText: "x", newText: "y" })), null, "shown as a comparison");
-  assert.equal(detailOf(call("plugin_tool", { url: "u" })), '{\n  "url": "u"\n}');
+  assert.equal(detailOf(call("plugin_tool", { url: "u" })), "url: u");
+  const commit = { message: "fix: it\n\npaths: none\n", paths: ["a", "b"], amend: false };
+  assert.equal(detailOf(call("plugin_tool", commit)), "message:\n  fix: it\n  \n  paths: none\npaths:\n  - a\n  - b\namend: false");
   assert.equal(detailOf(call("plugin_tool", {})), null);
 });
 

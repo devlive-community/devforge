@@ -170,7 +170,16 @@ export function detailOf(call: Call): string | null {
   if (call.name === "create_file") return field(call.input, "text") ?? null;
   const given = call.input;
   if (given === null || typeof given !== "object" || Object.keys(given).length === 0) return null;
-  return JSON.stringify(given, null, 2);
+  return Object.entries(given)
+    .map(([name, value]) => `${name}:${told(value)}`)
+    .join("\n");
+}
+
+/** `value` as it is read: several lines go below its name, set in, so none of them can pass for a name. */
+function told(value: unknown): string {
+  const simple = Array.isArray(value) && value.every((item) => typeof item === "string" && !item.includes("\n"));
+  const text = simple ? value.map((item) => `- ${item}`).join("\n") : typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  return simple || /[\n\r]/.test(text) ? `\n${text.trimEnd().replace(/^/gm, "  ")}` : ` ${text}`;
 }
 
 /** The results of a conversation's tool calls, by call. */
