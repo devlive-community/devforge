@@ -36,7 +36,43 @@ const LIST_TOKENS: u64 = 3_000;
 pub enum Kind {
     Skill,
     Command,
+    /// A command every project has. Its description is the page's, in the user's language.
+    Builtin,
 }
+
+/// The commands every project has; one of the project's own of that name goes before it.
+const BUILTIN: [(&str, &str); 5] = [
+    (
+        "explain",
+        "Explain what is named below, or the project as a whole when nothing is: what it is \
+         for, how it works and what to know before changing it. Read the code first. Change \
+         nothing.",
+    ),
+    (
+        "fix",
+        "Find the cause of the problem named below, or of the errors the project has now when \
+         nothing is. Fix the cause, not the symptom, and check that it is gone.",
+    ),
+    (
+        "init",
+        "Look at how this project is built, tested and laid out, then write AGENTS.md at its \
+         root for agents that will work on it: the commands to build, test and check it, how \
+         the code is organised, and the conventions that its files show. Keep it short and \
+         leave out what anyone would guess. If AGENTS.md is there already, improve it.",
+    ),
+    (
+        "review",
+        "Review what is named below, or the changes not yet committed when nothing is. Report \
+         real problems only, the worst first, each with its file and line, when it goes wrong \
+         and how to fix it. Change nothing.",
+    ),
+    (
+        "test",
+        "Write tests for what is named below, or for the changes not yet committed when nothing \
+         is, the way the project's other tests are written. Run them and make them pass \
+         without hiding a fault they find.",
+    ),
+];
 
 /// A skill or command by the name it is called with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -59,6 +95,7 @@ fn file_of(kind: Kind, name: &str) -> String {
     match kind {
         Kind::Skill => format!("{SKILLS}/{name}/SKILL.md"),
         Kind::Command => format!("{COMMANDS}/{name}.md"),
+        Kind::Builtin => format!("/{name}"),
     }
 }
 
@@ -102,6 +139,10 @@ fn parted(text: &str) -> (String, &str) {
 }
 
 fn read(root: &Path, ignore: &Ignore, kind: Kind, name: &str) -> Option<String> {
+    if kind == Kind::Builtin {
+        let own = BUILTIN.iter().find(|(own, _)| *own == name);
+        return own.map(|(_, text)| (*text).to_string());
+    }
     let relative = file_of(kind, name);
     if !plain(name) || kept_home(ignore, root, &relative) {
         return None;
@@ -114,6 +155,7 @@ fn of_kind(root: &Path, ignore: &Ignore, kind: Kind) -> Vec<Entry> {
     let folder = match kind {
         Kind::Skill => SKILLS,
         Kind::Command => COMMANDS,
+        Kind::Builtin => return Vec::new(),
     };
     let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
         return Vec::new();
@@ -123,8 +165,8 @@ fn of_kind(root: &Path, ignore: &Ignore, kind: Kind) -> Vec<Entry> {
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             match kind {
-                Kind::Skill => Some(name),
                 Kind::Command => name.strip_suffix(".md").map(str::to_string),
+                Kind::Skill | Kind::Builtin => Some(name),
             }
         })
         .collect();
@@ -151,6 +193,15 @@ pub fn all(root: &Path, ignore: &Ignore) -> Vec<Entry> {
     for skill in of_kind(root, ignore, Kind::Skill) {
         if found.iter().all(|entry| entry.name != skill.name) {
             found.push(skill);
+        }
+    }
+    for (name, _) in BUILTIN {
+        if found.iter().all(|entry| entry.name != name) {
+            found.push(Entry {
+                name: name.into(),
+                description: String::new(),
+                kind: Kind::Builtin,
+            });
         }
     }
     found.sort_by(|a, b| a.name.cmp(&b.name));
@@ -182,7 +233,13 @@ pub fn called(root: &Path, ignore: &Ignore, text: &str) -> Option<(String, Strin
     let (name, words) = call
         .split_once(char::is_whitespace)
         .map_or((call, ""), |(name, words)| (name, words.trim()));
-    if let Some(command) = read(root, ignore, Kind::Command, name) {
+    let with_words = |kind| Some((kind, read(root, ignore, kind, name)?));
+    let command = with_words(Kind::Command).or_else(|| {
+        // A skill of the project goes before what every project has.
+        let skill = read(root, ignore, Kind::Skill, name);
+        skill.is_none().then(|| with_words(Kind::Builtin))?
+    });
+    if let Some((kind, command)) = command {
         let body = parted(&command).1;
         let body = if body.contains("$ARGUMENTS") {
             body.replace("$ARGUMENTS", words)
@@ -191,10 +248,7 @@ pub fn called(root: &Path, ignore: &Ignore, text: &str) -> Option<(String, Strin
         } else {
             format!("{body}\n\n{words}")
         };
-        return Some((
-            file_of(Kind::Command, name),
-            told(Kind::Command, name, &body),
-        ));
+        return Some((file_of(kind, name), told(kind, name, &body)));
     }
     let skill = read(root, ignore, Kind::Skill, name)?;
     Some((

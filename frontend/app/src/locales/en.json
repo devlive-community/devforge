@@ -20,7 +20,10 @@
     "hide": "Hide",
     "resize": "Resize panel",
     "noView": "This tool window has nothing to show yet",
-    "leaveFocus": "Leave Focus Mode"
+    "leaveFocus": "Leave Focus Mode",
+    "moreWindows": "More tool windows",
+    "hideButton": "Hide Button",
+    "chooseButtons": "Choose Buttons…"
   },
   "welcome": {
     "title": "Welcome to DevForge",
@@ -663,7 +666,7 @@
       "tool-protected": "The agent may not change {path}",
       "tool-command-refused": "This command is never run by the agent: {command}",
       "tool-command-failed": "The command could not be started: {reason}",
-      "tool-unknown": "There is no tool named {tool}",
+      "tool-unknown": "There is no IDE tool named {tool}",
       "tool-unavailable": "This tool is not available now",
       "tool-no-window": "This works only in a project that is open in a window",
       "tool-symbol-not-found": "{path} does not contain the name {symbol}",
@@ -675,7 +678,6 @@
       "rollback-stale": "{path} was changed after the agent changed it, so nothing was taken back",
       "tool-answer-invalid": "The tool of {plugin} gave an answer the agent cannot read ({reason})",
       "not-permitted": "The plugin {plugin} may not ask the AI models",
-      "tool-unknown": "There is no IDE tool named {tool}",
       "tool-approval-required": "{tool} changes or runs something, and needs your approval in the IDE",
       "workspace-not-own": "A plugin may run an agent only in a folder of its own: {workspace}"
     },
@@ -1144,7 +1146,9 @@
       "themeDark": "Dark",
       "language": "Language",
       "languageHint": "The language of the interface. More languages come from language pack plugins.",
-      "languageSystem": "Same as the system"
+      "languageSystem": "Same as the system",
+      "toolWindowButtons": "Tool window buttons",
+      "toolWindowButtonsHint": "Which tool windows have a button at the window’s edges. The others are under “…” there."
     },
     "editor": {
       "fontSize": "Font size",
@@ -2065,7 +2069,17 @@
       "slash": {
         "title": "Commands and skills",
         "command": "Command",
-        "skill": "Skill"
+        "skill": "Skill",
+        "builtin": "Built-in",
+        "none": "No command or skill has this name",
+        "hint": "Add your own: .devforge/commands/name.md or .devforge/skills/name/SKILL.md",
+        "about": {
+          "explain": "Explain a file, a symbol or the project",
+          "fix": "Find and fix the cause of a problem",
+          "init": "Write AGENTS.md, the project’s notes for agents",
+          "review": "Review the changes not yet committed",
+          "test": "Write tests and run them"
+        }
       },
       "queued": "Goes along with the next step",
       "sub": {
@@ -2207,6 +2221,10 @@
         "max_turn_requests": "The agent stopped: it reached its limit of steps",
         "refusal": "The agent declined to go on"
       }
+    },
+    "files": {
+      "open": "Open in the editor",
+      "notFound": "{name} is not in this project"
     }
   },
   "remote": {

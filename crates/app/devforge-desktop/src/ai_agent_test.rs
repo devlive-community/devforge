@@ -939,7 +939,8 @@ fn a_command_and_a_picture_go_along_with_a_task() {
     assert!(matches!(&content[0], Block::Text { text } if text.contains("Look at a.txt.")));
     assert!(matches!(&content[1], Block::Image { data, .. } if data == "AAAA"));
     assert_eq!(content[2], Block::text("/look a.txt"));
-    assert_eq!(fixture.agents.commands(fixture.project.path()).len(), 1);
+    let commands = fixture.agents.commands(fixture.project.path());
+    assert!(commands.iter().any(|command| command.name == "look"));
     looking.images[0].media_type = "image/tiff".into();
     let error = fixture.agents.start(looking).expect_err("tiff");
     assert_eq!(error.code(), "ai.image-invalid");

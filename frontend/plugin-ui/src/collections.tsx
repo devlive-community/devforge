@@ -582,8 +582,11 @@ export function TreeView({
             onDragStart={(event) => {
               if (!dragging) return;
               dragged.current = row.item;
-              event.dataTransfer.effectAllowed = "move";
-              event.dataTransfer.setData("text/plain", field(row.item, item.text));
+              event.dataTransfer.effectAllowed = "copyMove";
+              const path = reveal ? field(row.item, reveal) : "";
+              // Where it is, for what takes files; as text, its name says too little.
+              if (path) event.dataTransfer.setData("application/x-devforge-path", path);
+              event.dataTransfer.setData("text/plain", path || field(row.item, item.text));
             }}
             onDragEnd={() => {
               dragged.current = null;

@@ -195,7 +195,7 @@ export function onlyResults(content: readonly Block[]): boolean {
 export interface SlashEntry {
   name: string;
   description: string;
-  kind: "skill" | "command";
+  kind: "skill" | "command" | "builtin";
 }
 
 /** The entries whose name begins as `text` does, while it is nothing but a slash and a name. */

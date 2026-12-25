@@ -8,7 +8,10 @@ import { useTranslation } from "react-i18next";
 
 import { openSettings } from "../settings/store.ts";
 import { AuditDialog } from "./AuditDialog.tsx";
+import { placeIn } from "./fileNames.ts";
+import { fileDrop, openPlace } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
+import { Said } from "./Said.tsx";
 import { draftBlocks, questionText, type Block } from "./model.ts";
 import {
   ask,
@@ -59,12 +62,27 @@ function QuestionMeta({ meta }: { meta: Record<string, unknown> | null }) {
   if (!context.length && !dropped.length && !blocked.length) return null;
   return (
     <div className="flex flex-wrap gap-1 text-[11px] text-fg-muted">
-      {context.map((item, i) => (
-        <span key={i} className="rounded bg-hover px-1.5 py-0.5" title={item.kind}>
-          @{item.title}
-          {item.truncated ? ` · ${t("ai.chat.truncated")}` : ""}
-        </span>
-      ))}
+      {context.map((item, i) => {
+        const text = `@${item.title}${item.truncated ? ` · ${t("ai.chat.truncated")}` : ""}`;
+        if (item.kind !== "file" && item.kind !== "selection") {
+          return (
+            <span key={i} className="rounded bg-hover px-1.5 py-0.5" title={item.kind}>
+              {text}
+            </span>
+          );
+        }
+        return (
+          <button
+            key={i}
+            type="button"
+            title={t("ai.files.open")}
+            onClick={() => void openPlace(placeIn(item.title) ?? { name: item.title })}
+            className="cursor-pointer rounded bg-hover px-1.5 py-0.5 hover:text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {text}
+          </button>
+        );
+      })}
       {dropped.length > 0 && (
         <span className="rounded bg-warning-soft px-1.5 py-0.5">{t("ai.chat.dropped", { count: dropped.length })}</span>
       )}
@@ -98,7 +116,7 @@ function Message({ message }: { message: ChatMessage }) {
     return (
       <div className="flex flex-col items-end gap-1">
         <div className="max-w-[90%] rounded-lg bg-primary-soft px-3 py-2 text-[13px] text-fg">
-          <p className="whitespace-pre-wrap break-words">{questionText(message.content)}</p>
+          <Said text={questionText(message.content)} />
         </div>
         <QuestionMeta meta={message.meta} />
       </div>
@@ -208,7 +226,7 @@ export function ChatPanel() {
           <div ref={end} />
         </div>
       </ScrollArea>
-      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
+      <div {...fileDrop(setText, { mentions: true })} className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
         <div className="flex flex-wrap gap-1">
           {mentions.map((m) => (
             <button

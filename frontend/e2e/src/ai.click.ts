@@ -372,3 +372,41 @@ test("a command of the project, a picture and a web page reach the model", async
     site.close();
   }
 });
+
+test("files are dropped on the agent's composer and opened from its answers", async () => {
+  let asked = "";
+  const { server, url } = await model((request) => {
+    asked = JSON.stringify(request.messages);
+    return { delta: { role: "assistant", content: "See `src/deep/note.txt:2` and src/deep/note.txt, not `gone.txt`." }, finish: "stop" };
+  });
+  const app = await open({ "src/deep/note.txt": "one\ntwo\n", "top.txt": "top\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    // A slash alone tells what there is, in a project without commands of its own.
+    await box.fill("/");
+    await window.getByRole("option", { name: "/init" }).waitFor();
+    await box.fill("/zzz");
+    await window.getByText("No command or skill has this name").waitFor();
+    await box.fill("Look at");
+    await page.getByRole("treeitem", { name: "src" }).click();
+    await page.getByRole("treeitem", { name: "top.txt" }).dragTo(box);
+    await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some((t) => t.value === "Look at @file:top.txt "));
+    await page.getByRole("treeitem", { name: "src" }).first().dragTo(box);
+    await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some((t) => /@file:top.txt @folder:src\S* $/.test(t.value)));
+    await box.press("Enter");
+    const links = window.getByRole("link");
+    await links.nth(1).waitFor({ timeout: 30_000 });
+    assert.deepEqual(await links.allInnerTexts(), ["src/deep/note.txt:2", "src/deep/note.txt"]);
+    assert.match(asked, /top\.txt/);
+    await links.first().click();
+    await page.getByRole("tab", { name: "note.txt" }).waitFor();
+    await window.getByRole("button", { name: "@file:top.txt" }).click();
+    await page.getByRole("tab", { name: "top.txt" }).waitFor();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});

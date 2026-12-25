@@ -6,8 +6,8 @@
 //! A search in one category returns up to the limit from it; a search in all takes the best
 //! of each, so a strong file match never hides the action the user meant.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use devforge_base::{PluginId, Result};
@@ -67,6 +67,14 @@ struct QueryParams {
     category: Option<Category>,
     #[serde(default = "default_limit")]
     limit: usize,
+}
+
+/// The most names looked up at once.
+const MOST_NAMES: usize = 500;
+
+#[derive(Debug, Deserialize)]
+struct NamedParams {
+    names: Vec<String>,
 }
 
 fn default_limit() -> usize {
@@ -413,6 +421,40 @@ impl Search {
         }
     }
 
+    /// The files of the project of `window` that `names` mean, by name: a path from its root, a
+    /// whole path in it, or the end of a path only one file has.
+    pub fn named(&self, window: &str, names: &[String]) -> BTreeMap<String, PathBuf> {
+        let Some((root, index)) = self.project_files(window) else {
+            return BTreeMap::new();
+        };
+        let find = |name: &str| {
+            let written = Path::new(name);
+            let inside = written.strip_prefix(&root).unwrap_or(written);
+            let plain = |part| matches!(part, Component::Normal(_) | Component::CurDir);
+            if name.is_empty() || !inside.components().all(plain) {
+                return None;
+            }
+            let path = root.join(inside);
+            if path.is_file() {
+                return Some(path);
+            }
+            let end = inside.to_string_lossy().replace('\\', "/");
+            let end = format!("/{}", end.trim_start_matches("./"));
+            let mut same = index
+                .iter()
+                .filter(|(relative, _)| relative.ends_with(&end));
+            match (same.next(), same.next()) {
+                (Some((relative, _)), None) => Some(root.join(relative)),
+                _ => None,
+            }
+        };
+        names
+            .iter()
+            .take(MOST_NAMES)
+            .filter_map(|name| Some((name.clone(), find(name)?)))
+            .collect()
+    }
+
     /// Adds the `search/*` methods of the session of `window` to `router`.
     pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let (this, label) = (Arc::clone(self), window.to_string());
@@ -422,6 +464,11 @@ impl Search {
                 return Ok(Value::Null);
             }
             to_value(&this.query(&label, &params.query, params.category, params.limit))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("search/named", move |params, _context| {
+            let params: NamedParams = from_value(params)?;
+            to_value(&this.named(&label, &params.names))
         })?;
         Ok(())
     }

@@ -145,3 +145,32 @@ fn all_takes_the_best_of_each_category() {
     assert!(has(Category::File) && has(Category::Action) && has(Category::Setting));
     assert!(hits.iter().filter(|h| h.category == Category::File).count() <= super::PER_CATEGORY);
 }
+
+#[test]
+fn names_in_a_conversation_mean_files_of_the_project() {
+    let f = fixture();
+    let root = f._project.path();
+    let whole = root.join("pom.xml");
+    let names = [
+        "pom.xml",
+        "./pom.xml",
+        &whole.to_string_lossy(),
+        "UserService.java",
+        "demo/UserController.java",
+        "User.java",
+        "src",
+        "../pom.xml",
+        "",
+    ]
+    .map(str::to_string);
+    let found = f.search.named("project-1", &names);
+    let mean = |name: &str| found.get(name).cloned();
+    for name in &names[..3] {
+        assert_eq!(mean(name).as_ref(), Some(&whole), "{name}");
+    }
+    let service = root.join("src/main/java/demo/UserService.java");
+    assert_eq!(mean("UserService.java"), Some(service));
+    assert!(mean("demo/UserController.java").is_some());
+    assert_eq!(found.len(), 5);
+    assert!(f.search.named("elsewhere", &names).is_empty());
+}

@@ -23,6 +23,7 @@ import {
 } from "./acpStore.ts";
 import { Task } from "./AgentPanel.tsx";
 import { Prose } from "./ChatPanel.tsx";
+import { fileDrop } from "./files.ts";
 
 const STATUS_TONES = {
   pending: "neutral",
@@ -217,7 +218,7 @@ export function ExternalAgentPanel() {
           <div ref={end} />
         </div>
       </ScrollArea>
-      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
+      <div {...fileDrop(setText, { mentions: false })} className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
         <Textarea
           rows={3}
           value={text}

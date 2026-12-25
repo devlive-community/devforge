@@ -63,9 +63,10 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
             tabIndex={active ? 0 : -1}
             draggable
             onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.effectAllowed = "copyMove";
               // Not as text, which an editor would take.
               event.dataTransfer.setData("application/x-devforge-tab", tab.key);
+              event.dataTransfer.setData("application/x-devforge-path", tab.document.path);
               // The page changes only once the drag has begun, or the browser gives it up.
               setTimeout(() => useDraggedTab.setState({ tab: { group: group.id, key: tab.key } }), 0);
             }}

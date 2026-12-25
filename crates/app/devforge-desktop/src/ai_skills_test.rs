@@ -37,9 +37,12 @@ fn skills_and_commands_are_listed_with_what_they_are_for() {
     assert_eq!(
         found,
         [
+            ("explain".into(), String::new(), Kind::Builtin),
             ("fix".into(), "Fix it.".into(), Kind::Command),
+            ("init".into(), String::new(), Kind::Builtin),
             ("release".into(), "How to release".into(), Kind::Skill),
             ("review".into(), "Review a file".into(), Kind::Command),
+            ("test".into(), String::new(), Kind::Builtin),
         ]
     );
     assert_eq!(
@@ -63,6 +66,8 @@ fn a_call_stands_for_the_text_with_its_words() {
     );
     assert!(text("/fix the login").is_some_and(|t| t.contains("Fix it.\n\nthe login")));
     assert!(text("/release").is_some_and(|t| t.contains("\nTag it.\n")));
+    let init = text("/init in English").expect("built in");
+    assert!(init.contains("AGENTS.md") && init.contains("\n\nin English\n"));
     for other in [
         "/hidden",
         "/nothing",

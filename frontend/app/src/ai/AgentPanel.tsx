@@ -27,7 +27,9 @@ import { AgentChanges } from "./AgentChanges.tsx";
 import { openAt } from "./agentChanges.ts";
 import { AgentReview } from "./AgentReview.tsx";
 import { AgentTasks } from "./AgentTasks.tsx";
+import { fileDrop } from "./files.ts";
 import { MOST_PICTURES, pictureOf, picturesIn, urlOf, type Picture } from "./images.ts";
+import { Said } from "./Said.tsx";
 import { SlashList } from "./SlashList.tsx";
 import { McpDialog } from "./McpDialog.tsx";
 import { openMcp } from "./mcpStore.ts";
@@ -246,7 +248,7 @@ export function Task({ text, notes, pictures }: { text: string; notes?: string[]
       ) : null}
       {text ? (
         <div className="max-w-[90%] rounded-lg bg-primary-soft px-3 py-2 text-[13px] text-fg">
-          <p className="whitespace-pre-wrap break-words">{text}</p>
+          <Said text={text} />
         </div>
       ) : null}
     </div>
@@ -362,6 +364,8 @@ export function AgentPanel() {
     if (slashed) void slashEntries().then(setEntries);
   }, [slashed]);
   const matches = closed ? [] : slashMatches(text, entries);
+  // Shown while a name is typed, also when nothing has it: what can be typed is said there.
+  const listing = !closed && entries.length > 0 && /^\/[^\s/]*$/.test(text);
   const chosen = Math.min(active, Math.max(0, matches.length - 1));
   const pick = (entry: SlashEntry) => {
     setText(`/${entry.name} `);
@@ -493,8 +497,9 @@ export function AgentPanel() {
       </ScrollArea>
       <AgentTasks busy={busy} />
       <AgentChanges />
-      <SlashList entries={matches} active={chosen} onPick={pick} />
+      {listing ? <SlashList entries={matches} active={chosen} onPick={pick} /> : null}
       <div
+        {...fileDrop(setText, { mentions: true, onFiles: (found) => void attach(found) })}
         className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2"
         onPaste={(event) => {
           const found = picturesIn(event.clipboardData);
@@ -528,7 +533,7 @@ export function AgentPanel() {
           placeholder={t(busy ? "ai.agent.placeholderMore" : "ai.agent.placeholder")}
           aria-label={t("ai.agent.task")}
         />
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
           <input
             ref={files}
             type="file"
@@ -542,7 +547,7 @@ export function AgentPanel() {
             }}
           />
           <IconButton size="sm" label={t("ai.agent.pictureAdd")} icon={<ImagePlus size={14} />} onClick={() => files.current?.click()} />
-          <div className="min-w-0 max-w-48 flex-1">
+          <div className="mr-auto w-40 min-w-0">
             <Select
               size="sm"
               value={busy && session ? session.mode : mode}
