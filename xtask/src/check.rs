@@ -85,6 +85,21 @@ fn clippy() -> Result<(), String> {
             "-D",
             "warnings",
         ],
+    )?;
+    // What ships without windows has less code, and nothing else would notice.
+    shell::run(
+        "cargo",
+        &[
+            "clippy",
+            "-p",
+            "devforge-desktop",
+            "--no-default-features",
+            "--bin",
+            "devforge-server",
+            "--",
+            "-D",
+            "warnings",
+        ],
     )
 }
 

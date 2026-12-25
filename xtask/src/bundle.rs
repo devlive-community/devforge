@@ -231,7 +231,7 @@ pub fn is_development(path: &Path) -> bool {
     DEVELOPMENT.contains(&name.as_ref()) || path.join("Cargo.toml").is_file()
 }
 
-fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+pub fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     if from.is_dir() {
         fs::create_dir_all(to).map_err(|e| format!("cannot create {}: {e}", to.display()))?;
         let entries =
@@ -249,7 +249,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// The triple this machine builds for.
-fn host_triple() -> Result<String, String> {
+pub fn host_triple() -> Result<String, String> {
     let output = Command::new("rustc")
         .arg("-vV")
         .output()

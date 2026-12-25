@@ -9,6 +9,7 @@ mod diff_javac;
 mod parity;
 mod release_repo;
 mod rules;
+mod server_package;
 mod shadow_report;
 mod shell;
 mod syntax_gen;
@@ -34,6 +35,7 @@ fn main() -> ExitCode {
         Some("diff-javac") => diff_javac::run(&rest),
         Some("release-repo") => release_repo::run(&rest),
         Some("rules") => rules::run(&rest),
+        Some("server-package") => server_package::run_command(&rest),
         Some("shadow-report") => shadow_report::run(&rest),
         Some(other) => Err(format!("unknown command: {other}")),
     };
@@ -70,6 +72,9 @@ fn print_usage() {
     );
     println!(
         "  diff-javac [--jdk <home>] [--classpath <jars>] [--min-agreement <percent>] <file or folder>...  compare DevForge's Java semantics with javac"
+    );
+    println!(
+        "  server-package [--debug] <folder>  pack devforge-server for projects on other computers"
     );
     println!(
         "  shadow-report [--dir <folder>] [--top <n>] [--width <n>] [--max-rate <percent>]  sum up what shadow mode compared"
