@@ -649,6 +649,10 @@
       "images-unsupported": "{model} 不能识别图片：请移除图片或换一个模型",
       "image-invalid": "图片过大，或格式不支持发送",
       "skill-unknown": "没有名为 {name} 的技能",
+      "memory-unknown": "没有名为 {name} 的记忆",
+      "personal-unavailable": "无法使用您的 Agent 个人目录，请在 AI 设置中填写完整路径",
+      "personal-unknown": "个人目录中已没有 {path}",
+      "personal-failed": "无法修改您的 Agent 个人目录：{reason}",
       "web-address": "{url} 不是 http 或 https 地址",
       "web-binary": "该地址的内容是 {type}，不是文本",
       "search-answer": "搜索服务没有返回 JSON 格式的结果：{reason}",
@@ -1300,6 +1304,25 @@
       "notifyHint": "DevForge 在后台时，由系统通知您 Agent 已结束或需要您批准。",
       "agentFolder": "项目中的 Agent 目录",
       "agentFolderHint": "Agent 从项目的这个文件夹读取命令、技能、规则和记忆，需要记住的内容也写到这里。选择 .claude 或 .codex，即可沿用您为其他 Agent 准备的内容。",
+      "personalFolder": "所有项目通用的个人目录",
+      "personalFolderHint": "您自己的规则、命令、技能和记忆，在这台电脑的每个项目中都有效。项目自己的内容优先。选择 ~/.claude 或 ~/.codex，即可沿用您为其他 Agent 准备的内容。",
+      "personal": {
+        "own": "DevForge 自带的目录",
+        "invalid": "请填写文件夹的完整路径",
+        "items": "个人目录中的内容",
+        "empty": "这里还没有内容。可以编写规则，或让 Agent 为所有项目记住某件事。",
+        "part": {
+          "rules": "规则",
+          "command": "命令",
+          "skill": "技能",
+          "memory": "记忆"
+        },
+        "remove": "移除 {name}",
+        "removeTitle": "要移除 {name} 吗？",
+        "removeText": "它会移到废纸篓，之后在所有项目中都不再有效。",
+        "removeConfirm": "移到废纸篓",
+        "editRules": "编辑规则"
+      },
       "folder": {
         "present": "此项目中有",
         "holds": "命令 {commands} 个，技能 {skills} 个，记忆 {memory} 条",
