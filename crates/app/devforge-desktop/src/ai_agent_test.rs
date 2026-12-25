@@ -827,3 +827,39 @@ fn a_change_is_answered_with_the_errors_it_leaves() {
     assert!(told("wrong").contains("wrong.txt:1: error: bad: wrong"));
     assert!(!told("right").contains("The IDE now finds"));
 }
+
+#[test]
+fn the_projects_rules_go_along_and_only_a_running_session_takes_more() {
+    let fixture = configured();
+    let root = fixture.project.path();
+    std::fs::write(root.join("AGENTS.md"), "Answer in rhymes.\n").expect("rules");
+    std::fs::create_dir(root.join("web")).expect("folder");
+    std::fs::write(root.join("web/AGENTS.md"), "Web needs spaces.\n").expect("rules");
+    std::fs::write(root.join("web/b.txt"), "beta\n").expect("b");
+    let started = fixture
+        .agents
+        .start(task(&fixture, "please call read_file web/b.txt", None))
+        .expect("start");
+    let id = session_of(&started);
+    finished(&fixture, id);
+    let seen = fixture.backend.0.lock().expect("seen").clone();
+    assert!(
+        seen[0]
+            .system
+            .iter()
+            .any(|part| part.text.contains("Answer in rhymes."))
+    );
+    let results = seen[1].messages.last().expect("results");
+    assert!(results.text().contains("Web needs spaces."));
+
+    let mut more = task(&fixture, "and this", None);
+    assert_eq!(
+        fixture.agents.say(&more).expect_err("no session").code(),
+        "ai.agent-not-running"
+    );
+    more.session = Some(id);
+    assert_eq!(
+        fixture.agents.say(&more).expect_err("ended").code(),
+        "ai.agent-not-running"
+    );
+}

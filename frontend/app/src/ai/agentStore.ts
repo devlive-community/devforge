@@ -56,6 +56,10 @@ interface AgentStore {
   /** The task of the run going on, until the session holds it. */
   task: string | null;
   draft: Draft | null;
+  /** What the user added to the run and the model has not been sent yet. */
+  queued: string[];
+  /** What a session's run ended without taking along, for its composer. */
+  unsaid: Record<number, string>;
   running: number[];
   modes: ModeInfo[];
   mode: Mode;
@@ -71,6 +75,8 @@ export const useAgent = create<AgentStore>()(() => ({
   steps: [],
   task: null,
   draft: null,
+  queued: [],
+  unsaid: {},
   running: [],
   modes: [],
   mode: "edit",
@@ -111,12 +117,20 @@ export async function loadAgent(): Promise<void> {
     });
     client.subscribe("aiAgent/step", (params) => {
       const { session, step } = params as { session: number; step: Step };
-      useAgent.setState((state) => (state.current === session ? { steps: [...state.steps, step] } : {}));
+      useAgent.setState((state) => {
+        if (state.current !== session) return {};
+        const taken = step.kind === "said" ? state.queued.indexOf(step.text) : -1;
+        return { steps: [...state.steps, step], queued: state.queued.filter((_, i) => i !== taken) };
+      });
     });
     client.subscribe("settings/changed", () => void refreshModes());
     client.subscribe("aiAgent/done", (params) => {
-      const { session, finish, error } = params as { session: number; finish: string; error: unknown };
-      useAgent.setState((state) => ({ running: state.running.filter((id) => id !== session) }));
+      const { session, finish, error, unsaid } = params as { session: number; finish: string; error: unknown; unsaid?: string[] };
+      useAgent.setState((state) => ({
+        running: state.running.filter((id) => id !== session),
+        queued: state.current === session ? [] : state.queued,
+        unsaid: unsaid?.length ? { ...state.unsaid, [session]: unsaid.join("\n") } : state.unsaid,
+      }));
       if (error) toast({ title: errorText(error), tone: "danger" });
       else if (FINISH_NOTES[finish]) toast({ title: i18next.t(FINISH_NOTES[finish] as never), tone: "warning" });
       if (useAgent.getState().current === session) void openSession(session);
@@ -149,7 +163,7 @@ export async function refreshSessions(): Promise<void> {
 
 export async function openSession(id: number | null): Promise<void> {
   if (id === null) {
-    useAgent.setState({ current: null, messages: [], steps: [], task: null, draft: null });
+    useAgent.setState({ current: null, messages: [], steps: [], task: null, draft: null, queued: [] });
     return;
   }
   const opened = await attempt<{ messages: AgentMessage[]; steps: Step[]; running: boolean }>("aiAgent/open", { id });
@@ -160,6 +174,7 @@ export async function openSession(id: number | null): Promise<void> {
     steps: opened.steps,
     task: opened.running && state.current === id ? state.task : null,
     draft: opened.running && state.current === id ? state.draft : null,
+    queued: opened.running && state.current === id ? state.queued : [],
     running: opened.running
       ? state.running.includes(id)
         ? state.running
@@ -205,6 +220,27 @@ export async function startTask(text: string, mode: Mode = useAgent.getState().m
   }));
   void refreshSessions();
   return true;
+}
+
+/** Adds `text` to the run of the session shown; it goes along with the next request. */
+export async function sayMore(text: string): Promise<boolean> {
+  const { current } = useAgent.getState();
+  if (current === null) return false;
+  const context = contextOf(text, await mentionKinds());
+  if (!context) return false;
+  const words = text.trim();
+  useAgent.setState((state) => ({ queued: [...state.queued, words] }));
+  const said = await attempt("aiAgent/say", { session: current, workspace: workspace(), text: words, ...context });
+  if (said !== undefined) return true;
+  useAgent.setState((state) => ({ queued: state.queued.filter((_, i) => i !== state.queued.lastIndexOf(words)) }));
+  return false;
+}
+
+/** What the run of session `id` left unsaid, once. */
+export function takeUnsaid(id: number): string | undefined {
+  const { [id]: text, ...others } = useAgent.getState().unsaid;
+  if (text !== undefined) useAgent.setState({ unsaid: others });
+  return text;
 }
 
 export async function answer(callId: string, given: Answer, remember = false): Promise<void> {

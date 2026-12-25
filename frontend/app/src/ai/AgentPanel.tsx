@@ -25,22 +25,26 @@ import { useTranslation } from "react-i18next";
 import { AgentChanges } from "./AgentChanges.tsx";
 import { openAt } from "./agentChanges.ts";
 import { AgentReview } from "./AgentReview.tsx";
+import { AgentTasks } from "./AgentTasks.tsx";
 import { McpDialog } from "./McpDialog.tsx";
 import { openMcp } from "./mcpStore.ts";
 import {
   callsOf,
   detailOf,
   editOf,
+  isContext,
   isNote,
   isSummary,
   modesListed,
   interrupted,
+  keepsTasks,
   notRun,
   onlyResults,
   placeOf,
   resultsOf,
   summarizing,
   summary,
+  trailOf,
   waitingOf,
   type CallState,
   type Outcome,
@@ -53,8 +57,10 @@ import {
   loadAgent,
   openReview,
   openSession,
+  sayMore,
   setMode,
   startTask,
+  takeUnsaid,
   useAgent,
   type AgentMessage,
   type Mode,
@@ -226,7 +232,7 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
     <>
       {messages.map((message, i) => {
         if (message.role === "user") {
-          const texts = message.content.flatMap((b) => (b.type === "text" && !b.text.startsWith("<context ") ? [b.text] : []));
+          const texts = message.content.flatMap((b) => (b.type === "text" && !isContext(b.text) ? [b.text] : []));
           const summaries = texts.filter(isSummary);
           const notes = texts.filter(isNote);
           const task = texts.filter((text) => !isNote(text) && !isSummary(text)).join("\n");
@@ -253,7 +259,7 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
                   <summary className="cursor-pointer select-none">{t("ai.chat.thinking")}</summary>
                   <p className="mt-1 whitespace-pre-wrap">{block.text}</p>
                 </details>
-              ) : block.type === "toolUse" ? (
+              ) : block.type === "toolUse" && !keepsTasks(block.name) ? (
                 <CallCard
                   key={j}
                   state={calls.get(block.id) ?? savedCall(block.id, block.name, block.input, results.get(block.id))}
@@ -269,7 +275,7 @@ function Saved({ messages, calls }: { messages: AgentMessage[]; calls: Map<strin
 
 export function AgentPanel() {
   const { t } = useTranslation();
-  const { sessions, current, messages, steps, task, draft, running, modes, mode, loaded, review } = useAgent();
+  const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, loaded, review } = useAgent();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -281,27 +287,38 @@ export function AgentPanel() {
   }, []);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [messages, steps, draft]);
+  }, [messages, steps, draft, queued]);
+  // What the run ended without goes back to be sent again or changed.
+  useEffect(() => {
+    const left = current === null ? undefined : takeUnsaid(current);
+    if (left) setText((typed) => (typed.trim() ? `${left}\n${typed}` : left));
+  }, [current, unsaid]);
 
   const calls = useMemo(() => new Map(callsOf(steps).map((c) => [c.call.id, c])), [steps]);
   const saved = useMemo(() => {
     const ids = new Set<string>();
-    for (const message of messages) for (const block of message.content) if (block.type === "toolUse") ids.add(block.id);
-    return ids;
+    const texts = new Set<string>();
+    for (const message of messages) {
+      for (const block of message.content) {
+        if (block.type === "toolUse") ids.add(block.id);
+        else if (block.type === "text" && message.role === "user") texts.add(block.text);
+      }
+    }
+    return { ids, texts };
   }, [messages]);
-  const live = [...calls.values()].filter((c) => !saved.has(c.call.id));
-  const waiting = waitingOf(live);
+  const trail = useMemo(() => trailOf(steps, saved.ids, saved.texts), [steps, saved]);
+  const waiting = waitingOf(trail.flatMap((part) => (part.kind === "call" ? [part.state] : [])));
   const available = modes.filter((m) => m.available).map((m) => m.mode);
   const lastAnswer = [...messages].reverse().find((m) => m.role === "assistant");
   const planned =
     !busy && session?.mode === "plan" && session.finish === "done" && lastAnswer?.content.some((b) => b.type === "text");
 
   const send = async () => {
-    if (!text.trim() || busy || sending) return;
+    if (!text.trim() || sending) return;
     // What the task mentions is gathered first, which can take a while.
     setSending(true);
     try {
-      if (await startTask(text)) setText("");
+      if (await (busy ? sayMore(text) : startTask(text))) setText("");
     } finally {
       setSending(false);
     }
@@ -359,9 +376,9 @@ export function AgentPanel() {
           {busy && task && !messages.some((m) => m.role === "user" && m.content.some((b) => b.type === "text" && b.text === task)) ? (
             <Task text={task} />
           ) : null}
-          {live.map((state) => (
-            <CallCard key={state.call.id} state={state} onAnswer />
-          ))}
+          {trail.map((part, i) =>
+            part.kind === "call" ? <CallCard key={part.state.call.id} state={part.state} onAnswer /> : <Task key={`said ${i}`} text={part.text} />,
+          )}
           {busy && draft ? (
             <div className="flex flex-col gap-1 text-[13px] text-fg">
               {draftBlocks(draft)
@@ -376,6 +393,7 @@ export function AgentPanel() {
               {t("ai.agent.summarizing")}
             </p>
           ) : null}
+          {busy ? queued.map((words, i) => <Task key={`queued ${i}`} text={words} notes={[t("ai.agent.queued")]} />) : null}
           {planned && available.includes("edit") ? (
             <div className="flex justify-start">
               <Button size="sm" onClick={() => void startTask(t("ai.agent.carryOutTask"), "edit")}>
@@ -386,6 +404,7 @@ export function AgentPanel() {
           <div ref={end} />
         </div>
       </ScrollArea>
+      <AgentTasks busy={busy} />
       <AgentChanges />
       <div className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
         <Textarea
@@ -393,7 +412,7 @@ export function AgentPanel() {
           value={text}
           onValueChange={setText}
           onKeyDown={onKey}
-          placeholder={t("ai.agent.placeholder")}
+          placeholder={t(busy ? "ai.agent.placeholderMore" : "ai.agent.placeholder")}
           aria-label={t("ai.agent.task")}
         />
         <div className="flex items-center justify-between gap-2">
@@ -410,10 +429,16 @@ export function AgentPanel() {
             />
           </div>
           {busy ? (
-            <Button size="sm" variant="secondary" onClick={() => void cancelRun()}>
-              <Square size={12} />
-              {t("ai.chat.stop")}
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button size="sm" variant="secondary" onClick={() => void cancelRun()}>
+                <Square size={12} />
+                {t("ai.chat.stop")}
+              </Button>
+              <Button size="sm" loading={sending} disabled={!text.trim()} onClick={() => void send()}>
+                <Send size={12} />
+                {t("ai.agent.add")}
+              </Button>
+            </div>
           ) : (
             <Button size="sm" loading={sending} disabled={!text.trim()} onClick={() => void send()}>
               <Send size={12} />

@@ -127,6 +127,8 @@ pub enum Step {
     Answered { id: String, answer: Answer },
     /// A call's result, run or refused.
     Result { id: String, outcome: Outcome },
+    /// What the user said while the run went on went along to the model.
+    Said { text: String },
     /// The budget is nearly spent: the model is asked to finish.
     WrapUp,
     /// The conversation became long: the model is asked for a summary to go on from.
@@ -176,6 +178,13 @@ pub trait Host {
     fn ask(&mut self, call: &Call) -> Result<Answer>;
     /// Runs `call`.
     fn run(&mut self, call: &Call) -> Outcome;
+    /// What there is to tell the model besides the calls' results: what the user said since the
+    /// last time and, unless the run is `ending`, what else the host has. At its end only the
+    /// user's words make the run go on.
+    fn added(&mut self, ending: bool) -> Vec<Block> {
+        let _ = ending;
+        Vec::new()
+    }
     /// Reports a step.
     fn note(&mut self, step: &Step);
     /// Whether the user stopped the run.
@@ -434,6 +443,20 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
             }
         };
         if calls.is_empty() {
+            let room = turns + 1 < budget.turns && spent(&usage) < budget.tokens;
+            if ended == Some(Finish::Done) && !wrapping && room && !host.cancelled() {
+                let added = host.added(true);
+                if !added.is_empty() {
+                    match request.messages.last_mut() {
+                        Some(last) if last.role == Role::User => last.content.extend(added),
+                        _ => request.messages.push(Message {
+                            role: Role::User,
+                            content: added,
+                        }),
+                    }
+                    continue;
+                }
+            }
             return finish(
                 request,
                 compactor,
@@ -473,6 +496,9 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
                 content: outcome.content,
                 is_error: outcome.is_error,
             });
+        }
+        if !stopped && !wrapping {
+            results.extend(host.added(false));
         }
         let out_of_budget = wrapping;
         let near_end = turns + 1 >= budget.turns || spent(&usage) >= budget.tokens;

@@ -66,6 +66,8 @@ struct Script {
     sent: Vec<Request>,
     summaries: VecDeque<Result<Response>>,
     summarized: Vec<Request>,
+    /// What the user says, by the turn it is there from.
+    said: VecDeque<(usize, &'static str)>,
     /// The call during which the user stops the run.
     stopped_by: Option<&'static str>,
     stopped: bool,
@@ -99,6 +101,18 @@ impl Host for Script {
             return Outcome::error("Error: cancelled");
         }
         Outcome::ok(format!("ran {}", call.name))
+    }
+
+    fn added(&mut self, _ending: bool) -> Vec<Block> {
+        let turn = self.sent.len();
+        match self.said.pop_front() {
+            Some((from, text)) if from <= turn => vec![Block::text(text)],
+            Some(later) => {
+                self.said.push_front(later);
+                Vec::new()
+            }
+            None => Vec::new(),
+        }
     }
 
     fn note(&mut self, step: &Step) {
@@ -442,4 +456,38 @@ fn the_limit_leaves_room_for_the_answer() {
     assert_eq!(compact::limit(128_000, 16_000), 96_000);
     assert_eq!(compact::limit(32_000, 16_000), 16_000);
     assert_eq!(compact::limit(1_000_000, 16_000), 200_000);
+}
+
+#[test]
+fn what_the_user_says_goes_along_with_the_results_or_makes_it_go_on() {
+    let mut host = Script {
+        answers: VecDeque::from([
+            Ok(calls(&[("1", "read", json!({ "path": "a" }))])),
+            Ok(done("finished")),
+            Ok(done("that too")),
+        ]),
+        said: VecDeque::from([(1, "and the tests"), (2, "one more")]),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &[tool("read", Risk::Read)], BUDGET);
+    assert_eq!(run.finish, Finish::Done);
+    assert_eq!(host.sent.len(), 3);
+    let with_results = host.sent[1].messages.last().expect("results");
+    assert_eq!(results(with_results).len(), 1);
+    assert!(with_results.text().contains("and the tests"));
+    let after_the_end = host.sent[2].messages.last().expect("words");
+    assert_eq!(after_the_end.text(), "one more");
+}
+
+#[test]
+fn a_run_out_of_budget_leaves_what_was_said() {
+    let mut host = Script {
+        answers: VecDeque::from([Ok(done("finished"))]),
+        said: VecDeque::from([(1, "one more")]),
+        ..Script::default()
+    };
+    let budget = Budget { turns: 2, ..BUDGET };
+    let run = run(&mut host, task(), &[], budget);
+    assert_eq!(run.finish, Finish::Done);
+    assert_eq!(host.said.len(), 1);
 }

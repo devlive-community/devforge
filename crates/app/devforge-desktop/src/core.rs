@@ -1083,6 +1083,7 @@ impl Core {
         }));
         let code = Arc::new(code);
         ai_agents.add_tools(crate::ai_code_tools::tools(&code, &ide));
+        ai_agents.add_tool(Arc::new(crate::ai_task_list::UpdateTasks));
         ai_agents.set_code(code);
         ai_context.set_problems(move |root, ignore| {
             crate::ai_ide_tools::open_problems(&ide, root, ignore)

@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callsOf, detailOf, editOf, interrupted, isSummary, modeAmong, modesListed, notRun, onlyResults, placeOf, relativeTo, resultsOf, summarizing, summary, waitingOf, type Step } from "./agentModel.ts";
+import {
+  callsOf,
+  detailOf,
+  editOf,
+  interrupted,
+  isSummary,
+  modeAmong,
+  modesListed,
+  notRun,
+  onlyResults,
+  placeOf,
+  relativeTo,
+  resultsOf,
+  summarizing,
+  summary,
+  tasksOf,
+  trailOf,
+  waitingOf,
+  type Step,
+} from "./agentModel.ts";
 
 const read = { id: "1", name: "read_file", input: { path: "a.rs" }, risk: "read" as const };
 const edit = { id: "2", name: "edit_file", input: { path: "a.rs", oldText: "x", newText: "y" }, risk: "edit" as const };
@@ -98,4 +117,24 @@ test("paths are shown from the project's folder", () => {
   assert.equal(relativeTo("/p", "/p/src/a"), "src/a");
   assert.equal(relativeTo("C:\\p", "C:\\p\\a"), "a");
   assert.equal(relativeTo("/p", "/pq/a"), "/pq/a");
+});
+
+test("the last list of steps and what the user added are read from the steps", () => {
+  const list = (id: string, status: "active" | "done"): Step[] => [
+    { kind: "call", call: { id, name: "update_tasks", input: { tasks: [{ title: "read", status }] }, risk: "read" }, decision: "allow" },
+    { kind: "result", id, outcome: { content: "ok" } },
+  ];
+  const read: Step = { kind: "call", call: { id: "r", name: "read_file", input: { path: "a" }, risk: "read" }, decision: "allow" };
+  const steps: Step[] = [...list("1", "active"), { kind: "said", text: "before" }, read, { kind: "said", text: "now" }, ...list("2", "done")];
+  assert.deepEqual(tasksOf(steps), [{ title: "read", status: "done" }]);
+  assert.deepEqual(tasksOf([read]), []);
+  const trail = trailOf(steps, new Set(), new Set(["before"]));
+  assert.deepEqual(trail.map((part) => (part.kind === "said" ? part.text : part.state.call.id)), ["r", "now"]);
+  assert.deepEqual(trailOf(steps, new Set(["r"]), new Set(["before", "now"])), []);
+});
+
+test("a folder's rules that come with results are no task", () => {
+  const result = { type: "toolResult" as const, toolUseId: "1", content: "ok" };
+  assert.equal(onlyResults([result, { type: "text", text: '<instructions path="a/AGENTS.md">' }]), true);
+  assert.equal(onlyResults([result, { type: "text", text: "and the tests" }]), false);
 });

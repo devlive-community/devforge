@@ -24,6 +24,7 @@ export type Step =
   | { kind: "call"; call: Call; decision: Decision }
   | { kind: "answered"; id: string; answer: Answer }
   | { kind: "result"; id: string; outcome: Outcome }
+  | { kind: "said"; text: string }
   | { kind: "wrapUp" }
   | { kind: "compacting" }
   | { kind: "compacted"; ok: boolean };
@@ -51,6 +52,41 @@ export function callsOf(steps: readonly Step[]): CallState[] {
     }
   }
   return calls;
+}
+
+/** A step of the agent's task, as it says. */
+export interface TaskItem {
+  title: string;
+  status: "pending" | "active" | "done";
+}
+
+const TASK_LIST = "update_tasks";
+
+/** Whether a call only keeps the list of steps, which is shown by itself. */
+export function keepsTasks(name: string): boolean {
+  return name === TASK_LIST;
+}
+
+/** The list of steps the agent gave last; none when it keeps none. */
+export function tasksOf(steps: readonly Step[]): TaskItem[] {
+  const last = callsOf(steps)
+    .reverse()
+    .find((state) => state.call.name === TASK_LIST && state.outcome && !state.outcome.isError);
+  const tasks = (last?.call.input as { tasks?: TaskItem[] } | undefined)?.tasks;
+  return Array.isArray(tasks) ? tasks : [];
+}
+
+/** What a run going on shows after the saved messages: its calls and what the user added. */
+export type Trail = { kind: "call"; state: CallState } | { kind: "said"; text: string };
+
+/** The trail of `steps`, without what the saved messages (`calls`, `texts`) hold. */
+export function trailOf(steps: readonly Step[], calls: ReadonlySet<string>, texts: ReadonlySet<string>): Trail[] {
+  const states = new Map(callsOf(steps).map((state) => [state.call.id, state]));
+  return steps.flatMap((step): Trail[] => {
+    if (step.kind === "said") return texts.has(step.text) ? [] : [{ kind: "said", text: step.text }];
+    const state = step.kind === "call" && !calls.has(step.call.id) ? states.get(step.call.id) : undefined;
+    return state && !keepsTasks(state.call.name) ? [{ kind: "call", state }] : [];
+  });
 }
 
 /**
@@ -138,7 +174,12 @@ export function resultsOf(messages: readonly { content: Block[] }[]): Map<string
 
 /** Whether a user message holds only tool results (and notes), not a task of the user's. */
 export function onlyResults(content: readonly Block[]): boolean {
-  return content.some((b) => b.type === "toolResult") && !content.some((b) => b.type === "text" && !isNote(b.text));
+  return content.some((b) => b.type === "toolResult") && !content.some((b) => b.type === "text" && !isNote(b.text) && !isContext(b.text));
+}
+
+/** Whether `text` went along for the model only: pieces of context, the project's rules. */
+export function isContext(text: string): boolean {
+  return text.startsWith("<context ") || text.startsWith("<instructions ");
 }
 
 /** Whether `text` is the summary that took the place of the messages before it. */
