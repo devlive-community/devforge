@@ -16,13 +16,20 @@
 //! - `comment` (`{root, remote, number, body}`) → the comment added;
 //! - `checkout` (`{root, remote, number}`) → `{branch}`: the pull request's commits as the
 //!   branch `pr/<n>` (`mr/<n>` on GitLab);
-//! - `links` (`{root, remote, path?}`) → `{project, file?, newPull?}`: pages to open;
+//! - `issues` (`{root, remote, all, mine}`) → `{issues: [..]}`, open ones unless `all`, those
+//!   assigned to the user signed in with `mine`; `issue` (`{root, remote, number}`) → `{issue,
+//!   comments, commentsError, started}`, `started` the branch made for it, or null;
+//! - `issueComment` (`{root, remote, number, body}`) → the comment added;
+//! - `startIssue` (`{root, remote, number, branch, latest}`) → `{branch, made}`: checks out a
+//!   branch to work on it (see [`git::Git::start`]);
+//! - `links` (`{root, remote, path?}`) → `{project, newIssue, file?, newPull?}`: pages to open;
 //! - `signIn` (`{root, remote, token}`) → `{login}`: checks the token, then keeps it;
 //!   `signOut` (`{root, remote}`) forgets it.
 
 pub mod accounts;
 pub mod api;
 pub mod git;
+pub mod issues;
 pub mod remote;
 
 use std::path::{Path, PathBuf};
@@ -244,6 +251,29 @@ struct PullArgs {
 }
 
 #[derive(Debug, Deserialize)]
+struct IssuesArgs {
+    #[serde(flatten)]
+    target: Target,
+    #[serde(default)]
+    all: bool,
+    #[serde(default)]
+    mine: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct IssueArgs {
+    #[serde(flatten)]
+    target: Target,
+    number: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    branch: String,
+    #[serde(default)]
+    latest: bool,
+}
+
+#[derive(Debug, Deserialize)]
 struct LinksArgs {
     #[serde(flatten)]
     target: Target,
@@ -256,6 +286,20 @@ struct SignInArgs {
     #[serde(flatten)]
     target: Target,
     token: String,
+}
+
+/// The name of the user signed in to `at`'s service.
+fn login_at(host: &dyn Host, at: &Hosted) -> Result<String> {
+    let known = accounts::accounts(host)
+        .into_iter()
+        .find(|account| account.host == at.host);
+    match known {
+        Some(account) => Ok(account.login),
+        None => Ok(api::login(
+            at.api.service,
+            &ask(host, &at.host, at.api.user())?,
+        )),
+    }
 }
 
 /// Answers the window's call `method` for `project`.
@@ -332,10 +376,74 @@ pub fn handle(
             )?;
             Ok(json!({ "branch": branch }))
         }
+        "issues" => {
+            let args: IssuesArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let state = if args.all { State::All } else { State::Open };
+            let of = args.mine.then(|| login_at(host, &at)).transpose()?;
+            let mut found = Vec::new();
+            for call in at.api.issues(&at.project, state, of.as_deref()) {
+                found.extend(issues::issues(at.api.service, &ask(host, &at.host, call)?));
+            }
+            found.sort_by(|a, b| b.updated.cmp(&a.updated));
+            Ok(json!({ "issues": found }))
+        }
+        "issue" => {
+            let args: IssueArgs = parse(params)?;
+            let number = issues::checked(&args.number)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let service = at.api.service;
+            let issue = ask(host, &at.host, at.api.issue(&at.project, number))?;
+            let talk = ask(host, &at.host, at.api.issue_comments(&at.project, number));
+            let (comments, comments_error) = match talk {
+                Ok(comments) => (json!(api::comments(service, &comments)), Value::Null),
+                Err(error) => (
+                    Value::Null,
+                    json!({ "code": error.code(), "params": error.params() }),
+                ),
+            };
+            Ok(json!({
+                "issue": issues::issue(service, &issue),
+                "comments": comments,
+                "commentsError": comments_error,
+                "started": git.branch_for(&at.root, &format!("#{number}")),
+            }))
+        }
+        "issueComment" => {
+            let args: IssueArgs = parse(params)?;
+            let number = issues::checked(&args.number)?;
+            if args.body.trim().is_empty() {
+                return Err(Error::new("vcs-hosting.comment-empty"));
+            }
+            let at = hosted(project, &args.target, git, host)?;
+            let call = at.api.issue_comment(&at.project, number, &args.body);
+            let answer = ask(host, &at.host, call)?;
+            Ok(json!(api::comment(at.api.service, &answer)))
+        }
+        "startIssue" => {
+            let args: IssueArgs = parse(params)?;
+            let number = issues::checked(&args.number)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let credential = accounts::credential(host, at.api.service, &at.host);
+            let branch = args.branch.trim();
+            let issue = format!("#{number}");
+            let made = git.start(
+                &at.root,
+                &at.remote,
+                branch,
+                &issue,
+                args.latest,
+                credential.as_ref(),
+            )?;
+            Ok(json!({ "branch": branch, "made": made }))
+        }
         "links" => {
             let args: LinksArgs = parse(params)?;
             let at = hosted(project, &args.target, git, host)?;
-            let mut links = json!({ "project": at.api.project_page(&at.project) });
+            let mut links = json!({
+                "project": at.api.project_page(&at.project),
+                "newIssue": at.api.new_issue_page(&at.project),
+            });
             if let Some(path) = args.path
                 && let Ok(inside) = path.strip_prefix(&at.root)
                 && !inside.as_os_str().is_empty()

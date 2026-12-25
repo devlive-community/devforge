@@ -367,3 +367,78 @@ fn other_plugins_reach_pull_requests_through_the_service() {
         assert_eq!(error.code(), code, "{method}");
     }
 }
+
+#[test]
+fn an_issue_is_listed_read_and_started() {
+    let (_temp, root) = project(&[("origin", "git@github.com:me/app.git")]);
+    run(&root, &["config", "user.name", "T"]);
+    run(&root, &["config", "user.email", "t@example.com"]);
+    run(&root, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    let one = json!({ "number": 7, "title": "Crash", "state": "open", "updated_at": "2" });
+    let host = FakeHost::default()
+        .answer("/user", 200, json!({ "login": "me" }))
+        .answer("/issues/7/comments", 403, json!({ "message": "limit" }))
+        .answer("/issues/7", 200, one.clone())
+        .answer("/issues?", 200, json!([one]));
+    let at = |more: Value| {
+        let mut params = json!({ "root": root, "remote": "origin", "number": "7" });
+        let all = params.as_object_mut().expect("an object");
+        all.extend(more.as_object().expect("an object").clone());
+        params
+    };
+    let found = call(&root, &host, "issues", at(json!({ "mine": true }))).expect("issues");
+    assert_eq!(found["issues"][0]["branch"], "issue/7-crash");
+    let asked = host
+        .sent
+        .lock()
+        .expect("sent")
+        .last()
+        .expect("one")
+        .url
+        .clone();
+    assert!(asked.ends_with("&assignee=me"), "{asked}");
+
+    let read = call(&root, &host, "issue", at(json!({}))).expect("the issue");
+    assert_eq!(read["commentsError"]["params"]["message"], "limit");
+    assert_eq!(read["started"], Value::Null);
+    let start = |branch: &str| call(&root, &host, "startIssue", at(json!({ "branch": branch })));
+    assert_eq!(
+        start("issue/7.x").expect("a branch"),
+        json!({ "branch": "issue/7.x", "made": true })
+    );
+    let git = Git::located().expect("git");
+    assert_eq!(git.branch(&root).as_deref(), Some("issue/7.x"));
+    let key = "branch.issue/7.x.devforgeIssue";
+    assert_eq!(git.run(&root, &["config", key]).expect("kept"), "#7");
+    run(&root, &["checkout", "-q", "main"]);
+    let read = call(&root, &host, "issue", at(json!({}))).expect("the issue");
+    assert_eq!(read["started"], "issue/7.x");
+    assert_eq!(start("issue/7.x").expect("the branch")["made"], false);
+    for wrong in ["", "-x", "a b", "@{-1}"] {
+        let error = start(wrong).expect_err(wrong);
+        assert_eq!(error.code(), "vcs-hosting.branch-invalid", "{wrong}");
+    }
+}
+
+#[test]
+fn a_branch_starts_from_the_newest_state_of_the_remote() {
+    let (_temp, root) = project(&[]);
+    let theirs = root.with_file_name("theirs");
+    std::fs::create_dir(&theirs).expect("dir");
+    run(&theirs, &["init", "-q", "-b", "trunk"]);
+    for dir in [&root, &theirs] {
+        run(dir, &["config", "user.name", "T"]);
+        run(dir, &["config", "user.email", "t@example.com"]);
+        run(dir, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    }
+    run(&theirs, &["commit", "-q", "--allow-empty", "-m", "newer"]);
+    run(
+        &root,
+        &["remote", "add", "origin", &theirs.to_string_lossy()],
+    );
+    let git = Git::located().expect("git");
+    git.start(&root, "origin", "issue/1", "#1", true, None)
+        .expect("a branch");
+    let subject = git.run(&root, &["log", "-1", "--format=%s"]).expect("log");
+    assert_eq!(subject, "newer");
+}

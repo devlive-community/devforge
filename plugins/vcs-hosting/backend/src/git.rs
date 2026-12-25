@@ -119,6 +119,58 @@ impl Git {
         self.run(root, &["rev-parse", "HEAD"])
     }
 
+    /// Checks out `branch` to work on `issue` (`#12`), and keeps in the repository's settings
+    /// what it is for (`branch.<name>.devforgeIssue`), which the commit window reads. The
+    /// branch is made when missing: from what is checked out, or with `latest` from the newest
+    /// state of `remote`. Whether it was made.
+    pub fn start(
+        &self,
+        root: &Path,
+        remote: &str,
+        branch: &str,
+        issue: &str,
+        latest: bool,
+        credential: Option<&(String, String)>,
+    ) -> Result<bool> {
+        // A name such as `@{-1}` would stand for another branch.
+        let named = self.run(root, &["check-ref-format", "--branch", branch]);
+        if named.ok().as_deref() != Some(branch) {
+            return Err(Error::new("vcs-hosting.branch-invalid").with("branch", branch));
+        }
+        let local = format!("refs/heads/{branch}");
+        let made = !self.succeeds(root, &["rev-parse", "--verify", "--quiet", &local]);
+        if !made {
+            self.run(root, &["checkout", "-q", branch, "--"])?;
+        } else if latest {
+            self.run_as(root, &["fetch", "--no-tags", remote, "HEAD"], credential)?;
+            let args = ["checkout", "-q", "--no-track", "-b", branch, "FETCH_HEAD"];
+            self.run(root, &args)?;
+        } else {
+            self.run(root, &["checkout", "-q", "-b", branch])?;
+        }
+        let key = format!("branch.{branch}.devforgeIssue");
+        self.run(root, &["config", "--local", &key, issue])?;
+        Ok(made)
+    }
+
+    /// The branch made for `issue`, if there is one (git forgets it with the branch).
+    pub fn branch_for(&self, root: &Path, issue: &str) -> Option<String> {
+        let args = [
+            "config",
+            "--local",
+            "--get-regexp",
+            r"^branch\..*\.devforgeissue$",
+        ];
+        let listed = self.run(root, &args).ok()?;
+        listed.lines().find_map(|line| {
+            let (key, value) = line.rsplit_once(' ')?;
+            let name = key
+                .strip_prefix("branch.")?
+                .strip_suffix(".devforgeissue")?;
+            (value == issue).then(|| name.to_string())
+        })
+    }
+
     /// Fetches `reference` from `remote` and checks it out as `branch`: made when missing,
     /// moved forward when it is behind. A `branch` with commits of its own is left alone
     /// (`vcs-hosting.branch-diverged`).

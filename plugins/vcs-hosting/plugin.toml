@@ -30,6 +30,15 @@ title = "toolwindow.pulls"
 icon = "git-pull-request"
 module = "ui/pulls/index.js"
 
+# The Issues window: the issues of the same repositories, those assigned to the user first; read
+# one, comment, and start a branch for it, whose commits then name it.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "issues"
+anchor = "bottom"
+title = "toolwindow.issues"
+icon = "circle-dot"
+module = "ui/pulls/issues.js"
+
 # The user's accounts with the services, on the Accounts settings page: signed in with a code
 # approved in the browser (where the IDE has an application with the service) or a token, and
 # lent to git for fetching and pushing.

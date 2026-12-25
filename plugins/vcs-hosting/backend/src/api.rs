@@ -64,14 +64,14 @@ impl Api {
     }
 
     /// The project's own address in the API.
-    fn project(&self, project: &str) -> String {
+    pub(crate) fn project(&self, project: &str) -> String {
         match self.service {
             Service::GitLab => format!("{}/projects/{}", self.base(), encode(project)),
             _ => format!("{}/repos/{project}", self.base()),
         }
     }
 
-    fn call(&self, method: &'static str, url: String, body: Option<Value>) -> Call {
+    pub(crate) fn call(&self, method: &'static str, url: String, body: Option<Value>) -> Call {
         let mut headers = vec![("Accept".to_string(), "application/json".to_string())];
         let mut url = url;
         match (&self.token, self.service) {
@@ -271,7 +271,7 @@ pub struct Comment {
     pub created: String,
 }
 
-fn text(value: &Value, path: &[&str]) -> String {
+pub(crate) fn text(value: &Value, path: &[&str]) -> String {
     let mut at = value;
     for key in path {
         at = &at[*key];
@@ -280,14 +280,14 @@ fn text(value: &Value, path: &[&str]) -> String {
 }
 
 /// A count given as a number or, by Gitee, as a string.
-fn count(value: &Value) -> u64 {
+pub(crate) fn count(value: &Value) -> u64 {
     value
         .as_u64()
         .or_else(|| value.as_str().and_then(|s| s.trim().parse().ok()))
         .unwrap_or(0)
 }
 
-fn author(service: Service, value: &Value) -> String {
+pub(crate) fn author(service: Service, value: &Value) -> String {
     match service {
         Service::GitLab => text(value, &["author", "username"]),
         _ => text(value, &["user", "login"]),
