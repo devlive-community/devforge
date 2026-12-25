@@ -191,6 +191,12 @@ Ask the agent to commit, to push, or to open a pull request, and it does so with
 
 It asks before each of these steps, in auto mode too. It never forces a push and never rewrites a commit. A pull request goes from a branch of the repository itself; for one from a fork, use the service's page.
 
+### Debugging
+
+When reading the code does not tell why something goes wrong, the agent can debug it: it sets breakpoints, runs a configuration, a main function, or a test up to them, steps on, and reads the variables. You see all of it in the editor and the Debug window, and can go on by hand at any time.
+
+It asks before it sets breakpoints, starts the program, steps, or evaluates an expression. This works for every language whose plugin has a debugger.
+
 ### Commands that keep running
 
 The agent can leave a server or a watcher running while it goes on, reads later what it says and ends it. Such a command shows in the **Run** window like any other run: you see its output, stop it there, or run it again. It keeps running when the agent is done. An ordinary command that is stopped or takes too long ends together with everything it started.
