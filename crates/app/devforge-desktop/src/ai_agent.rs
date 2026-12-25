@@ -526,6 +526,8 @@ struct Live {
     said: Vec<Said>,
     /// What went besides the run's own requests: its sub-agents'.
     spent: Usage,
+    /// Whether nothing said goes along any more; what it did is being stored.
+    ended: bool,
 }
 
 /// Something the user adds while a run goes on.
@@ -1757,6 +1759,7 @@ impl Agents {
         let (content, files) = self.content_of(task, text)?;
         lock(&self.live)
             .get_mut(&session)
+            .filter(|live| !live.ended)
             .ok_or_else(ended)?
             .said
             .push(Said {
@@ -1802,12 +1805,19 @@ impl Agents {
         let mode = host.mode;
         let workspace = host.workspace.clone();
         let run = devforge_ai::agent::run(&mut host, request, tools, budget);
-        // Said too late to go along: the page gives it back to the user.
-        let live = lock(&self.live).remove(&session).unwrap_or_default();
-        let unsaid: Vec<String> = live.said.into_iter().map(|said| said.text).collect();
+        // Said too late to go along: the page gives it back to the user. The session counts as
+        // running until it is stored, or a task given meanwhile would go on from before this run.
+        let (said, spent) = lock(&self.live)
+            .get_mut(&session)
+            .map(|live| {
+                live.ended = true;
+                (std::mem::take(&mut live.said), live.spent)
+            })
+            .unwrap_or_default();
+        let unsaid: Vec<String> = said.into_iter().map(|said| said.text).collect();
         let mut usage = self.usage(session);
         usage.last = run.usage;
-        usage.last.add(&live.spent);
+        usage.last.add(&spent);
         let last = usage.last;
         usage.total.add(&last);
         let finish = serde_json::to_value(run.finish)
@@ -1846,6 +1856,7 @@ impl Agents {
         if let Err(error) = saved {
             tracing::warn!(code = error.code(), %error, "an agent session was not stored");
         }
+        lock(&self.live).remove(&session);
         self.listeners.notify(
             DONE,
             json!({
