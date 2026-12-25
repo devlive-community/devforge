@@ -138,3 +138,62 @@ test("a program stops at a breakpoint, steps and goes on", { skip: debugs ? fals
     await app.close();
   }
 });
+
+const COUNTER = `package com.example;
+
+public class Counter {
+    private int total = 40;
+
+    void add(int more) {
+        total += more;
+    }
+
+    public static void main(String[] args) {
+        Counter counter = new Counter();
+        System.out.println("ready");
+        counter.add(2);
+        counter.add(3);
+        System.out.println("total " + counter.total);
+    }
+}
+`;
+
+test("a program stops where a method begins, and when a field changes", { skip: debugs ? false : "needs the Java language server: set CLICK_RESOURCES or CLICK_DOWNLOADS" }, async () => {
+  const app = await open({ "pom.xml": POM, "src/main/java/com/example/Counter.java": COUNTER });
+  const { page } = app;
+  const patient = { timeout: 300_000 };
+  try {
+    await show(page, "Counter.java");
+    const line = await page.locator(".cm-line:visible", { hasText: "void add(int more)" }).boundingBox();
+    const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
+    if (!line || !gutter) throw new Error("the line has no place");
+    await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
+    await page.locator(".cm-df-breakpoint").first().waitFor();
+    await page.locator(".cm-df-runPlace").first().click(patient);
+    await page.getByRole("menuitem", { name: /^Debug “[^”]+”$/ }).click();
+    const variables = page.getByRole("list", { name: "Variables", exact: true });
+    await variables.getByRole("button", { name: /^more = 2/ }).waitFor(patient);
+    await variables.getByRole("button", { name: /^this/ }).click();
+    const field = variables.getByRole("listitem").filter({ hasText: /^total=40/ });
+    await field.hover();
+    await field.getByRole("button", { name: "Stop when total changes" }).click();
+    await page.getByRole("tab", { name: "Breakpoints" }).click();
+    const watched = page.getByRole("list", { name: "Watched fields" }).getByRole("listitem");
+    await watched.filter({ hasText: "Counter.total" }).waitFor();
+    // Without the breakpoint only the field stops it.
+    await page.getByRole("button", { name: /^Remove the breakpoint at/ }).click();
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    await page.getByRole("tab", { name: "Frames and Variables" }).click();
+    await variables.getByRole("button", { name: /^more = 2/ }).waitFor(patient);
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    await variables.getByRole("button", { name: /^more = 3/ }).waitFor(patient);
+    await page.getByRole("tab", { name: "Breakpoints" }).click();
+    await watched.getByRole("button", { name: /no more$/ }).click();
+    await watched.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    await page.getByRole("button", { name: "Run", exact: true }).last().click();
+    await page.getByText("total 45").first().waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
