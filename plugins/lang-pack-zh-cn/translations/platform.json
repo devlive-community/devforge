@@ -674,6 +674,7 @@
       "tool-refactor-refused": "未执行重构：{reason}",
       "tool-refactor-unsupported": "{path} 中的 {symbol} 不支持这种重构",
       "tool-no-tests": "{path} 中没有找到可以运行的测试",
+      "message-unknown": "会话中已没有这条消息",
       "checkpoint-unknown": "这个检查点已经撤回过了",
       "rollback-stale": "{path} 在 Agent 修改之后又被改动过，因此没有撤回任何内容",
       "tool-answer-invalid": "{plugin} 的工具给出了 Agent 无法读取的答复（{reason}）",
@@ -2088,6 +2089,13 @@
         "last": "本次任务：输入 {input} token，输出 {output}",
         "total": "整个会话：输入 {input}，输出 {output}",
         "cached": "整个会话的输入中有 {count} token 来自服务的缓存"
+      },
+      "edit": {
+        "title": "修改消息",
+        "text": "修改后的消息",
+        "hint": "这条消息之后的回答和全部内容会从会话中移除。",
+        "undo": "同时撤销此后对文件的变更",
+        "send": "重新发送"
       },
       "slash": {
         "title": "命令与技能",
