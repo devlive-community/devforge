@@ -16,7 +16,7 @@
 //! The code's `run {tool, input, workspace}` answers `{text, files?}`: the text for the model
 //! and the files (relative to the workspace) whose content it carries. One that takes long
 //! answers `{pending, progress?: [{title, state, doing?}]}` at once and is asked again with
-//! `poll {tool, pending, workspace}`, until it answers as above or the user stops it
+//! `poll {tool, pending, workspace}`, until it answers as above (with a last `progress`) or the user stops it
 //! (`cancel {tool, pending}`). A tool that changes files (risk `edit` or `execute`) may give
 //! them back as `changes: [{path, before, after}]`: the IDE writes them, all or none, so they
 //! are marked and can be taken back, and tells `applied {tool, keep, refused}` with the answer's
@@ -248,6 +248,11 @@ impl PluginTool {
                 std::thread::sleep(Duration::from_millis(50));
             }
             answer = self.call(POLL, json!({ "pending": pending, "workspace": cx.root }))?;
+        }
+        if let Some(parts) = answer.get("progress") {
+            let parts: Vec<Progress> =
+                serde_json::from_value(parts.clone()).map_err(|e| self.invalid(e))?;
+            (cx.tell)(&parts);
         }
         Ok(answer)
     }

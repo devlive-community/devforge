@@ -149,6 +149,7 @@ fn a_long_call_is_asked_again_and_its_changes_are_written_or_refused() {
             "run" => json!({ "pending": 7, "progress": [{ "title": "A", "state": "running" }] }),
             "poll" => json!({
                 "text": "Worked.",
+                "progress": [{ "title": "A", "state": "done" }],
                 "keep": [1],
                 "changes": [
                     { "path": "a.txt", "before": "one\ntwo\n", "after": "one\n2\n" },
@@ -186,7 +187,19 @@ fn a_long_call_is_asked_again_and_its_changes_are_written_or_refused() {
     let answer = run().expect("worked");
     assert_eq!(answer.text, "Worked.");
     assert!(answer.undo.is_some());
-    assert_eq!(told.lock().expect("told")[0][0].title, "A");
+    let states: Vec<_> = told
+        .lock()
+        .expect("told")
+        .iter()
+        .map(|parts: &Vec<crate::ai_tools::Progress>| parts[0].state)
+        .collect();
+    assert_eq!(
+        states,
+        [
+            crate::ai_tools::ProgressState::Running,
+            crate::ai_tools::ProgressState::Done
+        ]
+    );
     {
         let sets = applied.lock().expect("sets");
         assert_eq!(sets[0].changes.len(), 2);
