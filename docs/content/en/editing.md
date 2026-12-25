@@ -163,6 +163,10 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 - When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files; the call shows how each one is getting on. They use the same model and count towards your use of it.
 
+### Model and usage
+
+The agent uses the model the AI settings name for it. Below the text box you can choose another one for a session, and how hard it thinks where the model offers that; it counts from the next task on and stays with the session. Below the last answer you see how many tokens the task and the whole session took, sub-agents and summaries included. What they cost depends on your service.
+
 ### Rules for a project
 
 Put an `AGENTS.md` file into the project's root folder to tell the agent how to work there: how to build and test, which conventions count, what to leave alone. It goes along with every task. An `AGENTS.md` in a folder below counts for the files in that folder and goes along once the agent has to do with one of them.
