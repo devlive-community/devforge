@@ -13,6 +13,7 @@ mod ai_chat;
 mod ai_code_reach;
 mod ai_code_tools;
 mod ai_context;
+mod ai_debug;
 mod ai_edit;
 mod ai_egress;
 #[cfg(any(test, feature = "headless"))]

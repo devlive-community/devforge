@@ -680,6 +680,8 @@
       "tool-refactor-refused": "The refactoring was not done: {reason}",
       "tool-refactor-unsupported": "This refactoring is not offered for {symbol} in {path}",
       "tool-no-tests": "No tests that can be run were found in {path}",
+      "tool-nothing-to-debug": "Nothing that can be debugged was found there in {path}",
+      "tool-not-stopped": "The program is not stopped in the debugger",
       "message-unknown": "This message is no longer in the session",
       "checkpoint-unknown": "This checkpoint was already taken back",
       "rollback-stale": "{path} was changed after the agent changed it, so nothing was taken back",

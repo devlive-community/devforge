@@ -1101,6 +1101,12 @@ impl Core {
         }));
         let code = Arc::new(code);
         ai_agents.add_tools(crate::ai_code_tools::tools(&code, &ide));
+        ai_agents.add_tools(crate::ai_debug::tools(&crate::ai_debug::Debugging {
+            executions: Arc::downgrade(&executions),
+            debugger: Arc::downgrade(&debugger),
+            windows: Arc::downgrade(&windows),
+            shell: Arc::clone(projects.shell()),
+        }));
         ai_agents.add_tool(Arc::new(crate::ai_task_list::UpdateTasks));
         ai_agents.add_tool(Arc::new(crate::ai_subagents::Investigate));
         ai_agents.add_tool(Arc::new(crate::ai_skills::UseSkill(Arc::clone(

@@ -93,6 +93,8 @@ struct Fixture {
     debugger: Arc<Debugger>,
     types: Arc<RunTypes>,
     adapters: Arc<DebugAdapters>,
+    windows: Arc<Windows>,
+    shell: Arc<FakeShell>,
 }
 
 fn fixture() -> Fixture {
@@ -114,8 +116,8 @@ fn fixture() -> Fixture {
     let debugger = Debugger::new(
         Arc::clone(&adapters),
         Arc::new(Store::in_memory().expect("store")),
-        shell as Arc<dyn Shell>,
-        windows,
+        Arc::clone(&shell) as Arc<dyn Shell>,
+        Arc::clone(&windows),
     )
     .expect("debugger");
     executions.set_debugger(Arc::clone(&debugger));
@@ -125,6 +127,8 @@ fn fixture() -> Fixture {
         debugger,
         types,
         adapters,
+        windows,
+        shell,
     }
 }
 
@@ -505,4 +509,73 @@ fn a_librarys_source_opens_through_its_plugin() {
     let class = path("jdt://contents/java.base/java.lang/Integer.class?=demo").expect("a class");
     assert!(class.starts_with("jdt:///jdt%3A%2F%2Fcontents"));
     assert!(class.ends_with("/Integer.java"));
+}
+
+#[test]
+fn the_agent_debugs_as_the_user_does() {
+    use crate::ai_debug::{Debugging, tools};
+    use crate::ai_tools::ToolCx;
+
+    let f = fixture();
+    f.windows
+        .register(WINDOW, devforge_protocol::in_proc_pair().1);
+    let path = program(f.dir.path());
+    debuggable(&f, &path, json!({ "request": "launch", "arguments": {} }));
+    let debugging = Debugging {
+        executions: Arc::downgrade(&f.executions),
+        debugger: Arc::downgrade(&f.debugger),
+        windows: Arc::downgrade(&f.windows),
+        shell: Arc::clone(&f.shell) as Arc<dyn Shell>,
+    };
+    let tools = tools(&debugging);
+    let ignore = devforge_ai::Ignore::new([".env"]);
+    let token = devforge_base::CancellationToken::new();
+    let run = |name: &str, input: Value| {
+        let tool = tools
+            .iter()
+            .find(|tool| tool.spec().def.name == name)
+            .expect("tool");
+        let problems = devforge_ai::schema::problems(&tool.spec().def.input_schema, &input);
+        assert!(problems.is_empty(), "{problems:?}");
+        let cx = ToolCx {
+            root: f.dir.path(),
+            ignore: &ignore,
+            token: &token,
+            open_text: &|_: &Path| None,
+            tell: &|_| {},
+            sandbox: devforge_ai::Sandbox::Off,
+        };
+        tool.run(&cx, &input).map(|answer| answer.text)
+    };
+    let key = path.display().to_string();
+    let user = f.debugger.set_breakpoints(f.dir.path(), &key, &[at(3)]);
+    user.expect("the user's own");
+    let set = json!({ "path": "program.txt", "add": [{ "line": 2 }], "remove": [1] });
+    assert_eq!(
+        run("set_breakpoints", set).expect("set"),
+        "Breakpoints of program.txt: 2, 3"
+    );
+    let told = run("debug_program", json!({ "configuration": "App" })).expect("debug");
+    assert!(told.contains("stopped (breakpoint)"), "{told}");
+    assert!(told.contains("program.txt:2"), "{told}");
+    assert!(told.contains("line: int = 2"), "{told}");
+    assert!(told.contains("obj: Obj = Obj@1 {…}"), "{told}");
+    let id = f.executions.list(WINDOW)[0]["id"].clone();
+    let inside = run("debug_state", json!({ "run": id, "variable": ["obj"] })).expect("inside");
+    assert!(inside.contains("field: String = \"x\""), "{inside}");
+    let none = run("debug_state", json!({ "run": id, "variable": ["nope"] }));
+    assert_eq!(none.expect_err("none").code(), "ai.tool-input-invalid");
+    let value = run("debug_evaluate", json!({ "run": id, "expression": "line" }));
+    assert_eq!(value.expect("value"), "line: int = 2");
+    let step = |action: &str| run("debug_step", json!({ "run": id, "action": action }));
+    assert!(step("resume").expect("on").contains("program.txt:3"));
+    let ended = step("resume").expect("end");
+    assert!(ended.contains("ended with exit code 0"), "{ended}");
+    assert!(ended.contains("done"), "{ended}");
+    assert_eq!(
+        step("over").expect_err("over").code(),
+        "debug.session.unknown"
+    );
+    let elsewhere = run("debug_state", json!({ "run": 99 })).expect_err("unknown");
+    assert_eq!(elsewhere.code(), "run.execution.unknown");
 }

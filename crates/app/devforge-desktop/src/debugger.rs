@@ -49,8 +49,8 @@ use std::time::Duration;
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_dap_bridge::{
-    AdapterCommand, AdapterOptions, Breakpoint, BreakpointState, Connection, Request, Session,
-    SessionEvent, SessionListener, SessionOptions, State, Step, WatchAccess,
+    AdapterCommand, AdapterOptions, Breakpoint, BreakpointState, Connection, Frame, Request,
+    Session, SessionEvent, SessionListener, SessionOptions, State, Step, WatchAccess,
 };
 use devforge_plugin_manifest::Manifest;
 use devforge_protocol::Router;
@@ -952,7 +952,17 @@ impl Debugger {
         }
     }
 
-    fn session(&self, id: u64) -> Result<Arc<Session>> {
+    /// The top `levels` frames of `thread` of session `id`.
+    pub fn stack(&self, id: u64, thread: i64, levels: u32) -> Result<Vec<Frame>> {
+        let mut frames = self.session(id)?.stack(thread, levels)?;
+        for frame in &mut frames {
+            frame.path = frame.path.take().and_then(source_path);
+        }
+        Ok(frames)
+    }
+
+    /// The session of execution `id`. Errors: `debug.session.unknown`.
+    pub fn session(&self, id: u64) -> Result<Arc<Session>> {
         lock(&self.sessions)
             .get(&id)
             .and_then(|live| live.session.get().cloned())
@@ -1054,12 +1064,7 @@ impl Debugger {
         let this = Arc::clone(self);
         router.request("debug/stack", move |params, _context| {
             let params: StackParams = from_value(params)?;
-            let session = this.session(params.session)?;
-            let mut frames = session.stack(params.thread, params.levels)?;
-            for frame in &mut frames {
-                frame.path = frame.path.take().and_then(source_path);
-            }
-            to_value(&frames)
+            to_value(&this.stack(params.session, params.thread, params.levels)?)
         })?;
         let this = Arc::clone(self);
         router.request("debug/scopes", move |params, _context| {

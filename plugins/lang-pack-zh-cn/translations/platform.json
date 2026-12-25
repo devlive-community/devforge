@@ -680,6 +680,8 @@
       "tool-refactor-refused": "未执行重构：{reason}",
       "tool-refactor-unsupported": "{path} 中的 {symbol} 不支持这种重构",
       "tool-no-tests": "{path} 中没有找到可以运行的测试",
+      "tool-nothing-to-debug": "{path} 的该位置没有可以调试的内容",
+      "tool-not-stopped": "程序没有停在调试器中",
       "message-unknown": "会话中已没有这条消息",
       "checkpoint-unknown": "这个检查点已经撤回过了",
       "rollback-stale": "{path} 在 Agent 修改之后又被改动过，因此没有撤回任何内容",
