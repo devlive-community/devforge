@@ -3,10 +3,11 @@ import { FolderOpen } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import { within } from "../ai/fileNames.ts";
 import { call, workspace } from "../ai/host.ts";
 import { openMenu } from "../chrome/contextMenu.tsx";
 import { errorText } from "../errors.ts";
-import { type FolderLook, insideOf } from "./agentFolder.ts";
+import type { FolderLook } from "./agentFolder.ts";
 
 interface Props {
   value: unknown;
@@ -45,7 +46,7 @@ export function AgentFolder({ value, disabled, onCommit }: Props) {
     try {
       const { path } = await call<{ path: string | null }>("shell/pickFolder");
       if (!path) return;
-      const folder = insideOf(project, path);
+      const folder = within(project, path);
       if (folder) choose(folder);
       else toast({ title: t("settings.ai.folder.outside"), tone: "danger" });
     } catch (reason) {

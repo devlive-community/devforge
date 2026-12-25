@@ -1996,6 +1996,7 @@
   "ai": {
     "mentions": {
       "file": "File",
+      "list": "What can be mentioned",
       "fileArgument": "Path, or path:first-last line",
       "folder": "Folder",
       "folderArgument": "Folder path",

@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { openSettings } from "../settings/store.ts";
 import { AuditDialog } from "./AuditDialog.tsx";
 import { placeIn } from "./fileNames.ts";
+import { useMentioning } from "./MentionList.tsx";
 import { fileDrop, openPlace } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Said } from "./Said.tsx";
@@ -136,6 +137,8 @@ export function ChatPanel() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const composing = useRef<HTMLDivElement>(null);
+  const mentioning = useMentioning(composing, text, setText);
   const busy = current !== null && running.includes(current);
 
   useEffect(() => {
@@ -156,6 +159,7 @@ export function ChatPanel() {
     }
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentioning.onKey(event)) return;
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void send();
@@ -226,7 +230,8 @@ export function ChatPanel() {
           <div ref={end} />
         </div>
       </ScrollArea>
-      <div {...fileDrop(setText, { mentions: true })} className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
+      {mentioning.list}
+      <div ref={composing} {...fileDrop(setText, { mentions: true })} className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2">
         <div className="flex flex-wrap gap-1">
           {mentions.map((m) => (
             <button
@@ -247,6 +252,8 @@ export function ChatPanel() {
           value={text}
           onValueChange={setText}
           onKeyDown={onKey}
+          onSelect={mentioning.onSelect}
+          onBlur={mentioning.onSelect}
           placeholder={t("ai.chat.placeholder")}
           aria-label={t("ai.chat.question")}
         />

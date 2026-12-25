@@ -10,10 +10,3 @@ export interface FolderLook {
   memory: number;
   choices: { value: string; exists: boolean }[];
 }
-
-/** The path of `picked` relative to the project at `root`, or null when it is not inside it. */
-export function insideOf(root: string, picked: string): string | null {
-  const plain = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "");
-  const [base, path] = [plain(root), plain(picked)];
-  return path.startsWith(`${base}/`) ? path.slice(base.length + 1) : null;
-}

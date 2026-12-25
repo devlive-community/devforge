@@ -418,6 +418,47 @@ test("the agent works from the folder the user chooses", async () => {
   }
 });
 
+test("what a mention could name is offered while it is typed", async () => {
+  let asked = "";
+  const { server, url } = await model((request) => {
+    asked = JSON.stringify(request.messages);
+    return { delta: { role: "assistant", content: "Read." }, finish: "stop" };
+  });
+  const app = await open({ "src/deep/note.txt": "the note's words\n", "src/other.txt": "x\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    const list = window.getByRole("listbox", { name: "What can be mentioned" });
+    await box.click();
+    await box.pressSequentially("Read @");
+    await list.getByRole("option", { name: "@problems" }).waitFor();
+    await box.pressSequentially("fi");
+    await box.press("Enter");
+    assert.equal(await box.inputValue(), "Read @file:");
+    await box.pressSequentially("note");
+    await list.getByRole("option", { name: "note.txt" }).waitFor();
+    await box.press("Tab");
+    assert.equal(await box.inputValue(), "Read @file:src/deep/note.txt ");
+    await list.waitFor({ state: "detached" });
+    // Without a kind, files and folders are offered as well; Escape closes the list.
+    await box.pressSequentially("in @deep");
+    await list.getByRole("option", { name: "deep src Folder" }).click();
+    assert.equal(await box.inputValue(), "Read @file:src/deep/note.txt in @folder:src/deep ");
+    await box.pressSequentially("@oth");
+    await list.getByRole("option", { name: "other.txt" }).waitFor();
+    await box.press("Escape");
+    await list.waitFor({ state: "detached" });
+    await box.press("Enter");
+    await window.getByText("Read.", { exact: true }).waitFor({ timeout: 30_000 });
+    assert.match(asked, /the note's words/);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("files are dropped on the agent's composer and opened from its answers", async () => {
   let asked = "";
   const { server, url } = await model((request) => {

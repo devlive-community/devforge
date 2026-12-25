@@ -108,6 +108,16 @@ fn finds_files_by_name_with_their_folder() {
 }
 
 #[test]
+fn finds_folders_by_name_and_path() {
+    let f = fixture();
+    let found = |query: &str, limit: usize| f.search.folders("project-1", query, limit);
+    assert_eq!(found("", 3), ["src", "src/main", "src/main/java"]);
+    assert_eq!(found("demo", 10), ["src/main/java/demo"]);
+    assert_eq!(found("main/res/", 10), ["src/main/resources"]);
+    assert!(f.search.folders("welcome", "", 10).is_empty());
+}
+
+#[test]
 fn finds_actions_and_settings() {
     let f = fixture();
     let actions = f

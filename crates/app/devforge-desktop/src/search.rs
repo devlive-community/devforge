@@ -77,6 +77,13 @@ struct NamedParams {
     names: Vec<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct FoldersParams {
+    query: String,
+    #[serde(default = "default_limit")]
+    limit: usize,
+}
+
 fn default_limit() -> usize {
     50
 }
@@ -274,6 +281,41 @@ impl Search {
         best(hits, limit)
     }
 
+    /// The folders holding files of the project of `window` that `query` names, relative to its
+    /// root: matches on the name first, all of them (the shortest first) without a query.
+    pub fn folders(&self, window: &str, query: &str, limit: usize) -> Vec<String> {
+        let Some((_, files)) = self.project_files(window) else {
+            return Vec::new();
+        };
+        let mut all = std::collections::BTreeSet::new();
+        for (relative, _) in files.iter() {
+            let mut folder = parent_of(relative);
+            while !folder.is_empty() && !all.contains(&folder) {
+                let above = parent_of(&folder);
+                all.insert(folder);
+                folder = above;
+            }
+        }
+        let query = query.trim().trim_end_matches('/');
+        let mut found: Vec<(i64, String)> = all
+            .into_iter()
+            .filter_map(|folder| {
+                if query.is_empty() {
+                    return Some((0, folder));
+                }
+                let name = folder.rsplit('/').next().unwrap_or_default();
+                Some((file_match(query, &folder, name)?.score, folder))
+            })
+            .collect();
+        found.sort_by(|(a, one), (b, other)| {
+            b.cmp(a)
+                .then_with(|| one.len().cmp(&other.len()))
+                .then_with(|| one.cmp(other))
+        });
+        found.truncate(limit.clamp(1, 200));
+        found.into_iter().map(|(_, folder)| folder).collect()
+    }
+
     /// Declarations whose names match: of classes only, or of every symbol.
     fn symbols(&self, window: &str, query: &str, classes_only: bool, limit: usize) -> Vec<Hit> {
         let (Some(symbols), Some(root)) = (self.symbols.get(), self.shell.project_of(window))
@@ -464,6 +506,11 @@ impl Search {
                 return Ok(Value::Null);
             }
             to_value(&this.query(&label, &params.query, params.category, params.limit))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("search/folders", move |params, _context| {
+            let params: FoldersParams = from_value(params)?;
+            to_value(&this.folders(&label, &params.query, params.limit))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("search/named", move |params, _context| {

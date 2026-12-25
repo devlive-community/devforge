@@ -33,6 +33,7 @@ import { useBackground } from "./backgroundStore.ts";
 import { fileDrop } from "./files.ts";
 import { MOST_PICTURES, pictureOf, picturesIn, urlOf, type Picture } from "./images.ts";
 import { Said } from "./Said.tsx";
+import { useMentioning } from "./MentionList.tsx";
 import { SlashList } from "./SlashList.tsx";
 import { McpDialog } from "./McpDialog.tsx";
 import { openMcp } from "./mcpStore.ts";
@@ -331,6 +332,8 @@ export function AgentPanel() {
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState(false);
   const files = useRef<HTMLInputElement>(null);
+  const composing = useRef<HTMLDivElement>(null);
+  const mentioning = useMentioning(composing, text, setText);
   const end = useRef<HTMLDivElement>(null);
   const busy = current !== null && running.includes(current);
   const session = sessions.find((s) => s.id === current);
@@ -410,6 +413,7 @@ export function AgentPanel() {
     }
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentioning.onKey(event)) return;
     const entry = matches[chosen];
     if (entry && !event.nativeEvent.isComposing) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -445,8 +449,9 @@ export function AgentPanel() {
 
   const composer = (
     <>
-      {listing ? <SlashList entries={matches} folder={folder} active={chosen} onPick={pick} /> : null}
+      {listing ? <SlashList entries={matches} folder={folder} active={chosen} onPick={pick} /> : mentioning.list}
       <div
+        ref={composing}
         {...fileDrop(setText, { mentions: true, onFiles: (found) => void attach(found) })}
         className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2"
         onPaste={(event) => {
@@ -478,6 +483,8 @@ export function AgentPanel() {
           value={text}
           onValueChange={setText}
           onKeyDown={onKey}
+          onSelect={mentioning.onSelect}
+          onBlur={mentioning.onSelect}
           placeholder={t(busy ? "ai.agent.placeholderMore" : "ai.agent.placeholder")}
           aria-label={t("ai.agent.task")}
         />
