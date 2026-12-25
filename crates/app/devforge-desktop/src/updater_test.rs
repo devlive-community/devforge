@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use devforge_base::PluginId;
+use devforge_base::{Error, PluginId};
 use devforge_plugin_repository::{RepositoryEditor, RepositoryKeys};
 use devforge_plugin_sign::KeyPair;
 use devforge_updater::{Applied, Installation, current_target};
@@ -121,7 +121,7 @@ fn says_why_it_cannot_update() {
     assert_eq!(
         view.status,
         Status::Failed {
-            code: "update.not-configured".into()
+            error: Error::new("update.not-configured")
         }
     );
 
@@ -139,6 +139,19 @@ fn says_why_it_cannot_update() {
 
     let (updater, _settings) = updater_with(repository(&dir.path().join("none"), &[]));
     assert_eq!(updater.check().status, Status::UpToDate);
+}
+
+#[test]
+fn a_failure_reaches_the_page_with_what_its_message_names() {
+    let dir = tempfile::tempdir().expect("dir");
+    let mut source = repository(&dir.path().join("releases"), &[("1.1.0", "stable")]);
+    // Nothing listens there.
+    source.url = "http://127.0.0.1:1/releases".into();
+    let (updater, _settings) = updater_with(source);
+    let status = json!(updater.check().status);
+    assert_eq!(status["kind"], "failed");
+    assert_eq!(status["error"]["code"], "download.network", "{status}");
+    assert!(status["error"]["params"]["url"].is_string(), "{status}");
 }
 
 fn updater_with(source: Source) -> (Updater, Arc<SettingsService>) {

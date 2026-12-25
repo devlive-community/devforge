@@ -1,3 +1,4 @@
+import type { DfpError } from "@devforge/protocol";
 import { Button, Select, toast } from "@devforge/ui";
 import { CircleAlert, CircleCheck, Download, RefreshCw, RotateCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -13,7 +14,7 @@ export const UPDATES_PAGE = "updates";
 
 type Status =
   | { kind: "idle" | "checking" | "upToDate" | "available" | "downloading" | "ready" }
-  | { kind: "failed"; code: string };
+  | { kind: "failed"; error: DfpError };
 
 interface Release {
   version: string;
@@ -123,7 +124,7 @@ export function UpdateChannel({
       case "failed":
         line = (
           <span className="inline-flex items-center gap-1 text-danger">
-            <CircleAlert size={13} /> {t("update.failed", { reason: errorMessage({ code: view.status.code } as never) })}
+            <CircleAlert size={13} /> {t("update.failed", { reason: errorMessage(view.status.error) })}
           </span>
         );
         break;

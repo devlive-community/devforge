@@ -53,7 +53,7 @@ impl Source {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Status {
     Idle,
@@ -64,11 +64,11 @@ pub enum Status {
     /// Downloaded and staged: a restart puts it in place.
     Ready,
     Failed {
-        code: String,
+        error: Error,
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateView {
     pub current: String,
@@ -232,7 +232,7 @@ impl Updater {
     fn failed(&self, error: &Error) {
         tracing::info!(code = error.code(), %error, "updates are unavailable now");
         self.set_status(Status::Failed {
-            code: error.code().to_string(),
+            error: error.clone(),
         });
     }
 
