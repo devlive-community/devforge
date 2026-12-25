@@ -174,6 +174,17 @@ Say which files a command is for, such as `*.ts web/`, or leave that empty for a
 
 The commands are yours alone: a project cannot bring its own. They run without asking, so name only what you would run yourself.
 
+### Confining the agent’s commands
+
+Under Settings › AI › Confine the agent’s commands, choose how far the commands the agent runs may reach:
+
+- **Write only in the project**: they write in the project, in temporary folders, and in the caches of build tools, and nowhere else. The repository’s hooks and configuration stay as they are, and Docker is out of reach.
+- **Also without network**: they also reach no other computer. Servers on your own computer still work.
+
+This works on macOS, and on Linux with bubblewrap installed. On other systems, commands do not run while it is on. A project (`sandbox = "project"` or `"offline"` in `.devforge/ai.toml`) or your organization can make it stricter, never looser.
+
+It guards against mistakes, and is no perfect barrier. Commands still read your files. Your run configurations, the commands that run along, and MCP servers are not confined.
+
 ### Commits and pull requests
 
 Ask the agent to commit, to push, or to open a pull request, and it does so with the Git support of the IDE. It names the files it commits and leaves your other changes alone. For a pull request it makes a branch, commits, pushes, and opens the request on GitHub, GitLab, or Gitee with the account you are signed in with.
