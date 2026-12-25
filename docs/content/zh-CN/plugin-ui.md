@@ -51,6 +51,8 @@ default = 1
 title = "settings.repeat"
 ```
 
+分组的页面可以容纳其他插件的设置：`page = { parent = "ai", group = "models" }` 会把设置放进该分组，不再单独占一页。AI 页的分组有 `models`、`agent`、`tools` 和 `organization`。
+
 没有 `page` 表时页面以插件命名。设置项较多时可用 `schema = "settings.schema.json"` 代替 `properties`。已存的值需要迁移时提高 `version`。
 
 如果某项设置是用户电脑上的程序或文件夹，请在声明中写明，还可以由插件自动查找：

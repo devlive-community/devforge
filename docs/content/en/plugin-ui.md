@@ -51,6 +51,8 @@ default = 1
 title = "settings.repeat"
 ```
 
+A page that is divided into groups can show the settings of other plugins: `page = { parent = "ai", group = "models" }` puts them there instead of on a page of their own. The AI page has the groups `models`, `agent`, `tools`, and `organization`.
+
 Without a `page` table, the page is named after the plugin. Use `schema = "settings.schema.json"` instead of `properties` for a long list. Raise `version` when stored values need migrating.
 
 A setting that names a program or a folder of the user’s computer says so, and can have the plugin find it:
