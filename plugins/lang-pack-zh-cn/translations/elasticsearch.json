@@ -97,6 +97,7 @@
   "unsure.title": "发送可能修改数据的请求？",
   "unsure.text": "{request} 可能会修改或删除服务器上的内容。",
   "failed": "出错了（{code}）",
+  "error.download.network": "{url} 没有应答：{reason}",
   "error.elasticsearch.store": "无法读取或保存连接：{reason}",
   "error.elasticsearch.unknown": "这个连接已不存在",
   "error.elasticsearch.address": "{address} 不是有效的地址，正确格式如 host:9200",

@@ -111,6 +111,7 @@
   "weight.title": "{address} 的权重",
   "weight.hint": "0 到 10000，为 0 时不会被调用",
   "failed": "出错了（{code}）",
+  "error.download.network": "{url} 没有应答：{reason}",
   "error.nacos.store": "无法读取或保存连接：{reason}",
   "error.nacos.unknown": "此连接已不存在",
   "error.nacos.address": "{address} 不是有效地址，应类似 host:8848",
