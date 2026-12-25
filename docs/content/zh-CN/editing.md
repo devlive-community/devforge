@@ -64,6 +64,8 @@ JavaScript 与 TypeScript 插件通过 TypeScript 自带的语言服务器处理
 
 如果本机有 Kotlin 语言服务器，Kotlin 插件会用它处理 `.kt` 和 `.kts` 文件：安装 `kotlin-lsp` 并确保它在 `PATH` 中，或者在**设置 → Kotlin**里填写其程序的路径。DevForge 不会下载它。没有服务器时，Kotlin 文件只有着色，但仍然可以运行和调试。
 
+Python 插件通过 Pyright 处理 `.py` 和 `.pyi` 文件：错误、补全、悬停查看类型、跳转到定义、查找用法和重命名。它使用 `PATH` 中的 `pyright-langserver`，或者**设置 → Python**里填写的程序；都没有时会从 npm 仓库下载 Pyright，运行它需要 Node.js。解释器依次取设置中选择的、项目里的 `.venv`、`venv` 或 `env` 文件夹、`PATH` 中的。
+
 Dockerfile 插件读取名为 `Dockerfile` 或 `Containerfile` 的文件，也包括带后缀的（`Dockerfile.dev`）和以它结尾的（`dev.Dockerfile`）。它为文件着色，折叠构建阶段和指令，在大纲里列出构建阶段，并提示未知指令、缺少参数的指令、写在第一个 `FROM` 之前的指令、重复的阶段名和没有结束的 heredoc。补全提供指令、指令的选项、`--from=` 之后的前面各阶段，以及 `$` 之后的变量。跳转到定义、查找用法和悬停可用于阶段和变量。
 
 **编辑 > 重新格式化代码** 会按子句重新排版查询、建表语句和视图，关键字大小写、缩进和行宽可在 SQL 插件的设置里调整。存储过程、函数、触发器、客户端命令和数据行保持原样；脚本里有未闭合的字符串、注释或括号时不会格式化。

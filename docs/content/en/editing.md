@@ -64,6 +64,8 @@ The JavaScript and TypeScript plugin asks TypeScript’s own language server abo
 
 The Kotlin plugin asks a Kotlin language server about `.kt` and `.kts` files if you have one: install `kotlin-lsp` so that it is on the `PATH`, or enter the path of its program in **Settings → Kotlin**. DevForge does not download it. Without a server, Kotlin files are colored, and can still be run and debugged.
 
+The Python plugin asks Pyright about `.py` and `.pyi` files: errors, completion, types on hover, going to definitions, finding usages, and renaming. It uses the `pyright-langserver` on the `PATH`, or the one named in **Settings → Python**; without one it downloads Pyright from the npm registry, which needs Node.js. The interpreter is the one chosen in the settings, then a `.venv`, `venv`, or `env` folder of the project, then the one on the `PATH`.
+
 The Dockerfile plugin reads files named `Dockerfile` or `Containerfile`, with any ending (`Dockerfile.dev`) or as an ending (`dev.Dockerfile`). It colors them, folds stages and instructions, lists the build stages in the outline, and marks unknown instructions, instructions without arguments, instructions before the first `FROM`, repeated stage names, and heredocs that never end. Completion offers instructions, their options, earlier stages after `--from=`, and variables after `$`. Go to Definition, Find Usages, and hover work on stages and variables.
 
 **Edit > Reformat Code** lays out queries, table definitions, and views clause by clause. The SQL plugin's settings choose the case of keywords, the indent, and the line width. Procedures, functions, triggers, client commands, and rows of data stay as they are, and a script with a string, comment, or parenthesis that is never closed is not formatted.

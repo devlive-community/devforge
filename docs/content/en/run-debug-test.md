@@ -55,6 +55,10 @@ Click the mark beside a `main` function or a test in a `.kt` file to run or debu
 
 The Kotlin plugin brings its own debugger, which needs a JDK 17 or later on this computer and downloads nothing. It stops in lambdas and inlined functions, steps over inlined library code, and shows variables by the names they have in the code. Conditions, watches, and log messages can use names, properties, calls of members, indexes, arithmetic, and comparisons, but not lambdas, extension functions, or constructors. It does not debug coroutines specially, and it cannot replace changed classes in a running program.
 
+## Run, test, and debug Python
+
+Click the mark beside `if __name__ == "__main__":` to run or debug a file, or beside a test class or function to run its tests. DevForge uses pytest if the interpreter has it, and `unittest` otherwise. Debugging uses the `debugpy` of the interpreter; if it has none, DevForge downloads it from the Python package index.
+
 ## Open a program’s address
 
 When a program such as a Spring Boot application writes the address it listens on, a globe button beside its output opens that address in the browser. With the Spring Boot plugin, the marks beside an application's class run it as a Spring Boot application.
