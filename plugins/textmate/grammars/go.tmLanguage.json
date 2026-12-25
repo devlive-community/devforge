@@ -1,0 +1,220 @@
+{
+  "scopeName": "source.go",
+  "name": "Go",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#declarations"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#names"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.go"
+        },
+        {
+          "match": "^(//)(go:\\w+)(.*)$",
+          "captures": {
+            "1": {
+              "name": "comment.line.double-slash.go"
+            },
+            "2": {
+              "name": "keyword.other.documentation.go"
+            },
+            "3": {
+              "name": "comment.line.double-slash.go"
+            }
+          }
+        },
+        {
+          "match": "//.*$",
+          "name": "comment.line.double-slash.go"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "`",
+          "end": "`",
+          "name": "string.quoted.raw.go"
+        },
+        {
+          "begin": "\"",
+          "end": "\"|$",
+          "name": "string.quoted.double.go",
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#verbs"
+            }
+          ]
+        },
+        {
+          "match": "'(?:\\\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{3}|.)|[^'\\\\])'",
+          "name": "string.quoted.single.go"
+        }
+      ]
+    },
+    "escapes": {
+      "match": "\\\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{3}|.)",
+      "name": "constant.character.escape.go"
+    },
+    "verbs": {
+      "match": "%(?:%|[-+# 0]*(?:\\*|\\d+)?(?:\\.(?:\\*|\\d+)?)?(?:\\[\\d+\\])?[vTtbcdoOqxXUeEfFgGspw])",
+      "name": "constant.character.escape.go"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b0[xX][0-9A-Fa-f_]+(?:\\.[0-9A-Fa-f_]*)?(?:[pP][+-]?\\d+)?i?\\b",
+          "name": "constant.numeric.hex.go"
+        },
+        {
+          "match": "\\b0[bB][01_]+i?\\b",
+          "name": "constant.numeric.binary.go"
+        },
+        {
+          "match": "\\b0[oO][0-7_]+i?\\b",
+          "name": "constant.numeric.octal.go"
+        },
+        {
+          "match": "(?:\\b\\d[\\d_]*(?:\\.[\\d_]*)?|(?<![\\w.\\])])\\.\\d[\\d_]*)(?:[eE][+-]?\\d+)?i?(?![\\w])",
+          "name": "constant.numeric.decimal.go"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(package)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.package.go"
+            },
+            "2": {
+              "name": "entity.name.package.go"
+            }
+          }
+        },
+        {
+          "match": "\\b(import)\\b",
+          "name": "keyword.other.import.go"
+        },
+        {
+          "match": "\\b(type)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.go"
+            },
+            "2": {
+              "name": "entity.name.type.go"
+            }
+          }
+        },
+        {
+          "begin": "^(func)\\s*(\\()",
+          "end": "\\)\\s*([A-Za-z_]\\w*)?",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.function.go"
+            }
+          },
+          "endCaptures": {
+            "1": {
+              "name": "entity.name.function.go"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#keywords"
+            },
+            {
+              "include": "#names"
+            }
+          ]
+        },
+        {
+          "match": "\\b(func)\\b(?:\\s+([A-Za-z_]\\w*))?",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.go"
+            },
+            "2": {
+              "name": "entity.name.function.go"
+            }
+          }
+        },
+        {
+          "match": "\\b(var|const)\\b",
+          "name": "storage.type.variable.go"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(if|else|for|range|switch|case|default|break|continue|return|goto|fallthrough|select|go|defer)\\b",
+          "name": "keyword.control.go"
+        },
+        {
+          "match": "\\b(struct|interface|map|chan)\\b",
+          "name": "storage.type.go"
+        },
+        {
+          "match": "\\b(true|false|nil|iota)\\b",
+          "name": "constant.language.go"
+        },
+        {
+          "match": "\\b(bool|byte|rune|string|error|any|comparable|uintptr|u?int(?:8|16|32|64)?|float(?:32|64)|complex(?:64|128))\\b",
+          "name": "storage.type.primitive.go"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b([A-Za-z_]\\w*)(?=\\s*\\()",
+      "name": "entity.name.function.go"
+    },
+    "names": {
+      "patterns": [
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b",
+          "name": "constant.other.go"
+        },
+        {
+          "match": "\\b[A-Z]\\w*\\b",
+          "name": "entity.name.type.go"
+        }
+      ]
+    }
+  }
+}

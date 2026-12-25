@@ -1,0 +1,466 @@
+{
+  "scopeName": "source.python",
+  "name": "Python",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#decorators"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#declarations"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#names"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "match": "\\A#!.*$",
+          "name": "comment.line.shebang.python"
+        },
+        {
+          "match": "#.*$",
+          "name": "comment.line.number-sign.python"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "(?<![\\w])((?:[fF][rR]|[rR][fF]))(\"\"\")",
+          "end": "\"\"\"",
+          "name": "string.quoted.triple.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])([fF])(\"\"\")",
+          "end": "\"\"\"",
+          "name": "string.quoted.triple.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])((?:[bB][rR]|[rR][bB]|[rR]))(\"\"\")",
+          "end": "\"\"\"",
+          "name": "string.quoted.triple.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": []
+        },
+        {
+          "begin": "((?<![\\w])[uUbB])?(\"\"\")",
+          "end": "\"\"\"",
+          "name": "string.quoted.triple.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])((?:[fF][rR]|[rR][fF]))(''')",
+          "end": "'''",
+          "name": "string.quoted.triple.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])([fF])(''')",
+          "end": "'''",
+          "name": "string.quoted.triple.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])((?:[bB][rR]|[rR][bB]|[rR]))(''')",
+          "end": "'''",
+          "name": "string.quoted.triple.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": []
+        },
+        {
+          "begin": "((?<![\\w])[uUbB])?(''')",
+          "end": "'''",
+          "name": "string.quoted.triple.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])((?:[fF][rR]|[rR][fF]))(\")",
+          "end": "\"|(?<!\\\\)$",
+          "name": "string.quoted.double.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])([fF])(\")",
+          "end": "\"|(?<!\\\\)$",
+          "name": "string.quoted.double.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])((?:[bB][rR]|[rR][bB]|[rR]))(\")",
+          "end": "\"|(?<!\\\\)$",
+          "name": "string.quoted.double.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": []
+        },
+        {
+          "begin": "((?<![\\w])[uUbB])?(\")",
+          "end": "\"|(?<!\\\\)$",
+          "name": "string.quoted.double.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])((?:[fF][rR]|[rR][fF]))(')",
+          "end": "'|(?<!\\\\)$",
+          "name": "string.quoted.single.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])([fF])(')",
+          "end": "'|(?<!\\\\)$",
+          "name": "string.quoted.single.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w])((?:[bB][rR]|[rR][bB]|[rR]))(')",
+          "end": "'|(?<!\\\\)$",
+          "name": "string.quoted.single.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": []
+        },
+        {
+          "begin": "((?<![\\w])[uUbB])?(')",
+          "end": "'|(?<!\\\\)$",
+          "name": "string.quoted.single.python",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        }
+      ]
+    },
+    "escapes": {
+      "match": "\\\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|N\\{[^}]*\\}|[0-7]{1,3}|.|$)",
+      "name": "constant.character.escape.python"
+    },
+    "interpolation": {
+      "patterns": [
+        {
+          "match": "\\{\\{|\\}\\}",
+          "name": "constant.character.escape.python"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}|$",
+          "name": "meta.embedded.interpolation.python",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.python"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.python"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#braces"
+            },
+            {
+              "include": "#code"
+            }
+          ]
+        }
+      ]
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}|$",
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "decorators": {
+      "match": "^\\s*(@)\\s*([A-Za-z_][\\w.]*)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.annotation.python"
+        },
+        "2": {
+          "name": "storage.type.annotation.python"
+        }
+      }
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b0[xX][0-9A-Fa-f_]+\\b",
+          "name": "constant.numeric.hex.python"
+        },
+        {
+          "match": "\\b0[bB][01_]+\\b",
+          "name": "constant.numeric.binary.python"
+        },
+        {
+          "match": "\\b0[oO][0-7_]+\\b",
+          "name": "constant.numeric.octal.python"
+        },
+        {
+          "match": "(?:\\b\\d[\\d_]*(?:\\.[\\d_]*)?|(?<![\\w.])\\.\\d[\\d_]*)(?:[eE][+-]?\\d[\\d_]*)?[jJ]?(?![\\w])",
+          "name": "constant.numeric.decimal.python"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(class)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.class.python"
+            },
+            "2": {
+              "name": "entity.name.type.class.python"
+            }
+          }
+        },
+        {
+          "match": "\\b(?:(async)\\s+)?(def)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.python"
+            },
+            "2": {
+              "name": "storage.type.function.python"
+            },
+            "3": {
+              "name": "entity.name.function.python"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(type)(?=\\s+[A-Za-z_]\\w*\\s*[\\[=])",
+          "captures": {
+            "1": {
+              "name": "storage.type.python"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(match)\\b(?=\\s+[^=.,)\\]:].*:\\s*(?:#.*)?$|\\s*[(\\[{].*:\\s*(?:#.*)?$)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.python"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(case)\\b(?=\\s+[^=.,)\\]:].*:|\\s*[(\\[{].*:)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.python"
+            }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(import|from)\\b",
+          "name": "keyword.other.import.python"
+        },
+        {
+          "match": "\\b(if|elif|else|for|while|break|continue|return|raise|try|except|finally|with|as|in|is|not|and|or|pass|yield|await|del|assert|lambda)\\b",
+          "name": "keyword.control.python"
+        },
+        {
+          "match": "\\b(global|nonlocal|async)\\b",
+          "name": "storage.modifier.python"
+        },
+        {
+          "match": "\\b(True|False|None|NotImplemented|Ellipsis)\\b",
+          "name": "constant.language.python"
+        },
+        {
+          "match": "\\b(self|cls|super)\\b(?!\\s*=[^=])",
+          "name": "variable.language.python"
+        },
+        {
+          "match": "\\b(int|float|complex|str|bytes|bytearray|bool|list|tuple|dict|set|frozenset|object|type)\\b(?!\\s*=[^=])",
+          "name": "storage.type.primitive.python"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b([a-z_]\\w*)(?=\\s*\\()",
+      "name": "entity.name.function.python"
+    },
+    "names": {
+      "patterns": [
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b",
+          "name": "constant.other.python"
+        },
+        {
+          "match": "\\b[A-Z]\\w*\\b",
+          "name": "entity.name.type.python"
+        }
+      ]
+    }
+  }
+}

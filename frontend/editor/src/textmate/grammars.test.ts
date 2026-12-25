@@ -10,7 +10,7 @@ const dir = new URL("../../../../plugins/textmate/grammars/", import.meta.url);
 const load = (name: string) => JSON.parse(readFileSync(new URL(`${name}.tmLanguage.json`, dir), "utf8")) as RawGrammar;
 
 const registry = new Registry((pattern, reason) => assert.fail(`${pattern}: ${String(reason)}`));
-for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx", "markdown", "css", "scss", "less", "html", "vue"]) registry.add(load(name));
+for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx", "markdown", "css", "scss", "less", "html", "vue", "python", "go", "gomod"]) registry.add(load(name));
 
 /** `text` tokenized, as `piece:style` for every styled token. */
 function styled(scope: string, text: string): string[] {
@@ -316,4 +316,67 @@ test("html with code in it", () => {
 test("vue", () => {
   const out = styled("source.vue", '<script setup lang="ts">\nconst a: number = 1\n</script>\n<template>\n  <Shop v-if="a > 1" :name="b ? \'x\' : 2" @click.stop="go()" #head plain="yes">{{ a + 3 }}</Shop>\n</template>\n<style lang="scss" scoped>\n$x: 1px;\n</style>');
   has(out, ["script:keyword", "setup:property", "const:keyword", "number:keyword", "template:keyword", "Shop:keyword", "v-if:keyword", ":name:keyword", "'x':string", "2:number", "@click.stop:keyword", "go:function", "#head:keyword", '"yes":string', "{{:keyword", "3:number", "style:keyword", "scoped:property", "$x:parameter"]);
+});
+
+test("python", () => {
+  const out = styled(
+    "source.python",
+    [
+      '"""Docs',
+      'end"""',
+      "from shop import Order  # why",
+      "@app.route",
+      "class Cart(Base):",
+      "    async def total(self, n: int = 0x1F) -> float:",
+      "        if n is None: return 1_0.5e3",
+      '        print(f"sum {sum(n)}\\n", rb"\\n", MAX_SIZE)',
+      "        match = 1",
+      "        match n:",
+      "            case Order(): pass",
+    ].join("\n"),
+  );
+  for (const expected of [
+    '"""Docs:string',
+    'end""":string',
+    "from:keyword",
+    "Order:type",
+    "# why:comment",
+    "app.route:annotation",
+    "class:keyword",
+    "Cart:type",
+    "async:modifier",
+    "def:keyword",
+    "total:function",
+    "0x1F:number",
+    "1_0.5e3:number",
+    "print:function",
+    "sum:function",
+    "MAX_SIZE:constant",
+    "match:keyword",
+    "case:keyword",
+  ])
+    assert.ok(out.includes(expected), `${expected} in ${out.join(" ")}`);
+  assert.equal(out.filter((piece) => piece === "match:keyword").length, 1);
+});
+
+test("go", () => {
+  const out = styled(
+    "source.go",
+    [
+      "package main",
+      "//go:build linux",
+      "import `fmt`",
+      "type Shop struct { size int64 }",
+      "func (s *Shop) Total(n int) (float64, error) {",
+      "\tdefer close(s)",
+      "\tfor i := range 0x1F { fmt.Printf(\"%d\\n\", 'x') } /* a",
+      "b */",
+      "\treturn 1.5e3, nil",
+      "}",
+    ].join("\n"),
+  );
+  for (const expected of ["package:keyword", "go:build:keyword", "`fmt`:string", "Shop:type", "struct:keyword", "func:keyword", "Total:function", "defer:keyword", "Printf:function", "0x1F:number", "'x':string", "b */:comment", "1.5e3:number"])
+    assert.ok(out.includes(expected), `${expected} in ${out.join(" ")}`);
+  const mod = styled("source.go.mod", "module a.b/c\n\nrequire (\n\tx.y/v2 v2.1.0 // indirect\n)");
+  assert.deepEqual(mod, ["module:keyword", "require:keyword", "v2.1.0:number", "// indirect:comment"]);
 });

@@ -1,0 +1,27 @@
+{
+  "scopeName": "source.go.mod",
+  "name": "Go module",
+  "patterns": [
+    {
+      "match": "//.*$",
+      "name": "comment.line.double-slash.go-mod"
+    },
+    {
+      "match": "^\\s*(module|go|toolchain|godebug|require|exclude|replace|retract|tool|ignore|use)\\b",
+      "name": "keyword.other.go-mod"
+    },
+    {
+      "match": "=>",
+      "name": "keyword.operator.go-mod"
+    },
+    {
+      "match": "(?<![\\w./-])v\\d[\\w.+-]*",
+      "name": "constant.numeric.version.go-mod"
+    },
+    {
+      "begin": "\"",
+      "end": "\"|$",
+      "name": "string.quoted.double.go-mod"
+    }
+  ]
+}

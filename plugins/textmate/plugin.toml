@@ -90,6 +90,23 @@ escape = "\\"
 wordChars = "_"
 
 [[extensions."org.devlive.devforge.platform.language"]]
+id = "python"
+extensions = [".py", ".pyi", ".pyw"]
+lineComments = ["#"]
+strings = ['"""', "'''", '"', "'"]
+escape = "\\"
+wordChars = "_"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "go"
+extensions = [".go"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"', "'", "`"]
+escape = "\\"
+wordChars = "_"
+
+[[extensions."org.devlive.devforge.platform.language"]]
 id = "javascript"
 extensions = [".js", ".mjs", ".cjs", ".jsx"]
 lineComments = ["//"]
@@ -142,3 +159,21 @@ language = "vue"
 scopeName = "source.vue"
 grammar = "grammars/vue.tmLanguage.json"
 extensions = [".vue"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "python"
+scopeName = "source.python"
+grammar = "grammars/python.tmLanguage.json"
+extensions = [".py", ".pyi", ".pyw"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "go"
+scopeName = "source.go"
+grammar = "grammars/go.tmLanguage.json"
+extensions = [".go"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "go.mod"
+scopeName = "source.go.mod"
+grammar = "grammars/gomod.tmLanguage.json"
+filenames = ["go.mod", "go.work"]
