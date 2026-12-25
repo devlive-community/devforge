@@ -187,7 +187,8 @@ impl Host for Scout {
 
 /// The answer a run ended with, or why there is none.
 fn look_into(asker: Asker, index: usize, asked: Question) -> (bool, String) {
-    let rules = crate::ai_rules::of_project(&asker.workspace, &asker.ignore);
+    let folders = asker.agents.egress().agent_folders();
+    let (rules, told) = crate::ai_rules::of_project(&asker.workspace, &asker.ignore, &folders);
     let tools: Vec<ToolSpec> = asker
         .agents
         .specs(&asker.workspace)
@@ -217,7 +218,7 @@ fn look_into(asker: Asker, index: usize, asked: Question) -> (bool, String) {
         asker,
         index,
         title: asked.title,
-        files: BTreeSet::new(),
+        files: told.into_iter().collect(),
     };
     scout.tell(ProgressState::Running, None);
     let run = devforge_ai::agent::run(&mut scout, request, &tools, BUDGET);

@@ -1103,7 +1103,9 @@ impl Core {
         ai_agents.add_tools(crate::ai_code_tools::tools(&code, &ide));
         ai_agents.add_tool(Arc::new(crate::ai_task_list::UpdateTasks));
         ai_agents.add_tool(Arc::new(crate::ai_subagents::Investigate));
-        ai_agents.add_tool(Arc::new(crate::ai_skills::UseSkill));
+        ai_agents.add_tool(Arc::new(crate::ai_skills::UseSkill(Arc::clone(
+            ai_agents.egress(),
+        ))));
         let reading = Arc::clone(&downloads);
         let get: Arc<crate::ai_web::Get> = Arc::new(move |url, limit| {
             let read = reading.downloader()?.read_small(url, limit)?;

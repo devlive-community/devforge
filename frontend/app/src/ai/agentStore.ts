@@ -252,6 +252,12 @@ export async function slashEntries(): Promise<SlashEntry[]> {
   return (await attempt<SlashEntry[]>("aiAgent/commands", { workspace: root })) ?? [];
 }
 
+/** The project's folder with the agent's commands and skills. */
+export async function agentFolder(): Promise<string> {
+  const look = await attempt<{ folder: string | null }>("aiAgent/folder", { workspace: workspace() });
+  return look?.folder ?? ".devforge";
+}
+
 /** Adds `text` to the run of the session shown; it goes along with the next request. */
 export async function sayMore(text: string, images: Picture[] = []): Promise<boolean> {
   const { current } = useAgent.getState();

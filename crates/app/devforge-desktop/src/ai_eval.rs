@@ -407,7 +407,9 @@ fn agents(
     }));
     tools.retain(|tool| commands || tool.spec().risk != Risk::Execute);
     agents.add_tools(tools);
-    agents.add_tool(Arc::new(crate::ai_skills::UseSkill));
+    agents.add_tool(Arc::new(crate::ai_skills::UseSkill(Arc::clone(
+        agents.egress(),
+    ))));
     Ok((agents, settings))
 }
 

@@ -27,10 +27,38 @@ fn ignore() -> Ignore {
     Ignore::new([".devforge/skills/hidden/"])
 }
 
+fn folders() -> Vec<String> {
+    crate::ai_folder::folders(None)
+}
+
+fn use_skill() -> UseSkill {
+    let platform = devforge_base::PluginId::parse(crate::i18n::PLATFORM).expect("id");
+    let settings = crate::settings::SettingsService::new(&platform, None).expect("settings");
+    let store = devforge_store::Store::in_memory().expect("store");
+    UseSkill(Arc::new(
+        Egress::new(Arc::new(settings), Arc::new(store)).expect("egress"),
+    ))
+}
+
+#[test]
+fn the_folder_the_user_named_goes_before_the_other() {
+    let temp = project();
+    let commands = temp.path().join(".claude/commands");
+    std::fs::create_dir_all(&commands).expect("folder");
+    std::fs::write(commands.join("fix.md"), "Fix it the other way.\n").expect("file");
+    let folders = crate::ai_folder::folders(Some(".claude"));
+    let text = |typed: &str| called(temp.path(), &ignore(), &folders, typed).map(|(file, _)| file);
+    assert_eq!(text("/fix").as_deref(), Some(".claude/commands/fix.md"));
+    assert_eq!(
+        text("/review").as_deref(),
+        Some(".devforge/commands/review.md")
+    );
+}
+
 #[test]
 fn skills_and_commands_are_listed_with_what_they_are_for() {
     let temp = project();
-    let found: Vec<(String, String, Kind)> = all(temp.path(), &ignore())
+    let found: Vec<(String, String, Kind)> = all(temp.path(), &ignore(), &folders())
         .into_iter()
         .map(|e| (e.name, e.description, e.kind))
         .collect();
@@ -46,17 +74,18 @@ fn skills_and_commands_are_listed_with_what_they_are_for() {
         ]
     );
     assert_eq!(
-        listed(temp.path(), &ignore()).as_deref(),
+        listed(temp.path(), &ignore(), &folders()).as_deref(),
         Some("\n- release: How to release")
     );
     let empty = tempfile::tempdir().expect("temp");
-    assert_eq!(listed(empty.path(), &ignore()), None);
+    assert_eq!(listed(empty.path(), &ignore(), &folders()), None);
 }
 
 #[test]
 fn a_call_stands_for_the_text_with_its_words() {
     let temp = project();
-    let text = |typed: &str| called(temp.path(), &ignore(), typed).map(|(_, text)| text);
+    let text =
+        |typed: &str| called(temp.path(), &ignore(), &folders(), typed).map(|(_, text)| text);
     assert_eq!(
         text("/review src/a.rs").as_deref(),
         Some(
@@ -84,7 +113,7 @@ fn the_agent_reads_a_skill_by_name() {
     let temp = project();
     let (ignore, token) = (ignore(), CancellationToken::new());
     let run = |name: &str| {
-        UseSkill.run(
+        use_skill().run(
             &ToolCx {
                 root: temp.path(),
                 ignore: &ignore,

@@ -8,7 +8,15 @@ import type { SlashEntry } from "./agentModel.ts";
 
 type Builtin = "explain" | "fix" | "init" | "review" | "test";
 
-export function SlashList({ entries, active, onPick }: { entries: SlashEntry[]; active: number; onPick: (entry: SlashEntry) => void }) {
+interface Props {
+  entries: SlashEntry[];
+  /** Where the project keeps its own. */
+  folder: string;
+  active: number;
+  onPick: (entry: SlashEntry) => void;
+}
+
+export function SlashList({ entries, folder, active, onPick }: Props) {
   const { t } = useTranslation();
   return (
     <div className="shrink-0 border-t border-border text-xs">
@@ -39,7 +47,7 @@ export function SlashList({ entries, active, onPick }: { entries: SlashEntry[]; 
           })}
         </ul>
       )}
-      <p className="border-t border-border px-2 py-1 text-[11px] text-fg-subtle">{t("ai.agent.slash.hint")}</p>
+      <p className="border-t border-border px-2 py-1 text-[11px] text-fg-subtle">{t("ai.agent.slash.hint", { folder })}</p>
     </div>
   );
 }

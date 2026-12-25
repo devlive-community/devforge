@@ -100,7 +100,7 @@ pub const FINISHED: &str = "ai.agentFinished";
 /// What the model reads when a call of an unattended run would wait for someone's approval.
 const UNATTENDED: &str = "This run is unattended (a background task): no one can approve this \
 call, so it was not run. Do without it, or finish and say what is left for the user.";
-const ROLE: &str = "agent";
+const ROLE: &str = crate::ai_egress::AGENT_ROLE;
 const FALLBACK_ROLE: &str = "chat";
 const TITLE_CHARS: usize = 60;
 const ANSWER_TOKENS: u32 = 16_000;
@@ -607,7 +607,7 @@ impl Agents {
         if tool.spec().risk != Risk::Read {
             return Err(Error::new("ai.tool-approval-required").with("tool", name));
         }
-        let ignore = Egress::ignore(workspace);
+        let ignore = self.egress.agent_ignore(workspace);
         let none = |_: &Path| None;
         let open_text: &TextReader = match self.open_text.get() {
             Some(reader) => reader.as_ref(),
@@ -1221,12 +1221,13 @@ impl Agents {
                 content.insert(0, Block::text(format!("{PUT_BACK}{list}")));
             }
         }
-        let ignore = Egress::ignore(&workspace);
-        let rules = crate::ai_rules::of_project(&workspace, &ignore);
-        let skills = crate::ai_skills::listed(&workspace, &ignore);
-        if rules.is_some() {
-            files.insert(crate::ai_rules::FILE.into());
-        }
+        let ignore = self.egress.agent_ignore(&workspace);
+        let folders = self.egress.agent_folders();
+        let (rules, told) = crate::ai_rules::of_project(&workspace, &ignore, &folders);
+        files.extend(told);
+        let skills = crate::ai_skills::listed(&workspace, &ignore, &folders);
+        let (memory, index) = crate::ai_folder::memory(&workspace, &ignore, &folders[0]);
+        files.extend(index);
         let mut messages = Vec::new();
         let session = {
             let mut live = lock(&self.live);
@@ -1282,6 +1283,7 @@ impl Agents {
                 Some((SYSTEM_PROMPT.to_string(), false)),
                 rules.map(|rules| (format!("{RULES_PROMPT}\n{rules}"), false)),
                 skills.map(|skills| (format!("{SKILLS_PROMPT}{skills}"), false)),
+                Some((memory, false)),
                 Some((prompt.to_string(), true)),
             ]
             .into_iter()
@@ -1314,7 +1316,7 @@ impl Agents {
             token,
             files,
             ignore: Some(ignore),
-            rules: crate::ai_rules::Told::default(),
+            rules: crate::ai_rules::Told::new(&folders),
             unattended: task.unattended,
         };
         let agents = Arc::clone(self);
@@ -1349,7 +1351,11 @@ impl Agents {
 
     /// What can be called with a slash in `workspace`.
     pub fn commands(&self, workspace: &Path) -> Vec<crate::ai_skills::Entry> {
-        crate::ai_skills::all(workspace, &Egress::ignore(workspace))
+        crate::ai_skills::all(
+            workspace,
+            &self.egress.agent_ignore(workspace),
+            &self.egress.agent_folders(),
+        )
     }
 
     /// What `task` says to the model, with the files that go along.
@@ -1370,8 +1376,10 @@ impl Agents {
             .iter()
             .filter_map(|item| item.origin.as_ref().map(devforge_ai::Origin::label))
             .collect();
-        let ignore = Egress::ignore(&task.workspace);
-        if let Some((file, told)) = crate::ai_skills::called(&task.workspace, &ignore, text) {
+        let ignore = self.egress.agent_ignore(&task.workspace);
+        if let Some((file, told)) =
+            crate::ai_skills::called(&task.workspace, &ignore, &self.egress.agent_folders(), text)
+        {
             files.insert(file);
             content.push(Block::text(told));
         }
@@ -1628,7 +1636,7 @@ impl Host for RunHost {
     fn run(&mut self, call: &Call) -> Outcome {
         let ignore = self
             .ignore
-            .get_or_insert_with(|| Egress::ignore(&self.workspace))
+            .get_or_insert_with(|| self.agents.egress.agent_ignore(&self.workspace))
             .clone();
         if call.name == crate::ai_subagents::TOOL {
             let asker = crate::ai_subagents::Asker {
@@ -1786,6 +1794,13 @@ struct ApproveParams {
     remember: bool,
 }
 
+#[derive(Debug, Deserialize)]
+struct FolderParams {
+    workspace: Option<PathBuf>,
+    /// What to look at instead of the folder the settings name.
+    folder: Option<String>,
+}
+
 /// The `aiAgent/*` routes.
 pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
     let this = Arc::clone(agents);
@@ -1826,6 +1841,18 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
                 .map(|root| this.commands(&root))
                 .unwrap_or_default(),
         )
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/folder", move |params, _context| {
+        let params: FolderParams = from_value(params)?;
+        let folder = match params.folder {
+            Some(folder) => folder,
+            None => this.egress.agent_folders().swap_remove(0),
+        };
+        to_value(&crate::ai_folder::look(
+            params.workspace.as_deref(),
+            &folder,
+        ))
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/say", move |params, _context| {

@@ -1,5 +1,6 @@
 //! What a project tells agents about working in it: the text of its `AGENTS.md`, and of those in
-//! folders below for the files under them.
+//! folders below for the files under them. The agent's own folder ([`crate::ai_folder`]) may hold
+//! one too, and where that is `.claude`, `CLAUDE.md` counts like `AGENTS.md`.
 //!
 //! The root's goes with every task. A folder's goes along once the agent has to do with a file
 //! under it, once a run. Files the project keeps home (see [`crate::ai_paths::kept_home`]) are
@@ -15,22 +16,26 @@ use crate::ai_paths::kept_home;
 
 /// The file's name, in any folder.
 pub const FILE: &str = "AGENTS.md";
+const CLAUDE: &str = "CLAUDE.md";
 /// The most of one file that is told.
 const CHARS: usize = 20_000;
 /// The most files told at once.
 const AT_ONCE: usize = 4;
 
-/// The rules of `folder` (relative to `root`, empty for the root itself).
-fn read(root: &Path, ignore: &Ignore, folder: &str) -> Option<String> {
-    let relative = if folder.is_empty() {
-        FILE.to_string()
-    } else {
-        format!("{folder}/{FILE}")
-    };
-    if kept_home(ignore, root, &relative) {
+/// The names rules have where the agent's folders are `folders`.
+fn names(folders: &[String]) -> Vec<&'static str> {
+    let claude = folders.iter().any(|folder| folder == ".claude");
+    let mut names = vec![FILE];
+    names.extend(claude.then_some(CLAUDE));
+    names
+}
+
+/// The rules in the file at `relative`, as they are told.
+fn read(root: &Path, ignore: &Ignore, relative: &str) -> Option<String> {
+    if kept_home(ignore, root, relative) {
         return None;
     }
-    let text = std::fs::read_to_string(root.join(&relative)).ok()?;
+    let text = std::fs::read_to_string(root.join(relative)).ok()?;
     let text = text.trim();
     if text.is_empty() {
         return None;
@@ -41,19 +46,44 @@ fn read(root: &Path, ignore: &Ignore, folder: &str) -> Option<String> {
     ))
 }
 
-/// The rules of the whole project, as they are told.
-pub fn of_project(root: &Path, ignore: &Ignore) -> Option<String> {
-    read(root, ignore, "")
+/// The rules of the whole project, as they are told, and the files they are from.
+pub fn of_project(
+    root: &Path,
+    ignore: &Ignore,
+    folders: &[String],
+) -> (Option<String>, Vec<String>) {
+    let names = names(folders);
+    let own = folders
+        .iter()
+        .flat_map(|folder| names.iter().map(move |name| format!("{folder}/{name}")));
+    let files = names.iter().map(|name| (*name).to_string()).chain(own);
+    let (mut texts, mut told) = (Vec::new(), Vec::new());
+    for file in files {
+        if let Some(text) = read(root, ignore, &file) {
+            texts.push(text);
+            told.push(file);
+        }
+    }
+    ((!texts.is_empty()).then(|| texts.join("\n")), told)
 }
 
 /// The folders whose rules a run was told.
 #[derive(Debug, Default)]
 pub struct Told {
+    names: Vec<&'static str>,
     looked: HashSet<String>,
     waiting: Vec<Block>,
 }
 
 impl Told {
+    /// Nothing told yet, where the agent's folders are `folders`.
+    pub fn new(folders: &[String]) -> Self {
+        Self {
+            names: names(folders),
+            ..Self::default()
+        }
+    }
+
     /// Looks for rules in the folders `files` (relative to `root`) are in.
     pub fn touch<'a>(
         &mut self,
@@ -67,10 +97,13 @@ impl Told {
                 if self.waiting.len() >= AT_ONCE {
                     return;
                 }
-                if self.looked.insert(folder.to_string())
-                    && let Some(text) = read(root, ignore, folder)
-                {
-                    self.waiting.push(Block::text(text));
+                if !self.looked.insert(folder.to_string()) {
+                    continue;
+                }
+                for name in &self.names {
+                    if let Some(text) = read(root, ignore, &format!("{folder}/{name}")) {
+                        self.waiting.push(Block::text(text));
+                    }
                 }
             }
         }

@@ -41,6 +41,11 @@ pub const PROTECTED: &[&str] = &[
     ".devforge/ai.toml",
     ".devforge/aiignore",
     ".devforge/mcp.json",
+    // What other agents may do, and the programs they start.
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".codex/config.toml",
+    ".mcp.json",
 ];
 
 /// A problem in an open file.

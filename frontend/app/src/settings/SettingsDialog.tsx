@@ -22,6 +22,7 @@ import { NetworkCheck } from "./NetworkCheck.tsx";
 import { PathField } from "./PathField.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
+import { AgentFolder } from "./AgentFolder.tsx";
 import { ToolWindowButtons } from "./ToolWindowButtons.tsx";
 import { UpdateChannel } from "../updates/Updates.tsx";
 import { TelemetryUsage } from "../telemetry/Telemetry.tsx";
@@ -150,6 +151,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "toolWindowButtons":
       field = <ToolWindowButtons value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      break;
+    case "agentFolder":
+      field = <AgentFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
       break;
     case "capabilityRoutes":
       field = <CapabilityRoutes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

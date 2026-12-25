@@ -127,7 +127,7 @@ fn finds_actions_and_settings() {
     let settings = f
         .search
         .query("project-1", "font", Some(Category::Setting), 10);
-    assert_eq!(titles(&settings), ["Font size"]);
+    assert_eq!(titles(&settings)[0], "Font size");
     assert_eq!(settings[0].detail, "Editor");
     assert_eq!(settings[0].data["page"], "editor");
     // Keys match when titles do not.

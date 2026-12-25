@@ -69,6 +69,8 @@ const AUDIT_LIMIT: i64 = 10_000;
 
 /// The user's settings that make their layer.
 pub const ENABLED: &str = "ai.enabled";
+/// The role the agent asks in.
+pub const AGENT_ROLE: &str = "agent";
 pub const WEB: &str = "ai.web";
 pub const AGENT_MODE: &str = "ai.agentMode";
 pub const TERMINAL: &str = "ai.terminal";
@@ -95,6 +97,13 @@ pub struct Exchange {
     /// The files whose text it carries, relative to the workspace (`src/a.rs` or `src/a.rs:3-9`).
     #[serde(default)]
     pub files: Vec<String>,
+}
+
+impl Exchange {
+    /// Whether the agent asks, whose own folders' Markdown may go out.
+    fn agent(&self) -> bool {
+        self.role == AGENT_ROLE
+    }
 }
 
 /// One request in the audit log.
@@ -295,13 +304,33 @@ impl Egress {
         ignore
     }
 
+    /// The folders of a project that are the agent's, the one the user named first.
+    pub fn agent_folders(&self) -> Vec<String> {
+        let setting = self.setting(crate::ai_folder::SETTING);
+        crate::ai_folder::folders(setting.as_ref().and_then(Value::as_str))
+    }
+
+    /// As [`Egress::ignore`], for the agent: the Markdown of its folders may go out although
+    /// Git ignores them.
+    pub fn agent_ignore(&self, root: &Path) -> Ignore {
+        let mut ignore = Ignore::default();
+        let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
+        ignore.add(&read(".gitignore"));
+        ignore.add(&crate::ai_folder::taken_back(&self.agent_folders()));
+        ignore.add(&read(PROJECT_IGNORE));
+        ignore
+    }
+
     /// Refuses `exchange` when one of its files is kept home. Errors: `ai.policy-blocked`
     /// (`path`).
     pub fn check_files(exchange: &Exchange) -> Result<()> {
         let Some(root) = &exchange.workspace else {
             return Ok(());
         };
-        let ignore = Self::ignore(root);
+        Self::check(exchange, root, &Self::ignore(root))
+    }
+
+    fn check(exchange: &Exchange, root: &Path, ignore: &Ignore) -> Result<()> {
         for file in &exchange.files {
             let path = file
                 .rsplit_once(':')
@@ -312,7 +341,7 @@ impl Egress {
                         file.as_str()
                     }
                 });
-            if kept_home(&ignore, root, path) {
+            if kept_home(ignore, root, path) {
                 return Err(Error::new("ai.policy-blocked").with("path", path));
             }
         }
@@ -322,7 +351,10 @@ impl Egress {
     fn gate(&self, exchange: &Exchange, route: &Route) -> Result<()> {
         self.policy(exchange.workspace.as_deref())?
             .allows(&route.provider)?;
-        Self::check_files(exchange)
+        match &exchange.workspace {
+            Some(root) if exchange.agent() => Self::check(exchange, root, &self.agent_ignore(root)),
+            _ => Self::check_files(exchange),
+        }
     }
 
     fn begin(

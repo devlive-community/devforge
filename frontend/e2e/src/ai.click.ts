@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { open, openFile } from "./app.ts";
+import { choose, open, openFile } from "./app.ts";
 
 interface Asked {
   messages: { role: string; content: unknown }[];
@@ -370,6 +370,51 @@ test("a command of the project, a picture and a web page reach the model", async
     await app.close();
     server.close();
     site.close();
+  }
+});
+
+test("the agent works from the folder the user chooses", async () => {
+  let asked = "";
+  const { server, url } = await model((request) => {
+    asked = JSON.stringify(request.messages);
+    return { delta: { role: "assistant", content: "Looked." }, finish: "stop" };
+  });
+  const files = {
+    ".gitignore": ".claude/\n",
+    ".claude/CLAUDE.md": "Always test first.\n",
+    ".claude/commands/look.md": "Look around closely.\n",
+    ".claude/memory/MEMORY.md": "- The build needs JDK 21\n",
+  };
+  const app = await open(files, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await choose(page, "File", "Settings…");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    const row = dialog.locator("div.border-b", { hasText: "ai.agentFolder" });
+    await row.getByText("This project has no .devforge yet").waitFor();
+    await row.getByRole("textbox").fill("../elsewhere");
+    await row.getByRole("textbox").press("Enter");
+    await row.getByText("Give a folder inside the project").waitFor();
+    await row.getByRole("button", { name: "Browse" }).click();
+    await page.getByRole("menuitem", { name: ".claude" }).click();
+    await row.getByText("Commands: 1, skills: 0, remembered: 1").waitFor();
+    assert.notEqual(await row.getByRole("textbox").getAttribute("aria-invalid"), "true");
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("/look");
+    await window.getByRole("option", { name: "/look" }).waitFor();
+    await window.getByText("Add your own: .claude/commands/name.md").waitFor();
+    await box.press("Escape");
+    await box.press("Enter");
+    await window.getByText("Looked.").waitFor({ timeout: 30_000 });
+    for (const told of ["Always test first.", "Look around closely.", "The build needs JDK 21"]) assert.ok(asked.includes(told), told);
+  } finally {
+    await app.close();
+    server.close();
   }
 });
 

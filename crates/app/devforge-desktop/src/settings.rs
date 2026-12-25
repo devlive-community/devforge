@@ -460,6 +460,13 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.terminal",
                         "description": "settings.ai.terminalHint", "x-order": 5
                     },
+                    // Relative to the project; see ai_folder.rs.
+                    "agentFolder": {
+                        "type": "string", "default": ".devforge",
+                        "x-control": "agentFolder",
+                        "title": "settings.ai.agentFolder",
+                        "description": "settings.ai.agentFolderHint", "x-order": 5
+                    },
                     "saveBodies": {
                         "type": "boolean", "default": false,
                         "title": "settings.ai.saveBodies",

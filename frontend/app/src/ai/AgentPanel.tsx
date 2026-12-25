@@ -69,6 +69,7 @@ import {
   openSession,
   sayMore,
   setMode,
+  agentFolder,
   slashEntries,
   startBehind,
   startTask,
@@ -326,6 +327,7 @@ export function AgentPanel() {
   const [sending, setSending] = useState(false);
   const [pictures, setPictures] = useState<Picture[]>([]);
   const [entries, setEntries] = useState<SlashEntry[]>([]);
+  const [folder, setFolder] = useState(".devforge");
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState(false);
   const files = useRef<HTMLInputElement>(null);
@@ -368,7 +370,12 @@ export function AgentPanel() {
   const slashed = text.startsWith("/");
   useEffect(() => {
     setClosed(false);
-    if (slashed) void slashEntries().then(setEntries);
+    if (!slashed) return;
+    // Told together, so the list has its last words from the start.
+    void Promise.all([slashEntries(), agentFolder()]).then(([found, named]) => {
+      setFolder(named);
+      setEntries(found);
+    });
   }, [slashed]);
   const matches = closed ? [] : slashMatches(text, entries);
   // Shown while a name is typed, also when nothing has it: what can be typed is said there.
@@ -438,7 +445,7 @@ export function AgentPanel() {
 
   const composer = (
     <>
-      {listing ? <SlashList entries={matches} active={chosen} onPick={pick} /> : null}
+      {listing ? <SlashList entries={matches} folder={folder} active={chosen} onPick={pick} /> : null}
       <div
         {...fileDrop(setText, { mentions: true, onFiles: (found) => void attach(found) })}
         className="flex shrink-0 flex-col gap-1.5 border-t border-border p-2"
