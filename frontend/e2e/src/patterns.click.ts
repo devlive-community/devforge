@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { open } from "./app.ts";
+import { open, toolWindow } from "./app.ts";
 
 const TWICE = `{
     int total = first + second;
@@ -21,7 +21,7 @@ test("Java code is found by its structure, replaced and compared", async () => {
   const { page } = app;
   const patient = { timeout: 30_000 };
   try {
-    await page.getByRole("button", { name: "Java Patterns" }).first().click();
+    await toolWindow(page, "Java Patterns");
     await page.getByRole("textbox", { name: "Pattern", exact: true }).click();
     await page.keyboard.type("$a$ equals");
     await page.getByRole("button", { name: "Search", exact: true }).click();

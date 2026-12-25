@@ -30,7 +30,8 @@ test("JSON becomes a record, an expression is tried and a time converted", async
     await page.getByRole("combobox", { name: "Conversion" }).click();
     await page.getByRole("option", { name: "Time" }).click();
     await page.getByRole("textbox", { name: "A timestamp or a date" }).fill("1700000000");
-    await page.getByText("2023-11-14 22:13:20 +00:00").waitFor(patient);
+    // Twice where the computer is on that time itself.
+    await page.getByText("2023-11-14 22:13:20 +00:00").first().waitFor(patient);
   } finally {
     await app.close();
   }

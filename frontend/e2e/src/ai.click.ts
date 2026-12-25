@@ -684,6 +684,9 @@ test("the agent commits the files it names once that is approved", async () => {
   const app = await open({ "a.txt": "x\n", "b.txt": "y\n" }, { settings: settings(url), git: true });
   const { page } = app;
   try {
+    for (const [key, value] of [["user.name", "Click Test"], ["user.email", "click@example.com"], ["commit.gpgsign", "false"]] as const) {
+      execFileSync("git", ["config", key, value], { cwd: app.project });
+    }
     writeFileSync(join(app.project, "a.txt"), "x and more\n");
     writeFileSync(join(app.project, "b.txt"), "not this\n");
     await page.getByRole("button", { name: "AI Agent", exact: true }).click();
