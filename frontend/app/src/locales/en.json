@@ -211,6 +211,9 @@
       "type-mismatch": "The setting {key} has a value of the wrong type: {reason}",
       "sync": {
         "io": "The shared settings folder cannot be used: {reason}"
+      },
+      "detect": {
+        "unavailable": "Programs cannot be looked for yet"
       }
     },
     "search": {
@@ -1306,6 +1309,17 @@
       "others": "{count, plural, =0 {No other computer uses this folder yet} one {Shared with # other computer} other {Shared with # other computers}}",
       "at": "Last compared at {time}",
       "left": "Appearance, editor, template, and system settings, shortcuts, and the switches, numbers, and choices of plugins are synced. Network and AI settings, passwords, paths, and installed plugins are not."
+    },
+    "path": {
+      "browse": "Browse",
+      "chooseFile": "Choose the program…",
+      "chooseFolder": "Choose a folder…",
+      "looking": "Looking for it…",
+      "found": "Found: {path}",
+      "none": "Not found on this computer. Install it or choose it here",
+      "downloads": "Not found on this computer. DevForge downloads its own",
+      "uses": "In use: {path}",
+      "missing": "Nothing usable at {path}"
     }
   },
   "plugins": {

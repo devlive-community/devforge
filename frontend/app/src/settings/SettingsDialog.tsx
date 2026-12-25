@@ -19,6 +19,7 @@ import { AiRoles } from "./AiRoles.tsx";
 import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
 import { LiveTemplates } from "./LiveTemplates.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
+import { PathField } from "./PathField.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
 import { UpdateChannel } from "../updates/Updates.tsx";
@@ -149,6 +150,18 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
     case "capabilityRoutes":
       field = <CapabilityRoutes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
+    case "path":
+      field = (
+        <PathField
+          settingKey={property.key}
+          value={property.value}
+          want={control.want}
+          detects={control.detects}
+          disabled={disabled}
+          onCommit={(value) => onSet(property.key, value)}
+        />
+      );
+      break;
     case "select":
       field = (
         <Select
@@ -182,7 +195,7 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
         {property.invalid && <p className="mt-0.5 text-xs text-warning">{t("settings.invalidStored")}</p>}
         <p className="mt-0.5 font-mono text-[11px] text-fg-subtle">{property.key}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className={`flex shrink-0 gap-1 ${control.kind === "path" ? "items-start" : "items-center"}`}>
         {field}
         <IconButton
           size="sm"

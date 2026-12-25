@@ -108,6 +108,7 @@ fn serves_app_info_after_the_handshake() {
     // What plugin windows ask for; nobody chose anything.
     for (method, params) in [
         ("shell/pickFile", Value::Null),
+        ("shell/pickFolder", Value::Null),
         ("shell/saveFile", serde_json::json!({ "name": "rows.csv" })),
     ] {
         let chosen = client.request(method, params, None).expect("dialog");

@@ -53,6 +53,7 @@ use crate::run_configurations::RunTypes;
 use crate::run_history::RunHistory;
 use crate::search::Search;
 use crate::sessions::Windows;
+use crate::setting_paths::SettingPaths;
 use crate::settings::SettingsService;
 use crate::settings_sync::SettingsSync;
 use crate::shared_indexes::SHARED_URL_KEY;
@@ -113,6 +114,7 @@ pub struct Core {
     hot_exit: Arc<HotExit>,
     onboarding: Arc<Onboarding>,
     settings_sync: Arc<SettingsSync>,
+    setting_paths: Arc<SettingPaths>,
     licensing: Arc<Licensing>,
     marketplace: Arc<Marketplace>,
     updater: Arc<Updater>,
@@ -636,6 +638,18 @@ impl Core {
                 .ok_or_else(|| devforge_base::Error::new("run.unavailable"))?
                 .call_code_within(plugin, implementation, method, args, timeout)
         });
+        // Programs and folders that settings name, which plugins find.
+        let setting_paths = Arc::new(SettingPaths::new(
+            Arc::clone(&settings),
+            Arc::clone(projects.shell()),
+        ));
+        let reach = Arc::downgrade(&plugins);
+        setting_paths.set_caller(move |plugin, implementation, method, args, timeout| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("settings.detect.unavailable"))?
+                .call_code_within(plugin, implementation, method, args, timeout)
+        });
         // Debug adapters plugins declare, and the sessions of what is debugged.
         let debug_adapters = Arc::new(DebugAdapters::default());
         plugins.set_debug_adapters(Arc::clone(&debug_adapters));
@@ -1110,6 +1124,7 @@ impl Core {
             hot_exit,
             onboarding,
             settings_sync,
+            setting_paths,
             licensing,
             marketplace,
             updater,
@@ -1429,6 +1444,7 @@ impl Core {
         self.quit.serve(&mut router)?;
         self.views.serve(window, &mut router)?;
         self.settings.serve(&mut router)?;
+        self.setting_paths.serve(window, &mut router)?;
         self.search.serve(window, &mut router)?;
         self.find_in_files.serve(window, &mut router)?;
         self.inspection.serve(window, &mut router)?;

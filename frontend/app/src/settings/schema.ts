@@ -21,6 +21,8 @@ export type Control =
   | { kind: "select"; options: { value: string; title: string | null }[] }
   | { kind: "number"; integer: boolean; minimum: number | null; maximum: number | null }
   | { kind: "text" }
+  /** A program or a folder of this computer, which the plugin may find by itself. */
+  | { kind: "path"; want: "file" | "directory"; detects: boolean }
   | { kind: "list" }
   | { kind: "json" };
 
@@ -69,8 +71,11 @@ export function controlFor(schema: Schema): Control {
         minimum: typeof schema.minimum === "number" ? schema.minimum : null,
         maximum: typeof schema.maximum === "number" ? schema.maximum : null,
       };
-    case "string":
-      return { kind: "text" };
+    case "string": {
+      const want = schema["x-choices"];
+      if (want !== "file" && want !== "directory") return { kind: "text" };
+      return { kind: "path", want, detects: typeof schema["x-detect"] === "string" };
+    }
     case "array": {
       const items = schema.items as Schema | undefined;
       return items && types(items).includes("string") ? { kind: "list" } : { kind: "json" };

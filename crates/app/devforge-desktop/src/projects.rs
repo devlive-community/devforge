@@ -186,6 +186,10 @@ impl Projects {
             Ok(json!({ "path": this.shell.pick_file(project.as_deref()) }))
         })?;
         let this = Arc::clone(self);
+        router.request("shell/pickFolder", move |_params, _context| {
+            Ok(json!({ "path": this.shell.pick_folder() }))
+        })?;
+        let this = Arc::clone(self);
         router.request("shell/saveFile", move |params, _context| {
             #[derive(Deserialize)]
             struct Args {

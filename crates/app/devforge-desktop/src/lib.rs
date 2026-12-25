@@ -86,6 +86,7 @@ mod run_history;
 mod scratches;
 mod search;
 mod sessions;
+mod setting_paths;
 mod settings;
 mod settings_sync;
 mod shared_indexes;
