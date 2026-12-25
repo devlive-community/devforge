@@ -1,0 +1,110 @@
+{
+  "scopeName": "source.cmake",
+  "name": "CMake",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#commands"
+    },
+    {
+      "include": "#variables"
+    },
+    {
+      "include": "#words"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "begin": "#\\[(=*)\\[",
+          "end": "\\]\\1\\]",
+          "name": "comment.block.cmake"
+        },
+        {
+          "match": "#.*$",
+          "name": "comment.line.number-sign.cmake"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\\[(=*)\\[",
+          "end": "\\]\\1\\]",
+          "name": "string.quoted.raw.cmake"
+        },
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.cmake",
+          "patterns": [
+            {
+              "match": "\\\\.",
+              "name": "constant.character.escape.cmake"
+            },
+            {
+              "include": "#variables"
+            }
+          ]
+        }
+      ]
+    },
+    "variables": {
+      "match": "\\$(?:ENV|CACHE)?\\{[\\w./+-]*\\}",
+      "name": "variable.other.cmake"
+    },
+    "commands": {
+      "patterns": [
+        {
+          "match": "(?i)\\b(?:if|elseif|else|endif|foreach|endforeach|while|endwhile|break|continue|return)\\b(?=\\s*\\()",
+          "name": "keyword.control.cmake"
+        },
+        {
+          "match": "(?i)\\b(function|macro)\\s*\\(\\s*([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.cmake"
+            },
+            "2": {
+              "name": "entity.name.function.cmake"
+            }
+          }
+        },
+        {
+          "match": "(?i)\\b(?:endfunction|endmacro)\\b(?=\\s*\\()",
+          "name": "storage.type.function.cmake"
+        },
+        {
+          "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()",
+          "name": "entity.name.function.cmake"
+        }
+      ]
+    },
+    "words": {
+      "patterns": [
+        {
+          "match": "\\b(?:ON|OFF|TRUE|FALSE|YES|NO)\\b",
+          "name": "constant.language.cmake"
+        },
+        {
+          "match": "\\b(?:PUBLIC|PRIVATE|INTERFACE)\\b",
+          "name": "storage.modifier.cmake"
+        },
+        {
+          "match": "\\b\\d+(?:\\.\\d+)*\\b",
+          "name": "constant.numeric.cmake"
+        },
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b",
+          "name": "constant.other.cmake"
+        }
+      ]
+    }
+  }
+}

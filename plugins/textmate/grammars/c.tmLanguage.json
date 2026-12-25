@@ -1,0 +1,234 @@
+{
+  "scopeName": "source.c",
+  "name": "C",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#preprocessor"
+        },
+        {
+          "include": "#attributes"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#declarations"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#names"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.c"
+        },
+        {
+          "match": "//.*$",
+          "name": "comment.line.double-slash.c"
+        }
+      ]
+    },
+    "preprocessor": {
+      "patterns": [
+        {
+          "begin": "^\\s*(#)\\s*(include(?:_next)?|import)\\b",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.directive.c"
+            },
+            "2": {
+              "name": "keyword.control.directive.c"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "match": "<[^>]*>|\"[^\"]*\"",
+              "name": "string.quoted.other.include.c"
+            }
+          ]
+        },
+        {
+          "match": "^\\s*(#\\s*(?:define|undef|ifdef|ifndef|elifdef|elifndef))\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.c"
+            },
+            "2": {
+              "name": "constant.other.c"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(#\\s*(?:error|warning|pragma|line))\\b(.*)$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.c"
+            },
+            "2": {
+              "name": "string.unquoted.c"
+            }
+          }
+        },
+        {
+          "match": "^\\s*#\\s*(?:if|elif|else|endif)\\b",
+          "name": "keyword.control.directive.c"
+        },
+        {
+          "match": "\\bdefined\\b",
+          "name": "keyword.control.directive.c"
+        }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "begin": "\\[\\[",
+          "end": "\\]\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.annotation.c"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.annotation.c"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#strings"
+            },
+            {
+              "match": "[A-Za-z_]\\w*",
+              "name": "storage.type.annotation.c"
+            }
+          ]
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\\b(?:u8|[LuU])\"|\"",
+          "end": "\"|(?<!\\\\)$",
+          "name": "string.quoted.double.c",
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "match": "%(?:%|[-+# 0]*(?:\\*|\\d+)?(?:\\.(?:\\*|\\d+)?)?(?:hh|h|ll|l|j|z|t|L)?[diouxXfFeEgGaAcspn])",
+              "name": "constant.character.escape.c"
+            }
+          ]
+        },
+        {
+          "match": "(?:\\b(?:u8|[LuU]))?'(?:\\\\(?:x[0-9A-Fa-f]+|u[0-9A-Fa-f]{4}|[0-7]{1,3}|.)|[^'\\\\])+'",
+          "name": "string.quoted.single.c"
+        }
+      ]
+    },
+    "escapes": {
+      "match": "\\\\(?:x[0-9A-Fa-f]+|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{1,3}|.|$)",
+      "name": "constant.character.escape.c"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b0[xX][0-9A-Fa-f']+(?:\\.[0-9A-Fa-f']*)?(?:[pP][+-]?\\d+)?[uUlLzZfF]*\\b",
+          "name": "constant.numeric.hex.c"
+        },
+        {
+          "match": "\\b0[bB][01']+[uUlLzZ]*\\b",
+          "name": "constant.numeric.binary.c"
+        },
+        {
+          "match": "(?:\\b\\d[\\d']*(?:\\.[\\d']*)?|(?<![\\w.\\])])\\.\\d[\\d']*)(?:[eE][+-]?\\d+)?(?:[uUlLzZ]+|[fF](?:16|32|64|128)?)?(?!\\w)",
+          "name": "constant.numeric.decimal.c"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(struct|union|enum)\\s+(?:\\[\\[[^\\]]*\\]\\]\\s*)?([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.c"
+            },
+            "2": {
+              "name": "entity.name.type.c"
+            }
+          }
+        },
+        {
+          "match": "\\b(?:struct|union|enum)\\b",
+          "name": "storage.type.c"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(?:if|else|for|while|do|switch|case|default|break|continue|return|goto|sizeof|_Static_assert|_Alignof|_Generic)\\b",
+          "name": "keyword.control.c"
+        },
+        {
+          "match": "\\b(?:static|extern|const|volatile|inline|register|typedef|restrict|_Atomic|_Noreturn|_Thread_local|constexpr)\\b",
+          "name": "storage.modifier.c"
+        },
+        {
+          "match": "\\b(?:true|false|NULL)\\b",
+          "name": "constant.language.c"
+        },
+        {
+          "match": "\\b(?:void|char|short|int|long|float|double|signed|unsigned|bool|size_t|ssize_t|ptrdiff_t|u?intptr_t|u?int(?:_fast|_least)?(?:8|16|32|64)_t|wchar_t|_Bool|_Complex|FILE)\\b",
+          "name": "storage.type.primitive.c"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()",
+      "name": "entity.name.function.c"
+    },
+    "names": {
+      "patterns": [
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b",
+          "name": "constant.other.c"
+        },
+        {
+          "match": "\\b[A-Z]\\w*\\b",
+          "name": "entity.name.type.c"
+        }
+      ]
+    }
+  }
+}

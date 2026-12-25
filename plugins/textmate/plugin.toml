@@ -107,6 +107,33 @@ escape = "\\"
 wordChars = "_"
 
 [[extensions."org.devlive.devforge.platform.language"]]
+id = "rust"
+extensions = [".rs"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"']
+escape = "\\"
+wordChars = "_"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "c"
+extensions = [".c"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"', "'"]
+escape = "\\"
+wordChars = "_"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "cpp"
+extensions = [".cpp", ".cc", ".cxx", ".c++", ".h", ".hpp", ".hh", ".hxx", ".h++", ".ipp", ".inl"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"', "'"]
+escape = "\\"
+wordChars = "_"
+
+[[extensions."org.devlive.devforge.platform.language"]]
 id = "javascript"
 extensions = [".js", ".mjs", ".cjs", ".jsx"]
 lineComments = ["//"]
@@ -177,3 +204,28 @@ language = "go.mod"
 scopeName = "source.go.mod"
 grammar = "grammars/gomod.tmLanguage.json"
 filenames = ["go.mod", "go.work"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "rust"
+scopeName = "source.rust"
+grammar = "grammars/rust.tmLanguage.json"
+extensions = [".rs"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "c"
+scopeName = "source.c"
+grammar = "grammars/c.tmLanguage.json"
+extensions = [".c"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "cpp"
+scopeName = "source.cpp"
+grammar = "grammars/cpp.tmLanguage.json"
+extensions = [".cpp", ".cc", ".cxx", ".c++", ".h", ".hpp", ".hh", ".hxx", ".h++", ".ipp", ".inl"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "cmake"
+scopeName = "source.cmake"
+grammar = "grammars/cmake.tmLanguage.json"
+extensions = [".cmake"]
+filenames = ["CMakeLists.txt"]

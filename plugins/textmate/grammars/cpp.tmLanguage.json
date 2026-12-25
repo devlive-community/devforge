@@ -1,0 +1,268 @@
+{
+  "scopeName": "source.cpp",
+  "name": "C++",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#preprocessor"
+        },
+        {
+          "include": "#attributes"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#declarations"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#names"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.cpp"
+        },
+        {
+          "match": "//.*$",
+          "name": "comment.line.double-slash.cpp"
+        }
+      ]
+    },
+    "preprocessor": {
+      "patterns": [
+        {
+          "begin": "^\\s*(#)\\s*(include(?:_next)?|import)\\b",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.directive.cpp"
+            },
+            "2": {
+              "name": "keyword.control.directive.cpp"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "match": "<[^>]*>|\"[^\"]*\"",
+              "name": "string.quoted.other.include.cpp"
+            }
+          ]
+        },
+        {
+          "match": "^\\s*(#\\s*(?:define|undef|ifdef|ifndef|elifdef|elifndef))\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.cpp"
+            },
+            "2": {
+              "name": "constant.other.cpp"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(#\\s*(?:error|warning|pragma|line))\\b(.*)$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.cpp"
+            },
+            "2": {
+              "name": "string.unquoted.cpp"
+            }
+          }
+        },
+        {
+          "match": "^\\s*#\\s*(?:if|elif|else|endif)\\b",
+          "name": "keyword.control.directive.cpp"
+        },
+        {
+          "match": "\\bdefined\\b",
+          "name": "keyword.control.directive.cpp"
+        }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "begin": "\\[\\[",
+          "end": "\\]\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.annotation.cpp"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.annotation.cpp"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#strings"
+            },
+            {
+              "match": "[A-Za-z_]\\w*",
+              "name": "storage.type.annotation.cpp"
+            }
+          ]
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "(?:\\b(?:u8|[LuU]))?\\bR\"([^()\\\\\\s]{0,16})\\(",
+          "end": "\\)\\1\"",
+          "name": "string.quoted.raw.cpp"
+        },
+        {
+          "begin": "\\b(?:u8|[LuU])\"|\"",
+          "end": "\"|(?<!\\\\)$",
+          "name": "string.quoted.double.cpp",
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "match": "%(?:%|[-+# 0]*(?:\\*|\\d+)?(?:\\.(?:\\*|\\d+)?)?(?:hh|h|ll|l|j|z|t|L)?[diouxXfFeEgGaAcspn])",
+              "name": "constant.character.escape.cpp"
+            }
+          ]
+        },
+        {
+          "match": "(?:\\b(?:u8|[LuU]))?'(?:\\\\(?:x[0-9A-Fa-f]+|u[0-9A-Fa-f]{4}|[0-7]{1,3}|.)|[^'\\\\])+'",
+          "name": "string.quoted.single.cpp"
+        }
+      ]
+    },
+    "escapes": {
+      "match": "\\\\(?:x[0-9A-Fa-f]+|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{1,3}|.|$)",
+      "name": "constant.character.escape.cpp"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b0[xX][0-9A-Fa-f']+(?:\\.[0-9A-Fa-f']*)?(?:[pP][+-]?\\d+)?[uUlLzZfF]*\\b",
+          "name": "constant.numeric.hex.cpp"
+        },
+        {
+          "match": "\\b0[bB][01']+[uUlLzZ]*\\b",
+          "name": "constant.numeric.binary.cpp"
+        },
+        {
+          "match": "(?:\\b\\d[\\d']*(?:\\.[\\d']*)?|(?<![\\w.\\])])\\.\\d[\\d']*)(?:[eE][+-]?\\d+)?(?:[uUlLzZ]+|[fF](?:16|32|64|128)?)?(?!\\w)",
+          "name": "constant.numeric.decimal.cpp"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(namespace)\\s+([A-Za-z_][\\w:]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.cpp"
+            },
+            "2": {
+              "name": "entity.name.package.cpp"
+            }
+          }
+        },
+        {
+          "match": "\\b(enum)\\s+(class|struct)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.cpp"
+            },
+            "2": {
+              "name": "storage.type.cpp"
+            },
+            "3": {
+              "name": "entity.name.type.cpp"
+            }
+          }
+        },
+        {
+          "match": "\\b(struct|union|enum|class|concept)\\s+(?:\\[\\[[^\\]]*\\]\\]\\s*)?([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.cpp"
+            },
+            "2": {
+              "name": "entity.name.type.cpp"
+            }
+          }
+        },
+        {
+          "match": "\\b(?:struct|union|enum|class|concept|namespace|template|typename|using)\\b",
+          "name": "storage.type.cpp"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(?:if|else|for|while|do|switch|case|default|break|continue|return|goto|sizeof|try|catch|throw|new|delete|co_await|co_return|co_yield|and|or|not|alignof|decltype|typeid|noexcept|static_assert|static_cast|dynamic_cast|const_cast|reinterpret_cast|operator)\\b",
+          "name": "keyword.control.cpp"
+        },
+        {
+          "match": "\\b(?:static|extern|const|volatile|inline|register|typedef|restrict|constexpr|consteval|constinit|mutable|virtual|explicit|friend|final|override|public|private|protected|thread_local|export)\\b",
+          "name": "storage.modifier.cpp"
+        },
+        {
+          "match": "\\b(?:true|false|nullptr|NULL)\\b",
+          "name": "constant.language.cpp"
+        },
+        {
+          "match": "\\bthis\\b",
+          "name": "variable.language.cpp"
+        },
+        {
+          "match": "\\b(?:void|char|short|int|long|float|double|signed|unsigned|bool|size_t|ssize_t|ptrdiff_t|u?intptr_t|u?int(?:_fast|_least)?(?:8|16|32|64)_t|wchar_t|char8_t|char16_t|char32_t|auto)\\b",
+          "name": "storage.type.primitive.cpp"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()",
+      "name": "entity.name.function.cpp"
+    },
+    "names": {
+      "patterns": [
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b",
+          "name": "constant.other.cpp"
+        },
+        {
+          "match": "\\b[A-Z]\\w*\\b",
+          "name": "entity.name.type.cpp"
+        }
+      ]
+    }
+  }
+}

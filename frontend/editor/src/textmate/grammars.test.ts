@@ -10,7 +10,7 @@ const dir = new URL("../../../../plugins/textmate/grammars/", import.meta.url);
 const load = (name: string) => JSON.parse(readFileSync(new URL(`${name}.tmLanguage.json`, dir), "utf8")) as RawGrammar;
 
 const registry = new Registry((pattern, reason) => assert.fail(`${pattern}: ${String(reason)}`));
-for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx", "markdown", "css", "scss", "less", "html", "vue", "python", "go", "gomod"]) registry.add(load(name));
+for (const name of ["java", "json", "xml", "properties", "yaml", "groovy", "kotlin", "js", "ts", "tsx", "markdown", "css", "scss", "less", "html", "vue", "python", "go", "gomod", "rust", "c", "cpp", "cmake"]) registry.add(load(name));
 
 /** `text` tokenized, as `piece:style` for every styled token. */
 function styled(scope: string, text: string): string[] {
@@ -379,4 +379,55 @@ test("go", () => {
     assert.ok(out.includes(expected), `${expected} in ${out.join(" ")}`);
   const mod = styled("source.go.mod", "module a.b/c\n\nrequire (\n\tx.y/v2 v2.1.0 // indirect\n)");
   assert.deepEqual(mod, ["module:keyword", "require:keyword", "v2.1.0:number", "// indirect:comment"]);
+});
+
+/** Each of `expected` is among the styled pieces of `text`. */
+function styles(scope: string, text: string[], expected: string[]): void {
+  const out = styled(scope, text.join("\n"));
+  for (const one of expected) assert.ok(out.includes(one), `${one} in ${out.join(" ")}`);
+}
+
+test("rust", () => {
+  styles(
+    "source.rust",
+    [
+      "/// Docs",
+      "/* a /* b */ c */ use std::io;",
+      "#[derive(Debug)]",
+      "pub struct Shop<'a> { name: &'a str }",
+      "impl Shop<'_> {",
+      "    pub fn total(&self) -> u32 { if ok { println!(\"{x} \\n\") } else { 1_000u32 } }",
+      "}",
+      "const LIMIT: char = 'x';",
+      'let raw = r#"a " b"#; let after = 0xFF;',
+    ],
+    ["/// Docs:comment", "use:keyword", "derive:annotation", "pub:modifier", "struct:keyword", "Shop:type", "total:function", "u32:keyword", "if:keyword", "println!:function", "1_000u32:number", "'x':string", "0xFF:number"],
+  );
+  assert.ok(!styled("source.rust", "/* a /* b */ let */ let x").includes("let:comment"));
+});
+
+test("c and c++", () => {
+  styles(
+    "source.cpp",
+    [
+      "#include <vector>",
+      "#define LIMIT 10",
+      "namespace shop {",
+      "template <typename T> class Cart final : public Base {",
+      "  [[nodiscard]] int total() const { return 1'000 + 0x1Fu; }",
+      '  const char* raw = R"x(a )" b)x"; auto c = \'\\n\';',
+      "};",
+      "}  // end",
+    ],
+    ["#:keyword", "include:keyword", "<vector>:string", "namespace:keyword", "class:keyword", "Cart:type", "nodiscard:annotation", "int:keyword", "total:function", "return:keyword", "1'000:number", "0x1Fu:number", "auto:keyword", "// end:comment"],
+  );
+  styles("source.c", ["#ifdef A", "static int main(void) { struct a b; return sizeof(b); }"], ["static:modifier", "main:function", "struct:keyword", "return:keyword"]);
+});
+
+test("cmake", () => {
+  styles(
+    "source.cmake",
+    ["# Build", "if(NOT WIN32)", 'add_executable(app "${NAME}.cpp") # x', "endif()", "#[[ a", "b ]] set(A ON)"],
+    ["# Build:comment", "if:keyword", "add_executable:function", "# x:comment", "endif:keyword", "set:function"],
+  );
 });

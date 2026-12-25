@@ -116,6 +116,8 @@ fn the_official_plugins_declare_valid_languages() {
     assert_eq!(
         ids,
         [
+            "c",
+            "cpp",
             "css",
             "dockerfile",
             "dotenv",
@@ -128,6 +130,7 @@ fn the_official_plugins_declare_valid_languages() {
             "nginx",
             "properties",
             "python",
+            "rust",
             "scss",
             "shell",
             "sql",
