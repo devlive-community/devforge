@@ -206,7 +206,7 @@ fn task(fixture: &Fixture, text: &str, mode: Option<AgentMode>) -> Task {
         route: None,
         instead: None,
         images: Vec::new(),
-        unattended: false,
+        apart: false,
     }
 }
 
@@ -795,7 +795,7 @@ fn outside_agents_get_only_the_read_tools() {
 }
 
 #[test]
-fn unattended_runs_never_wait_and_their_end_is_told() {
+fn runs_of_plugins_wait_for_approval_too_and_their_end_is_told() {
     let fixture = configured();
     let ended = Arc::new(Mutex::new(Vec::<Value>::new()));
     let heard = Arc::clone(&ended);
@@ -806,19 +806,26 @@ fn unattended_runs_never_wait_and_their_end_is_told() {
         &fixture
             .agents
             .start(Task {
-                unattended: true,
+                apart: true,
                 ..task(&fixture, "call touch b.txt", None)
             })
             .expect("start"),
     );
-    assert_eq!(finished(&fixture, id), "done");
-    // No one could approve the change: it was refused and the model was told why.
+    wait(|| fixture.agents.waiting() == [id]);
     assert!(fixture.touch.0.lock().expect("touched").is_empty());
-    let opened = fixture.agents.open(id).expect("open");
-    let told = opened["messages"][3]["content"][0]["text"]
-        .as_str()
-        .expect("text");
-    assert!(told.contains("unattended"), "{told}");
+    let call = super::lock(&fixture.agents.live)[&id]
+        .waiting
+        .keys()
+        .next()
+        .cloned()
+        .expect("a call");
+    fixture
+        .agents
+        .approve(id, &call, Answer::Approve, false)
+        .expect("approve");
+    assert_eq!(finished(&fixture, id), "done");
+    assert!(fixture.agents.waiting().is_empty());
+    assert_eq!(fixture.touch.0.lock().expect("touched").len(), 1);
     wait(|| !ended.lock().expect("ended").is_empty());
     let event = ended.lock().expect("ended")[0].clone();
     assert_eq!(event["session"], id);

@@ -1,5 +1,5 @@
-// The background tasks of the window's project: started from the agent's composer, each with an
-// agent session of its own that opens like any other.
+// The tasks of the window's project that work in a copy of it, each with an agent session of
+// its own that opens like any other.
 
 import { toast } from "@devforge/ui";
 import { RequestFailed } from "@devforge/protocol";
@@ -11,8 +11,7 @@ import { core } from "../dfp.ts";
 import { errorText, pluginErrorMessage } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
 import { inOrder, type BackgroundChange, type BackgroundTask } from "./backgroundModel.ts";
-import { contextOf } from "./context.ts";
-import { call, mentionKinds, workspace } from "./store.ts";
+import { call, workspace } from "./store.ts";
 
 interface BackgroundStore {
   /** The plugin carrying tasks out; null when none does. */
@@ -57,17 +56,10 @@ export async function loadBackground(onChange: () => void): Promise<void> {
   await refreshBackground();
 }
 
-/** Starts `text` as a background task; the task, or null when it could not be started. */
-export async function startInBackground(text: string, pictures: number): Promise<BackgroundTask | null> {
-  const context = contextOf(text, await mentionKinds());
-  if (!context) return null;
-  // It works from the project's files alone: what only this window has cannot go along.
-  if (pictures > 0 || context.items.length > 0) {
-    toast({ title: i18next.t("ai.agent.background.onlyText"), tone: "warning" });
-    return null;
-  }
+/** Starts `text` in a copy of the project with `options` (mode, model, what goes along); null when that failed, which was told. */
+export async function startApart(text: string, options: Record<string, unknown>): Promise<BackgroundTask | null> {
   try {
-    const { task } = await call<{ task: BackgroundTask }>("aiAgent/backgroundStart", { workspace: workspace(), text });
+    const { task } = await call<{ task: BackgroundTask }>("aiAgent/backgroundStart", { workspace: workspace(), text, options });
     await refreshBackground();
     return task;
   } catch (reason) {

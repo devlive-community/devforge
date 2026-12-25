@@ -2160,6 +2160,7 @@
         "send": "Send again"
       },
       "notice": {
+        "open": "Open",
         "done": "The agent is done",
         "failed": "The agent ended before it was done",
         "waiting": "The agent waits for your approval"
@@ -2295,10 +2296,9 @@
       "background": {
         "title": "Background tasks",
         "task": "Background task",
-        "mode": "In the background",
+        "move": "Go on in the background",
         "named": "Background: {title}",
-        "hint": "It works on its own in a copy of the project from the last commit. Your files stay as they are until you apply its changes; what would need your approval is refused.",
-        "onlyText": "A background task works from the project’s files: pictures, the selection and run output cannot go along",
+        "hint": "Another task is changing the project, so this one works in a copy of it. Your files stay as they are until you apply its changes.",
         "onBranch": "Its changes are on the branch {branch}",
         "settled": "Its changes were taken care of.",
         "changes": "Files the task changed",
@@ -2312,6 +2312,7 @@
         "confirmTitle": "Discard this task?",
         "confirmMessage": "Its copy of the project and its branch are removed with every change in them. This cannot be undone.",
         "state": {
+          "waiting": "Waiting for you",
           "preparing": "Preparing",
           "running": "Running",
           "finished": "Finished",

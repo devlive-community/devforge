@@ -722,7 +722,7 @@ impl Host {
 
     /// Starts an agent session on `text` in `workspace`, a folder inside the plugin's data
     /// folder (a worktree it made), in `mode` (`auto` when `None`); returns the session's id.
-    /// The run is unattended: a call that needs approval is refused and the model told why.
+    /// A call that needs approval waits for the user, who finds the session in the agent's window.
     /// Needs `ai = ["agent"]`; the plugin hears `ai.agentFinished` `{session, workspace,
     /// finish, error}` when one of its sessions ends.
     pub fn ai_agent_start(
@@ -734,6 +734,23 @@ impl Host {
         let answer = self.request(
             "ai/agentStart",
             json!({ "workspace": workspace, "text": text, "mode": mode }),
+        )?;
+        answer["session"]
+            .as_i64()
+            .ok_or_else(|| Error::new("ai.session-unknown"))
+    }
+
+    /// As [`Host::ai_agent_start`], with the `options` an `aiBackground` was asked to start with:
+    /// the mode, the model and what goes along.
+    pub fn ai_agent_start_with(
+        &self,
+        workspace: &std::path::Path,
+        text: &str,
+        options: &Value,
+    ) -> Result<i64> {
+        let answer = self.request(
+            "ai/agentStart",
+            json!({ "workspace": workspace, "text": text, "options": options }),
         )?;
         answer["session"]
             .as_i64()

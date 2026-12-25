@@ -15,7 +15,8 @@ import type { AiRoute } from "../settings/schema.ts";
 import type { Routes, Usage } from "./agentRoutes.ts";
 import { errorText } from "../errors.ts";
 import { EMPTY_DRAFT, apply, type Block, type Delta, type Draft } from "./model.ts";
-import { openSettings } from "../settings/store.ts";
+import { openSettings, useSettings } from "../settings/store.ts";
+import { openToolWindow } from "../workbench/openToolWindow.ts";
 import {
   modeAmong,
   type Answer,
@@ -25,7 +26,8 @@ import {
   type SlashEntry,
 } from "./agentModel.ts";
 import type { Picture } from "./images.ts";
-import { loadBackground, startInBackground, useBackground } from "./backgroundStore.ts";
+import { needsOwnCopy, titleOf } from "./backgroundModel.ts";
+import { loadBackground, startApart, useBackground } from "./backgroundStore.ts";
 import { contextOf } from "./context.ts";
 import { call, mentionKinds, workspace } from "./store.ts";
 
@@ -79,10 +81,10 @@ interface AgentStore {
   /** What a session's run ended without taking along, for its composer. */
   unsaid: Record<number, string>;
   running: number[];
+  /** The sessions with a call that waits for the user. */
+  waiting: number[];
   modes: ModeInfo[];
   mode: Mode;
-  /** Whether what is typed starts a background task instead of working in `mode`. */
-  background: boolean;
   /** The models there are, once they are known. */
   routes: Routes | null;
   /** The model chosen for the next task; none follows the settings. */
@@ -102,9 +104,9 @@ export const useAgent = create<AgentStore>()(() => ({
   queued: [],
   unsaid: {},
   running: [],
+  waiting: [],
   modes: [],
   mode: "edit",
-  background: false,
   routes: null,
   route: null,
   loaded: false,
@@ -126,10 +128,44 @@ const FINISH_NOTES: Record<string, string> = {
   truncated: "ai.agent.finish.truncated",
 };
 
+/** What the runs of this window were asked, by session: it is stored only as they go on. */
+const askedOf = new Map<number, string>();
+
+function taskOf(id: number): string | null {
+  const { sessions } = useAgent.getState();
+  const apart = useBackground.getState().tasks.find((one) => one.session === id);
+  return askedOf.get(id) ?? apart?.text ?? sessions.find((session) => session.id === id)?.title ?? null;
+}
+
+/** The sessions that were shown: how the parts another task had carried out ended is no news. */
+const seen = new Set<number>();
+
 /** Tells of a session of this window's project; every window hears of all. */
 function tellOf(kind: NoticeKind, id: number): void {
-  const { running, sessions } = useAgent.getState();
-  if (running.includes(id)) void tell(kind, sessions.find((session) => session.id === id)?.title);
+  const { current, running, sessions } = useAgent.getState();
+  if (!running.includes(id)) return;
+  const task = useBackground.getState().tasks.find((one) => one.session === id);
+  const title = sessions.find((session) => session.id === id)?.title ?? (task && titleOf(task));
+  void tell(kind, title);
+  if (id === current || (kind !== "waiting" && !seen.has(id)) || useSettings.getState().values["ai.notify"] === false) return;
+  toast({
+    title: i18next.t(`ai.agent.notice.${kind}`),
+    ...(title ? { description: title } : {}),
+    tone: kind === "done" ? "success" : "warning",
+    action: {
+      label: i18next.t("ai.agent.notice.open"),
+      onClick: () => {
+        openToolWindow((window) => window.builtin === "aiAgent");
+        void openSession(id);
+      },
+    },
+  });
+}
+
+/** Asks anew which sessions have a call that waits for the user. */
+async function refreshWaiting(): Promise<void> {
+  const waiting = await call<number[]>("aiAgent/waiting").catch(() => null);
+  if (waiting) useAgent.setState({ waiting });
 }
 
 let subscribed = false;
@@ -150,7 +186,10 @@ export async function loadAgent(): Promise<void> {
     });
     client.subscribe("aiAgent/step", (params) => {
       const { session, step } = params as { session: number; step: Step };
-      if (step.kind === "call" && step.decision === "ask") tellOf("waiting", session);
+      if (step.kind === "call" && step.decision === "ask") {
+        tellOf("waiting", session);
+        void refreshWaiting();
+      }
       useAgent.setState((state) => {
         if (state.current !== session) return {};
         const taken = step.kind === "said" ? state.queued.indexOf(step.text) : -1;
@@ -206,6 +245,7 @@ async function refreshRoutes(): Promise<void> {
 }
 
 export async function refreshSessions(): Promise<void> {
+  void refreshWaiting();
   const sessions = await attempt<Session[]>("aiAgent/list", { workspace: workspace() });
   if (sessions) {
     const behind = useBackground.getState().tasks.flatMap((task) => (task.state === "running" && task.session ? [task.session] : []));
@@ -225,13 +265,14 @@ export async function openSession(id: number | null): Promise<void> {
   }
   const opened = await attempt<{ messages: AgentMessage[]; steps: Step[]; running: boolean }>("aiAgent/open", { id });
   if (!opened) return;
+  seen.add(id);
   useAgent.setState((state) => ({
     current: id,
     // One just started is not listed yet: it works with what was chosen.
     route: state.current === id ? state.route : routeAfter(state, id),
     messages: opened.messages,
     steps: opened.steps,
-    task: opened.running && state.current === id ? state.task : null,
+    task: opened.running ? (state.current === id && state.task ? state.task : opened.messages.length === 0 || askedOf.has(id) ? taskOf(id) : null) : null,
     draft: opened.running && state.current === id ? state.draft : null,
     queued: opened.running && state.current === id ? state.queued : [],
     running: opened.running
@@ -250,19 +291,13 @@ export function setMode(mode: Mode): void {
     return;
   }
   wanted = null;
-  useAgent.setState({ mode, background: false });
+  useAgent.setState({ mode });
 }
 
-/** Starts `text` as a background task and opens its session. */
-export async function startBehind(text: string, pictures: number): Promise<boolean> {
-  const task = await startInBackground(text, pictures);
-  if (!task) return false;
-  await refreshSessions();
-  if (task.session) await openSession(task.session);
-  return true;
-}
-
-/** Starts `text` in the session shown (a new one when none is), in `mode`. */
+/**
+ * Starts `text` in the session shown (a new one when none is), in `mode`. While another session
+ * changes the project, a new one works in a copy of its own.
+ */
 export async function startTask(
   text: string,
   mode: Mode = useAgent.getState().mode,
@@ -278,17 +313,25 @@ export async function startTask(
   const { current } = useAgent.getState();
   const context = contextOf(text, await mentionKinds());
   if (!context) return false;
+  const options = { mode, images, route: useAgent.getState().route, ...context };
+  if (current === null && useBackground.getState().available) {
+    const { running, sessions } = useAgent.getState();
+    const task = needsOwnCopy(mode, running, sessions, useBackground.getState().tasks) ? await startApart(text, options) : null;
+    if (task) {
+      await refreshSessions();
+      if (task.session) await openSession(task.session);
+      return true;
+    }
+  }
   const started = await attempt<{ session: number; mode: Mode }>("aiAgent/start", {
     session: current,
     workspace: root,
     text,
-    mode,
-    images,
-    route: useAgent.getState().route,
+    ...options,
     ...(instead ? { instead } : {}),
-    ...context,
   });
   if (!started) return false;
+  askedOf.set(started.session, text);
   if (current !== started.session || instead) await openSession(started.session);
   useAgent.setState((state) => ({
     task: text,
@@ -355,6 +398,7 @@ export async function answer(callId: string, given: Answer, remember = false): P
   const { current } = useAgent.getState();
   if (current === null) return;
   await attempt("aiAgent/approve", { session: current, call: callId, ...given, remember });
+  await refreshWaiting();
 }
 
 export async function cancelRun(): Promise<void> {

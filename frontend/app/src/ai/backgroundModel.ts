@@ -35,7 +35,30 @@ export function inOrder(tasks: readonly BackgroundTask[]): BackgroundTask[] {
 
 const FINISHES = ["stopped", "refused", "truncated", "budget", "failed"] as const;
 
-/** The words (`ai.agent.background.state.*`) for where `task` stands. */
-export function stateOf(task: BackgroundTask): BackgroundState | (typeof FINISHES)[number] {
+/** The words (`ai.agent.background.state.*`) for where `task` stands; `waiting` are the sessions with a call to approve. */
+export function stateOf(task: BackgroundTask, waiting: readonly number[] = []): BackgroundState | "waiting" | (typeof FINISHES)[number] {
+  if (task.state === "running" && task.session && waiting.includes(task.session)) return "waiting";
   return (task.state === "finished" && FINISHES.find((finish) => finish === task.finish)) || task.state;
+}
+
+const CHANGING = ["edit", "auto"];
+
+/**
+ * Whether a new task in `mode` would change the project while another session does so already:
+ * it then works in a copy of its own. `running` are the sessions at work, `tasks` those that
+ * have a copy.
+ */
+export function needsOwnCopy(
+  mode: string,
+  running: readonly number[],
+  sessions: readonly { id: number; mode: string }[],
+  tasks: readonly BackgroundTask[],
+): boolean {
+  if (!CHANGING.includes(mode)) return false;
+  return running.some((id) => {
+    if (tasks.some((task) => task.session === id)) return false;
+    // One just started is not listed yet.
+    const session = sessions.find((one) => one.id === id);
+    return !session || CHANGING.includes(session.mode);
+  });
 }

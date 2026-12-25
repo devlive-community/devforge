@@ -1,28 +1,33 @@
-// Background tasks in the agent's window: the list shown where a new session begins, and, in
-// place of the composer, what can be done with the task whose session is open.
+// What goes on in the background of the agent's window: the list shown where a new session
+// begins, and, for a task that works in a copy of the project, in place of the composer, what can be done with the task whose session is open.
 
 import { Button, ConfirmDialog, Spinner, cn } from "@devforge/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { settled, stateOf, titleOf, type BackgroundChange, type BackgroundTask } from "./backgroundModel.ts";
+import { useAgent } from "./agentStore.ts";
 import { actOn, changesOf, compare, refreshBackground, useBackground } from "./backgroundStore.ts";
 
 function State({ task }: { task: BackgroundTask }) {
   const { t } = useTranslation();
-  const state = stateOf(task);
+  const state = stateOf(task, useAgent((store) => store.waiting));
   const going = state === "running" || state === "preparing";
   return (
     <span className="flex shrink-0 items-center gap-1 text-[11px] text-fg-muted">
       {going ? <Spinner className="size-3" /> : null}
-      <span className={cn(state === "finished" && "text-success", state === "failed" && "text-danger")}>{t(`ai.agent.background.state.${state}`)}</span>
+      <span className={cn(state === "finished" && "text-success", state === "failed" && "text-danger", state === "waiting" && "text-warning")}>{t(`ai.agent.background.state.${state}`)}</span>
     </span>
   );
 }
 
 export function BackgroundList({ onOpen }: { onOpen: (session: number) => void }) {
   const { t } = useTranslation();
-  const tasks = useBackground((state) => state.tasks);
+  const apart = useBackground((state) => state.tasks);
+  const { sessions, running } = useAgent();
+  // Those that work in the project itself are listed as long as they do.
+  const inside = sessions.filter((session) => running.includes(session.id)).map((session) => ({ id: -session.id, text: session.title, state: "running" as const, session: session.id }));
+  const tasks: BackgroundTask[] = [...inside, ...apart];
   if (tasks.length === 0) return null;
   return (
     <section aria-label={t("ai.agent.background.title")} className="flex flex-col gap-1 text-xs">

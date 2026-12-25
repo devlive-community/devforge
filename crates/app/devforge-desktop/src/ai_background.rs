@@ -10,8 +10,8 @@
 //!
 //! The code's methods, each with the `workspace` asked from: `tasks` answers `{available,
 //! tasks: [{id, text, state, session?, finish?, error?, branch?}]}`, newest first, with a state
-//! of `preparing`, `running`, `finished`, `applied` or `committed`; `start {text}` answers
-//! `{task}`; `changes {id}` answers `{changes: [{path, status}]}` and `file {id, path}`
+//! of `preparing`, `running`, `finished`, `applied` or `committed`; `start {text, options}` answers
+//! `{task}`, with `options` handed on to `ai/agentStart` as they are; `changes {id}` answers `{changes: [{path, status}]}` and `file {id, path}`
 //! `{left, right}`; `stop`, `apply`, `commit` and `discard` (`{id}`) answer nothing. The plugin
 //! tells the pages that tasks changed by emitting `changed` (`ui/emit`).
 
@@ -142,6 +142,9 @@ struct TasksParams {
 struct StartParams {
     workspace: PathBuf,
     text: String,
+    /// The mode, model, mentions and pictures that go along.
+    #[serde(default)]
+    options: Value,
 }
 
 /// What is done with a task.
@@ -191,7 +194,7 @@ pub fn serve(background: &Arc<Background>, router: &mut Router) -> Result<()> {
         let params: StartParams = from_value(params)?;
         this.call(
             "start",
-            &json!({ "workspace": params.workspace, "text": params.text }),
+            &json!({ "workspace": params.workspace, "text": params.text, "options": params.options }),
         )
     })?;
     let this = Arc::clone(background);

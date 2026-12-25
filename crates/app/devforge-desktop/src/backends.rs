@@ -758,8 +758,7 @@ pub fn own_folder(
     Ok(folder)
 }
 
-/// The agent requests of plugin `plugin` (`ai = ["agent"]`): runs, unattended, in folders
-/// under the plugin's own data folder (a worktree it made), their state, and stopping them.
+/// The agent requests of plugin `plugin` (`ai = ["agent"]`): runs in folders under the plugin's own data folder (a worktree it made), their state, and stopping them.
 /// Errors: `ai.not-permitted`, `ai.workspace-not-own` (`workspace`), and the agent's own.
 fn agent_request(
     plugins: &Plugins,
@@ -773,6 +772,18 @@ fn agent_request(
         text: String,
         #[serde(default)]
         mode: Option<devforge_ai::AgentMode>,
+        #[serde(default)]
+        options: Options,
+    }
+    /// What the user chose with the task, as the page told the plugin.
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Options {
+        mode: Option<devforge_ai::AgentMode>,
+        route: Option<devforge_ai::Route>,
+        mentions: Vec<crate::ai_context::Mention>,
+        items: Vec<devforge_ai::context::ContextItem>,
+        images: Vec<devforge_ai::Picture>,
     }
     #[derive(Deserialize)]
     struct Session {
@@ -802,13 +813,17 @@ fn agent_request(
                 session: None,
                 workspace,
                 text: args.text,
-                mode: Some(args.mode.unwrap_or(devforge_ai::AgentMode::Auto)),
-                mentions: Vec::new(),
-                items: Vec::new(),
-                route: None,
+                mode: Some(
+                    args.mode
+                        .or(args.options.mode)
+                        .unwrap_or(devforge_ai::AgentMode::Auto),
+                ),
+                mentions: args.options.mentions,
+                items: args.options.items,
+                route: args.options.route,
                 instead: None,
-                images: Vec::new(),
-                unattended: true,
+                images: args.options.images,
+                apart: true,
             })
         }
         _ => {

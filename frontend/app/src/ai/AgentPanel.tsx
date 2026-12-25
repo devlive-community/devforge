@@ -13,6 +13,7 @@ import {
   FilePen,
   Globe,
   ImagePlus,
+  Minimize2,
   Pencil,
   Plug,
   Plus,
@@ -80,7 +81,6 @@ import {
   setMode,
   agentFolder,
   slashEntries,
-  startBehind,
   exportSession,
   startTask,
   type Session,
@@ -459,8 +459,8 @@ function UsageLine({ session: { usage } }: { session: Session }) {
 
 export function AgentPanel() {
   const { t } = useTranslation();
-  const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, background, loaded, review } = useAgent();
-  const { plugin: runner, available: canRunBehind, tasks: behind } = useBackground();
+  const { sessions, current, messages, steps, task, draft, queued, unsaid, running, modes, mode, loaded, review } = useAgent();
+  const behind = useBackground((state) => state.tasks);
   // The background task whose session is shown.
   const shown = current === null ? undefined : behind.find((one) => one.session === current);
   const [text, setText] = useState("");
@@ -543,7 +543,7 @@ export function AgentPanel() {
     // What the task mentions is gathered first, which can take a while.
     setSending(true);
     try {
-      if (await (busy ? sayMore(text, pictures) : background ? startBehind(text, pictures.length) : startTask(text, undefined, pictures))) {
+      if (await (busy ? sayMore(text, pictures) : startTask(text, undefined, pictures))) {
         setText("");
         setPictures([]);
       }
@@ -627,8 +627,7 @@ export function AgentPanel() {
           placeholder={t(busy ? "ai.agent.placeholderMore" : "ai.agent.placeholder")}
           aria-label={t("ai.agent.task")}
         />
-        {background && !busy ? <p className="text-[11px] text-fg-muted">{t("ai.agent.background.hint")}</p> : null}
-        {background && !busy ? null : <ModelChoice disabled={busy} />}
+        <ModelChoice disabled={busy} />
         <div className="flex items-center gap-1.5">
           <input
             ref={files}
@@ -646,20 +645,18 @@ export function AgentPanel() {
           <div className="mr-auto w-40 min-w-0">
             <Select
               size="sm"
-              value={busy && session ? session.mode : background ? "background" : mode}
-              onValueChange={(next: Mode | "background") => (next === "background" ? useAgent.setState({ background: true }) : setMode(next))}
+              value={busy && session ? session.mode : mode}
+              onValueChange={setMode}
               disabled={busy}
-              options={[
-                ...modesListed(modes).map((m) => {
-                  const label = t(`ai.agent.modes.${m.mode}`);
-                  return { value: m.mode, label: m.available ? label : t("ai.agent.modeOff", { mode: label }) };
-                }),
-                ...(runner ? [{ value: "background" as const, label: t("ai.agent.background.mode"), disabled: !canRunBehind }] : []),
-              ]}
+              options={modesListed(modes).map((m) => {
+                const label = t(`ai.agent.modes.${m.mode}`);
+                return { value: m.mode, label: m.available ? label : t("ai.agent.modeOff", { mode: label }) };
+              })}
             />
           </div>
           {busy ? (
             <div className="flex items-center gap-1.5">
+              <IconButton size="sm" label={t("ai.agent.background.move")} icon={<Minimize2 size={14} />} onClick={() => void openSession(null)} />
               <Button size="sm" variant="secondary" onClick={() => void cancelRun()}>
                 <Square size={12} />
                 {t("ai.chat.stop")}

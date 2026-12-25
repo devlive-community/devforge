@@ -104,9 +104,6 @@ pub const DONE: &str = "aiAgent/done";
 pub const CHANGED: &str = "aiAgent/changed";
 /// Sent to plugins allowed to run agents (`ai = ["agent"]`) when one of their sessions ends.
 pub const FINISHED: &str = "ai.agentFinished";
-/// What the model reads when a call of an unattended run would wait for someone's approval.
-const UNATTENDED: &str = "This run is unattended (a background task): no one can approve this \
-call, so it was not run. Do without it, or finish and say what is left for the user.";
 const ROLE: &str = crate::ai_egress::AGENT_ROLE;
 const FALLBACK_ROLE: &str = "chat";
 const TITLE_CHARS: usize = 60;
@@ -437,10 +434,10 @@ pub struct Task {
     /// Takes the place of a message of the session and all that came after it.
     #[serde(default)]
     pub instead: Option<Instead>,
-    /// Run with no one watching (a plugin's background task): a call that needs approval is
-    /// refused and the model told why. Never read from a page's request.
+    /// Works in a folder of a plugin's, not in the user's project: its changes are not marked in
+    /// the editor, as the plugin shows them. Never read from a page's request.
     #[serde(skip)]
-    pub unattended: bool,
+    pub apart: bool,
 }
 
 /// The message a task takes the place of.
@@ -1412,6 +1409,18 @@ impl Agents {
         })
     }
 
+    /// The sessions with a call that waits for the user, those of plugins too.
+    pub fn waiting(&self) -> Vec<i64> {
+        let live = lock(&self.live);
+        let mut found: Vec<i64> = live
+            .iter()
+            .filter(|(_, run)| !run.waiting.is_empty())
+            .map(|(id, _)| *id)
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
     /// Stops the run of session `id`, if one goes on.
     pub fn cancel(&self, id: i64) {
         if let Some(live) = lock(&self.live).get(&id) {
@@ -1679,7 +1688,7 @@ impl Agents {
             files,
             ignore: Some(ignore),
             rules: crate::ai_rules::Told::new(&folders),
-            unattended: task.unattended,
+            apart: task.apart,
             hooks: self.egress.hooks(),
             changed: BTreeSet::new(),
             unchecked: false,
@@ -1919,7 +1928,7 @@ struct RunHost {
     ignore: Option<Ignore>,
     /// The rules of the folders it had to do with.
     rules: crate::ai_rules::Told,
-    unattended: bool,
+    apart: bool,
     /// The user's commands that run along.
     hooks: Vec<crate::ai_hooks::Hook>,
     /// The files it changed, relative to the workspace.
@@ -2115,11 +2124,6 @@ impl Host for RunHost {
     }
 
     fn ask(&mut self, call: &Call) -> Result<Answer> {
-        if self.unattended {
-            return Ok(Answer::Deny {
-                reason: Some(UNATTENDED.into()),
-            });
-        }
         let (sender, receiver) = mpsc::channel();
         match lock(&self.agents.live).get_mut(&self.session) {
             Some(live) => {
@@ -2189,8 +2193,7 @@ impl Host for RunHost {
                     answer.text.push_str(&told);
                     self.agents
                         .keep_checkpoint(self.session, call, &touched, &undo);
-                    // No one looks at a background run's files: its plugin shows them.
-                    if !self.unattended {
+                    if !self.apart {
                         if let Err(error) =
                             self.agents
                                 .changes
@@ -2341,6 +2344,10 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
     router.request("aiAgent/list", move |params, _context| {
         let params: WorkspaceParams = from_value(params)?;
         to_value(&this.list(params.workspace.as_deref())?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/waiting", move |_params, _context| {
+        to_value(&this.waiting())
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/search", move |params, _context| {

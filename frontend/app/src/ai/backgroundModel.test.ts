@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { inOrder, stateOf, titleOf, type BackgroundTask } from "./backgroundModel.ts";
+import { inOrder, needsOwnCopy, stateOf, titleOf, type BackgroundTask } from "./backgroundModel.ts";
 
 const task = (id: number, state: BackgroundTask["state"], finish?: string): BackgroundTask => ({ id, text: `\n  Task ${id}\nmore`, state, finish: finish ?? null });
 
@@ -20,4 +20,22 @@ test("how a task ended is told unless it went well", () => {
   assert.equal(stateOf(task(1, "finished", "budget")), "budget");
   assert.equal(stateOf(task(1, "finished", "something new")), "finished");
   assert.equal(stateOf(task(1, "applied", "stopped")), "applied");
+});
+
+test("a task whose session has a call to approve waits", () => {
+  const running = { ...task(1, "running"), session: 7 };
+  assert.equal(stateOf(running, [7]), "waiting");
+  assert.equal(stateOf(running, [8]), "running");
+  assert.equal(stateOf({ ...running, state: "finished" }, [7]), "finished");
+});
+
+test("a task gets a copy of its own while another one changes the project", () => {
+  const sessions = [{ id: 1, mode: "edit" }, { id: 2, mode: "ask" }];
+  const apart = [{ ...task(1, "running"), session: 3 }];
+  assert.ok(needsOwnCopy("auto", [1], sessions, []));
+  assert.ok(needsOwnCopy("edit", [9], sessions, []), "one not listed yet");
+  assert.ok(!needsOwnCopy("edit", [], sessions, []));
+  assert.ok(!needsOwnCopy("edit", [2], sessions, []), "it only reads");
+  assert.ok(!needsOwnCopy("plan", [1], sessions, []), "this one only reads");
+  assert.ok(!needsOwnCopy("edit", [3], sessions, apart), "that one has a copy already");
 });

@@ -661,7 +661,7 @@ fn carry_out(
         route: None,
         instead: None,
         images: Vec::new(),
-        unattended: false,
+        apart: false,
     })?;
     let id = started["session"]
         .as_i64()
