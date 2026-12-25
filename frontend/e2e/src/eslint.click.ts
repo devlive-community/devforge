@@ -36,7 +36,7 @@ test("a project's ESLint checks its files once it is allowed", async () => {
   const wrong = page.locator(".cm-lintRange-error:visible");
   try {
     await openFile(page, "a.vue");
-    const ask = page.getByText("has rules for ESLint");
+    const ask = page.getByText("brings tools of its own");
     await ask.waitFor({ timeout: 30_000 });
     assert.equal(await wrong.count(), 0, "nothing runs before it is allowed");
     await page.getByRole("button", { name: "Allow", exact: true }).click();
