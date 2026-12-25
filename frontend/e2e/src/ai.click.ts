@@ -1,5 +1,6 @@
 // The chat and the agent, answered by a model of the test's own on this computer.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { access, readFile } from "node:fs/promises";
 import { type IncomingMessage, type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -161,6 +162,65 @@ test("the agent's changes are accepted and rejected one by one in the editor", a
     await page.getByRole("button", { name: "Reject", exact: true }).click();
     await until(() => access(join(app.project, "made.txt")).then(() => false, () => true), "the file is still there");
     await window.getByRole("heading", { name: /to look at/ }).waitFor({ state: "detached" });
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+const python = (() => {
+  try {
+    execFileSync("python3", ["--version"], { stdio: "ignore" });
+    return false;
+  } catch {
+    return "python3 is not installed";
+  }
+})();
+
+test("the agent renames a table everywhere and runs the tests of a file", { skip: python }, async () => {
+  const calls = [
+    { name: "find_usages", arguments: { path: "q.sql", symbol: "users" } },
+    { name: "refactor_symbol", arguments: { path: "q.sql", symbol: "users", action: "rename", newName: "people" } },
+    { name: "run_tests", arguments: { path: "test_sum.py" } },
+  ];
+  const results: string[] = [];
+  const { server, url } = await model(({ messages }) => {
+    const answers = messages.filter((message) => message.role === "tool");
+    results.splice(0, results.length, ...answers.map((message) => JSON.stringify(message.content)));
+    const call = calls[answers.length];
+    if (!call) return { delta: { role: "assistant", content: "All done." }, finish: "stop" };
+    const said = { name: call.name, arguments: JSON.stringify(call.arguments) };
+    return {
+      delta: { role: "assistant", tool_calls: [{ index: 0, id: `call_${answers.length}`, type: "function", function: said }] },
+      finish: "tool_calls",
+    };
+  });
+  const app = await open(
+    {
+      "q.sql": "SELECT name FROM users;\n",
+      "schema.sql": "CREATE TABLE users (id int, name text);\n",
+      "test_sum.py":
+        "import unittest\n\n\nclass Sums(unittest.TestCase):\n    def test_good(self):\n        self.assertEqual(2, 2)\n\n" +
+        "    def test_bad(self):\n        self.assertEqual(2, 3)\n",
+    },
+    { settings: settings(url) },
+  );
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("textbox", { name: "Task" }).fill("Call the table people");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    const approve = window.getByRole("button", { name: "Approve", exact: true });
+    await window.getByText("rename users → people (q.sql)").first().waitFor({ timeout: 30_000 });
+    await approve.click();
+    await window.getByText("test_sum.py", { exact: true }).first().waitFor({ timeout: 30_000 });
+    await approve.click();
+    await window.getByText("All done.").waitFor({ timeout: 60_000 });
+    assert.match(results[0] ?? "", /q\.sql:1.*schema\.sql:1/);
+    assert.match(await readFile(join(app.project, "q.sql"), "utf8"), /FROM people/);
+    assert.match(await readFile(join(app.project, "schema.sql"), "utf8"), /TABLE people/);
+    assert.match(results[2] ?? "", /1 passed, 1 failed.*test_bad/);
   } finally {
     await app.close();
     server.close();
