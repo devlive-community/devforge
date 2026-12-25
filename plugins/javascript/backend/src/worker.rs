@@ -108,6 +108,11 @@ impl Worker {
     }
 
     fn ask(&mut self, question: &Value) -> Result<Value, Stop> {
+        // Node.js takes these two for the end of a line as well.
+        let question = question
+            .to_string()
+            .replace('\u{2028}', "\\u2028")
+            .replace('\u{2029}', "\\u2029");
         writeln!(self.input, "{question}").map_err(failed)?;
         self.input.flush().map_err(failed)?;
         let answer = self
