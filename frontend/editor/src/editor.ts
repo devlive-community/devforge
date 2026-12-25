@@ -34,6 +34,7 @@ import {
   setExecutionLine,
   toggleBreakpoint,
 } from "./breakpoints.ts";
+import { macroGroup, macroRecorder, noteChange, noteCommand, noteUndo } from "./macro.ts";
 import { type Bookmark, bookmarks, currentBookmarks, sameBookmarks, setBookmarks, toggleBookmark } from "./bookmarks.ts";
 import { DecorationLayers, admission, decorations } from "./decorations.ts";
 import {
@@ -416,6 +417,9 @@ function grouper(): (transaction: Transaction) => string | null {
   let kind = "";
   let counter = 0;
   return (transaction) => {
+    // A macro undoes as one, however long it is.
+    const macro = macroGroup();
+    if (macro) return macro;
     const now = Date.now();
     const current = transaction.isUserEvent("input.type")
       ? "input"
@@ -494,10 +498,11 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     crosshairCursor(),
     highlightActiveLine(),
     highlightSelectionMatches(),
+    macroRecorder(),
     options.language ? language(options.language, sync, options.onError ?? (() => {})) : [],
     options.inline && !options.readOnly ? inlineCompletion(options.inline, options.onError ?? (() => {})) : [],
     keymap.of([
-      { key: "Mod-z", run: () => (options.undo(), true), preventDefault: true },
+      { key: "Mod-z", run: () => (noteUndo(), options.undo(), true), preventDefault: true },
       { key: "Mod-Shift-z", run: () => (options.redo(), true), preventDefault: true },
       { key: "Mod-y", run: () => (options.redo(), true), preventDefault: true },
       { key: "Mod-s", run: () => (options.save(), true), preventDefault: true },
@@ -512,7 +517,9 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     EditorView.updateListener.of((update) => {
       for (const transaction of update.transactions) {
         if (transaction.docChanged && !transaction.annotation(fromCore)) {
-          sync.local(transaction.changes, group(transaction));
+          const undone = group(transaction);
+          noteChange(transaction, undone);
+          sync.local(transaction.changes, undone);
         }
       }
     }),
@@ -621,8 +628,10 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     run(command) {
       if (!view) return false;
-      if (command === "expandSelection") return expandSelection(view);
-      if (command === "shrinkSelection") return shrinkSelection(view);
+      if (command === "expandSelection" || command === "shrinkSelection") {
+        noteCommand(command);
+        return command === "expandSelection" ? expandSelection(view) : shrinkSelection(view);
+      }
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
       if (command === "toggleBookmark") return toggleBookmark(view);
       if (command === "rollbackChanges") return rollbackSelected(view);

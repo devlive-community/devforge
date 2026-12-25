@@ -23,6 +23,7 @@ import {
   type LanguageInfo,
   type OutlineNode,
   type StructureParams,
+  playMacro,
   type TextEdit,
   type Target,
   type TemplatesAt,
@@ -998,6 +999,8 @@ export function EditorPane({
       },
       unsent: () => !created.sync.settled,
       settle: () => settled(created.sync, SEND_MS),
+      focus: () => created.view.focus(),
+      playMacro: (steps, times, clipboard) => playMacro(created.view, steps, times, clipboard, (command) => void created.run(command)),
       outline: () => created.outline(),
       goTo: (pos) => created.goTo(pos),
       place: () => {

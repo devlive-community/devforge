@@ -21,7 +21,9 @@ const EDITOR_MIN_HEIGHT = 120;
  */
 export function Workbench({ title, host, actions, children }: { title: string; host?: string | undefined; actions?: ReactNode; children: ReactNode }) {
   const { t } = useTranslation();
-  const { toolWindows, statusBarWidgets, layout, setLayout } = useWorkbench();
+  const { toolWindows, statusBarWidgets, layout, setLayout, unfocused } = useWorkbench();
+  // In focus mode only the editors stay, and a window opened meanwhile.
+  const around = unfocused === null;
   const area = useRef<HTMLDivElement>(null);
 
   const room = (anchor: Anchor) => {
@@ -72,13 +74,13 @@ export function Workbench({ title, host, actions, children }: { title: string; h
     <div className="flex h-full flex-col">
       <TitleBar title={title} host={host} actions={actions} />
       <div className="flex min-h-0 flex-1">
-        <Stripe
+        {around && <Stripe
           side="left"
           top={onAnchor(toolWindows, "left")}
           bottom={onAnchor(toolWindows, "bottom")}
           layout={layout}
           onToggle={onToggle}
-        />
+        />}
         <div ref={area} className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1">
             {panel("left")}
@@ -90,9 +92,9 @@ export function Workbench({ title, host, actions, children }: { title: string; h
           </div>
           {panel("bottom")}
         </div>
-        <Stripe side="right" top={onAnchor(toolWindows, "right")} bottom={[]} layout={layout} onToggle={onToggle} />
+        {around && <Stripe side="right" top={onAnchor(toolWindows, "right")} bottom={[]} layout={layout} onToggle={onToggle} />}
       </div>
-      <StatusBar widgets={statusBarWidgets} />
+      {around && <StatusBar widgets={statusBarWidgets} />}
     </div>
   );
 }

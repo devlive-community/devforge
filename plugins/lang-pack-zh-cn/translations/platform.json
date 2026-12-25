@@ -19,7 +19,8 @@
     "statusBar": "状态栏",
     "hide": "隐藏",
     "resize": "调整面板大小",
-    "noView": "此工具窗口暂无内容"
+    "noView": "此工具窗口暂无内容",
+    "leaveFocus": "退出专注模式"
   },
   "welcome": {
     "title": "欢迎使用 DevForge",
@@ -786,6 +787,9 @@
       "version": "对方计算机上是 DevForge {there}，本机是 {here}，两边版本必须一致",
       "link": "对方计算机没有按 DevForge 的方式响应：{reason}",
       "unavailable": "项目在其他计算机上时不支持此操作"
+    },
+    "macros": {
+      "name-invalid": "请输入名称，最多 {most} 个字符"
     }
   },
   "menu": {
@@ -799,7 +803,8 @@
     "extract": "提取",
     "new": "新建",
     "vcs": "VCS",
-    "ai": "AI"
+    "ai": "AI",
+    "macros": "宏"
   },
   "action": {
     "openProject": "打开…",
@@ -905,7 +910,11 @@
     "aiTests": "用 AI 生成测试",
     "pasteOutput": "查看粘贴的输出…",
     "reloadClasses": "重新加载已修改的代码",
-    "buildModule": "构建当前文件所在模块"
+    "buildModule": "构建当前文件所在模块",
+    "macroRecord": "开始或停止录制",
+    "macroPlay": "播放上次录制的宏",
+    "macros": "宏…",
+    "focusMode": "专注模式"
   },
   "appMenu": {
     "services": "服务",
@@ -2135,6 +2144,33 @@
       "hint": "项目在那台计算机上运行。重新连接后，可以恢复未保存的更改。",
       "reconnect": "重新连接",
       "closeWindow": "关闭窗口"
+    }
+  },
+  "macros": {
+    "title": "宏",
+    "stop": "正在录制宏，点击停止",
+    "nothing": "没有录到内容。录制时请在编辑器里输入或使用按键",
+    "recorded": "宏已录好",
+    "recordedHint": "用“编辑 > 宏 > 播放上次录制的宏”重放，或在“宏…”里给它起名保存",
+    "none": "还没有录制过宏",
+    "cannotPlay": "这里无法播放宏：文件只读，或正在录制",
+    "times": "播放次数",
+    "timesRange": "请输入 1 到 {most} 之间的数字",
+    "empty": "还没有宏",
+    "emptyHint": "选择“编辑 > 宏 > 开始或停止录制”，然后开始输入",
+    "last": "上次录制",
+    "name": "起个名字保存",
+    "save": "保存",
+    "replace": "替换",
+    "play": "播放",
+    "playOne": "播放 {name}",
+    "delete": "删除 {name}",
+    "step": {
+      "copy": "复制",
+      "cut": "剪切",
+      "paste": "粘贴",
+      "expandSelection": "扩展选区",
+      "shrinkSelection": "缩小选区"
     }
   }
 }

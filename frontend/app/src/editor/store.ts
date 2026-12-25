@@ -2,7 +2,7 @@
 // routing of the core's document notifications to every editor showing a document.
 
 import { undoRefactoring } from "../refactor/store.ts";
-import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams, OutlineNode } from "@devforge/editor";
+import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams, MacroStep, OutlineNode } from "@devforge/editor";
 import type { DfpError } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
 import i18next from "i18next";
@@ -12,10 +12,12 @@ import { create } from "zustand";
 
 import { compareWithClipboard, compareWithFile } from "../compare/store.ts";
 import { core } from "../dfp.ts";
+import { playLast, showMacros, toggleRecording } from "../macros/store.ts";
 import { newScratch, showScratches } from "../scratches/store.ts";
 import { errorText, pluginErrorMessage } from "../errors.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { isPicture } from "../preview/kinds.ts";
+import { useWorkbench } from "../workbench/store.ts";
 import { selectInProject } from "../workbench/selectIn.ts";
 import { showFileStructure } from "./FileStructure.tsx";
 import { requestReveal, type Position } from "./reveals.ts";
@@ -178,6 +180,9 @@ export interface EditorCommands {
   unsent(): boolean;
   /** Waits until it has, for a while. */
   settle(): Promise<unknown>;
+  focus(): void;
+  /** Plays a macro at the cursor; false when the text cannot be changed. */
+  playMacro(steps: readonly MacroStep[], times: number, clipboard: string | null): boolean;
 }
 
 /** The commands of each mounted editor, by tab key. */
@@ -472,6 +477,14 @@ export async function connectEditor(): Promise<void> {
       const selected = args?.path || args?.tab || itemPath ? undefined : activeCommands()?.selection()?.text;
       if (!path) toast({ title: i18next.t("editor.noEditor") });
       else void (command === "compareWithFile" ? compareWithFile(path, selected) : compareWithClipboard(path, selected));
+    } else if (command === "macroRecord") {
+      void toggleRecording();
+    } else if (command === "macroPlay") {
+      void playLast();
+    } else if (command === "macros") {
+      void showMacros();
+    } else if (command === "focusMode") {
+      useWorkbench.getState().toggleFocus();
     } else if (command === "fileStructure") {
       showFileStructure();
     } else if (command === "saveUnsent") {

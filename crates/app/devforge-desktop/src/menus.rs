@@ -154,7 +154,11 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 51] = [
+const EDITOR_COMMANDS: [(&str, &str); 55] = [
+    ("platform.editor.macroRecord", "macroRecord"),
+    ("platform.editor.macroPlay", "macroPlay"),
+    ("platform.editor.macros", "macros"),
+    ("platform.editor.focusMode", "focusMode"),
     ("platform.editor.previewMarkdown", "previewMarkdown"),
     ("platform.editor.compareWithFile", "compareWithFile"),
     (
@@ -1111,7 +1115,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 51] = [
+    let groups: [(&str, Option<&str>, bool, &str); 53] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1171,12 +1175,19 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             true,
             "MainMenu.Edit@after:Edit.Format",
         ),
+        (
+            "Edit.Macros",
+            Some("menu.macros"),
+            true,
+            "MainMenu.Edit@after:Edit.Ai",
+        ),
         ("Navigate.Search", None, false, "MainMenu.Navigate"),
         ("Navigate.Visited", None, false, "MainMenu.Navigate"),
         ("Navigate.Code", None, false, "MainMenu.Navigate"),
         ("Navigate.Changes", None, false, "MainMenu.Navigate"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
         ("Window.Editor", None, false, "MainMenu.Window"),
+        ("Window.View", None, false, "MainMenu.Window"),
         // The editor's context menu.
         ("Editor.Popup.Clipboard", None, false, EDITOR_POPUP),
         ("Editor.Popup.Navigate", None, false, EDITOR_POPUP),
@@ -1914,6 +1925,33 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project'")
         .in_group("EditorTab.Popup.Path")
         .also_in(&["ProjectView.Popup.Path"]),
+        command(
+            "platform.macroRecord",
+            "action.macroRecord",
+            "platform.editor.macroRecord",
+        )
+        .keys("CmdOrCtrl+Alt+Shift+R")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Macros"),
+        command(
+            "platform.macroPlay",
+            "action.macroPlay",
+            "platform.editor.macroPlay",
+        )
+        .keys("CmdOrCtrl+Alt+Shift+P")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Macros"),
+        command("platform.macros", "action.macros", "platform.editor.macros")
+            .when("window.kind == 'project'")
+            .in_group("Edit.Macros"),
+        command(
+            "platform.focusMode",
+            "action.focusMode",
+            "platform.editor.focusMode",
+        )
+        .keys("CmdOrCtrl+Alt+Shift+F")
+        .when("window.kind == 'project'")
+        .in_group("Window.View"),
         role("platform.selectAll", "action.selectAll", "selectAll").in_group("Edit.Select"),
         role("platform.minimize", "action.minimize", "minimize").in_group("Window.Arrange"),
         role("platform.zoom", "action.zoom", "zoom").in_group("Window.Arrange"),

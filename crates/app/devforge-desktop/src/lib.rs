@@ -59,6 +59,7 @@ mod language_servers;
 mod language_services;
 mod languages;
 mod licensing;
+mod macros;
 mod markers;
 mod marketplace;
 mod mcp;

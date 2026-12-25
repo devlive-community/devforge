@@ -19,7 +19,8 @@
     "statusBar": "Status bar",
     "hide": "Hide",
     "resize": "Resize panel",
-    "noView": "This tool window has nothing to show yet"
+    "noView": "This tool window has nothing to show yet",
+    "leaveFocus": "Leave Focus Mode"
   },
   "welcome": {
     "title": "Welcome to DevForge",
@@ -786,6 +787,9 @@
       "version": "The other computer has DevForge {there}, this one {here}. Both need the same version",
       "link": "The other computer did not answer as DevForge does: {reason}",
       "unavailable": "This cannot be done for a project on another computer"
+    },
+    "macros": {
+      "name-invalid": "Write a name of up to {most} characters"
     }
   },
   "menu": {
@@ -799,7 +803,8 @@
     "extract": "Extract",
     "new": "New",
     "vcs": "VCS",
-    "ai": "AI"
+    "ai": "AI",
+    "macros": "Macros"
   },
   "action": {
     "openProject": "Open…",
@@ -905,7 +910,11 @@
     "aiTests": "Generate Tests with AI",
     "pasteOutput": "Show Pasted Output…",
     "reloadClasses": "Reload Changed Code",
-    "buildModule": "Build Module of Current File"
+    "buildModule": "Build Module of Current File",
+    "macroRecord": "Start or Stop Recording",
+    "macroPlay": "Play Last Macro",
+    "macros": "Macros…",
+    "focusMode": "Focus Mode"
   },
   "appMenu": {
     "services": "Services",
@@ -2135,6 +2144,33 @@
       "hint": "The project’s core ran there. Changes that were not saved are offered again after reconnecting.",
       "reconnect": "Reconnect",
       "closeWindow": "Close Window"
+    }
+  },
+  "macros": {
+    "title": "Macros",
+    "stop": "Recording a macro. Stop",
+    "nothing": "Nothing was recorded. Type or use keys in the editor while recording",
+    "recorded": "The macro was recorded",
+    "recordedHint": "Play it with Edit > Macros > Play Last Macro, or give it a name under Macros…",
+    "none": "No macro was recorded yet",
+    "cannotPlay": "A macro cannot be played here: the file is read-only, or a macro is being recorded",
+    "times": "Times to play",
+    "timesRange": "Write a number from 1 to {most}",
+    "empty": "No macros yet",
+    "emptyHint": "Choose Edit > Macros > Start or Stop Recording, then type",
+    "last": "Last recorded",
+    "name": "Name to save it under",
+    "save": "Save",
+    "replace": "Replace",
+    "play": "Play",
+    "playOne": "Play {name}",
+    "delete": "Delete {name}",
+    "step": {
+      "copy": "Copy",
+      "cut": "Cut",
+      "paste": "Paste",
+      "expandSelection": "Expand selection",
+      "shrinkSelection": "Shrink selection"
     }
   }
 }

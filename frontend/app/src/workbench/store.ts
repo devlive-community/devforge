@@ -8,21 +8,31 @@ import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { loadNamespaces } from "../i18n.ts";
-import { DEFAULT_LAYOUT, adopt, keptLayout, sameLayout } from "./layout.ts";
+import { DEFAULT_LAYOUT, adopt, focusedLayout, keptLayout, sameLayout, unfocusedLayout } from "./layout.ts";
 import type { Layout, WorkbenchState } from "./types.ts";
 
 interface WorkbenchStore extends WorkbenchState {
   /** Shows `layout` at once; `commit` also hands it to the core. */
   setLayout(layout: Layout, commit?: boolean): void;
+  /** The layout focus mode took away and gives back; null outside of it. */
+  unfocused: Layout | null;
+  /** Leaves only the editors, or brings back what was around them. */
+  toggleFocus(): void;
 }
 
-export const useWorkbench = create<WorkbenchStore>()((set) => ({
+export const useWorkbench = create<WorkbenchStore>()((set, get) => ({
   toolWindows: [],
   statusBarWidgets: [],
   layout: DEFAULT_LAYOUT,
   setLayout(layout, commit = true) {
     set({ layout });
     if (commit) void save(layout);
+  },
+  unfocused: null,
+  toggleFocus() {
+    const { layout, unfocused, setLayout } = get();
+    set({ unfocused: unfocused ? null : layout });
+    setLayout(unfocused ? unfocusedLayout(layout, unfocused) : focusedLayout(layout));
   },
 }));
 
@@ -39,7 +49,9 @@ async function save(layout: Layout): Promise<void> {
   const client = await core();
   if (!client) return;
   wanted = null;
-  void client.request("views/saveState", { view: KEPT, state: layout }).catch(() => undefined);
+  // Focus mode ends with the window: the project keeps the layout it gives back.
+  const kept = useWorkbench.getState().unfocused ?? layout;
+  void client.request("views/saveState", { view: KEPT, state: kept }).catch(() => undefined);
   try {
     apply(client, await client.request<WorkbenchState>("workbench/setLayout", { layout }));
   } catch (reason) {

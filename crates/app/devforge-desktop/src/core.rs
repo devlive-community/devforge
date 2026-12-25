@@ -149,6 +149,7 @@ pub struct Core {
     executions: Arc<Executions>,
     debugger: Arc<Debugger>,
     visited: Arc<crate::visited::Visited>,
+    macros: Arc<crate::macros::Macros>,
     workspaces: Arc<Workspaces>,
     themes: Arc<Themes>,
     tasks: Arc<Tasks>,
@@ -663,6 +664,7 @@ impl Core {
             Arc::clone(projects.shell()),
             Arc::clone(&windows),
         )?);
+        let macros = Arc::new(crate::macros::Macros::new(Arc::clone(&store))?);
         let search = Arc::new(Search::new(
             Arc::clone(projects.shell()),
             Arc::clone(&menus),
@@ -1144,6 +1146,7 @@ impl Core {
             executions,
             debugger,
             visited,
+            macros,
             workspaces,
             themes,
             tasks,
@@ -1418,6 +1421,7 @@ impl Core {
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;
         self.visited.serve(window, &mut router)?;
+        self.macros.serve(&mut router)?;
         self.workspaces
             .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;

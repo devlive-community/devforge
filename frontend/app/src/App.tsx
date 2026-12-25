@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { boot, type ProjectInfo } from "./boot.ts";
 import { CompareDialogs } from "./compare/CompareDialogs.tsx";
 import { DiffDialog } from "./diff/DiffDialog.tsx";
+import { MacrosDialog } from "./macros/MacrosDialog.tsx";
+import { ModeChips } from "./macros/ModeChips.tsx";
 import { MergeDialog } from "./merge/MergeDialog.tsx";
 import { EditorArea } from "./editor/EditorArea.tsx";
 import { FileStructure } from "./editor/FileStructure.tsx";
@@ -41,7 +43,7 @@ export function App({ project }: { project: ProjectInfo }) {
   const { t } = useTranslation();
   return (
     <>
-      <Workbench title={project.name} host={boot().remote} actions={<RunWidget />}>
+      <Workbench title={project.name} host={boot().remote} actions={<><ModeChips /><RunWidget /></>}>
         <EditorArea />
       </Workbench>
       <SettingsDialog />
@@ -71,6 +73,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <HierarchyView />
       <RunConfigurationsDialog />
       <PasteDialog />
+      <MacrosDialog />
       <QuitDialog />
       <TelemetryQuestion />
       <ConnectionLost />

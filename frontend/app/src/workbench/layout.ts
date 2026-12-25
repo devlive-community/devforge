@@ -73,3 +73,15 @@ export function adopt(wanted: Layout, current: Layout, windows: ToolWindow[]): {
 export function sameLayout(a: Layout, b: Layout): boolean {
   return ANCHORS.every((anchor) => a[anchor].open === b[anchor].open && a[anchor].size === b[anchor].size);
 }
+
+/** `layout` with every panel closed. */
+export function focusedLayout(layout: Layout): Layout {
+  return ANCHORS.reduce(close, layout);
+}
+
+/** `before` brought back after focus mode, but for the windows opened in it, in `now`. */
+export function unfocusedLayout(now: Layout, before: Layout): Layout {
+  const layout = {} as Layout;
+  for (const anchor of ANCHORS) layout[anchor] = { open: now[anchor].open ?? before[anchor].open, size: now[anchor].size };
+  return layout;
+}

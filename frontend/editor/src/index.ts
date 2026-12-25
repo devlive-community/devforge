@@ -123,3 +123,4 @@ export {
   type MergeTexts,
 } from "./mergeEditor.ts";
 export { diffLines, merge3, splitLines, type Region } from "./merge3.ts";
+export { MOST_TIMES, macroRecording, playMacro, startMacro, stopMacro, type MacroStep } from "./macro.ts";
