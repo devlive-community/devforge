@@ -146,6 +146,16 @@ Some tools come with the project itself. They run code of the project, so DevFor
 - **Prettier.** If the project uses Prettier and has it installed, **Edit > Reformat Code** formats with it, by the project’s configuration and `.prettierignore`. This covers JavaScript, TypeScript, Vue, style sheets, HTML, JSON, Markdown, and YAML.
 - **ESLint.** If a project has ESLint installed in `node_modules` and a configuration for it, JavaScript, TypeScript, and Vue files are checked with it when they are opened or saved. **Edit > Show Quick Fixes…** at a marked place offers ESLint’s own fix, or all of the file’s at once.
 
+## Vim keys
+
+The Vim Keys plugin, from the marketplace, edits with Vim's keys. Turn it on under **Settings → Vim Keys**; it applies to open editors at once. A line below the text shows the mode and what you typed of a command.
+
+It has the normal, insert, visual, and visual line modes with counts, registers (`"a`, `"+` for the clipboard), marks, and `.` to repeat. Motions include words, paragraphs, `f` and `t`, `%`, and searching with `/`, `?`, `*`, and `#`. The operators `d`, `c`, `y`, `<`, `>`, `gu`, `gU`, and `gc` (comments) work with motions and with text objects such as `iw`, `i"`, `a(`, `it`, and `ip`. Commands are `:w`, `:q`, `:wq`, `:x`, a line number, `:d`, `:y`, and `:s` with ranges, for example `:%s/old/new/g`; patterns are JavaScript regular expressions.
+
+`gd`, `gD`, `gi`, `gr`, and `K` go to the declaration, the type, the implementations, the usages, and the documentation. `u` undoes in the IDE's own history. While you insert, completion works as usual. If you need the IDE's shortcuts on `Ctrl` with a letter, turn off **Ctrl keys belong to Vim**.
+
+There is no block selection, no `.vimrc`, and no recording with `q`; the IDE's own macros do not record Vim's commands.
+
 ## Changes by the AI Agent
 
 What the AI Agent changes in your files is marked in the editor until you have looked at it. New lines are colored, the lines they replaced are shown above them, and each change has **Accept** and **Reject**. The bar at the top of the editor goes to the previous or next change, and accepts or rejects all of them.
