@@ -160,7 +160,12 @@ test("every tool window can be reached in a low window", async () => {
     await page.setViewportSize({ width: 900, height: 260 });
     const stripe = page.getByRole("navigation", { name: "Left tool windows" });
     const last = stripe.getByRole("button").last();
-    const box = await last.boundingBox();
+    // The buttons are laid out anew a moment after the window got lower.
+    let box = await last.boundingBox();
+    for (let tries = 0; tries < 50 && !(box && box.y + box.height <= 260); tries += 1) {
+      await page.waitForTimeout(100);
+      box = await last.boundingBox();
+    }
     assert.ok(box && box.y >= 0 && box.y + box.height <= 260, JSON.stringify(box));
     // Those that do not fit are in the list, and one opened from there gets its button.
     await stripe.getByRole("button", { name: "More tool windows", exact: true }).click();
