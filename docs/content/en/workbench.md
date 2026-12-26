@@ -48,6 +48,8 @@ Long operations, including project imports and downloads, run as background task
 
 In Appearance settings, choose a theme, the interface language and the interface size. **Window › Zoom In**, **Zoom Out** and **Reset Zoom** change the size of everything in all windows. The bundled Simplified Chinese language pack supplies translations. Enable the hot-exit option to restore open files and their unsaved edits when reopening a project.
 
+**Import…** beside the theme reads a color theme made for another editor: a JSON theme with `colors` and `tokenColors`, or a TextMate `.tmTheme` file. Colors the file does not name are derived from its text and background. Importing a theme of the same name again replaces it, and the bin removes the one chosen; your file is not touched.
+
 ## Shortcuts
 
 **Settings › Keymap** lists every action with its keys: remove keys, add others by pressing them, or return to the defaults. Keys that two actions share are marked, as only one of them would run.
