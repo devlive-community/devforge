@@ -555,7 +555,12 @@ fn the_agent_debugs_as_the_user_does() {
         run("set_breakpoints", set).expect("set"),
         "Breakpoints of program.txt: 2, 3"
     );
-    let told = run("debug_program", json!({ "configuration": "App" })).expect("debug");
+    // Models fill in both, and copy the name with its type from the list.
+    let kind = f.executions.listing(f.dir.path()).configurations[0]
+        .kind
+        .clone();
+    let asked = json!({ "configuration": format!("App ({kind})"), "path": "program.txt" });
+    let told = run("debug_program", asked).expect("debug");
     assert!(told.contains("stopped (breakpoint)"), "{told}");
     assert!(told.contains("program.txt:2"), "{told}");
     assert!(told.contains("line: int = 2"), "{told}");

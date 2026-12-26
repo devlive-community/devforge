@@ -457,8 +457,8 @@ impl AgentTool for DebugProgram {
             "Run a program or test under the IDE's debugger until it stops at a breakpoint or \
              an exception, and get where that is, the stack and the variables. Set breakpoints \
              first. Name a run configuration, or the path of a file with something to run (a \
-             main function, tests) and the line of it, counted from 1; without a line the first \
-             one is run. Then use debug_step, debug_state and debug_evaluate with the number of \
+             main function, tests) and a line of the one to run, counted from 1; without a line \
+             the first one is run. Then use debug_step, debug_state and debug_evaluate with the number of \
              the run, and stop_run when you are done. Worth it when reading the code does not \
              tell why it goes wrong.",
             Risk::Execute,
@@ -478,9 +478,19 @@ impl AgentTool for DebugProgram {
     fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
         let asked: DebugInput = input(value)?;
         let reach = self.0.reach(cx.root)?;
-        let summary = match (&asked.configuration, &asked.path) {
-            (Some(name), None) => reach.executions.start(&reach.window, name, true, &[])?,
-            (None, Some(path)) => {
+        // Models fill in both: the configuration is taken when there is one of that name.
+        let name = asked.configuration.as_deref();
+        let configuration = name.and_then(|name| {
+            let listing = reach.executions.listing(cx.root);
+            let all = listing.configurations.into_iter().chain(listing.temporary);
+            let known: Vec<_> = all.map(|c| (c.name, c.kind)).collect();
+            crate::ai_code_tools::configuration_named(&known, name)
+        });
+        let summary = match (configuration.as_deref(), name, &asked.path) {
+            (Some(name), _, _) | (None, Some(name), None) => {
+                reach.executions.start(&reach.window, name, true, &[])?
+            }
+            (None, _, Some(path)) => {
                 let (file, relative) = resolve(cx, path)?;
                 let text = (cx.open_text)(&file)
                     .or_else(|| std::fs::read_to_string(&file).ok())
@@ -491,15 +501,20 @@ impl AgentTool for DebugProgram {
                     .executions
                     .places(&reach.window, &file, &text)?
                     .into_iter()
-                    .find(|p| p.debuggable && asked.line.is_none_or(|line| p.line + 1 == line))
-                    .ok_or_else(|| Error::new("ai.tool-nothing-to-debug").with("path", relative))?;
+                    .filter(|p| p.debuggable);
+                // The line may be one inside the test or function.
+                let place = match asked.line {
+                    None => place.min_by_key(|p| p.line),
+                    Some(line) => place.filter(|p| p.line < line).max_by_key(|p| p.line),
+                }
+                .ok_or_else(|| Error::new("ai.tool-nothing-to-debug").with("path", relative))?;
                 let kind = Some(place.kind.as_str());
                 reach
                     .executions
                     .start_here(&reach.window, &file, &text, place.line, kind, true)?["execution"]
                     .clone()
             }
-            _ => return Err(invalid("give either configuration or path")),
+            (None, None, None) => return Err(invalid("give a configuration or a path")),
         };
         let id = summary["id"].as_u64().unwrap_or_default();
         let followed = reach.follow(cx.root, id, seconds(asked.timeout_seconds), cx.token);

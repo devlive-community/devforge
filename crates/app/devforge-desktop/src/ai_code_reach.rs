@@ -2,8 +2,9 @@
 //! runs: through a window that shows the project, a file no editor shows being borrowed out of
 //! sight for as long as it is asked about (see [`Documents::borrow_file`]).
 
-use std::path::Path;
-use std::sync::{Arc, Weak};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use devforge_base::{CancellationToken, Error, Result};
@@ -19,10 +20,13 @@ use crate::i18n::Translations;
 use crate::language_servers::{Hierarchy, LanguageServers};
 use crate::projects::Shell;
 use crate::run_configurations::{BuildAction, COMMAND_TYPE, Configuration};
-use crate::sessions::Windows;
+use crate::sessions::{Windows, lock};
 
-/// How long a language server may take to start before it is asked.
-const READY: Duration = Duration::from_secs(120);
+/// How long a language server may take to start before it is asked. Those of large projects take
+/// minutes, in which there is other work to do.
+const READY: Duration = Duration::from_secs(30);
+/// How long after a wait in vain others for the same project and kind of file do not wait.
+const NOT_AGAIN: Duration = Duration::from_secs(180);
 /// How long a file's problems are waited for.
 const PROBLEMS: Duration = Duration::from_secs(20);
 /// The same right after a change, which should not hold the agent up.
@@ -45,6 +49,8 @@ pub struct Links {
     pub shell: Arc<dyn Shell>,
     /// Tells the problems shown in an open file.
     pub ide: Arc<Ide>,
+    /// Until when no one waits for a server again, by project and kind of file.
+    pub waited: Arc<Mutex<HashMap<(PathBuf, String), Instant>>>,
 }
 
 impl Links {
@@ -60,6 +66,7 @@ impl Links {
             windows: self.windows.upgrade().ok_or_else(gone)?,
             shell: Arc::clone(&self.shell),
             ide: Arc::clone(&self.ide),
+            waited: Arc::clone(&self.waited),
         })
     }
 
@@ -106,6 +113,7 @@ struct Reach {
     windows: Arc<Windows>,
     shell: Arc<dyn Shell>,
     ide: Arc<Ide>,
+    waited: Arc<Mutex<HashMap<(PathBuf, String), Instant>>>,
 }
 
 /// A file borrowed for as long as this lives.
@@ -148,6 +156,21 @@ impl Reach {
             .ok_or_else(|| Error::new("ai.tool-no-window"))
     }
 
+    /// Waits until the language server of `file` has started; whether it has. Where that took too
+    /// long a moment ago, it is not waited for again.
+    fn ready(&self, root: &Path, file: &Path, token: &CancellationToken) -> bool {
+        let kind = file.extension().unwrap_or_default().to_string_lossy();
+        let key = (root.to_path_buf(), kind.into_owned());
+        let now = Instant::now();
+        let waited = lock(&self.waited).get(&key).is_some_and(|t| *t > now);
+        let limit = if waited { Duration::ZERO } else { READY };
+        let ready = wait(limit, token, || !self.servers.starting(root, file));
+        if !ready && !waited && !token.is_cancelled() {
+            lock(&self.waited).insert(key, Instant::now() + NOT_AGAIN);
+        }
+        ready
+    }
+
     fn borrow_file(&self, window: &str, file: &Path) -> Result<Borrowed<'_>> {
         let snapshot = self.documents.borrow_file(file)?;
         let borrowed = Borrowed {
@@ -169,8 +192,7 @@ impl Reach {
     ) -> Result<Value> {
         let window = self.window(root)?;
         let borrowed = self.borrow_file(&window, file)?;
-        let ready = || !self.servers.starting(root, file);
-        if !wait(READY, token, ready) {
+        if !self.ready(root, file, token) {
             return Err(if token.is_cancelled() {
                 Error::cancelled()
             } else {
@@ -247,8 +269,12 @@ impl Reach {
         };
         let open = self.documents.open_state(file).is_some();
         let borrowed = self.borrow_file(&window, file)?;
-        let limit = if patient { READY } else { Duration::ZERO };
-        if !wait(limit, token, || !self.servers.starting(root, file)) {
+        let ready = if patient {
+            self.ready(root, file, token)
+        } else {
+            !self.servers.starting(root, file)
+        };
+        if !ready {
             return Ok(if open { shown() } else { None });
         }
         let served = self.servers.serves(borrowed.id);

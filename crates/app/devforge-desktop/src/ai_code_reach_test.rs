@@ -86,6 +86,7 @@ fn fixture() -> Fixture {
         apply: Box::new(|_| Ok(Undo::default())),
     });
     let code = Links {
+        waited: Arc::default(),
         documents: Arc::downgrade(&documents),
         servers: Arc::downgrade(&servers),
         executions: Arc::downgrade(&executions),

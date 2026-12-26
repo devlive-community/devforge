@@ -160,8 +160,8 @@ fn files_under(cx: &ToolCx<'_>, path: Option<&str>) -> Result<(String, Vec<(Stri
     Ok((prefix, files))
 }
 
-/// Whether `text` fits the glob `pattern` (`*` within a name, `**` across folders, `?`).
-fn glob(pattern: &str, text: &str) -> bool {
+/// What the glob `pattern` finds (`*` within a name, `**` across folders, `?`).
+fn glob(pattern: &str) -> Option<regex::Regex> {
     let mut regex = String::from("(?i)^");
     let mut chars = pattern.chars().peekable();
     while let Some(c) = chars.next() {
@@ -181,7 +181,7 @@ fn glob(pattern: &str, text: &str) -> bool {
         }
     }
     regex.push('$');
-    regex::Regex::new(&regex).is_ok_and(|r| r.is_match(text))
+    regex::Regex::new(&regex).ok()
 }
 
 /// Finds files by name or path.
@@ -217,18 +217,20 @@ impl AgentTool for FindFiles {
     fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
         let FindFilesInput { pattern, path } = input(value)?;
         let (_, files) = files_under(cx, path.as_deref())?;
-        let wild = pattern.contains(['*', '?']);
+        let wild = pattern.contains(['*', '?']).then(|| glob(&pattern));
         let needle = pattern.to_lowercase();
         let found: Vec<&str> = files
             .iter()
             .filter(|(relative, name)| {
-                if !wild {
-                    relative.to_lowercase().contains(&needle)
-                } else if pattern.contains('/') {
-                    glob(&pattern, relative)
+                let Some(glob) = &wild else {
+                    return relative.to_lowercase().contains(&needle);
+                };
+                let looked_at = if pattern.contains('/') {
+                    relative
                 } else {
-                    glob(&pattern, name)
-                }
+                    name
+                };
+                glob.as_ref().is_some_and(|glob| glob.is_match(looked_at))
             })
             .map(|(relative, _)| relative.as_str())
             .collect();

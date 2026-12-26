@@ -7,6 +7,8 @@
 //! against the tool's schema before anything is decided, so a model's slip comes back to it as
 //! an error to correct rather than as a question to the user.
 
+use std::collections::{HashMap, VecDeque};
+
 use devforge_base::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -188,6 +190,29 @@ pub trait Host {
     fn ask(&mut self, call: &Call) -> Result<Answer>;
     /// Runs `call`.
     fn run(&mut self, call: &Call) -> Outcome;
+    /// Whether `call`, which only reads, may run at the same time as others of its turn.
+    fn together(&self, call: &Call) -> bool {
+        let _ = call;
+        true
+    }
+    /// Whether what `outcome` failed for passes by itself, so that the same call may work later.
+    fn passes(&self, outcome: &Outcome) -> bool {
+        let _ = outcome;
+        false
+    }
+    /// Runs `calls`, which only read, at the same time where it can; their outcomes in order.
+    fn run_together(&mut self, calls: &[Call]) -> Vec<Outcome> {
+        calls
+            .iter()
+            .map(|call| {
+                if self.cancelled() {
+                    Outcome::error(STOPPED)
+                } else {
+                    self.run(call)
+                }
+            })
+            .collect()
+    }
     /// What there is to tell the model besides the calls' results: what the user said since the
     /// last time and, unless the run is `ending`, what else the host has. At its end only the
     /// user's words make the run go on.
@@ -221,7 +246,7 @@ finish now by saying what you did, what is left and anything the user should che
 const DENIED: &str = "This call is not allowed in the current mode.";
 // The agent view tells calls that never ran or were stopped from failed ones by how these start
 // (`notRun` and `interrupted` in frontend/app/src/ai/agentModel.ts).
-const STOPPED: &str = "Not run: the user stopped the task.";
+pub const STOPPED: &str = "Not run: the user stopped the task.";
 const INTERRUPTED: &str = "Stopped by the user while it ran.";
 const OUT_OF_BUDGET: &str = "Not run: the budget of the task is spent.";
 
@@ -243,6 +268,140 @@ enum Handled {
     Stop,
 }
 
+/// How often a call may fail in the same way before it is not run any more, and before the
+/// model is asked to finish.
+const SAME_FAILURES: u32 = 3;
+const STUCK: u32 = 6;
+
+/// Told to a model that makes the same failing call over and over.
+pub const STUCK_TOLD: &str = "You keep making a call that fails in the same way. Do not call more \
+tools: say what you did, what stands in the way and what the user can do about it.";
+
+/// Calls that failed, for a model that repeats them.
+#[derive(Default)]
+struct Failures(HashMap<String, (String, u32)>);
+
+impl Failures {
+    fn key(name: &str, input: &Value) -> String {
+        format!("{name} {input}")
+    }
+
+    /// How often this call failed in the same way without anything having changed since.
+    fn of(&self, name: &str, input: &Value) -> u32 {
+        self.0
+            .get(&Self::key(name, input))
+            .map_or(0, |(_, times)| *times)
+    }
+
+    /// Counts what came of a call, and tells the model when it repeats itself.
+    fn heard(&mut self, name: &str, input: &Value, risk: Option<Risk>, outcome: &mut Outcome) {
+        if !outcome.is_error {
+            // What changed something may let the others work.
+            if risk != Some(Risk::Read) {
+                self.0.clear();
+            }
+            return;
+        }
+        let entry = self.0.entry(Self::key(name, input)).or_default();
+        if entry.1 >= SAME_FAILURES {
+            entry.1 += 1;
+            return;
+        }
+        entry.1 = if entry.0 == outcome.content {
+            entry.1 + 1
+        } else {
+            1
+        };
+        entry.0.clone_from(&outcome.content);
+        if entry.1 > 1 {
+            outcome.content.push_str(&format!(
+                "\n(This very call failed like this {} times. Repeating it does not help: change \
+                 its input or go about it in another way.)",
+                entry.1
+            ));
+        }
+    }
+}
+
+fn not_again(times: u32) -> Outcome {
+    Outcome::error(format!(
+        "Not run: this very call failed in the same way {times} times. Change its input or go \
+         about it in another way."
+    ))
+}
+
+/// `input` without the optional properties given as null, as some models fill in all of them.
+fn given(schema: &Value, input: &Value) -> Value {
+    let mut input = input.clone();
+    if let Some(fields) = input.as_object_mut() {
+        let required = |name: &String| {
+            let named = schema["required"].as_array();
+            named.is_some_and(|all| all.iter().any(|one| one == name))
+        };
+        fields.retain(|name, value| !value.is_null() || required(name));
+    }
+    input
+}
+
+/// The call the model asks for. Errors: what it is told when there is no such call.
+fn call_of(
+    tools: &[ToolSpec],
+    id: &str,
+    name: &str,
+    input: &Value,
+) -> std::result::Result<Call, Outcome> {
+    let Some(spec) = tools.iter().find(|tool| tool.def.name == name) else {
+        return Err(Outcome::error(format!(
+            "There is no tool named \"{name}\"."
+        )));
+    };
+    let input = given(&spec.def.input_schema, input);
+    let problems = schema::problems(&spec.def.input_schema, &input);
+    if !problems.is_empty() {
+        return Err(Outcome::error(format!(
+            "The input does not fit the tool's schema: {}.",
+            problems.join("; ")
+        )));
+    }
+    Ok(Call {
+        id: id.to_string(),
+        name: name.to_string(),
+        input,
+        risk: spec.risk,
+    })
+}
+
+/// Runs the calls at the start of `calls` that only read and may run at the same time: their
+/// outcomes, none when fewer than two do.
+fn read_together<H: Host>(
+    host: &mut H,
+    tools: &[ToolSpec],
+    calls: &[(String, String, Value)],
+    failures: &Failures,
+) -> Vec<Outcome> {
+    let reads: Vec<Call> = calls
+        .iter()
+        .map_while(|(id, name, input)| {
+            let call = call_of(tools, id, name, input).ok()?;
+            let fits = call.risk == Risk::Read
+                && failures.of(name, input) < SAME_FAILURES
+                && host.together(&call)
+                && host.decide(&call) == Decision::Allow;
+            fits.then_some(call)
+        })
+        .collect();
+    if reads.len() < 2 {
+        return Vec::new();
+    }
+    for call in &reads {
+        host.note(&Step::Call {
+            call: call.clone(),
+            decision: Decision::Allow,
+        });
+    }
+    host.run_together(&reads)
+}
+
 fn handle<H: Host>(
     host: &mut H,
     tools: &[ToolSpec],
@@ -250,23 +409,9 @@ fn handle<H: Host>(
     name: &str,
     input: &Value,
 ) -> Handled {
-    let Some(spec) = tools.iter().find(|tool| tool.def.name == name) else {
-        return Handled::Outcome(Outcome::error(format!(
-            "There is no tool named \"{name}\"."
-        )));
-    };
-    let problems = schema::problems(&spec.def.input_schema, input);
-    if !problems.is_empty() {
-        return Handled::Outcome(Outcome::error(format!(
-            "The input does not fit the tool's schema: {}.",
-            problems.join("; ")
-        )));
-    }
-    let call = Call {
-        id: id.to_string(),
-        name: name.to_string(),
-        input: input.clone(),
-        risk: spec.risk,
+    let call = match call_of(tools, id, name, input) {
+        Ok(call) => call,
+        Err(outcome) => return Handled::Outcome(outcome),
     };
     let decision = host.decide(&call);
     host.note(&Step::Call {
@@ -388,6 +533,7 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
     let mut turns = 0;
     let mut wrapping = false;
     let mut compactor = Compactor::new(&request, budget.compact_at);
+    let mut failures = Failures::default();
     let finish = |request: Request, compactor: Compactor, usage, turns, finish, error| Run {
         messages: request.messages,
         earlier: compactor.earlier,
@@ -472,12 +618,24 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
         // Every call gets a result, so the conversation can go on later.
         let mut results = Vec::new();
         let mut stopped = false;
-        for (id, name, input) in &calls {
-            let outcome = if stopped || host.cancelled() {
+        let mut ahead: VecDeque<Outcome> = VecDeque::new();
+        for (index, (id, name, input)) in calls.iter().enumerate() {
+            if ahead.is_empty() && !stopped && !wrapping && !host.cancelled() {
+                ahead = read_together(host, tools, &calls[index..], &failures).into();
+            }
+            let mut outcome = if let Some(outcome) = ahead.pop_front() {
+                if outcome.is_error && host.cancelled() && outcome.content != STOPPED {
+                    Outcome::error(format!("{INTERRUPTED} {}", outcome.content))
+                } else {
+                    outcome
+                }
+            } else if stopped || host.cancelled() {
                 stopped = true;
                 Outcome::error(STOPPED)
             } else if wrapping {
                 Outcome::error(OUT_OF_BUDGET)
+            } else if failures.of(name, input) >= SAME_FAILURES {
+                not_again(failures.of(name, input))
             } else {
                 match handle(host, tools, id, name, input) {
                     Handled::Outcome(outcome) if outcome.is_error && host.cancelled() => {
@@ -490,6 +648,10 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
                     }
                 }
             };
+            let risk = tools.iter().find(|tool| tool.def.name == *name);
+            if !(outcome.is_error && host.passes(&outcome)) {
+                failures.heard(name, input, risk.map(|tool| tool.risk), &mut outcome);
+            }
             host.note(&Step::Result {
                 id: id.clone(),
                 outcome: outcome.clone(),
@@ -506,10 +668,13 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
         }
         let out_of_budget = wrapping;
         let near_end = turns + 1 >= budget.turns || spent(&usage) >= budget.tokens;
-        if near_end && !wrapping && !stopped {
+        let stuck = calls
+            .iter()
+            .any(|(_, name, input)| failures.of(name, input) >= STUCK);
+        if (near_end || stuck) && !wrapping && !stopped {
             wrapping = true;
             host.note(&Step::WrapUp);
-            results.push(Block::text(WRAP_UP));
+            results.push(Block::text(if stuck { STUCK_TOLD } else { WRAP_UP }));
         }
         request.messages.push(Message {
             role: Role::User,

@@ -77,6 +77,7 @@ fn with<T>(root: &Path, f: impl FnOnce(&ToolCx<'_>) -> T) -> T {
 
 #[test]
 fn globs_match_names_and_paths() {
+    let glob = |pattern: &str, text: &str| glob(pattern).is_some_and(|r| r.is_match(text));
     assert!(glob("*.rs", "a.rs"));
     assert!(!glob("*.rs", "src/a.rs"));
     assert!(glob("src/**/*.rs", "src/deep/b.rs"));

@@ -18,7 +18,7 @@ use devforge_base::{CancellationToken, Error, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::ai_agent::{Agents, sub_step};
+use crate::ai_agent::{Agents, READS_AT_ONCE, sub_step};
 use crate::ai_tools::{AgentTool, Progress, ProgressState, ToolAnswer, ToolCx};
 
 /// The tool's name; the run that is asked for it carries it out (see [`investigate`]).
@@ -132,6 +132,18 @@ impl Scout {
     }
 }
 
+impl Scout {
+    fn settle(&mut self, ran: Result<ToolAnswer>) -> Outcome {
+        match ran {
+            Ok(answer) => {
+                self.files.extend(answer.files);
+                Outcome::ok(crate::ai_agent::cut(answer.text)).with_pictures(answer.pictures)
+            }
+            Err(error) => crate::ai_agent::failed(&error),
+        }
+    }
+}
+
 impl Host for Scout {
     fn send(&mut self, request: &Request) -> Result<Response> {
         let asker = &self.asker;
@@ -163,19 +175,44 @@ impl Host for Scout {
     }
 
     fn run(&mut self, call: &Call) -> Outcome {
-        self.tell(ProgressState::Running, Some(&call.name));
-        let asker = &self.asker;
-        let ran =
-            asker
-                .agents
-                .run_tool(&asker.workspace, &asker.ignore, &asker.token, call, &|_| {});
-        match ran {
-            Ok(answer) => {
-                self.files.extend(answer.files);
-                Outcome::ok(crate::ai_agent::cut(answer.text)).with_pictures(answer.pictures)
+        let mut outcomes = self.run_together(std::slice::from_ref(call));
+        outcomes.remove(0)
+    }
+
+    fn passes(&self, outcome: &Outcome) -> bool {
+        crate::ai_agent::passes(outcome)
+    }
+
+    fn run_together(&mut self, calls: &[Call]) -> Vec<Outcome> {
+        let mut outcomes = Vec::new();
+        for some in calls.chunks(READS_AT_ONCE) {
+            if self.cancelled() {
+                let not_run = Outcome::error(devforge_ai::agent::STOPPED);
+                outcomes.extend(some.iter().map(|_| not_run.clone()));
+                continue;
             }
-            Err(error) => Outcome::error(format!("Error: {error}")),
+            let names: Vec<&str> = some.iter().map(|call| call.name.as_str()).collect();
+            self.tell(ProgressState::Running, Some(&names.join(", ")));
+            let asker = &self.asker;
+            let look = &|call: &Call| {
+                let (root, ignore, token) = (&asker.workspace, &asker.ignore, &asker.token);
+                asker.agents.run_tool(root, ignore, token, call, &|_| {})
+            };
+            let ran: Vec<Result<ToolAnswer>> = std::thread::scope(|scope| {
+                let runs: Vec<_> = some
+                    .iter()
+                    .map(|call| scope.spawn(move || look(call)))
+                    .collect();
+                runs.into_iter()
+                    .map(|run| {
+                        run.join()
+                            .unwrap_or_else(|_| Err(Error::new("ai.tool-unavailable")))
+                    })
+                    .collect()
+            });
+            outcomes.extend(ran.into_iter().map(|ran| self.settle(ran)));
         }
+        outcomes
     }
 
     fn note(&mut self, _step: &Step) {}

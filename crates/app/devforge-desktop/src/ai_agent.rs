@@ -2085,6 +2085,155 @@ impl RunHost {
     }
 }
 
+/// How many calls that only read run at the same time.
+pub(crate) const READS_AT_ONCE: usize = 8;
+const LANGUAGE_STARTING: &str = "ai.tool-language-starting";
+
+/// What a call gave, before the run has looked at it.
+enum Ran {
+    Tool(Result<crate::ai_tools::ToolAnswer>),
+    /// Of a call that sees to all of it itself.
+    Done(Outcome),
+}
+
+/// Whether what a call failed for passes by itself.
+pub(crate) fn passes(outcome: &Outcome) -> bool {
+    outcome.is_error && outcome.content.contains(LANGUAGE_STARTING)
+}
+
+/// What the model is told of a call that failed.
+pub(crate) fn failed(error: &Error) -> Outcome {
+    let more = match error.code() {
+        LANGUAGE_STARTING => {
+            " The language service of this file is still starting, which can take minutes in a \
+             large project. Go on with search_text and read_file, and do not ask it again soon."
+        }
+        _ => "",
+    };
+    Outcome::error(format!("Error: {error}{more}"))
+}
+
+/// Runs `call` for `asker`; needs nothing of the run, so that others can run meanwhile.
+fn carry(asker: &crate::ai_subagents::Asker, call: &Call) -> Ran {
+    if call.name == crate::ai_subagents::TOOL {
+        return Ran::Done(crate::ai_subagents::investigate(asker, &call.input));
+    }
+    let told = std::cell::RefCell::new(Vec::<Progress>::new());
+    let tell = |parts: &[Progress]| {
+        let mut told = told.borrow_mut();
+        for (index, part) in parts.iter().enumerate() {
+            if told.get(index) != Some(part) {
+                asker
+                    .agents
+                    .record(asker.session, &sub_step(&call.id, index, part));
+            }
+        }
+        *told = parts.to_vec();
+    };
+    let ran = asker
+        .agents
+        .run_tool(&asker.workspace, &asker.ignore, &asker.token, call, &tell);
+    if ran.is_err() {
+        // What was still going on ended with the call.
+        let parts: Vec<Progress> = told.borrow().clone();
+        let ended = |mut part: Progress| {
+            if part.state == ProgressState::Running {
+                part.state = ProgressState::Failed;
+            }
+            part
+        };
+        tell(&parts.into_iter().map(ended).collect::<Vec<_>>());
+    }
+    Ran::Tool(ran)
+}
+
+impl RunHost {
+    /// What `call` runs with.
+    fn asker(&mut self, call: &Call) -> crate::ai_subagents::Asker {
+        let ignore = self
+            .ignore
+            .get_or_insert_with(|| self.agents.egress.agent_ignore(&self.workspace))
+            .clone();
+        crate::ai_subagents::Asker {
+            agents: Arc::clone(&self.agents),
+            session: self.session,
+            call: call.id.clone(),
+            workspace: self.workspace.clone(),
+            route: self.route.clone(),
+            token: self.token.clone(),
+            ignore,
+        }
+    }
+
+    /// Takes note of what `call` read and changed; what the model gets of it.
+    fn settle(&mut self, call: &Call, ran: Ran) -> Outcome {
+        let ran = match ran {
+            Ran::Tool(ran) => ran,
+            Ran::Done(outcome) => return outcome,
+        };
+        let ignore = self
+            .ignore
+            .clone()
+            .unwrap_or_else(|| self.agents.egress.agent_ignore(&self.workspace));
+        match ran {
+            Ok(mut answer) => {
+                let read = answer.files.iter().map(String::as_str);
+                self.rules.touch(&self.workspace, &ignore, read);
+                if let Some(undo) = answer.undo.take().filter(|undo| !undo.is_empty()) {
+                    let touched: Vec<String> = undo
+                        .net()
+                        .iter()
+                        .map(|change| relative_to(&self.workspace, &change.path))
+                        .collect();
+                    let changed = touched.iter().map(String::as_str);
+                    self.rules.touch(&self.workspace, &ignore, changed);
+                    let (undo, told) = self.after_change(undo, &touched);
+                    answer.text.push_str(&told);
+                    self.agents
+                        .keep_checkpoint(self.session, call, &touched, &undo);
+                    if !self.apart {
+                        if let Err(error) =
+                            self.agents
+                                .changes
+                                .record(&self.workspace, self.session, &undo)
+                        {
+                            tracing::warn!(code = error.code(), %error, "an agent's change is not marked");
+                        }
+                        self.agents.tell_changed();
+                    }
+                    if let Some(code) = self.agents.code.get() {
+                        let files: Vec<PathBuf> = undo
+                            .net()
+                            .iter()
+                            .map(|change| change.path.clone())
+                            .collect();
+                        let mut errors = self.agents.with_tools(
+                            &self.workspace,
+                            &ignore,
+                            &self.token,
+                            &|_| {},
+                            |cx| crate::ai_code_tools::errors_in(code, cx, &files),
+                        );
+                        if !errors.is_empty() {
+                            errors.truncate(ERRORS_TOLD);
+                            answer
+                                .text
+                                .push_str(&format!("\n{ERRORS}\n{}", errors.join("\n")));
+                        }
+                    }
+                }
+                self.files.extend(answer.files);
+                if !answer.pictures.is_empty() && !self.agents.looks(&self.route) {
+                    answer.pictures.clear();
+                    answer.text.push_str(BLIND);
+                }
+                Outcome::ok(cut(answer.text)).with_pictures(answer.pictures)
+            }
+            Err(error) => failed(&error),
+        }
+    }
+}
+
 impl Host for RunHost {
     fn send(&mut self, request: &Request) -> Result<Response> {
         let listeners = Arc::clone(&self.agents.listeners);
@@ -2147,103 +2296,46 @@ impl Host for RunHost {
     }
 
     fn run(&mut self, call: &Call) -> Outcome {
-        let ignore = self
-            .ignore
-            .get_or_insert_with(|| self.agents.egress.agent_ignore(&self.workspace))
-            .clone();
-        if call.name == crate::ai_subagents::TOOL {
-            let asker = crate::ai_subagents::Asker {
-                agents: Arc::clone(&self.agents),
-                session: self.session,
-                call: call.id.clone(),
-                workspace: self.workspace.clone(),
-                route: self.route.clone(),
-                token: self.token.clone(),
-                ignore,
-            };
-            return crate::ai_subagents::investigate(&asker, &call.input);
-        }
-        let told = std::cell::RefCell::new(Vec::<Progress>::new());
-        let tell = |parts: &[Progress]| {
-            let mut told = told.borrow_mut();
-            for (index, part) in parts.iter().enumerate() {
-                if told.get(index) != Some(part) {
-                    self.agents
-                        .record(self.session, &sub_step(&call.id, index, part));
-                }
+        let ran = carry(&self.asker(call), call);
+        self.settle(call, ran)
+    }
+
+    fn together(&self, call: &Call) -> bool {
+        // The last list of a turn is the one that counts.
+        call.name != crate::ai_task_list::TOOL
+    }
+
+    fn passes(&self, outcome: &Outcome) -> bool {
+        passes(outcome)
+    }
+
+    fn run_together(&mut self, calls: &[Call]) -> Vec<Outcome> {
+        let mut outcomes = Vec::new();
+        for some in calls.chunks(READS_AT_ONCE) {
+            if self.cancelled() {
+                let not_run = Outcome::error(devforge_ai::agent::STOPPED);
+                outcomes.extend(some.iter().map(|_| not_run.clone()));
+                continue;
             }
-            *told = parts.to_vec();
-        };
-        let ran = self
-            .agents
-            .run_tool(&self.workspace, &ignore, &self.token, call, &tell);
-        match ran {
-            Ok(mut answer) => {
-                let read = answer.files.iter().map(String::as_str);
-                self.rules.touch(&self.workspace, &ignore, read);
-                if let Some(undo) = answer.undo.take().filter(|undo| !undo.is_empty()) {
-                    let touched: Vec<String> = undo
-                        .net()
-                        .iter()
-                        .map(|change| relative_to(&self.workspace, &change.path))
-                        .collect();
-                    let changed = touched.iter().map(String::as_str);
-                    self.rules.touch(&self.workspace, &ignore, changed);
-                    let (undo, told) = self.after_change(undo, &touched);
-                    answer.text.push_str(&told);
-                    self.agents
-                        .keep_checkpoint(self.session, call, &touched, &undo);
-                    if !self.apart {
-                        if let Err(error) =
-                            self.agents
-                                .changes
-                                .record(&self.workspace, self.session, &undo)
-                        {
-                            tracing::warn!(code = error.code(), %error, "an agent's change is not marked");
-                        }
-                        self.agents.tell_changed();
-                    }
-                    if let Some(code) = self.agents.code.get() {
-                        let files: Vec<PathBuf> = undo
-                            .net()
-                            .iter()
-                            .map(|change| change.path.clone())
-                            .collect();
-                        let mut errors = self.agents.with_tools(
-                            &self.workspace,
-                            &ignore,
-                            &self.token,
-                            &|_| {},
-                            |cx| crate::ai_code_tools::errors_in(code, cx, &files),
-                        );
-                        if !errors.is_empty() {
-                            errors.truncate(ERRORS_TOLD);
-                            answer
-                                .text
-                                .push_str(&format!("\n{ERRORS}\n{}", errors.join("\n")));
-                        }
-                    }
-                }
-                self.files.extend(answer.files);
-                if !answer.pictures.is_empty() && !self.agents.looks(&self.route) {
-                    answer.pictures.clear();
-                    answer.text.push_str(BLIND);
-                }
-                Outcome::ok(cut(answer.text)).with_pictures(answer.pictures)
-            }
-            Err(error) => {
-                // What was still going on ended with the call.
-                let parts: Vec<Progress> = told.borrow().clone();
-                let ended = |mut part: Progress| {
-                    if part.state == ProgressState::Running {
-                        part.state = ProgressState::Failed;
-                    }
-                    part
-                };
-                tell(&parts.into_iter().map(ended).collect::<Vec<_>>());
-                Outcome::error(format!("Error: {error}"))
+            let askers: Vec<_> = some.iter().map(|call| self.asker(call)).collect();
+            let ran: Vec<Ran> = std::thread::scope(|scope| {
+                let runs: Vec<_> = askers
+                    .iter()
+                    .zip(some)
+                    .map(|(asker, call)| scope.spawn(move || carry(asker, call)))
+                    .collect();
+                runs.into_iter()
+                    .map(|run| {
+                        run.join()
+                            .unwrap_or_else(|_| Ran::Tool(Err(Error::new("ai.tool-unavailable"))))
+                    })
+                    .collect()
+            });
+            for (call, ran) in some.iter().zip(ran) {
+                outcomes.push(self.settle(call, ran));
             }
         }
+        outcomes
     }
 
     fn added(&mut self, ending: bool) -> Vec<Block> {

@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
 
+/// The tool's name.
+pub const TOOL: &str = "update_tasks";
+
 /// The most steps a list has.
 const STEPS: usize = 50;
 
@@ -38,7 +41,7 @@ impl AgentTool for UpdateTasks {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             def: ToolDef {
-                name: "update_tasks".into(),
+                name: TOOL.into(),
                 description: "Keep the list of steps the user sees while you work. Use it for \
                     a task of three steps or more: give the whole list each time, one step \
                     active, and call it again as soon as a step is done or the plan changes. \

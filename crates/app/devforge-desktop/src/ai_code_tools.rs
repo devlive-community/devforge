@@ -726,11 +726,16 @@ impl AgentTool for RunTests {
         let line = match test {
             None => None,
             Some(test) => {
-                let at = find_symbol(&text, &test, None).ok_or_else(|| {
-                    Error::new("ai.tool-symbol-not-found")
-                        .with("symbol", test.as_str())
-                        .with("path", relative.as_str())
-                })?;
+                // Named with its package or class too: `a.b.CTest`, `CTest#works`.
+                let short = test.rsplit(['.', '#', ':']).next().unwrap_or(&test);
+                let named = find_symbol(&text, &test, None);
+                let at = named
+                    .or_else(|| find_symbol(&text, short, None))
+                    .ok_or_else(|| {
+                        Error::new("ai.tool-symbol-not-found")
+                            .with("symbol", test.as_str())
+                            .with("path", relative.as_str())
+                    })?;
                 Some(text[..at].matches('\n').count())
             }
         };
@@ -772,6 +777,19 @@ impl AgentTool for ListRunConfigurations {
     }
 }
 
+/// The configuration of `known` that `name` means: by its name, or as it is listed
+/// (`name (type)`).
+pub(crate) fn configuration_named(known: &[(String, String)], name: &str) -> Option<String> {
+    let exact = known.iter().find(|(known, _)| known == name);
+    exact
+        .or_else(|| {
+            known
+                .iter()
+                .find(|(known, kind)| format!("{known} ({kind})") == name)
+        })
+        .map(|(known, _)| known.clone())
+}
+
 /// Runs a configuration.
 pub struct RunConfiguration(pub Arc<Code>);
 
@@ -808,7 +826,8 @@ impl AgentTool for RunConfiguration {
             name,
             timeout_seconds,
         } = input(value)?;
-        let start = Start::Configuration(name);
+        let known = (self.0.configurations)(cx.root);
+        let start = Start::Configuration(configuration_named(&known, &name).unwrap_or(name));
         let report = (self.0.run)(cx.root, &start, seconds(timeout_seconds), cx.token)?;
         Ok(answer(told_report(&report), Vec::new()))
     }

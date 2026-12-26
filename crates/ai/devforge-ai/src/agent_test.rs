@@ -71,6 +71,10 @@ struct Script {
     /// The call during which the user stops the run.
     stopped_by: Option<&'static str>,
     stopped: bool,
+    /// The path whose calls fail.
+    failing: Option<&'static str>,
+    /// How many calls ran at the same time, each time.
+    together: Vec<usize>,
 }
 
 impl Host for Script {
@@ -100,7 +104,24 @@ impl Host for Script {
             self.stopped = true;
             return Outcome::error("Error: cancelled");
         }
+        if self.failing.is_some_and(|path| call.input["path"] == path) {
+            return Outcome::error("Error: no");
+        }
         Outcome::ok(format!("ran {}", call.name))
+    }
+
+    fn run_together(&mut self, calls: &[Call]) -> Vec<Outcome> {
+        self.together.push(calls.len());
+        calls
+            .iter()
+            .map(|call| {
+                if self.cancelled() {
+                    Outcome::error(STOPPED)
+                } else {
+                    self.run(call)
+                }
+            })
+            .collect()
     }
 
     fn added(&mut self, _ending: bool) -> Vec<Block> {
@@ -490,4 +511,61 @@ fn a_run_out_of_budget_leaves_what_was_said() {
     let run = run(&mut host, task(), &[], budget);
     assert_eq!(run.finish, Finish::Done);
     assert_eq!(host.said.len(), 1);
+}
+
+#[test]
+fn reads_next_to_each_other_run_together_and_answer_in_order() {
+    let tools = [tool("read", Risk::Read), tool("write", Risk::Edit)];
+    let of = |path: &str| json!({ "path": path });
+    let mut host = Script {
+        answers: VecDeque::from([Ok(calls(&[
+            ("1", "read", of("a")),
+            ("2", "read", of("bad")),
+            ("3", "write", of("c")),
+            ("4", "read", of("d")),
+        ]))]),
+        failing: Some("bad"),
+        ..Script::default()
+    };
+    run(&mut host, task(), &tools, BUDGET);
+    assert_eq!(host.together, [2], "a read alone runs as before");
+    assert_eq!(host.ran, ["read", "read", "write", "read"]);
+    let errors: Vec<bool> = results(host.sent[1].messages.last().expect("results"))
+        .into_iter()
+        .map(|(_, error)| error)
+        .collect();
+    assert_eq!(errors, [false, true, false, false]);
+}
+
+#[test]
+fn a_call_that_keeps_failing_is_not_run_again_and_ends_the_task() {
+    let tools = [tool("write", Risk::Edit)];
+    let again = |id: usize| {
+        let id = id.to_string();
+        Ok(calls(&[(id.as_str(), "write", json!({ "path": "bad" }))]))
+    };
+    let mut host = Script {
+        answers: (0..9).map(again).collect(),
+        failing: Some("bad"),
+        ..Script::default()
+    };
+    run(&mut host, task(), &tools, BUDGET);
+    assert_eq!(host.ran.len(), SAME_FAILURES as usize);
+    let last = |request: &Request| results(request.messages.last().expect("results"));
+    assert_eq!(last(&host.sent[1])[0].0, "Error: no");
+    assert!(
+        last(&host.sent[2])[0]
+            .0
+            .contains("failed like this 2 times")
+    );
+    assert!(last(&host.sent[4])[0].0.starts_with("Not run"));
+    let told = format!("{:?}", host.sent[STUCK as usize].messages.last());
+    assert!(told.contains("You keep making a call"), "{told}");
+}
+
+#[test]
+fn properties_given_as_null_count_as_left_out() {
+    let schema = json!({ "required": ["path"] });
+    let input = json!({ "path": null, "line": null, "deep": 1 });
+    assert_eq!(given(&schema, &input), json!({ "path": null, "deep": 1 }));
 }
