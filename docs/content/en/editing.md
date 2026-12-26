@@ -298,3 +298,9 @@ These work while the project is open in a window. What a language offers depends
 The Protocol Buffers plugin, from the marketplace, colors `.proto` files, completes types, field numbers, and options, and checks names, numbers, and imports. Completing a type of another file adds its import. Command-click or Ctrl-click a type to go to its declaration, and rename it in every `.proto` file of the project at once. Generated code keeps the old name until you generate it again.
 
 Types under `google/protobuf` are found when `protoc` is installed. An import that is not in the project, such as one a build tool brings, is marked but its types are not checked.
+
+## Edit GraphQL files
+
+The GraphQL plugin, from the marketplace, reads the schema from the `.graphql`, `.graphqls`, and `.gql` files of the project, or from a saved introspection answer named `schema.json`, `graphql.schema.json`, or `introspection.json`. By that schema it completes and checks fields, arguments, values, variables, and fragments. Without a schema only the document itself is checked.
+
+Command-click or Ctrl-click a name to go to its declaration. Renaming a field changes its interfaces, the other types that have them, and every query in the project's GraphQL files. Change server code and queries inside other languages yourself.

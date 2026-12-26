@@ -298,3 +298,9 @@ Agent 使用 AI 设置里为它选择的模型。在输入框下方可以为单�
 从市场安装 Protocol Buffers 插件后，`.proto` 文件会有着色，可以补全类型、字段编号和选项，并检查名称、编号和 import。补全其他文件中的类型时会自动添加 import。按住 Command 或 Ctrl 点击类型可跳转到声明；重命名会同时修改项目中所有 `.proto` 文件。生成的代码在重新生成之前仍使用旧名称。
 
 安装了 `protoc` 时能找到 `google/protobuf` 下的类型。项目中没有的 import（例如由构建工具带来的）会有标注，但不检查其中的类型。
+
+## 编辑 GraphQL 文件
+
+从市场安装 GraphQL 插件后，schema 会从项目中的 `.graphql`、`.graphqls` 和 `.gql` 文件读取，也可以来自保存下来的内省结果（文件名为 `schema.json`、`graphql.schema.json` 或 `introspection.json`）。插件按这份 schema 补全并检查字段、参数、值、变量和片段。没有 schema 时只检查文件本身。
+
+按住 Command 或 Ctrl 点击名称可跳转到声明。重命名字段会同时修改它的接口、实现同一接口的其他类型，以及项目 GraphQL 文件中的所有查询。服务端代码和写在其他语言里的查询需要自行修改。
