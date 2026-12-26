@@ -61,6 +61,10 @@ interface Options {
   market?: { url: string; root: string; service: string; license?: string };
   /** Shows the welcome window in place of the project. */
   welcome?: boolean;
+  /** A folder that is there already, in place of files. It is opened as it is, and stays. */
+  project?: string;
+  /** Runs in the page before the application does. */
+  before?: () => void;
 }
 
 /**
@@ -79,7 +83,7 @@ async function removed(folder: string) {
 }
 
 /** Opens a project of `files` (path to text). */
-export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs, remote = false, market, welcome = false }: Options = {}): Promise<App> {
+export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs, remote = false, market, welcome = false, project: existing, before }: Options = {}): Promise<App> {
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
@@ -89,7 +93,7 @@ export async function open(files: Record<string, string>, { git = false, without
     if (!existsSync(what)) throw new Error(`${what} is missing: run ${how}`);
   }
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "devforge-click-")));
-  const project = join(folder, "demo");
+  const project = existing ?? join(folder, "demo");
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(project, path)), { recursive: true });
     writeFileSync(join(project, path), text);
@@ -159,6 +163,7 @@ export async function open(files: Record<string, string>, { git = false, without
       if (message.type() === "error") errors.push(message.text());
     });
     const ready = () => (welcome ? page.getByRole("dialog") : page.getByRole("menubar")).waitFor();
+    if (before) await page.addInitScript(before);
     await page.goto(url);
     await ready();
     return {
