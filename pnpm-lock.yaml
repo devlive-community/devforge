@@ -278,6 +278,8 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  plugins/vim: {}
+
 packages:
 
   '@codemirror/autocomplete@6.20.4':

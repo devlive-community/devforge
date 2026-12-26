@@ -1,0 +1,12 @@
+{
+  "plugin.vim.name": "Vim Keys",
+  "plugin.vim.description": "Edit with Vim’s modes, motions, operators, registers and commands; turned on in Settings",
+  "settings.enabled": "Edit with Vim’s keys",
+  "settings.enabled.hint": "Applies to open editors at once.",
+  "settings.controlKeys": "Ctrl keys belong to Vim",
+  "settings.controlKeys.hint": "Ctrl with D, U, F, B, R, A, X, N or P does what it does in Vim instead of the IDE’s shortcut, except while inserting.",
+  "mode.normal": "NORMAL",
+  "mode.insert": "INSERT",
+  "mode.visual": "VISUAL",
+  "mode.lines": "VISUAL LINE"
+}

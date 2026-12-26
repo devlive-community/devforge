@@ -1,0 +1,36 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.vim"
+name = "plugin.vim.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# Every key pressed in a text editor goes to the module first.
+[[extensions."org.devlive.devforge.platform.editorKeys"]]
+id = "vim"
+module = "ui/vim/index.js"
+setting = "enabled"
+
+[settings]
+
+[[settings.properties]]
+# Off at first: an application that comes with every plugin would change how everyone types.
+key = "enabled"
+type = "boolean"
+default = false
+title = "settings.enabled"
+description = "settings.enabled.hint"
+
+[[settings.properties]]
+key = "controlKeys"
+type = "boolean"
+default = true
+title = "settings.controlKeys"
+description = "settings.controlKeys.hint"
+
+[permissions]
+ui = ["ui-module"]

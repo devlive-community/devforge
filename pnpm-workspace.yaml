@@ -3,3 +3,4 @@ packages:
   - frontend/*
   - plugins/terminal
   - plugins/toolchains
+  - plugins/vim
