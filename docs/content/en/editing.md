@@ -229,6 +229,10 @@ While DevForge is in the background, the system tells you when the agent is done
 
 The agent uses the model the AI settings name for it. Below the text box you can choose another one for a session, and how hard it thinks where the model offers that; it counts from the next task on and stays with the session. Below the last answer you see how many tokens the task and the whole session took, sub-agents and summaries included. What they cost depends on your service.
 
+The line below the model shows how full its context is. Click it to set the size yourself under **Settings → AI → Context size of models**, for example when your service does not tell it; before it is full, the conversation is summarized.
+
+Calls, sub-agents and the whole task show how long they run. The **Trace** button above the session lists every request to the model, call and sub-agent of a task, with its tokens and how long it took.
+
 ### Rules for a project
 
 Put an `AGENTS.md` file into the project's root folder to tell the agent how to work there: how to build and test, which conventions count, what to leave alone. It goes along with every task. An `AGENTS.md` in a folder below counts for the files in that folder and goes along once the agent has to do with one of them.

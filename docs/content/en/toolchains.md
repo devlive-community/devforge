@@ -2,7 +2,7 @@
 
 Open Settings → Toolchains. Plugins contribute detection and downloads for JDKs and build tools such as Maven and Gradle. Detect installations on this machine or choose a version to download. JDK downloads also let you choose a vendor.
 
-Each tool kind can have a default version. A project with an explicit requirement uses the matching version where available. Removing an entry forgets the toolchain without deleting its installation folder.
+Each tool kind can have a default version. A project with an explicit requirement uses the matching version where available. At the top of each kind, **This project uses** sets the version of the project in the window whatever its files ask for; programs, tests, builds and the language service use it. Removing an entry forgets the toolchain without deleting its installation folder.
 
 ## Follow downloads and imports
 
