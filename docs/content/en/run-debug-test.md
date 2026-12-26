@@ -95,6 +95,14 @@ Click the mark beside `func main()` of a main package, or beside a test, fuzz te
 
 Debugging needs Delve. If `dlv` is not installed, a notice offers to install it with `go install`. Delve debugs the tests of one package at a time. On macOS the system may ask for your password before the first program is debugged; until you answer, the program does not start.
 
+## PHP
+
+Click the mark beside the first statement of a script to run it, or beside a test class or method to run it with PHPUnit. DevForge uses `vendor/bin/phpunit` of the project, or the one on the `PATH`. A **PHP development server** configuration serves a folder with the server PHP brings. PHP cannot be debugged yet.
+
+## C# and .NET
+
+Click the mark beside `Main` or the first top-level statement to run the project of the file with `dotnet run`. Marks beside test classes and methods run xUnit, NUnit, and MSTest tests with `dotnet test`; the tree is filled in when the run is over. Run needs a `.csproj` in the folder of the file or above it. C# cannot be debugged yet.
+
 ## Rust
 
 Click the mark beside `fn main()` or a test. Programs run with `cargo run`, tests with `cargo test`.

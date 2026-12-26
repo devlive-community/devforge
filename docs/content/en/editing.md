@@ -108,6 +108,10 @@ The Rust plugin asks `rust-analyzer` about `.rs` files. If it is not installed f
 
 The C/C++ plugin asks `clangd` about C and C++ files. It uses the one on the `PATH`, of Xcode, or of an installed LLVM, or the one named in **Settings → C/C++**. `clangd` needs to know how files are compiled: build or run a CMake target once, and it finds that in the `build` folder. For other build systems, put a `compile_commands.json` into the project folder.
 
+The PHP plugin colors and folds `.php` files, lists what they declare, and runs `php -l` on them. It asks Intelephense or Phpactor when one is on the `PATH` or named in **Settings → PHP**. Without one, completion, hover, and Go to Definition work from the project's files and from what the installed PHP brings.
+
+The C# plugin colors and folds `.cs` files and lists what they declare. Completion, hover, and Go to Definition work from the project's files, the installed .NET, and the packages of the last restore; a type whose namespace is missing is offered with its `using`. For compiler errors while you type, it uses `csharp-ls`. If that is not installed, a notice offers to install it with `dotnet tool install`; nothing is downloaded before you click **Install**.
+
 Language settings that name a program, such as `clangd` or `gopls`, show the one found on your computer. To use another, click the folder button to pick one of those found, a program, or the folder it is in.
 
 The Dockerfile plugin reads files named `Dockerfile` or `Containerfile`, with any ending (`Dockerfile.dev`) or as an ending (`dev.Dockerfile`). It colors them, folds stages and instructions, lists the build stages in the outline, and marks unknown instructions, instructions without arguments, instructions before the first `FROM`, repeated stage names, and heredocs that never end. Completion offers instructions, their options, earlier stages after `--from=`, and variables after `$`. Go to Definition, Find Usages, and hover work on stages and variables.

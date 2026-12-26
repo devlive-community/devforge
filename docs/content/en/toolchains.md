@@ -1,12 +1,12 @@
 ## Manage toolchains
 
-Open Settings → Toolchains. Plugins contribute detection for JDKs, build tools such as Maven and Gradle, and the SDKs of Python, Go, Node.js, Rust, and C/C++. Detect installations on this machine, add one from a folder with **Add folder…**, or, for JDKs, Maven, and Gradle, choose a version to download. JDK downloads also let you choose a vendor.
+Open Settings → Toolchains. Plugins contribute detection for JDKs, build tools such as Maven and Gradle, and the SDKs of Python, Go, Node.js, Rust, PHP, .NET, and C/C++. Detect installations on this machine, add one from a folder with **Add folder…**, or, for JDKs, Maven, and Gradle, choose a version to download. JDK downloads also let you choose a vendor.
 
 Each tool kind can have a default version. A project with an explicit requirement uses the matching version where available. At the top of each kind, **This project uses** sets the version of the project in the window whatever its files ask for; programs, tests, debugging, builds and the language service use it. Removing an entry forgets the toolchain without deleting its installation folder.
 
 ## Which SDK a project uses
 
-For Python, Go, Node.js, Rust, and C/C++, DevForge takes the first of these:
+For Python, Go, Node.js, Rust, PHP, .NET, and C/C++, DevForge takes the first of these:
 
 1. the interpreter a Python run configuration names;
 2. the one chosen under **This project uses**;

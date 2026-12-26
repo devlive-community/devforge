@@ -95,6 +95,14 @@ Kotlin 插件自带调试器，需要本机有 JDK 17 或更高版本，不会�
 
 调试需要 Delve。没有安装 `dlv` 时会显示通知，可以用 `go install` 安装。Delve 一次只能调试一个包的测试。在 macOS 上，第一次调试前系统可能会要求输入密码，输入之前程序不会启动。
 
+## PHP
+
+点击脚本第一条语句旁的标记可运行脚本，点击测试类或测试方法旁的标记可用 PHPUnit 运行测试。DevForge 使用项目的 `vendor/bin/phpunit`，没有时使用 `PATH` 中的。**PHP 开发服务器**配置用 PHP 自带的服务器提供一个文件夹。目前还不能调试 PHP。
+
+## C# 与 .NET
+
+点击 `Main` 或第一条顶级语句旁的标记，会用 `dotnet run` 运行文件所属的项目。测试类和测试方法旁的标记用 `dotnet test` 运行 xUnit、NUnit 和 MSTest 测试，运行结束后显示测试树。运行需要文件所在文件夹或上级文件夹里有 `.csproj`。目前还不能调试 C#。
+
 ## Rust
 
 点击 `fn main()` 或测试旁的标记。程序用 `cargo run` 运行，测试用 `cargo test` 运行。
