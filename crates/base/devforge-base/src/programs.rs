@@ -73,8 +73,62 @@ pub fn search_path() -> Option<&'static OsStr> {
         .as_deref()
 }
 
-/// Has `command` look for its program, and run, with [`search_path`].
+/// Has Windows open no console window for `command`, which it does for each program that an
+/// application without a console starts.
+pub fn quiet(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// The program and arguments that have the system's shell run `line`; start them with
+/// [`give`], as `cmd` reads its line in its own way.
+pub fn shell(line: &str) -> (&'static str, Vec<String>) {
+    if cfg!(windows) {
+        ("cmd", cmd_arguments(line))
+    } else {
+        ("sh", vec!["-c".into(), line.into()])
+    }
+}
+
+/// Without the user's `AutoRun`, and writing UTF-8. `cmd` ends at a line's end, so what lies on
+/// lines of their own is put on one.
+fn cmd_arguments(line: &str) -> Vec<String> {
+    let lines: Vec<&str> = line
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let line = format!("chcp 65001 >nul & {}", lines.join(" & "));
+    vec!["/D".into(), "/S".into(), "/C".into(), line]
+}
+
+/// What `cmd` is to be given as it is: between quotes, which `/S` takes away again, while those
+/// in the line stay as they are written. None for all other programs.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn verbatim(program: &OsStr, arguments: &[String]) -> Option<String> {
+    let [auto, strip, run, line] = arguments else {
+        return None;
+    };
+    let shell = program == "cmd" && [auto, strip, run].map(String::as_str) == ["/D", "/S", "/C"];
+    shell.then(|| format!("/D /S /C \"{line}\""))
+}
+
+/// Gives `command` its `arguments`; those of [`shell`] as `cmd` reads them.
+pub fn give<'a>(command: &'a mut Command, arguments: &[String]) -> &'a mut Command {
+    #[cfg(windows)]
+    if let Some(line) = verbatim(command.get_program(), arguments) {
+        return std::os::windows::process::CommandExt::raw_arg(command, line);
+    }
+    command.args(arguments)
+}
+
+/// Has `command` look for its program, and run, with [`search_path`], without a window.
 pub fn on_search_path(command: &mut Command) -> &mut Command {
+    quiet(command);
     if let Some(path) = search_path() {
         command.env("PATH", path);
     }

@@ -308,3 +308,40 @@ fn commands_run_in_the_project_with_their_output() {
         );
     });
 }
+
+fn ran(line: &str, limit: Duration) -> Ran {
+    let dir = tempfile::tempdir().expect("project");
+    let off = devforge_ai::Sandbox::Off;
+    run_line(dir.path(), line, off, limit, &CancellationToken::new()).expect("ran")
+}
+
+/// Quotes, signs of other scripts, several lines and both outputs reach the shell and come back.
+#[test]
+fn a_line_is_run_as_it_is_written() {
+    let minute = Duration::from_secs(60);
+    let said = ran("echo \"a b\"\necho 你好\necho no 1>&2", minute);
+    let lines: Vec<&str> = said.output.lines().map(str::trim).collect();
+    let quoted = if cfg!(windows) { "\"a b\"" } else { "a b" };
+    for expected in [quoted, "你好", "no"] {
+        assert!(lines.contains(&expected), "{expected}: {}", said.output);
+    }
+    let git = ran("git --version && git \"--no-such option\"", minute);
+    assert!(git.output.contains("git version"), "{}", git.output);
+    assert!(git.output.contains("no-such option"), "{}", git.output);
+    assert!(git.status.is_some_and(|status| !status.success()));
+}
+
+/// Out of time, what the line started ends with it.
+#[test]
+fn a_line_out_of_time_ends_with_all_it_started() {
+    let line = if cfg!(windows) {
+        "ping -n 60 127.0.0.1 | more"
+    } else {
+        "sleep 60 | cat"
+    };
+    let began = Instant::now();
+    let said = ran(line, Duration::from_millis(500));
+    assert!(said.status.is_none());
+    assert!(!said.left, "its output stayed open");
+    assert!(began.elapsed() < Duration::from_secs(20));
+}

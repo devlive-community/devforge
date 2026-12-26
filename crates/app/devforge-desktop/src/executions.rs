@@ -623,6 +623,7 @@ pub(crate) fn terminate(pid: u32, force: bool) {
     #[cfg(windows)]
     let result = {
         let mut command = Command::new("taskkill");
+        devforge_base::programs::quiet(&mut command);
         command.args(["/PID", &pid.to_string(), "/T"]);
         if force {
             command.arg("/F");
@@ -1762,8 +1763,8 @@ impl Executions {
     /// Starts `launch`, showing its command line in `execution`'s output.
     fn command(&self, execution: &Execution, launch: &Launch, stdin: Stdio) -> Result<Child> {
         let mut command = Command::new(&launch.program);
+        devforge_base::programs::give(&mut command, &launch.args);
         devforge_base::programs::on_search_path(&mut command)
-            .args(&launch.args)
             .current_dir(&launch.cwd)
             .envs(&launch.env)
             .stdin(stdin)

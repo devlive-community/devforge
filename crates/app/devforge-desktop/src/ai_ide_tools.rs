@@ -829,15 +829,6 @@ pub fn clip(text: &str) -> String {
     format!("{head}\n(… output left out …)\n{tail}")
 }
 
-/// The program and arguments that have the system's shell run `line`.
-pub fn shell_line(line: &str) -> (&'static str, [String; 2]) {
-    if cfg!(windows) {
-        ("cmd", ["/C".into(), line.into()])
-    } else {
-        ("sh", ["-c".into(), line.into()])
-    }
-}
-
 /// Runs a command in the project's root; with what the IDE runs, also in the background.
 pub struct TerminalCommand(pub Option<Arc<crate::ai_code_tools::Code>>);
 
@@ -865,6 +856,11 @@ impl AgentTool for TerminalCommand {
              Commands that reach past the project, such as sudo or deleting outside it, are \
              refused.",
         );
+        if cfg!(windows) {
+            description.push_str(
+                " The shell is cmd.exe of Windows: use its commands and quotes, all on one line.",
+            );
+        }
         let mut properties = json!({
             "command": { "type": "string", "minLength": 1 },
             "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": COMMAND_SECONDS }
@@ -976,14 +972,14 @@ pub fn run_line(
     let (program, arguments) = crate::ai_sandbox::command(
         root,
         &if cfg!(windows) {
-            format!("{line} 2>&1")
+            line.to_string()
         } else {
             format!("exec 2>&1\n{line}")
         },
         sandbox,
     )?;
     let mut shell = Command::new(program);
-    shell.args(arguments);
+    devforge_base::programs::give(&mut shell, &arguments);
     // Its own group, so ending it reaches what it started.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut shell, 0);
@@ -995,26 +991,28 @@ pub fn run_line(
         .spawn()
         .map_err(failed)?;
     let written = Arc::new(Mutex::new(Vec::new()));
-    // The line writes its errors to its output; what comes here is what kept it from running.
-    if let Some(mut stderr) = child.stderr.take() {
-        let written = Arc::clone(&written);
-        std::thread::spawn(move || {
-            let mut said = Vec::new();
-            let _ = stderr.read_to_end(&mut said);
-            lock(&written).extend(said);
-        });
-    }
     let (read, ended) = std::sync::mpsc::channel::<()>();
-    if let Some(mut stdout) = child.stdout.take() {
-        let written = Arc::clone(&written);
+    // Where the shell can, the line writes its errors to its output, in their order; then only
+    // what keeps the line from running comes from the other.
+    let stdout = child
+        .stdout
+        .take()
+        .map(|s| Box::new(s) as Box<dyn Read + Send>);
+    let stderr = child
+        .stderr
+        .take()
+        .map(|s| Box::new(s) as Box<dyn Read + Send>);
+    for mut stream in stdout.into_iter().chain(stderr) {
+        let (written, read) = (Arc::clone(&written), read.clone());
         std::thread::spawn(move || {
             let mut piece = [0; 8192];
-            while let Ok(count @ 1..) = stdout.read(&mut piece) {
+            while let Ok(count @ 1..) = stream.read(&mut piece) {
                 lock(&written).extend_from_slice(&piece[..count]);
             }
             drop(read);
         });
     }
+    drop(read);
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait().map_err(failed)? {
@@ -1028,7 +1026,7 @@ pub fn run_line(
         }
         std::thread::sleep(Duration::from_millis(50));
     };
-    // The channel closes with the output; it stays open while something left behind holds it.
+    // The channel closes with the outputs; it stays open while something left behind holds it.
     let left = ended.recv_timeout(OUTPUT_GRACE) == Err(RecvTimeoutError::Timeout);
     if left {
         crate::executions::terminate(child.id(), true);

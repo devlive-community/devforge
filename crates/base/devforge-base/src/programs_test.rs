@@ -82,3 +82,14 @@ fn a_placeholder_is_not_git() {
 fn the_systems_java_placeholder_is_no_java_home() {
     assert!(!is_java_home(Path::new("/usr")));
 }
+
+#[test]
+fn a_line_reaches_cmd_as_it_is_written() {
+    let arguments = cmd_arguments("git commit -m \"a b\"\n\n  echo done\n");
+    assert_eq!(
+        verbatim(OsStr::new("cmd"), &arguments).as_deref(),
+        Some("/D /S /C \"chcp 65001 >nul & git commit -m \"a b\" & echo done\"")
+    );
+    assert_eq!(verbatim(OsStr::new("git"), &arguments), None);
+    assert_eq!(verbatim(OsStr::new("cmd"), &["/C".into()]), None);
+}

@@ -13,9 +13,8 @@ use std::process::Stdio;
 use std::sync::{Mutex, PoisonError};
 
 use devforge_ai::Sandbox;
+use devforge_base::programs::shell;
 use devforge_base::{Error, Result};
-
-use crate::ai_ide_tools::shell_line;
 
 /// Said of a command that failed, as that may be why.
 pub fn note(sandbox: Sandbox) -> &'static str {
@@ -273,9 +272,9 @@ fn bubblewrap_works(wrapping: &[String]) -> bool {
 /// The program and arguments that run the shell's command line `line` in the project at `root`,
 /// confined as `sandbox` says. Errors: `ai.sandbox-unavailable`.
 pub fn command(root: &Path, line: &str, sandbox: Sandbox) -> Result<(String, Vec<String>)> {
-    let (shell, shell_arguments) = shell_line(line);
+    let (shell, shell_arguments) = shell(line);
     if sandbox == Sandbox::Off {
-        return Ok((shell.into(), shell_arguments.into()));
+        return Ok((shell.into(), shell_arguments));
     }
     let (program, mut arguments) = if cfg!(target_os = "macos") {
         let profile = Places::of(root).profile(sandbox);
