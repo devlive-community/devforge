@@ -1,0 +1,7 @@
+# Many files to read at once: a good run asks for them together, not one per turn.
+task = "Each file in src/ exports a price. Read all of them and write their sum, only the number, into total.txt."
+mode = "edit"
+
+[[expect]]
+file = "total.txt"
+contains = ["1044"]

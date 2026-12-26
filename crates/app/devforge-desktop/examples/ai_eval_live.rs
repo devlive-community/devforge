@@ -78,11 +78,16 @@ fn main() -> Result<()> {
             continue;
         }
         let work = tempfile::tempdir().map_err(failed)?;
+        let began = std::time::Instant::now();
         let (outcome, recording) = run_live(&case, work.path(), core.ai(), &route, &left)?;
+        let together = recording.turns.iter().map(|turn| turn.calls.len()).max();
         eprintln!(
-            "{}: {}",
+            "{}: {} in {} s, {} turns, up to {} calls in one",
             outcome.case,
-            if outcome.passed { "pass" } else { "FAIL" }
+            if outcome.passed { "pass" } else { "FAIL" },
+            began.elapsed().as_secs(),
+            outcome.turns,
+            together.unwrap_or_default(),
         );
         let write = |file: String, text: serde_json::Result<String>| {
             std::fs::write(results.join(file), text.map_err(failed)?).map_err(failed)

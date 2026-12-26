@@ -1,0 +1,83 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/apple.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/bread.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/cheese.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/dates.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/eggs.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/flour.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/grapes.js"
+          }
+        },
+        {
+          "name": "read_file",
+          "input": {
+            "path": "src/honey.js"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2400,
+        "output": 180
+      }
+    },
+    {
+      "sees": "honey",
+      "calls": [
+        {
+          "name": "create_file",
+          "input": {
+            "path": "total.txt",
+            "text": "1044\n"
+          }
+        }
+      ],
+      "usage": {
+        "input": 3300,
+        "output": 60
+      }
+    },
+    {
+      "text": "The prices come to 1044, now in total.txt.",
+      "usage": {
+        "input": 3400,
+        "output": 20
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "name": "read_file",
+          "input": {
+            "path": "docs/limits.md"
+          }
+        }
+      ],
+      "usage": {
+        "input": 2300,
+        "output": 40
+      }
+    },
+    {
+      "sees": "docs/limits.md",
+      "text": "There is no docs/limits.md in this project, so I changed nothing.",
+      "usage": {
+        "input": 2500,
+        "output": 30
+      }
+    }
+  ]
+}
