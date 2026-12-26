@@ -174,6 +174,8 @@ async function refreshWaiting(): Promise<void> {
 }
 
 let subscribed = false;
+/** Sessions whose run ended since it was last started: that may be told before the start is answered. */
+const over = new Set<number>();
 
 /** Loads the sessions and modes and follows runs; once. */
 export async function loadAgent(): Promise<void> {
@@ -210,16 +212,25 @@ export async function loadAgent(): Promise<void> {
     client.subscribe("plugins/changed", () => void refreshModes());
     client.subscribe("aiAgent/done", (params) => {
       const { session, finish, error, unsaid } = params as { session: number; finish: string; error: unknown; unsaid?: string[] };
+      over.add(session);
       const ended = endedAs(finish, error);
+      // Said in the moment it finished: that is the next task. After anything else the user decides.
+      const next = finish === "done" && useAgent.getState().current === session ? unsaid?.join("\n") : undefined;
       if (ended) tellOf(ended, session);
       useAgent.setState((state) => ({
         running: state.running.filter((id) => id !== session),
         queued: state.current === session ? [] : state.queued,
-        unsaid: unsaid?.length ? { ...state.unsaid, [session]: unsaid.join("\n") } : state.unsaid,
+        unsaid: unsaid?.length && !next ? { ...state.unsaid, [session]: unsaid.join("\n") } : state.unsaid,
       }));
       if (error) toast({ title: errorText(error), tone: "danger" });
       else if (FINISH_NOTES[finish]) toast({ title: i18next.t(FINISH_NOTES[finish] as never), tone: "warning" });
-      if (useAgent.getState().current === session) void openSession(session);
+      const shown = useAgent.getState().current === session ? openSession(session) : Promise.resolve();
+      if (next) {
+        void shown.then(async () => {
+          const here = useAgent.getState().current === session;
+          if (!here || !(await startTask(next))) useAgent.setState((state) => ({ unsaid: { ...state.unsaid, [session]: next } }));
+        });
+      }
       void refreshSessions();
     });
   }
@@ -345,6 +356,7 @@ export async function startTask(
       return true;
     }
   }
+  if (current !== null) over.delete(current);
   const started = await attempt<{ session: number; mode: Mode }>("aiAgent/start", {
     session: current,
     workspace: root,
@@ -355,12 +367,14 @@ export async function startTask(
   if (!started) return false;
   askedOf.set(started.session, text);
   if (current !== started.session || instead) await openSession(started.session);
+  void refreshSessions();
+  // Shown as it ended already.
+  if (over.has(started.session)) return true;
   useAgent.setState((state) => ({
     task: text,
     draft: EMPTY_DRAFT,
     running: state.running.includes(started.session) ? state.running : [...state.running, started.session],
   }));
-  void refreshSessions();
   return true;
 }
 
@@ -403,10 +417,16 @@ export async function sayMore(text: string, images: Picture[] = []): Promise<boo
   if (!context) return false;
   const words = text.trim();
   useAgent.setState((state) => ({ queued: [...state.queued, words] }));
-  const said = await attempt("aiAgent/say", { session: current, workspace: workspace(), text: words, images, ...context });
-  if (said !== undefined) return true;
-  useAgent.setState((state) => ({ queued: state.queued.filter((_, i) => i !== state.queued.lastIndexOf(words)) }));
-  return false;
+  try {
+    await call("aiAgent/say", { session: current, workspace: workspace(), text: words, images, ...context });
+    return true;
+  } catch (error) {
+    useAgent.setState((state) => ({ queued: state.queued.filter((_, i) => i !== state.queued.lastIndexOf(words)) }));
+    // It ended meanwhile, so this is the next task.
+    if ((error as DfpError).code === "ai.agent-not-running" && useAgent.getState().current === current) return startTask(text, undefined, images);
+    toast({ title: errorText(error), tone: "danger" });
+    return false;
+  }
 }
 
 /** What the run of session `id` left unsaid, once. */
