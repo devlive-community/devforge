@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
+import { LICENSE_PAGE } from "../license/LicensePage.tsx";
 import { openSettings } from "../settings/store.ts";
 
 interface RepositoryView {
@@ -26,6 +27,8 @@ interface RevokedView {
 export interface MarketView {
   repositories: RepositoryView[];
   revoked: RevokedView[];
+  /** Plugins that used to ship with the application and are still to be downloaded. */
+  moved: number;
   updates: number;
   refreshed: boolean;
 }
@@ -43,6 +46,15 @@ interface Entry {
   size: number;
   installed: string | null;
   update: boolean;
+  /** Needs a license that is not held. */
+  locked: boolean;
+}
+
+/** How far the download of a package, with what comes with it, is. */
+interface Download {
+  path: string;
+  done: number;
+  total: number;
 }
 
 async function call<T>(method: string, params: unknown): Promise<T> {
@@ -59,6 +71,22 @@ export function useMarket(): MarketView | null {
     return follow("marketplace/changed", (next) => setView(next as MarketView));
   }, []);
   return view;
+}
+
+/** Tells about plugins that used to ship with the application, while they are downloaded. */
+export async function connectMovedPlugins(): Promise<void> {
+  const client = await core();
+  client?.subscribe("marketplace/adopting", (event) => {
+    const news = event as { state: "started"; count: number } | { state: "finished"; installed: number; failed: { name: string }[] };
+    if (news.state === "started") {
+      toast({ title: i18n.t("marketplace.adopting", { count: news.count }), tone: "info" });
+      return;
+    }
+    if (news.installed > 0) toast({ title: i18n.t("marketplace.adopted", { count: news.installed }), tone: "success" });
+    if (news.failed.length > 0) {
+      toast({ title: i18n.t("marketplace.adoptFailed", { plugins: news.failed.map((plugin) => plugin.name).join(", ") }), tone: "warning" });
+    }
+  });
 }
 
 /** Installed plugins a repository revoked: they were switched off, and why. */
@@ -90,6 +118,9 @@ export function Marketplace({ view, busy, onReview }: { view: MarketView | null;
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [download, setDownload] = useState<Download | null>(null);
+
+  useEffect(() => follow("marketplace/progress", (next) => setDownload(next as Download)), []);
 
   const load = useCallback(async () => {
     try {
@@ -120,11 +151,12 @@ export function Marketplace({ view, busy, onReview }: { view: MarketView | null;
   const install = async (entry: Entry) => {
     setLoading(entry.id);
     try {
-      onReview(await call<unknown>("marketplace/install", { repository: entry.repository, path: entry.path }));
+      onReview(await call<unknown>("marketplace/install", { repository: entry.repository, path: entry.path, locale: active.language }));
     } catch (reason) {
       toast({ title: errorText(reason), tone: "danger" });
     } finally {
       setLoading(null);
+      setDownload(null);
     }
   };
 
@@ -161,6 +193,7 @@ export function Marketplace({ view, busy, onReview }: { view: MarketView | null;
           {t("marketplace.unreachable", { name: repository.name, reason: errorText(repository.problem) })}
         </div>
       ))}
+      {view && view.moved > 0 && <div className="pb-2 text-xs text-fg-muted">{t("marketplace.moved", { count: view.moved })}</div>}
       <ScrollArea className="-mx-5 flex-1 border-t border-border px-5">
         {!entries || (view && !view.refreshed && entries.length === 0) ? (
           <div className="flex h-full items-center justify-center">
@@ -174,17 +207,27 @@ export function Marketplace({ view, busy, onReview }: { view: MarketView | null;
               <li key={entry.id} className="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-[13px] text-fg">
-                    <span className="truncate font-medium">{entry.name}</span>
+                    <span className="truncate font-medium" title={entry.name}>{entry.name}</span>
                     <span className="text-xs text-fg-muted">{entry.version}</span>
-                    {entry.edition !== "community" && <Badge tone="primary">{t("marketplace.edition", { edition: entry.edition })}</Badge>}
+                    {entry.edition !== "community" && <Badge tone="primary">{t("marketplace.edition", { edition: entry.edition === "ultimate" ? "Ultimate" : entry.edition })}</Badge>}
                     {entry.installed && !entry.update && <Badge tone="neutral">{t("marketplace.installed")}</Badge>}
                   </div>
-                  {entry.description && <div className="truncate text-xs text-fg-muted">{entry.description}</div>}
+                  {entry.description && <div className="truncate text-xs text-fg-muted" title={entry.description}>{entry.description}</div>}
                   <div className="truncate text-[11px] text-fg-subtle">
                     {[entry.vendor, entry.id].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                {(!entry.installed || entry.update) && (
+                {loading === entry.id && download?.path === entry.path && download.total > 1 && (
+                  <span role="status" className="shrink-0 text-xs text-fg-muted">
+                    {t("marketplace.downloading", { done: download.done, total: download.total })}
+                  </span>
+                )}
+                {entry.locked && (!entry.installed || entry.update) && (
+                  <Button size="sm" variant="secondary" title={t("marketplace.locked")} disabled={busy} onClick={() => openSettings(LICENSE_PAGE)}>
+                    {t("marketplace.activate")}
+                  </Button>
+                )}
+                {!entry.locked && (!entry.installed || entry.update) && (
                   <Button size="sm" variant={entry.update ? "primary" : "secondary"} loading={loading === entry.id} disabled={busy || loading !== null} onClick={() => void install(entry)}>
                     {entry.update ? t("marketplace.updateTo", { version: entry.version }) : t("plugins.install")}
                   </Button>

@@ -69,6 +69,11 @@ impl Step {
 pub trait LicenseActivation: Send + Sync {
     /// What the license held now grants; asked again after every call.
     fn entitlements(&self) -> Arc<dyn EntitlementProvider>;
+    /// The license key held, which the plugin repository's download service gives an edition's
+    /// plugins for. `None` without one.
+    fn download_key(&self) -> Option<String> {
+        None
+    }
     /// The steps offered.
     fn steps(&self) -> Vec<Step>;
     /// Runs `method` (of an offered step) with `params`.
@@ -143,6 +148,11 @@ impl Licensing {
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .push(Box::new(listener));
+    }
+
+    /// The license key held (see [`LicenseActivation::download_key`]).
+    pub fn download_key(&self) -> Option<String> {
+        self.activation()?.download_key()
     }
 
     /// The license now.

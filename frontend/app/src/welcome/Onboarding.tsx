@@ -1,11 +1,12 @@
-import { Button, Checkbox, Modal, Progress, ScrollArea, toast } from "@devforge/ui";
+import type { DfpError } from "@devforge/protocol";
+import { Badge, Button, Checkbox, Modal, Progress, ScrollArea, Spinner, toast } from "@devforge/ui";
 import { FileInput } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { core } from "../dfp.ts";
+import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
-import { loadNamespaces, pluginText } from "../i18n.ts";
+import i18n, { loadNamespaces, pluginText } from "../i18n.ts";
 import { PropertyRow, type Property } from "../settings/SettingsDialog.tsx";
 import { importSettings, type Imported } from "../settings/transfer.ts";
 import { holdTelemetryQuestion } from "../telemetry/Telemetry.tsx";
@@ -18,6 +19,23 @@ interface CatalogPack {
   description: string | null;
   members: number;
 }
+
+/** Something to start with from the marketplace: a pack, or a language's plugin. */
+interface Stack {
+  id: string;
+  name: string;
+  description: string | null;
+  members: number;
+  locked: boolean;
+}
+
+interface Offered {
+  stacks: Stack[];
+  problem: DfpError | null;
+}
+
+/** How long the wizard waits for the marketplace before it opens; it goes on reading after. */
+const PATIENCE = 5_000;
 
 interface PackageInfo {
   token: string;
@@ -50,10 +68,22 @@ export function Onboarding() {
   const { t } = useTranslation();
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [packs, setPacks] = useState<CatalogPack[]>([]);
+  /** What the marketplace offers; `null` while it is read, "none" when there is none. */
+  const [market, setMarket] = useState<Offered | "none" | null>("none");
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [imported, setImported] = useState<Imported | null>(null);
+
+  useEffect(() => follow("marketplace/progress", (next) => setProgress(next as { done: number; total: number })), []);
+
+  const readMarket = async () => {
+    setMarket(null);
+    const offered = await call<Offered>("marketplace/stacks", { locale: i18n.language }).catch((problem: unknown) => ({ stacks: [], problem: problem as DfpError }));
+    setMarket(offered);
+    return offered;
+  };
 
   useEffect(() => {
     let live = true;
@@ -65,13 +95,16 @@ export function Onboarding() {
           return;
         }
         const found = state.offerStacks ? (await call<{ packs: CatalogPack[] }>("plugins/catalog")).packs : [];
+        const { repositories } = await call<{ repositories: unknown[] }>("marketplace/state");
+        // Read before the wizard opens, unless the network takes its time.
+        if (repositories.length > 0) await Promise.race([readMarket(), new Promise((done) => setTimeout(done, PATIENCE))]);
         const contributed = await call<SettingsStep[]>("onboarding/steps");
         const client = await core();
         if (client) await loadNamespaces(client, [...new Set(contributed.flatMap((s) => [s.plugin, ...s.properties.map((p) => p.plugin)]))]);
         if (!live) return;
         setPacks(found);
         setSteps([
-          ...(found.length > 0 ? [{ kind: "stacks" } as const] : []),
+          ...(found.length > 0 || repositories.length > 0 ? [{ kind: "stacks" } as const] : []),
           ...contributed.map((step) => ({ kind: "settings", step }) as const),
           { kind: "import" },
         ]);
@@ -124,6 +157,18 @@ export function Onboarding() {
         toast({ title: errorText(reason), tone: "danger" });
       }
     }
+    const ids = market && market !== "none" ? market.stacks.filter((stack) => chosen.has(stack.id)).map((stack) => stack.id) : [];
+    if (ids.length > 0) {
+      try {
+        const done = await call<{ installed: string[]; failed: { name: string; error: DfpError }[] }>("marketplace/installAll", { ids, locale: i18n.language });
+        // What came with them is not counted: these are the stacks chosen.
+        installed += done.installed.filter((id) => ids.includes(id)).length;
+        for (const { name, error } of done.failed) toast({ title: t("onboarding.failed", { name, reason: errorText(error) }), tone: "danger" });
+      } catch (reason) {
+        toast({ title: errorText(reason), tone: "danger" });
+      }
+    }
+    setProgress(null);
     if (installed > 0) toast({ title: t("onboarding.installed", { count: installed }), tone: "success" });
     setChosen(new Set());
   };
@@ -145,6 +190,14 @@ export function Onboarding() {
       setBusy(false);
     }
   };
+
+  const choose = (id: string, on: boolean) =>
+    setChosen((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   const doImport = async () => {
     setBusy(true);
@@ -173,19 +226,44 @@ export function Onboarding() {
               <Checkbox
                 checked={chosen.has(pack.id)}
                 disabled={busy}
-                onCheckedChange={(on) =>
-                  setChosen((current) => {
-                    const next = new Set(current);
-                    if (on) next.add(pack.id);
-                    else next.delete(pack.id);
-                    return next;
-                  })
-                }
+                onCheckedChange={(on) => choose(pack.id, on)}
                 label={pack.label}
                 description={[pack.description, t("onboarding.members", { count: pack.members })].filter(Boolean).join(" · ")}
               />
             </li>
           ))}
+          {market !== "none" &&
+            market?.stacks.filter((stack) => !packs.some((pack) => pack.id === stack.id)).map((stack) => (
+              <li key={stack.id} className="flex items-center gap-2 rounded-control px-2 py-2">
+                <Checkbox
+                  checked={chosen.has(stack.id)}
+                  disabled={busy || stack.locked}
+                  onCheckedChange={(on) => choose(stack.id, on)}
+                  label={stack.name}
+                  description={[stack.description, stack.members > 0 ? t("onboarding.members", { count: stack.members }) : null].filter(Boolean).join(" · ")}
+                  className="flex-1"
+                />
+                {stack.locked && (
+                  <span title={t("marketplace.locked")}>
+                    <Badge tone="primary">{t("marketplace.edition", { edition: "Ultimate" })}</Badge>
+                  </span>
+                )}
+              </li>
+            ))}
+          {market === null && (
+            <li role="status" className="flex items-center gap-2 px-2 py-2 text-[13px] text-fg-muted">
+              <Spinner className="size-4" />
+              {t("onboarding.loadingStacks")}
+            </li>
+          )}
+          {market !== null && market !== "none" && market.problem && market.stacks.length === 0 && (
+            <li className="flex flex-col items-start gap-2 px-2 py-2 text-[13px] text-fg-muted">
+              {t("onboarding.stacksUnavailable", { reason: errorText(market.problem) })}
+              <Button size="sm" variant="secondary" onClick={() => void readMarket()}>
+                {t("onboarding.retry")}
+              </Button>
+            </li>
+          )}
         </ul>
       );
       break;
@@ -233,7 +311,9 @@ export function Onboarding() {
           <Button variant="ghost" onClick={() => void finish()} disabled={busy}>
             {t("onboarding.skip")}
           </Button>
-          <span className="flex-1" />
+          <span role="status" className="flex-1 text-xs text-fg-muted">
+            {busy && progress && t("marketplace.downloading", { done: progress.done, total: progress.total })}
+          </span>
           <Button variant="secondary" onClick={() => setIndex(index - 1)} disabled={busy || index === 0}>
             {t("onboarding.back")}
           </Button>

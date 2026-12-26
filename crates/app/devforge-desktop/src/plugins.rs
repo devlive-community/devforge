@@ -953,9 +953,15 @@ impl Plugins {
 
     /// Unpacks and checks the package at `path`, keeping it staged until the user decides.
     pub fn inspect(&self, path: &Path) -> Result<PackageInfo> {
+        self.inspect_from(path, false)
+    }
+
+    /// [`inspect`](Self::inspect) of a package a plugin repository vouched for (`vouched`): what
+    /// it signed is as good as a signature in the package.
+    pub(crate) fn inspect_from(&self, path: &Path, vouched: bool) -> Result<PackageInfo> {
         let (staged, level) = self.stage_checked(path)?;
         let token = format!("pkg-{}", self.next_token.fetch_add(1, Ordering::Relaxed));
-        let pack = if staged.manifest.is_pack() {
+        let pack = if staged.manifest.is_pack() || !self.needs(&staged.manifest).is_empty() {
             match self.review_pack(&staged) {
                 Ok((review, members)) => {
                     let absent = review
@@ -996,7 +1002,11 @@ impl Plugins {
             installed: installed.map(|old| old.manifest.plugin.version.to_string()),
             permissions: permission_lines(&manifest.permissions),
             added_permissions: added,
-            trust: trust_name(level).to_string(),
+            trust: match level {
+                TrustLevel::Unsigned | TrustLevel::SelfSigned if vouched => "marketplace",
+                level => trust_name(level),
+            }
+            .to_string(),
             pack,
         };
         lock(&self.staged).insert(token, staged);
@@ -1064,6 +1074,24 @@ impl Plugins {
             let skip = skip.union(&members.absent).cloned().collect();
             return self.install_pack(staged, members.members, &skip);
         }
+        let needed = lock(&self.staged_members).remove(token).unwrap_or_default();
+        let needed = match self.install_needed(staged.manifest.id(), needed.members) {
+            Ok(needed) => needed,
+            Err(error) => {
+                let _ = self.discard_staged(&staged);
+                return Err(error);
+            }
+        };
+        let installed = self.install_staged(staged);
+        if installed.is_err() {
+            self.remove_needed(&needed);
+            self.reconcile();
+        }
+        installed
+    }
+
+    /// Installs a staged plugin, or updates the installed one to it.
+    fn install_staged(&self, staged: StagedPlugin) -> Result<ChangeReport> {
         let dirs = self.user_dirs()?.clone();
         let manifest = staged.manifest.clone();
         let id = manifest.id().clone();

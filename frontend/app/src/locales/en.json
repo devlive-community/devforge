@@ -560,7 +560,20 @@
     "marketplace": {
       "root-unreadable": "The trusted root of a plugin repository cannot be read: {path}",
       "repository-unknown": "That plugin repository is not configured any more",
-      "download-failed": "The plugin could not be downloaded: {reason}"
+      "download-failed": "The plugin could not be downloaded: {reason}",
+      "plugin-unknown": "No plugin repository offers {plugin}",
+      "members-missing": "{plugin} needs plugins no repository offers: {missing}",
+      "package-withdrawn": "{plugin} is not available for download any more; refresh the marketplace",
+      "busy": "The download service is busy; try again in a minute",
+      "service-unavailable": "The download service is not available right now; {plugin} was not downloaded",
+      "license": {
+        "required": "{plugin} belongs to DevForge Ultimate: activate a license to download it",
+        "expired": "Your license has ended, so {plugin} was not downloaded; renew it on the License page",
+        "revoked": "Your license was withdrawn, so {plugin} was not downloaded",
+        "machine-removed": "This computer was removed from your license, so {plugin} was not downloaded; activate it again on the License page",
+        "other-edition": "Your license is for another edition than {plugin} needs",
+        "untrusted": "The download service does not know this license key, so {plugin} was not downloaded; sign in with your account on the License page instead"
+      }
     },
     "repository": {
       "target": {
@@ -1467,7 +1480,8 @@
         "missing": "Not found",
         "left": "Left out"
       },
-      "missing": "These plugins are needed but cannot be found or have the wrong version: {plugins}"
+      "missing": "These plugins are needed but cannot be found or have the wrong version: {plugins}",
+      "needs": "{count, plural, one {Needs # more plugin} other {Needs # more plugins}}"
     },
     "tabs": {
       "installed": "Installed",
@@ -1487,7 +1501,14 @@
     "noRepositoriesHint": "This build has no marketplace of its own. Add a plugin repository, such as your company's, to browse its plugins.",
     "addRepository": "Add a Repository…",
     "revokedTitle": "Plugins were switched off because their publisher withdrew them",
-    "revokedItem": "{name} {version}: {reason}"
+    "revokedItem": "{name} {version}: {reason}",
+    "activate": "Activate…",
+    "locked": "DevForge Ultimate: activate a license to download it",
+    "downloading": "Downloading {done} of {total}",
+    "moved": "{count, plural, one {# plugin that used to ship with DevForge is} other {# plugins that used to ship with DevForge are}} still to be downloaded",
+    "adopting": "{count, plural, one {Downloading # plugin that used to ship with DevForge} other {Downloading # plugins that used to ship with DevForge}}",
+    "adopted": "{count, plural, one {# plugin was installed} other {# plugins were installed}}",
+    "adoptFailed": "Not installed: {plugins}. They are tried again in a while."
   },
   "update": {
     "current": "Version {version}",
@@ -1719,7 +1740,11 @@
     "import": "Bring Your Settings",
     "importHint": "Moving from another DevForge installation? Import the settings and shortcuts you exported there.",
     "importChoose": "Import from File…",
-    "importNothing": "Nothing imported yet. You can also import later from the File menu."
+    "importNothing": "Nothing imported yet. You can also import later from the File menu.",
+    "loadingStacks": "Reading what the marketplace offers…",
+    "stacksUnavailable": "The marketplace cannot be reached: {reason}. You can install plugins later in Settings › Plugins.",
+    "retry": "Try Again",
+    "failed": "{name} was not installed: {reason}"
   },
   "toolwindow": {
     "run": "Run",

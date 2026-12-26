@@ -9,6 +9,7 @@ use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
 use devforge_settings::SecretStore;
 use devforge_store::Store;
 
+use crate::marketplace::{Marketplace, Official};
 use crate::projects::{Projects, Shell};
 use crate::recent::RecentProjects;
 use crate::settings::SettingsService;
@@ -70,6 +71,24 @@ fn remove_moved_caches(data: &Path) {
     });
 }
 
+/// The plugins that used to ship in the folder `shipped` and are now downloaded: the ids in its
+/// `moved*.json` files, which `cargo xtask bundle-plugins --base` writes.
+fn moved_plugins(shipped: &Path) -> Vec<PluginId> {
+    let Ok(listing) = std::fs::read_dir(shipped) else {
+        return Vec::new();
+    };
+    listing
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().to_string();
+            name.starts_with("moved") && name.ends_with(".json")
+        })
+        .filter_map(|entry| std::fs::read(entry.path()).ok())
+        .filter_map(|text| serde_json::from_slice::<Vec<PluginId>>(&text).ok())
+        .flatten()
+        .collect()
+}
+
 /// The core with the language packs and plugins shipped with the application and those the user
 /// installed.
 pub fn start_core(
@@ -79,6 +98,7 @@ pub fn start_core(
     shell: Arc<dyn Shell>,
     secrets: Arc<dyn SecretStore>,
 ) -> Result<Core> {
+    let kept = Arc::clone(&store);
     let own = |folder: &Option<PathBuf>| folder.as_ref().map(|dir| dir.join("devforge"));
     let (config, data, cache) = (
         own(&folders.config),
@@ -123,6 +143,12 @@ pub fn start_core(
         .into_iter()
         .flatten()
         .map(|dir| dir.join("plugin-catalog"))
+        // And those just downloaded, for a review to find what comes with a package.
+        .chain(
+            cache
+                .iter()
+                .map(|dir| Marketplace::packages_in(&dir.join("marketplace"))),
+        )
         .collect();
     core.plugins().set_catalog(catalog);
     // What can be made again (indexes, plugins' caches) goes to the system's cache folder,
@@ -154,6 +180,20 @@ pub fn start_core(
     let loading = std::time::Instant::now();
     for problem in core.load_plugins(&roots, &disabled) {
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
+    }
+    if let Some(official) = Official::built_in() {
+        core.marketplace().set_official(official);
+    }
+    let moved = folders
+        .resources
+        .as_ref()
+        .map(|dir| moved_plugins(&dir.join("plugins")))
+        .unwrap_or_default();
+    if let Err(error) = core
+        .marketplace()
+        .adopt(kept, &moved, !core.onboarding().pending())
+    {
+        tracing::warn!(code = error.code(), %error, "plugins that moved out of the application are not followed");
     }
     core.telemetry().recorder().time(
         "startup.plugins",

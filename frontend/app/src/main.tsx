@@ -13,6 +13,7 @@ import { connectKeymap } from "./keymap/connect.ts";
 import { connectLicensePage } from "./license/LicensePage.tsx";
 import { connectUpdates } from "./updates/Updates.tsx";
 import { connectTelemetry } from "./telemetry/Telemetry.tsx";
+import { connectMovedPlugins } from "./plugins/Marketplace.tsx";
 import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
 import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectDebug } from "./debug/store.ts";
@@ -60,6 +61,7 @@ if (root) {
   void connectSettings();
   void connectSettingsTransfer();
   void connectPluginsPage();
+  void connectMovedPlugins();
   void connectLicensePage();
   void connectUpdates();
   void connectTelemetry();

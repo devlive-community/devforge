@@ -84,6 +84,8 @@ impl Here for Nobody {
 pub struct Site {
     page: PathBuf,
     project: PathBuf,
+    /// Whether the welcome window is shown in place of the project.
+    welcome: bool,
     token: String,
     listener: TcpListener,
     port: u16,
@@ -168,11 +170,18 @@ impl Site {
         Ok(Self {
             page: page.to_path_buf(),
             project: project.to_path_buf(),
+            welcome: false,
             token: format!("{:x}{seed:x}", std::process::id()),
             listener,
             port,
             behind,
         })
+    }
+
+    /// Shows the welcome window, as before a project is opened.
+    pub fn welcome(mut self) -> Self {
+        self.welcome = true;
+        self
     }
 
     pub fn url(&self) -> String {
@@ -247,6 +256,9 @@ impl Site {
         // Not macOS: the menus are then in the page.
         let mut boot = json!({ "os": "linux", "theme": "light", "view": { "kind": "project",
             "project": { "path": self.project, "name": name } } });
+        if self.welcome {
+            boot["view"] = json!({ "kind": "welcome" });
+        }
         if let Behind::There(link) = &self.behind {
             boot["remote"] = link.reach.title.as_str().into();
         }

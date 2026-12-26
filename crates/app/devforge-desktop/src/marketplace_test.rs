@@ -9,8 +9,9 @@ use devforge_plugin_repository::{RepositoryEditor, RepositoryKeys, Texts};
 use devforge_plugin_sign::KeyPair;
 use serde_json::json;
 
-use super::Marketplace;
+use super::{Marketplace, Official};
 use crate::downloads::Downloads;
+use crate::marketplace_service::{Service, tests::Fake};
 use crate::plugins::tests::fixture;
 use crate::settings::SettingsService;
 
@@ -130,7 +131,7 @@ fn plugins_on_offer_install_update_and_are_disabled_once_revoked() {
 
     // Installing goes through the same review as a package from disk.
     let staged = marketplace
-        .stage(&entry.repository, &entry.path)
+        .stage(&entry.repository, &entry.path, "en")
         .expect("stage");
     assert_eq!(staged.version, "1.1.0");
     f.plugins
@@ -162,7 +163,7 @@ fn plugins_on_offer_install_update_and_are_disabled_once_revoked() {
     assert_eq!(record.state, PluginState::Disabled);
     assert_eq!(
         marketplace
-            .stage("nowhere", "x/y.dfp")
+            .stage("nowhere", "x/y.dfp", "en")
             .expect_err("unknown")
             .code(),
         "marketplace.repository-unknown"
@@ -185,4 +186,304 @@ fn a_repository_that_cannot_be_read_is_reported() {
         Some("marketplace.root-unreadable")
     );
     assert!(marketplace.entries("", "en").is_empty());
+}
+
+/// Adds a package with `more` in its manifest.
+fn publish(editor: &mut RepositoryEditor, id: &str, plugin: &str, more: &str) {
+    let text = format!(
+        "schema = 1\n[plugin]\nid = \"{id}\"\nname = \"plugin.name\"\nversion = \"1.0.0\"\n{plugin}\n{more}\n"
+    );
+    let mut builder = PackageBuilder::new();
+    builder
+        .file("plugin.toml", text.clone().into_bytes())
+        .expect("manifest");
+    builder
+        .file("locales/en.json", br#"{"plugin.name": "Plugin"}"#.to_vec())
+        .expect("texts");
+    let mut bytes = Vec::new();
+    builder
+        .write(std::io::Cursor::new(&mut bytes))
+        .expect("package");
+    let texts: Texts = [(
+        "en".to_string(),
+        [("name".to_string(), id.to_string())].into(),
+    )]
+    .into();
+    editor
+        .add_package(
+            "1.0.0.dfp",
+            &bytes,
+            Manifest::parse(&text).expect("parse"),
+            &texts,
+        )
+        .expect("add");
+}
+
+/// The official repository in a folder, its packages through a download service that gives paid
+/// ones to the license key `good`.
+struct Store {
+    fixture: crate::plugins::tests::Fixture,
+    marketplace: Arc<Marketplace>,
+    service: Fake,
+    key: Arc<std::sync::Mutex<Option<String>>>,
+    _dirs: [tempfile::TempDir; 2],
+}
+
+fn store(fill: impl FnOnce(&mut RepositoryEditor)) -> Store {
+    let fixture = fixture("en-US");
+    std::fs::create_dir_all(fixture.user.root()).expect("user");
+    let disabled = DisabledList::load(fixture.user.disabled_list()).expect("disabled");
+    assert!(fixture.load(&disabled).is_empty());
+    let (dir, cache) = (
+        tempfile::tempdir().expect("repository"),
+        tempfile::tempdir().expect("cache"),
+    );
+    let mut editor =
+        RepositoryEditor::create(dir.path().to_path_buf(), keys(), now(), DAY).expect("create");
+    fill(&mut editor);
+    editor.publish(now()).expect("publish");
+    let files = dir.path().join("targets");
+    let service = Fake::start(move |request, base| {
+        let path = request.split(' ').nth(1).unwrap_or_default();
+        if let Some(rest) = path.strip_prefix("/plugins/") {
+            let id = rest.split('/').next().unwrap_or_default();
+            if path.ends_with("source=ultimate") && !request.contains("Bearer good") {
+                return (
+                    "403 Forbidden".to_string(),
+                    br#"{"error":"license_revoked"}"#.to_vec(),
+                );
+            }
+            return (
+                format!(
+                    "302 Found\r\nLocation: {base}/files/{id}/1.0.0.dfp\r\nX-Forge-Attempt-Id: {id}\r\nX-Forge-Receipt: r"
+                ),
+                Vec::new(),
+            );
+        }
+        match path.strip_prefix("/files/") {
+            Some(file) => (
+                "200 OK".to_string(),
+                std::fs::read(files.join(file)).expect("file"),
+            ),
+            None => ("200 OK".to_string(), b"{}".to_vec()),
+        }
+    });
+    let platform = PluginId::parse(crate::i18n::PLATFORM).expect("id");
+    let settings = Arc::new(SettingsService::new(&platform, None).expect("settings"));
+    let marketplace = Arc::new(Marketplace::new(
+        Arc::clone(&fixture.plugins),
+        Arc::new(Downloads::new(Arc::clone(&settings))),
+        settings,
+    ));
+    marketplace.set_cache(cache.path().to_path_buf());
+    fixture
+        .plugins
+        .set_catalog(vec![Marketplace::packages_in(cache.path())]);
+    marketplace.set_official(Official {
+        url: dir.path().display().to_string(),
+        root: std::fs::read(dir.path().join("1.root.json")).expect("root"),
+        service: Some(Service::hasty(&service.base)),
+    });
+    let key: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
+    let held = Arc::clone(&key);
+    marketplace.set_license(move || held.lock().expect("key").clone());
+    let view = marketplace.refresh();
+    assert_eq!(view.repositories[0].problem, None);
+    Store {
+        fixture,
+        marketplace,
+        service,
+        key,
+        _dirs: [dir, cache],
+    }
+}
+
+impl Store {
+    fn installed(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .fixture
+            .plugins
+            .registry()
+            .list()
+            .iter()
+            .map(|r| r.manifest.id().to_string())
+            .filter(|id| id.starts_with("org.example."))
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    fn hold(&self, key: &str) {
+        *self.key.lock().expect("key") = Some(key.to_string());
+    }
+}
+
+fn ids(names: &[&str]) -> Vec<PluginId> {
+    names
+        .iter()
+        .map(|id| PluginId::parse(id).expect("id"))
+        .collect()
+}
+
+const NEEDS_BASE: &str = "[dependencies]\n\"org.example.base\" = \">=1.0.0\"";
+
+#[test]
+fn what_a_plugin_needs_is_downloaded_reviewed_and_installed_with_it() {
+    let s = store(|editor| {
+        publish(editor, "org.example.base", "", "");
+        publish(editor, "org.example.middle", "", NEEDS_BASE);
+        publish(
+            editor,
+            "org.example.top",
+            "",
+            "[dependencies]\n\"org.example.middle\" = \">=1.0.0\"",
+        );
+        publish(
+            editor,
+            "org.example.lost",
+            "",
+            "[dependencies]\n\"org.example.middle\" = \">=1.0.0\"\n\"org.example.nowhere\" = \">=1.0.0\"",
+        );
+    });
+    let staged = s
+        .marketplace
+        .stage("official", "org.example.lost/1.0.0.dfp", "en")
+        .expect("stage");
+    let review = staged.pack.expect("review");
+    assert_eq!(review.missing, ids(&["org.example.nowhere"]));
+    s.fixture.plugins.discard(&staged.token).expect("discard");
+    let done = s.marketplace.install_all(&ids(&["org.example.lost"]), "en");
+    assert_eq!(done.failed[0].error.code(), "marketplace.members-missing");
+    assert!(s.installed().is_empty());
+
+    let staged = s
+        .marketplace
+        .stage("official", "org.example.top/1.0.0.dfp", "en")
+        .expect("stage");
+    let review = staged.pack.expect("review");
+    assert_eq!(review.members.len(), 2);
+    assert!(review.missing.is_empty());
+    s.fixture
+        .plugins
+        .install(&staged.token, &BTreeSet::new())
+        .expect("install");
+    assert_eq!(
+        s.installed(),
+        ["org.example.base", "org.example.middle", "org.example.top"]
+    );
+    // Nothing of the download is left.
+    assert!(!Marketplace::packages_in(s._dirs[1].path()).exists());
+}
+
+#[test]
+fn a_paid_plugin_needs_a_license_and_a_failed_download_installs_nothing() {
+    let s = store(|editor| {
+        publish(editor, "org.example.base", "", "");
+        publish(
+            editor,
+            "org.example.paid",
+            "edition = \"ultimate\"",
+            NEEDS_BASE,
+        );
+        publish(
+            editor,
+            "org.example.pack",
+            "kind = \"pack\"\nedition = \"ultimate\"",
+            "[pack]\nmembers = [{ id = \"org.example.paid\", version = \">=1.0.0\" }]",
+        );
+    });
+    let paid = ids(&["org.example.pack"]);
+    let locked = |id: &str| {
+        s.marketplace
+            .entries("", "en")
+            .into_iter()
+            .find(|e| e.id == id)
+            .expect("entry")
+            .locked
+    };
+    assert!(locked("org.example.paid") && !locked("org.example.base"));
+    let done = s.marketplace.install_all(&paid, "en");
+    assert_eq!(done.failed[0].error.code(), "marketplace.license.required");
+    s.hold("bad");
+    assert!(!locked("org.example.paid"));
+    let done = s.marketplace.install_all(&paid, "en");
+    assert_eq!(done.failed[0].error.code(), "marketplace.license.revoked");
+    assert!(s.installed().is_empty());
+
+    s.hold("good");
+    let done = s.marketplace.install_all(&paid, "en");
+    assert_eq!((done.installed, done.failed), (paid, Vec::new()));
+    assert_eq!(
+        s.installed(),
+        ["org.example.base", "org.example.pack", "org.example.paid"]
+    );
+    // What arrived is counted, in the background.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let counted = || {
+        s.service
+            .asked()
+            .iter()
+            .filter(|r| r.starts_with("POST /downloads/"))
+            .count()
+    };
+    while counted() < 3 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(counted(), 3);
+}
+
+#[test]
+fn who_had_a_moved_plugin_gets_it_installed_and_a_first_run_does_not() {
+    let fill = |editor: &mut RepositoryEditor| {
+        publish(editor, "org.example.free", "", "");
+        publish(editor, "org.example.paid", "edition = \"ultimate\"", "");
+    };
+    let moved = ids(&["org.example.free", "org.example.paid"]);
+    let database = || Arc::new(devforge_store::Store::in_memory().expect("store"));
+
+    let fresh = store(fill);
+    fresh
+        .marketplace
+        .adopt(database(), &moved, false)
+        .expect("adopt");
+    fresh.marketplace.install_moved();
+    assert!(fresh.installed().is_empty());
+
+    let s = store(fill);
+    let kept = database();
+    s.marketplace
+        .adopt(Arc::clone(&kept), &moved, true)
+        .expect("adopt");
+    assert_eq!(s.marketplace.view().moved, 2);
+    s.marketplace.install_moved();
+    // The paid one waits for a license.
+    assert_eq!(s.installed(), ["org.example.free"]);
+    assert_eq!(s.marketplace.view().moved, 1);
+    s.hold("good");
+    s.marketplace.install_moved();
+    assert_eq!(s.installed(), ["org.example.free", "org.example.paid"]);
+    assert_eq!(s.marketplace.view().moved, 0);
+
+    // One removed since does not come back.
+    s.fixture.plugins.uninstall(&moved[0]).expect("uninstall");
+    s.marketplace.install_moved();
+    assert_eq!(s.installed(), ["org.example.paid"]);
+}
+
+#[test]
+fn the_first_run_offers_packs_and_languages_no_pack_brings() {
+    let s = store(|editor| {
+        publish(editor, "org.example.one", "category = \"language\"", "");
+        publish(editor, "org.example.two", "category = \"language\"", "");
+        publish(editor, "org.example.tool", "", "");
+        publish(
+            editor,
+            "org.example.pack",
+            "kind = \"pack\"",
+            "[pack]\nmembers = [{ id = \"org.example.one\", version = \">=1.0.0\" }]",
+        );
+    });
+    let stacks = s.marketplace.stacks("en");
+    let found: Vec<(&str, usize)> = stacks.iter().map(|s| (s.id.as_str(), s.members)).collect();
+    assert_eq!(found, [("org.example.pack", 1), ("org.example.two", 0)]);
 }

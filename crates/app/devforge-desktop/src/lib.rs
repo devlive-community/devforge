@@ -79,6 +79,7 @@ mod licensing;
 mod macros;
 mod markers;
 mod marketplace;
+mod marketplace_service;
 mod mcp;
 mod menus;
 #[cfg(feature = "shell")]

@@ -66,6 +66,8 @@ interface PackReview {
   size: number;
   permissions: string[];
   missing: string[];
+  /** Whether it is a pack, rather than a plugin that needs others. */
+  pack: boolean;
 }
 
 /** A size in bytes, in the interface language. */
@@ -83,7 +85,7 @@ export function sizeText(bytes: number): string {
 const MEMBER_TONES = { installed: "neutral", available: "primary", incompatible: "danger", missing: "danger" } as const;
 
 /** The members of a pack: what comes with it, and the optional ones to leave out. */
-function PackMembers({ pack, skip, onSkip }: { pack: PackReview; skip: Set<string>; onSkip: (id: string, left: boolean) => void }) {
+function PackMembers({ title, pack, skip, onSkip }: { title: string; pack: PackReview; skip: Set<string>; onSkip: (id: string, left: boolean) => void }) {
   const { t } = useTranslation();
   const chosen = pack.members.filter((m) => m.state === "available" && !skip.has(m.id));
   const size = chosen.reduce((sum, m) => sum + m.size, 0);
@@ -92,7 +94,7 @@ function PackMembers({ pack, skip, onSkip }: { pack: PackReview; skip: Set<strin
     <>
       <div>
         <div className="mb-1 flex items-center justify-between text-xs font-medium text-fg-muted">
-          <span>{t("plugins.pack.members", { count: pack.members.length })}</span>
+          <span>{title}</span>
           <span>{t("plugins.pack.size", { size: sizeText(size) })}</span>
         </div>
         <ul className="flex flex-col divide-y divide-border rounded-control border border-border">
@@ -194,7 +196,7 @@ function PackageReview({ info, busy, onInstall, onCancel }: { info: PackageInfo;
       <div>
         <div className="flex items-center gap-2 text-sm font-semibold text-fg">
           {info.label}
-          {info.pack && <Badge tone="primary">{t("plugins.pack.badge")}</Badge>}
+          {info.pack?.pack && <Badge tone="primary">{t("plugins.pack.badge")}</Badge>}
         </div>
         <div className="font-mono text-xs text-fg-muted">
           {info.id} · {info.installed ? t("plugins.updateFrom", { from: info.installed, to: info.version }) : info.version}
@@ -208,6 +210,7 @@ function PackageReview({ info, busy, onInstall, onCancel }: { info: PackageInfo;
       )}
       {info.pack ? (
         <PackMembers
+          title={t(info.pack.pack ? "plugins.pack.members" : "plugins.pack.needs", { count: info.pack.members.length })}
           pack={info.pack}
           skip={skip}
           onSkip={(id, left) =>

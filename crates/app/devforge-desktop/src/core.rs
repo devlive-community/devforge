@@ -1188,6 +1188,14 @@ impl Core {
             Arc::clone(&settings),
         ));
         marketplace.set_windows(Arc::clone(&windows));
+        let keys = Arc::downgrade(&licensing);
+        marketplace.set_license(move || keys.upgrade()?.download_key());
+        let market = Arc::downgrade(&marketplace);
+        licensing.observe(move |_| {
+            if let Some(marketplace) = market.upgrade() {
+                marketplace.license_changed();
+            }
+        });
         let updater = Arc::new(Updater::new(
             Arc::clone(&downloads),
             Arc::clone(&settings),
@@ -1375,6 +1383,11 @@ impl Core {
     /// Updates of the application itself.
     pub fn updater(&self) -> &Arc<Updater> {
         &self.updater
+    }
+
+    /// The first run.
+    pub fn onboarding(&self) -> &Arc<Onboarding> {
+        &self.onboarding
     }
 
     /// Plugins offered by plugin repositories.

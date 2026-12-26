@@ -7,6 +7,9 @@
 //! member to install, nested packs expanded; installing moves them all into place and installs
 //! them as one transaction, so either everything is installed or nothing changes.
 //!
+//! A plugin that needs others not installed is reviewed the same way, with what it needs as its
+//! members, and installed after them.
+//!
 //! Packages that are not installed have no texts in the IDE yet, so their names and
 //! descriptions are read from their own `locales/` in the active language here.
 
@@ -20,7 +23,7 @@ use devforge_i18n::{Messages, SOURCE_LOCALE, parse_messages};
 use devforge_plugin_manager::{
     ChangeOutcome, InstallReason, Origin, PackageBuilder, PackageLimits, StagedPlugin,
 };
-use devforge_plugin_manifest::Manifest;
+use devforge_plugin_manifest::{Manifest, PackMember};
 use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -40,6 +43,8 @@ pub struct PackReview {
     pub permissions: Vec<String>,
     /// Members that are required but cannot be installed; the pack cannot be installed.
     pub missing: Vec<PluginId>,
+    /// Whether it is a pack, rather than a plugin that needs others.
+    pub pack: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,6 +179,53 @@ fn read_package(path: &Path) -> Option<PackageBuilder> {
     PackageBuilder::read(file, &PackageLimits::default()).ok()
 }
 
+/// The plugins `pack`, and the packs among `members` that are not left out, name.
+fn named_members(
+    pack: &StagedPlugin,
+    members: &[StagedPlugin],
+    skip: &BTreeSet<PluginId>,
+) -> BTreeSet<PluginId> {
+    let mut named = BTreeSet::new();
+    let mut packs = vec![&pack.manifest];
+    while let Some(decl) = packs.pop().and_then(|manifest| manifest.pack.as_ref()) {
+        for member in &decl.members {
+            if named.insert(member.id.clone()) && !skip.contains(&member.id) {
+                packs.extend(
+                    members
+                        .iter()
+                        .map(|m| &m.manifest)
+                        .filter(|m| m.is_pack() && m.id() == &member.id),
+                );
+            }
+        }
+    }
+    named
+}
+
+/// The plugins of `needed` that `members` not in `skip` need, directly or through another.
+fn needed_by(
+    members: &[StagedPlugin],
+    needed: &[StagedPlugin],
+    skip: &BTreeSet<PluginId>,
+) -> BTreeSet<PluginId> {
+    let mut wanted = BTreeSet::new();
+    let mut queue: Vec<&Manifest> = members
+        .iter()
+        .map(|m| &m.manifest)
+        .filter(|m| !skip.contains(m.id()))
+        .collect();
+    while let Some(manifest) = queue.pop() {
+        for id in manifest.dependencies.keys() {
+            if let Some(found) = needed.iter().find(|n| n.manifest.id() == id)
+                && wanted.insert(id.clone())
+            {
+                queue.push(&found.manifest);
+            }
+        }
+    }
+    wanted
+}
+
 impl Plugins {
     /// Sets the catalog's folders; the first holding a plugin wins.
     pub fn set_catalog(&self, folders: Vec<PathBuf>) {
@@ -254,7 +306,8 @@ impl Plugins {
             .collect()
     }
 
-    /// What installing the staged pack brings; members to install are staged too.
+    /// What installing the staged pack, or plugin that needs others, brings; members to install
+    /// are staged too.
     pub(super) fn review_pack(
         &self,
         pack: &StagedPlugin,
@@ -267,15 +320,17 @@ impl Plugins {
             size: 0,
             permissions: Vec::new(),
             missing: Vec::new(),
+            pack: pack.manifest.is_pack(),
         };
         let mut permissions: BTreeSet<String> = permission_lines(&pack.manifest.permissions)
             .into_iter()
             .collect();
-        let mut queue: VecDeque<(devforge_plugin_manifest::PackMember, bool)> = pack
+        let mut queue: VecDeque<(PackMember, bool)> = pack
             .manifest
             .pack
             .iter()
             .flat_map(|decl| decl.members.iter().cloned())
+            .chain(self.needs(&pack.manifest))
             .map(|member| (member, false))
             .collect();
         let mut seen: BTreeSet<PluginId> = BTreeSet::from([pack.manifest.id().clone()]);
@@ -328,6 +383,7 @@ impl Plugins {
                 info.state = MemberState::Available;
                 info.size = folder_size(&member_staged.dir);
                 info.permissions = permission_lines(&manifest.permissions);
+                queue.extend(self.needs(manifest).into_iter().map(|m| (m, optional)));
                 if let Some(nested) = &manifest.pack {
                     queue.extend(nested.members.iter().cloned().map(|m| (m, optional)));
                 }
@@ -349,6 +405,93 @@ impl Plugins {
         Ok((review, staged))
     }
 
+    /// The plugins `manifest` needs that are not installed, as members.
+    pub(super) fn needs(&self, manifest: &Manifest) -> Vec<PackMember> {
+        manifest
+            .dependencies
+            .iter()
+            .filter(|(id, _)| self.registry.get(id).is_none())
+            .map(|(id, version)| PackMember {
+                id: id.clone(),
+                version: version.clone(),
+                optional: false,
+                transitional: false,
+            })
+            .collect()
+    }
+
+    /// Installs the staged plugins `members`, each after those it needs, for `plugin`, which is
+    /// installed after them. Either all are or none.
+    pub(super) fn install_needed(
+        &self,
+        plugin: &PluginId,
+        mut members: Vec<StagedPlugin>,
+    ) -> Result<Vec<PluginId>> {
+        let dirs = self.user_dirs()?.clone();
+        let mut done: Vec<PluginId> = Vec::new();
+        let mut failure = None;
+        while failure.is_none() && !members.is_empty() {
+            let waiting: BTreeSet<PluginId> =
+                members.iter().map(|m| m.manifest.id().clone()).collect();
+            let next = members
+                .iter()
+                .position(|m| {
+                    !m.manifest
+                        .dependencies
+                        .keys()
+                        .any(|id| waiting.contains(id))
+                })
+                .unwrap_or(0);
+            let member = members.remove(next);
+            let id = member.manifest.id().clone();
+            let live = dirs.live(&id);
+            let installed = move_dir(&member.dir, &live).and_then(|()| {
+                match self.manager()?.install(
+                    member.manifest.clone(),
+                    live.clone(),
+                    Origin::User,
+                    BTreeSet::from([InstallReason::Dependency(plugin.clone())]),
+                )? {
+                    ChangeOutcome::RestartRequired { reasons } => {
+                        Err(super::needs_restart(&id, reasons))
+                    }
+                    _ => Ok(()),
+                }
+            });
+            match installed {
+                Ok(()) => done.push(id),
+                Err(error) => {
+                    let _ = fs::remove_dir_all(&live);
+                    let _ = self.discard_staged(&member);
+                    failure = Some(error);
+                }
+            }
+        }
+        let Some(error) = failure else {
+            return Ok(done);
+        };
+        for member in &members {
+            let _ = self.discard_staged(member);
+        }
+        self.remove_needed(&done);
+        Err(error)
+    }
+
+    /// Takes back what [`install_needed`](Self::install_needed) installed.
+    pub(super) fn remove_needed(&self, ids: &[PluginId]) {
+        for id in ids.iter().rev() {
+            let removed = self.manager().and_then(|manager| manager.uninstall(id));
+            match (removed, self.user_dirs()) {
+                (Ok(_), Ok(dirs)) => {
+                    let _ = fs::remove_dir_all(dirs.live(id));
+                }
+                (Err(error), _) | (_, Err(error)) => {
+                    tracing::warn!(code = error.code(), %error, plugin = id.as_str(), "a plugin installed for another was not taken back");
+                }
+            }
+        }
+    }
+
     /// Installs a staged pack and its staged members, leaving out the optional ones in `skip`.
     pub(super) fn install_pack(
         &self,
@@ -358,6 +501,28 @@ impl Plugins {
     ) -> Result<ChangeReport> {
         let dirs = self.user_dirs()?.clone();
         let id = pack.manifest.id().clone();
+        // What members need but no pack names is installed before them.
+        let named = named_members(&pack, &members, skip);
+        let (members, needed): (Vec<StagedPlugin>, Vec<StagedPlugin>) = members
+            .into_iter()
+            .partition(|member| named.contains(member.manifest.id()));
+        let wanted = needed_by(&members, &needed, skip);
+        let (needed, unwanted): (Vec<StagedPlugin>, Vec<StagedPlugin>) = needed
+            .into_iter()
+            .partition(|member| wanted.contains(member.manifest.id()));
+        for member in &unwanted {
+            let _ = self.discard_staged(member);
+        }
+        let needed = match self.install_needed(&id, needed) {
+            Ok(needed) => needed,
+            Err(error) => {
+                for staged in members.iter().chain([&pack]) {
+                    let _ = self.discard_staged(staged);
+                }
+                self.reconcile();
+                return Err(error);
+            }
+        };
         let mut moved: Vec<PathBuf> = Vec::new();
         let mut available: Vec<(Manifest, PathBuf)> = Vec::new();
         let undo = |moved: &[PathBuf], error: Error| -> Error {
@@ -419,6 +584,8 @@ impl Plugins {
                 if pack.dir.exists() {
                     let _ = self.discard_staged(&pack);
                 }
+                self.remove_needed(&needed);
+                self.reconcile();
                 Err(undo(&moved, error))
             }
         }

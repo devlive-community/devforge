@@ -9,17 +9,21 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_plugin_manager::{DisabledList, Origin, PluginDirs};
+use devforge_plugin_manager::{DisabledList, EntitlementProvider, LicenseInfo, Origin, PluginDirs};
+use devforge_plugin_manifest::Edition;
 use devforge_protocol::{Client, INITIALIZE, Message, in_proc_pair, serve};
 use devforge_settings::MemorySecretStore;
 use devforge_store::Store;
 use serde_json::{Value, json};
 
 use crate::i18n::{self, Translations};
+use crate::marketplace::Marketplace;
+pub use crate::marketplace::Official;
+pub use crate::marketplace_service::Service;
 use crate::projects::{ProjectInfo, Projects, Shell};
 use crate::recent::RecentProjects;
 use crate::settings::SettingsService;
-use crate::{Core, Workbench};
+use crate::{Core, LicenseActivation, Step, Workbench};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
@@ -81,6 +85,45 @@ impl Shell for NoShell {
     }
 }
 
+/// An Ultimate license with this key; whether it is good is up to the download service.
+struct Held(String);
+
+impl EntitlementProvider for Held {
+    fn edition(&self) -> Edition {
+        Edition::Ultimate
+    }
+
+    fn is_entitled(&self, _feature: &str) -> bool {
+        true
+    }
+
+    fn license(&self) -> LicenseInfo {
+        LicenseInfo {
+            edition: Edition::Ultimate,
+            licensee: None,
+            expires_ms: None,
+        }
+    }
+}
+
+impl LicenseActivation for Held {
+    fn entitlements(&self) -> Arc<dyn EntitlementProvider> {
+        Arc::new(Self(self.0.clone()))
+    }
+
+    fn download_key(&self) -> Option<String> {
+        Some(self.0.clone())
+    }
+
+    fn steps(&self) -> Vec<Step> {
+        Vec::new()
+    }
+
+    fn call(&self, _method: &str, _params: &Value) -> Result<Value> {
+        Err(unavailable())
+    }
+}
+
 /// A running core without windows.
 #[derive(Debug)]
 pub struct Headless {
@@ -113,16 +156,21 @@ impl Headless {
         core.plugins().set_cache_root(home.join("plugin-cache"));
         core.plugins().set_data_root(home.join("plugin-data"));
         core.indexing().set_root(home.join("index"));
+        let market = home.join("marketplace");
+        core.plugins()
+            .set_catalog(vec![Marketplace::packages_in(&market)]);
+        core.marketplace().set_cache(market);
         core.scratches().set_dir(home.join("scratches"));
         core.ai_egress().set_personal(crate::ai_personal::Defaults {
             own: Some(home.join("agent")),
             home: None,
         });
         core.use_resources(home.join("resources"))?;
-        let roots: Vec<_> = plugins
+        let mut roots: Vec<_> = plugins
             .iter()
             .map(|folder| (PluginDirs::new(folder.clone()), Origin::Bundled))
             .collect();
+        roots.push((PluginDirs::new(home.join("plugins")), Origin::User));
         let problems = core.load_plugins(&roots, &DisabledList::default());
         let core = Arc::new(core);
         Ok((Self { core, shell }, problems))
@@ -137,6 +185,15 @@ impl Headless {
     /// this they are cancelled.
     pub fn save_files_in(&self, folder: &Path) {
         *lock(&self.shell.saves) = Some(folder.to_path_buf());
+    }
+
+    /// Reads the marketplace `official`, with the license key `license` held.
+    pub fn use_marketplace(&self, official: Official, license: Option<String>) {
+        if let Some(key) = license {
+            self.core.licensing().set_activation(Arc::new(Held(key)));
+        }
+        self.core.marketplace().set_official(official);
+        self.core.marketplace().start();
     }
 
     /// A window labelled `label` showing `project`; what the core tells it unasked goes to
