@@ -19,6 +19,7 @@ fn def(name: &str, extensions: &[&str], filenames: &[&str]) -> ProviderDef {
         implementation: "structure".into(),
         extensions: extensions.iter().map(|e| e.to_string()).collect(),
         filenames: filenames.iter().map(|f| f.to_string()).collect(),
+        within: None,
     }
 }
 
@@ -214,4 +215,27 @@ fn a_host_s_injections_are_read_by_the_provider_of_their_language() {
     structures.remove_plugin(&plugin("guest"));
     let structure = structures.analyze(&snapshot).expect("analyze");
     assert!(structure.injected.is_empty());
+}
+
+#[test]
+fn a_provider_for_a_place_goes_first_there_and_nowhere_else() {
+    let dir = tempfile::tempdir().expect("dir");
+    let chart = dir.path().join("web");
+    std::fs::create_dir_all(chart.join("templates/tests")).expect("folders");
+    std::fs::write(chart.join("Chart.yaml"), "name: web").expect("written");
+    let mut placed = def("placed", &[".yaml"], &[]);
+    placed.within = Some(devforge_base::path::Within {
+        beside: "Chart.yaml".into(),
+        folder: "templates".into(),
+    });
+    let defs = [def("plain", &[".yaml"], &["named.yaml"]), placed];
+    let picked = |path: std::path::PathBuf| {
+        let found = super::pick(&defs, &path).expect("a provider");
+        found.plugin == defs[1].plugin
+    };
+    assert!(picked(chart.join("templates/a.yaml")));
+    assert!(picked(chart.join("templates/named.yaml")));
+    assert!(picked(chart.join("templates/tests/a.yaml")));
+    assert!(!picked(chart.join("values.yaml")));
+    assert!(!picked(dir.path().join("templates/a.yaml")));
 }

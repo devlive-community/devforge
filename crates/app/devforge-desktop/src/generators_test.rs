@@ -12,6 +12,7 @@ fn def() -> ProviderDef {
         implementation: "generate".into(),
         extensions: vec![".sample".into()],
         filenames: Vec::new(),
+        within: None,
     }
 }
 

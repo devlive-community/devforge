@@ -20,6 +20,7 @@ fn def(name: &str, extension: &str) -> ProviderDef {
         implementation: name.into(),
         extensions: vec![extension.into()],
         filenames: Vec::new(),
+        within: None,
     }
 }
 

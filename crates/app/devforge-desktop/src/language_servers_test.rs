@@ -1863,6 +1863,7 @@ fn a_service_answers_for_its_language_inside_files_of_others() {
         implementation: "host".into(),
         extensions: vec![".host".into()],
         filenames: Vec::new(),
+        within: None,
     });
     structures.add_injector(
         crate::injection::injector_def(

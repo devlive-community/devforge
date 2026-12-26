@@ -46,6 +46,34 @@ pub fn file_name_is(declared: &str, name: &str) -> bool {
     }
 }
 
+/// How many folders up a [`Within`] looks for its file.
+const MAX_UP: usize = 16;
+
+/// A place in projects of one kind: the folder `folder` beside a file called `beside`, such as
+/// `templates` beside `Chart.yaml`, and what is below it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Within {
+    pub beside: String,
+    pub folder: String,
+}
+
+impl Within {
+    /// Whether the file at `path` is there.
+    pub fn holds(&self, path: &Path) -> bool {
+        let named = |folder: &&Path| {
+            folder
+                .file_name()
+                .is_some_and(|n| n == self.folder.as_str())
+        };
+        let mut folders = path.ancestors().skip(1).take(MAX_UP).filter(named);
+        folders.any(|folder| {
+            let beside = folder.parent().map(|parent| parent.join(&self.beside));
+            beside.is_some_and(|file| file.is_file())
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "path_test.rs"]
 mod tests;

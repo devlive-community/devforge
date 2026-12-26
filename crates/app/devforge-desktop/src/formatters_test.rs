@@ -13,6 +13,7 @@ fn def(extensions: &[&str]) -> FormatterDef {
             implementation: "format".into(),
             extensions: extensions.iter().map(|e| e.to_string()).collect(),
             filenames: Vec::new(),
+            within: None,
         },
         first: false,
     }

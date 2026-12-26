@@ -51,7 +51,7 @@ use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-use devforge_base::path::file_name_is;
+use devforge_base::path::{Within, file_name_is};
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{DocumentId, DocumentSnapshot};
 use devforge_protocol::Router;
@@ -88,6 +88,8 @@ pub struct ProviderDef {
     pub extensions: Vec<String>,
     /// Whole file names, matched ignoring case.
     pub filenames: Vec<String>,
+    /// Where alone it serves them; there it goes before those that serve them anywhere.
+    pub within: Option<Within>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,6 +105,8 @@ struct ProviderPayload {
     extensions: Vec<String>,
     #[serde(default)]
     filenames: Vec<String>,
+    #[serde(default)]
+    within: Option<Within>,
 }
 
 /// A structure extension of `plugin`.
@@ -125,6 +129,7 @@ pub fn file_provider(point: &str, plugin: &PluginId, payload: &Value) -> Result<
         implementation: parsed.implementation,
         extensions: parsed.extensions,
         filenames: parsed.filenames,
+        within: parsed.within,
     })
 }
 
@@ -212,15 +217,27 @@ impl Structure {
     }
 }
 
-/// Of `defs`, the one for the file at `path`: a whole-name match first, then the longest
-/// ending, both ignoring case.
+/// Of `defs`, the one for the file at `path`: one for the place it is in first, then a
+/// whole-name match, then the longest ending, both ignoring case.
 pub fn pick(defs: &[ProviderDef], path: &Path) -> Option<ProviderDef> {
+    let (placed, anywhere): (Vec<&ProviderDef>, Vec<&ProviderDef>) =
+        defs.iter().partition(|d| d.within.is_some());
+    // Only of those that take the name the folders are looked at.
+    let placed: Vec<&ProviderDef> = placed
+        .into_iter()
+        .filter(|d| by_name(&[d], path).is_some())
+        .filter(|d| d.within.as_ref().is_some_and(|within| within.holds(path)))
+        .collect();
+    by_name(&placed, path).or_else(|| by_name(&anywhere, path))
+}
+
+fn by_name(defs: &[&ProviderDef], path: &Path) -> Option<ProviderDef> {
     let name = path.file_name()?.to_string_lossy().to_lowercase();
     if let Some(def) = defs
         .iter()
         .find(|d| d.filenames.iter().any(|f| file_name_is(f, &name)))
     {
-        return Some(def.clone());
+        return Some((*def).clone());
     }
     defs.iter()
         .filter_map(|d| {
@@ -233,7 +250,7 @@ pub fn pick(defs: &[ProviderDef], path: &Path) -> Option<ProviderDef> {
                 .map(|len| (len, d))
         })
         .max_by_key(|(len, _)| *len)
-        .map(|(_, d)| d.clone())
+        .map(|(_, d)| (*d).clone())
 }
 
 /// Calls `method` of the code `implementation` of a plugin with `args`.
