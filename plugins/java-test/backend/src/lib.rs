@@ -24,6 +24,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::launch::{IMPLEMENTATION, LaunchArgs};
+use crate::launcher::Artifact;
 
 /// The runner's jar in the package.
 pub const RUNNER_JAR: &str = "lib/junit-runner.jar";
@@ -68,24 +69,32 @@ impl TestPlugin {
         Ok(model)
     }
 
-    /// The class path of a run: the tests' own, then the launcher if they lack one, then the
-    /// runner.
+    /// The class path of a run: the tests' own, then the launcher if they lack one, or all that
+    /// runs JUnit 4 on the platform where they have JUnit 4 alone, then the runner.
     pub fn classpath(
         &self,
         host: Option<&Host>,
         mut classpath: Vec<PathBuf>,
     ) -> Result<Vec<PathBuf>> {
-        let version = launcher::platform_version(&classpath).ok_or_else(|| {
+        if let Some(version) = launcher::platform_version(&classpath) {
+            if !launcher::has_launcher(&classpath) {
+                classpath.push(self.jar(host, launcher::LAUNCHER_JAR, &version)?);
+            }
+        } else if let Some(junit) = launcher::junit4_version(&classpath) {
+            if !launcher::runs_on_vintage(&junit) {
+                return Err(Error::new("java-test.junit-too-old").with("version", junit));
+            }
+            for (artifact, version) in launcher::VINTAGE {
+                classpath.push(self.jar(host, artifact, version)?);
+            }
+        } else {
             // Without a single library the build tool has not resolved them (yet).
             let jar = |path: &PathBuf| path.extension().is_some_and(|e| e == "jar");
-            Error::new(if classpath.iter().any(jar) {
+            return Err(Error::new(if classpath.iter().any(jar) {
                 "java-test.no-junit-platform"
             } else {
                 "java-test.no-libraries"
-            })
-        })?;
-        if !launcher::has_launcher(&classpath) {
-            classpath.push(self.launcher(host, &version)?);
+            }));
         }
         let runner = self
             .dir
@@ -97,27 +106,32 @@ impl TestPlugin {
         Ok(classpath)
     }
 
-    /// A launcher of `version`: on this machine, else downloaded.
-    fn launcher(&self, host: Option<&Host>, version: &str) -> Result<PathBuf> {
+    /// The jar of `version`: on this machine, else downloaded.
+    fn jar(&self, host: Option<&Host>, artifact: Artifact, version: &str) -> Result<PathBuf> {
         if !launcher::plain(version) {
             return Err(Error::new("java-test.launcher-version").with("version", version));
         }
         let home = self.home.clone().unwrap_or_default();
         let maven = launcher::maven_repository(&home);
-        if let Some(found) = launcher::local_launcher(version, &maven, &home, self.data.as_deref())
-        {
+        let data = self.data.as_deref();
+        if let Some(found) = launcher::local_jar(artifact, version, &maven, &home, data) {
             return Ok(found);
         }
-        let host =
-            host.ok_or_else(|| Error::new("java-test.launcher-missing").with("version", version))?;
-        let url = launcher::url(version);
+        let host = host.ok_or_else(|| {
+            Error::new("java-test.launcher-missing")
+                .with("version", version)
+                .with("artifact", artifact.name)
+        })?;
+        let url = launcher::url(artifact, version);
         let digest = host.fetch(&format!("{url}.sha256"), Some(1024))?;
         if digest.status != 200 {
-            return Err(Error::new("java-test.launcher-missing").with("version", version));
+            return Err(Error::new("java-test.launcher-missing")
+                .with("version", version)
+                .with("artifact", artifact.name));
         }
         let done = host.download(&DownloadRequest {
             url,
-            path: launcher::downloaded(version),
+            path: launcher::downloaded(artifact, version),
             checksum: Some(
                 json!({ "algorithm": "sha256", "value": launcher::parse_sha256(&digest.text)? }),
             ),

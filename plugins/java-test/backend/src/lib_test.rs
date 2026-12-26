@@ -53,3 +53,30 @@ fn a_run_adds_the_launcher_and_the_runner() {
         expected
     );
 }
+
+#[test]
+fn junit_4_alone_brings_what_runs_it_on_the_platform() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (package, home) = (dir.path().join("plugin"), dir.path().join("home"));
+    let runner = package.join(RUNNER_JAR);
+    let mut jars = vec![runner];
+    for (artifact, version) in crate::launcher::VINTAGE {
+        let folder = home.join(".m2/repository").join(artifact.group);
+        let folder = folder.join(artifact.name).join(version);
+        jars.push(folder.join(artifact.file_name(version)));
+    }
+    for jar in &jars {
+        fs::create_dir_all(jar.parent().expect("parent")).expect("dir");
+        fs::write(jar, "jar").expect("jar");
+    }
+    let plugin = TestPlugin::with_dirs(Some(package), None, Some(home));
+    let tests = vec![PathBuf::from("/c"), PathBuf::from("/m2/junit-4.13.2.jar")];
+    let mut expected = tests.clone();
+    jars.rotate_left(1);
+    expected.extend(jars);
+    assert_eq!(plugin.classpath(None, tests).expect("classpath"), expected);
+    let old = plugin
+        .classpath(None, vec!["/m2/junit-4.11.jar".into()])
+        .expect_err("too old");
+    assert_eq!(old.code(), "java-test.junit-too-old");
+}

@@ -102,13 +102,19 @@ impl Plugins {
             .map(|record| record.location.clone())
             .unwrap_or_default();
         let from = json!({ "plugin": caller, "dir": dir });
-        self.running(&provider)?.call_service(
-            &implementation,
-            method,
-            args,
-            &from,
-            timeout.min(MAX_TIMEOUT),
-        )
+        self.running(&provider)?
+            .call_service(
+                &implementation,
+                method,
+                args,
+                &from,
+                timeout.min(MAX_TIMEOUT),
+            )
+            // Whoever hands the failure on, the words for it are those of the plugin it came from.
+            .map_err(|error| match error.param("plugin") {
+                Some(_) => error,
+                None => error.with("plugin", provider.as_str()),
+            })
     }
 
     /// Hands the note `from` sends (`services/note`) to the plugin it names, which must depend

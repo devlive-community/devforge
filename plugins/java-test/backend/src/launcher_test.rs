@@ -2,7 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::{
-    has_launcher, local_launcher, maven_repository, parse_sha256, plain, platform_version, url,
+    LAUNCHER_JAR, has_launcher, junit4_version, local_jar, maven_repository, parse_sha256, plain,
+    platform_version, runs_on_vintage, url,
 };
 
 #[test]
@@ -28,13 +29,16 @@ fn a_launcher_is_found_in_maven_gradle_or_the_plugin_data() {
     let home = dir.path().join("home");
     let maven = home.join(".m2/repository");
     let data = dir.path().join("data");
-    assert_eq!(local_launcher("1.10.2", &maven, &home, Some(&data)), None);
+    assert_eq!(
+        local_jar(LAUNCHER_JAR, "1.10.2", &maven, &home, Some(&data)),
+        None
+    );
 
     let kept = data.join("launchers/junit-platform-launcher-1.10.2.jar");
     fs::create_dir_all(kept.parent().expect("parent")).expect("dir");
     fs::write(&kept, "jar").expect("jar");
     assert_eq!(
-        local_launcher("1.10.2", &maven, &home, Some(&data)),
+        local_jar(LAUNCHER_JAR, "1.10.2", &maven, &home, Some(&data)),
         Some(kept)
     );
 
@@ -42,7 +46,7 @@ fn a_launcher_is_found_in_maven_gradle_or_the_plugin_data() {
     fs::create_dir_all(gradle.parent().expect("parent")).expect("dir");
     fs::write(&gradle, "jar").expect("jar");
     assert_eq!(
-        local_launcher("1.10.2", &maven, &home, Some(&data)),
+        local_jar(LAUNCHER_JAR, "1.10.2", &maven, &home, Some(&data)),
         Some(gradle)
     );
 
@@ -52,10 +56,13 @@ fn a_launcher_is_found_in_maven_gradle_or_the_plugin_data() {
     fs::create_dir_all(in_maven.parent().expect("parent")).expect("dir");
     fs::write(&in_maven, "jar").expect("jar");
     assert_eq!(
-        local_launcher("1.10.2", &maven, &home, Some(&data)),
+        local_jar(LAUNCHER_JAR, "1.10.2", &maven, &home, Some(&data)),
         Some(in_maven)
     );
-    assert_eq!(local_launcher("../1", &maven, &home, Some(&data)), None);
+    assert_eq!(
+        local_jar(LAUNCHER_JAR, "../1", &maven, &home, Some(&data)),
+        None
+    );
 }
 
 #[test]
@@ -78,7 +85,7 @@ fn the_maven_repository_may_be_moved_in_settings() {
 #[test]
 fn downloads_come_from_central_with_its_checksum() {
     assert_eq!(
-        url("6.0.1"),
+        url(LAUNCHER_JAR, "6.0.1"),
         "https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-launcher/6.0.1/junit-platform-launcher-6.0.1.jar"
     );
     let sum = "AB".repeat(32);
@@ -88,4 +95,20 @@ fn downloads_come_from_central_with_its_checksum() {
     );
     assert!(parse_sha256("nope").is_err());
     assert!(plain("1.10.2") && plain("6.0.0-M1") && !plain("1/2") && !plain(""));
+}
+
+#[test]
+fn junit_4_runs_on_the_vintage_engine_from_4_12_on() {
+    let version = |jar: &str| junit4_version(&[PathBuf::from(jar)]);
+    assert_eq!(version("/r/junit-4.13.2.jar").as_deref(), Some("4.13.2"));
+    assert_eq!(version("/r/junit-jupiter-api-5.10.2.jar"), None);
+    for (version, runs) in [
+        ("4.13.2", true),
+        ("4.12", true),
+        ("4.13-beta-3", true),
+        ("4.11", false),
+        ("3.8.1", false),
+    ] {
+        assert_eq!(runs_on_vintage(version), runs, "{version}");
+    }
 }
