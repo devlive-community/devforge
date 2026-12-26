@@ -9,6 +9,13 @@
     "restore": "Restore",
     "close": "Close"
   },
+  "projects": {
+    "label": "Projects in this window",
+    "menu": "Projects menu",
+    "add": "Add Project to This Window…",
+    "addRecent": "Add Recent Project",
+    "remove": "Remove {name} from this window"
+  },
   "common": {
     "close": "Close",
     "cancel": "Cancel"
@@ -59,7 +66,9 @@
       }
     },
     "window": {
-      "open-failed": "The window could not be opened"
+      "open-failed": "The window could not be opened",
+      "projects-unavailable": "Projects cannot be added to this window",
+      "holds-projects": "This window also holds other projects. Remove them first, or close the window"
     },
     "view": {
       "unknown": "This view is not available",
@@ -860,6 +869,7 @@
   },
   "action": {
     "openProject": "Open…",
+    "addProject": "Add Project to This Window…",
     "closeProject": "Close Project",
     "quit": "Exit",
     "undo": "Undo",

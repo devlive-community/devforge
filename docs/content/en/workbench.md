@@ -45,3 +45,19 @@ Open **Settings → Settings Sync**, choose **Choose Folder…**, and pick a fol
 Appearance, editor, template, and system settings, shortcuts, and the switches, numbers, and choices of plugins are synced. Network and AI settings, passwords, paths, and the list of installed plugins stay on each computer. **Stop Syncing** leaves your settings and the files in the folder as they are.
 
 See [Editing, search, and navigation](../editing/) and [Bundled plugins](../../plugins/).
+
+## Several Projects in One Window
+
+A window can hold more than one project, for example a front end and a back end that live in
+separate repositories. Choose **File › Add Project to This Window…**, or the arrow beside the
+project's name in the title bar, which also offers the recent projects.
+
+- Every project gets a tab in the title bar. The tabs switch between them.
+- Each project keeps everything of its own: files, open editors, SDKs, Git, run configurations,
+  terminals and tool windows. What runs in one goes on while another is shown.
+- A project that is open already, in this or another window, is shown where it is.
+- The cross on a tab, or **File › Close Project**, takes a project out of the window. The first
+  project belongs to the window: it goes when the window closes, and the others with it.
+- Windows reopen with all their projects when that is on in the settings.
+
+Projects on another computer always have a window of their own.

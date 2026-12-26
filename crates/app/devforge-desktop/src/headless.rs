@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 
 use devforge_base::{Error, Result};
 use devforge_plugin_manager::{DisabledList, EntitlementProvider, LicenseInfo, Origin, PluginDirs};
@@ -23,6 +23,7 @@ pub use crate::marketplace_service::Service;
 use crate::projects::{ProjectInfo, Projects, Shell};
 use crate::recent::RecentProjects;
 use crate::settings::SettingsService;
+use crate::window_projects::Pages;
 use crate::{Core, LicenseActivation, Step, Workbench};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -33,6 +34,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Debug, Default)]
 struct NoShell {
     projects: Mutex<HashMap<String, PathBuf>>,
+    /// Which of them share a window.
+    pages: Arc<Pages>,
+    core: OnceLock<Weak<Core>>,
     /// Where files are saved when a dialog asks; `None` cancels every dialog.
     saves: Mutex<Option<PathBuf>>,
     /// The file saved last, which is the one chosen next.
@@ -66,8 +70,34 @@ impl Shell for NoShell {
         lock(&self.projects).get(window).cloned()
     }
 
-    fn close_window(&self, _window: &str) -> Result<()> {
-        Err(unavailable())
+    fn pages(&self) -> Option<Arc<Pages>> {
+        Some(Arc::clone(&self.pages))
+    }
+
+    fn add_page(&self, beside: &str, project: &ProjectInfo) -> Result<()> {
+        let mut projects = lock(&self.projects);
+        let path = PathBuf::from(&project.path);
+        let open = projects.iter().find(|(_, open)| **open == path);
+        if let Some(label) = open.map(|(label, _)| label.clone()) {
+            drop(projects);
+            self.pages.select(&label);
+            return Ok(());
+        }
+        let label = format!("project-{}", projects.len() + 1);
+        projects.insert(label.clone(), path);
+        drop(projects);
+        self.pages.add(beside, &label, project.clone())
+    }
+
+    fn close_window(&self, window: &str) -> Result<()> {
+        if !self.pages.remove(window) {
+            return Err(unavailable());
+        }
+        lock(&self.projects).remove(window);
+        if let Some(core) = self.core.get().and_then(Weak::upgrade) {
+            core.window_closed(window);
+        }
+        Ok(())
     }
 
     fn quit(&self) {}
@@ -173,6 +203,7 @@ impl Headless {
         roots.push((PluginDirs::new(home.join("plugins")), Origin::User));
         let problems = core.load_plugins(&roots, &DisabledList::default());
         let core = Arc::new(core);
+        let _ = shell.core.set(Arc::downgrade(&core));
         Ok((Self { core, shell }, problems))
     }
 
@@ -205,6 +236,9 @@ impl Headless {
         heard: impl Fn(&str, &Value) + Send + 'static,
     ) -> Result<Window> {
         lock(&self.shell.projects).insert(label.to_string(), project.to_path_buf());
+        if let Ok(info) = Projects::check(project) {
+            self.shell.pages.opened(label, info);
+        }
         let (page, host) = in_proc_pair();
         let (session, router) = self.core.session(label, &host);
         serve(host, session, router);

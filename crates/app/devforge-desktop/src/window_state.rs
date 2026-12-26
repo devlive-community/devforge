@@ -17,9 +17,10 @@ use crate::sessions::lock;
 
 const NAMESPACE: &str = "window-state";
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: "CREATE TABLE window_states (
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: "CREATE TABLE window_states (
               key       TEXT PRIMARY KEY NOT NULL,
               x         REAL NOT NULL,
               y         REAL NOT NULL,
@@ -31,7 +32,12 @@ const MIGRATIONS: &[Migration] = &[Migration {
               path     TEXT PRIMARY KEY NOT NULL,
               position INTEGER NOT NULL
           );",
-}];
+    },
+    Migration {
+        version: 2,
+        sql: "ALTER TABLE open_projects ADD COLUMN main INTEGER NOT NULL DEFAULT 1;",
+    },
+];
 
 /// How much of a window's top edge a screen must show for the saved place to be used: enough
 /// to grab the title bar.
@@ -191,33 +197,47 @@ impl WindowStates {
         })
     }
 
-    /// The projects open when the application last quit, in the order they were opened.
-    pub fn open_projects(&self) -> Vec<String> {
+    /// The projects in each window open when the application last quit, in the order they were
+    /// opened; the first of a window is the one it was opened for.
+    pub fn open_windows(&self) -> Vec<Vec<String>> {
         let found = self.store.with(|db| {
             let mut statement = db
-                .prepare("SELECT path FROM open_projects ORDER BY position")
+                .prepare("SELECT path, main FROM open_projects ORDER BY position")
                 .map_err(|e| sql_error(&e))?;
             let rows = statement
-                .query_map([], |row| row.get::<_, String>(0))
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
+                })
                 .map_err(|e| sql_error(&e))?;
             rows.collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|e| sql_error(&e))
         });
-        found.unwrap_or_else(|error| {
+        let found = found.unwrap_or_else(|error| {
             tracing::warn!(code = error.code(), %error, "the open projects are unreadable");
             Vec::new()
-        })
+        });
+        let mut windows: Vec<Vec<String>> = Vec::new();
+        for (path, main) in found {
+            match windows.last_mut() {
+                Some(window) if !main => window.push(path),
+                _ => windows.push(vec![path]),
+            }
+        }
+        windows
     }
 
-    /// Remembers the projects open now.
-    pub fn set_open_projects(&self, paths: &[String]) -> Result<()> {
+    /// Remembers the projects in each window open now.
+    pub fn set_open_windows(&self, windows: &[Vec<String>]) -> Result<()> {
+        let paths = windows
+            .iter()
+            .flat_map(|window| window.iter().enumerate().map(|(at, path)| (path, at == 0)));
         self.store.transaction(|tx| {
             tx.execute("DELETE FROM open_projects", [])
                 .map_err(|e| sql_error(&e))?;
-            for (position, path) in paths.iter().enumerate() {
+            for (position, (path, main)) in paths.enumerate() {
                 tx.execute(
-                    "INSERT OR IGNORE INTO open_projects (path, position) VALUES (?1, ?2)",
-                    params![path, i64::try_from(position).unwrap_or(i64::MAX)],
+                    "INSERT OR IGNORE INTO open_projects (path, position, main) VALUES (?1, ?2, ?3)",
+                    params![path, i64::try_from(position).unwrap_or(i64::MAX), main],
                 )
                 .map_err(|e| sql_error(&e))?;
             }

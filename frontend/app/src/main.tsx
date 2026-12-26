@@ -1,4 +1,4 @@
-import { StrictMode, lazy, Suspense } from "react";
+import { StrictMode, lazy, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
@@ -15,6 +15,8 @@ import { connectUpdates } from "./updates/Updates.tsx";
 import { connectTelemetry } from "./telemetry/Telemetry.tsx";
 import { connectMovedPlugins } from "./plugins/Marketplace.tsx";
 import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
+import { connectWindowProjects } from "./projects/store.ts";
+import { dragInFrame, framed, host } from "./shell.ts";
 import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectDebug } from "./debug/store.ts";
 import { connectRemote } from "./remote/ConnectionLost.tsx";
@@ -37,6 +39,24 @@ const TRANSLATIONS_WAIT_MS = 500;
 // The IDE offers its own context menus where they make sense.
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 
+/** A page in a frame takes its look from the one around it; the shell sees to the others. */
+function lookAsHost(): void {
+  if (!host) return;
+  const { theme, colors, os } = boot();
+  const root = document.documentElement;
+  root.classList.toggle("dark", theme === "dark");
+  root.dataset.os = os;
+  for (const [name, value] of Object.entries(colors ?? {})) root.style.setProperty(`--df-${name}`, value);
+}
+
+/** Tells the page around this one that there is something to see. */
+function Ready() {
+  useEffect(() => {
+    if (host && framed !== null) host.ready(framed);
+  }, []);
+  return null;
+}
+
 // Development builds show the component gallery at #/ui; production builds drop it.
 const Gallery = import.meta.env.DEV ? lazy(() => import("@devforge/ui/gallery")) : undefined;
 
@@ -57,6 +77,8 @@ function Window() {
 
 const root = document.getElementById("root");
 if (root) {
+  lookAsHost();
+  dragInFrame();
   await translate();
   void connectSettings();
   void connectSettingsTransfer();
@@ -64,13 +86,15 @@ if (root) {
   void connectMovedPlugins();
   void connectLicensePage();
   void connectUpdates();
-  void connectTelemetry();
+  // Asked once a window.
+  if (!host) void connectTelemetry();
   void connectSearch();
   void connectKeymap();
   void connectQuit();
   void connectMenuRoles();
   if (boot().view.kind === "project") {
     void connectRemote();
+    void connectWindowProjects();
     void connectWorkbench();
     void connectPluginCommands();
     void connectEditor();
@@ -92,6 +116,7 @@ if (root) {
       ) : (
         <Window />
       )}
+      <Ready />
     </StrictMode>,
   );
 }

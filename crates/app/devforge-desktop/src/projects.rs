@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::recent::{RecentProjects, project_name};
 use crate::remote::Reach;
 use crate::sessions::{Listeners, from_value, to_value};
+use crate::window_projects::Pages;
 
 /// Project windows are labelled `project-<n>`.
 pub const PROJECT_WINDOW_PREFIX: &str = "project-";
@@ -45,7 +46,15 @@ pub trait Shell: Send + Sync + Debug {
     }
     /// The directory of the project shown in `window`, if it shows one.
     fn project_of(&self, window: &str) -> Option<PathBuf>;
-    /// Closes the window labelled `window`.
+    /// Which projects share a window, where that is possible.
+    fn pages(&self) -> Option<Arc<Pages>> {
+        None
+    }
+    /// Shows `project` in the window of the page `beside`, or where it is open already.
+    fn add_page(&self, _beside: &str, _project: &ProjectInfo) -> Result<()> {
+        Err(Error::new("window.projects-unavailable"))
+    }
+    /// Closes the window labelled `window`; a project added to another's window only leaves it.
     fn close_window(&self, window: &str) -> Result<()>;
     /// Ends the application.
     fn quit(&self);
@@ -105,8 +114,8 @@ impl Projects {
         &self.recent
     }
 
-    /// Opens the directory at `path` and puts it at the top of the recent projects.
-    pub fn open(&self, path: &Path) -> Result<ProjectInfo> {
+    /// The project in the directory at `path`.
+    pub fn check(path: &Path) -> Result<ProjectInfo> {
         let missing = || Error::new("project.not-found").with("path", path.display().to_string());
         let path = devforge_base::path::canonical(path).map_err(|_| missing())?;
         if !path.is_dir() {
@@ -114,14 +123,25 @@ impl Projects {
                 Error::new("project.not-a-directory").with("path", path.display().to_string())
             );
         }
-        let project = ProjectInfo {
+        Ok(ProjectInfo {
             path: path.display().to_string(),
             name: project_name(&path),
-        };
+        })
+    }
+
+    /// Opens the directory at `path` and puts it at the top of the recent projects.
+    pub fn open(&self, path: &Path) -> Result<ProjectInfo> {
+        let project = Self::check(path)?;
         self.shell.show_project(&project)?;
-        self.recent.opened(&path)?;
-        self.changed();
+        self.opened(Path::new(&project.path))?;
         Ok(project)
+    }
+
+    /// Puts the project at `path` at the top of the recent ones.
+    pub fn opened(&self, path: &Path) -> Result<()> {
+        self.recent.opened(path)?;
+        self.changed();
+        Ok(())
     }
 
     /// Lets the user pick a directory and opens it; `None` if they cancel.

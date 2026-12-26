@@ -22,11 +22,13 @@ const WINDOW: &str = "project-1";
 
 /// Stands in for the shell's side of the page.
 const SHIM: &str = r#"
-const callbacks = new Map(); let next = 1; let source; let index = 0;
+const callbacks = new Map(); let next = 1; const sources = {};
+// The label of a page: this one, or that of a project added to the window.
+const own = (page) => page ?? "project-1";
 // One after the other: the application's own channel keeps the order too.
 let sending = Promise.resolve();
-const post = (path, body) => {
-  const sent = sending.then(() => fetch(path, { method: "POST", headers: { "x-token": TOKEN }, body }));
+const post = (path, page, body) => {
+  const sent = sending.then(() => fetch(path, { method: "POST", headers: { "x-token": TOKEN, "x-page": page }, body }));
   sending = sent.catch(() => {});
   return sent;
 };
@@ -37,9 +39,9 @@ window.__TAURI_INTERNALS__ = {
   unregisterCallback(id) { callbacks.delete(id); },
   async invoke(command, args) {
     if (command === "dfp_connect") {
-      const id = args.channel.id; index = 0;
-      source?.close();
-      source = new EventSource(`/events?token=${TOKEN}`);
+      const id = args.channel.id, page = own(args.page); let index = 0;
+      sources[page]?.close();
+      const source = sources[page] = new EventSource(`/events?token=${TOKEN}&page=${page}`);
       source.onmessage = (event) => {
         const { json, bytes } = JSON.parse(event.data);
         const message = bytes ? new Uint8Array(bytes).buffer : json;
@@ -49,7 +51,7 @@ window.__TAURI_INTERNALS__ = {
       return;
     }
     if (command === "dfp_send") {
-      const answer = await post("/send", args.message);
+      const answer = await post("/send", own(args.page), args.message);
       if (!answer.ok) throw await answer.json();
       return;
     }
@@ -225,12 +227,16 @@ impl Site {
         if !has("host", &format!("127.0.0.1:{}", self.port)) {
             return reply(&mut stream, "403 Forbidden", "text/plain", b"");
         }
-        let trusted = has("x-token", &self.token) || query == format!("token={}", self.token);
+        let trusted =
+            has("x-token", &self.token) || query.starts_with(&format!("token={}&", self.token));
         match (method, path) {
             ("POST", "/send") if trusted => {
                 let text = String::from_utf8_lossy(&asked.body);
                 let sent = match &self.behind {
-                    Behind::Here { bridge, .. } => bridge.send(WINDOW, &text),
+                    Behind::Here { bridge, .. } => {
+                        let page = asked.headers.iter().find(|(name, _)| name == "x-page");
+                        bridge.send(page.map_or(WINDOW, |(_, page)| page), &text)
+                    }
                     Behind::There(link) => link.message(&text),
                 };
                 match sent {
@@ -241,7 +247,10 @@ impl Site {
                     }
                 }
             }
-            ("GET", "/events") if trusted => self.events(stream),
+            ("GET", "/events") if trusted => {
+                let page = query.split_once("&page=").map_or(WINDOW, |(_, page)| page);
+                self.events(stream, page);
+            }
             ("GET", "/") => self.index(&mut stream),
             ("GET", _) => self.file(&mut stream, path),
             _ => reply(&mut stream, "403 Forbidden", "text/plain", b""),
@@ -315,7 +324,7 @@ impl Site {
         }
     }
 
-    fn events(&self, mut stream: TcpStream) {
+    fn events(&self, mut stream: TcpStream, page: &str) {
         let _ = write!(
             stream,
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n\r\n"
@@ -333,7 +342,7 @@ impl Site {
                 .is_ok()
         };
         let connected = match &self.behind {
-            Behind::Here { bridge, .. } => bridge.connect(WINDOW, deliver),
+            Behind::Here { bridge, .. } => bridge.connect(page, deliver),
             Behind::There(link) => link.page(deliver),
         };
         if connected.is_ok() {

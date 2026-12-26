@@ -1,9 +1,9 @@
 import { CaptionButton } from "@devforge/ui";
-import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import { inShell, shellWindow } from "../shell.ts";
 
 /** Minimize, maximize/restore and close, for windows without native decorations. */
 export function WindowControls() {
@@ -11,8 +11,8 @@ export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
-    if (!isTauri()) return;
-    const window = getCurrentWindow();
+    if (!inShell()) return;
+    const window = shellWindow();
     let disposed = false;
     const refresh = () =>
       void window.isMaximized().then((value) => {
@@ -26,8 +26,8 @@ export function WindowControls() {
     };
   }, []);
 
-  const run = (action: (window: ReturnType<typeof getCurrentWindow>) => Promise<void>) => () => {
-    if (isTauri()) void action(getCurrentWindow());
+  const run = (action: (window: ReturnType<typeof shellWindow>) => Promise<void>) => () => {
+    if (inShell()) void action(shellWindow());
   };
 
   return (

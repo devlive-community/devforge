@@ -1,5 +1,5 @@
 //! The windows of the application on this computer: a welcome window while no project is open and
-//! one window per project.
+//! one per project, or for several of them (see [`crate::window_projects`]).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,8 +17,29 @@ use crate::remote::client::{File, Here, Link};
 use crate::remote::link::{Errand, Start};
 use crate::startup::{self, Folders};
 use crate::window::{self, WELCOME_WINDOW};
+use crate::window_projects::Pages;
 use crate::window_state::{self, WindowStates};
 use crate::{Bridge, Core, Outbound, i18n, native_menu, plugin_files, settings};
+
+/// The label of the page calling from `webview`: that of a project added to its window, or its
+/// own. A page speaks for no other window's.
+fn page_of(
+    shell: &TauriShell,
+    webview: &tauri::Webview,
+    page: Option<String>,
+) -> Result<String, devforge_base::Error> {
+    let own = webview.label();
+    match page {
+        Some(page) if page != own => {
+            if shell.pages.window_of(&page).as_deref() == Some(own) {
+                Ok(page)
+            } else {
+                Err(devforge_base::Error::new("window.projects-unavailable"))
+            }
+        }
+        _ => Ok(own.to_string()),
+    }
+}
 
 /// Starts a protocol session for the calling window whose messages go to `channel`.
 #[tauri::command]
@@ -26,6 +47,7 @@ fn dfp_connect(
     bridge: tauri::State<'_, Bridge>,
     shell: tauri::State<'_, Arc<TauriShell>>,
     webview: tauri::Webview,
+    page: Option<String>,
     channel: Channel<InvokeResponseBody>,
 ) -> Result<(), devforge_base::Error> {
     let deliver = move |outbound| {
@@ -35,9 +57,10 @@ fn dfp_connect(
         };
         channel.send(body).is_ok()
     };
-    match shell.link(webview.label()) {
+    let label = page_of(&shell, &webview, page)?;
+    match shell.link(&label) {
         Some(link) => link.page(deliver),
-        None => bridge.connect(webview.label(), deliver),
+        None => bridge.connect(&label, deliver),
     }
 }
 
@@ -47,11 +70,13 @@ fn dfp_send(
     bridge: tauri::State<'_, Bridge>,
     shell: tauri::State<'_, Arc<TauriShell>>,
     webview: tauri::Webview,
+    page: Option<String>,
     message: String,
 ) -> Result<(), devforge_base::Error> {
-    match shell.link(webview.label()) {
+    let label = page_of(&shell, &webview, page)?;
+    match shell.link(&label) {
         Some(link) => link.message(&message),
-        None => bridge.send(webview.label(), &message),
+        None => bridge.send(&label, &message),
     }
 }
 
@@ -59,10 +84,12 @@ fn dfp_send(
 #[derive(Debug)]
 struct TauriShell {
     app: AppHandle,
-    /// Project path → label of its window.
+    /// Project path → label of its page.
     windows: Mutex<HashMap<String, String>>,
     /// Label of a window → its link, for projects on other computers.
     links: Mutex<HashMap<String, Arc<Link>>>,
+    /// Which of the pages share a window.
+    pages: Arc<Pages>,
     next: AtomicU64,
     /// The window the user works in, for menu commands.
     focused: Mutex<String>,
@@ -74,6 +101,7 @@ impl TauriShell {
             app,
             windows: Mutex::new(HashMap::new()),
             links: Mutex::new(HashMap::new()),
+            pages: Arc::default(),
             next: AtomicU64::new(1),
             focused: Mutex::new(WELCOME_WINDOW.to_string()),
         }
@@ -81,6 +109,20 @@ impl TauriShell {
 
     fn lock(&self) -> MutexGuard<'_, HashMap<String, String>> {
         self.windows.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The window that shows the page `label`.
+    fn webview(&self, label: &str) -> Option<tauri::WebviewWindow> {
+        let window = self.pages.window_of(label);
+        self.app
+            .get_webview_window(window.as_deref().unwrap_or(label))
+    }
+
+    /// Ends the session of the page `label`, which nothing shows any more.
+    fn end(&self, label: &str) {
+        self.app.state::<Bridge>().disconnect(label);
+        self.app.state::<Arc<Core>>().window_closed(label);
+        self.lock().retain(|_, open| open != label);
     }
 
     /// Forgets a closed project window; returns whether any project window is left.
@@ -116,19 +158,26 @@ impl TauriShell {
 }
 
 impl TauriShell {
-    /// The window menu commands go to: the one last worked in, or while that one is gone (none
-    /// has the focus right after starting in the background) the project opened last.
+    /// The page menu commands go to: the one shown in the window last worked in, or while that
+    /// one is gone (none has the focus right after starting in the background) the project
+    /// opened last.
     fn focused(&self) -> String {
         let focused = self
             .focused
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
+        let shown = |label: &str| self.pages.group_of(label).map(|group| group.active);
         if self.app.get_webview_window(&focused).is_some() {
-            return focused;
+            return shown(&focused).unwrap_or(focused);
         }
-        let last = self.open_projects().pop();
+        let last = self
+            .pages
+            .paths()
+            .pop()
+            .and_then(|window| window.into_iter().next());
         last.and_then(|path| self.lock().get(&path).cloned())
+            .and_then(|label| shown(&label))
             .unwrap_or(focused)
     }
 
@@ -147,23 +196,6 @@ impl TauriShell {
         }
         self.project_of(label)
             .map(|path| window_state::project_key(&path.to_string_lossy()))
-    }
-
-    /// The open projects, in the order their windows opened.
-    fn open_projects(&self) -> Vec<String> {
-        let number = |label: &str| {
-            label
-                .strip_prefix(PROJECT_WINDOW_PREFIX)
-                .and_then(|n| n.parse::<u64>().ok())
-                .unwrap_or(u64::MAX)
-        };
-        let mut open: Vec<(u64, String)> = self
-            .lock()
-            .iter()
-            .map(|(path, label)| (number(label), path.clone()))
-            .collect();
-        open.sort();
-        open.into_iter().map(|(_, path)| path).collect()
     }
 }
 
@@ -209,10 +241,14 @@ impl Shell for TauriShell {
     }
 
     fn notify(&self, window: &str, title: &str, body: &str) -> Result<(), devforge_base::Error> {
-        let Some(window) = self.app.get_webview_window(window) else {
+        let shown = self
+            .pages
+            .group_of(window)
+            .is_none_or(|g| g.active == window);
+        let Some(window) = self.webview(window) else {
             return Ok(());
         };
-        if window.is_focused().unwrap_or(false) {
+        if shown && window.is_focused().unwrap_or(false) {
             return Ok(());
         }
         let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
@@ -261,7 +297,39 @@ impl Shell for TauriShell {
             .map(|(path, _)| PathBuf::from(path))
     }
 
+    fn pages(&self) -> Option<Arc<Pages>> {
+        Some(Arc::clone(&self.pages))
+    }
+
+    fn add_page(&self, beside: &str, project: &ProjectInfo) -> Result<(), devforge_base::Error> {
+        if self.lock().contains_key(&project.path) {
+            return self.show_project(project);
+        }
+        let label = self.next_label();
+        // Known before its page is there, which connects as soon as it loads.
+        self.lock().insert(project.path.clone(), label.clone());
+        if let Err(error) = self.pages.add(beside, &label, project.clone()) {
+            self.lock().remove(&project.path);
+            return Err(error);
+        }
+        remember_projects(&self.app);
+        Ok(())
+    }
+
     fn close_window(&self, window: &str) -> Result<(), devforge_base::Error> {
+        if self.pages.remove(window) {
+            self.end(window);
+            remember_projects(&self.app);
+            return Ok(());
+        }
+        // Its own project cannot leave a window without the others going too.
+        if self
+            .pages
+            .group_of(window)
+            .is_some_and(|g| g.pages.len() > 1)
+        {
+            return Err(devforge_base::Error::new("window.holds-projects"));
+        }
         if let Some(window) = self.app.get_webview_window(window) {
             window.close().map_err(|e| {
                 devforge_base::Error::new("window.close-failed").with("reason", e.to_string())
@@ -294,8 +362,9 @@ impl Shell for TauriShell {
         let existing = self
             .lock()
             .get(&project.path)
-            .and_then(|label| self.app.get_webview_window(label));
-        if let Some(window) = existing {
+            .and_then(|label| Some((label.clone(), self.webview(label)?)));
+        if let Some((label, window)) = existing {
+            self.pages.select(&label);
             let _ = window.unminimize();
             window.set_focus().map_err(failed)?;
         } else {
@@ -303,6 +372,7 @@ impl Shell for TauriShell {
             // Not under the lock: window events, which take it, run while the window is built.
             window::create_project(&self.app, &label, project, None, theme_of(&self.app))
                 .map_err(failed)?;
+            self.pages.opened(&label, project.clone());
             self.lock().insert(project.path.clone(), label);
             remember_projects(&self.app);
         }
@@ -513,6 +583,11 @@ pub fn run_with(
                 let app = handle.clone();
                 let _ = handle.run_on_main_thread(move || refresh_menu(&app));
             });
+            let handle = app.handle().clone();
+            shell.pages.on_change(move |_| {
+                let app = handle.clone();
+                let _ = handle.run_on_main_thread(move || refresh_menu(&app));
+            });
             app.manage(core);
             app.manage(shell);
             refresh_menu(app.handle());
@@ -699,8 +774,8 @@ fn remember_session(app: &AppHandle) {
 /// Writes which projects are open: as each opens and closes too, so that they come back after
 /// the application was killed or the machine went down.
 fn remember_projects(app: &AppHandle) {
-    let open = app.state::<Arc<TauriShell>>().open_projects();
-    if let Err(error) = app.state::<Arc<WindowStates>>().set_open_projects(&open) {
+    let open = app.state::<Arc<TauriShell>>().pages.paths();
+    if let Err(error) = app.state::<Arc<WindowStates>>().set_open_windows(&open) {
         tracing::warn!(code = error.code(), %error, "the open projects were not saved");
     }
 }
@@ -719,12 +794,29 @@ fn reopen_projects(app: &AppHandle) -> bool {
         return false;
     }
     let mut opened = false;
-    for path in app.state::<Arc<WindowStates>>().open_projects() {
-        match core.projects().open(std::path::Path::new(&path)) {
-            Ok(_) => opened = true,
-            Err(error) => {
-                tracing::warn!(code = error.code(), %error, path, "a project did not reopen");
+    let shell = app.state::<Arc<TauriShell>>();
+    for window in app.state::<Arc<WindowStates>>().open_windows() {
+        // The page of the first that opened, which the others join.
+        let mut main: Option<String> = None;
+        for path in window {
+            let place = std::path::Path::new(&path);
+            let done = match &main {
+                None => core.projects().open(place),
+                Some(beside) => crate::window_projects::add(core.projects(), beside, place),
+            };
+            match done {
+                Ok(project) if main.is_none() => {
+                    main = shell.lock().get(&project.path).cloned();
+                    opened = true;
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::warn!(code = error.code(), %error, path, "a project did not reopen");
+                }
             }
+        }
+        if let Some(main) = main {
+            shell.pages.select(&main);
         }
     }
     opened
@@ -740,7 +832,11 @@ fn window_destroyed(app: &AppHandle, label: &str, exiting: &AtomicBool) {
     if !label.starts_with(PROJECT_WINDOW_PREFIX) {
         return;
     }
-    let others = app.state::<Arc<TauriShell>>().closed(label);
+    let shell = app.state::<Arc<TauriShell>>();
+    for page in shell.pages.closed(label) {
+        shell.end(&page);
+    }
+    let others = shell.closed(label);
     if exiting.load(Ordering::SeqCst) {
         return;
     }

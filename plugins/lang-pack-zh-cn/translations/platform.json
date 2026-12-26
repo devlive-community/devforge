@@ -9,6 +9,13 @@
     "restore": "还原",
     "close": "关闭"
   },
+  "projects": {
+    "label": "此窗口中的项目",
+    "menu": "项目菜单",
+    "add": "在此窗口中添加项目…",
+    "addRecent": "添加最近的项目",
+    "remove": "从此窗口移除“{name}”"
+  },
   "common": {
     "close": "关闭",
     "cancel": "取消"
@@ -59,7 +66,9 @@
       }
     },
     "window": {
-      "open-failed": "无法打开窗口"
+      "open-failed": "无法打开窗口",
+      "projects-unavailable": "这个窗口不能添加项目",
+      "holds-projects": "这个窗口里还有其他项目，请先移除它们，或直接关闭窗口"
     },
     "view": {
       "unknown": "此视图不可用",
@@ -860,6 +869,7 @@
   },
   "action": {
     "openProject": "打开…",
+    "addProject": "在此窗口中添加项目…",
     "closeProject": "关闭项目",
     "quit": "退出",
     "undo": "撤销",

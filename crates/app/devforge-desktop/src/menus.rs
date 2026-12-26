@@ -42,6 +42,7 @@ pub const CHANGED: &str = "menus/changed";
 
 /// Commands of the platform's own actions.
 pub const OPEN_PROJECT: &str = "platform.project.open";
+pub const ADD_PROJECT: &str = "platform.project.add";
 pub const CLOSE_WINDOW: &str = "platform.window.close";
 pub const QUIT: &str = "platform.app.quit";
 /// The action the application menu's Quit item runs.
@@ -400,6 +401,12 @@ impl Menus {
         let closer = Arc::clone(&projects);
         commands.register(OPEN_PROJECT, &platform, &scope, None, move |_, _| {
             let project = opener.pick_and_open()?;
+            Ok(json!({ "project": project }))
+        })?;
+        let adder = Arc::clone(&projects);
+        commands.register(ADD_PROJECT, &platform, &scope, None, move |context, _| {
+            let window = window_of(context)?;
+            let project = crate::window_projects::pick_and_add(&adder, &window)?;
             Ok(json!({ "project": project }))
         })?;
         commands.register(CLOSE_WINDOW, &platform, &scope, None, move |context, _| {
@@ -1243,10 +1250,13 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         command("platform.openProject", "action.openProject", OPEN_PROJECT)
             .keys("CmdOrCtrl+O")
             .in_group("File.Open"),
+        command("platform.addProject", "action.addProject", ADD_PROJECT)
+            .when("window.kind == 'project'")
+            .in_group("File.Open@after:platform.openProject"),
         command("platform.openFile", "action.openFile", OPEN_FILE)
             .keys("CmdOrCtrl+Shift+O")
             .when("window.kind == 'project'")
-            .in_group("File.Open@after:platform.openProject"),
+            .in_group("File.Open@after:platform.addProject"),
         command(
             "platform.newScratch",
             "action.newScratch",

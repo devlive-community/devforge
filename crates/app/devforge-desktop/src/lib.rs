@@ -128,6 +128,7 @@ mod views;
 mod visited;
 #[cfg(feature = "shell")]
 mod window;
+mod window_projects;
 #[cfg(feature = "shell")]
 mod window_state;
 mod workbench;

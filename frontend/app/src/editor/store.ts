@@ -6,8 +6,6 @@ import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, Layer
 import type { DfpError } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
 import i18next from "i18next";
-import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
 
 import { compareWithClipboard, compareWithFile } from "../compare/store.ts";
@@ -15,6 +13,7 @@ import { core } from "../dfp.ts";
 import { playLast, showMacros, toggleRecording } from "../macros/store.ts";
 import { newScratch, showScratches } from "../scratches/store.ts";
 import { errorText, pluginErrorMessage } from "../errors.ts";
+import { pageLabel } from "../shell.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { isPicture } from "../preview/kinds.ts";
 import { useWorkbench } from "../workbench/store.ts";
@@ -73,7 +72,7 @@ export const useEditor = create<EditorStore>()(() => ({
 
 /** This window's label. */
 export function windowLabel(): string {
-  return isTauri() ? getCurrentWindow().label : "web";
+  return pageLabel();
 }
 
 /** What the core names as the source of `tab`'s edits. */

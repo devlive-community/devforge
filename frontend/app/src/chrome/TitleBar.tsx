@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { usesNativeWindowControls } from "../boot.ts";
+import { ProjectTabs } from "../projects/ProjectTabs.tsx";
 import { AppMenu } from "./AppMenu.tsx";
 import { WindowControls } from "./WindowControls.tsx";
 
@@ -18,9 +19,9 @@ export function TitleBar({ title, host, actions }: { title: string; host?: strin
       {/* Room for the macOS traffic lights (window.rs `traffic_light_position`). */}
       <div data-tauri-drag-region className={native ? "w-20 shrink-0" : "w-1 shrink-0"} />
       {!native && <AppMenu />}
-      <span data-tauri-drag-region className={native ? "truncate font-medium text-fg" : "ml-3 truncate font-medium text-fg"}>
-        {title}
-      </span>
+      <div data-tauri-drag-region className={native ? "flex min-w-0 items-center" : "ml-2 flex min-w-0 items-center"}>
+        <ProjectTabs title={title} />
+      </div>
       {host && (
         <span data-tauri-drag-region className="ml-2 shrink-0 rounded-control bg-primary-soft px-1.5 py-0.5 text-xs text-primary">
           {host}

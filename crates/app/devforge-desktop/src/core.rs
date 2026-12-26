@@ -218,6 +218,14 @@ impl Core {
         let forget = Arc::clone(&decorations);
         documents.on_closed(move |id| forget.forget(id));
         let windows: Arc<Windows> = Arc::default();
+        if let Some(pages) = projects.shell().pages() {
+            let windows = Arc::clone(&windows);
+            pages.on_change(move |group| {
+                for page in &group.pages {
+                    windows.notify(&page.label, crate::window_projects::CHANGED, Value::Null);
+                }
+            });
+        }
         let menus = Arc::new(Menus::new(
             Arc::clone(&translations),
             Arc::clone(&projects),
@@ -1506,6 +1514,7 @@ impl Core {
         self.translations.serve(&mut router)?;
         self.workbench.serve(window, &mut router)?;
         self.projects.serve(window, &mut router)?;
+        crate::window_projects::serve(&self.projects, window, &mut router)?;
         self.menus.serve(window, &mut router)?;
         self.documents.serve(window, &mut router)?;
         self.hot_exit.serve(window, &mut router)?;

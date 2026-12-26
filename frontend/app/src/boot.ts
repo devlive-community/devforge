@@ -1,5 +1,7 @@
 // What the desktop shell hands the page before any script runs (window.rs `boot_script`).
 
+import { framed, host } from "./shell.ts";
+
 export type ThemePreference = "system" | "light" | "dark";
 
 export interface ProjectInfo {
@@ -26,9 +28,13 @@ declare global {
   }
 }
 
+let own: Boot | undefined;
+
 /** The boot data, or defaults when the page runs outside the desktop shell. */
 export function boot(): Boot {
-  return window.__DEVFORGE_BOOT__ ?? { os: "web", theme: "system", view: { kind: "welcome" } };
+  // A page in a frame is told by the one around it (shell.ts).
+  own ??= (framed === null ? undefined : host?.boot(framed)) ?? window.__DEVFORGE_BOOT__;
+  return own ?? { os: "web", theme: "system", view: { kind: "welcome" } };
 }
 
 /** macOS keeps its traffic lights; the page leaves room for them instead of drawing controls. */

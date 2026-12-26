@@ -3,13 +3,12 @@
 import { performInEditor } from "@devforge/editor";
 import type { MenuEntry, TopMenu } from "@devforge/ui";
 import { toast } from "@devforge/ui";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isTauri } from "@tauri-apps/api/core";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { runAction } from "../editor/saving.ts";
 import { errorText } from "../errors.ts";
+import { inShell, shellWindow } from "../shell.ts";
 import { formatKeybinding } from "./format.ts";
 
 export type MenuNode =
@@ -66,10 +65,10 @@ export function performRole(role: string): void {
       document.execCommand(role);
       return;
     case "minimize":
-      if (isTauri()) void getCurrentWindow().minimize();
+      if (inShell()) void shellWindow().minimize();
       return;
     case "zoom":
-      if (isTauri()) void getCurrentWindow().toggleMaximize();
+      if (inShell()) void shellWindow().toggleMaximize();
       return;
     default:
       console.warn("unknown menu role", role);

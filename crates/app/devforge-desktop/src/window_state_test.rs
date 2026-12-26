@@ -127,12 +127,12 @@ fn maximizing_keeps_the_place() {
 }
 
 #[test]
-fn open_projects_keep_their_order() {
+fn open_projects_keep_their_order_and_window() {
     let states = states();
-    assert!(states.open_projects().is_empty());
-    let paths = ["/b".to_string(), "/a".to_string()];
-    states.set_open_projects(&paths).expect("set");
-    assert_eq!(states.open_projects(), paths);
-    states.set_open_projects(&[]).expect("clear");
-    assert!(states.open_projects().is_empty());
+    assert!(states.open_windows().is_empty());
+    let windows = [vec!["/b".to_string(), "/c".into()], vec!["/a".into()]];
+    states.set_open_windows(&windows).expect("set");
+    assert_eq!(states.open_windows(), windows);
+    states.set_open_windows(&[]).expect("clear");
+    assert!(states.open_windows().is_empty());
 }

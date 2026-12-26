@@ -3,14 +3,13 @@
 // new one.
 
 import { Button, Modal } from "@devforge/ui";
-import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import { inShell, shellWindow } from "../shell.ts";
 
 interface Lost {
   host: string;
@@ -26,7 +25,7 @@ export async function connectRemote(): Promise<void> {
 }
 
 function closeWindow(): void {
-  if (isTauri()) void getCurrentWindow().close();
+  if (inShell()) void shellWindow().close();
 }
 
 export function ConnectionLost() {
