@@ -249,6 +249,9 @@ fn create(
         .disable_drag_drop_handler()
         .on_page_load(|window, payload| {
             if payload.event() == PageLoadEvent::Finished {
+                if let Some(core) = window.try_state::<Arc<crate::core::Core>>() {
+                    zoom(&window, crate::zoom::percent(core.settings()));
+                }
                 let _ = window.show();
                 let _ = window.set_focus();
             }
@@ -273,6 +276,21 @@ fn create(
         let _ = window.set_background_color(Some(boot.background(system)));
     }
     Ok(())
+}
+
+/// Shows the page of `window` at `percent` of its size, and tells it, since what the system
+/// draws over the page keeps its own.
+pub fn zoom(window: &tauri::WebviewWindow, percent: u64) {
+    #[allow(clippy::cast_precision_loss)]
+    let factor = percent as f64 / 100.0;
+    let told = window.set_zoom(factor).and_then(|()| {
+        window.eval(format!(
+            "document.documentElement.style.setProperty('--df-zoom', '{factor}')"
+        ))
+    });
+    if let Err(error) = told {
+        tracing::warn!(%error, percent, "the size of a window was not changed");
+    }
 }
 
 /// The work areas of the screens, in logical pixels.

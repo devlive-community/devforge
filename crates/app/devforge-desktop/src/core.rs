@@ -982,6 +982,8 @@ impl Core {
             },
             move || saver.save_all(),
         ));
+        let (shell, sizes) = (Arc::clone(projects.shell()), Arc::clone(&settings));
+        menus.set_zoom(move |zoom| crate::zoom::change(&shell, &sizes, zoom))?;
         let asker = Arc::downgrade(&quit);
         menus.set_quit(move |window| {
             if let Some(quit) = asker.upgrade() {

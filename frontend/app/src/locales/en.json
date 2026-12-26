@@ -983,7 +983,10 @@
     "macroRecord": "Start or Stop Recording",
     "macroPlay": "Play Last Macro",
     "macros": "Macros…",
-    "focusMode": "Focus Mode"
+    "focusMode": "Focus Mode",
+    "zoomIn": "Zoom In",
+    "zoomOut": "Zoom Out",
+    "zoomReset": "Reset Zoom"
   },
   "appMenu": {
     "services": "Services",
@@ -1199,6 +1202,8 @@
       "language": "Language",
       "languageHint": "The language of the interface. More languages come from language pack plugins.",
       "languageSystem": "Same as the system",
+      "zoom": "Interface size (%)",
+      "zoomHint": "The size of everything in the window, from 50 to 200. The editor’s font size is set separately.",
       "toolWindowButtons": "Tool window buttons",
       "toolWindowButtonsHint": "Which tool windows have a button at the window’s edges. The others are under “…” there."
     },

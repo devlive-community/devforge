@@ -17,6 +17,9 @@ export const QUIET: Record<string, string> = {
   "Move Line Up": "the cursor is on the first line; see editing.click.ts",
   Minimize: "there is no window",
   Zoom: "there is no window",
+  "Zoom In": "the window is what grows; see settings.click.ts",
+  "Zoom Out": "the window is what shrinks; see settings.click.ts",
+  "Reset Zoom": "the window has its size already",
 };
 
 /** The project whose `script.sql` the menus are opened on. */

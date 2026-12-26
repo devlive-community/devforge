@@ -90,3 +90,27 @@ test("a changed setting keeps its page, whichever pages were looked at before", 
     await app.close();
   }
 });
+
+test("the interface grows, shrinks and gets its size back", async () => {
+  const app = await open({ "a.txt": "one\n" });
+  try {
+    const { page } = app;
+    const size = page.getByRole("dialog").getByRole("textbox", { name: "Interface size (%)" });
+    const shown = async (percent: string) => {
+      await choose(page, "File", "Settings…");
+      await page.getByRole("dialog").getByText("Appearance", { exact: true }).first().click();
+      await size.waitFor();
+      assert.equal(await size.inputValue(), percent);
+      await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+    };
+    await choose(page, "Window", "Zoom In");
+    await choose(page, "Window", "Zoom In");
+    await shown("125");
+    await choose(page, "Window", "Zoom Out");
+    await shown("110");
+    await choose(page, "Window", "Reset Zoom");
+    await shown("100");
+  } finally {
+    await app.close();
+  }
+});

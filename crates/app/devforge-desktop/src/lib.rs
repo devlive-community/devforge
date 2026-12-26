@@ -135,6 +135,7 @@ mod window_projects;
 mod window_state;
 mod workbench;
 mod workspace;
+mod zoom;
 
 pub use bridge::{Bridge, Outbound, bulk_frame};
 pub use core::{AppInfo, Core};

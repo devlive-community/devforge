@@ -82,6 +82,10 @@ impl Shell for Far {
         let _ = self.line.json(Kind::Errand, &Errand::Quit);
     }
 
+    fn zoom(&self, zoom: crate::zoom::Zoom) -> Option<Result<()>> {
+        Some(self.line.json(Kind::Errand, &Errand::Zoom { zoom }))
+    }
+
     fn open_url(&self, url: &str) -> Result<()> {
         let url = url.to_string();
         self.line.json(Kind::Errand, &Errand::OpenUrl { url })

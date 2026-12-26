@@ -983,7 +983,10 @@
     "macroRecord": "开始或停止录制",
     "macroPlay": "播放上次录制的宏",
     "macros": "宏…",
-    "focusMode": "专注模式"
+    "focusMode": "专注模式",
+    "zoomIn": "放大界面",
+    "zoomOut": "缩小界面",
+    "zoomReset": "恢复界面大小"
   },
   "appMenu": {
     "services": "服务",
@@ -1199,6 +1202,8 @@
       "language": "语言",
       "languageHint": "界面的语言。更多语言由语言包插件提供。",
       "languageSystem": "跟随系统",
+      "zoom": "界面大小（%）",
+      "zoomHint": "窗口中所有内容的大小，50 到 200。编辑器字号单独设置。",
       "toolWindowButtons": "工具窗口按钮",
       "toolWindowButtonsHint": "哪些工具窗口在窗口边缘显示按钮，其余的收在“…”里。"
     },

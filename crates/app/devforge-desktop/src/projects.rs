@@ -58,6 +58,10 @@ pub trait Shell: Send + Sync + Debug {
     fn close_window(&self, window: &str) -> Result<()>;
     /// Ends the application.
     fn quit(&self);
+    /// Has the computer the windows are on change their size, if that is another one.
+    fn zoom(&self, _zoom: crate::zoom::Zoom) -> Option<Result<()>> {
+        None
+    }
     /// Opens `url` (an `http` or `https` address, checked before) in the user's browser.
     fn open_url(&self, url: &str) -> Result<()>;
     /// Tells the user of something in `window` while they look elsewhere: the system's own

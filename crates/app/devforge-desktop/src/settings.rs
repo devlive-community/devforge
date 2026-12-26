@@ -37,6 +37,8 @@ pub const PLUGIN_CHANGED_EVENT: &str = "platform.settings.changed";
 pub const THEME: &str = "appearance.theme";
 /// The interface language: `system`, or a locale an installed language pack provides.
 pub const LANGUAGE: &str = "appearance.language";
+/// The size of the whole interface in percent (see `zoom.rs`).
+pub const ZOOM: &str = "appearance.zoom";
 /// Whether quitting asks first (unsaved changes are always asked about).
 pub const CONFIRM_QUIT: &str = "system.confirmQuit";
 /// Whether unsaved changes are kept when quitting or closing a window (see `hot_exit.rs`).
@@ -203,6 +205,12 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "x-control": "language",
                         "x-order": 2
                     },
+                    "zoom": {
+                        "type": "integer", "minimum": 50, "maximum": 200, "default": 100,
+                        "title": "settings.appearance.zoom",
+                        "description": "settings.appearance.zoomHint",
+                        "x-order": 3
+                    },
                     // The user's choices by window id; the others are as their plugins say.
                     "toolWindowButtons": {
                         "type": "object",
@@ -211,7 +219,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.appearance.toolWindowButtons",
                         "description": "settings.appearance.toolWindowButtonsHint",
                         "x-control": "toolWindowButtons",
-                        "x-order": 3
+                        "x-order": 4
                     }
                 }
             }),

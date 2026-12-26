@@ -20,6 +20,7 @@ fn menus(shell: &Arc<FakeShell>) -> (Menus, Arc<Translations>) {
         Arc::default(),
     )
     .expect("menus");
+    menus.set_zoom(|_| Ok(())).expect("zoom");
     (menus, translations)
 }
 
@@ -49,13 +50,13 @@ fn every_window_has_file_edit_and_window_menus() {
     assert_eq!(
         shape(&menus.main_menu("welcome")),
         format!(
-            "File[Open… - Settings… Plugins… Manage License… Check for Updates… Import Settings… Export Settings…{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Navigate[Search Everywhere…] Window[Minimize Zoom]"
+            "File[Open… - Settings… Plugins… Manage License… Check for Updates… Import Settings… Export Settings…{quit}] Edit[Undo Redo - Cut Copy Paste - Select All] Navigate[Search Everywhere…] Window[Minimize Zoom - Zoom In Zoom Out Reset Zoom]"
         )
     );
     assert_eq!(
         shape(&menus.main_menu("project-1")),
         format!(
-            "File[Open… Add Project to This Window… Open File… - New Scratch File… Scratch Files… - Save All - Settings… Plugins… Manage License… Check for Updates… Import Settings… Export Settings… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection Select Next Occurrence - Toggle Line Comment Toggle Block Comment Duplicate Line Delete Line Move Line Up Move Line Down - Find in Files… - Show Quick Fixes… Generate… Surround With… Reformat Code - Compare With File… Compare With Clipboard - AI[Edit with AI… Explain with AI Write Documentation with AI Fix with AI Generate Tests with AI] Macros[Start or Stop Recording Play Last Macro Macros…]] Navigate[Search Everywhere… Class… File… Symbol… File Structure… Select in Project View - Recent Files… Toggle Bookmark Bookmarks… - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info - Next Change Previous Change] Refactor[Rename… Move… Inline… Change Signature… Safe Delete… Pull Members Up… Push Members Down… - Extract[Variable… Constant… Field… Parameter… Method…] - Undo Refactoring] Run[Run Debug Run Current File Debug Current File Stop - Build Project Build Module of Current File Rebuild Project Clean Project Inspect Code Check Project - Resume Program Pause Program Step Over Step Into Step Out Reload Changed Code - Toggle Line Breakpoint - Edit Configurations… Show Pasted Output…] Window[Minimize Zoom - Split Right Split Down Preview Markdown Annotate - Focus Mode]"
+            "File[Open… Add Project to This Window… Open File… - New Scratch File… Scratch Files… - Save All - Settings… Plugins… Manage License… Check for Updates… Import Settings… Export Settings… - Close Tab Close Project{quit}] Edit[Undo Redo - Cut Copy Paste - Select All Expand Selection Shrink Selection Select Next Occurrence - Toggle Line Comment Toggle Block Comment Duplicate Line Delete Line Move Line Up Move Line Down - Find in Files… - Show Quick Fixes… Generate… Surround With… Reformat Code - Compare With File… Compare With Clipboard - AI[Edit with AI… Explain with AI Write Documentation with AI Fix with AI Generate Tests with AI] Macros[Start or Stop Recording Play Last Macro Macros…]] Navigate[Search Everywhere… Class… File… Symbol… File Structure… Select in Project View - Recent Files… Toggle Bookmark Bookmarks… - Declaration Implementations Type Declaration Find Usages Type Hierarchy Call Hierarchy Quick Documentation Parameter Info - Next Change Previous Change] Refactor[Rename… Move… Inline… Change Signature… Safe Delete… Pull Members Up… Push Members Down… - Extract[Variable… Constant… Field… Parameter… Method…] - Undo Refactoring] Run[Run Debug Run Current File Debug Current File Stop - Build Project Build Module of Current File Rebuild Project Clean Project Inspect Code Check Project - Resume Program Pause Program Step Over Step Into Step Out Reload Changed Code - Toggle Line Breakpoint - Edit Configurations… Show Pasted Output…] Window[Minimize Zoom - Split Right Split Down Preview Markdown Annotate - Focus Mode - Zoom In Zoom Out Reset Zoom]"
         )
     );
 }

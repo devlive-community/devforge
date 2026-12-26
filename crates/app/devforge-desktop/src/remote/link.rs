@@ -117,6 +117,10 @@ pub enum Errand {
     },
     CloseWindow,
     Quit,
+    /// The size of the interface of every window.
+    Zoom {
+        zoom: crate::zoom::Zoom,
+    },
 }
 
 fn broken(reason: impl ToString) -> Error {

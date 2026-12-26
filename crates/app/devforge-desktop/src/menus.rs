@@ -26,6 +26,7 @@ use crate::keymaps::UserKeymap;
 use crate::projects::PROJECT_WINDOW_PREFIX;
 use crate::projects::Projects;
 use crate::sessions::{Listeners, Windows, from_value, to_value};
+use crate::zoom::Zoom;
 
 /// The context menu of the editor's text.
 pub const EDITOR_POPUP: &str = "Editor.Popup";
@@ -45,6 +46,9 @@ pub const OPEN_PROJECT: &str = "platform.project.open";
 pub const ADD_PROJECT: &str = "platform.project.add";
 pub const CLOSE_WINDOW: &str = "platform.window.close";
 pub const QUIT: &str = "platform.app.quit";
+pub const ZOOM_IN: &str = "platform.window.zoomIn";
+pub const ZOOM_OUT: &str = "platform.window.zoomOut";
+pub const ZOOM_RESET: &str = "platform.window.zoomReset";
 /// The action the application menu's Quit item runs.
 pub const QUIT_ACTION: &str = "platform.quit";
 pub const OPEN_FILE: &str = "platform.file.open";
@@ -322,7 +326,7 @@ pub struct Menus {
     translations: Arc<Translations>,
     windows: Arc<Windows>,
     /// Owns the platform's commands.
-    _scope: Arc<Scope>,
+    scope: Arc<Scope>,
     listeners: Listeners,
     keymap: UserKeymap,
     /// What the Quit action does for a window; quits at once until set.
@@ -605,7 +609,7 @@ impl Menus {
             commands,
             translations,
             windows,
-            _scope: scope,
+            scope,
             quit,
             listeners: Listeners::default(),
             keymap: UserKeymap::default(),
@@ -873,6 +877,27 @@ impl Menus {
             .map_or_else(|| key.to_string(), |text| text.replace("{app}", app))
     }
 
+    /// Has the zoom actions call `hook`.
+    pub fn set_zoom(
+        &self,
+        hook: impl Fn(Zoom) -> Result<()> + Send + Sync + 'static,
+    ) -> Result<()> {
+        let platform = PluginId::parse(PLATFORM)?;
+        let hook = Arc::new(hook);
+        for (id, zoom) in [
+            (ZOOM_IN, Zoom::In),
+            (ZOOM_OUT, Zoom::Out),
+            (ZOOM_RESET, Zoom::Reset),
+        ] {
+            let hook = Arc::clone(&hook);
+            self.commands
+                .register(id, &platform, &self.scope, None, move |_, _| {
+                    hook(zoom).map(|()| Value::Null)
+                })?;
+        }
+        Ok(())
+    }
+
     /// Has the Quit action call `hook` with the window it was run for (to ask first).
     pub fn set_quit(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
         let _ = self.quit.set(QuitHook(Box::new(hook)));
@@ -1132,7 +1157,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 54] = [
+    let groups: [(&str, Option<&str>, bool, &str); 55] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1206,6 +1231,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Window.Arrange", None, false, "MainMenu.Window"),
         ("Window.Editor", None, false, "MainMenu.Window"),
         ("Window.View", None, false, "MainMenu.Window"),
+        ("Window.Zoom", None, false, "MainMenu.Window"),
         // The editor's context menu.
         ("Editor.Popup.Clipboard", None, false, EDITOR_POPUP),
         ("Editor.Popup.Navigate", None, false, EDITOR_POPUP),
@@ -2030,6 +2056,15 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project'")
         .in_group("Window.View"),
         role("platform.selectAll", "action.selectAll", "selectAll").in_group("Edit.Select"),
+        command("platform.zoomIn", "action.zoomIn", ZOOM_IN)
+            .keys("CmdOrCtrl+=")
+            .in_group("Window.Zoom"),
+        command("platform.zoomOut", "action.zoomOut", ZOOM_OUT)
+            .keys("CmdOrCtrl+-")
+            .in_group("Window.Zoom"),
+        command("platform.zoomReset", "action.zoomReset", ZOOM_RESET)
+            .keys("CmdOrCtrl+0")
+            .in_group("Window.Zoom"),
         role("platform.minimize", "action.minimize", "minimize").in_group("Window.Arrange"),
         role("platform.zoom", "action.zoom", "zoom").in_group("Window.Arrange"),
     ];

@@ -455,6 +455,9 @@ impl Here for LinkedWindow {
                     Some(link) => shell.show_remote(&link.reach, &path),
                     None => Ok(()),
                 },
+                Errand::Zoom { zoom } => {
+                    crate::zoom::change(core.projects().shell(), core.settings(), zoom)
+                }
                 Errand::CloseWindow => shell.close_window(&label),
                 Errand::Quit => core
                     .menus()
@@ -587,6 +590,19 @@ pub fn run_with(
             shell.pages.on_change(move |_| {
                 let app = handle.clone();
                 let _ = handle.run_on_main_thread(move || refresh_menu(&app));
+            });
+            let handle = app.handle().clone();
+            let sizes = Arc::downgrade(core.settings());
+            core.settings().observe_keys(move |keys| {
+                let Some(settings) = sizes.upgrade() else {
+                    return;
+                };
+                if keys.iter().any(|key| key == settings::ZOOM) {
+                    let percent = crate::zoom::percent(&settings);
+                    for window in handle.webview_windows().values() {
+                        window::zoom(window, percent);
+                    }
+                }
             });
             app.manage(core);
             app.manage(shell);
