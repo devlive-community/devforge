@@ -993,6 +993,8 @@
     "quit": "退出 {app}"
   },
   "editor": {
+    "shownAs": "显示方式",
+    "text": "文本",
     "conflict": {
       "title": "合并冲突",
       "ours": "保留你的",

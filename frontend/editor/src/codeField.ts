@@ -4,13 +4,15 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
-import { EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
 
 import { highlightClass } from "./decorations.ts";
 import { theme } from "./editor.ts";
 import { completionResult } from "./language.ts";
 import { highlightList, type StyleSpans } from "./structure.ts";
+import { textmateHighlighting } from "./textmate/highlight.ts";
+import type { Registry } from "./textmate/tokenizer.ts";
 
 /** One completion: `insert` replaces `[from, to)`, in UTF-16 of the text it was asked about. */
 export interface FieldCompletion {
@@ -44,6 +46,9 @@ export interface CodeField {
   selected(): string;
   /** Shows `text` unless it is shown already. */
   setText(text: string): void;
+  /** Colors the text with a grammar; without one it is left as `highlight` has it. */
+  setGrammar(grammar: { registry: Registry; scopeName: string } | null): void;
+  focus(): void;
   destroy(): void;
 }
 
@@ -105,6 +110,7 @@ export function createCodeField(parent: HTMLElement, options: CodeFieldOptions):
       return null;
     }
   };
+  const grammars = new Compartment();
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -133,6 +139,7 @@ export function createCodeField(parent: HTMLElement, options: CodeFieldOptions):
         EditorView.contentAttributes.of({ "aria-label": options.label, spellcheck: "false" }),
         options.placeholder ? placeholder(options.placeholder) : [],
         colors,
+        grammars.of([]),
         theme,
         EditorView.theme({ "&": { fontSize: "12px" }, ".cm-line": { padding: "0 8px" }, ".cm-placeholder": { color: "var(--df-fg-subtle)" } }),
         EditorView.updateListener.of((update) => {
@@ -151,6 +158,10 @@ export function createCodeField(parent: HTMLElement, options: CodeFieldOptions):
     setText(text) {
       if (text !== view.state.doc.toString()) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     },
+    setGrammar(grammar) {
+      view.dispatch({ effects: grammars.reconfigure(grammar ? textmateHighlighting(grammar.registry, grammar.scopeName) : []) });
+    },
+    focus: () => view.focus(),
     destroy() {
       gone = true;
       clearTimeout(timer);

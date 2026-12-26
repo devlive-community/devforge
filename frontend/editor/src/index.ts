@@ -1,6 +1,7 @@
 // The code editor: a CodeMirror view over a document the core owns.
 
 export { DocumentSync, fromChanges, toChanges } from "./sync.ts";
+export { PlainText, type PlainTextOptions } from "./plainText.ts";
 export type {
   ChangedParams,
   Change,

@@ -53,6 +53,7 @@ use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
 use crate::editor_keys::{EDITOR_KEYS_POINT, EditorKeys, EditorKeysDef};
 use crate::execution_targets::{EXECUTION_TARGET_POINT, target_type};
 use crate::file_checkers::{FILE_CHECKER_POINT, FileCheckers, checker_def};
+use crate::file_editors::{FILE_EDITOR_POINT, FileEditorDef, FileEditors};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
 use crate::formatters::{FORMATTER_POINT, Formatters, formatter_def};
 use crate::generators::{GENERATOR_POINT, Generators};
@@ -120,6 +121,7 @@ pub struct Targets {
     pub inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     pub annotators: Arc<Annotators>,
     pub editor_keys: Arc<EditorKeys>,
+    pub file_editors: Arc<FileEditors>,
     pub change_trackers: Arc<ChangeTrackers>,
     pub accounts: Arc<Accounts>,
     pub markers: Arc<Markers>,
@@ -1334,6 +1336,11 @@ impl Plugins {
         for payload in extensions(manifest, ANNOTATOR_POINT) {
             self.targets.annotators.add(annotator_def(&id, payload)?);
         }
+        for payload in extensions(manifest, FILE_EDITOR_POINT) {
+            self.targets
+                .file_editors
+                .add(file_editor(manifest, payload)?);
+        }
         for payload in extensions(manifest, EDITOR_KEYS_POINT) {
             self.targets
                 .editor_keys
@@ -1418,6 +1425,7 @@ impl Plugins {
         self.targets.inline_completions.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
         self.targets.editor_keys.remove_plugin(plugin);
+        self.targets.file_editors.remove_plugin(plugin);
         self.targets.change_trackers.remove_plugin(plugin);
         self.targets.accounts.remove_plugin(plugin);
         self.targets.markers.remove_plugin(plugin);
@@ -1679,6 +1687,24 @@ pub fn module_page(manifest: &Manifest, payload: &Value) -> Result<PageInfo> {
             path: page.module,
             version: manifest.plugin.version.to_string(),
         }),
+    })
+}
+
+/// A `fileEditor` extension.
+fn file_editor(manifest: &Manifest, payload: &Value) -> Result<FileEditorDef> {
+    let plugin = manifest.id();
+    let payload: crate::file_editors::Payload = serde_json::from_value(payload.clone())
+        .map_err(|e| invalid(plugin, FILE_EDITOR_POINT, e.to_string()))?;
+    check_ui_file(
+        manifest,
+        FILE_EDITOR_POINT,
+        &payload.module,
+        UI_MODULE_PERMISSION,
+    )?;
+    Ok(FileEditorDef {
+        plugin: plugin.clone(),
+        version: manifest.plugin.version.to_string(),
+        payload,
     })
 }
 

@@ -118,6 +118,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         inline_completions: Default::default(),
         annotators: Arc::default(),
         editor_keys: Arc::default(),
+        file_editors: Arc::default(),
         change_trackers: Arc::default(),
         accounts: Arc::default(),
         markers: Arc::default(),

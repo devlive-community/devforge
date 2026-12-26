@@ -15,6 +15,8 @@ import { refactor } from "../refactor/store.ts";
 import { linksIn } from "../run/linkStore.ts";
 import { core } from "../dfp.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
+import { Markdown } from "../ai/Markdown.tsx";
+import { ConsoleOutput } from "../run/ConsoleText.tsx";
 import { CodeField } from "./CodeField.tsx";
 import { openToolWindow } from "./openToolWindow.ts";
 import { onPluginCommand } from "./pluginCommands.ts";
@@ -59,7 +61,7 @@ export function sdkFor(plugin: string): PluginUiSdk {
     apiVersion: 1,
     plugin,
     React,
-    ui: { ...ui, CodeField },
+    ui: { ...ui, CodeField, ConsoleText: ConsoleOutput, Markdown },
     t: (key, values) => pluginTextOrPlatform(plugin, key, values ?? {}),
     run: (command, args) => call("commands/run", { command, args: args ?? null }),
     backend: backendFor(plugin),
@@ -130,19 +132,21 @@ export interface ModuleRef {
 /** What shows instead of a module while it loads or when it failed, for small places. */
 export interface ModuleFallback {
   fallback?: ReactNode;
+  /** What the component is given; the same object while nothing in it changed. */
+  given?: Record<string, unknown>;
 }
 
 /** A plugin's own component (a tool window, a settings page), behind an error boundary. */
-export function PluginModule({ plugin, module, version, fallback }: ModuleRef & ModuleFallback) {
+export function PluginModule({ plugin, module, version, fallback, given }: ModuleRef & ModuleFallback) {
   const { t } = useTranslation();
-  const [state, setState] = useState<{ component: ComponentType | null; error: unknown }>({ component: null, error: null });
+  const [state, setState] = useState<{ component: ComponentType<Record<string, unknown>> | null; error: unknown }>({ component: null, error: null });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
     setState({ component: null, error: null });
     loadModule(pluginFileUrl(plugin, module, `${version}-${attempt}`), sdkFor(plugin)).then(
-      (component) => live && setState({ component, error: null }),
+      (component) => live && setState({ component: component as ComponentType<Record<string, unknown>>, error: null }),
       (error: unknown) => {
         console.warn("a plugin UI module failed to load", plugin, error);
         if (live) setState({ component: null, error });
@@ -176,7 +180,7 @@ export function PluginModule({ plugin, module, version, fallback }: ModuleRef & 
           }
         />
       ) : Loaded ? (
-        <Loaded />
+        <Loaded {...given} />
       ) : (
         <div className="flex flex-1 items-center justify-center">
           <Spinner className="size-4" />

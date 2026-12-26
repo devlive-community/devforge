@@ -43,7 +43,9 @@ export interface PluginUiSdk {
   /**
    * The host's components. Among them `CodeField`, a small code editor for a text that is no
    * file (see `CodeFieldProps` in the app's workbench/CodeField.tsx): the module gives it the
-   * colors and the completions.
+   * colors, or a file name whose grammar has them (`language`), and the completions. `Markdown`
+   * shows a `text` in Markdown, its own HTML as text; `ConsoleText` a `text` a program wrote, in
+   * its colors and with the files it names linked.
    */
   ui: Record<string, unknown>;
   /** Translates a key of the plugin. */
@@ -132,6 +134,33 @@ export interface PluginUiSdk {
     base: { title?: string; text: string };
     theirs: { title?: string; text: string };
   }): Promise<string | null>;
+}
+
+/** The file of a tab, for the component of a `fileEditor` module, which gets it as `file`. */
+export interface FileEditorFile {
+  path: string;
+  name: string;
+  /** A file that cannot be changed. */
+  readonly: boolean;
+  /** Its text as it is now, changes not saved included. */
+  text(): string;
+  /**
+   * Makes `text` the file's text; it is not saved. Changes made one after the other with the
+   * same `group` are undone together.
+   */
+  setText(text: string, group?: string): void;
+  /** Calls `listener` when something else changed the text, such as undoing; returns a stop. */
+  onText(listener: () => void): () => void;
+  /**
+   * Calls `listener` once no tab of the window has the file open any more. Showing its text
+   * instead takes the component away, but does not close it.
+   */
+  onClosed(listener: () => void): () => void;
+  /**
+   * Takes the window's editor commands (`undo`, `expandSelection`, …) while the tab is the active
+   * one: true for one carried out. Undoing and redoing the text is done without it.
+   */
+  onCommand(handler: (command: string) => boolean): () => void;
 }
 
 export type ModuleDefine = (sdk: PluginUiSdk) => ComponentType;

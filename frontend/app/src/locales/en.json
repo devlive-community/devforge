@@ -993,6 +993,8 @@
     "quit": "Quit {app}"
   },
   "editor": {
+    "shownAs": "Shown as",
+    "text": "Text",
     "conflict": {
       "title": "Merge conflict",
       "ours": "Keep Yours",

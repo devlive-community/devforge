@@ -25,6 +25,7 @@ use crate::downloads::Downloads;
 use crate::editor_keys::EditorKeys;
 use crate::executions::Executions;
 use crate::file_checkers::{FileCheckers, with_params};
+use crate::file_editors::FileEditors;
 use crate::file_systems::FileSystems;
 use crate::files::Files;
 use crate::find_in_files::FindInFiles;
@@ -140,6 +141,7 @@ pub struct Core {
     inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     annotators: Arc<Annotators>,
     editor_keys: Arc<EditorKeys>,
+    file_editors: Arc<FileEditors>,
     change_trackers: Arc<ChangeTrackers>,
     accounts: Arc<Accounts>,
     markers: Arc<Markers>,
@@ -388,6 +390,15 @@ impl Core {
         );
         let inline_completions = Arc::new(crate::inline_completions::InlineCompletions::default());
         let annotators = Arc::new(Annotators::default());
+        let file_editors = Arc::new(FileEditors::default());
+        {
+            let windows = Arc::downgrade(&windows);
+            file_editors.on_change(move || {
+                if let Some(windows) = windows.upgrade() {
+                    windows.notify_all(crate::file_editors::CHANGED, Value::Null);
+                }
+            });
+        }
         let editor_keys = Arc::new(EditorKeys::default());
         {
             let windows = Arc::downgrade(&windows);
@@ -444,6 +455,7 @@ impl Core {
             inline_completions: Arc::clone(&inline_completions),
             annotators: Arc::clone(&annotators),
             editor_keys: Arc::clone(&editor_keys),
+            file_editors: Arc::clone(&file_editors),
             change_trackers: Arc::clone(&change_trackers),
             accounts: Arc::clone(&accounts),
             markers: Arc::clone(&markers),
@@ -1276,6 +1288,7 @@ impl Core {
             inline_completions,
             annotators,
             editor_keys,
+            file_editors,
             change_trackers,
             accounts,
             markers,
@@ -1561,6 +1574,7 @@ impl Core {
             .serve(&self.documents, &mut router)?;
         self.annotators.serve(&self.documents, &mut router)?;
         self.editor_keys.serve(&self.settings, &mut router)?;
+        self.file_editors.serve(&mut router)?;
         self.change_trackers.serve(&self.documents, &mut router)?;
         self.accounts.serve(&mut router)?;
         self.markers.serve(&self.documents, &mut router)?;

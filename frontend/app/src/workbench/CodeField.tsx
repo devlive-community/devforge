@@ -1,5 +1,8 @@
 import { createCodeField, type CodeField as Field, type FieldCompletion, type StyleSpans } from "@devforge/editor";
+import { cn } from "@devforge/ui";
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
+
+import { grammarFor } from "../editor/grammars.ts";
 
 /** A small code editor for a text that is no file. Mount one per text: `key` it by what it edits. */
 export interface CodeFieldProps {
@@ -15,8 +18,12 @@ export interface CodeFieldProps {
   highlight?: (text: string) => Promise<StyleSpans[]>;
   /** What can be written at an offset of the text. */
   complete?: (text: string, offset: number) => Promise<FieldCompletion[]>;
+  /** A file name whose grammar colors the text, such as `a.py`, instead of `highlight`. */
+  language?: string;
+  /** Without a box of its own, for a place that has one. */
+  plain?: boolean;
   /** Filled with the way to read the text selected. */
-  field?: RefObject<{ selected(): string } | null>;
+  field?: RefObject<{ selected(): string; focus(): void } | null>;
   style?: CSSProperties;
 }
 
@@ -49,13 +56,26 @@ export function CodeField(props: CodeFieldProps) {
     };
   }, []);
 
+  const { language } = props;
+  useEffect(() => {
+    let live = true;
+    if (language) {
+      void grammarFor(language).then((grammar) => {
+        if (live) editor.current?.setGrammar(grammar);
+      });
+    }
+    return () => {
+      live = false;
+    };
+  }, [language]);
+
   useEffect(() => editor.current?.setText(props.value), [props.value]);
 
   return (
     <div
       ref={host}
       style={props.style}
-      className="min-h-0 min-w-0 overflow-hidden rounded-control border border-border bg-surface focus-within:border-primary"
+      className={cn("min-h-0 min-w-0 overflow-hidden", !props.plain && "rounded-control border border-border bg-surface focus-within:border-primary")}
     />
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, type CSSProperties } from "react";
 
-import type { Piece, Style } from "./ansi.ts";
+import { PLAIN, parse, type Piece, type Style } from "./ansi.ts";
 import { follow, lookUp, useLinks } from "./linkStore.ts";
 import { cut, keyOf } from "./links.ts";
 
@@ -65,4 +65,21 @@ export function ConsoleText({ pieces }: { pieces: readonly Piece[] }) {
       </span>
     ),
   );
+}
+
+/** `text` as a program wrote it, line by line, for places that are no console. */
+export function ConsoleOutput({ text }: { text: string }) {
+  const lines = useMemo(() => {
+    let style = PLAIN;
+    return text.split("\n").map((line) => {
+      const read = parse(line, style);
+      style = read.style;
+      return read.pieces;
+    });
+  }, [text]);
+  return lines.map((pieces, i) => (
+    <div key={i} className="min-h-[1lh]">
+      <ConsoleText pieces={pieces} />
+    </div>
+  ));
 }

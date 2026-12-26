@@ -3,11 +3,15 @@ import { FileText } from "lucide-react";
 import { useRef, useState, type DragEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import { pluginText } from "../i18n.ts";
+
 import { EditorPane } from "./EditorPane.tsx";
+import { FilePane } from "./FilePane.tsx";
+import { showAsText, useFileEditor, useFileEditors } from "./fileEditors.ts";
 import { PicturePane } from "../preview/PicturePane.tsx";
 import { TabBar } from "./TabBar.tsx";
-import { isPictureTab, sideAt, type Node, type Side } from "./layout.ts";
-import { dropTab, dropTabBeside, focusEditorGroup, resizeSplit, resolvePendingClose, useDraggedTab, useEditor } from "./store.ts";
+import { isPictureTab, sideAt, type Node, type Side, type Tab } from "./layout.ts";
+import { dropTab, dropTabBeside, focusEditorGroup, resizeSplit, resolvePendingClose, sendTyping, useDraggedTab, useEditor } from "./store.ts";
 
 const HALF: Record<Side, string> = {
   left: "inset-y-0 left-0 w-1/2",
@@ -41,6 +45,41 @@ function DropZones({ id }: { id: string }) {
   );
 }
 
+/** A file's tab: its text, or the editor a plugin brings for it, with a switch between both. */
+function TextOrFile({ tab, visible, focus }: { tab: Tab; visible: boolean; focus: boolean }) {
+  const { t } = useTranslation();
+  const editor = useFileEditor(tab.document.path);
+  const asText = useFileEditors((state) => state.asText[tab.key] ?? false);
+  if (!editor) return <EditorPane tab={tab} visible={visible} focus={focus} />;
+  const show = async (text: boolean) => {
+    if (text === asText) return;
+    await sendTyping([tab.key]);
+    showAsText(tab.key, text);
+  };
+  return (
+    <>
+      <div role="tablist" aria-label={t("editor.shownAs")} className={cn("flex h-7 shrink-0 items-end gap-1 border-b border-border px-2", !visible && "hidden")}>
+        {[false, true].map((text) => (
+          <button
+            key={String(text)}
+            type="button"
+            role="tab"
+            aria-selected={asText === text}
+            onClick={() => void show(text)}
+            className={cn(
+              "-mb-px inline-flex h-6 cursor-default items-center border-b-2 px-2 text-xs outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+              asText === text ? "border-primary text-fg" : "border-transparent text-fg-muted hover:text-fg",
+            )}
+          >
+            {text ? t("editor.text") : pluginText(editor.plugin, editor.title)}
+          </button>
+        ))}
+      </div>
+      {asText ? <EditorPane tab={tab} visible={visible} focus={focus} /> : <FilePane tab={tab} editor={editor} visible={visible} focus={focus} />}
+    </>
+  );
+}
+
 function GroupView({ id }: { id: string }) {
   const { t } = useTranslation();
   const group = useEditor((state) => state.layout.groups[id]);
@@ -61,7 +100,7 @@ function GroupView({ id }: { id: string }) {
         isPictureTab(tab) ? (
           <PicturePane key={tab.key} tab={tab} visible={tab.key === group.active} />
         ) : (
-          <EditorPane key={tab.key} tab={tab} visible={tab.key === group.active} focus={focused} />
+          <TextOrFile key={tab.key} tab={tab} visible={tab.key === group.active} focus={focused} />
         ),
       )}
       {group.tabs.length === 0 && (

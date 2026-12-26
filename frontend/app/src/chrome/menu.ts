@@ -10,6 +10,7 @@ import { runAction } from "../editor/saving.ts";
 import { errorText } from "../errors.ts";
 import { inShell, shellWindow } from "../shell.ts";
 import { formatKeybinding } from "./format.ts";
+import { FILE_COMMAND, FILE_PANE } from "../editor/filePanes.ts";
 
 export type MenuNode =
   | {
@@ -49,6 +50,14 @@ export async function connectMenuRoles(): Promise<void> {
   client?.subscribe("menus/role", (params) => performRole((params as { role: string }).role));
 }
 
+/** Undoes in the file whose own editor (`FilePane`) has the focus, outside its text fields. */
+function performInFile(role: "undo" | "redo"): boolean {
+  const at = document.activeElement;
+  if (at?.matches("input, textarea, [contenteditable=true]")) return false;
+  const pane = at && at !== document.body ? at.closest(FILE_PANE) : [...document.querySelectorAll<HTMLElement>(FILE_PANE)].find((one) => one.offsetParent);
+  return pane ? !pane.dispatchEvent(new CustomEvent(FILE_COMMAND, { detail: role, cancelable: true })) : false;
+}
+
 /** Carries out a role: editing in the focused field, or window management. */
 export function performRole(role: string): void {
   switch (role) {
@@ -56,6 +65,7 @@ export function performRole(role: string): void {
     case "redo":
     case "selectAll":
       if (performInEditor(role, document.activeElement)) return;
+      if (role !== "selectAll" && performInFile(role)) return;
       document.execCommand(role);
       return;
     case "cut":
