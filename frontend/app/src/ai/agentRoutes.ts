@@ -5,6 +5,8 @@ import type { AiRoute } from "../settings/schema.ts";
 export interface RouteModel {
   id: string;
   title?: string;
+  /** Tokens of context. */
+  context?: number;
   efforts: string[];
 }
 

@@ -1228,6 +1228,35 @@ impl Agents {
             .map(|sent| sent.response)
     }
 
+    /// Sends a request with `send` and keeps a `request` step of it: the model, how long it
+    /// took (`ms`), the tokens, and `about`, whose it was.
+    pub(crate) fn traced(
+        &self,
+        session: i64,
+        route: &Route,
+        about: Value,
+        send: impl FnOnce() -> Result<Response>,
+    ) -> Result<Response> {
+        let began = std::time::Instant::now();
+        let sent = send();
+        let mut step = json!({
+            "kind": "request",
+            "model": route.model,
+            "ms": u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
+        });
+        if let Some(fields) = step.as_object_mut() {
+            match &sent {
+                Ok(response) => fields.insert("usage".into(), json!(response.usage)),
+                Err(error) => fields.insert("failed".into(), json!(error.code())),
+            };
+            if let Value::Object(about) = about {
+                fields.extend(about);
+            }
+        }
+        self.record(session, &step);
+        sent
+    }
+
     /// The modes, and which of them `workspace` may use.
     pub fn modes(&self, workspace: Option<&Path>) -> Result<Vec<ModeInfo>> {
         let most = self.egress.policy(workspace)?.agent_mode;
@@ -1637,10 +1666,21 @@ impl Agents {
             .and_then(|models| models.into_iter().find(|m| m.id == route.model))
             .map_or((128_000, 8_192), |m| (m.context, m.max_output));
         let max_tokens = max_output.min(ANSWER_TOKENS);
+        let own = self.egress.context_size(&route);
+        let compact_at = match own {
+            Some(own) => devforge_ai::compact::limit_of(own, max_tokens),
+            None => devforge_ai::compact::limit(context, max_tokens),
+        };
         let budget = Budget {
-            compact_at: Some(devforge_ai::compact::limit(context, max_tokens)),
+            compact_at: Some(compact_at),
             ..BUDGET
         };
+        let began = json!({
+            "kind": "started",
+            "model": route.model,
+            "context": own.unwrap_or(context),
+            "compactAt": compact_at,
+        });
         let prompt = match mode {
             AgentMode::Ask => ASK_PROMPT,
             AgentMode::Plan => PLAN_PROMPT,
@@ -1694,6 +1734,7 @@ impl Agents {
             unchecked: false,
             sent_back: 0,
         };
+        self.record(session, &began);
         let agents = Arc::clone(self);
         std::thread::Builder::new()
             .name(format!("ai-agent-{session}"))
@@ -1816,12 +1857,18 @@ impl Agents {
         })
     }
 
+    /// Keeps `step` with the time it was (`at`), and shows it.
     pub(crate) fn record(&self, session: i64, step: &Value) {
+        let mut step = step.clone();
+        let at = now_ms();
+        if let Some(fields) = step.as_object_mut() {
+            fields.insert("at".into(), json!(at));
+        }
         let text = step.to_string();
         let stored = self.store.with(|db| {
             db.execute(
                 "INSERT INTO ai_agent_step (session, step, at) VALUES (?1, ?2, ?3)",
-                params![session, text, now_ms()],
+                params![session, text, at],
             )
             .map(|_| ())
             .map_err(|e| sql_error(&e))
@@ -1838,6 +1885,7 @@ impl Agents {
         let mode = host.mode;
         let workspace = host.workspace.clone();
         let run = devforge_ai::agent::run(&mut host, request, tools, budget);
+        self.record(session, &json!({ "kind": "ended", "finish": run.finish }));
         // Said too late to go along: the page gives it back to the user. The session counts as
         // running until it is stored, or a task given meanwhile would go on from before this run.
         let (said, spent) = lock(&self.live)
@@ -1974,19 +2022,26 @@ fn without_pictures(mut request: Request) -> Request {
 }
 
 impl RunHost {
-    fn exchange(&mut self, request: &Request, sink: &mut dyn FnMut(&Delta)) -> Result<Response> {
+    fn exchange(
+        &mut self,
+        request: &Request,
+        about: Value,
+        sink: &mut dyn FnMut(&Delta),
+    ) -> Result<Response> {
         // The session may have gone on with another model than the one that looked.
         let blind = pictured(request) && !self.agents.looks(&self.route);
         let blind = blind.then(|| without_pictures(request.clone()));
         let request = blind.as_ref().unwrap_or(request);
-        self.agents.exchange(
-            &self.workspace,
-            &self.route,
-            &self.files,
-            request,
-            &self.token,
-            sink,
-        )
+        self.agents.traced(self.session, &self.route, about, || {
+            self.agents.exchange(
+                &self.workspace,
+                &self.route,
+                &self.files,
+                request,
+                &self.token,
+                sink,
+            )
+        })
     }
 }
 
@@ -2238,13 +2293,13 @@ impl Host for RunHost {
     fn send(&mut self, request: &Request) -> Result<Response> {
         let listeners = Arc::clone(&self.agents.listeners);
         let session = self.session;
-        self.exchange(request, &mut |delta: &Delta| {
+        self.exchange(request, json!({}), &mut |delta: &Delta| {
             listeners.notify(DELTA, json!({ "session": session, "delta": delta }));
         })
     }
 
     fn summarize(&mut self, request: &Request) -> Result<Response> {
-        self.exchange(request, &mut |_| {})
+        self.exchange(request, json!({ "summary": true }), &mut |_| {})
     }
 
     fn decide(&mut self, call: &Call) -> Decision {

@@ -28,9 +28,12 @@ const IMAGE_TOKENS: u64 = 1_600;
 /// The size from which a conversation is summarized for a model that takes in `context` tokens
 /// and answers with up to `max_tokens`.
 pub fn limit(context: u64, max_tokens: u32) -> u64 {
-    (context / 4 * 3)
-        .min(context.saturating_sub(u64::from(max_tokens)))
-        .min(MOST)
+    limit_of(context, max_tokens).min(MOST)
+}
+
+/// As [`limit`], for a `context` the user chose: as large as they want it.
+pub fn limit_of(context: u64, max_tokens: u32) -> u64 {
+    (context / 4 * 3).min(context.saturating_sub(u64::from(max_tokens)))
 }
 
 fn json_tokens(value: &Value) -> u64 {

@@ -19,6 +19,7 @@ export type Control =
   /** The user's own live templates. */
   | { kind: "liveTemplates" }
   | { kind: "agentHooks" }
+  | { kind: "contextSizes" }
   /** Which tool windows have a button. */
   | { kind: "toolWindowButtons" }
   /** The project's folder that is the agent's. */
@@ -50,6 +51,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "aiRoles") return { kind: "aiRoles" };
   if (schema["x-control"] === "liveTemplates") return { kind: "liveTemplates" };
   if (schema["x-control"] === "agentHooks") return { kind: "agentHooks" };
+  if (schema["x-control"] === "contextSizes") return { kind: "contextSizes" };
   if (schema["x-control"] === "toolWindowButtons") return { kind: "toolWindowButtons" };
   if (schema["x-control"] === "agentFolder") return { kind: "agentFolder" };
   if (schema["x-control"] === "personalFolder") return { kind: "personalFolder" };
@@ -182,6 +184,22 @@ export function templatesOf(value: unknown): CustomTemplate[] {
 }
 
 /** A command run while the agent works: after it changed files, or once it is done. */
+/** The least tokens of context the agent works with (`LEAST_CONTEXT` in ai_egress.rs). */
+export const LEAST_CONTEXT = 16_000;
+
+/** The contexts chosen for models, by `<provider> <model>`. */
+export function contextSizesOf(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
+}
+
+/** The tokens typed as `200000`, `200k` or `1m`; none when it is no such number or too few. */
+export function tokensOf(text: string): number | null {
+  const [, digits, unit] = /^([\d.]+)\s*([km]?)$/i.exec(text.trim().replace(/[,_]/g, "")) ?? [];
+  const tokens = Math.round(Number(digits) * ({ k: 1_000, m: 1_000_000 }[unit?.toLowerCase() ?? ""] ?? 1));
+  return tokens >= LEAST_CONTEXT ? tokens : null;
+}
+
 export interface AgentHook {
   when: "changed" | "done";
   command: string;

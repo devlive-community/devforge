@@ -1346,6 +1346,11 @@
         "invalid": "Give a folder inside the project, such as .claude",
         "outside": "Choose a folder inside the open project"
       },
+      "contextSizes": "Context size of models",
+      "contextSizesHint": "How many tokens of context the agent gives a model, such as 200k or 1m. Set it when the service does not say or you want less. Before it is full, the conversation is summarized.",
+      "contextKnown": "Automatic: {count}",
+      "contextUnknown": "Automatic",
+      "contextInvalid": "A number of at least 16k",
       "saveBodies": "Keep the text of AI requests in the log",
       "saveBodiesHint": "For debugging. The log always keeps the time, model, files and token use; with this on it also keeps what was sent and answered, after secrets were taken out.",
       "roles": "Models",
@@ -2146,6 +2151,27 @@
         "default": "From settings: {model}",
         "none": "From settings: none chosen",
         "effort": "Effort"
+      },
+      "running": "Working…",
+      "context": {
+        "used": "Context: {used} of {size}",
+        "hint": "Summarized from {at} tokens on. Click to set the size of the model’s context."
+      },
+      "trace": {
+        "open": "Trace",
+        "title": "Trace",
+        "description": "Every request to the model, call and sub agent of a task, with its tokens in and out and how long it took.",
+        "task": "Task",
+        "taskAt": "Task {number} · {at}",
+        "totals": "Model: {requests} requests, {waited} · Tools: {calls} calls, {worked} · Tokens: {input} in, {output} out",
+        "kinds": {
+          "request": "Request to the model",
+          "summary": "Summary of the conversation",
+          "call": "Tool",
+          "sub": "Sub agent"
+        },
+        "emptyTitle": "Nothing recorded yet",
+        "emptyHint": "Tasks started from now on are recorded with their times."
       },
       "usage": {
         "last": "This task: {input} tokens in, {output} out",

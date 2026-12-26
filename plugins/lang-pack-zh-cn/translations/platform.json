@@ -1346,6 +1346,11 @@
         "invalid": "请填写项目内的文件夹，例如 .claude",
         "outside": "请选择当前项目内的文件夹"
       },
+      "contextSizes": "模型的上下文大小",
+      "contextSizesHint": "Agent 为模型使用多少 token 的上下文，例如 200k 或 1m。服务没有说明，或您想少用一些时可在此设置。快用满时会自动总结对话。",
+      "contextKnown": "自动：{count}",
+      "contextUnknown": "自动",
+      "contextInvalid": "请填写不小于 16k 的数字",
       "saveBodies": "在记录中保留 AI 请求的正文",
       "saveBodiesHint": "用于调试。记录始终保留时间、模型、文件和 token 用量；开启后还会保留发送和返回的内容（已去除密钥）。",
       "roles": "模型",
@@ -2146,6 +2151,27 @@
         "default": "跟随设置：{model}",
         "none": "跟随设置：未选择",
         "effort": "思考强度"
+      },
+      "running": "正在处理…",
+      "context": {
+        "used": "上下文：{used} / {size}",
+        "hint": "达到 {at} token 时自动总结对话。点击可设置模型的上下文大小。"
+      },
+      "trace": {
+        "open": "调用链路",
+        "title": "调用链路",
+        "description": "一次任务中的每个模型请求、工具调用和子 Agent，以及输入输出 token 和耗时。",
+        "task": "任务",
+        "taskAt": "任务 {number} · {at}",
+        "totals": "模型：{requests} 次请求，{waited} · 工具：{calls} 次调用，{worked} · token：输入 {input}，输出 {output}",
+        "kinds": {
+          "request": "模型请求",
+          "summary": "总结对话",
+          "call": "工具",
+          "sub": "子 Agent"
+        },
+        "emptyTitle": "还没有记录",
+        "emptyHint": "从现在起开始的任务会连同耗时一起记录。"
       },
       "usage": {
         "last": "本次任务：输入 {input} token，输出 {output}",

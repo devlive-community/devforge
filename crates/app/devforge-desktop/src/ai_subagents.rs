@@ -147,14 +147,17 @@ impl Scout {
 impl Host for Scout {
     fn send(&mut self, request: &Request) -> Result<Response> {
         let asker = &self.asker;
-        asker.agents.exchange(
-            &asker.workspace,
-            &asker.route,
-            &self.files,
-            request,
-            &asker.token,
-            &mut |_| {},
-        )
+        let about = json!({ "id": asker.call, "index": self.index });
+        asker.agents.traced(asker.session, &asker.route, about, || {
+            asker.agents.exchange(
+                &asker.workspace,
+                &asker.route,
+                &self.files,
+                request,
+                &asker.token,
+                &mut |_| {},
+            )
+        })
     }
 
     fn summarize(&mut self, request: &Request) -> Result<Response> {

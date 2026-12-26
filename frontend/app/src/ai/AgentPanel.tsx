@@ -23,6 +23,7 @@ import {
   SquareTerminal,
   Trash2,
   X,
+  ListTree,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,6 +44,10 @@ import { useMentioning } from "./MentionList.tsx";
 import { SessionList } from "./SessionList.tsx";
 import { SlashList } from "./SlashList.tsx";
 import { McpDialog } from "./McpDialog.tsx";
+import { ContextMeter } from "./ContextMeter.tsx";
+import { Elapsed } from "./Elapsed.tsx";
+import { TraceDialog } from "./TraceDialog.tsx";
+import { beganAt } from "./trace.ts";
 import { openMcp } from "./mcpStore.ts";
 import {
   callsOf,
@@ -168,6 +173,7 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
             {summary(call.name, call.input)}
           </span>
         )}
+        {waiting ? null : <Elapsed from={onAnswer || state.to !== undefined ? state.from : undefined} to={state.to} />}
         {status}
       </div>
       {edit && (waiting || !outcome?.isError) ? (
@@ -193,6 +199,7 @@ function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
                 {sub.title}
               </span>
               {sub.doing && sub.state === "running" && !outcome && onAnswer ? <span className="shrink-0 font-mono text-fg-muted">{sub.doing}</span> : null}
+              <Elapsed from={onAnswer || sub.to !== undefined ? sub.from : undefined} to={sub.to ?? state.to} />
             </li>
           ))}
         </ul>
@@ -465,6 +472,7 @@ export function AgentPanel() {
   const shown = current === null ? undefined : behind.find((one) => one.session === current);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [tracing, setTracing] = useState(false);
   const [pictures, setPictures] = useState<Picture[]>([]);
   const [entries, setEntries] = useState<SlashEntry[]>([]);
   const [folder, setFolder] = useState(".devforge");
@@ -628,6 +636,7 @@ export function AgentPanel() {
           aria-label={t("ai.agent.task")}
         />
         <ModelChoice disabled={busy} />
+        <ContextMeter steps={steps} />
         <div className="flex items-center gap-1.5">
           <input
             ref={files}
@@ -698,6 +707,7 @@ export function AgentPanel() {
           disabled={!messages.length || busy}
           onClick={() => void exportSession()}
         />
+        <IconButton size="sm" label={t("ai.agent.trace.open")} icon={<ListTree size={14} />} disabled={!steps.length} onClick={() => setTracing(true)} />
         <IconButton size="sm" label={t("ai.mcp.open")} icon={<Plug size={14} />} onClick={() => void openMcp()} />
         <IconButton
           size="sm"
@@ -750,6 +760,12 @@ export function AgentPanel() {
             </div>
           ) : null}
           {!busy && session && sent(session.usage.total) ? <UsageLine session={session} /> : null}
+          {busy ? (
+            <p className="flex items-center gap-1.5 text-[11px] text-fg-subtle">
+              {t("ai.agent.running")}
+              <Elapsed from={beganAt(steps)} />
+            </p>
+          ) : null}
           <div ref={end} />
         </div>
       </ScrollArea>
@@ -758,6 +774,7 @@ export function AgentPanel() {
       {shown ? <BackgroundBar key={shown.id} task={shown} onGone={() => void openSession(null)} /> : composer}
       <AgentReview review={review} />
       <McpDialog />
+      <TraceDialog open={tracing} onClose={() => setTracing(false)} />
     </div>
   );
 }

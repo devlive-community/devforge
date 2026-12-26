@@ -800,3 +800,44 @@ test("the agent looks at a page this computer serves, and is told of its errors"
     site.close();
   }
 });
+
+test("a task shows how long it runs, how full the context is and its trace", async () => {
+  const { server, url } = await model(async ({ messages }) => {
+    if (messages.some((message) => message.role === "tool")) {
+      await new Promise((done) => setTimeout(done, 2500));
+      return { delta: { role: "assistant", content: "Both read." }, finish: "stop" };
+    }
+    const read = (index: number, path: string) => ({ index, id: `call_${index}`, type: "function", function: { name: "read_file", arguments: JSON.stringify({ path }) } });
+    return { delta: { role: "assistant", tool_calls: [read(0, "a.txt"), read(1, "b.txt")] }, finish: "tool_calls" };
+  });
+  const route = settings(url)["ai.roles"].agent;
+  const app = await open({ "a.txt": "a\n", "b.txt": "b\n" }, { settings: { ...settings(url), "ai.contextSizes": { [`${route.provider} ${route.model}`]: 20000 } } });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("textbox", { name: "Task" }).fill("Read both");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    await window.getByText(/^Working…[12]s$/).waitFor({ timeout: 30_000 });
+    await window.getByText("Both read.").waitFor({ timeout: 30_000 });
+    await window.getByText("Context: 1.3K of 20K").waitFor();
+
+    await window.getByRole("button", { name: "Trace", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Trace" });
+    await dialog.getByText(/2 requests, .* 2 calls/).waitFor();
+    assert.equal(await dialog.getByRole("listitem").count(), 4);
+    if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: join(process.env["CLICK_SHOTS"], "ai-trace.png") });
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    await window.getByText("Context: 1.3K of 20K").click();
+    const size = page.getByRole("textbox", { name: "Context size of models" });
+    await size.waitFor({ timeout: 30_000 });
+    assert.equal(await size.inputValue(), "20000");
+    await size.fill("5k");
+    await page.getByText("A number of at least 16k").waitFor();
+    if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: join(process.env["CLICK_SHOTS"], "ai-context.png") });
+  } finally {
+    await app.close();
+    server.close();
+  }
+});

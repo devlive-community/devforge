@@ -508,6 +508,16 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.notify",
                         "description": "settings.ai.notifyHint", "x-order": 10
                     },
+                    // By "<provider> <model>"; see ai_egress.rs.
+                    "contextSizes": {
+                        "type": "object",
+                        "additionalProperties": { "type": "integer", "minimum": 16000 },
+                        "default": {},
+                        "x-control": "contextSizes",
+                        "x-group": "models",
+                        "title": "settings.ai.contextSizes",
+                        "description": "settings.ai.contextSizesHint", "x-order": 5
+                    },
                     "saveBodies": {
                         "type": "boolean", "default": false,
                         "x-group": "models",

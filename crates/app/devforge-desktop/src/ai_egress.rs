@@ -37,6 +37,10 @@ use crate::ai_paths::kept_home;
 use crate::sessions::{from_value, to_value};
 use crate::settings::SettingsService;
 
+/// `{"<provider> <model>": tokens}`: how much each model takes in, when the user knows better.
+const CONTEXT_SIZES: &str = "ai.contextSizes";
+/// The smallest context the agent's own instructions and tools fit in.
+const LEAST_CONTEXT: u64 = 16_000;
 const NAMESPACE: &str = "ai-egress";
 const MIGRATIONS: &[Migration] = &[
     Migration {
@@ -333,6 +337,13 @@ impl Egress {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string()
+    }
+
+    /// The tokens of context the user gives the model of `route` in the agent, if they chose.
+    pub fn context_size(&self, route: &Route) -> Option<u64> {
+        let sizes = self.setting(CONTEXT_SIZES)?;
+        let size = sizes.get(format!("{} {}", route.provider, route.model))?;
+        size.as_u64().filter(|size| *size >= LEAST_CONTEXT)
     }
 
     /// The user's commands that run while the agent works.

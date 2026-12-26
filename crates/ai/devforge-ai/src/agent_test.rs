@@ -477,6 +477,7 @@ fn the_limit_leaves_room_for_the_answer() {
     assert_eq!(compact::limit(128_000, 16_000), 96_000);
     assert_eq!(compact::limit(32_000, 16_000), 16_000);
     assert_eq!(compact::limit(1_000_000, 16_000), 200_000);
+    assert_eq!(compact::limit_of(1_000_000, 16_000), 750_000);
 }
 
 #[test]

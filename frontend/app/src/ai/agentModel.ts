@@ -26,6 +26,8 @@ export interface Sub {
   title: string;
   state: "running" | "done" | "failed";
   doing?: string;
+  from?: number;
+  to?: number;
 }
 
 /** How one of the user's own commands (`ai.hooks`) went. */
@@ -34,7 +36,31 @@ export interface HookRun {
   state: "running" | "done" | "failed" | "stopped";
 }
 
-export type Step =
+export interface Tokens {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+/** A request to the model; `id` and `index` when it was one of the agents of a call. */
+export interface ModelRequest {
+  model: string;
+  ms: number;
+  usage?: Tokens;
+  failed?: string;
+  summary?: boolean;
+  id?: string;
+  index?: number;
+}
+
+/** What happened, and when (`at`, in milliseconds; sessions of before have none). */
+export type Step = { at?: number } & StepKind;
+
+type StepKind =
+  | { kind: "started"; model: string; context: number; compactAt: number }
+  | { kind: "ended"; finish: string }
+  | ({ kind: "request" } & ModelRequest)
   | { kind: "call"; call: Call; decision: Decision }
   | { kind: "answered"; id: string; answer: Answer }
   | { kind: "result"; id: string; outcome: Outcome }
@@ -53,24 +79,37 @@ export interface CallState {
   outcome?: Outcome;
   /** The agents it has at work, when it has any. */
   subs?: Sub[];
+  /** When it began (once the user approved it) and ended. */
+  from?: number;
+  to?: number;
 }
+
+const timed = (name: "from" | "to", at: number | undefined) => (at === undefined ? {} : { [name]: at });
 
 /** The calls of `steps`, in order, each with what became of it. */
 export function callsOf(steps: readonly Step[]): CallState[] {
   const calls: CallState[] = [];
   const find = (id: string) => calls.find((c) => c.call.id === id);
   for (const step of steps) {
-    if (step.kind === "call") calls.push({ call: step.call, decision: step.decision });
+    if (step.kind === "call") calls.push({ call: step.call, decision: step.decision, ...timed("from", step.at) });
     else if (step.kind === "answered") {
       const found = find(step.id);
-      if (found) found.answer = step.answer;
+      if (found) Object.assign(found, { answer: step.answer }, timed("from", step.at));
     } else if (step.kind === "result") {
       const found = find(step.id);
-      if (found) found.outcome = step.outcome;
+      if (found) Object.assign(found, { outcome: step.outcome }, timed("to", step.at));
     } else if (step.kind === "sub") {
       const found = find(step.id);
       const { title, state, doing } = step;
-      if (found) (found.subs ??= [])[step.index] = doing ? { title, state, doing } : { title, state };
+      if (!found) continue;
+      const subs = (found.subs ??= []);
+      subs[step.index] = {
+        title,
+        state,
+        ...(doing ? { doing } : {}),
+        ...timed("from", subs[step.index]?.from ?? step.at),
+        ...(state === "running" ? {} : timed("to", step.at)),
+      };
     }
   }
   return calls;
@@ -239,9 +278,18 @@ export function isSummary(text: string): boolean {
   return text.startsWith("The conversation so far was replaced by this summary of it.");
 }
 
+/** The last of `steps` that is `wanted`. */
+export function lastOf(steps: readonly Step[], wanted: (step: Step) => boolean): Step | undefined {
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i];
+    if (step && wanted(step)) return step;
+  }
+  return undefined;
+}
+
 /** Whether the run is summarizing its conversation: the last its steps tell of. */
 export function summarizing(steps: readonly Step[]): boolean {
-  return steps[steps.length - 1]?.kind === "compacting";
+  return lastOf(steps, (step) => step.kind !== "request")?.kind === "compacting";
 }
 
 // How crates/app/devforge-desktop/src/ai_hooks.rs starts it.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { controlFor, parseText, textOf, withChoice, withRole, extensionsOf, templateProblem, templatesOf } from "./schema.ts";
+import { controlFor, parseText, textOf, withChoice, withRole, extensionsOf, templateProblem, templatesOf, contextSizesOf, tokensOf } from "./schema.ts";
 
 test("picks a control for each kind of setting", () => {
   assert.deepEqual(controlFor({ type: "boolean" }), { kind: "switch" });
@@ -67,6 +67,12 @@ test("sets and clears an AI role", () => {
     edit: { provider: "p", model: "n" },
   });
   assert.deepEqual(withRole(chat, "chat", null), {});
+});
+
+test("reads how much a model takes in", () => {
+  assert.deepEqual(controlFor({ type: "object", "x-control": "contextSizes" }), { kind: "contextSizes" });
+  assert.deepEqual(contextSizesOf({ "p m": 32000, "p n": "x" }), { "p m": 32000 });
+  assert.deepEqual(["200k", "1M", "64,000", "12k", "many", ""].map(tokensOf), [200_000, 1_000_000, 64_000, null, null, null]);
 });
 
 test("reads and checks the user's live templates", () => {

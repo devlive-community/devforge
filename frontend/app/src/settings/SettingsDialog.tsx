@@ -23,6 +23,7 @@ import { SYNC_PAGE, SyncPage } from "./SyncPage.tsx";
 import { AiRoles } from "./AiRoles.tsx";
 import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
 import { AgentHooks } from "./AgentHooks.tsx";
+import { ContextSizes } from "./ContextSizes.tsx";
 import { LiveTemplates } from "./LiveTemplates.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
 import { PathField } from "./PathField.tsx";
@@ -165,6 +166,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "agentHooks":
       field = <AgentHooks value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      break;
+    case "contextSizes":
+      field = <ContextSizes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "liveTemplates":
       field = <LiveTemplates value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

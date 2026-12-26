@@ -322,9 +322,16 @@ fn read_tools_run_and_the_session_keeps_the_run() {
     assert_eq!(messages.len(), 4);
     assert_eq!(messages[3]["content"][0]["text"], "done:     1| alpha");
     let steps = opened["steps"].as_array().expect("steps");
-    assert_eq!(steps[0]["kind"], "call");
-    assert_eq!(steps[0]["decision"], "allow");
-    assert_eq!(steps[1]["kind"], "result");
+    let kinds: Vec<&str> = steps.iter().filter_map(|s| s["kind"].as_str()).collect();
+    assert_eq!(
+        kinds,
+        ["started", "request", "call", "result", "request", "ended"]
+    );
+    assert_eq!(steps[2]["decision"], "allow");
+    // What a trace of the task is made of.
+    assert!(steps.iter().all(|step| step["at"].as_i64().is_some()));
+    assert_eq!(steps[1]["usage"]["input"], 10);
+    assert!(steps[1]["ms"].is_u64() && steps[0]["compactAt"].is_u64());
     // The first request offered every tool of the mode.
     let seen = fixture.backend.0.lock().expect("seen");
     let mut names: Vec<&str> = seen[0].tools.iter().map(|t| t.name.as_str()).collect();
