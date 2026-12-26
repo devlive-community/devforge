@@ -1304,7 +1304,9 @@
     },
     "marketplace": {
       "repositories": "Plugin repositories",
-      "repositoriesHint": "Repositories to install plugins from besides the official one, such as a company mirror. Each needs a name, its address (https:// or a folder) and the path of the root.json it is trusted with."
+      "repositoriesHint": "Repositories to install plugins from besides the official one, such as a company mirror. Each needs a name, its address (https:// or a folder) and the path of the root.json it is trusted with.",
+      "notSuggested": "Files without plugin suggestions",
+      "notSuggestedHint": "Kinds of files, such as .php, for which no plugin is suggested when you open one."
     },
     "updates": {
       "channel": "Update channel",
@@ -1522,6 +1524,10 @@
     }
   },
   "marketplace": {
+    "suggest": "{count, plural, one {A plugin} other {Plugins}} for {kind} files {count, plural, one {is} other {are}} available",
+    "suggestInstall": "Install {name}",
+    "suggestNever": "Don’t suggest for {kind}",
+    "suggestInstalled": "{name} is installed",
     "title": "Plugins on offer",
     "search": "Search the marketplace",
     "refresh": "Refresh",

@@ -9,6 +9,7 @@ import { EditorPane } from "./EditorPane.tsx";
 import { FilePane } from "./FilePane.tsx";
 import { showAsText, useFileEditor, useFileEditors } from "./fileEditors.ts";
 import { PicturePane } from "../preview/PicturePane.tsx";
+import { SuggestionBar } from "../plugins/SuggestionBar.tsx";
 import { TabBar } from "./TabBar.tsx";
 import { isPictureTab, sideAt, type Node, type Side, type Tab } from "./layout.ts";
 import { dropTab, dropTabBeside, focusEditorGroup, resizeSplit, resolvePendingClose, sendTyping, useDraggedTab, useEditor } from "./store.ts";
@@ -86,6 +87,7 @@ function GroupView({ id }: { id: string }) {
   const focused = useEditor((state) => state.layout.activeGroup === id);
   const dragging = useDraggedTab((state) => state.tab !== null);
   if (!group) return null;
+  const active = group.tabs.find((tab) => tab.key === group.active);
   return (
     <section
       aria-label={t("editor.group")}
@@ -96,6 +98,7 @@ function GroupView({ id }: { id: string }) {
     >
       {dragging && <DropZones id={id} />}
       {group.tabs.length > 0 && <TabBar group={group} focused={focused} />}
+      {active && !isPictureTab(active) && <SuggestionBar key={active.document.name} name={active.document.name} />}
       {group.tabs.map((tab) =>
         isPictureTab(tab) ? (
           <PicturePane key={tab.key} tab={tab} visible={tab.key === group.active} />

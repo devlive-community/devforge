@@ -20,6 +20,7 @@ const WATCHED = [
   "editor.inlayHints",
   "editor.stickyLines",
   "editor.todoWords",
+  "marketplace.notSuggested",
 ] as const;
 
 interface SettingsStore {

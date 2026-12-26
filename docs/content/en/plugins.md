@@ -10,6 +10,8 @@ DevForge comes with a small set of plugins. The first run offers the languages a
 
 Plugins marked **Ultimate** can only be downloaded once a license is active on this computer. Without one, DevForge says so and leads to the license page.
 
+When you open a file no installed plugin knows and the marketplace has one for it, the plugin is offered above the editor and can be installed from there. **Don’t suggest for …** turns this off for such files; to turn it on again, remove them from the list in **Settings › Marketplace**.
+
 ## Install a local package
 
 Choose installation from a local file and select a `.dfp` package. Read the trust information, permissions, and dependencies in the installation review. Continue when you trust the package’s origin. A license declaration and the application’s trust check describe different aspects of a package.

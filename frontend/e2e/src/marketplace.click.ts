@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { choose, open, XTASK } from "./app.ts";
+import { choose, open, openFile, XTASK } from "./app.ts";
 
 const LICENSE = "DFL1.test.license";
 let folder: string;
@@ -41,7 +41,8 @@ before(async () => {
   plugin("notes", "Notes", "");
   plugin("lists", "Lists", "");
   plugin("writing", "Writing Pack", members("notes", "lists"));
-  plugin("basic", "Basic", 'category = "language"');
+  const files = (ends: string) => `[[extensions."org.devlive.devforge.platform.language"]]\nid = "basic"\nextensions = ["${ends}"]`;
+  plugin("basic", "Basic", `category = "language"\n${files(".basic")}`);
   plugin("ledger", "Ledger", 'edition = "ultimate"');
   const code = join(folder, "code");
   const who = ["-c", "user.name=Click Test", "-c", "user.email=click@example.com", "-c", "commit.gpgsign=false"];
@@ -172,3 +173,36 @@ for (const [license, what] of [
     }
   });
 }
+
+test("a file no plugin knows gets one suggested, which is installed or not suggested again", async () => {
+  const files = { "a.basic": "one\n", "b.txt": "two\n" };
+  const app = await open(files, { market: market() });
+  const { page } = app;
+  const suggested = page.getByText("A plugin for .basic files is available");
+  try {
+    await openFile(page, "a.basic");
+    await suggested.waitFor();
+    // Not for a file no plugin on offer knows either.
+    await openFile(page, "b.txt");
+    await suggested.waitFor({ state: "detached" });
+    await page.getByRole("tab", { name: "a.basic" }).click();
+    await page.getByRole("button", { name: "Install Basic" }).click();
+    await page.getByText("Basic is installed").first().waitFor();
+    await suggested.waitFor({ state: "detached" });
+  } finally {
+    await app.close();
+  }
+  const other = await open(files, { market: market() });
+  try {
+    const bar = other.page.getByText("A plugin for .basic files is available");
+    await openFile(other.page, "a.basic");
+    await other.page.getByRole("button", { name: "Don’t suggest for .basic" }).click();
+    await bar.waitFor({ state: "detached" });
+    await other.reload();
+    await openFile(other.page, "a.basic");
+    await other.page.waitForTimeout(1500);
+    assert.equal(await bar.count(), 0);
+  } finally {
+    await other.close();
+  }
+});

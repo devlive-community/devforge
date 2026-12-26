@@ -672,6 +672,11 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": [],
                         "title": "settings.marketplace.repositories",
                         "description": "settings.marketplace.repositoriesHint", "x-order": 1
+                    },
+                    "notSuggested": {
+                        "type": "array", "items": { "type": "string" }, "default": [],
+                        "title": "settings.marketplace.notSuggested",
+                        "description": "settings.marketplace.notSuggestedHint", "x-order": 2
                     }
                 }
             }),

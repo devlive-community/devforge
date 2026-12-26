@@ -1304,7 +1304,9 @@
     },
     "marketplace": {
       "repositories": "插件仓库",
-      "repositoriesHint": "除官方仓库外可安装插件的仓库，例如公司镜像。每个仓库需要名称、地址（https:// 或文件夹）以及受信任的 root.json 路径。"
+      "repositoriesHint": "除官方仓库外可安装插件的仓库，例如公司镜像。每个仓库需要名称、地址（https:// 或文件夹）以及受信任的 root.json 路径。",
+      "notSuggested": "不推荐插件的文件类型",
+      "notSuggestedHint": "打开这些类型的文件（例如 .php）时不再推荐插件。"
     },
     "updates": {
       "channel": "更新通道",
@@ -1522,6 +1524,10 @@
     }
   },
   "marketplace": {
+    "suggest": "有 {count} 个插件支持 {kind} 文件",
+    "suggestInstall": "安装 {name}",
+    "suggestNever": "不再为 {kind} 推荐",
+    "suggestInstalled": "{name} 已安装",
     "title": "可用插件",
     "search": "搜索插件市场",
     "refresh": "刷新",

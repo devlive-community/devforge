@@ -225,6 +225,7 @@ struct Store {
     fixture: crate::plugins::tests::Fixture,
     marketplace: Arc<Marketplace>,
     service: Fake,
+    settings: Arc<SettingsService>,
     key: Arc<std::sync::Mutex<Option<String>>>,
     _dirs: [tempfile::TempDir; 2],
 }
@@ -273,7 +274,7 @@ fn store(fill: impl FnOnce(&mut RepositoryEditor)) -> Store {
     let marketplace = Arc::new(Marketplace::new(
         Arc::clone(&fixture.plugins),
         Arc::new(Downloads::new(Arc::clone(&settings))),
-        settings,
+        Arc::clone(&settings),
     ));
     marketplace.set_cache(cache.path().to_path_buf());
     fixture
@@ -293,6 +294,7 @@ fn store(fill: impl FnOnce(&mut RepositoryEditor)) -> Store {
         fixture,
         marketplace,
         service,
+        settings,
         key,
         _dirs: [dir, cache],
     }
@@ -486,4 +488,51 @@ fn the_first_run_offers_packs_and_languages_no_pack_brings() {
     let stacks = s.marketplace.stacks("en");
     let found: Vec<(&str, usize)> = stacks.iter().map(|s| (s.id.as_str(), s.members)).collect();
     assert_eq!(found, [("org.example.pack", 1), ("org.example.two", 0)]);
+}
+
+#[test]
+fn a_file_nothing_installed_knows_gets_its_plugins_suggested() {
+    let language = |ends: &str| {
+        format!(
+            "[[extensions.\"org.devlive.devforge.platform.language\"]]\nid = \"x\"\nextensions = [\"{ends}\"]\nfilenames = [\"Buildfile\"]"
+        )
+    };
+    let s = store(|editor| {
+        publish(editor, "org.example.one", "", &language(".one"));
+        publish(editor, "org.example.other", "", &language(".other"));
+        publish(
+            editor,
+            "org.example.paid",
+            "edition = \"ultimate\"",
+            &language(".one"),
+        );
+        publish(editor, "org.example.tool", "", "");
+    });
+    let of = |name: &str| {
+        let crate::marketplace::Suggested { kind, plugins } = s.marketplace.for_file(name, "en");
+        let plugins: Vec<String> = plugins.into_iter().map(|entry| entry.id).collect();
+        (kind.unwrap_or_default(), plugins.join(" "))
+    };
+    let none = (String::new(), String::new());
+    let one = (
+        ".one".to_string(),
+        "org.example.one org.example.paid".to_string(),
+    );
+    assert_eq!(of("A.ONE"), one);
+    assert_eq!(of("Buildfile").0, "Buildfile");
+    assert_eq!(of("a.txt"), none);
+
+    let off = serde_json::json!([".one"]);
+    s.settings
+        .set("marketplace.notSuggested", off)
+        .expect("set");
+    assert_eq!(of("a.one"), none);
+    assert_eq!(of("a.other").0, ".other");
+    s.settings
+        .set("marketplace.notSuggested", serde_json::json!([]))
+        .expect("set");
+
+    let done = s.marketplace.install_all(&ids(&["org.example.one"]), "en");
+    assert!(done.failed.is_empty(), "{done:?}");
+    assert_eq!(of("a.one"), none, "one that knows them is there");
 }

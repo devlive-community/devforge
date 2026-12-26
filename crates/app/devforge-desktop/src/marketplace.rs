@@ -14,12 +14,13 @@
 //! installed by themselves for who had them ([`Marketplace::adopt`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_download::HttpRequest;
+use devforge_index::{IdLanguage, IdSyntax};
 use devforge_plugin_manager::PluginState;
 use devforge_plugin_manifest::{Edition, Manifest};
 use devforge_plugin_repository::{LocalTransport, Offer, RepositoryClient};
@@ -139,6 +140,55 @@ pub struct Stack {
     pub members: usize,
     /// Needs a license that is not there.
     pub locked: bool,
+}
+
+/// The plugins to suggest for a file nothing installed knows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Suggested {
+    /// How the plugins name such files: an ending (`.php`) or a file name.
+    pub kind: Option<String>,
+    pub plugins: Vec<Entry>,
+}
+
+/// The extension points whose contributions say which files they are for: what a plugin that
+/// brings one of them does is to know the language, or to show the file.
+const FILE_POINTS: [&str; 3] = [
+    crate::languages::LANGUAGE_POINT,
+    crate::file_editors::FILE_EDITOR_POINT,
+    crate::structure::STRUCTURE_POINT,
+];
+
+/// The user's list of kinds of files nothing is suggested for.
+const NOT_SUGGESTED: &str = "marketplace.notSuggested";
+
+/// How `manifest` names the file `name`, if it knows such files.
+fn kind_of(manifest: &Manifest, name: &str) -> Option<String> {
+    let payloads = FILE_POINTS
+        .iter()
+        .filter_map(|point| manifest.extensions.get(*point))
+        .flatten();
+    payloads.into_iter().find_map(|payload| {
+        let of = |key: &str, extension: bool| {
+            let names = payload[key].as_array().into_iter().flatten();
+            let mut names = names.filter_map(serde_json::Value::as_str);
+            names.find(|known| {
+                let known = vec![(*known).to_string()];
+                let (extensions, filenames) = if extension {
+                    (known, Vec::new())
+                } else {
+                    (Vec::new(), known)
+                };
+                let language = IdLanguage {
+                    extensions,
+                    filenames,
+                    syntax: IdSyntax::default(),
+                };
+                language.is_of(Path::new(name))
+            })
+        };
+        let kind = of("filenames", false).or_else(|| of("extensions", true))?;
+        Some(kind.to_string())
+    })
 }
 
 /// Reads a repository over HTTP through the user's network settings.
@@ -587,6 +637,48 @@ impl Marketplace {
             .collect()
     }
 
+    /// The plugins on offer for the file `name`, when no installed one knows such files and the
+    /// user did not turn it off for them.
+    pub fn for_file(&self, name: &str, locale: &str) -> Suggested {
+        let installed = self.plugins.registry().list();
+        if installed
+            .iter()
+            .any(|r| kind_of(&r.manifest, name).is_some())
+        {
+            return Suggested::default();
+        }
+        let state = lock(&self.state);
+        let kinds: BTreeMap<String, String> = Self::offers(&state)
+            .into_iter()
+            .filter_map(|(_, offer)| Some((offer.path.clone(), kind_of(&offer.manifest, name)?)))
+            .collect();
+        if kinds.is_empty() {
+            return Suggested::default();
+        }
+        let mut plugins = self.entries_locked(&state, "", locale);
+        plugins.retain(|entry| entry.installed.is_none() && kinds.contains_key(&entry.path));
+        let Some(kind) = plugins.first().map(|entry| kinds[&entry.path].clone()) else {
+            return Suggested::default();
+        };
+        let off = self
+            .settings
+            .settings()
+            .get(NOT_SUGGESTED)
+            .unwrap_or_default();
+        if off
+            .as_array()
+            .is_some_and(|off| off.iter().any(|k| *k == *kind))
+        {
+            return Suggested::default();
+        }
+        // Those anyone can install first.
+        plugins.sort_by_key(|entry| entry.locked);
+        Suggested {
+            kind: Some(kind),
+            plugins,
+        }
+    }
+
     /// Downloads the package `path` of `repository`, checks it against the repository's
     /// metadata and stages it for review, as installing from disk does.
     pub fn stage(&self, repository: &str, path: &str, locale: &str) -> Result<PackageInfo> {
@@ -995,6 +1087,11 @@ impl Marketplace {
             to_value(&this.entries(&query, &locale))
         })?;
         let this = Arc::clone(self);
+        router.request("marketplace/forFile", move |params, _context| {
+            let ForFileParams { name, locale } = from_value(params)?;
+            to_value(&this.for_file(&name, &locale))
+        })?;
+        let this = Arc::clone(self);
         router.request("marketplace/install", move |params, _context| {
             let InstallParams {
                 repository,
@@ -1033,6 +1130,13 @@ struct ListParams {
 
 fn english() -> String {
     "en".to_string()
+}
+
+#[derive(Deserialize)]
+struct ForFileParams {
+    name: String,
+    #[serde(default = "english")]
+    locale: String,
 }
 
 #[derive(Deserialize)]
