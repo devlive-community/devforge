@@ -21,7 +21,7 @@ use devforge_base::{Error, Result};
 use devforge_process_sdk::Host;
 use serde_json::{Value, json};
 
-use crate::model::ToolchainKind;
+use crate::model::{ToolchainId, ToolchainKind};
 use crate::project::{self, Offer, Outcome, Provider, Providers};
 use crate::registry::Registry;
 
@@ -49,6 +49,8 @@ struct State {
     dismissed: BTreeSet<(String, ToolchainKind)>,
     /// Kinds detected in this run of the plugin.
     detected: BTreeSet<ToolchainKind>,
+    /// What plugins were told a project uses, for them to hear when that changes.
+    answered: BTreeMap<(String, String, ToolchainKind), Option<ToolchainId>>,
 }
 
 /// The plugin's view of the open projects; shared with its background threads.
@@ -137,6 +139,38 @@ impl Watch {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// `plugin` asked what `project` uses of `kind`, and hears when that changes.
+    pub fn asked(&self, registry: &Registry, plugin: &str, project: &str, kind: &ToolchainKind) {
+        let Ok(used) = used(registry, project, kind) else {
+            return;
+        };
+        let key = (plugin.to_string(), project.to_string(), kind.clone());
+        self.state().answered.insert(key, used);
+    }
+
+    /// Those that asked, and now would be told something else: `(plugin, project, kind)`.
+    pub fn outdated(&self, registry: &Registry) -> Vec<(String, String, ToolchainKind)> {
+        let answered = self.state().answered.clone();
+        let mut outdated = Vec::new();
+        for (key, before) in answered {
+            match used(registry, &key.1, &key.2) {
+                Ok(now) if now != before => {
+                    self.state().answered.insert(key.clone(), now);
+                    outdated.push(key);
+                }
+                _ => {}
+            }
+        }
+        outdated
+    }
+
+    /// Tells the plugins that asked which projects use another toolchain now.
+    pub fn tell(&self, host: &Host, registry: &Registry) {
+        for (plugin, project, kind) in self.outdated(registry) {
+            let _ = host.note_caller(&plugin, json!({ "project": project, "kind": kind }));
+        }
+    }
+
     /// Window `window` shows `project`: checks it in the background.
     pub fn opened(
         &self,
@@ -209,6 +243,7 @@ impl Watch {
                 }
             }
         }
+        self.tell(host, registry);
     }
 
     /// Checks again every window still missing a toolchain.
@@ -222,6 +257,7 @@ impl Watch {
         for window in windows {
             self.check(host, registry, &window);
         }
+        self.tell(host, registry);
     }
 
     /// The download a window's notice for `kind` offers, if it is still shown.
@@ -238,6 +274,15 @@ impl Watch {
         state.missing.remove(&(window.to_string(), kind.clone()));
         state.dismissed.insert((window.to_string(), kind));
     }
+}
+
+/// The toolchain of `kind` for `project`: its own, else the default.
+fn used(registry: &Registry, project: &str, kind: &ToolchainKind) -> Result<Option<ToolchainId>> {
+    let used = match registry.bound(project, kind)? {
+        Some(own) => Some(own),
+        None => registry.default_of(kind)?,
+    };
+    Ok(used.map(|toolchain| toolchain.id))
 }
 
 /// The kind a notice id is about.

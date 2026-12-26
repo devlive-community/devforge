@@ -411,6 +411,8 @@ impl<'de> Deserialize<'de> for VersionReq {
 /// Stable id of a toolchain: `<kind>:<vendor or ->:<version>:<arch>`, such as
 /// `jdk:temurin:21.0.5+11:aarch64` or `maven:-:3.9.9:any`.
 ///
+/// Another folder with the same of all these has a fifth part, made from the folder.
+///
 /// Empty until made from the toolchain's fields ([`Toolchain::new`], or the registry on adding).
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -425,9 +427,20 @@ impl ToolchainId {
         ))
     }
 
+    /// The id of a toolchain like the one with this id, in the folder `home`.
+    pub fn at(&self, home: &str) -> Self {
+        // FNV-1a, which stays the same in every version of this plugin.
+        let hash = home.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+        Self(format!("{}:{hash:016x}", self.0))
+    }
+
     pub fn parse(text: &str) -> Result<Self> {
         let parts: Vec<&str> = text.split(':').collect();
-        let valid = parts.len() == 4
+        let place = parts.get(4);
+        let valid = matches!(parts.len(), 4 | 5)
+            && place.is_none_or(|p| p.len() == 16 && p.bytes().all(|b| b.is_ascii_hexdigit()))
             && ToolchainKind::new(parts[0]).is_ok()
             && !parts[1].is_empty()
             && Version::parse(parts[2]).is_ok()

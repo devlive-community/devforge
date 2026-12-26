@@ -71,6 +71,7 @@ function sdkFor(plugin: string): PluginUiSdk {
     linksIn,
     applyChanges: (set) => refactor(set, plugin, false, "change"),
     pickFile: () => call<{ path: string | null }>("shell/pickFile", null).then((answer) => answer.path),
+    pickFolder: () => call<{ path: string | null }>("shell/pickFolder", null).then((answer) => answer.path),
     saveFile: (name) => call<{ path: string | null }>("shell/saveFile", { name }).then((answer) => answer.path),
     saveFiles: async () => {
       await sendTyping();

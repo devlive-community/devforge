@@ -86,6 +86,8 @@ export interface PluginUiSdk {
   }): Promise<void>;
   /** Lets the user choose a file in the system's dialog; its full path, or null when they cancel. */
   pickFile(): Promise<string | null>;
+  /** As `pickFile`, for a folder. */
+  pickFolder(): Promise<string | null>;
   /**
    * The web addresses and files that `line`, one a program wrote, names: `[start, end)` in
    * UTF-16 units and what opens each. Files are found as the run console finds them, also from

@@ -311,7 +311,11 @@ pub fn check(
 ) -> Result<Vec<Outcome>> {
     let key = project.display().to_string();
     let mut outcomes = Vec::new();
-    for requirement in requirements(providers, project)? {
+    let asked = requirements(providers, project)?;
+    let kinds: Vec<ToolchainKind> = asked.iter().map(|r| r.requirement.kind.clone()).collect();
+    // What it no longer asks for is not used any more.
+    registry.keep_bound(&key, &kinds)?;
+    for requirement in asked {
         let kind = requirement.requirement.kind.clone();
         // The user knows better than the project's files.
         if let Some(toolchain) = registry.chosen(&key, &kind)? {

@@ -7,10 +7,12 @@
 //! - `toolchains/list {kind?}` → `[Entry]`, each toolchain with `missing` and `default`;
 //! - `toolchains/get {id}` → `Toolchain` or `null`;
 //! - `toolchains/add {toolchain}` → `{id, updated, replaced}`;
+//! - `toolchains/addFolder {kind, dir}` → the same, for a folder the user chose, which a provider
+//!   of `kind` recognizes;
 //! - `toolchains/remove {id}`, `toolchains/setDefault {id}`;
 //! - `toolchains/find {requirement}` → the best `Toolchain` for it on this machine, or `null`;
-//! - `toolchains/providers` → `[{plugin, id, kind, product?}]`, the providers whose code can be
-//!   called;
+//! - `toolchains/providers` → `[{plugin, id, kind, product?, downloads}]`, the providers whose code
+//!   can be called; `downloads` is false for one that says it has none (`downloads = false`);
 //! - `toolchains/detect {kind?}` → asks every provider (of `kind`) what it finds on this machine
 //!   and records it: `{found, added, updated, problems: [{plugin, id?, error: {code, params}}]}`;
 //! - `toolchains/remoteOptions {kind}` → what each provider of `kind` offers for download, to
@@ -38,6 +40,9 @@
 //!   `null`;
 //! - `bound {project, kind}` → the `Toolchain` of `kind` the project at `project` was given, or
 //!   `null`.
+//!
+//! A plugin that asked `chosen` or `bound` is sent the note `{project, kind}` when a project uses
+//! another toolchain, for what it runs meanwhile, such as a language server, to follow.
 //!
 //! Projects that open are checked in the background, and a window whose project needs a
 //! toolchain this machine lacks gets a notice offering a download (see [`watch`]).
@@ -77,7 +82,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::model::{Arch, Toolchain, ToolchainId, ToolchainKind, ToolchainRequirement};
+use crate::model::{
+    Arch, Toolchain, ToolchainId, ToolchainKind, ToolchainRequirement, ToolchainSource,
+};
 use crate::registry::Registry;
 use crate::watch::Watch;
 
@@ -134,6 +141,12 @@ struct IdParams {
 #[derive(Debug, Deserialize)]
 struct AddParams {
     toolchain: Toolchain,
+}
+
+#[derive(Debug, Deserialize)]
+struct FolderParams {
+    kind: ToolchainKind,
+    dir: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -469,8 +482,33 @@ impl ToolchainsPlugin {
         let detection = detect_into(host, &registry, kind)?;
         if detection.added > 0 {
             self.watch.recheck(host, &registry);
+        } else {
+            self.watch.tell(host, &registry);
         }
         Ok(detection)
+    }
+
+    /// Records the toolchain of `kind` in `dir`, a folder the user chose.
+    fn add_folder(&self, host: &Host, kind: &ToolchainKind, dir: &Path) -> Result<Value> {
+        let (answers, problems) =
+            Self::ask_providers(host, kind, "verify", &json!({ "dir": dir }))?;
+        for problem in &problems {
+            eprintln!("toolchains: {} was not taken: {problem}", dir.display());
+        }
+        let found = answers.into_iter().find_map(|(_, mut answer)| {
+            let mut toolchain: Toolchain =
+                serde_json::from_value(answer["toolchain"].take()).ok()?;
+            toolchain.source = ToolchainSource::Manual;
+            (toolchain.kind == *kind).then_some(toolchain)
+        });
+        let found = found.ok_or_else(|| {
+            Error::new("toolchains.not-one").with("path", dir.display().to_string())
+        })?;
+        let registry = self.shared_registry()?;
+        let added = registry.add(found)?;
+        Self::changed(host, kind);
+        self.watch.recheck(host, &registry);
+        to_value(added)
     }
 
     /// Answers a call of [`REGISTRY_INTERFACE`].
@@ -478,6 +516,12 @@ impl ToolchainsPlugin {
         if call.implementation != REGISTRY_IMPLEMENTATION {
             return Err(Error::new("plugin.service.unsupported")
                 .with("implementation", call.implementation.clone()));
+        }
+        if matches!(call.method.as_str(), "chosen" | "bound") {
+            let BoundParams { project, kind } = parse(call.args.clone())?;
+            let plugin = &call.caller.plugin;
+            self.watch
+                .asked(&*self.registry()?, plugin, &project, &kind);
         }
         match call.method.as_str() {
             "list" => {
@@ -491,6 +535,14 @@ impl ToolchainsPlugin {
             "bound" => {
                 let BoundParams { project, kind } = parse(call.args.clone())?;
                 to_value(self.registry()?.bound(&project, &kind)?)
+            }
+            "default" => {
+                let KindParams { kind } = parse(call.args.clone())?;
+                let default = match kind {
+                    Some(kind) => self.registry()?.default_of(&kind)?,
+                    None => None,
+                };
+                to_value(default)
             }
             other => Err(Error::new("toolchains.service-method").with("method", other)),
         }
@@ -516,6 +568,10 @@ impl ToolchainsPlugin {
                 self.watch.recheck(host, &registry);
                 to_value(added)
             }
+            "toolchains/addFolder" => {
+                let FolderParams { kind, dir } = parse(params)?;
+                self.add_folder(host, &kind, &dir)
+            }
             "toolchains/remove" => {
                 let IdParams { id } = parse(params)?;
                 let id = ToolchainId::parse(&id)?;
@@ -525,6 +581,7 @@ impl ToolchainsPlugin {
                 if let Some(kind) = kind {
                     Self::changed(host, &kind);
                 }
+                self.watch.tell(host, &registry);
                 Ok(Value::Null)
             }
             "toolchains/setDefault" => {
@@ -535,6 +592,7 @@ impl ToolchainsPlugin {
                 if let Some(toolchain) = registry.get(&id)? {
                     Self::changed(host, &toolchain.kind);
                 }
+                self.watch.tell(host, &registry);
                 Ok(Value::Null)
             }
             "toolchains/find" => {
@@ -552,6 +610,7 @@ impl ToolchainsPlugin {
                         Some(json!({
                             "plugin": provider.plugin, "id": provider.id, "kind": kind,
                             "product": product,
+                            "downloads": provider.data.get("downloads") != Some(&Value::Bool(false)),
                         }))
                     })
                     .collect();

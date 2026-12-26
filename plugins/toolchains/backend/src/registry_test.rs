@@ -309,3 +309,68 @@ fn what_the_user_chose_for_a_project_goes_before_what_it_was_given() {
     let wrong = f.registry.choose("/work/app", &maven, Some(&chosen));
     assert_eq!(wrong.expect_err("kind").code(), "toolchain.unknown");
 }
+
+#[test]
+fn the_same_version_in_another_folder_is_another_toolchain() {
+    let f = fixture();
+    let (one, two) = (f.home("one"), f.home("two"));
+    let python = |home: &Path| toolchain("python", None, "3.12.1", Arch::X64, home);
+    let first = f.registry.add(python(&one)).expect("first").id;
+    let second = f.registry.add(python(&two)).expect("second").id;
+    assert_eq!(first.as_str(), "python:-:3.12.1:x64");
+    assert!(second.as_str().starts_with("python:-:3.12.1:x64:"));
+    assert_eq!(
+        ToolchainId::parse(second.as_str()).expect("id"),
+        second,
+        "an id that says its folder reads back"
+    );
+    // Found again, each stays what it was.
+    for (home, id) in [(&two, &second), (&one, &first)] {
+        let again = f.registry.add(python(home)).expect("again");
+        assert_eq!((&again.id, again.updated), (id, true));
+    }
+    assert_eq!(f.registry.list(None).expect("list").len(), 2);
+
+    // One whose folder is gone gives its place.
+    std::fs::remove_dir_all(&one).expect("remove");
+    let third = f.registry.add(python(&f.home("three"))).expect("third").id;
+    assert_eq!(third, first);
+}
+
+#[test]
+fn a_folder_may_hold_toolchains_of_several_kinds() {
+    let f = fixture();
+    let home = f.home("shared");
+    for kind in ["go", "node"] {
+        let added = f.registry.add(toolchain(kind, None, "1", Arch::X64, &home));
+        assert!(added.expect("add").replaced.is_empty());
+    }
+    assert_eq!(f.registry.list(None).expect("list").len(), 2);
+}
+
+#[test]
+fn a_projects_choice_follows_an_upgrade_in_its_folder() {
+    let f = fixture();
+    let home = f.home("node");
+    let node = |version: &str| toolchain("node", None, version, Arch::X64, &home);
+    let old = f.registry.add(node("22.1.0")).expect("old").id;
+    let kind = ToolchainKind::new("node").expect("kind");
+    f.registry.choose("/p", &kind, Some(&old)).expect("choose");
+    let new = f.registry.add(node("22.2.0")).expect("new").id;
+    let chosen = f.registry.chosen("/p", &kind).expect("chosen");
+    assert_eq!(chosen.map(|toolchain| toolchain.id), Some(new));
+}
+
+#[test]
+fn what_a_project_no_longer_asks_for_is_not_kept() {
+    let f = fixture();
+    let go = f.add("go", None, "1.22.0", Arch::X64);
+    let jdk = f.add("jdk", None, "21", Arch::X64);
+    f.registry.bind("/p", &go).expect("bind");
+    f.registry.bind("/p", &jdk).expect("bind");
+    let kind = |name: &str| ToolchainKind::new(name).expect("kind");
+    f.registry.keep_bound("/p", &[kind("jdk")]).expect("keep");
+    let bound = |name: &str| f.registry.bound("/p", &kind(name)).expect("bound");
+    assert!(bound("go").is_none());
+    assert!(bound("jdk").is_some());
+}

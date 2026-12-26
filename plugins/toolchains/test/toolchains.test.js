@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { byKind, shownKinds, defaultVersion, displayName, megabytes, mergeOptions, productName, projectOptions } from "../ui/toolchains.js";
+import { byKind, shownKinds, defaultVersion, displayName, downloadable, megabytes, mergeOptions, productName, projectOptions } from "../ui/toolchains.js";
 
 test("options of several providers merge without repeats", () => {
   const merged = mergeOptions([
@@ -60,6 +60,7 @@ test("toolchains group by kind and sizes read in megabytes", () => {
 
 test("names show the vendor capitalized", () => {
   assert.equal(displayName({ vendor: "temurin", version: "21.0.5+11" }), "Temurin 21.0.5+11");
+  assert.equal(displayName({ vendor: "llvm", version: "17.0.6" }), "LLVM 17.0.6");
   assert.equal(displayName({ vendor: null, version: "3.9.9" }), "3.9.9");
 });
 
@@ -94,4 +95,17 @@ test("a project chooses among the toolchains that are there, first what it asks 
     ["auto Zulu 11", "Zulu 21 · x64", "Zulu 11 · x64"],
   );
   assert.equal(projectOptions(entries, { chosen: "a", used: "a" }, automatic)[0]?.label, "auto null");
+});
+
+test("toolchains called the same are told apart by their folders", () => {
+  const entry = (/** @type {string} */ id, /** @type {string} */ version) =>
+    /** @type {any} */ ({ id, version, vendor: null, arch: "aarch64", home: `/sdk/${id}`, missing: false });
+  const labels = projectOptions([entry("a", "3.12.1"), entry("b", "3.12.1"), entry("c", "3.11.0")], undefined, () => "auto").map((o) => o.label);
+  assert.deepEqual(labels, ["auto", "3.12.1 · aarch64 · /sdk/a", "3.12.1 · aarch64 · /sdk/b", "3.11.0 · aarch64"]);
+});
+
+test("a kind can be downloaded unless its providers say they have none", () => {
+  const providers = [{ kind: "go", downloads: false }, { kind: "jdk" }];
+  assert.equal(downloadable("go", providers), false);
+  assert.equal(downloadable("jdk", providers), true);
 });

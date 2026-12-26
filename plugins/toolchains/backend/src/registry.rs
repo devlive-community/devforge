@@ -1,7 +1,8 @@
 //! The toolchains known on this machine, kept in the plugin's own SQLite database, with one
 //! default per kind.
 //!
-//! A folder holds one toolchain: adding one whose home another already has replaces that one.
+//! A folder holds one toolchain of a kind: adding one whose home another of the kind already has
+//! replaces that one.
 //! Toolchains whose folder has gone are kept (an unplugged drive comes back) and listed as
 //! missing; they never answer a requirement.
 //!
@@ -175,8 +176,9 @@ impl Registry {
     }
 
     /// Records `toolchain` under the id its kind, vendor, version and architecture make, in
-    /// place of any toolchain with the same id or the same folder. A default pointing at a
-    /// replaced toolchain moves to the new one when it is of the same kind.
+    /// place of any of its kind in the same folder. One of the same id in another folder is
+    /// replaced only when that folder is gone; else the id says the folder, too. A default
+    /// or a project's choice of a replaced toolchain moves to the new one.
     pub fn add(&self, mut toolchain: Toolchain) -> Result<Added> {
         if !toolchain.home.is_dir() {
             return Err(Error::new("toolchain.home-missing")
@@ -189,6 +191,12 @@ impl Registry {
             toolchain.arch,
         );
         let home = home_key(&toolchain.home);
+        let elsewhere = self
+            .get(&toolchain.id)?
+            .is_some_and(|other| other.home.is_dir() && home_key(&other.home) != home);
+        if elsewhere {
+            toolchain.id = toolchain.id.at(&home);
+        }
         let data = to_json(&toolchain)?;
         let id = toolchain.id.clone();
         self.store.transaction(|tx| {
@@ -202,30 +210,31 @@ impl Registry {
                 .map_err(|e| sql_error(&e))?
                 .is_some();
             let mut statement = tx
-                .prepare("SELECT id, kind FROM toolchains WHERE home = ?1 AND id <> ?2")
+                .prepare("SELECT id FROM toolchains WHERE home = ?1 AND kind = ?2 AND id <> ?3")
                 .map_err(|e| sql_error(&e))?;
             let others = statement
-                .query_map(params![home, id.as_str()], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                .query_map(params![home, toolchain.kind.as_str(), id.as_str()], |row| {
+                    row.get::<_, String>(0)
                 })
                 .map_err(|e| sql_error(&e))?
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|e| sql_error(&e))?;
             drop(statement);
             let mut replaced = Vec::new();
-            for (other, kind) in others {
+            for other in others {
                 tx.execute("DELETE FROM toolchains WHERE id = ?1", params![other])
                     .map_err(|e| sql_error(&e))?;
-                let follows = kind == toolchain.kind.as_str();
-                tx.execute(
-                    if follows {
-                        "UPDATE toolchain_defaults SET id = ?2 WHERE id = ?1"
-                    } else {
-                        "DELETE FROM toolchain_defaults WHERE id = ?1"
-                    },
-                    params![other, id.as_str()],
-                )
-                .map_err(|e| sql_error(&e))?;
+                for table in [
+                    "toolchain_defaults",
+                    "project_toolchains",
+                    "project_choices",
+                ] {
+                    tx.execute(
+                        &format!("UPDATE {table} SET id = ?2 WHERE id = ?1"),
+                        params![other, id.as_str()],
+                    )
+                    .map_err(|e| sql_error(&e))?;
+                }
                 replaced.push(ToolchainId::parse(&other)?);
             }
             tx.execute(
@@ -305,6 +314,31 @@ impl Registry {
                 .map_err(|e| sql_error(&e))
         })?;
         Ok(())
+    }
+
+    /// Takes back what `project` was given of kinds other than `kinds`.
+    pub fn keep_bound(&self, project: &str, kinds: &[ToolchainKind]) -> Result<()> {
+        self.store.transaction(|tx| {
+            let mut statement = tx
+                .prepare("SELECT kind FROM project_toolchains WHERE project = ?1")
+                .map_err(|e| sql_error(&e))?;
+            let had = statement
+                .query_map(params![project], |row| row.get::<_, String>(0))
+                .map_err(|e| sql_error(&e))?
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|e| sql_error(&e))?;
+            drop(statement);
+            for kind in had {
+                if kinds.iter().all(|kept| kept.as_str() != kind) {
+                    tx.execute(
+                        "DELETE FROM project_toolchains WHERE project = ?1 AND kind = ?2",
+                        params![project, kind],
+                    )
+                    .map_err(|e| sql_error(&e))?;
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Makes `project` use toolchain `id` of `kind` whatever it asks for; none leaves it to

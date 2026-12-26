@@ -3,8 +3,8 @@
 //
 // The host loads this file as a UI module and shows it as a page of the settings dialog. It
 // talks to this plugin's own process (backend/) through `sdk.backend`: `toolchains/list`,
-// `providers`, `choices` and `choose` (what the window's project uses), `detect`, `setDefault`, `remove`, `remoteOptions`, `listRemote`, `install`, and
-// the event `toolchains.changed`.
+// `providers`, `choices` and `choose` (what the window's project uses), `detect`, `addFolder`,
+// `setDefault`, `remove`, `remoteOptions`, `listRemote`, `install`, and the event `toolchains.changed`.
 //
 // What a provider offers for download is the provider's to define; the dialog understands the
 // common shape: options `{vendors?: [{id, name}], versions?: [{major, support, earlyAccess}]}`,
@@ -16,7 +16,7 @@
  * @typedef {{ type: "detected", how: string } | { type: "downloaded", url: string, sha256: string } | { type: "manual" }} Source
  * @typedef {{ id: string, kind: string, vendor: string | null, version: string, arch: string, home: string,
  *   source: Source, features: string[], missing: boolean, default: boolean }} Entry
- * @typedef {{ plugin: string, id: string | null, kind: string, product?: string | null }} Provider
+ * @typedef {{ plugin: string, id: string | null, kind: string, product?: string | null, downloads?: boolean }} Provider
  * @typedef {{ project: string | null, choices: Record<string, { chosen: string | null, used: string | null }> }} Choices
  * @typedef {{ id: string, name: string }} Vendor
  * @typedef {{ major: number, support?: string, earlyAccess?: boolean }} Major
@@ -95,11 +95,23 @@ export function productName(kind, providers) {
 }
 
 /**
+ * Whether a provider of `kind` offers toolchains to download.
+ * @param {string} kind
+ * @param {{ kind: string, downloads?: boolean }[]} providers
+ */
+export function downloadable(kind, providers) {
+  return providers.some((p) => p.kind === kind && p.downloads !== false);
+}
+
+/** Vendors that do not write their name with just a capital. */
+const VENDORS = /** @type {Record<string, string>} */ ({ gcc: "GCC", llvm: "LLVM", pypy: "PyPy" });
+
+/**
  * How a toolchain is named in the list: its vendor (capitalized) and version.
  * @param {{ vendor: string | null, version: string }} entry
  */
 export function displayName(entry) {
-  const vendor = entry.vendor ? entry.vendor.charAt(0).toUpperCase() + entry.vendor.slice(1) : null;
+  const vendor = entry.vendor ? VENDORS[entry.vendor] ?? entry.vendor.charAt(0).toUpperCase() + entry.vendor.slice(1) : null;
   return [vendor, entry.version].filter(Boolean).join(" ");
 }
 
@@ -111,10 +123,12 @@ export function displayName(entry) {
  * @param {(name: string | null) => string} automatic
  */
 export function projectOptions(entries, choice, automatic) {
+  const there = entries.filter((entry) => !entry.missing);
+  const label = (/** @type {Entry} */ entry) => `${displayName(entry)} · ${entry.arch}`;
   const used = choice && !choice.chosen ? entries.find((entry) => entry.id === choice.used) : undefined;
   return [
     { value: AUTOMATIC, label: automatic(used ? displayName(used) : null) },
-    ...entries.filter((entry) => !entry.missing).map((entry) => ({ value: entry.id, label: `${displayName(entry)} · ${entry.arch}` })),
+    ...there.map((entry) => ({ value: entry.id, label: label(entry) + (there.some((other) => other !== entry && label(other) === label(entry)) ? ` · ${entry.home}` : "") })),
   ];
 }
 
@@ -188,7 +202,7 @@ export default function define(sdk) {
         ),
         h(
           "div",
-          { style: { ...text.subtle, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+          { title: entry.home, style: { ...text.subtle, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
           entry.home,
         ),
         h("div", { style: { ...text.muted, marginTop: 1, fontSize: 11 } }, sourceText(entry.source)),
@@ -366,6 +380,7 @@ export default function define(sdk) {
     const [detecting, setDetecting] = React.useState(false);
     const [opening, setOpening] = React.useState(/** @type {string | null} */ (null));
     const [dialog, setDialog] = React.useState(/** @type {{ kind: string, offer: { vendors: Vendor[], versions: Major[] } } | null} */ (null));
+    const [adding, setAdding] = React.useState(false);
     const [removing, setRemoving] = React.useState(/** @type {Entry | null} */ (null));
     const [tab, setTab] = React.useState(/** @type {string | null} */ (null));
     const [own, setOwn] = React.useState(/** @type {Choices} */ ({ project: null, choices: {} }));
@@ -402,6 +417,23 @@ export default function define(sdk) {
         report(reason);
       } finally {
         setDetecting(false);
+      }
+    }
+
+    /** @param {string} kind */
+    async function addFolder(kind) {
+      const dir = await sdk.pickFolder().catch(report);
+      if (!dir) return;
+      setAdding(true);
+      try {
+        const added = /** @type {{ id: string }} */ (await backend.call("toolchains/addFolder", { kind, dir }));
+        const entry = /** @type {Entry | null} */ (await backend.call("toolchains/get", { id: added.id }));
+        ui["toast"]({ title: t("add.done", { name: entry ? displayName(entry) : dir }), tone: "success" });
+        await load();
+      } catch (reason) {
+        report(reason);
+      } finally {
+        setAdding(false);
       }
     }
 
@@ -515,7 +547,7 @@ export default function define(sdk) {
                           value: own.choices[kind]?.chosen ?? AUTOMATIC,
                           onValueChange: (/** @type {string} */ id) => choose(kind, id),
                           options: projectOptions(list, own.choices[kind], (name) =>
-                            name ? t("project.automaticNow", { name }) : t("project.automatic"),
+                            !downloadable(kind, providers) ? t("project.found") : name ? t("project.automaticNow", { name }) : t("project.automatic"),
                           ),
                           "aria-label": t("project.uses"),
                         }),
@@ -523,10 +555,12 @@ export default function define(sdk) {
                     )
                   : null,
                 h("span", { style: { flex: 1 } }),
-                h(ui["Button"], { size: "sm", variant: "ghost", onClick: () => openDownload(kind), loading: opening === kind }, t("action.download")),
+                h(ui["Button"], { size: "sm", variant: "ghost", onClick: () => addFolder(kind), loading: adding }, t("action.addFolder")),
+                downloadable(kind, providers) &&
+                  h(ui["Button"], { size: "sm", variant: "ghost", onClick: () => openDownload(kind), loading: opening === kind }, t("action.download")),
               ),
               list.length === 0
-                ? h("p", { style: { ...text.muted, padding: "10px 0" } }, t("empty.kind", { kind: kindName(kind, providers) }))
+                ? h("p", { style: { ...text.muted, padding: "10px 0" } }, t(downloadable(kind, providers) ? "empty.kind" : "empty.local", { kind: kindName(kind, providers) }))
                 : list.map((entry) => h(Row, { key: entry.id, entry, onDefault: () => makeDefault(entry), onRemove: () => setRemoving(entry) })),
             ),
           ),
