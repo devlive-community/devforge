@@ -63,6 +63,7 @@ mod context;
 mod framing;
 mod jsonrpc;
 mod pool;
+pub mod project_files;
 pub mod roots;
 mod serial;
 mod serve;

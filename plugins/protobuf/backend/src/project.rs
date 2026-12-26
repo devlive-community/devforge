@@ -2,19 +2,13 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant, SystemTime};
+use std::sync::Arc;
 
-use devforge_process_sdk::roots::{MAX_FOLDERS, SKIPPED};
+use devforge_process_sdk::project_files::ProjectFiles;
+pub use devforge_process_sdk::project_files::Texts;
 
 use crate::parse::{File, Import, Item, Span, parse};
 
-const ENDING: &str = "proto";
-/// A larger file is generated.
-const MAX_BYTES: u64 = 4 * 1024 * 1024;
-const MAX_FILES: usize = 5000;
-/// How long a list of a project's files is used before its folders are looked in again.
-const LISTED: Duration = Duration::from_secs(5);
 /// How many imports of imports are followed.
 const MAX_DEPTH: usize = 32;
 
@@ -36,83 +30,15 @@ impl Proto {
     }
 }
 
-/// When a file was changed, and its length.
-type Stamp = (SystemTime, u64);
-type Known = HashMap<PathBuf, (Stamp, Arc<Proto>)>;
-/// Texts of files by path.
-pub type Texts = HashMap<PathBuf, String>;
-
-#[derive(Debug, Default)]
-struct Project {
-    listed: Option<Instant>,
-    paths: Vec<PathBuf>,
-}
-
 /// The files of the projects asked about.
-#[derive(Debug, Default)]
-pub struct Projects {
-    known: Mutex<HashMap<PathBuf, Project>>,
-    read: Arc<Mutex<Known>>,
-}
+#[derive(Debug, Clone)]
+pub struct Projects(Arc<ProjectFiles<Proto>>);
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|p| p.into_inner())
-}
-
-/// Whether the file at `path` is one of ours.
-pub fn is_proto(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(ENDING))
-}
-
-/// The files in and below `root`, sorted. Hidden folders and build output are not looked in,
-/// and links are not followed.
-fn list(root: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut pending = vec![root.to_path_buf()];
-    let mut looked = 0;
-    while let Some(folder) = pending.pop() {
-        looked += 1;
-        if looked > MAX_FOLDERS || found.len() >= MAX_FILES {
-            break;
-        }
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if kind.is_dir() {
-                if !name.starts_with('.') && !SKIPPED.contains(&name.as_ref()) {
-                    pending.push(entry.path());
-                }
-            } else if kind.is_file() && is_proto(Path::new(name.as_ref())) {
-                found.push(entry.path());
-            }
-        }
+impl Default for Projects {
+    fn default() -> Self {
+        let ends = |name: &str| name.to_ascii_lowercase().ends_with(".proto");
+        Self(Arc::new(ProjectFiles::new(ends, Proto::new)))
     }
-    found.sort();
-    found.truncate(MAX_FILES);
-    found
-}
-
-/// The file at `path`, read again only when it changed.
-fn load(known: &Mutex<Known>, path: &Path) -> Option<Arc<Proto>> {
-    let data = std::fs::metadata(path).ok()?;
-    if data.len() > MAX_BYTES || !data.is_file() {
-        return None;
-    }
-    let changed = data.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-    let stamp = (changed, data.len());
-    if let Some((then, proto)) = lock(known).get(path)
-        && *then == stamp
-    {
-        return Some(Arc::clone(proto));
-    }
-    let bytes = std::fs::read(path).ok()?;
-    let proto = Arc::new(Proto::new(path, &String::from_utf8_lossy(&bytes)));
-    lock(known).insert(path.to_path_buf(), (stamp, Arc::clone(&proto)));
-    Some(proto)
 }
 
 /// Where the compiler keeps the files of `google/protobuf`: beside its own folder.
@@ -134,31 +60,18 @@ fn includes() -> Vec<PathBuf> {
 }
 
 impl Projects {
+    pub fn files(&self) -> &ProjectFiles<Proto> {
+        &self.0
+    }
+
     /// The files of the project at `root`, the one at `path` first, read from `text` as the
     /// editor has it; `unsaved` is what editors have of others.
     pub fn world(&self, root: Option<&Path>, path: &Path, text: &str, unsaved: &Texts) -> World {
-        let mut files = vec![Arc::new(Proto::new(path, text))];
-        if let Some(root) = root {
-            let paths = {
-                let mut known = lock(&self.known);
-                let project = known.entry(root.to_path_buf()).or_default();
-                if project.listed.is_none_or(|at| at.elapsed() >= LISTED) {
-                    project.paths = list(root);
-                    project.listed = Some(Instant::now());
-                }
-                project.paths.clone()
-            };
-            let others = paths.iter().filter(|other| *other != path);
-            files.extend(others.filter_map(|other| match unsaved.get(other) {
-                Some(text) => Some(Arc::new(Proto::new(other, text))),
-                None => load(&self.read, other),
-            }));
-        }
         World {
-            files,
+            files: self.0.all(root, path, text, unsaved),
             root: root.map(Path::to_path_buf),
             includes: includes(),
-            read: Arc::clone(&self.read),
+            projects: self.clone(),
         }
     }
 }
@@ -169,7 +82,7 @@ pub struct World {
     pub files: Vec<Arc<Proto>>,
     root: Option<PathBuf>,
     includes: Vec<PathBuf>,
-    read: Arc<Mutex<Known>>,
+    projects: Projects,
 }
 
 /// What a file sees: itself, what it imports, and what those import publicly.
@@ -216,7 +129,7 @@ impl World {
             return Some(Arc::clone(found));
         }
         let mut below = self.includes.iter().map(|folder| folder.join(wanted));
-        below.find_map(|path| load(&self.read, &path))
+        below.find_map(|path| self.projects.0.load(&path))
     }
 
     pub fn visible(&self, proto: &Arc<Proto>) -> Visible {

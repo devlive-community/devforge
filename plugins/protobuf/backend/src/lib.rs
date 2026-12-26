@@ -7,15 +7,13 @@ pub mod project;
 pub mod service;
 pub mod structure;
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Cx, Plugin};
 use serde_json::{Value, json};
 
-use crate::project::{Projects, Texts, World, is_proto};
+use crate::project::{Projects, World};
 
 const DOCUMENT_SAVED: &str = "platform.document.saved";
 
@@ -23,8 +21,6 @@ const DOCUMENT_SAVED: &str = "platform.document.saved";
 #[derive(Debug, Default)]
 pub struct ProtobufPlugin {
     projects: Projects,
-    /// The project each folder asked about is in.
-    roots: Mutex<HashMap<PathBuf, PathBuf>>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -74,38 +70,6 @@ pub fn answer(world: &World, method: &str, offset: usize, new_name: &str) -> Res
     })
 }
 
-impl ProtobufPlugin {
-    /// The open project `path` is in, the nearest.
-    fn root(&self, cx: &Cx, path: &Path) -> Option<PathBuf> {
-        let mut roots = self.roots.lock().unwrap_or_else(|p| p.into_inner());
-        let folder = path.parent()?;
-        if let Some(root) = roots.get(folder) {
-            return Some(root.clone());
-        }
-        let opened = |folder: &&Path| {
-            cx.request("workspace/get", json!({ "project": folder }))
-                .is_ok_and(|project| !project.is_null())
-        };
-        let root = folder.ancestors().find(opened)?.to_path_buf();
-        roots.insert(folder.to_path_buf(), root.clone());
-        Some(root)
-    }
-}
-
-/// What editors have of the files that may differ from the disk.
-fn open_texts(cx: &Cx, but: &Path) -> Texts {
-    let mut texts = Texts::new();
-    for path in cx.host().open_documents().unwrap_or_default() {
-        if is_proto(&path)
-            && path != but
-            && let Ok(Some(text)) = cx.host().editor_text(&path)
-        {
-            texts.insert(path, text);
-        }
-    }
-    texts
-}
-
 impl Plugin for ProtobufPlugin {
     fn call_extension(
         &self,
@@ -126,19 +90,16 @@ impl Plugin for ProtobufPlugin {
             new_name,
         } = serde_json::from_value(args)
             .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
-        let root = self.root(cx, &path);
-        let unsaved = open_texts(cx, &path);
+        let root = self.projects.files().root(cx, &path);
+        let unsaved = self.projects.files().unsaved(cx, &path);
         let world = self.projects.world(root.as_deref(), &path, &text, &unsaved);
         answer(&world, method, offset, &new_name)
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
         // What one file declares decides what is a mistake in another.
-        if topic == DOCUMENT_SAVED
-            && event["path"]
-                .as_str()
-                .is_some_and(|p| is_proto(Path::new(p)))
-        {
+        let ours = |path: &str| self.projects.files().is_one(Path::new(path));
+        if topic == DOCUMENT_SAVED && event["path"].as_str().is_some_and(ours) {
             let _ = cx.host().structure_changed();
         }
     }
