@@ -775,6 +775,39 @@ impl Host {
         Ok(answer["running"].as_array().cloned().unwrap_or_default())
     }
 
+    /// The files named one of `names` (ignoring ASCII case) in the project `window` shows,
+    /// absolute: its own files only, not those of its dependencies or build output.
+    pub fn project_files(&self, window: &str, names: &[&str]) -> Result<Vec<std::path::PathBuf>> {
+        let answer = self.request("project/files", json!({ "window": window, "names": names }))?;
+        serde_json::from_value(answer["paths"].clone())
+            .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
+    }
+
+    /// The lines of the file at `path` (its text `text`) that some plugin's run configurations
+    /// can run: `[{line, name, type, …}]`, lines counted from 0.
+    pub fn run_places(
+        &self,
+        window: &str,
+        path: &std::path::Path,
+        text: &str,
+    ) -> Result<Vec<Value>> {
+        let place = json!({ "window": window, "path": path, "text": text });
+        let answer = self.request("run/places", place)?;
+        Ok(answer.as_array().cloned().unwrap_or_default())
+    }
+
+    /// Runs what is at `line` of the file at `path` in `window`, as a click beside the line does.
+    pub fn run_here(
+        &self,
+        window: &str,
+        path: &std::path::Path,
+        text: &str,
+        line: usize,
+    ) -> Result<Value> {
+        let place = json!({ "window": window, "path": path, "text": text, "line": line });
+        self.request("run/here", place)
+    }
+
     /// The files open in editors, absolute.
     pub fn open_documents(&self) -> Result<Vec<std::path::PathBuf>> {
         let answer = self.request("editor/documents", json!({}))?;

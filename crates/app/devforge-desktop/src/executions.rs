@@ -489,6 +489,16 @@ impl Produced {
     }
 }
 
+/// A line of a file in the project of `window`.
+#[derive(Debug, Deserialize)]
+struct PluginPlace {
+    window: String,
+    path: PathBuf,
+    text: String,
+    #[serde(default)]
+    line: usize,
+}
+
 #[derive(Debug, Deserialize)]
 struct RunningParams {
     project: PathBuf,
@@ -972,11 +982,26 @@ impl Executions {
     /// What a plugin's code asks: `run/start {window, configuration: {name, type, options},
     /// debug?}` runs a configuration of one of the plugin's own types (`type` is its id within
     /// the plugin) in `window` without saving it, such as a goal a tool window offers.
-    /// `run/running` tells which programs run.
+    /// `run/running` tells which programs run. `run/places {window, path, text}` tells which lines
+    /// of a file run, whichever plugin runs them, and `run/here {window, path, text, line}` runs
+    /// one, as a click beside the line does.
     pub fn plugin_request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
         if method == "run/running" {
             let RunningParams { project } = from_value(params)?;
             return Ok(self.running(&project));
+        }
+        if method == "run/places" {
+            let place: PluginPlace = from_value(params)?;
+            return to_value(&self.places(&place.window, &place.path, &place.text)?);
+        }
+        if method == "run/here" {
+            let PluginPlace {
+                window,
+                path,
+                text,
+                line,
+            } = from_value(params)?;
+            return self.start_here(&window, &path, &text, line, None, Mode::Run);
         }
         if method != "run/start" {
             return Err(Error::new("process.rpc.method-not-found").with("method", method));

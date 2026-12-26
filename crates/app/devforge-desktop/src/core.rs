@@ -150,6 +150,7 @@ pub struct Core {
     file_decorations: Arc<crate::file_decorations::FileDecorations>,
     language_servers: Arc<LanguageServers>,
     executions: Arc<Executions>,
+    languages: Arc<Languages>,
     debugger: Arc<Debugger>,
     visited: Arc<crate::visited::Visited>,
     macros: Arc<crate::macros::Macros>,
@@ -865,6 +866,7 @@ impl Core {
             .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))
             .with_settings(Arc::clone(&settings))
             .with_executions(Arc::clone(&executions))
+            .with_search(Arc::clone(&search))
             .with_decorations(Arc::clone(&file_decorations))
             .with_checkers(Arc::clone(&file_checkers))
             .with_ai(Arc::clone(&ai_backend)),
@@ -1266,6 +1268,7 @@ impl Core {
             markers,
             console_filters,
             new_projects,
+            languages,
             generators,
             templates,
             refactorings,
@@ -1538,6 +1541,7 @@ impl Core {
         crate::ai_acp::serve(&self.ai_acp, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
+        self.languages.serve(&mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
         self.formatters.serve(&self.documents, &mut router)?;
         self.inline_completions

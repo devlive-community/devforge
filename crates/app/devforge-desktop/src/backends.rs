@@ -45,6 +45,7 @@ use crate::plugin_network::PluginNetwork;
 use crate::plugin_notices::Notices;
 use crate::plugins::Plugins;
 use crate::projects::Shell;
+use crate::search::Search;
 use crate::sessions::{Windows, from_value};
 use crate::settings::SettingsService;
 use crate::tasks::Tasks;
@@ -79,6 +80,8 @@ pub struct BackendEvents {
     settings: Option<Arc<SettingsService>>,
     /// For plugins running configurations of their own types (see `executions.rs`).
     executions: Option<Arc<Executions>>,
+    /// For plugins listing a project's files (see `search.rs`).
+    search: Option<Arc<Search>>,
     /// For plugins reading the indexes they declared (see `declared_indexes.rs`).
     indexes: Option<(Arc<DeclaredIndexes>, Arc<Indexing>)>,
     /// For plugins marking files (see `file_decorations.rs`).
@@ -108,6 +111,7 @@ impl BackendEvents {
             workspaces: None,
             settings: None,
             executions: None,
+            search: None,
             indexes: None,
             decorations: None,
             checkers: None,
@@ -150,6 +154,13 @@ impl BackendEvents {
     #[must_use]
     pub fn with_executions(mut self, executions: Arc<Executions>) -> Self {
         self.executions = Some(executions);
+        self
+    }
+
+    /// Lets plugins find a project's files by name with `project/files`.
+    #[must_use]
+    pub fn with_search(mut self, search: Arc<Search>) -> Self {
+        self.search = Some(search);
         self
     }
 
@@ -491,7 +502,29 @@ impl HostHandler for BackendEvents {
             let settings = self.settings.as_ref().ok_or_else(not_found)?;
             return settings.plugin_request(plugin, method, params);
         }
-        if matches!(method, "run/start" | "run/running") {
+        if method == "project/files" {
+            #[derive(Deserialize)]
+            struct Args {
+                window: String,
+                names: Vec<String>,
+            }
+            let search = self.search.as_ref().ok_or_else(not_found)?;
+            let Args { window, names } = from_value(params)?;
+            let (root, files) = search
+                .project_files(&window)
+                .ok_or_else(|| Error::new("search.project.none"))?;
+            let asked = |name: &str| names.iter().any(|n| n.eq_ignore_ascii_case(name));
+            let paths: Vec<std::path::PathBuf> = files
+                .iter()
+                .filter(|(_, name)| asked(name))
+                .map(|(path, _)| root.join(path))
+                .collect();
+            return Ok(serde_json::json!({ "paths": paths }));
+        }
+        if matches!(
+            method,
+            "run/start" | "run/running" | "run/places" | "run/here"
+        ) {
             let executions = self.executions.as_ref().ok_or_else(not_found)?;
             return executions.plugin_request(plugin, method, params);
         }
