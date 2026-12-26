@@ -131,6 +131,7 @@ fn the_official_plugins_declare_valid_languages() {
             "makefile",
             "nginx",
             "properties",
+            "protobuf",
             "python",
             "rust",
             "scss",

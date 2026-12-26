@@ -1,0 +1,38 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.protobuf"
+name = "plugin.protobuf.name"
+version = "0.1.0"
+license = "Apache-2.0"
+category = "language"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-protobuf{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "protobuf"
+extensions = [".proto"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"', "'"]
+escape = "\\"
+wordChars = "_"
+
+# Token colors, folds, the outline of messages, enums and services, and problems.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "protobuf"
+impl = "protobuf"
+extensions = [".proto"]
+
+# Types, imports and field numbers, over all files of the project.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "protobuf"
+language = "protobuf"
+impl = "protobuf"
+extensions = [".proto"]
+capabilities = ["completion", "definition", "references", "hover", "rename"]
+triggers = [".", "\"", "(", "<", "/"]

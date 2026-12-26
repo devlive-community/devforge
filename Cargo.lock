@@ -2299,6 +2299,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-protobuf-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-protocol"
 version = "0.2.0"
 dependencies = [
