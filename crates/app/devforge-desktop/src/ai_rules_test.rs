@@ -74,3 +74,53 @@ fn rules_written_for_another_agent_count_where_its_folder_is_chosen() {
     told.touch(root, &ignore, ["web/src/a.ts"]);
     assert_eq!(told.take().len(), 2);
 }
+
+#[test]
+fn rules_bring_along_the_files_they_name() {
+    let temp = project();
+    let root = temp.path();
+    let write = |path: &str, text: &str| std::fs::write(root.join(path), text).expect("write");
+    std::fs::create_dir_all(root.join("docs/more")).expect("folders");
+    write(
+        FILE,
+        "See @docs/style.md, and (@docs/more/tests.md).\n`@docs/no.md` and mail me@docs/no.md\n\
+         ```\n@docs/no.md\n```\n@secret/AGENTS.md @gone.md @../outside.md @docs\n",
+    );
+    write("docs/no.md", "Not this.\n");
+    // Relative to where it is said, and around in a circle.
+    write(
+        "docs/style.md",
+        "Short names. @more/tests.md @../AGENTS.md\n",
+    );
+    write("docs/more/tests.md", "Test it.\n");
+    let outside = root.parent().expect("parent").join("outside.md");
+    assert!(!outside.exists());
+    let (rules, told) = of_project(root, &Ignore::new(["secret/"]), &folders(None));
+    assert_eq!(told, [FILE, "docs/style.md", "docs/more/tests.md"]);
+    let rules = rules.expect("rules");
+    assert!(
+        rules.contains("<instructions path=\"docs/more/tests.md\">\nTest it.\n</instructions>")
+    );
+    assert!(
+        !rules.contains("Not this") && !rules.contains("Hidden"),
+        "{rules}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_named_file_that_leads_out_of_the_project_stays_there() {
+    let temp = project();
+    let elsewhere = tempfile::tempdir().expect("temp");
+    std::fs::write(elsewhere.path().join("key"), "private\n").expect("write");
+    std::os::unix::fs::symlink(elsewhere.path().join("key"), temp.path().join("link.md"))
+        .expect("link");
+    let absolute = elsewhere.path().join("key");
+    std::fs::write(
+        temp.path().join(FILE),
+        format!("@link.md @{}\n", absolute.display()),
+    )
+    .expect("rules");
+    let (_, told) = of_project(temp.path(), &Ignore::default(), &folders(None));
+    assert_eq!(told, [FILE]);
+}
