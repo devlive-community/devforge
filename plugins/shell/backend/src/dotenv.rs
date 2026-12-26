@@ -2,6 +2,7 @@
 //! `${NAME}` in values that are not in single quotes.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -252,17 +253,62 @@ pub fn definition(text: &str, offset: usize) -> Option<Span> {
     places(text, offset).0.first().copied()
 }
 
+/// Another file of variables in the folder of the one asked about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Beside {
+    pub path: PathBuf,
+    pub text: String,
+}
+
+/// Whether a file called `name` is one of variables.
+pub fn is_env(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name == ".env" || name.starts_with(".env.") || name.ends_with(".env")
+}
+
+/// The name at `offset` of `text`.
+fn name_at(text: &str, offset: usize) -> Option<&str> {
+    let env = read(text);
+    let names = env.entries.iter();
+    let mut names = names.flat_map(|e| std::iter::once(&e.name).chain(&e.uses));
+    names
+        .find(|span| span.touches(offset))
+        .map(|span| span.of(text))
+}
+
+/// Where files of `others` set the name at `offset`, or also use it when `used`.
+pub fn elsewhere<'a>(
+    text: &str,
+    offset: usize,
+    others: &'a [Beside],
+    used: bool,
+) -> Vec<(&'a Path, Span)> {
+    let Some(name) = name_at(text, offset) else {
+        return Vec::new();
+    };
+    let of = |other: &'a Beside| {
+        let entries = read(&other.text).entries;
+        let spans = entries.into_iter().flat_map(|entry| {
+            let uses = if used { entry.uses } else { Vec::new() };
+            std::iter::once(entry.name).chain(uses)
+        });
+        let same = spans.filter(|span| span.of(&other.text) == name);
+        same.map(|span| (other.path.as_path(), span))
+            .collect::<Vec<_>>()
+    };
+    others.iter().flat_map(of).collect()
+}
+
 pub fn references(text: &str, offset: usize) -> Vec<Span> {
     let (mut given, used) = places(text, offset);
-    if !given.is_empty() {
-        given.extend(used);
-    }
+    given.extend(used);
     given.sort_unstable();
     given
 }
 
-/// The names of the file after a `$`.
-pub fn complete(text: &str, offset: usize) -> Vec<Value> {
+/// After a `$` the names of the file and of the `others`; where a line begins those that only
+/// the others set.
+pub fn complete(text: &str, offset: usize, others: &[Beside]) -> Vec<Value> {
     if !text.is_char_boundary(offset) {
         return Vec::new();
     }
@@ -271,24 +317,50 @@ pub fn complete(text: &str, offset: usize) -> Vec<Value> {
         .map_or(0, |p| {
             p + text[p..].chars().next().map_or(1, char::len_utf8)
         });
-    let braced = text[..start].ends_with("${");
-    if !braced && !text[..start].ends_with('$') {
+    let env = read(text);
+    let commented = |span: &Span| span.start < offset && offset <= span.end;
+    if env.comments.iter().any(commented) {
         return Vec::new();
     }
-    let close = if braced && !text[offset..].starts_with('}') {
+    let braced = text[..start].ends_with("${");
+    let line = text[..start].rsplit('\n').next().unwrap_or_default();
+    let begins = matches!(line.trim(), "" | "export");
+    if !begins && !braced && !text[..start].ends_with('$') {
+        return Vec::new();
+    }
+    let rest = &text[offset..];
+    let after = if begins && !rest.trim_start_matches([' ', '\t']).starts_with('=') {
+        "="
+    } else if braced && !rest.starts_with('}') {
         "}"
     } else {
         ""
     };
+    // The name being typed is none of the file's yet.
+    let own = env.entries.iter().filter(|entry| entry.name.start != start);
+    let own: HashSet<&str> = own.map(|entry| entry.name.of(text)).collect();
     let mut seen = HashSet::new();
-    read(text)
-        .entries
-        .iter()
-        .map(|entry| entry.name.of(text))
-        .filter(|name| seen.insert(*name))
-        .map(|name| {
-            json!({ "label": name, "kind": "variable", "insert": format!("{name}{close}"),
-                "start": start, "end": offset })
+    let mut names: Vec<(String, Option<String>)> = Vec::new();
+    if !begins {
+        let entries = env.entries.iter().map(|entry| entry.name.of(text));
+        names.extend(entries.map(|name| (name.to_string(), None)));
+    }
+    for other in others {
+        let file = other.path.file_name();
+        let file = file.map(|file| file.to_string_lossy().into_owned());
+        for entry in read(&other.text).entries {
+            let name = entry.name.of(&other.text);
+            if !begins || !own.contains(name) {
+                names.push((name.to_string(), file.clone()));
+            }
+        }
+    }
+    names
+        .into_iter()
+        .filter(|(name, _)| seen.insert(name.clone()))
+        .map(|(name, file)| {
+            json!({ "label": name, "kind": "variable", "detail": file,
+                "insert": format!("{name}{after}"), "start": start, "end": offset })
         })
         .collect()
 }

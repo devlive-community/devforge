@@ -53,9 +53,34 @@ fn leads_and_completes() {
     let used = text.find("${HOST").expect("a use") + 3;
     assert_eq!(definition(text, used), Some(Span::new(0, 4)));
     assert_eq!(references(text, 1).len(), 2);
-    let items = complete(text, text.len() - 1);
+    let items = complete(text, text.len() - 1, &[]);
     assert_eq!(items[0]["insert"], "HOST");
-    assert!(complete(text, 2).is_empty());
+    assert!(complete(text, 5, &[]).is_empty());
+}
+
+#[test]
+fn files_beside_know_more_names() {
+    let others = [Beside {
+        path: ".env.example".into(),
+        text: "HOST=\nPORT=$HOST\n".into(),
+    }];
+    let inserts = |text: &str| -> Vec<String> {
+        let offset = text.find('|').expect("a mark");
+        let items = complete(&text.replacen('|', "", 1), offset, &others);
+        let insert = |item: &serde_json::Value| item["insert"].as_str().map(str::to_string);
+        items.iter().filter_map(insert).collect()
+    };
+    assert_eq!(inserts("HOST=a\n|"), ["PORT="]);
+    assert_eq!(inserts("export P|=1"), ["HOST", "PORT"]);
+    assert_eq!(inserts("A=${P|"), ["A}", "HOST}", "PORT}"]);
+    assert!(inserts("A=b|").is_empty() && inserts("# |").is_empty());
+    let text = "A=$PORT\nHOST=1\n";
+    let places = |offset, used| elsewhere(text, offset, &others, used).len();
+    assert_eq!(
+        (places(4, false), places(9, false), places(9, true)),
+        (1, 1, 2)
+    );
+    assert_eq!(definition(text, 4), None);
 }
 
 #[test]
@@ -64,7 +89,7 @@ fn any_text_is_read() {
     for (start, _) in text.char_indices() {
         for (end, _) in text.char_indices().filter(|(end, _)| *end >= start) {
             analyze(&text[start..end]);
-            complete(&text[start..end], end - start);
+            complete(&text[start..end], end - start, &[]);
         }
     }
 }

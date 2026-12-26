@@ -91,3 +91,20 @@ test("environment files and Nginx configurations say what is wrong", async () =>
     await app.close();
   }
 });
+
+test("a file of variables is completed with the names of those beside it", async () => {
+  const app = await open({ "app.env": "URL=http://${\n", ".env.example": "HOST=\nPORT=\n" });
+  const { page } = app;
+  try {
+    await openFile(page, "app.env", 1);
+    await page.locator(".cm-df-hl-property:visible", { hasText: "URL" }).waitFor();
+    await page.keyboard.type("P");
+    await page.getByRole("option", { name: /PORT/ }).first().click();
+    const line = page.locator(".cm-line:visible", { hasText: "URL=http://${PORT}" });
+    await line.waitFor();
+    await line.locator(".cm-df-hl-constant", { hasText: "PORT" }).click({ modifiers: ["ControlOrMeta"] });
+    await page.getByRole("tab", { name: ".env.example" }).waitFor();
+  } finally {
+    await app.close();
+  }
+});
