@@ -69,6 +69,7 @@ export function sdkFor(plugin: string): PluginUiSdk {
     showMerge,
     openFile: (path, at) => void openFile(path, at ? { reveal: { line: at.line, from: at.from, to: at.to } } : {}),
     openToolWindow: (id) => openToolWindow((window) => window.id === id),
+    openProject: (path) => call("project/open", { path }).then(() => undefined),
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
     linksIn,
     applyChanges: (set) => refactor(set, plugin, false, "change"),

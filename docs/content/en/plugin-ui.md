@@ -105,6 +105,8 @@ export default function define(sdk) {
 
 `sdk.pickFile()` and `sdk.saveFile(name)` open the system file dialogs. They return the full path of the file the user chose, or `null` when the user cancels. The plugin's own backend code reads or writes the file.
 
+`sdk.openProject(path)` opens a folder as a project in its own window, or shows the window that already has it.
+
 `sdk.applyChanges({ title, changes })` edits files as one change that the user can undo. Each entry of `changes` has a `path`, `kind: "edit"`, and `edits` with `start` and `end` in bytes, the `old` text, and the new `text`. A file open in an editor is changed there and left unsaved.
 
 `sdk.linksIn(line, folder)` finds the files and web addresses in a line of a program's output, as the run console does. Each link has `start` and `end` in the line and `open()`. `folder` is where the program ran.

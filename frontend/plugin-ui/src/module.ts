@@ -69,6 +69,8 @@ export interface PluginUiSdk {
    * when there is none.
    */
   openToolWindow(id: string): void;
+  /** Opens the folder `path` as a project in its own window, or shows the window it has. */
+  openProject(path: string): Promise<void>;
   /** Opens an `http` or `https` address in the user's browser. */
   openUrl(url: string): Promise<void>;
   /**
