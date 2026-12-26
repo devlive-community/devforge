@@ -1,0 +1,33 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.logs"
+name = "plugin.logs.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It reads log
+# files piece by piece, so their size does not matter.
+runtime = "process"
+entry = "bin/{target}/devforge-logs{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# A log file as it grows: colored and filtered by level, with links to the code.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "viewer"
+anchor = "bottom"
+title = "toolwindow.viewer"
+icon = "scroll-text"
+button = false
+module = "ui/logs/index.js"
+
+[[actions]]
+id = "org.devlive.devforge.logs.open"
+command = "org.devlive.devforge.logs.viewer.open"
+text = "action.open"
+when = "window.kind == 'project'"
+groups = ["EditorTab.Popup.Path", "ProjectView.Popup.Path"]
+
+[permissions]
+ui = ["toolwindow", "ui-module"]

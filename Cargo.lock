@@ -2057,6 +2057,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-logs-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "encoding_rs",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-lombok-backend"
 version = "0.1.0"
 dependencies = [
