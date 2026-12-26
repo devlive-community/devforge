@@ -29,6 +29,14 @@ Open the Remote Projects tool window, choose **Add…**, and name the host (`use
 
 Use the title bar to run or stop a configuration. The Run tool window shows standard output and standard error. It also accepts input where the running process supports it. Each execution has its own state.
 
+## Read log files
+
+Install **Log Viewer** from the marketplace to read log files, however large. Right-click a file in the project or its tab and choose **Open in Log Viewer**, or open the **Logs** window at the bottom and choose any file on this computer.
+
+Warnings and errors are colored. Choose the least level to show, or type a text or a regular expression to see only the lines that contain it; the stack trace below an error stays with it. The line at the top stays in place when you change the filter. While **Follow** is on, the window keeps to the end as the program writes; scroll up to stop there. A log that is rotated is read again from its beginning. Click a file, a stack frame of your project’s code, or a web address to open it.
+
+The last line appears once it is complete. Only the first 4,000 bytes of a line are shown and searched.
+
 ## Read stack traces and threads
 
 Files of the project named in the output are links. To follow a stack trace, a thread dump, or a log from somewhere else, choose **Run › Show Pasted Output…** and paste it.
