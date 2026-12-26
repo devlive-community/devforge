@@ -1,3 +1,4 @@
 {
-  "plugin.lombok.name": "Lombok"
+  "plugin.lombok.name": "Lombok",
+  "plugin.lombok.description": "Understands the code Lombok generates"
 }

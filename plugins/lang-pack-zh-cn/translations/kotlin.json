@@ -1,5 +1,6 @@
 {
   "plugin.kotlin.name": "Kotlin",
+  "plugin.kotlin.description": "Kotlin：通过语言服务器提供语言支持，运行、测试和调试",
   "settings.title": "Kotlin",
   "settings.server": "语言服务器",
   "settings.server.hint": "kotlin-lsp 程序的完整路径，用于补全和检查 Kotlin 代码。留空时，如果 PATH 中有 kotlin-lsp 就使用它",

@@ -1,5 +1,6 @@
 {
   "plugin.ai-anthropic.name": "Claude",
+  "plugin.ai-anthropic.description": "在 AI 对话、Agent 和补全中使用 Anthropic 的 Claude 模型",
   "provider.anthropic": "Anthropic",
   "account.anthropic": "Anthropic API 密钥",
   "model.opus": "Claude Opus 5.5",

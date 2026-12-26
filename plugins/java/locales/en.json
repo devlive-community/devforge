@@ -1,5 +1,6 @@
 {
   "plugin.java.name": "Java",
+  "plugin.java.description": "The Java language: completion, navigation, inspections and refactoring",
   "error.unknown": "Something went wrong ({code})",
   "syntax.expected": "Expected “{token}”",
   "syntax.unexpected": "This is not expected here",

@@ -1,5 +1,6 @@
 {
   "plugin.dubbo.name": "Dubbo",
+  "plugin.dubbo.description": "Dubbo：注册中心里的服务，以及调用它们",
   "toolwindow.dubbo": "Dubbo",
   "action.add": "新建连接",
   "action.refresh": "刷新",

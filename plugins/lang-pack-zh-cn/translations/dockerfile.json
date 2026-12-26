@@ -1,5 +1,6 @@
 {
   "plugin.dockerfile.name": "Dockerfile",
+  "plugin.dockerfile.description": "Dockerfile 的补全与检查",
   "error.unknown": "出了点问题（{code}）",
   "dockerfile.unknown-instruction": "没有 {name} 这个指令",
   "dockerfile.no-arguments": "{name} 缺少参数",

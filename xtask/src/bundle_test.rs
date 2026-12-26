@@ -1,10 +1,5 @@
-use std::path::{Path, PathBuf};
-
-use super::{
-    DEVELOPMENT, JarSpec, Library, Options, PackageManifest, exe_suffix, is_development, jdk_tool,
-    jvm_order, other_target, parse_jar_spec, parse_manifest, parse_options, provided_jar,
-    resolve_entry,
-};
+use super::*;
+use crate::shell::repo_root;
 
 #[test]
 fn reads_the_id_and_entry() {
@@ -183,14 +178,16 @@ fn options_name_the_build_and_the_repository() {
         parse_options(&args(&[])),
         Ok(Options {
             release: false,
-            from: None
+            from: None,
+            base: None
         })
     );
     assert_eq!(
         parse_options(&args(&["--from", "../other", "--release"])),
         Ok(Options {
             release: true,
-            from: Some(PathBuf::from("../other"))
+            from: Some(PathBuf::from("../other")),
+            base: None
         })
     );
     assert!(parse_options(&args(&["--from"])).is_err());
@@ -234,4 +231,39 @@ fn every_plugin_of_the_repository_can_be_loaded() {
         refused.contains("manifest.settings.invalid-key"),
         "{refused}"
     );
+}
+
+#[test]
+fn a_release_that_knows_a_marketplace_ships_the_base_only() {
+    let asked = |list: &[&str]| {
+        parse_options(&list.iter().map(|a| (*a).to_string()).collect::<Vec<_>>()).expect("options")
+    };
+    let known = |name: &str| {
+        name.starts_with("DEVFORGE_MARKETPLACE_")
+            .then(|| "x".to_string())
+    };
+    let empty = |_: &str| Some(" ".to_string());
+    assert!(base_only(&asked(&["--release"]), known));
+    assert!(!base_only(&asked(&["--release"]), empty));
+    assert!(!base_only(&asked(&[]), known));
+    assert!(!base_only(&asked(&["--release", "--all"]), known));
+    assert!(base_only(&asked(&["--base"]), empty));
+    assert!(parse_options(&["--base".to_string(), "--all".to_string()]).is_err());
+}
+
+#[test]
+fn the_base_is_among_the_shipped_plugins_and_needs_no_other() {
+    let list = read_list(&repo_root().join(LIST)).expect("list");
+    assert!(!list.base.is_empty());
+    let manifest = |folder: &String| {
+        let path = repo_root().join("plugins").join(folder).join("plugin.toml");
+        let text = std::fs::read_to_string(path).expect("manifest");
+        devforge_plugin_manifest::Manifest::parse(&text).expect("parse")
+    };
+    let ids: Vec<_> = list.base.iter().map(|f| manifest(f).id().clone()).collect();
+    for folder in &list.base {
+        for need in manifest(folder).dependencies.keys() {
+            assert!(ids.contains(need), "{folder} needs {need}");
+        }
+    }
 }

@@ -1,5 +1,6 @@
 {
   "plugin.rust.name": "Rust",
+  "plugin.rust.description": "Rust: language support through rust-analyzer, Cargo, tests and debugging",
   "settings.title": "Rust",
   "settings.cargo": "Cargo program",
   "settings.cargo.hint": "The cargo program to use. When empty, DevForge looks on the PATH and where rustup puts it",

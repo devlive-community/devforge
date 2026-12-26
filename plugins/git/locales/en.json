@@ -1,5 +1,6 @@
 {
   "plugin.git.name": "Git",
+  "plugin.git.description": "Commit, branches, history, merges and conflicts with Git",
   "toolwindow.commit": "Commit",
   "error.unknown": "Something went wrong ({code})",
   "error.git.not-installed": "Git was not found on this machine: install Git to see the project's changes",

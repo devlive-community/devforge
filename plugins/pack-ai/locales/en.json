@@ -1,0 +1,4 @@
+{
+  "plugin.pack-ai.name": "AI Pack",
+  "plugin.pack-ai.description": "AI chat, the Agent and completion with Anthropic models or any service that speaks the OpenAI protocol"
+}

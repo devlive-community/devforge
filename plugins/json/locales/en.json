@@ -1,5 +1,6 @@
 {
   "plugin.json.name": "JSON",
+  "plugin.json.description": "JSON: completion and checks by schema",
   "error.unknown": "Something went wrong ({code})",
   "settings.schemas": "Schemas",
   "settings.schemas.hint": "Schemas for files that do not name one: a list of entries, each with fileMatch (file name patterns such as package.json or **/conf/*.json) and url (the schema’s path or URL).",

@@ -1,5 +1,6 @@
 {
   "plugin.java-format-google.name": "Google Java 格式化",
+  "plugin.java-format-google.description": "用 google-java-format 格式化 Java 代码",
   "error.unknown": "出现问题（{code}）",
   "error.format.incomplete": "格式化工具安装不完整",
   "format.syntax-errors": "文件有语法错误，请先修复再格式化",

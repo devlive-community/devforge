@@ -1,3 +1,4 @@
 {
-  "plugin.ai-assistant.name": "AI 助手"
+  "plugin.ai-assistant.name": "AI 助手",
+  "plugin.ai-assistant.description": "结合项目上下文补全代码，并建议下一处修改"
 }

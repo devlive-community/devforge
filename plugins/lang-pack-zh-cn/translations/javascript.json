@@ -1,5 +1,6 @@
 {
   "plugin.javascript.name": "JavaScript 与 TypeScript",
+  "plugin.javascript.description": "JavaScript、TypeScript 和 Vue：语言支持、脚本、测试和调试",
   "settings.title": "JavaScript 与 TypeScript",
   "settings.server": "TypeScript 程序",
   "settings.server.hint": "TypeScript 7 或更高版本的原生 tsc 程序。留空则由 DevForge 下载",

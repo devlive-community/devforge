@@ -1,5 +1,6 @@
 {
   "plugin.vcs-hosting.name": "GitHub、GitLab 与 Gitee",
+  "plugin.vcs-hosting.description": "GitHub、GitLab 和 Gitee 的合并请求与议题",
   "toolwindow.pulls": "拉取请求",
   "settings.gitlabUrl": "自建 GitLab",
   "settings.gitlabUrl.hint": "自建 GitLab 的地址，例如 https://gitlab.example.com；该地址上的项目按 GitLab 处理",

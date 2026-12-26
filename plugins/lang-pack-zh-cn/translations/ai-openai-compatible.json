@@ -1,5 +1,6 @@
 {
   "plugin.ai-openai-compatible.name": "OpenAI 兼容模型",
+  "plugin.ai-openai-compatible.description": "使用任何兼容 OpenAI 协议的服务的模型，也可以是本机的",
   "provider.openai": "OpenAI",
   "provider.deepseek": "DeepSeek",
   "provider.qwen": "通义千问（DashScope）",

@@ -1,5 +1,6 @@
 {
   "plugin.spring-data.name": "Spring Data",
+  "plugin.spring-data.description": "Spring Data 仓库：查询的补全与检查",
   "query.unknown-property": "{type} 没有属性 {name}",
   "query.no-property": "这个查询方法没有写明属性",
   "query.arguments": "这个查询方法的条件需要 {expected} 个参数，但方法上有 {actual} 个",

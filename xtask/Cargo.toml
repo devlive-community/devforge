@@ -9,6 +9,7 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
+devforge-plugin-manager.workspace = true
 devforge-plugin-manifest.workspace = true
 devforge-plugin-repository.workspace = true
 devforge-plugin-sign.workspace = true

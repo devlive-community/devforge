@@ -1,5 +1,6 @@
 {
   "plugin.git.name": "Git",
+  "plugin.git.description": "用 Git 提交、管理分支、查看历史、合并和解决冲突",
   "toolwindow.commit": "提交",
   "error.unknown": "出了点问题（{code}）",
   "error.git.not-installed": "本机没有找到 Git：安装 Git 后才能查看项目的变更",

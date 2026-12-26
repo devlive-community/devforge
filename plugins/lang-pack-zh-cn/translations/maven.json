@@ -1,5 +1,6 @@
 {
   "plugin.maven.name": "Maven",
+  "plugin.maven.description": "Maven 项目：导入、目标、依赖和原型",
   "error.unknown": "出了点问题（{code}）",
   "error.maven.catalog-invalid": "无法读取 Maven 版本列表（{reason}）",
   "error.maven.catalog-unreachable": "无法获取 Maven 版本列表（{status}）",

@@ -1,5 +1,6 @@
 {
   "plugin.yaml.name": "YAML",
+  "plugin.yaml.description": "YAML: completion and checks by schema",
   "error.unknown": "Something went wrong ({code})",
   "yaml.unterminated-string": "The string is missing its closing quote",
   "yaml.unexpected": "Nothing here can be read as part of the document",

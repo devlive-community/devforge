@@ -1,5 +1,6 @@
 {
   "plugin.spring.name": "Spring",
+  "plugin.spring.description": "Spring Bean：导航、补全与检查",
   "marker.injected": "{count, plural, other {跳转到注入的 Bean（# 个候选）}}",
   "marker.injectedInto": "{count, plural, other {注入到 # 处}}",
   "toolwindow.endpoints": "端点",

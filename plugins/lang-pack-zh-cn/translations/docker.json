@@ -1,5 +1,6 @@
 {
   "plugin.docker.name": "Docker",
+  "plugin.docker.description": "Docker 容器、镜像、卷和 Compose",
   "toolwindow.docker": "Docker",
   "tabs.label": "Docker",
   "tabs.containers": "容器（{count}）",

@@ -1,10 +1,16 @@
-//! `cargo xtask bundle-plugins [--release] [--from <repository>]`: assembles the packages of the
+//! `cargo xtask bundle-plugins [--release] [--from <repository>] [--base | --all]`: assembles the packages of the
 //! plugins the desktop application ships with (crates/app/devforge-desktop/bundled-plugins.toml)
 //! into `target/bundled-plugins/<plugin id>/`.
 //!
 //! With `--from`, the plugins are those of another repository built on this one (its
 //! `plugins/` folders listed in its own `bundled-plugins.toml`, their code built in its own
 //! cargo workspace), assembled into its `target/bundled-plugins/`.
+//!
+//! An application that knows a marketplace ships with the list's `base` only: with `--base`, or
+//! with `--release` when `DEVFORGE_MARKETPLACE_URL` and `DEVFORGE_MARKETPLACE_ROOT` are set as
+//! they are for its build (`--all` bundles everything still). The other plugins of the list are
+//! named in `moved*.json` next to the packages, for the application to download those its user
+//! had with an earlier version.
 //!
 //! A plugin's package is its folder without its development files (see [`DEVELOPMENT`]) and
 //! without the cargo packages it holds (the crates its code is built from). A
@@ -42,14 +48,18 @@ pub const DEVELOPMENT: &[&str] = &[
 pub struct Options {
     pub release: bool,
     pub from: Option<PathBuf>,
+    /// Whether only the base plugins are bundled; `None` when it was not said.
+    pub base: Option<bool>,
 }
 
 /// The options of `args`.
 pub fn parse_options(args: &[String]) -> Result<Options, String> {
-    const USAGE: &str = "usage: cargo xtask bundle-plugins [--release] [--from <repository>]";
+    const USAGE: &str =
+        "usage: cargo xtask bundle-plugins [--release] [--from <repository>] [--base | --all]";
     let mut options = Options {
         release: false,
         from: None,
+        base: None,
     };
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -58,14 +68,30 @@ pub fn parse_options(args: &[String]) -> Result<Options, String> {
             "--from" if options.from.is_none() => {
                 options.from = Some(PathBuf::from(rest.next().ok_or(USAGE)?));
             }
+            "--base" | "--all" if options.base.is_none() => options.base = Some(arg == "--base"),
             _ => return Err(USAGE.into()),
         }
     }
     Ok(options)
 }
 
+/// Whether to bundle the base plugins only, when `asked` does not say: for a release that knows
+/// a marketplace, by what `variable` gives for the names of the environment.
+pub fn base_only(options: &Options, variable: impl Fn(&str) -> Option<String>) -> bool {
+    let set = |name: &str| variable(name).is_some_and(|value| !value.trim().is_empty());
+    options.base.unwrap_or_else(|| {
+        options.release && set("DEVFORGE_MARKETPLACE_URL") && set("DEVFORGE_MARKETPLACE_ROOT")
+    })
+}
+
 pub fn run_command(args: &[String]) -> Result<(), String> {
-    let Options { release, from } = parse_options(args)?;
+    let options = parse_options(args)?;
+    let base = base_only(&options, |name| std::env::var(name).ok());
+    let Options { release, from, .. } = options;
+    let moved_name = match from {
+        Some(_) => "moved-more.json",
+        None => "moved.json",
+    };
     let (root, list) = match from {
         Some(from) => {
             // Not canonicalize: on Windows its `\\?\` paths are none that javac reads.
@@ -76,11 +102,29 @@ pub fn run_command(args: &[String]) -> Result<(), String> {
         }
         None => (repo_root(), repo_root().join(LIST)),
     };
-    let list = read_list(&list)?;
+    let List {
+        plugins,
+        base: kept,
+    } = read_list(&list)?;
+    let (list, moved): (Vec<String>, Vec<String>) = plugins
+        .into_iter()
+        .partition(|folder| !base || kept.contains(folder));
     let output = root.join(OUTPUT);
     if output.exists() {
         fs::remove_dir_all(&output)
             .map_err(|e| format!("cannot clear {}: {e}", output.display()))?;
+    }
+    if !moved.is_empty() {
+        let ids = moved
+            .iter()
+            .map(|folder| Ok(read_manifest(&root.join("plugins").join(folder))?.id))
+            .collect::<Result<Vec<String>, String>>()?;
+        fs::create_dir_all(&output)
+            .map_err(|e| format!("cannot create {}: {e}", output.display()))?;
+        let text = serde_json::to_string(&ids).map_err(|e| e.to_string())?;
+        fs::write(output.join(moved_name), text)
+            .map_err(|e| format!("cannot write {moved_name}: {e}"))?;
+        println!("left to the marketplace: {}", moved.join(", "));
     }
     let mut java = Vec::new();
     for folder in list {
@@ -155,15 +199,27 @@ pub fn jvm_order(needs: &[(String, Vec<String>)]) -> Result<Vec<String>, String>
     Ok(done)
 }
 
-fn read_list(path: &Path) -> Result<Vec<String>, String> {
-    #[derive(serde::Deserialize)]
-    struct List {
-        plugins: Vec<String>,
-    }
+/// A `bundled-plugins.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct List {
+    pub plugins: Vec<String>,
+    /// Those of `plugins` an application that knows a marketplace ships with.
+    #[serde(default)]
+    pub base: Vec<String>,
+}
+
+pub fn read_list(path: &Path) -> Result<List, String> {
     let text =
         fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let list: List = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(list.plugins)
+    match list.base.iter().find(|name| !list.plugins.contains(name)) {
+        Some(name) => Err(format!(
+            "{}: base names {name}, plugins does not",
+            path.display()
+        )),
+        None => Ok(list),
+    }
 }
 
 /// What bundling needs of a plugin's manifest.

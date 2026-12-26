@@ -1,5 +1,6 @@
 {
   "plugin.kotlin.name": "Kotlin",
+  "plugin.kotlin.description": "Kotlin: language support through its language server, runs, tests and debugging",
   "settings.title": "Kotlin",
   "settings.server": "Language server",
   "settings.server.hint": "The full path of the kotlin-lsp program, which completes and checks Kotlin code. When empty, DevForge uses kotlin-lsp from the PATH if it is installed",

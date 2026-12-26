@@ -1,3 +1,4 @@
 {
-  "plugin.textmate.name": "语法高亮"
+  "plugin.textmate.name": "语法高亮",
+  "plugin.textmate.description": "通过 TextMate 语法为多种语言提供高亮"
 }

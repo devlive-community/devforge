@@ -1,5 +1,6 @@
 {
   "plugin.ai-openai-compatible.name": "OpenAI-compatible models",
+  "plugin.ai-openai-compatible.description": "Models of any service that speaks the OpenAI protocol, on this computer too",
   "provider.openai": "OpenAI",
   "provider.deepseek": "DeepSeek",
   "provider.qwen": "Qwen (DashScope)",

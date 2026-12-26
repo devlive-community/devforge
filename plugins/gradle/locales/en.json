@@ -1,5 +1,6 @@
 {
   "plugin.gradle.name": "Gradle",
+  "plugin.gradle.description": "Gradle projects: import, tasks and dependencies",
   "error.unknown": "Something went wrong ({code})",
   "error.gradle.catalog-invalid": "The list of Gradle releases could not be read ({reason})",
   "error.gradle.catalog-unreachable": "The list of Gradle releases could not be fetched ({status})",

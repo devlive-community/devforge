@@ -1,5 +1,6 @@
 {
   "plugin.messaging.name": "Kafka、RocketMQ 与 RabbitMQ",
+  "plugin.messaging.description": "Kafka、RabbitMQ 和 RocketMQ：主题、队列和消息",
   "toolwindow.messaging": "消息队列",
   "action.add": "新建连接",
   "action.refresh": "刷新",

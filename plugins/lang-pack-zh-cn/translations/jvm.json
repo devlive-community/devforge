@@ -1,5 +1,6 @@
 {
   "plugin.jvm.name": "JVM",
+  "plugin.jvm.description": "在 JVM 上运行程序，并查找本机的 JDK",
   "error.unknown": "出了点问题（{code}）",
   "error.jdk.catalog-invalid": "JDK 目录返回的内容无法读取（{reason}）",
   "error.jdk.package-unknown": "JDK 目录中没有安装包 {id}",

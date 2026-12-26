@@ -1,5 +1,6 @@
 {
   "plugin.java-test.name": "Java 测试",
+  "plugin.java-test.description": "运行 JUnit 和 TestNG 测试并展示结果",
   "run.junit.title": "JUnit",
   "run.junit.description": "运行一个类、一个方法、一个包或一个模块的 JUnit 测试，并以树形展示",
   "run.junit.scope": "运行",

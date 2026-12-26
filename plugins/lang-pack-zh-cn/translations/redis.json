@@ -1,5 +1,6 @@
 {
   "plugin.redis.name": "Redis",
+  "plugin.redis.description": "Redis：键、值和命令",
   "toolwindow.redis": "Redis",
   "action.add": "新建连接",
   "action.refresh": "刷新",

@@ -1,5 +1,6 @@
 {
   "plugin.java-coverage.name": "Java 覆盖率",
+  "plugin.java-coverage.description": "展示测试覆盖了哪些 Java 代码",
   "error.unknown": "出现问题（{code}）",
   "error.coverage.incomplete": "插件没有安装完整",
   "error.coverage.io": "无法使用 {path}（{reason}）",

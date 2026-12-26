@@ -1,5 +1,6 @@
 {
   "plugin.kubernetes.name": "Kubernetes",
+  "plugin.kubernetes.description": "Kubernetes 集群：资源、日志和清单",
   "toolwindow.kubernetes": "Kubernetes",
   "clusters.none": "kubectl 中还没有集群",
   "clusters.noneHint": "请先用 kubectl 或云服务商的命令添加集群，然后刷新",

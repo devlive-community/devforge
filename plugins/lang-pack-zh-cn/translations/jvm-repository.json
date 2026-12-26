@@ -1,5 +1,6 @@
 {
   "plugin.jvm-repository.name": "JVM 仓库",
+  "plugin.jvm-repository.description": "为其他插件在 Maven 仓库中查找依赖库",
   "task.sources": "正在下载 {count} 个源码 jar",
   "error.jvm-repository.no-home": "不知道用户主目录，无法找到本地仓库",
   "error.jvm-repository.no-data": "插件没有用于保存下载的数据目录",

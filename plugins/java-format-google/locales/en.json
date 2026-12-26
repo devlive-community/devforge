@@ -1,5 +1,6 @@
 {
   "plugin.java-format-google.name": "Google Java Format",
+  "plugin.java-format-google.description": "Formats Java code with google-java-format",
   "error.unknown": "Something went wrong ({code})",
   "error.format.incomplete": "The formatter is not installed completely",
   "format.syntax-errors": "The file has syntax errors; fix them before formatting it",

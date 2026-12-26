@@ -1,0 +1,4 @@
+{
+  "plugin.pack-web.name": "Web 开发包",
+  "plugin.pack-web.description": "JavaScript、TypeScript、Vue、CSS、JSON、YAML 和 nginx 配置"
+}

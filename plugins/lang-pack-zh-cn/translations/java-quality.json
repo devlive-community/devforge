@@ -1,5 +1,6 @@
 {
   "plugin.java-quality.name": "Java 代码质量",
+  "plugin.java-quality.description": "用 Checkstyle、PMD 和 SpotBugs 检查 Java 代码",
   "error.unknown": "出现问题（{code}）",
   "error.quality.incomplete": "插件安装不完整",
   "error.quality.io": "无法写入 {path}（{reason}）",

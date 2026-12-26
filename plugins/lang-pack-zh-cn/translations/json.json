@@ -1,5 +1,6 @@
 {
   "plugin.json.name": "JSON",
+  "plugin.json.description": "JSON：按 Schema 补全与检查",
   "error.unknown": "出了点问题（{code}）",
   "settings.schemas": "Schema 映射",
   "settings.schemas.hint": "为没有声明 schema 的文件指定 schema：一组条目，每项包含 fileMatch（文件名模式，例如 package.json 或 **/conf/*.json）和 url（schema 的路径或 URL）。",

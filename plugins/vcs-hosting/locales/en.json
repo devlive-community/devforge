@@ -1,5 +1,6 @@
 {
   "plugin.vcs-hosting.name": "GitHub, GitLab and Gitee",
+  "plugin.vcs-hosting.description": "Pull requests and issues of GitHub, GitLab and Gitee",
   "toolwindow.pulls": "Pull Requests",
   "settings.gitlabUrl": "Your own GitLab",
   "settings.gitlabUrl.hint": "The address of a GitLab of your own, such as https://gitlab.example.com; projects there are read as GitLab's",

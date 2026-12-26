@@ -1,5 +1,6 @@
 {
   "plugin.vulnerabilities.name": "依赖漏洞检查",
+  "plugin.vulnerabilities.description": "查找项目依赖中的已知漏洞",
   "toolwindow.vulnerabilities": "依赖漏洞",
   "settings.enabled": "检查依赖的已知漏洞",
   "settings.enabled.hint": "检查时会把项目依赖的名称和版本发送到下面的服务器。只有您点击检查时才会发送",

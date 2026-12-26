@@ -1,3 +1,4 @@
 {
-  "plugin.lombok.name": "Lombok"
+  "plugin.lombok.name": "Lombok",
+  "plugin.lombok.description": "识别 Lombok 生成的代码"
 }

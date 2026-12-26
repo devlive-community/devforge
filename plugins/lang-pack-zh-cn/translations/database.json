@@ -1,5 +1,6 @@
 {
   "plugin.database.name": "数据库工具",
+  "plugin.database.description": "数据库：浏览、查询、编辑数据、导入和导出",
   "toolwindow.database": "数据库",
   "task.download": "正在下载 {driver}",
   "tree.label": "数据库连接",

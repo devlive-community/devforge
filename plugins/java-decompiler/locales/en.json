@@ -1,5 +1,6 @@
 {
   "plugin.java-decompiler.name": "Java Decompiler",
+  "plugin.java-decompiler.description": "Shows the source of compiled Java classes",
   "error.unknown": "Something went wrong ({code})",
   "error.decompiler.path-invalid": "{path} is not a decompiled file",
   "error.decompiler.nested-archive": "Class files inside an archive within an archive cannot be decompiled ({path})",

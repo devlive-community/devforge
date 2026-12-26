@@ -1,5 +1,6 @@
 {
   "plugin.maven.name": "Maven",
+  "plugin.maven.description": "Maven projects: import, goals, dependencies and archetypes",
   "error.unknown": "Something went wrong ({code})",
   "error.maven.catalog-invalid": "The list of Maven releases could not be read ({reason})",
   "error.maven.catalog-unreachable": "The list of Maven releases could not be fetched ({status})",

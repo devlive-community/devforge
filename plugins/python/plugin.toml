@@ -3,6 +3,7 @@ schema = 1
 [plugin]
 id = "org.devlive.devforge.python"
 name = "plugin.python.name"
+category = "language"
 version = "0.1.0"
 license = "Apache-2.0"
 # The plugin's own process (backend/), built into the package for each target.

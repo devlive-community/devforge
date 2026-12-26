@@ -25,12 +25,12 @@ pub fn run_command(args: &[String]) -> Result<(), String> {
     let name = package_name(env!("CARGO_PKG_VERSION"), &triple)
         .ok_or_else(|| format!("no server for {triple}"))?;
 
-    let options: &[String] = if debug {
-        &[]
-    } else {
-        &["--release".to_string()]
-    };
-    bundle::run_command(options)?;
+    // All of them: that computer's core downloads none.
+    let mut options = vec!["--all".to_string()];
+    if !debug {
+        options.push("--release".to_string());
+    }
+    bundle::run_command(&options)?;
     let mut build = vec![
         "build",
         "--quiet",

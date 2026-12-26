@@ -8555,6 +8555,7 @@ dependencies = [
 name = "xtask"
 version = "0.2.0"
 dependencies = [
+ "devforge-plugin-manager",
  "devforge-plugin-manifest",
  "devforge-plugin-repository",
  "devforge-plugin-sign",

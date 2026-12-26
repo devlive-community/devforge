@@ -1,0 +1,4 @@
+{
+  "plugin.pack-ai.name": "AI 包",
+  "plugin.pack-ai.description": "使用 Anthropic 模型或任何兼容 OpenAI 协议的服务进行 AI 对话、Agent 和代码补全"
+}

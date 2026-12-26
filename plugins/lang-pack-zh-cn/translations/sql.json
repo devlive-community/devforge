@@ -1,5 +1,6 @@
 {
   "plugin.sql.name": "SQL",
+  "plugin.sql.description": "SQL 文件：补全、格式化与检查",
   "error.unknown": "出了点问题（{code}）",
   "settings.dialect": "SQL 方言",
   "settings.dialect.hint": "项目脚本所用的数据库：决定字符串、注释和语句在哪里结束，以及提供哪些类型",

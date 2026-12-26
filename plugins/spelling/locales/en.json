@@ -1,5 +1,6 @@
 {
   "plugin.spelling.name": "Spelling",
+  "plugin.spelling.description": "Marks misspelled words in code and comments",
   "error.unknown": "Something went wrong ({code})",
   "finding.unknown": "Possible typo: “{word}”",
   "fix.replace": "Change to “{word}”",

@@ -1,5 +1,6 @@
 {
   "plugin.cpp.name": "C/C++",
+  "plugin.cpp.description": "C 和 C++：通过 clangd 提供语言支持，构建、运行、测试和调试",
   "settings.title": "C/C++",
   "settings.clangd": "语言服务器",
   "settings.clangd.hint": "clangd 程序。留空时在 PATH 和 LLVM 的安装位置中查找",

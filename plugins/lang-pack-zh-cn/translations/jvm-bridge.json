@@ -1,5 +1,6 @@
 {
   "plugin.jvm-bridge.name": "JVM 桥接",
+  "plugin.jvm-bridge.description": "运行其他插件的 Java 部分",
   "task.runtime": "正在准备构建工具使用的 Java 运行时",
   "task.runtime.resolve": "查找下载地址",
   "task.runtime.download": "下载",

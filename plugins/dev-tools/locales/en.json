@@ -1,5 +1,6 @@
 {
   "plugin.dev-tools.name": "Developer Tools",
+  "plugin.dev-tools.description": "Java classes from JSON, regular expressions tried on a text, and conversions such as Base64 and times",
   "toolwindow.tools": "Developer Tools",
   "error.unknown": "Something went wrong ({code})",
   "tools.copy": "Copy",

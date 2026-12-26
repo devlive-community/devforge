@@ -1,3 +1,4 @@
 {
-  "plugin.pack-java.name": "Java Development Pack"
+  "plugin.pack-java.name": "Java Development Pack",
+  "plugin.pack-java.description": "Everything to write, build, run, debug and test Java"
 }

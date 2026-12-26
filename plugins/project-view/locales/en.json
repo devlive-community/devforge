@@ -1,5 +1,6 @@
 {
   "plugin.project-view.name": "Project View",
+  "plugin.project-view.description": "The project’s files as a tree",
   "toolwindow.project": "Project",
   "project.search": "Search files",
   "project.empty": "No files"

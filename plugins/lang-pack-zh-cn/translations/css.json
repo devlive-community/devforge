@@ -1,4 +1,5 @@
 {
   "plugin.css.name": "CSS",
+  "plugin.css.description": "CSS、SCSS 和 Less 的补全与检查",
   "error.unknown": "出了点问题（{code}）"
 }

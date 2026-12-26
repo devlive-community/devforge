@@ -1,0 +1,27 @@
+schema = 1
+
+# The files found in projects of any language. Installed (and removed)
+# together. A pack has no code; it names its members.
+[plugin]
+id = "org.devlive.devforge.pack.files"
+kind = "pack"
+name = "plugin.pack-files.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[pack]
+members = [
+  { id = "org.devlive.devforge.json", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.yaml", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.xml", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.properties", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.shell", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.sql", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.dockerfile", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.nginx", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.css", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.spelling", version = ">=0.1.0, <1.0.0" },
+]

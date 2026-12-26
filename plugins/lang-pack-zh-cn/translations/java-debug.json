@@ -1,5 +1,6 @@
 {
   "plugin.java-debug.name": "Java 调试器",
+  "plugin.java-debug.description": "调试 Java 程序和测试",
   "error.java-debug.no-project": "调试器不知道要调试哪个项目",
   "error.java-debug.no-port": "Java 语言服务器没有启动调试会话；Java 调试器是否已加载到其中？安装插件后请重启 IDE",
   "debug.exceptions.uncaught": "未捕获的 Java 异常",

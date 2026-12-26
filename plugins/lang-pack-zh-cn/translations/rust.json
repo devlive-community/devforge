@@ -1,5 +1,6 @@
 {
   "plugin.rust.name": "Rust",
+  "plugin.rust.description": "Rust：通过 rust-analyzer 提供语言支持，Cargo、测试和调试",
   "settings.title": "Rust",
   "settings.cargo": "Cargo 程序",
   "settings.cargo.hint": "要使用的 cargo 程序。留空时在 PATH 和 rustup 的安装位置中查找",

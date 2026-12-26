@@ -1,5 +1,6 @@
 {
   "plugin.cpp.name": "C/C++",
+  "plugin.cpp.description": "C and C++: language support through clangd, builds, runs, tests and debugging",
   "settings.title": "C/C++",
   "settings.clangd": "Language server",
   "settings.clangd.hint": "The clangd program. When empty, DevForge looks on the PATH and where LLVM is installed",

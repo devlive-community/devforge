@@ -1,5 +1,6 @@
 {
   "plugin.theme-high-contrast.name": "High Contrast Themes",
+  "plugin.theme-high-contrast.description": "Dark and light themes of high contrast",
   "theme.highContrastDark": "High Contrast Dark",
   "theme.highContrastLight": "High Contrast Light"
 }

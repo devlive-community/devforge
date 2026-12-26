@@ -1,5 +1,6 @@
 {
   "plugin.toolchains.name": "工具链",
+  "plugin.toolchains.description": "查找和安装 SDK，并为每个项目单独选择",
   "error.unknown": "出了点问题（{code}）",
   "error.toolchains.no-data": "工具链没有可以保存的位置",
   "error.toolchain.kind-invalid": "“{kind}”不是工具链类型",

@@ -1,5 +1,6 @@
 {
   "plugin.elasticsearch.name": "Elasticsearch",
+  "plugin.elasticsearch.description": "Elasticsearch：索引、文档和查询",
   "toolwindow.elasticsearch": "Elasticsearch",
   "action.add": "新建连接",
   "action.refresh": "刷新",

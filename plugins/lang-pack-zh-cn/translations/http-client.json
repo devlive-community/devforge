@@ -1,5 +1,6 @@
 {
   "plugin.http-client.name": "HTTP 客户端",
+  "plugin.http-client.description": "从项目中的文件发送 HTTP 请求",
   "toolwindow.requests": "HTTP 请求",
   "http.unknown-variable": "文件和环境中都没有定义 {name}",
   "http.header-invalid": "请求头的写法是 名称: 值",

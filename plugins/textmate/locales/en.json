@@ -1,3 +1,4 @@
 {
-  "plugin.textmate.name": "Grammar Highlighting"
+  "plugin.textmate.name": "Grammar Highlighting",
+  "plugin.textmate.description": "Highlighting for many languages through TextMate grammars"
 }

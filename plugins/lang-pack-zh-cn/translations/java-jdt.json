@@ -1,5 +1,6 @@
 {
   "plugin.java-jdt.name": "Java 语言服务器（JDT LS）",
+  "plugin.java-jdt.description": "通过 Eclipse JDT LS 提供 Java 补全、导航和重构",
   "task.prepare": "正在准备 Java 语言服务器",
   "task.prepare.server": "正在下载 Eclipse JDT LS",
   "task.prepare.runtime": "正在准备 Java 运行时",

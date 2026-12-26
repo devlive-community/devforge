@@ -1,5 +1,6 @@
 {
   "plugin.python.name": "Python",
+  "plugin.python.description": "Python: language support, runs, tests and debugging in the project’s environment",
   "settings.title": "Python",
   "settings.interpreter": "Python interpreter",
   "settings.interpreter.hint": "The python program to use. When empty, DevForge uses the project’s virtual environment (.venv, venv, or env), else the Python on the PATH",

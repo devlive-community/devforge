@@ -1,4 +1,5 @@
 {
   "plugin.css.name": "CSS",
+  "plugin.css.description": "Completion and checks for CSS, SCSS and Less",
   "error.unknown": "Something went wrong ({code})"
 }

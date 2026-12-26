@@ -1,0 +1,22 @@
+schema = 1
+
+# Everything to write and run web pages and Node.js programs. Installed (and removed)
+# together. A pack has no code; it names its members.
+[plugin]
+id = "org.devlive.devforge.pack.web"
+kind = "pack"
+name = "plugin.pack-web.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[pack]
+members = [
+  { id = "org.devlive.devforge.javascript", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.css", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.json", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.yaml", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.nginx", version = ">=0.1.0, <1.0.0" },
+]

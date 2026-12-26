@@ -1,3 +1,4 @@
 {
-  "plugin.ai-completion.name": "AI code completion"
+  "plugin.ai-completion.name": "AI code completion",
+  "plugin.ai-completion.description": "Completes code with a model while you type"
 }

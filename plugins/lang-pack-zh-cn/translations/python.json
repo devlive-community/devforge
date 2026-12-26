@@ -1,5 +1,6 @@
 {
   "plugin.python.name": "Python",
+  "plugin.python.description": "Python：在项目环境中提供语言支持、运行、测试和调试",
   "settings.title": "Python",
   "settings.interpreter": "Python 解释器",
   "settings.interpreter.hint": "要使用的 python 程序。留空则使用项目的虚拟环境（.venv、venv 或 env），没有时用 PATH 中的 Python",

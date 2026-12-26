@@ -1,5 +1,6 @@
 {
   "plugin.nacos.name": "Nacos",
+  "plugin.nacos.description": "Nacos：配置和服务",
   "toolwindow.nacos": "Nacos",
   "action.add": "新建连接",
   "action.again": "重试",

@@ -1,5 +1,6 @@
 {
   "plugin.shell.name": "Shell",
+  "plugin.shell.description": "Shell 脚本：运行、补全与检查",
   "error.unknown": "出了点问题（{code}）",
   "run.arguments": "参数",
   "run.oneArgumentPerLine": "每行一个参数",

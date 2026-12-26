@@ -1,5 +1,6 @@
 {
   "plugin.spelling.name": "拼写检查",
+  "plugin.spelling.description": "标出代码和注释中拼错的单词",
   "error.unknown": "出错了（{code}）",
   "finding.unknown": "可能拼写错误：“{word}”",
   "fix.replace": "改为“{word}”",

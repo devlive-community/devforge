@@ -1,5 +1,6 @@
 {
   "plugin.terminal.name": "终端",
+  "plugin.terminal.description": "在 IDE 中使用终端",
   "toolwindow.terminal": "终端",
   "terminal.tabs": "终端",
   "terminal.new": "新建终端",

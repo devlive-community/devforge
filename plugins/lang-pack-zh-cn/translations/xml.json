@@ -1,5 +1,6 @@
 {
   "plugin.xml.name": "XML",
+  "plugin.xml.description": "XML：按 Schema 补全与检查",
   "error.unknown": "出了点问题（{code}）",
   "xml.unclosed": "元素 <{name}> 未闭合",
   "xml.unexpected-close": "结束标签 </{name}> 没有对应的开始标签",

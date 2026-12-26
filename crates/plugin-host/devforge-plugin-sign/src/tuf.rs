@@ -637,16 +637,7 @@ impl Repository {
     /// `tuf.target-unknown` when it publishes no such file, `tuf.expired` when the targets
     /// metadata has expired since the last refresh.
     pub fn fetch_target(&self, path: &str) -> Result<Vec<u8>> {
-        let targets = self
-            .targets
-            .as_ref()
-            .ok_or_else(|| Error::new("tuf.not-refreshed"))?;
-        check_fresh(Role::Targets, &targets.value.common, (self.clock)())?;
-        let target = targets
-            .value
-            .targets
-            .get(path)
-            .ok_or_else(|| Error::new("tuf.target-unknown").with("path", path))?;
+        let target = self.target(path)?;
         let served = if self.consistent() {
             let hash = target
                 .hashes
@@ -665,6 +656,27 @@ impl Repository {
             .ok_or_else(|| Error::new("tuf.missing").with("path", path))?;
         check_file(path, &bytes, Some(target.length), Some(&target.hashes))?;
         Ok(bytes)
+    }
+
+    /// Whether `bytes`, had some other way, are the file `path` of the repository; the errors of
+    /// [`fetch_target`](Self::fetch_target).
+    pub fn check_target(&self, path: &str, bytes: &[u8]) -> Result<()> {
+        let target = self.target(path)?;
+        check_file(path, bytes, Some(target.length), Some(&target.hashes))
+    }
+
+    /// What the targets metadata, still fresh, says of the file `path`.
+    fn target(&self, path: &str) -> Result<&Target> {
+        let targets = self
+            .targets
+            .as_ref()
+            .ok_or_else(|| Error::new("tuf.not-refreshed"))?;
+        check_fresh(Role::Targets, &targets.value.common, (self.clock)())?;
+        targets
+            .value
+            .targets
+            .get(path)
+            .ok_or_else(|| Error::new("tuf.target-unknown").with("path", path))
     }
 
     /// What the repository revokes ([`REVOCATIONS`]); none when it publishes no list.

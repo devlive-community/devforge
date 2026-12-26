@@ -1,0 +1,4 @@
+{
+  "plugin.pack-ops.name": "服务器与容器包",
+  "plugin.pack-ops.description": "Docker、Kubernetes、服务器文件、在其他电脑和容器中运行，以及远程项目"
+}

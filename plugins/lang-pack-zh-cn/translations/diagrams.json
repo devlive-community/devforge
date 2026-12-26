@@ -1,5 +1,6 @@
 {
   "plugin.diagrams.name": "关系图",
+  "plugin.diagrams.description": "项目中 Java 类的关系图",
   "toolwindow.diagrams": "关系图",
   "diagrams.show": "图的内容",
   "diagrams.classes": "类",

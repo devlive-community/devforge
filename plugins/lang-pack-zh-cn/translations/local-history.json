@@ -1,5 +1,6 @@
 {
   "plugin.local-history.name": "本地历史",
+  "plugin.local-history.description": "不依赖版本控制，保留文件的早期版本",
   "toolwindow.history": "本地历史",
   "settings.retentionDays": "本地历史保留天数",
   "settings.retentionDays.hint": "早于此天数的文件快照会被删除。",

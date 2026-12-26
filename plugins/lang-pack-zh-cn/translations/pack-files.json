@@ -1,0 +1,4 @@
+{
+  "plugin.pack-files.name": "常用文件包",
+  "plugin.pack-files.description": "JSON、YAML、XML、properties、Shell 脚本、SQL、Dockerfile、nginx 和 CSS 文件，以及拼写检查"
+}

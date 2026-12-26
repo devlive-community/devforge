@@ -1,5 +1,6 @@
 {
   "plugin.go.name": "Go",
+  "plugin.go.description": "Go: language support through gopls, runs, tests and debugging",
   "settings.title": "Go",
   "settings.program": "Go program",
   "settings.program.hint": "The go program to use. When empty, DevForge uses the one on the PATH",

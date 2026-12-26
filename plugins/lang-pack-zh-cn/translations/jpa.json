@@ -1,5 +1,6 @@
 {
   "plugin.jpa.name": "JPA",
+  "plugin.jpa.description": "JPA 实体和查询：补全、检查与导航",
   "jpql.unterminated-string": "字符串缺少结束引号",
   "jpql.unpaired": "这个括号没有配对",
   "jpql.unknown-entity": "没有名为 {name} 的实体",

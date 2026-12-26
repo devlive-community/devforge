@@ -115,6 +115,19 @@ impl RepositoryClient {
     /// The package `path`, checked against the metadata. `repository.target.unknown` for a
     /// path that is no package, `repository.target.revoked` for a revoked version.
     pub fn fetch_package(&self, path: &str) -> Result<Vec<u8>> {
+        self.offer(path)?;
+        self.repository.fetch_target(path)
+    }
+
+    /// Whether `bytes`, downloaded some other way, are the package `path`.
+    pub fn check_package(&self, path: &str, bytes: &[u8]) -> Result<()> {
+        self.offer(path)?;
+        self.repository.check_target(path, bytes)
+    }
+
+    /// The package `path`, unless it is unknown or revoked (the errors of
+    /// [`fetch_package`](Self::fetch_package)).
+    pub fn offer(&self, path: &str) -> Result<Offer> {
         let offer = self
             .offers()
             .into_iter()
@@ -126,7 +139,7 @@ impl RepositoryClient {
                 .with("version", offer.version().to_string())
                 .with("reason", reason.clone()));
         }
-        self.repository.fetch_target(path)
+        Ok(offer)
     }
 }
 

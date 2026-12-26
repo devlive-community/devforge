@@ -1,5 +1,6 @@
 {
   "plugin.ai-review.name": "AI 代码审查",
+  "plugin.ai-review.description": "提交前用 AI 评审你的变更",
   "toolwindow.review": "AI 审查",
   "review.local": "审查本地改动",
   "review.pull": "拉取请求",

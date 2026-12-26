@@ -1,5 +1,6 @@
 {
   "plugin.jvm-bridge.name": "JVM Bridge",
+  "plugin.jvm-bridge.description": "Runs the Java parts of other plugins",
   "task.runtime": "Preparing the Java runtime for build tools",
   "task.runtime.resolve": "Finding the download",
   "task.runtime.download": "Downloading",

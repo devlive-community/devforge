@@ -1,5 +1,6 @@
 {
   "plugin.toolchains.name": "Toolchains",
+  "plugin.toolchains.description": "Finds and installs SDKs, and chooses one for each project",
   "error.unknown": "Something went wrong ({code})",
   "error.toolchains.no-data": "The toolchains have no place to be kept",
   "error.toolchain.kind-invalid": "\"{kind}\" is not a toolchain kind",

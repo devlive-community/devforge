@@ -1,5 +1,6 @@
 {
   "plugin.spring-boot.name": "Spring Boot",
+  "plugin.spring-boot.description": "Spring Boot：配置、运行和端点",
   "run.title": "Spring Boot",
   "run.description": "项目中的 Spring Boot 应用，可单独设置 Profile 和属性",
   "run.mainClass": "主类",

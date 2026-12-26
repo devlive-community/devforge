@@ -7,6 +7,7 @@ mod check;
 mod codegen;
 mod diff_javac;
 mod parity;
+mod plugin_repo;
 mod release_repo;
 mod rules;
 mod server_package;
@@ -33,6 +34,7 @@ fn main() -> ExitCode {
         Some("api-parity") => parity::run(&rest),
         Some("codegen") => codegen::run(&rest),
         Some("diff-javac") => diff_javac::run(&rest),
+        Some("plugin-repo") => plugin_repo::run(&rest),
         Some("release-repo") => release_repo::run(&rest),
         Some("rules") => rules::run(&rest),
         Some("server-package") => server_package::run_command(&rest),
@@ -62,10 +64,13 @@ fn print_usage() {
         "  bench [--quick] [--baseline <results.json>] [--fail-on-regression]  run the editor benchmarks against perf-budgets.toml"
     );
     println!(
-        "  bundle-plugins [--release] [--from <repository>]  assemble the shipped plugins' packages"
+        "  bundle-plugins [--release] [--from <repository>] [--base | --all]  assemble the shipped plugins' packages"
     );
     println!("  check [--rust-only]   run every pre-commit check in order");
     println!("  api-parity            check that the WIT and Rust plugin APIs are paired");
+    println!(
+        "  plugin-repo keygen <folder> | init <dir> --keys <folder> | publish <dir> --from <bundles>... [--source <repository>]... --texts <language pack> --catalog <file> --commit <hash> --generation <n> [--days <n>]  maintain the plugin repository of the marketplace"
+    );
     println!(
         "  release-repo keygen | init <dir> | publish <dir> [--version <v> --channel <c> [--notes <locale>=<file>]... <os>-<arch>=<format>:<file>...] [--days <n>]  maintain the application release repository"
     );

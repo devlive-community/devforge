@@ -266,6 +266,17 @@ impl RepositoryEditor {
         Ok(path)
     }
 
+    /// Notes `value` as `key` with the package `path` added before, for whoever maintains the
+    /// repository; clients leave it alone.
+    pub fn describe(&mut self, path: &str, key: &str, value: Value) -> Result<()> {
+        let entry = self
+            .targets
+            .get_mut(path)
+            .ok_or_else(|| Error::new("repository.target.unknown").with("path", path))?;
+        entry["custom"][key] = value;
+        Ok(())
+    }
+
     /// Adds (or replaces) any file as `targets/<path>`, described by `custom`, such as an
     /// application release. Takes effect at the next [`publish`](Self::publish).
     pub fn add_target(&mut self, path: &str, bytes: &[u8], custom: Value) -> Result<()> {

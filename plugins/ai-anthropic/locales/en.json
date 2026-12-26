@@ -1,5 +1,6 @@
 {
   "plugin.ai-anthropic.name": "Claude",
+  "plugin.ai-anthropic.description": "Anthropic’s Claude models for the AI chat, the Agent and completion",
   "provider.anthropic": "Anthropic",
   "account.anthropic": "Anthropic API key",
   "model.opus": "Claude Opus 5.5",

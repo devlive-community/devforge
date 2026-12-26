@@ -1,5 +1,6 @@
 {
   "plugin.nginx.name": "Nginx",
+  "plugin.nginx.description": "Completion and checks for nginx configuration",
   "error.unknown": "Something went wrong ({code})",
   "nginx.no-semicolon": "A {name} is missing after this",
   "nginx.no-block": "{name} needs a block",

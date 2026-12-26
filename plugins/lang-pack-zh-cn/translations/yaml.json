@@ -1,5 +1,6 @@
 {
   "plugin.yaml.name": "YAML",
+  "plugin.yaml.description": "YAML：按 Schema 补全与检查",
   "error.unknown": "出了点问题（{code}）",
   "yaml.unterminated-string": "字符串缺少结束引号",
   "yaml.unexpected": "这里的内容无法作为文档的一部分读取",

@@ -1,0 +1,20 @@
+schema = 1
+
+# Models for the AI chat, the Agent and completion. Installed (and removed)
+# together. A pack has no code; it names its members.
+[plugin]
+id = "org.devlive.devforge.pack.ai"
+kind = "pack"
+name = "plugin.pack-ai.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[pack]
+members = [
+  { id = "org.devlive.devforge.ai-anthropic", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.ai-openai-compatible", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.ai-completion", version = ">=0.1.0, <1.0.0" },
+]

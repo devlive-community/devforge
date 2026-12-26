@@ -1,5 +1,6 @@
 {
   "plugin.run-targets.name": "运行目标",
+  "plugin.run-targets.description": "在其他电脑和容器中运行程序",
   "ports": "端口",
   "docker.title": "Docker 容器",
   "docker.description": "在由镜像创建的新容器中运行程序。项目和所用的库会挂载到相同路径，程序结束后容器会被删除。",

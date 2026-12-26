@@ -1,5 +1,6 @@
 {
   "plugin.dev-tools.name": "开发小工具",
+  "plugin.dev-tools.description": "由 JSON 生成 Java 类、在文本上试正则表达式，以及 Base64、时间等转换",
   "toolwindow.tools": "开发小工具",
   "error.unknown": "出了点问题（{code}）",
   "tools.copy": "复制",

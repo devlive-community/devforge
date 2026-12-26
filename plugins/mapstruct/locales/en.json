@@ -1,5 +1,6 @@
 {
   "plugin.mapstruct.name": "MapStruct",
+  "plugin.mapstruct.description": "Navigation and checks for MapStruct mappers",
   "error.unknown": "Something went wrong ({code})",
   "mapping.unknown-target": "{type} has no property {name} to map to",
   "mapping.unknown-source": "No source of this mapping has a property {name}",

@@ -1,5 +1,6 @@
 {
   "plugin.ai-agent-pro.name": "Agent：自动模式与并行任务",
+  "plugin.ai-agent-pro.description": "后台与并行的 Agent 任务，各自在项目的独立副本中进行",
   "settings.title": "自动模式",
   "policy.auto": "自动",
   "settings.deniedCommands": "自动模式下禁止的命令",

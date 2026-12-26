@@ -1,5 +1,6 @@
 {
   "plugin.dockerfile.name": "Dockerfile",
+  "plugin.dockerfile.description": "Completion and checks for Dockerfiles",
   "error.unknown": "Something went wrong ({code})",
   "dockerfile.unknown-instruction": "There is no instruction {name}",
   "dockerfile.no-arguments": "{name} needs arguments",

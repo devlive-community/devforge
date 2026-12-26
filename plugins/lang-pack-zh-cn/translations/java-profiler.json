@@ -1,5 +1,6 @@
 {
   "plugin.java-profiler.name": "Java 性能分析",
+  "plugin.java-profiler.description": "找出 Java 程序的时间和内存消耗在哪里",
   "toolwindow.profiler": "性能分析",
   "profiler.program": "Java 程序",
   "profiler.unnamed": "Java 程序",

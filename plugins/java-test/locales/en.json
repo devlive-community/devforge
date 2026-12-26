@@ -1,5 +1,6 @@
 {
   "plugin.java-test.name": "Java Tests",
+  "plugin.java-test.description": "Runs JUnit and TestNG tests and shows their results",
   "run.junit.title": "JUnit",
   "run.junit.description": "Runs JUnit tests of a class, a method, a package or a module and shows them as a tree",
   "run.junit.scope": "Run",

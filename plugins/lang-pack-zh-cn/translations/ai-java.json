@@ -1,5 +1,6 @@
 {
   "plugin.ai-java.name": "Java AI",
+  "plugin.ai-java.description": "把 IDE 对 Java 和 Spring 代码的了解提供给 AI",
   "plugin.ai-java.context.type": "Java 类型",
   "plugin.ai-java.context.typeArgument": "类型名",
   "error.ai-java.workspace-required": "请先打开项目再读取其 Java 类型",

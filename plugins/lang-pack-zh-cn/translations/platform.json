@@ -560,7 +560,20 @@
     "marketplace": {
       "root-unreadable": "无法读取插件仓库的受信任根：{path}",
       "repository-unknown": "该插件仓库已不在配置中",
-      "download-failed": "插件下载失败：{reason}"
+      "download-failed": "插件下载失败：{reason}",
+      "plugin-unknown": "没有插件仓库提供 {plugin}",
+      "members-missing": "{plugin} 需要的插件没有仓库提供：{missing}",
+      "package-withdrawn": "{plugin} 已不再提供下载，请刷新插件市场",
+      "busy": "下载服务繁忙，请一分钟后再试",
+      "service-unavailable": "下载服务暂时不可用，{plugin} 没有下载",
+      "license": {
+        "required": "{plugin} 属于 DevForge Ultimate，激活许可证后才能下载",
+        "expired": "许可证已到期，{plugin} 没有下载；请在“许可证”页续期",
+        "revoked": "许可证已被撤销，{plugin} 没有下载",
+        "machine-removed": "这台电脑已从许可证中移除，{plugin} 没有下载；请在“许可证”页重新激活",
+        "other-edition": "当前许可证的版本不包含 {plugin}",
+        "untrusted": "下载服务不认识这个许可证密钥，{plugin} 没有下载；请在“许可证”页改用账户登录"
+      }
     },
     "repository": {
       "target": {
@@ -1467,7 +1480,8 @@
         "missing": "未找到",
         "left": "不安装"
       },
-      "missing": "以下插件是必需的，但找不到或版本不符：{plugins}"
+      "missing": "以下插件是必需的，但找不到或版本不符：{plugins}",
+      "needs": "还需要 {count} 个插件"
     },
     "tabs": {
       "installed": "已安装",
@@ -1487,7 +1501,14 @@
     "noRepositoriesHint": "此版本没有自带插件市场。添加一个插件仓库（例如公司内部仓库）即可浏览其中的插件。",
     "addRepository": "添加仓库…",
     "revokedTitle": "以下插件已被发布者撤回，已自动停用",
-    "revokedItem": "{name} {version}：{reason}"
+    "revokedItem": "{name} {version}：{reason}",
+    "activate": "激活…",
+    "locked": "属于 DevForge Ultimate，激活许可证后才能下载",
+    "downloading": "正在下载 {done}/{total}",
+    "moved": "还有 {count} 个原先随 DevForge 安装的插件等待下载",
+    "adopting": "正在下载 {count} 个原先随 DevForge 安装的插件",
+    "adopted": "已安装 {count} 个插件",
+    "adoptFailed": "未安装：{plugins}。稍后会自动重试。"
   },
   "update": {
     "current": "版本 {version}",
@@ -1719,7 +1740,11 @@
     "import": "导入你的设置",
     "importHint": "从另一台 DevForge 迁移过来？导入你在那里导出的设置和快捷键。",
     "importChoose": "从文件导入…",
-    "importNothing": "尚未导入。之后也可以在“文件”菜单中导入。"
+    "importNothing": "尚未导入。之后也可以在“文件”菜单中导入。",
+    "loadingStacks": "正在读取插件市场…",
+    "stacksUnavailable": "无法连接插件市场：{reason}。之后可以在“设置 › 插件”中安装。",
+    "retry": "重试",
+    "failed": "{name} 没有安装：{reason}"
   },
   "toolwindow": {
     "run": "运行",

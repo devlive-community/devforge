@@ -1,5 +1,6 @@
 {
   "plugin.java-quality.name": "Java Code Quality",
+  "plugin.java-quality.description": "Checks Java code with Checkstyle, PMD and SpotBugs",
   "error.unknown": "Something went wrong ({code})",
   "error.quality.incomplete": "The plugin is not installed completely",
   "error.quality.io": "{path} could not be written ({reason})",

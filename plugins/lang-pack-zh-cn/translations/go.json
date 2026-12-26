@@ -1,5 +1,6 @@
 {
   "plugin.go.name": "Go",
+  "plugin.go.description": "Go：通过 gopls 提供语言支持，运行、测试和调试",
   "settings.title": "Go",
   "settings.program": "Go 程序",
   "settings.program.hint": "要使用的 go 程序。留空则使用 PATH 中的程序",

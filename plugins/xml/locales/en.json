@@ -1,5 +1,6 @@
 {
   "plugin.xml.name": "XML",
+  "plugin.xml.description": "XML: completion and checks by schema",
   "error.unknown": "Something went wrong ({code})",
   "xml.unclosed": "Element <{name}> is not closed",
   "xml.unexpected-close": "Closing tag </{name}> matches no open element",

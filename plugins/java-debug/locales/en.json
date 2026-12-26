@@ -1,5 +1,6 @@
 {
   "plugin.java-debug.name": "Java Debugger",
+  "plugin.java-debug.description": "Debugs Java programs and tests",
   "error.java-debug.no-project": "The debugger was not told which project it debugs",
   "error.java-debug.no-port": "The Java language server did not start a debug session; is the Java Debugger loaded into it? Restart the IDE after installing the plugin",
   "debug.exceptions.uncaught": "Java exceptions nothing catches",

@@ -1,5 +1,6 @@
 {
   "plugin.remote-dev.name": "远程开发",
+  "plugin.remote-dev.description": "通过 SSH 打开其他电脑上的项目",
   "toolwindow.remote-dev": "远程项目",
   "places.label": "远程项目",
   "places.empty": "还没有远程项目",

@@ -1,5 +1,6 @@
 {
   "plugin.mongodb.name": "MongoDB",
+  "plugin.mongodb.description": "MongoDB：集合、文档和查询",
   "toolwindow.mongodb": "MongoDB",
   "action.add": "新建连接",
   "action.refresh": "刷新",

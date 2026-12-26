@@ -1,5 +1,6 @@
 {
   "plugin.terminal.name": "Terminal",
+  "plugin.terminal.description": "Terminals in the IDE",
   "toolwindow.terminal": "Terminal",
   "terminal.tabs": "Terminals",
   "terminal.new": "New Terminal",

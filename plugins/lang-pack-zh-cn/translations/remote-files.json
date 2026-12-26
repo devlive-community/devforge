@@ -1,5 +1,6 @@
 {
   "plugin.remote-files.name": "远程文件",
+  "plugin.remote-files.description": "通过 SFTP 管理服务器文件，并上传项目文件",
   "toolwindow.remote-files": "远程文件",
   "failed": "失败：{code}",
   "action.add": "新建连接",

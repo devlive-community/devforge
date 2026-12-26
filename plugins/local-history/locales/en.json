@@ -1,5 +1,6 @@
 {
   "plugin.local-history.name": "Local History",
+  "plugin.local-history.description": "Keeps earlier versions of your files, without version control",
   "toolwindow.history": "Local History",
   "settings.retentionDays": "Days to keep local history",
   "settings.retentionDays.hint": "Snapshots of files older than this are deleted.",

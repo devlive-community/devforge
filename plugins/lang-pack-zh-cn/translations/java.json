@@ -1,5 +1,6 @@
 {
   "plugin.java.name": "Java",
+  "plugin.java.description": "Java 语言：补全、导航、检查和重构",
   "error.unknown": "出了点问题（{code}）",
   "syntax.expected": "缺少“{token}”",
   "syntax.unexpected": "此处不应出现这些内容",

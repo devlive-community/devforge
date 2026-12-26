@@ -1,5 +1,6 @@
 {
   "plugin.sql.name": "SQL",
+  "plugin.sql.description": "SQL files: completion, formatting and checks",
   "error.unknown": "Something went wrong ({code})",
   "settings.dialect": "SQL dialect",
   "settings.dialect.hint": "The database the project’s scripts are written for: it decides how strings, comments and statements end, and which types are offered",

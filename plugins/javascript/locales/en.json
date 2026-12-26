@@ -1,5 +1,6 @@
 {
   "plugin.javascript.name": "JavaScript and TypeScript",
+  "plugin.javascript.description": "JavaScript, TypeScript and Vue: language support, scripts, tests and debugging",
   "settings.title": "JavaScript and TypeScript",
   "settings.server": "TypeScript program",
   "settings.server.hint": "The native tsc program of TypeScript 7 or later. When empty, DevForge downloads one",

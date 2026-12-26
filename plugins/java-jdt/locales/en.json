@@ -1,5 +1,6 @@
 {
   "plugin.java-jdt.name": "Java Language Server (JDT LS)",
+  "plugin.java-jdt.description": "Java completion, navigation and refactoring through Eclipse JDT LS",
   "task.prepare": "Preparing the Java language server",
   "task.prepare.server": "Downloading Eclipse JDT LS",
   "task.prepare.runtime": "Preparing the Java runtime",

@@ -1,5 +1,6 @@
 {
   "plugin.shell.name": "Shell",
+  "plugin.shell.description": "Shell scripts: runs, completion and checks",
   "error.unknown": "Something went wrong ({code})",
   "run.arguments": "Arguments",
   "run.oneArgumentPerLine": "One argument per line",

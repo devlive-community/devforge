@@ -1,5 +1,6 @@
 {
   "plugin.jvm-repository.name": "JVM Repository",
+  "plugin.jvm-repository.description": "Finds libraries in Maven repositories for other plugins",
   "task.sources": "Downloading {count, plural, one {# sources jar} other {# sources jars}}",
   "error.jvm-repository.no-home": "The user's home folder is not known, so the local repositories cannot be found",
   "error.jvm-repository.no-data": "The plugin has no data folder to keep downloads in",

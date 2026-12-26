@@ -1,0 +1,4 @@
+{
+  "plugin.pack-data.name": "数据与中间件包",
+  "plugin.pack-data.description": "数据库、Redis、MongoDB、Elasticsearch、消息队列、Nacos 和 Dubbo"
+}

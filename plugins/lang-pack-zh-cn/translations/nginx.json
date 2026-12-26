@@ -1,5 +1,6 @@
 {
   "plugin.nginx.name": "Nginx",
+  "plugin.nginx.description": "nginx 配置的补全与检查",
   "error.unknown": "出了点问题（{code}）",
   "nginx.no-semicolon": "这后面缺少 {name}",
   "nginx.no-block": "{name} 后面需要一对大括号",
