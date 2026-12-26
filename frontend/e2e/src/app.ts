@@ -14,6 +14,8 @@ const TARGET = process.env.CARGO_TARGET_DIR ?? join(ROOT, "target");
 const HOST = process.env.CLICK_HOST ?? join(TARGET, "debug/examples", process.platform === "win32" ? "page_host.exe" : "page_host");
 /** The core without windows, for projects on other computers. */
 const SERVER = join(TARGET, "debug", process.platform === "win32" ? "devforge-server.exe" : "devforge-server");
+/** The repository's own tool, built by `cargo xtask bundle-plugins`. */
+export const XTASK = join(TARGET, "debug", process.platform === "win32" ? "xtask.exe" : "xtask");
 const PAGE = join(ROOT, "frontend/app/dist");
 const PLUGINS = [join(TARGET, "bundled-plugins"), ...(process.env.CLICK_PLUGINS?.split(delimiter) ?? [])];
 
@@ -55,6 +57,10 @@ interface Options {
   programs?: string;
   /** Runs the core in a `devforge-server`, as for a project on another computer. */
   remote?: boolean;
+  /** The official marketplace: where its metadata is, the trusted root's file, its download service and the license key held. */
+  market?: { url: string; root: string; service: string; license?: string };
+  /** Shows the welcome window in place of the project. */
+  welcome?: boolean;
 }
 
 /**
@@ -73,7 +79,7 @@ async function removed(folder: string) {
 }
 
 /** Opens a project of `files` (path to text). */
-export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs, remote = false }: Options = {}): Promise<App> {
+export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs, remote = false, market, welcome = false }: Options = {}): Promise<App> {
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
@@ -126,6 +132,8 @@ export async function open(files: Record<string, string>, { git = false, without
       NODE_TEST_CONTEXT: undefined,
       CLICK_SETTINGS: JSON.stringify(settings),
       CLICK_SERVER: remote ? SERVER : undefined,
+      CLICK_MARKET: market ? JSON.stringify(market) : undefined,
+      CLICK_WELCOME: welcome ? "1" : undefined,
       ...(programs ? { PATH: `${programs}${delimiter}${process.env.PATH ?? ""}` } : {}),
     },
   });
@@ -150,7 +158,7 @@ export async function open(files: Record<string, string>, { git = false, without
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
-    const ready = () => page.getByRole("menubar").waitFor();
+    const ready = () => (welcome ? page.getByRole("dialog") : page.getByRole("menubar")).waitFor();
     await page.goto(url);
     await ready();
     return {
