@@ -289,12 +289,14 @@ impl Reader {
         }
         if let Some(usage) = chunk.get("usage").filter(|u| u.is_object()) {
             let count = |value: &Value| value.as_u64().unwrap_or_default();
+            let cached = count(&usage["prompt_tokens_details"]["cached_tokens"])
+                .max(count(&usage["prompt_cache_hit_tokens"]));
             deltas.push(Delta::Usage {
                 usage: Usage {
-                    input: count(&usage["prompt_tokens"]),
+                    // Here the cached ones are among those of the prompt.
+                    input: count(&usage["prompt_tokens"]).saturating_sub(cached),
                     output: count(&usage["completion_tokens"]),
-                    cache_read: count(&usage["prompt_tokens_details"]["cached_tokens"])
-                        .max(count(&usage["prompt_cache_hit_tokens"])),
+                    cache_read: cached,
                     cache_write: 0,
                 },
             });

@@ -153,7 +153,7 @@ fn chunks_become_numbered_blocks() {
             },
             Delta::Usage {
                 usage: Usage {
-                    input: 9,
+                    input: 6,
                     output: 4,
                     cache_read: 3,
                     cache_write: 0

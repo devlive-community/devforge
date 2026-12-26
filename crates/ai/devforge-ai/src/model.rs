@@ -211,6 +211,7 @@ pub enum StopReason {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
+    /// Without those read from or written to the cache, which are counted apart.
     #[serde(default)]
     pub input: u64,
     #[serde(default)]
