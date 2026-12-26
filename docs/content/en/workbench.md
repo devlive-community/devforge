@@ -46,7 +46,7 @@ Long operations, including project imports and downloads, run as background task
 
 ## Appearance, language, and recovery
 
-In Appearance settings, choose a theme and interface language. The bundled Simplified Chinese language pack supplies translations. Enable the hot-exit option to restore open files and their unsaved edits when reopening a project.
+In Appearance settings, choose a theme, the interface language and the interface size. **Window › Zoom In**, **Zoom Out** and **Reset Zoom** change the size of everything in all windows. The bundled Simplified Chinese language pack supplies translations. Enable the hot-exit option to restore open files and their unsaved edits when reopening a project.
 
 ## Use the same settings on several computers
 
