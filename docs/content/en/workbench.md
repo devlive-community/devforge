@@ -12,7 +12,15 @@ The **Git Log** tool window lists the commits. The menu of a commit can apply or
 
 **Edit Commits from Here** rewrites the branch from that commit on: change the order or the messages, join a commit to the one before it, or delete it. Commit or stash your changes first. If a commit no longer fits, resolve the conflict in the Commit window and continue, or abort to get the branch back as it was. Commits that are already on a remote then need a forced push.
 
+To work on two branches at once, click the branch in the status bar and choose **Working Trees…**. A working tree is another folder of the same repository with its own branch. Create one from a new or an existing branch, and it opens in its own window. **Remove** deletes the folder and keeps the branch; it asks first when there are changes you have not committed.
+
 **Find What Broke Since Here** finds the commit that broke something. Choose it on a commit that still works: the commits after it are checked out in turn, always the middle of those left, and you say **Works** or **Broken** in the bar above the log. Give a test command to have it decide in your place: status 0 means it works, 125 that it cannot tell, any other that it is broken. **End Search** brings back what was checked out before.
+
+## Pull requests
+
+The **Pull Requests** tool window lists the pull requests of a repository on GitHub, GitLab or Gitee. **View changes…** shows the changed files; click a file to read its changes, and the plus sign beside a line to comment on that line. Comments of others appear below their lines, and you can reply there on GitHub and GitLab.
+
+**Review…** approves the pull request, or asks for changes on GitHub. **Merge…** offers the ways of merging the service has. If the service refuses, for example because a check still runs, the dialog tells you why. Sign in first to comment, review or merge.
 
 ## Issues
 
