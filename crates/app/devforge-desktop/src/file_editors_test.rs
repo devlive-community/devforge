@@ -16,6 +16,7 @@ fn def(version: &str) -> FileEditorDef {
             id: "sample".into(),
             title: "editor.sample".into(),
             extensions: vec![".sample".into()],
+            binary: false,
             module: "ui/sample/index.js".into(),
         },
     }
@@ -37,6 +38,7 @@ fn windows_hear_of_editors_that_come_and_go() {
         json!([{
             "plugin": "com.example.sample", "version": "1.1.0", "id": "sample",
             "title": "editor.sample", "extensions": [".sample"], "module": "ui/sample/index.js",
+            "binary": false,
         }])
     );
     editors.remove_plugin(&sample());

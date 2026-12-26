@@ -31,13 +31,13 @@ async function load(): Promise<void> {
 }
 
 /** The plugin's editor of the file at `path`, if any. */
-export function useFileEditor(path: string): FileEditorInfo | null {
+export function useFileEditor(path: string, binary = false): FileEditorInfo | null {
   if (!started) {
     started = true;
     follow("fileEditors/changed", () => void load());
     void load();
   }
-  return useFileEditors((state) => editorFor(state.editors, path));
+  return useFileEditors((state) => editorFor(state.editors, path, binary));
 }
 
 export function showAsText(tab: string, text: boolean): void {

@@ -433,6 +433,7 @@
       }
     },
     "document": {
+      "binary": "{path} is not a text file.",
       "not-text": "{path} is not a text file, or is too large to compare",
       "read-only": "This file cannot be changed",
       "dirty": "The document has unsaved changes",
@@ -510,6 +511,8 @@
       "exists": "{path} exists already",
       "name-invalid": "“{name}” cannot be a file name",
       "not-found": "{path} was not found",
+      "unreadable": "{path} cannot be read: {reason}",
+      "not-a-file": "{path} is not a file.",
       "not-a-folder": "{path} is not a folder",
       "create-failed": "{path} could not be created: {reason}",
       "move-failed": "{path} could not be moved: {reason}",
@@ -996,6 +999,9 @@
     "quit": "Quit {app}"
   },
   "editor": {
+    "binary": "This is not a text file",
+    "binaryHint": "It has {size, plural, one {# byte} other {# bytes}}. Plugins from the marketplace can show such files.",
+    "openAsText": "Open as text",
     "shownAs": "Shown as",
     "text": "Text",
     "conflict": {

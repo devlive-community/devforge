@@ -83,6 +83,9 @@ pub struct ChangedParams {
 #[serde(rename_all = "camelCase")]
 struct OpenParams {
     path: String,
+    /// Opens it even if it is not text.
+    #[serde(default)]
+    as_text: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -370,6 +373,17 @@ impl Documents {
             document.views = views(&snapshot.path);
         }
         document
+    }
+
+    /// Fails with `document.binary` when the file the page names is not text and does not open
+    /// as something that is.
+    fn refuse_binary(&self, text: &str) -> Result<()> {
+        let path = requested_path(text)?;
+        let elsewhere = self.redirect.0.get().and_then(|redirect| redirect(&path));
+        match path.to_local() {
+            Some(local) if elsewhere.is_none() => crate::binary_files::refuse(&local),
+            _ => Ok(()),
+        }
     }
 
     /// Opens the file the page names (see [`requested_path`]) for `window`.
@@ -817,8 +831,12 @@ impl Documents {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("document/open", move |params, _context| {
             let params: OpenParams = from_value(params)?;
+            if !params.as_text {
+                this.refuse_binary(&params.path)?;
+            }
             to_value(&this.open_requested(&label, &params.path)?)
         })?;
+        crate::binary_files::serve(router)?;
         let this = Arc::clone(self);
         router.request("document/text", move |params, _context| {
             let params: OpenParams = from_value(params)?;

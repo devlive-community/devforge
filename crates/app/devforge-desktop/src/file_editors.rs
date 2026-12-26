@@ -13,6 +13,9 @@
 //! takes a file's name shows it. The text stays the core's document: the module reads and
 //! changes it, so that saving, undoing and unsaved changes work as for any file
 //! (`FileEditorFile` in `frontend/plugin-ui/src/module.ts`).
+//!
+//! With `binary = true` it shows files that are not text instead, which have no document: the
+//! module reads their bytes (`BinaryFile` there). Without `extensions` it takes any of them.
 
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -34,8 +37,12 @@ pub struct Payload {
     pub id: String,
     /// A translation key of the plugin.
     pub title: String,
-    /// The ends of the names of its files, in lower case.
+    /// The ends of the names of its files, in lower case; none for a `binary` one means any.
+    #[serde(default)]
     pub extensions: Vec<String>,
+    /// Shows files that are not text, by their bytes (`BinaryFile` in `module.ts`).
+    #[serde(default)]
+    pub binary: bool,
     /// A UI module under the plugin's `ui/` folder.
     pub module: String,
 }

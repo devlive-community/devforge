@@ -433,6 +433,7 @@
       }
     },
     "document": {
+      "binary": "{path} 不是文本文件。",
       "not-text": "{path} 不是文本文件，或者太大而无法比较",
       "read-only": "此文件不能修改",
       "dirty": "文档有未保存的修改",
@@ -510,6 +511,8 @@
       "exists": "{path} 已存在",
       "name-invalid": "“{name}”不能作为文件名",
       "not-found": "找不到 {path}",
+      "unreadable": "无法读取 {path}：{reason}",
+      "not-a-file": "{path} 不是文件。",
       "not-a-folder": "{path} 不是文件夹",
       "create-failed": "无法创建 {path}：{reason}",
       "move-failed": "无法移动 {path}：{reason}",
@@ -996,6 +999,9 @@
     "quit": "退出 {app}"
   },
   "editor": {
+    "binary": "这不是文本文件",
+    "binaryHint": "大小为 {size, plural, other {# 字节}}。市场中的插件可以显示这类文件。",
+    "openAsText": "以文本打开",
     "shownAs": "显示方式",
     "text": "文本",
     "conflict": {

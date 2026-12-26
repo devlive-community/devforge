@@ -165,6 +165,19 @@ export interface FileEditorFile {
   onCommand(handler: (command: string) => boolean): () => void;
 }
 
+/** A file that is not text, for the component of a `fileEditor` module with `binary = true`. */
+export interface BinaryFile {
+  path: string;
+  name: string;
+  /** How many bytes it had when it was opened. */
+  size: number;
+  /**
+   * Its bytes from `from` on, as many as there are up to `length`, which may be 1 MiB; rejects
+   * with an `Error` whose message can be shown.
+   */
+  bytes(from: number, length: number): Promise<Uint8Array>;
+}
+
 export type ModuleDefine = (sdk: PluginUiSdk) => ComponentType;
 
 /** Why a module could not be used. */

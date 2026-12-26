@@ -7,10 +7,17 @@ export interface FileEditorInfo {
   title: string;
   extensions: string[];
   module: string;
+  /** For files that are not text. */
+  binary?: boolean;
 }
 
-/** The first of `editors` that takes the name of the file at `path`. */
-export function editorFor(editors: readonly FileEditorInfo[], path: string): FileEditorInfo | null {
+/**
+ * The first of `editors` that takes the name of the file at `path`, among those for text or for
+ * other files; of the latter, one for its kind goes before one for any.
+ */
+export function editorFor(editors: readonly FileEditorInfo[], path: string, binary = false): FileEditorInfo | null {
   const name = path.toLowerCase();
-  return editors.find(({ extensions }) => extensions.some((end) => name.endsWith(end))) ?? null;
+  const fitting = editors.filter((editor) => (editor.binary ?? false) === binary);
+  const own = fitting.find(({ extensions }) => extensions.some((end) => name.endsWith(end)));
+  return own ?? (binary ? fitting.find(({ extensions }) => extensions.length === 0) : undefined) ?? null;
 }

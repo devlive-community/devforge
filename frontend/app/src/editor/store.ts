@@ -147,7 +147,7 @@ function release(tabs: Tab[]): void {
   for (const tab of tabs) if (!isPictureTab(tab)) void request("document/close", { id: tab.document.id });
 }
 
-/** The numbers of the pictures shown so far, by path; below zero, which no document's is. */
+/** The numbers of the pictures and binary files shown so far, by path; below zero, which no document's is. */
 const pictures = new Map<string, number>();
 
 function pictureDocument(path: string): DocumentInfo {
@@ -157,10 +157,21 @@ function pictureDocument(path: string): DocumentInfo {
   return { id, path, name, version: 0, text: "", dirty: false, lossy: false, readonly: true, views: [] };
 }
 
-async function newTab(path: string, preview: boolean, quiet = false): Promise<Tab | undefined> {
+async function newTab(path: string, preview: boolean, quiet = false, asText = false): Promise<Tab | undefined> {
   if (isPicture(path)) return { key: nextId("t"), document: pictureDocument(path), preview };
-  const document = quiet ? await quietRequest<DocumentInfo>("document/open", { path }) : await request<DocumentInfo>("document/open", { path });
-  if (!document) return undefined;
+  const client = await core();
+  if (!client) return undefined;
+  let document: DocumentInfo;
+  try {
+    document = await client.request<DocumentInfo>("document/open", { path, asText });
+  } catch (reason) {
+    const error = reason as Partial<DfpError> | null;
+    if (error?.code === "document.binary")
+      return { key: nextId("t"), document: pictureDocument(path), preview, binary: Number(error.params?.["size"] ?? 0) };
+    if (quiet) console.warn("document/open", reason);
+    else toast({ title: errorText(reason), tone: "danger" });
+    return undefined;
+  }
   useEditor.setState((state) => ({ dirty: { ...state.dirty, [document.id]: document.dirty } }));
   return { key: nextId("t"), document, preview };
 }
@@ -223,6 +234,19 @@ export async function openFile(path: string, options: { preview?: boolean; revea
   release(outcome.closed);
   const shown = activeTab(outcome.layout);
   if (options.reveal && shown) requestReveal(shown.key, options.reveal);
+}
+
+/** Shows the text of the binary file of tab `key` in its place, whatever it looks like. */
+export async function openAsText(groupId: string, key: string): Promise<void> {
+  const old = useEditor.getState().layout.groups[groupId]?.tabs.find((tab) => tab.key === key);
+  const tab = old && (await newTab(old.document.path, false, false, true));
+  if (!tab) return;
+  update((layout) => {
+    const group = layout.groups[groupId];
+    if (!group) return layout;
+    const tabs = group.tabs.map((open) => (open.key === key ? tab : open));
+    return { ...layout, groups: { ...layout.groups, [groupId]: { ...group, tabs, active: group.active === key ? tab.key : group.active } } };
+  });
 }
 
 /** Shows the active tab's file again next to it. */

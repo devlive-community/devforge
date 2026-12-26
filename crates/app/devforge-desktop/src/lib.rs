@@ -38,6 +38,7 @@ mod ai_view_steps;
 mod ai_web;
 mod annotations;
 mod backends;
+mod binary_files;
 mod bridge;
 mod capability_routes;
 mod change_trackers;

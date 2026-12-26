@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { pluginText } from "../i18n.ts";
 
+import { BinaryPane } from "./BinaryPane.tsx";
 import { EditorPane } from "./EditorPane.tsx";
 import { FilePane } from "./FilePane.tsx";
 import { showAsText, useFileEditor, useFileEditors } from "./fileEditors.ts";
@@ -100,7 +101,9 @@ function GroupView({ id }: { id: string }) {
       {group.tabs.length > 0 && <TabBar group={group} focused={focused} />}
       {active && !isPictureTab(active) && <SuggestionBar key={active.document.name} name={active.document.name} />}
       {group.tabs.map((tab) =>
-        isPictureTab(tab) ? (
+        tab.binary !== undefined ? (
+          <BinaryPane key={tab.key} group={id} tab={tab} visible={tab.key === group.active} focus={focused} />
+        ) : isPictureTab(tab) ? (
           <PicturePane key={tab.key} tab={tab} visible={tab.key === group.active} />
         ) : (
           <TextOrFile key={tab.key} tab={tab} visible={tab.key === group.active} focus={focused} />

@@ -12,9 +12,11 @@ export interface Tab {
   /** The open document; each tab holds one open of it. */
   document: DocumentInfo;
   preview: boolean;
+  /** The size of a file that is not text; the core has no document of it. */
+  binary?: number;
 }
 
-/** Whether `tab` shows a picture, which the page reads itself: the core has no document of it. */
+/** Whether `tab` shows what the page reads itself, a picture or a binary file: the core has no document of it. */
 export const isPictureTab = (tab: Tab) => tab.document.id < 0;
 
 export interface Group {
