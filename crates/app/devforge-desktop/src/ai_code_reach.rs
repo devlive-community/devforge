@@ -16,6 +16,7 @@ use crate::ai_ide_tools::{Apply, Ide, Problem};
 use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::executions::Executions;
+use crate::formatters::Formatters;
 use crate::i18n::Translations;
 use crate::language_servers::{Hierarchy, LanguageServers};
 use crate::projects::Shell;
@@ -46,6 +47,7 @@ pub struct Links {
     pub decorations: Weak<Decorations>,
     pub translations: Weak<Translations>,
     pub windows: Weak<Windows>,
+    pub formatters: Weak<Formatters>,
     pub shell: Arc<dyn Shell>,
     /// Tells the problems shown in an open file.
     pub ide: Arc<Ide>,
@@ -64,6 +66,7 @@ impl Links {
             decorations: self.decorations.upgrade().ok_or_else(gone)?,
             translations: self.translations.upgrade().ok_or_else(gone)?,
             windows: self.windows.upgrade().ok_or_else(gone)?,
+            formatters: self.formatters.upgrade().ok_or_else(gone)?,
             shell: Arc::clone(&self.shell),
             ide: Arc::clone(&self.ide),
             waited: Arc::clone(&self.waited),
@@ -74,7 +77,7 @@ impl Links {
     pub fn code(self, apply: Box<Apply>) -> Code {
         let links = self;
         let (ask, run, listed) = (links.clone(), links.clone(), links.clone());
-        let (report, stop) = (links.clone(), links.clone());
+        let (report, stop, format) = (links.clone(), links.clone(), links.clone());
         Code {
             ask: Box::new(move |root, file, offset, question, token| {
                 ask.reach()?.ask(root, file, offset, question, token)
@@ -94,6 +97,7 @@ impl Links {
                 links.reach()?.check(root, file, patient, token)
             }),
             apply,
+            format: Box::new(move |file, text| format.reach()?.format(file, text)),
         }
     }
 }
@@ -111,6 +115,7 @@ struct Reach {
     decorations: Arc<Decorations>,
     translations: Arc<Translations>,
     windows: Arc<Windows>,
+    formatters: Arc<Formatters>,
     shell: Arc<dyn Shell>,
     ide: Arc<Ide>,
     waited: Arc<Mutex<HashMap<(PathBuf, String), Instant>>>,
@@ -207,13 +212,44 @@ impl Reach {
         });
         let mut answer = answer?;
         // A plugin says why not with a key of its own words; the model gets the words.
-        if let (Some(key), Some(plugin)) = (answer["problem"].as_str(), answer["plugin"].as_str())
-            && let Ok(plugin) = devforge_base::PluginId::parse(plugin)
-            && let Some(words) = self.translations.messages(&plugin).remove(key)
-        {
-            answer["problem"] = json!(words);
+        let plugin = answer["plugin"]
+            .as_str()
+            .map(devforge_base::PluginId::parse);
+        if let Some(Ok(plugin)) = plugin {
+            let words = self.translations.messages(&plugin);
+            if let Some(words) = answer["problem"].as_str().and_then(|key| words.get(key)) {
+                answer["problem"] = json!(words);
+            }
+            for fix in answer["fixes"].as_array_mut().into_iter().flatten() {
+                let Some(title) = fix["title"].as_str().and_then(|key| words.get(key)) else {
+                    continue;
+                };
+                let params = fix["params"].as_object().into_iter().flatten();
+                let title = params.fold(title.clone(), |title, (name, value)| {
+                    let value = value
+                        .as_str()
+                        .map_or_else(|| value.to_string(), str::to_string);
+                    title.replace(&format!("{{{name}}}"), &value)
+                });
+                fix["title"] = json!(title);
+            }
         }
         Ok(answer)
+    }
+
+    /// `text`, that of `file`, formatted by its formatter.
+    fn format(&self, file: &Path, text: &str) -> Result<Option<String>> {
+        let Some((plugin, formatted)) = self.formatters.formatted(file, 0, text)? else {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            return Err(Error::new("ai.tool-no-formatter").with("path", name.into_owned()));
+        };
+        if let Some(reason) = formatted.reason {
+            let words = self.translations.messages(&plugin).remove(&reason);
+            return Err(
+                Error::new("ai.tool-format-refused").with("reason", words.unwrap_or(reason))
+            );
+        }
+        Ok(formatted.text)
     }
 
     fn asked(&self, id: DocumentId, offset: usize, question: &Question) -> Result<Value> {
@@ -234,6 +270,14 @@ impl Reach {
             }
             Question::SafeDelete => servers.safe_delete(id, version, offset),
             Question::Inline => servers.inline(id, version, offset, true),
+            Question::Fixes => servers.quick_fixes(id, version, offset),
+            Question::Fix(fix) => servers.quick_fix(id, version, offset, fix),
+            Question::Extract {
+                end,
+                into,
+                name,
+                all,
+            } => servers.extract(id, version, (offset, *end), into, name, *all),
             Question::Hierarchy(direction) => {
                 let (kind, towards) = match direction {
                     Direction::Callers => (Hierarchy::Call, "incoming"),

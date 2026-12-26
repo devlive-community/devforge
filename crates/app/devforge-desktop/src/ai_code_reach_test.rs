@@ -16,12 +16,7 @@ struct Fixture {
     servers: Arc<LanguageServers>,
     code: Code,
     /// What the weak links lead to.
-    _kept: (
-        Arc<Executions>,
-        Arc<Decorations>,
-        Arc<Translations>,
-        Arc<Windows>,
-    ),
+    _kept: Box<dyn std::any::Any>,
 }
 
 fn fixture() -> Fixture {
@@ -85,6 +80,7 @@ fn fixture() -> Fixture {
         open_files: Box::new(Vec::new),
         apply: Box::new(|_| Ok(Undo::default())),
     });
+    let formatters = Arc::new(Formatters::default());
     let code = Links {
         waited: Arc::default(),
         documents: Arc::downgrade(&documents),
@@ -93,6 +89,7 @@ fn fixture() -> Fixture {
         decorations: Arc::downgrade(&decorations),
         translations: Arc::downgrade(&translations),
         windows: Arc::downgrade(&windows),
+        formatters: Arc::downgrade(&formatters),
         shell,
         ide,
     }
@@ -102,7 +99,7 @@ fn fixture() -> Fixture {
         documents,
         servers,
         code,
-        _kept: (executions, decorations, translations, windows),
+        _kept: Box::new((executions, decorations, translations, windows, formatters)),
     }
 }
 

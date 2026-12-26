@@ -1091,6 +1091,7 @@ impl Core {
             decorations: Arc::downgrade(&decorations),
             translations: Arc::downgrade(&translations),
             windows: Arc::downgrade(&windows),
+            formatters: Arc::downgrade(&formatters),
             shell: Arc::clone(projects.shell()),
             ide: Arc::clone(&ide),
         }

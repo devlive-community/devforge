@@ -7,22 +7,24 @@ use super::*;
 use crate::ai_ide_tools::Ide;
 
 #[derive(Default)]
-struct Seen {
-    asked: Vec<(PathBuf, usize, Question)>,
-    applied: Vec<ChangeSet>,
+pub(crate) struct Seen {
+    pub(crate) asked: Vec<(PathBuf, usize, Question)>,
+    pub(crate) applied: Vec<devforge_refactor::ChangeSet>,
     started: Vec<(Start, Duration)>,
 }
 
-struct Fake {
-    temp: tempfile::TempDir,
-    seen: Arc<Mutex<Seen>>,
+pub(crate) struct Fake {
+    pub(crate) temp: tempfile::TempDir,
+    pub(crate) seen: Arc<Mutex<Seen>>,
     code: Arc<Code>,
+    /// What tools that write files themselves applied.
+    pub(crate) written: Arc<Mutex<Vec<devforge_refactor::ChangeSet>>>,
 }
 
-const MAIN: &str = "fn twice() {}\nfn main() {\n    twice();\n    twice_more();\n}\n";
+pub(crate) const MAIN: &str = "fn twice() {}\nfn main() {\n    twice();\n    twice_more();\n}\n";
 
 /// Tools whose IDE answers questions with `found` and runs with `report`.
-fn fake(found: impl Fn(&Path) -> Value + Send + Sync + 'static, report: Report) -> Fake {
+pub(crate) fn fake(found: impl Fn(&Path) -> Value + Send + Sync + 'static, report: Report) -> Fake {
     let temp = tempfile::tempdir().expect("temp");
     std::fs::write(temp.path().join("main.rs"), MAIN).expect("main");
     std::fs::write(temp.path().join(".env"), "KEY=1\n").expect("env");
@@ -66,17 +68,34 @@ fn fake(found: impl Fn(&Path) -> Value + Send + Sync + 'static, report: Report) 
             applied.lock().expect("seen").applied.push(set);
             Ok(Undo::default())
         }),
+        format: Box::new(|file, text| {
+            if file.ends_with(".gitignore") {
+                return Err(Error::new("ai.tool-no-formatter"));
+            }
+            assert!(!text.contains('\r'), "{text:?}");
+            Ok(Some(text.replace("  ", " ")))
+        }),
     });
-    Fake { temp, seen, code }
+    let written = Arc::default();
+    Fake {
+        temp,
+        seen,
+        code,
+        written,
+    }
 }
 
 impl Fake {
-    fn run(&self, name: &str, value: Value) -> Result<ToolAnswer> {
+    pub(crate) fn run(&self, name: &str, value: Value) -> Result<ToolAnswer> {
+        let written = Arc::clone(&self.written);
         let ide = Arc::new(Ide {
             symbols: Box::new(|_, _, _| Vec::new()),
             problems: Box::new(|_| None),
             open_files: Box::new(Vec::new),
-            apply: Box::new(|_| Ok(Undo::default())),
+            apply: Box::new(move |set| {
+                written.lock().expect("written").push(set);
+                Ok(Undo::default())
+            }),
         });
         let tool = tools(&self.code, &ide)
             .into_iter()
@@ -179,7 +198,7 @@ fn a_hierarchy_tells_each_caller_with_its_calls() {
     );
 }
 
-fn edits(path: &Path, conflicts: Value) -> Value {
+pub(crate) fn edits(path: &Path, conflicts: Value) -> Value {
     json!({ "plugin": null, "changeSet": {
         "title": "t",
         "changes": [{ "path": path, "kind": "edit",

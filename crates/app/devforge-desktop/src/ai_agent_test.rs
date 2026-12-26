@@ -933,6 +933,7 @@ fn a_change_is_answered_with_the_errors_it_leaves() {
     fixture
         .agents
         .set_code(Arc::new(crate::ai_code_tools::Code {
+            format: Box::new(|_, _| Ok(None)),
             ask: Box::new(move |_, _, _, _, _| Err(gone())),
             run: Box::new(move |_, _, _, _| Err(gone())),
             configurations: Box::new(|_| Vec::new()),

@@ -13,11 +13,11 @@ use std::time::Duration;
 use devforge_ai::agent::{Risk, ToolSpec};
 use devforge_ai::model::ToolDef;
 use devforge_base::{CancellationToken, Error, Result};
-use devforge_refactor::{ChangeSet, Operation, Severity};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::ai_ide_tools::{Apply, Problem, clip, problem_lines, protected, told};
+use crate::ai_code_fixes::{Format, applied};
+use crate::ai_ide_tools::{Apply, Problem, clip, problem_lines, told};
 use crate::ai_paths::kept_home;
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx, resolve};
 use crate::test_events::{Kind, Node, Status};
@@ -63,6 +63,16 @@ pub enum Question {
     Move(PathBuf),
     SafeDelete,
     Inline,
+    /// The quick fixes of the problems there: `{fixes: [{id, title}]}`.
+    Fixes,
+    Fix(String),
+    /// Extracts what goes on to `end` (UTF-16).
+    Extract {
+        end: usize,
+        into: &'static str,
+        name: String,
+        all: bool,
+    },
 }
 
 /// What is run.
@@ -123,6 +133,7 @@ pub struct Code {
     pub stop: Box<Stop>,
     pub check: Box<Check>,
     pub apply: Box<Apply>,
+    pub format: Box<Format>,
 }
 
 impl std::fmt::Debug for Code {
@@ -131,12 +142,12 @@ impl std::fmt::Debug for Code {
     }
 }
 
-fn input<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T> {
+pub(crate) fn input<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T> {
     serde_json::from_value(value.clone())
         .map_err(|e| Error::new("ai.tool-input-invalid").with("reason", e.to_string()))
 }
 
-fn spec(name: &str, description: &str, risk: Risk, schema: Value) -> ToolSpec {
+pub(crate) fn spec(name: &str, description: &str, risk: Risk, schema: Value) -> ToolSpec {
     ToolSpec {
         def: ToolDef {
             name: name.into(),
@@ -147,7 +158,7 @@ fn spec(name: &str, description: &str, risk: Risk, schema: Value) -> ToolSpec {
     }
 }
 
-fn answer(text: String, files: Vec<String>) -> ToolAnswer {
+pub(crate) fn answer(text: String, files: Vec<String>) -> ToolAnswer {
     ToolAnswer {
         text,
         files,
@@ -230,7 +241,7 @@ impl Named {
     }
 }
 
-fn text_of(cx: &ToolCx<'_>, file: &Path, relative: &str) -> Result<String> {
+pub(crate) fn text_of(cx: &ToolCx<'_>, file: &Path, relative: &str) -> Result<String> {
     if let Some(text) = (cx.open_text)(file) {
         return Ok(text);
     }
@@ -494,57 +505,12 @@ impl AgentTool for RefactorSymbol {
         };
         let (file, _, offset) = named.place(cx)?;
         let found = (self.0.ask)(cx.root, &file, offset, &question, cx.token)?;
-        if let Some(problem) = found["problem"].as_str() {
-            return Err(Error::new("ai.tool-refactor-refused").with("reason", problem));
-        }
-        if found["changeSet"].is_null() {
-            return Err(Error::new("ai.tool-refactor-unsupported")
-                .with("symbol", named.symbol.as_str())
-                .with("path", named.path.as_str()));
-        }
-        let set: ChangeSet = serde_json::from_value(found["changeSet"].clone())
-            .map_err(|e| Error::new("ai.tool-refactor-refused").with("reason", e.to_string()))?;
-        // The same bounds as a change the model writes itself.
-        let mut files = Vec::new();
-        for change in &set.changes {
-            let mut touched = vec![&change.path];
-            if let Operation::Move { to } = &change.operation {
-                touched.push(to);
-            }
-            for path in touched {
-                let (file, relative) = resolve(cx, &path.to_string_lossy())?;
-                protected(cx.root, &file, &relative)?;
-                if !files.contains(&relative) {
-                    files.push(relative);
-                }
-            }
-        }
-        if set.changes.is_empty() {
-            return Ok(answer("Nothing to change.".into(), files));
-        }
-        let against: Vec<String> = set
-            .conflicts
-            .iter()
-            .map(|c| serde_json::to_string(c).unwrap_or_default())
-            .collect();
         // What a deletion is warned of are the usages it would leave behind.
-        let refused = question == Question::SafeDelete
-            || set.conflicts.iter().any(|c| c.severity == Severity::Error);
-        if refused && !against.is_empty() {
-            return Err(
-                Error::new("ai.tool-refactor-refused").with("reason", clip(&against.join("\n")))
-            );
-        }
-        let undo = (self.0.apply)(set)?;
-        let mut text = format!("Changed {} file(s):\n{}", files.len(), files.join("\n"));
-        if !against.is_empty() {
-            text.push_str(&format!("\nTo look at:\n{}", clip(&against.join("\n"))));
-        }
-        Ok(ToolAnswer {
-            text,
-            files: Vec::new(),
-            undo: Some(undo),
-            ..ToolAnswer::default()
+        let strict = question == Question::SafeDelete;
+        applied(&self.0, cx, &found, strict, || {
+            Error::new("ai.tool-refactor-unsupported")
+                .with("symbol", named.symbol.as_str())
+                .with("path", named.path.as_str())
         })
     }
 }
@@ -966,6 +932,12 @@ pub fn tools(code: &Arc<Code>, ide: &Arc<crate::ai_ide_tools::Ide>) -> Vec<Arc<d
         Arc::new(FindDeclaration(Arc::clone(code))),
         Arc::new(ShowHierarchy(Arc::clone(code))),
         Arc::new(RefactorSymbol(Arc::clone(code))),
+        Arc::new(crate::ai_code_fixes::ExtractCode(Arc::clone(code))),
+        Arc::new(crate::ai_code_fixes::FixProblem(Arc::clone(code))),
+        Arc::new(crate::ai_code_fixes::FormatFile(
+            Arc::clone(code),
+            Arc::clone(ide),
+        )),
         Arc::new(BuildProject(Arc::clone(code))),
         Arc::new(RunTests(Arc::clone(code))),
         Arc::new(ListRunConfigurations(Arc::clone(code))),
@@ -979,4 +951,4 @@ pub fn tools(code: &Arc<Code>, ide: &Arc<crate::ai_ide_tools::Ide>) -> Vec<Arc<d
 
 #[cfg(test)]
 #[path = "ai_code_tools_test.rs"]
-mod tests;
+pub(crate) mod tests;

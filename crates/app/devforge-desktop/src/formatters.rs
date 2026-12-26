@@ -52,9 +52,11 @@ pub struct Formatted {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
-struct Answer {
-    text: Option<String>,
-    reason: Option<String>,
+pub struct Answer {
+    /// The formatted text.
+    pub text: Option<String>,
+    /// Why the text was left as it was, a message of the plugin.
+    pub reason: Option<String>,
     pass: bool,
 }
 
@@ -131,22 +133,16 @@ impl Formatters {
             .collect()
     }
 
-    /// Formats document `id` of `documents` with the formatter for its file.
-    pub fn format(&self, documents: &Documents, id: DocumentId) -> Result<Formatted> {
-        let snapshot = documents
-            .manager()
-            .snapshot(id)
-            .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
-        let path = snapshot
-            .path
-            .to_local()
-            .unwrap_or_else(|| Path::new(snapshot.path.path()).to_path_buf());
-        let args = json!({
-            "path": path.display().to_string(),
-            "version": snapshot.version,
-            "text": snapshot.text.to_string(),
-        });
-        for provider in self.providers_for(&path) {
+    /// What the formatter for the file at `path` makes of `text`, and which that is; `None` when
+    /// no plugin formats the file.
+    pub fn formatted(
+        &self,
+        path: &Path,
+        version: u64,
+        text: &str,
+    ) -> Result<Option<(PluginId, Answer)>> {
+        let args = json!({ "path": path.display().to_string(), "version": version, "text": text });
+        for provider in self.providers_for(path) {
             let caller = self
                 .caller
                 .get()
@@ -157,25 +153,41 @@ impl Formatters {
                     .with("plugin", provider.plugin.as_str())
                     .with("reason", e.to_string())
             })?;
-            if answer.pass {
-                continue;
+            if !answer.pass {
+                return Ok(Some((provider.plugin, answer)));
             }
-            let changed = match answer.text {
-                Some(text) => documents
-                    .replace_text(id, snapshot.version, &text)?
-                    .is_some(),
-                None => false,
-            };
-            return Ok(Formatted {
-                changed,
-                plugin: Some(provider.plugin),
-                reason: answer.reason,
-            });
         }
+        Ok(None)
+    }
+
+    /// Formats document `id` of `documents` with the formatter for its file.
+    pub fn format(&self, documents: &Documents, id: DocumentId) -> Result<Formatted> {
+        let snapshot = documents
+            .manager()
+            .snapshot(id)
+            .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
+        let path = snapshot
+            .path
+            .to_local()
+            .unwrap_or_else(|| Path::new(snapshot.path.path()).to_path_buf());
+        let text = snapshot.text.to_string();
+        let Some((plugin, answer)) = self.formatted(&path, snapshot.version, &text)? else {
+            return Ok(Formatted {
+                changed: false,
+                plugin: None,
+                reason: None,
+            });
+        };
+        let changed = match answer.text {
+            Some(text) => documents
+                .replace_text(id, snapshot.version, &text)?
+                .is_some(),
+            None => false,
+        };
         Ok(Formatted {
-            changed: false,
-            plugin: None,
-            reason: None,
+            changed,
+            plugin: Some(plugin),
+            reason: answer.reason,
         })
     }
 

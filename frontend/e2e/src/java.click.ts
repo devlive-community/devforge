@@ -1,9 +1,13 @@
 // A Java program is run from the mark beside its main method, built first by its build tool.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
 import { choose, open } from "./app.ts";
+import { model, settings } from "./model.ts";
 
 const POM = `<project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -251,5 +255,74 @@ test("the threads of a program that hangs are shown, and a pasted stack trace le
     await page.locator(".cm-activeLine", { hasText: "synchronized (second)" }).waitFor();
   } finally {
     await app.close();
+  }
+});
+
+test("the agent makes quick fixes, extracts code and formats a class", async () => {
+  const path = "src/main/java/com/example/Order.java";
+  const before = `package com.example;
+
+import java.util.Map;
+import java.util.Set;
+
+public class Order {
+    int total(int price, int count) {
+          int sum = price * count + 5;
+        return sum;
+    }
+}
+`;
+  const calls = [
+    { name: "fix_problem", arguments: { path, line: 3 } },
+    { name: "fix_problem", arguments: { path, line: 3, fix: "removeUnusedImports" } },
+    { name: "extract_code", arguments: { path, code: "price * count", into: "method", name: "net" } },
+    { name: "format_file", arguments: { path } },
+  ];
+  const results: string[] = [];
+  const { server, url } = await model(({ messages }) => {
+    const answers = messages.filter((message) => message.role === "tool");
+    results.splice(0, results.length, ...answers.map((message) => JSON.stringify(message.content)));
+    const call = calls[answers.length];
+    if (!call) return { delta: { role: "assistant", content: "Tidied up." }, finish: "stop" };
+    const said = { name: call.name, arguments: JSON.stringify(call.arguments) };
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: `c${answers.length}`, type: "function", function: said }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "pom.xml": POM, [path]: before }, { without: ["java-jdt", "java-debug"], settings: settings(url) });
+  const { page } = app;
+  const patient = { timeout: 120_000 };
+  try {
+    await show(page, "Order.java");
+    // The project is known once the language tells the imports nothing uses.
+    await page.locator(".cm-lintRange-warning").first().waitFor(patient);
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("textbox", { name: "Task" }).fill("Tidy up the order");
+    await window.getByRole("textbox", { name: "Task" }).press("Enter");
+    for (let i = 0; i < calls.length; i++) {
+      await window.getByRole("button", { name: "Approve", exact: true }).click(patient);
+      for (const end = Date.now() + 60_000; results.length <= i; await page.waitForTimeout(100)) assert.ok(Date.now() < end, `call ${i} got no answer`);
+    }
+    await window.getByText("Tidied up.").waitFor(patient);
+    assert.match(results[0] ?? "", /removeUnusedImports: /);
+    assert.equal(
+      await readFile(join(app.project, path), "utf8"),
+      `package com.example;
+
+public class Order {
+    int total(int price, int count) {
+        int sum = net(price, count) + 5;
+        return sum;
+    }
+
+    private int net(int price, int count) {
+        return price * count;
+    }
+}
+`,
+      results.join("\n"),
+    );
+  } finally {
+    await app.close();
+    server.close();
   }
 });
