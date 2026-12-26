@@ -118,7 +118,7 @@ The Dockerfile plugin reads files named `Dockerfile` or `Containerfile`, with an
 
 The Shell plugin reads scripts (`.sh`, `.bash`, `.zsh`, `.ksh`) and files such as `.bashrc`, `.zshrc`, and `.envrc`. It colors and folds them, lists functions in the outline, and marks quotes, blocks, and heredocs that never end. Completion offers the script's functions, shell commands, programs on the `PATH`, and variables after `$`. Go to Definition, Find Usages, and hover work on functions and variables. If [ShellCheck](https://www.shellcheck.net) is installed, its findings appear when you open or save a script; DevForge does not download it. A script whose first line names its program, such as `#!/bin/bash`, has a run mark beside that line. Scripts for zsh are colored but not checked.
 
-In `.env` files, including `.env.local` and the like, the plugin marks lines that are not `NAME=value` and names that are set twice, and completes the file's names after `$`.
+In `.env` files, including `.env.local` and the like, the plugin marks lines that are not `NAME=value` and names that are set twice, and completes names after `$`: the file's own and those of the other `.env` files in its folder. At the start of a line it offers names that only the others set, such as those of `.env.example`. Command-click or Ctrl-click a name to go to where it is set.
 
 The Nginx plugin reads `.conf`, `.nginx`, and `.vhost` files. Other programs also use `.conf`; a file that does not look like one of Nginx's is left alone. It marks missing semicolons and braces, directives inside a block that does not take them, and names that look misspelled. Completion offers the directives that fit the block, `on` and `off`, variables, upstreams, named locations, and log formats. Go to Definition works on these names and on the file of an `include`. Directives of third-party modules are not marked. The file is not tested with `nginx -t`.
 
@@ -314,6 +314,14 @@ These work while the project is open in a window. What a language offers depends
 The Protocol Buffers plugin, from the marketplace, colors `.proto` files, completes types, field numbers, and options, and checks names, numbers, and imports. Completing a type of another file adds its import. Command-click or Ctrl-click a type to go to its declaration, and rename it in every `.proto` file of the project at once. Generated code keeps the old name until you generate it again.
 
 Types under `google/protobuf` are found when `protoc` is installed. An import that is not in the project, such as one a build tool brings, is marked but its types are not checked.
+
+## Edit TOML files
+
+The TOML plugin, from the marketplace, colors and folds `.toml` files and lock files such as `Cargo.lock`, lists their tables in the outline, and marks syntax errors and keys that are given twice.
+
+By a file's schema it also checks values and completes keys and values, and shows what a key is for when you point at it. Schemas for `Cargo.toml`, `pyproject.toml`, and other common files come from [schemastore.org](https://www.schemastore.org); turn this off with **Download schemas** in the plugin's settings. To choose a schema yourself, begin the file with `#:schema ./my.schema.json`, or add the file to **Schemas** in the settings.
+
+Command-click or Ctrl-click a value that names a file, a folder, or a pattern such as `crates/*` to open what it leads to. On a dependency with `workspace = true` it goes to the entry of the workspace.
 
 ## Edit GraphQL files
 

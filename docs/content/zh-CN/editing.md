@@ -118,7 +118,7 @@ Dockerfile 插件读取名为 `Dockerfile` 或 `Containerfile` 的文件，也�
 
 Shell 插件读取脚本（`.sh`、`.bash`、`.zsh`、`.ksh`）以及 `.bashrc`、`.zshrc`、`.envrc` 等文件。它为文件着色和折叠，在大纲里列出函数，并标出没有结束的引号、代码块和 heredoc。补全提供脚本里的函数、Shell 命令、`PATH` 中的程序，以及 `$` 之后的变量。跳转到定义、查找用法和悬停可用于函数和变量。如果安装了 [ShellCheck](https://www.shellcheck.net)，打开或保存脚本时会显示它发现的问题；DevForge 不会下载它。第一行写明用什么程序运行的脚本（例如 `#!/bin/bash`），这一行旁边有运行标记。zsh 脚本只着色，不检查。
 
-对 `.env` 文件（包括 `.env.local` 等），插件会标出不是 `名称=值` 的行和重复设置的名称，并在 `$` 之后补全文件里的名称。
+对 `.env` 文件（包括 `.env.local` 等），插件会标出不是 `名称=值` 的行和重复设置的名称，并在 `$` 之后补全名称：包括文件自己的，以及同一文件夹中其他 `.env` 文件的。在行首会列出只有其他文件（例如 `.env.example`）设置过的名称。按住 Command 或 Ctrl 点击名称可跳转到设置它的位置。
 
 Nginx 插件读取 `.conf`、`.nginx` 和 `.vhost` 文件。其他程序也使用 `.conf`，看起来不属于 Nginx 的文件不会处理。它标出缺少的分号和大括号、写在不允许的配置块里的指令，以及看起来拼错的指令名。补全提供适合当前配置块的指令、`on` 和 `off`、变量、upstream、命名 location 和日志格式。跳转到定义可用于这些名称和 `include` 的文件。第三方模块的指令不会被标出。插件不会用 `nginx -t` 测试文件。
 
@@ -314,6 +314,14 @@ Agent 使用 AI 设置里为它选择的模型。在输入框下方可以为单�
 从市场安装 Protocol Buffers 插件后，`.proto` 文件会有着色，可以补全类型、字段编号和选项，并检查名称、编号和 import。补全其他文件中的类型时会自动添加 import。按住 Command 或 Ctrl 点击类型可跳转到声明；重命名会同时修改项目中所有 `.proto` 文件。生成的代码在重新生成之前仍使用旧名称。
 
 安装了 `protoc` 时能找到 `google/protobuf` 下的类型。项目中没有的 import（例如由构建工具带来的）会有标注，但不检查其中的类型。
+
+## 编辑 TOML 文件
+
+从市场安装 TOML 插件后，`.toml` 文件和 `Cargo.lock` 等锁文件会着色和折叠，大纲里列出各个表，语法错误和重复的键会被标出。
+
+插件还按文件的 schema 检查值、补全键和值，指向键时显示它的用途。`Cargo.toml`、`pyproject.toml` 等常见文件的 schema 来自 [schemastore.org](https://www.schemastore.org)，可以在插件设置里用**下载 schema** 关闭。如果要自己指定 schema，在文件开头写 `#:schema ./my.schema.json`，或在设置的 **Schema** 中添加这个文件。
+
+按住 Command 或 Ctrl 点击表示文件、文件夹或 `crates/*` 这类模式的值，会打开它指向的文件。对写了 `workspace = true` 的依赖，会跳转到工作区中的对应条目。
 
 ## 编辑 GraphQL 文件
 
