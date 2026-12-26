@@ -13,7 +13,7 @@ use crate::sessions::lock;
 /// Names the core leaves out of a project's files.
 pub(crate) const HIDDEN: &[&str] = &[".git", ".hg", ".svn", ".DS_Store"];
 
-type ChangeHook = Arc<dyn Fn(&VfsChangeSet) + Send + Sync>;
+type ChangeHook = Arc<dyn Fn(&Path, &VfsChangeSet) + Send + Sync>;
 
 /// The projects watched for windows.
 pub struct ProjectWatch {
@@ -40,9 +40,9 @@ fn hidden(path: &VfsPath) -> bool {
 }
 
 impl ProjectWatch {
-    /// `on_change` is called (from a watcher thread) with the files of a watched project that
-    /// changed.
-    pub fn new(on_change: impl Fn(&VfsChangeSet) + Send + Sync + 'static) -> Self {
+    /// `on_change` is called (from a watcher thread) with the root of a watched project and its
+    /// files that changed.
+    pub fn new(on_change: impl Fn(&Path, &VfsChangeSet) + Send + Sync + 'static) -> Self {
         Self {
             on_change: Arc::new(on_change),
             windows: Mutex::new(HashMap::new()),
@@ -60,9 +60,9 @@ impl ProjectWatch {
         if let Some((_, users)) = watchers.get_mut(root) {
             *users += 1;
         } else {
-            let hook = Arc::clone(&self.on_change);
+            let (hook, of) = (Arc::clone(&self.on_change), root.to_path_buf());
             let started = FileWatcher::new(WatchConfig::default(), hidden, move |changes| {
-                hook(&changes)
+                hook(&of, &changes)
             })
             .and_then(|mut watcher| watcher.watch(root).map(|()| watcher));
             match started {

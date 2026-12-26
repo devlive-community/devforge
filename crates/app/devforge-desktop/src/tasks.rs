@@ -3,10 +3,11 @@
 //! Every change reaches the pages as `tasks/changed` (`{task}`) and every log line as
 //! `tasks/log` (`{id, line}`). The page lists tasks (`tasks/list`), reads a task's log
 //! (`tasks/logs {id, from}`), cancels one (`tasks/cancel {id}`) and forgets finished ones
-//! (`tasks/clear`). Only the newest finished tasks are kept.
+//! (`tasks/clear`). Only the newest finished tasks are kept. A task of a project is only told to
+//! and listed in the windows of that project; one without a project in all of them.
 //!
 //! A process plugin runs a task of its own by notifications, naming it with a key of its
-//! choice: `task/start {key, title, params?, cancellable?}` (title and steps are the plugin's
+//! choice: `task/start {key, title, params?, cancellable?, project?}` (project is its folder; title and steps are the plugin's
 //! text keys), `task/progress {key, fraction?, step?}`, `task/log {key, level?, text}` and
 //! `task/end {key, error?}`. When the user cancels it, the plugin gets the event
 //! `platform.task.cancelled` (`{key}`) and the task ends as cancelled. A plugin that stops
@@ -15,6 +16,7 @@
 //! event `platform.task.retry` (`{key}`), to do the work again under the same key.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -26,6 +28,7 @@ use devforge_tasks::{LogLevel, TASK_EVENTS, TaskEvent, TaskId, TaskInfo, TaskMan
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::projects::Shell;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 
 pub const CHANGED: &str = "tasks/changed";
@@ -69,6 +72,13 @@ struct StartParams {
     cancellable: bool,
     #[serde(default)]
     retryable: bool,
+    #[serde(default)]
+    project: Option<PathBuf>,
+}
+
+/// Whether a task of `project` concerns the window that shows `root`.
+fn concerns(project: Option<&Path>, root: Option<&Path>) -> bool {
+    project.is_none_or(|project| root.is_some_and(|root| project.starts_with(root)))
 }
 
 fn yes() -> bool {
@@ -258,9 +268,20 @@ impl Tasks {
         }
     }
 
-    /// Forgets every finished task.
-    pub fn clear(&self) {
-        if !self.manager.take_finished().is_empty() {
+    /// The tasks a window showing `root` lists, newest first.
+    pub fn list_of(&self, root: Option<&Path>) -> Vec<TaskInfo> {
+        let mut tasks = self.list();
+        tasks.retain(|task| concerns(task.spec.project.as_deref(), root));
+        tasks
+    }
+
+    /// Forgets the finished tasks a window showing `root` lists.
+    pub fn clear(&self, root: Option<&Path>) {
+        let mut listed = self.list_of(root).into_iter();
+        let gone = listed
+            .by_ref()
+            .filter(|task| self.manager.take(task.id).is_some());
+        if gone.count() > 0 {
             self.listeners.notify(CHANGED, json!({}));
         }
     }
@@ -285,6 +306,7 @@ impl Tasks {
         spec.params = start.params.unwrap_or_default();
         spec.cancellable = start.cancellable;
         spec.retryable = start.retryable;
+        spec.project = start.project;
         let (running, hook) = (Arc::clone(&self.remote), Arc::clone(&self.on_cancel));
         let finished_entry = entry.clone();
         let spawned = self.manager.spawn(spec, &self.scope, move |context| {
@@ -383,16 +405,26 @@ impl Tasks {
         lock(&self.remote).retain(|(plugin, _), _| running.contains(plugin));
     }
 
-    /// Tells the session behind `endpoint` about task changes and log lines.
-    pub fn listen(&self, endpoint: Endpoint) {
-        self.listeners.listen(endpoint);
+    /// Tells the session behind `endpoint`, that of `window`, about changes of the tasks that
+    /// concern it and about log lines.
+    pub fn listen(&self, window: &str, shell: Arc<dyn Shell>, endpoint: Endpoint) {
+        let window = window.to_string();
+        self.listeners.listen_to(endpoint, move |params| {
+            let project = params["task"]["spec"]["project"].as_str().map(Path::new);
+            concerns(project, shell.project_of(&window).as_deref())
+        });
     }
 
     /// Adds the `tasks/*` methods to `router`.
-    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
-        let this = Arc::clone(self);
+    pub fn serve(
+        self: &Arc<Self>,
+        window: &str,
+        shell: &Arc<dyn Shell>,
+        router: &mut Router,
+    ) -> Result<()> {
+        let (this, of, label) = (Arc::clone(self), Arc::clone(shell), window.to_string());
         router.request("tasks/list", move |_params, _context| {
-            to_value(&this.list())
+            to_value(&this.list_of(of.project_of(&label).as_deref()))
         })?;
         let this = Arc::clone(self);
         router.request("tasks/cancel", move |params, _context| {
@@ -411,9 +443,9 @@ impl Tasks {
             this.retry(params.id)?;
             Ok(Value::Null)
         })?;
-        let this = Arc::clone(self);
+        let (this, of, label) = (Arc::clone(self), Arc::clone(shell), window.to_string());
         router.request("tasks/clear", move |_params, _context| {
-            this.clear();
+            this.clear(of.project_of(&label).as_deref());
             Ok(Value::Null)
         })?;
         Ok(())

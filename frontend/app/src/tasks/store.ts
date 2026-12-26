@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
-import { appendLog, upsert, type LogLine, type TaskInfo } from "./model.ts";
+import { appendLog, relist, upsert, type LogLine, type TaskInfo } from "./model.ts";
 
 interface TasksStore {
   tasks: TaskInfo[];
@@ -33,11 +33,20 @@ async function loadMessages(tasks: TaskInfo[]): Promise<void> {
   if (client && tasks.length > 0) await loadNamespaces(client, tasks.map((task) => task.spec.plugin));
 }
 
+let reloads = 0;
+
 async function reload(): Promise<void> {
+  const mine = ++reloads;
   const tasks = await call<TaskInfo[]>("tasks/list");
-  if (!tasks) return;
+  if (!tasks || mine !== reloads) return;
+  // The words first, but the list as it is known by then: news may come meanwhile.
   await loadMessages(tasks);
-  useTasks.setState({ tasks });
+  if (mine !== reloads) return;
+  const listed = new Set(tasks.map((task) => task.id));
+  const last = Math.max(0, ...listed);
+  useTasks.setState((state) => ({
+    tasks: [...state.tasks.filter((task) => task.id > last), ...relist(state.tasks, tasks)],
+  }));
 }
 
 /** Loads the tasks and follows their changes. */

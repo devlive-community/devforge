@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -31,6 +32,9 @@ pub struct TaskSpec {
     /// Whether the user may start it again from the UI once it failed.
     #[serde(default)]
     pub retryable: bool,
+    /// The project it is for; none for what concerns the whole application.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<PathBuf>,
 }
 
 fn yes() -> bool {
@@ -45,7 +49,15 @@ impl TaskSpec {
             plugin,
             cancellable: true,
             retryable: false,
+            project: None,
         }
+    }
+
+    /// Makes it a task of the project at `root`.
+    #[must_use]
+    pub fn of(mut self, root: &Path) -> Self {
+        self.project = Some(root.to_path_buf());
+        self
     }
 
     #[must_use]
@@ -106,12 +118,15 @@ pub struct TaskInfo {
     pub started_ms: Option<i64>,
     pub finished_ms: Option<i64>,
     pub log_count: u64,
+    /// Counts its changes, whose notices may arrive out of order.
+    #[serde(default)]
+    pub revision: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum TaskEvent {
-    Changed { task: TaskInfo },
+    Changed { task: Box<TaskInfo> },
     Log { id: TaskId, line: LogLine },
 }
 
@@ -150,12 +165,16 @@ impl Shared {
                 return;
             };
             update(&mut record.info);
+            record.info.revision += 1;
             record.info.clone()
         };
         self.changed.notify_all();
-        let _ = self
-            .bus
-            .publish(&TASK_EVENTS, &TaskEvent::Changed { task: info });
+        let _ = self.bus.publish(
+            &TASK_EVENTS,
+            &TaskEvent::Changed {
+                task: Box::new(info),
+            },
+        );
     }
 }
 
@@ -279,6 +298,7 @@ impl TaskManager {
                         started_ms: None,
                         finished_ms: None,
                         log_count: 0,
+                        revision: 0,
                     },
                     logs: VecDeque::new(),
                     token: token.clone(),

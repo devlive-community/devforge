@@ -14,11 +14,14 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 type Observer = Box<dyn Fn() + Send + Sync>;
 
+/// Whether a notification with these parameters concerns a session.
+type Concerns = Box<dyn Fn(&Value) -> bool + Send + Sync>;
+
 /// Sessions to notify (a closed one is dropped on the next notification), and observers in
 /// the core that follow the same changes.
 #[derive(Default)]
 pub struct Listeners {
-    endpoints: Mutex<Vec<Endpoint>>,
+    endpoints: Mutex<Vec<(Endpoint, Concerns)>>,
     observers: Mutex<Vec<Observer>>,
 }
 
@@ -39,12 +42,28 @@ impl Listeners {
 
     /// Tells the session behind `endpoint` about future notifications.
     pub fn listen(&self, endpoint: Endpoint) {
-        lock(&self.endpoints).push(endpoint);
+        self.listen_to(endpoint, |_| true);
+    }
+
+    /// Tells the session behind `endpoint` about the future notifications whose parameters
+    /// `concerns` it.
+    pub fn listen_to(
+        &self,
+        endpoint: Endpoint,
+        concerns: impl Fn(&Value) -> bool + Send + Sync + 'static,
+    ) {
+        lock(&self.endpoints).push((endpoint, Box::new(concerns)));
     }
 
     pub fn notify(&self, method: &str, params: Value) {
+        let mut endpoints = lock(&self.endpoints);
+        let told: Vec<bool> = endpoints.iter().map(|(_, to)| to(&params)).collect();
         let message = Message::notification(method, params);
-        lock(&self.endpoints).retain(|endpoint| endpoint.send(&message).is_ok());
+        let mut told = told.into_iter();
+        endpoints.retain(|(endpoint, _)| {
+            !told.next().unwrap_or(true) || endpoint.send(&message).is_ok()
+        });
+        drop(endpoints);
         for observer in lock(&self.observers).iter() {
             observer();
         }

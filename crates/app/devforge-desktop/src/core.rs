@@ -1084,6 +1084,7 @@ impl Core {
         ai_agents.lend(&ide);
         let (reach, applying) = (Arc::downgrade(&documents), Arc::clone(&refactorings));
         let code = crate::ai_code_reach::Links {
+            waited: Arc::default(),
             documents: Arc::downgrade(&documents),
             servers: Arc::downgrade(&language_servers),
             executions: Arc::downgrade(&executions),
@@ -1439,7 +1440,8 @@ impl Core {
         self.workspaces.listen(endpoint.clone());
         self.views.listen(endpoint.clone());
         self.themes.listen(endpoint.clone());
-        self.tasks.listen(endpoint.clone());
+        let shell = Arc::clone(self.projects.shell());
+        self.tasks.listen(window, shell, endpoint.clone());
         self.settings.listen(endpoint.clone());
         self.plugins.listen(endpoint.clone());
         self.ai_chat.listen(endpoint.clone());
@@ -1525,7 +1527,8 @@ impl Core {
         self.workspaces
             .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;
-        self.tasks.serve(&mut router)?;
+        self.tasks
+            .serve(window, self.projects.shell(), &mut router)?;
         self.quit.serve(&mut router)?;
         self.views.serve(window, &mut router)?;
         self.settings.serve(&mut router)?;

@@ -829,8 +829,13 @@ fn run_job(host: &Host, imports: &FullImports, job: &Job) {
         .project
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let Ok(task) = host.start_task(&key, "task.fullImport", json!({ "project": name }), true)
-    else {
+    let Ok(task) = host.start_project_task(
+        &job.project,
+        &key,
+        "task.fullImport",
+        json!({ "project": name }),
+        true,
+    ) else {
         return;
     };
     let args = json!({

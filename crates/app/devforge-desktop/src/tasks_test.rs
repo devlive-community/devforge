@@ -1,12 +1,16 @@
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use devforge_base::PluginId;
-use devforge_protocol::{Frame, Message, decode, in_proc_pair};
+use devforge_protocol::{Endpoint, Frame, Message, decode, in_proc_pair};
 use devforge_tasks::{TaskId, TaskInfo, TaskSpec, TaskState};
 use serde_json::{Value, json};
 
 use super::{CHANGED, LOG, Tasks};
+use crate::projects::Shell;
+use crate::sessions::lock;
+use crate::testing::FakeShell;
 
 fn plugin() -> PluginId {
     PluginId::parse("org.example.builder").expect("id")
@@ -42,7 +46,7 @@ fn notifications(page: &devforge_protocol::Endpoint) -> Vec<(String, Value)> {
 fn platform_tasks_reach_the_pages() {
     let tasks = Tasks::new();
     let (page, core) = in_proc_pair();
-    tasks.listen(core);
+    tasks.listen("main", Arc::new(FakeShell::default()), core);
     let id = tasks
         .spawn(
             TaskSpec::new("task.index", PluginId::platform()),
@@ -65,7 +69,7 @@ fn platform_tasks_reach_the_pages() {
     ));
     assert_eq!(tasks.logs(id, 0).len(), 1);
 
-    tasks.clear();
+    tasks.clear(None);
     assert!(tasks.list().is_empty());
 }
 
@@ -259,4 +263,41 @@ fn a_task_forgotten_while_it_runs_leaves_the_list_once_it_finishes() {
 
     // A task never started is not remembered.
     tasks.forget(TaskId(9_999));
+}
+
+#[test]
+fn a_project_task_is_only_told_to_the_windows_of_that_project() {
+    let shell = Arc::new(FakeShell::default());
+    for (window, root) in [("one", "/p/one"), ("two", "/p/two")] {
+        lock(&shell.projects).insert(window.into(), root.into());
+    }
+    let tasks = Tasks::new();
+    let (one, first) = in_proc_pair();
+    let (two, second) = in_proc_pair();
+    tasks.listen("one", Arc::clone(&shell) as Arc<dyn Shell>, first);
+    tasks.listen("two", shell, second);
+    let spec = |title: &str| TaskSpec::new(title, PluginId::platform());
+    let of_one = spec("task.one").of(Path::new("/p/one"));
+    for spec in [of_one, spec("task.all")] {
+        let id = tasks.spawn(spec, |_| Ok(json!(1))).expect("spawn");
+        tasks.wait(id).expect("done");
+    }
+    let titles = |page: &Endpoint| {
+        let mut titles: Vec<String> = notifications(page)
+            .iter()
+            .filter_map(|(_, params)| params["task"]["spec"]["title"].as_str())
+            .map(String::from)
+            .collect();
+        titles.sort();
+        titles.dedup();
+        titles
+    };
+    assert_eq!(titles(&one), ["task.all", "task.one"]);
+    assert_eq!(titles(&two), ["task.all"]);
+    assert_eq!(tasks.list_of(Some(Path::new("/p/one"))).len(), 2);
+    assert_eq!(tasks.list_of(Some(Path::new("/p/two"))).len(), 1);
+    tasks.clear(Some(Path::new("/p/two")));
+    let left = tasks.list();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].spec.title, "task.one");
 }

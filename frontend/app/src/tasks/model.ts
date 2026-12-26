@@ -30,6 +30,8 @@ export interface TaskInfo {
   startedMs: number | null;
   finishedMs: number | null;
   logCount: number;
+  /** Counts its changes. */
+  revision?: number;
 }
 
 export interface LogLine {
@@ -43,9 +45,19 @@ export function isActive(task: TaskInfo): boolean {
   return task.state.state === "queued" || task.state.state === "running";
 }
 
-/** `tasks` with `task` added or replaced, newest first. */
+/** `tasks` with `task` added or replaced, newest first; news older than what is known changes nothing. */
 export function upsert(tasks: readonly TaskInfo[], task: TaskInfo): TaskInfo[] {
+  const known = tasks.find((other) => other.id === task.id);
+  if (known && (known.revision ?? 0) > (task.revision ?? 0)) return [...tasks];
   return [task, ...tasks.filter((other) => other.id !== task.id)].sort((a, b) => b.id - a.id);
+}
+
+/** The tasks `listed` by the core, in the newer state where a notice came before the list. */
+export function relist(known: readonly TaskInfo[], listed: readonly TaskInfo[]): TaskInfo[] {
+  return listed.map((task) => {
+    const other = known.find((one) => one.id === task.id);
+    return other && (other.revision ?? 0) > (task.revision ?? 0) ? other : task;
+  });
 }
 
 /** What the status bar shows: the tasks still to finish, the oldest running one, and how far they got together. */

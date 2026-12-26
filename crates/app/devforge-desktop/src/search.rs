@@ -202,7 +202,7 @@ impl Search {
             translations,
             indexes,
             // A change anywhere forgets every index; the next search builds its own again.
-            watch: ProjectWatch::new(move |_| {
+            watch: ProjectWatch::new(move |_, _| {
                 lock(&changed).clear();
                 if let Some(hook) = hook.get() {
                     hook();

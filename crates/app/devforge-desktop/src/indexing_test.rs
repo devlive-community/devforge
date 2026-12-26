@@ -121,7 +121,7 @@ fn a_project_is_indexed_when_its_window_asks_and_again_when_it_changes() {
     );
 
     std::fs::write(root.join("a.txt"), "plum").expect("write");
-    setup.indexing.changed();
+    setup.indexing.changed(root);
     ready(&setup.indexing);
     assert_eq!(
         holders(&setup.indexing, root, "pear"),
@@ -144,7 +144,7 @@ fn a_paused_project_waits_for_resume() {
     ready(&setup.indexing);
     setup.indexing.pause("main").expect("pauses");
     std::fs::write(root.join("a.txt"), "plum").expect("write");
-    setup.indexing.changed();
+    setup.indexing.changed(root);
     let projects = lock(&setup.indexing.projects);
     let project = Arc::clone(&projects[root]);
     drop(projects);

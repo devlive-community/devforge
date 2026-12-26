@@ -137,9 +137,9 @@ impl Indexing {
             watch: OnceLock::new(),
         });
         let weak = Arc::downgrade(&this);
-        let _ = this.watch.set(ProjectWatch::new(move |changes| {
+        let _ = this.watch.set(ProjectWatch::new(move |root, changes| {
             if let Some(this) = weak.upgrade() {
-                this.changed();
+                this.changed(root);
                 // Open files changed on disk (a checkout, a restore, another program) show
                 // what is there now, unless they have unsaved changes.
                 this.documents.files_changed(changes);
@@ -326,10 +326,10 @@ impl Indexing {
         Ok(project)
     }
 
-    /// Files of a watched project changed.
-    fn changed(self: &Arc<Self>) {
-        let projects: Vec<Arc<Project>> = lock(&self.projects).values().cloned().collect();
-        for project in projects {
+    /// Files of the watched project at `root` changed.
+    fn changed(self: &Arc<Self>, root: &Path) {
+        let project = lock(&self.projects).get(root).cloned();
+        if let Some(project) = project {
             lock(&project.run).rescan = true;
             if let Err(error) = self.start(&project) {
                 tracing::warn!(code = error.code(), %error, "indexing did not start");
@@ -347,7 +347,9 @@ impl Indexing {
             || project.root.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
         );
-        let spec = TaskSpec::new("index.task", PluginId::parse(PLATFORM)?).param("project", name);
+        let spec = TaskSpec::new("index.task", PluginId::parse(PLATFORM)?)
+            .param("project", name)
+            .of(&project.root);
         let (this, target) = (Arc::downgrade(self), Arc::clone(project));
         let task = self
             .tasks

@@ -1033,6 +1033,22 @@ impl Host {
         self.start(key, title, params, cancellable, false)
     }
 
+    /// [`Self::start_task`] for work on the project at `project`: only its windows list it.
+    pub fn start_project_task(
+        &self,
+        project: &std::path::Path,
+        key: &str,
+        title: &str,
+        params: Value,
+        cancellable: bool,
+    ) -> Result<Task> {
+        self.begin(
+            key,
+            json!({ "key": key, "title": title, "params": params,
+                    "cancellable": cancellable, "project": project }),
+        )
+    }
+
     /// [`Self::start_task`] for work the user may start again from the tasks panel when it
     /// fails: the plugin then gets [`TASK_RETRY`] with the key.
     pub fn start_retryable_task(
@@ -1053,11 +1069,15 @@ impl Host {
         cancellable: bool,
         retryable: bool,
     ) -> Result<Task> {
-        self.notify(
-            "task/start",
+        self.begin(
+            key,
             json!({ "key": key, "title": title, "params": params,
                     "cancellable": cancellable, "retryable": retryable }),
-        )?;
+        )
+    }
+
+    fn begin(&self, key: &str, params: Value) -> Result<Task> {
+        self.notify("task/start", params)?;
         Ok(Task {
             host: self.clone(),
             key: key.to_string(),
