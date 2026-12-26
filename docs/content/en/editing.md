@@ -36,6 +36,10 @@ Pictures open in a tab of their own: PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO fi
 
 CSV and TSV files can show a table beside the text, and SVG files their drawing: click the eye at the top right of the editor. In a table, click a column’s name to order by it, type to filter, and click a row to go to its line. The table is for reading; change the values in the text.
 
+## Files that are not text
+
+A file that is not text says so when you open it, and “Open as text” shows it anyway. With the **Hex Viewer** plugin from the marketplace it opens as its bytes instead, however large it is: go to an offset, search for text or bytes, and select bytes to read them as numbers or copy them. The viewer does not change the file.
+
 ## Translations
 
 `.properties` files that differ only in their language, such as `messages.properties` and `messages_zh_CN.properties`, show beside each other in the **Translations** window. What a language lacks is marked; **Only missing** hides the rest. Click a text to change it: Enter keeps it, Escape does not, Shift+Enter starts a new line, and an emptied text is taken out of that language. **Add Key** and **Add Language** add to the files, and each change can be undone. If a file already writes characters as `\uXXXX`, so do changes to it.

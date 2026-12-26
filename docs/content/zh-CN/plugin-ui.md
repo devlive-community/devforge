@@ -171,6 +171,13 @@ export default function define(sdk) {
 
 保存、撤销和磁盘变化由 IDE 处理，与其他文件一样。文本框撤销的是自己输入的内容；只用来接收按键的文本框请加上 `data-undo="file"`，在其中撤销就是撤销对文件的修改。编辑器上方可以切换到文本：这时组件会被移除，但只有文件关闭后才会调用 `onClosed`。`ui.CodeField` 的 `language` 接受一个文件名，用来给文本着色；`ui.Markdown` 和 `ui.ConsoleText` 显示相应格式的 `text`。
 
+对于不是文本的文件，请加上 `binary = true`；不写 `extensions` 时，凡是没有其他编辑器认领的这类文件都由它打开。这时组件得到的 `file` 不同，只能读取：
+
+```js
+// file.path、file.name、file.size
+// await file.bytes(from, length)      Uint8Array，最多 1 MiB；失败时的 Error 可以直接显示
+```
+
 ## 首次运行向导
 
 插件可以向首次启动时显示的向导添加步骤。步骤用与设置对话框相同的控件显示（任意插件的）设置，不需要编写界面代码。一个存在的设置都没有的步骤不会显示。

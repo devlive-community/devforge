@@ -171,6 +171,13 @@ export default function define(sdk) {
 
 The IDE saves, undoes and tells changes on disk, as for any file. A text field undoes its own typing; mark one that only takes the keys with `data-undo="file"`, and undoing there undoes in the file. A switch above the editor shows the text instead: the component goes then, but `onClosed` is only called once the file is closed. `ui.CodeField` takes a file name as `language` to color its text, and `ui.Markdown` and `ui.ConsoleText` show `text` of those kinds.
 
+For files that are not text, add `binary = true`; without `extensions` the editor takes any such file that no other one names. Its component gets another `file`, for reading only:
+
+```js
+// file.path, file.name, file.size
+// await file.bytes(from, length)      a Uint8Array of at most 1 MiB; fails with an Error to show
+```
+
 ## The first-run wizard
 
 A plugin can add a step to the wizard shown on first start. A step shows settings (of any plugin) with the same controls as the settings dialog; it needs no UI code. Steps with no setting that exists are left out.
