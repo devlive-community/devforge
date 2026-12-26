@@ -4,5 +4,6 @@ packages:
   - plugins/terminal
   - plugins/toolchains
   - plugins/jupyter
+  - plugins/hex
   - plugins/tables
   - plugins/vim

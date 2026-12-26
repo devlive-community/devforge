@@ -1,0 +1,20 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.hex"
+name = "plugin.hex.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# Any file that is not text, as its bytes.
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "hex"
+title = "editor.hex"
+binary = true
+module = "ui/hex/index.js"
+
+[permissions]
+ui = ["ui-module"]
