@@ -149,6 +149,15 @@ const owners = new Map();
 let lastBreakpoint = 0;
 
 const literal = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+/** Fits a file's address however its signs are escaped: Node.js itself writes `~` both as it is and as `%7E`. */
+const address = (path) =>
+  [...decodeURIComponent(pathToFileURL(path).href)]
+    .map((sign) => {
+      if (/[\w/:.-]/.test(sign)) return literal(sign);
+      const escaped = [...Buffer.from(sign)].map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, "0")}`).join("");
+      return `(?:${literal(sign)}|${escaped})`;
+    })
+    .join("");
 
 function conditionOf({ condition, logMessage }) {
   if (!logMessage) return condition || undefined;
@@ -199,7 +208,7 @@ async function setBreakpoints({ source, breakpoints: wanted = [] }) {
       const answer = await inspect("Debugger.setBreakpointByUrl", {
         // Jest runs files under their path, Node.js under their address, which may lead through
         // a link or, on Windows, have a folder's short name.
-        urlRegex: `^(?:${[...new Set([path, source.path])].flatMap((p) => [pathToFileURL(p).href, p]).map(literal).join("|")})$`,
+        urlRegex: `^(?:${[...new Set([path, source.path])].flatMap((p) => [address(p), literal(p)]).join("|")})$`,
         lineNumber: breakpoint.asked - 1,
         condition: conditionOf(breakpoint),
       });

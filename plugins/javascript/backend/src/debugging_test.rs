@@ -71,6 +71,16 @@ fn a_program_stops_at_a_breakpoint() {
     stops(&[], |dir| dir.to_path_buf());
 }
 
+/// As in the short name of a folder on Windows (`RUNNER~1`), and with others that are escaped.
+#[test]
+fn a_program_in_a_folder_with_signs_stops_as_well() {
+    stops(&[], |dir| {
+        let folder = dir.join("RUNNER~1 [ü] 100%");
+        fs::create_dir(&folder).expect("folder");
+        folder
+    });
+}
+
 /// As with a short name on Windows: Node.js runs the file under another name than its real one.
 #[cfg(unix)]
 #[test]
