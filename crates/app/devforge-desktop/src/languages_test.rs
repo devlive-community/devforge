@@ -143,6 +143,7 @@ fn the_official_plugins_declare_valid_languages() {
             "scss",
             "shell",
             "sql",
+            "toml",
             "typescript",
             "xml",
             "yaml"

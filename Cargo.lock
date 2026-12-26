@@ -2612,6 +2612,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-toml-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-json-schema",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-toolchains-backend"
 version = "0.1.0"
 dependencies = [
