@@ -53,6 +53,7 @@ targets = [
   { plugin = "org.devlive.devforge.redis", version = ">=0.1.0, <1.0.0", file = "translations/redis.json" },
   { plugin = "org.devlive.devforge.remote-dev", version = ">=0.1.0, <1.0.0", file = "translations/remote-dev.json" },
   { plugin = "org.devlive.devforge.kubernetes", version = ">=0.1.0, <1.0.0", file = "translations/kubernetes.json" },
+  { plugin = "org.devlive.devforge.helm", version = ">=0.1.0, <1.0.0", file = "translations/helm.json" },
   { plugin = "org.devlive.devforge.run-targets", version = ">=0.1.0, <1.0.0", file = "translations/run-targets.json" },
   { plugin = "org.devlive.devforge.mongodb", version = ">=0.1.0, <1.0.0", file = "translations/mongodb.json" },
   { plugin = "org.devlive.devforge.elasticsearch", version = ">=0.1.0, <1.0.0", file = "translations/elasticsearch.json" },
