@@ -320,3 +320,12 @@ Types under `google/protobuf` are found when `protoc` is installed. An import th
 The GraphQL plugin, from the marketplace, reads the schema from the `.graphql`, `.graphqls`, and `.gql` files of the project, or from a saved introspection answer named `schema.json`, `graphql.schema.json`, or `introspection.json`. By that schema it completes and checks fields, arguments, values, variables, and fragments. Without a schema only the document itself is checked.
 
 Command-click or Ctrl-click a name to go to its declaration. Renaming a field changes its interfaces, the other types that have them, and every query in the project's GraphQL files. Change server code and queries inside other languages yourself.
+
+## Tables
+
+With the **Tables** plugin from the marketplace, `.csv`, `.tsv` and `.psv` files open as a table. **Text**, above it, shows the file as it is.
+
+- **Edit**: type to replace a cell, or press F2, Enter or double-click to change it. Shift+Enter makes a new line within the cell. Only changed cells are written; quotes and line ends of all others stay as they are.
+- **Rows and columns**: right-click to insert or delete them. Cells can be copied to and pasted from a spreadsheet.
+- **Sort and filter**: with the button in a column's head and the field above the table. This changes the view only, not the file.
+- The delimiter and whether the first row holds the names are guessed, and can be changed above the table. Rows with another number of cells than most are counted there; click the number to go to the next one.

@@ -1,0 +1,20 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.tables"
+name = "plugin.tables.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# Files of comma, tab, semicolon or bar separated values as a table, instead of their text.
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "table"
+title = "editor.table"
+extensions = [".csv", ".tsv", ".psv"]
+module = "ui/table/index.js"
+
+[permissions]
+ui = ["ui-module"]

@@ -280,6 +280,8 @@ importers:
 
   plugins/jupyter: {}
 
+  plugins/tables: {}
+
   plugins/vim: {}
 
 packages:

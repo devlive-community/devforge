@@ -90,6 +90,7 @@ targets = [
   { plugin = "org.devlive.devforge.php", version = ">=0.1.0, <1.0.0", file = "translations/php.json" },
   { plugin = "org.devlive.devforge.csharp", version = ">=0.1.0, <1.0.0", file = "translations/csharp.json" },
   { plugin = "org.devlive.devforge.jupyter", version = ">=0.1.0, <1.0.0", file = "translations/jupyter.json" },
+  { plugin = "org.devlive.devforge.tables", version = ">=0.1.0, <1.0.0", file = "translations/tables.json" },
   { plugin = "org.devlive.devforge.vim", version = ">=0.1.0, <1.0.0", file = "translations/vim.json" },
   { plugin = "org.devlive.devforge.css", version = ">=0.1.0, <1.0.0", file = "translations/css.json" },
   { plugin = "org.devlive.devforge.javascript", version = ">=0.1.0, <1.0.0", file = "translations/javascript.json" },
