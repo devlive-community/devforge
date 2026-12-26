@@ -88,7 +88,7 @@ function ordered(pages: PageInfo[]): { page: PageInfo; depth: number }[] {
   return out;
 }
 
-function TextField({ control, property, disabled, onCommit }: { control: Control; property: Property; disabled: boolean; onCommit: (value: unknown) => void }) {
+function TextField({ title, control, property, disabled, onCommit }: { title: string; control: Control; property: Property; disabled: boolean; onCommit: (value: unknown) => void }) {
   const [text, setText] = useState(textOf(control, property.value));
   const [bad, setBad] = useState(false);
   useEffect(() => setText(textOf(control, property.value)), [control, property.value]);
@@ -101,6 +101,7 @@ function TextField({ control, property, disabled, onCommit }: { control: Control
     return (
       <Textarea
         mono
+        aria-label={title}
         rows={control.kind === "list" ? 3 : 5}
         value={text}
         onValueChange={setText}
@@ -113,6 +114,7 @@ function TextField({ control, property, disabled, onCommit }: { control: Control
   }
   return (
     <Input
+      aria-label={title}
       value={text}
       onValueChange={setText}
       onBlur={commit}
@@ -216,7 +218,7 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       );
       break;
     default:
-      field = <TextField control={control} property={property} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
+      field = <TextField title={title} control={control} property={property} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
   }
   return (
     <div className="flex items-start justify-between gap-6 border-b border-border py-3 last:border-b-0">
