@@ -135,7 +135,7 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
   let field;
   switch (control.kind) {
     case "switch":
-      field = <Switch checked={property.value === true} disabled={disabled} onCheckedChange={(checked) => onSet(property.key, checked)} />;
+      field = <Switch aria-label={title} checked={property.value === true} disabled={disabled} onCheckedChange={(checked) => onSet(property.key, checked)} />;
       break;
     case "theme":
       field = <ThemeSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

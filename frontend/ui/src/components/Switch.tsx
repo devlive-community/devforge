@@ -5,13 +5,15 @@ import { cn } from "../cn.ts";
 export interface SwitchProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  /** What it switches, for one named by the text beside it. */
+  "aria-label"?: string;
   label?: ReactNode;
   disabled?: boolean | undefined;
   size?: "sm" | "md";
   className?: string | undefined;
 }
 
-export function Switch({ checked, onCheckedChange, label, disabled, size = "md", className }: SwitchProps) {
+export function Switch({ checked, onCheckedChange, label, disabled, size = "md", className, "aria-label": name }: SwitchProps) {
   const id = useId();
   const track = size === "sm" ? "h-4 w-7" : "h-5 w-9";
   const thumb = size === "sm" ? "size-3" : "size-4";
@@ -23,6 +25,7 @@ export function Switch({ checked, onCheckedChange, label, disabled, size = "md",
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={name}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
         className={cn(
