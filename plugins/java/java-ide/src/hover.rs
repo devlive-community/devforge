@@ -16,6 +16,7 @@ use devforge_java_syntax::kinds::{
 use devforge_syntax::{NodeOrToken, SyntaxNode, TextRange, TextSize};
 
 use super::{Place, Project, SourceFile, ident_at, place};
+use crate::javadoc::Described;
 
 /// What to show about a name: Markdown, and the bytes of the name it is about.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -196,6 +197,20 @@ enum Gap {
     None,
     Space,
     Break,
+}
+
+/// What the doc comment of the declaration named at bytes `start..end` of `file` says.
+pub(crate) fn described(file: &SourceFile, start: usize, end: usize) -> Option<Described> {
+    let range = TextRange::new(
+        TextSize::from(u32::try_from(start).ok()?),
+        TextSize::from(u32::try_from(end).ok()?),
+    );
+    let name = file.root.covering_element(range).into_token()?.parent();
+    let mut declaration = name.parent()?;
+    if declaration.kind() == VARIABLE_DECLARATOR {
+        declaration = declaration.parent()?;
+    }
+    doc_comment(&declaration).map(|comment| crate::javadoc::described(&comment))
 }
 
 /// The doc comment of `declaration`: its own first token, or just before it.

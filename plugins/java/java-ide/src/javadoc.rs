@@ -6,6 +6,76 @@
 //! through. Each line is moved to the left margin, so text indented in the comment is not
 //! read as a Markdown code block (`<pre>` keeps its own lines).
 
+/// What a doc comment says of a declaration, for programs that describe it elsewhere.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Described {
+    pub text: String,
+    /// What `@param` says of each parameter.
+    pub parameters: Vec<(String, String)>,
+    pub returns: String,
+}
+
+/// The HTML of a comment as plain text: code in backticks, paragraphs apart, other tags gone.
+fn plain(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let name: String = rest[1..]
+            .trim_start_matches('/')
+            .chars()
+            .take_while(char::is_ascii_alphanumeric)
+            .collect();
+        let end = rest.find('>').filter(|_| !name.is_empty());
+        let Some(end) = end else {
+            out.push('<');
+            rest = &rest[1..];
+            continue;
+        };
+        match name.to_ascii_lowercase().as_str() {
+            "code" => out.push('`'),
+            "p" | "br" | "li" | "ul" | "ol" | "pre" if !out.ends_with('\n') => out.push('\n'),
+            _ => {}
+        }
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    let text = out
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&");
+    let kept: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    kept.join("\n")
+}
+
+/// Doc comment `comment` with its description, parameters and result apart.
+pub fn described(comment: &str) -> Described {
+    let (description, tags) = split_tags(&lines(comment));
+    let mut found = Described {
+        text: plain(&inline(description.trim())),
+        ..Described::default()
+    };
+    for (tag, text) in tags {
+        match tag.as_str() {
+            "param" => {
+                let (name, rest) = first_word(&text);
+                let rest = plain(&inline(rest));
+                found.parameters.push((name.to_string(), rest));
+            }
+            "return" => found.returns = plain(&inline(&text)),
+            _ => {}
+        }
+    }
+    found
+}
+
 /// The Markdown of doc comment `comment` (`/** … */`); empty when it says nothing.
 pub fn to_markdown(comment: &str) -> String {
     let body = lines(comment);

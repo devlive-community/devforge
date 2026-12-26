@@ -20,6 +20,7 @@ use serde::Serialize;
 
 use super::{Project, SourceFile};
 use crate::augment::written;
+use crate::javadoc::Described;
 
 /// An annotation: its class, its meta-annotations (every annotation its class carries,
 /// theirs too, without those of `java.lang.annotation`) and each element's value as Java
@@ -54,6 +55,15 @@ pub struct TypeModel {
     pub methods: Vec<MethodModel>,
     /// The class it is a member of.
     pub outer: Option<String>,
+    /// The names of its type parameters.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub type_parameters: Vec<String>,
+    /// The supertypes it names, written with their type arguments, when one has any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub generic: Vec<String>,
+    /// What its doc comment says.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub doc: String,
 }
 
 /// A field, parameter or record component.
@@ -66,6 +76,9 @@ pub struct VariableModel {
     pub annotations: Vec<AnnotationModel>,
     pub start: Option<usize>,
     pub end: Option<usize>,
+    /// What its doc comment says.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub doc: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -79,6 +92,12 @@ pub struct MethodModel {
     pub parameters: Vec<VariableModel>,
     pub start: Option<usize>,
     pub end: Option<usize>,
+    /// What its doc comment says.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub doc: String,
+    /// What its doc comment says of the result.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub returns: String,
 }
 
 fn modifiers(modifiers: Modifiers) -> Vec<&'static str> {
@@ -119,6 +138,14 @@ fn value_text(value: &AnnotationValue) -> String {
             format!("{{{}}}", items.join(", "))
         }
     }
+}
+
+/// What the doc comment `said` comes from says of parameter `name`.
+fn of_parameter(said: &Described, name: &str) -> String {
+    said.parameters
+        .iter()
+        .find(|(parameter, _)| parameter == name)
+        .map_or_else(String::new, |(_, text)| text.clone())
 }
 
 /// Reads one file's types for [`Project::annotated`].
@@ -251,11 +278,24 @@ impl Reader<'_> {
         )
     }
 
+    /// What the doc comment of the declaration named there says.
+    fn described(&self, (start, end): (Option<usize>, Option<usize>)) -> Described {
+        // Most files that say something of nothing are passed over at once.
+        if !self.file.text.contains("/**") {
+            return Described::default();
+        }
+        start
+            .zip(end)
+            .and_then(|(start, end)| super::hover::described(self.file, start, end))
+            .unwrap_or_default()
+    }
+
     fn type_model(&mut self, id: TypeId) -> TypeModel {
         let tree = self.file.tree.clone();
         let item = &tree[id];
         let binary = self.scope.binary_name(id);
         let (start, end) = self.place(item.ast);
+        let said = self.described((start, end));
         let own: Vec<String> = item
             .type_parameters
             .iter()
@@ -272,6 +312,7 @@ impl Reader<'_> {
                 annotations: self.annotations(&field.annotations, Some(id)),
                 start,
                 end,
+                doc: self.described((start, end)).text,
             });
         }
         for &c in &item.components {
@@ -284,6 +325,7 @@ impl Reader<'_> {
                 annotations: self.annotations(&component.annotations, Some(id)),
                 start,
                 end,
+                doc: of_parameter(&said, &component.name),
             });
         }
         let mut methods = Vec::new();
@@ -292,6 +334,7 @@ impl Reader<'_> {
             let mut params = own.clone();
             params.extend(method.type_parameters.iter().map(|p| p.name.clone()));
             let (start, end) = self.place(method.ast);
+            let said = self.described((start, end));
             let mut parameters = Vec::new();
             for parameter in &method.parameters {
                 parameters.push(VariableModel {
@@ -301,6 +344,7 @@ impl Reader<'_> {
                     annotations: self.annotations(&parameter.annotations, Some(id)),
                     start: None,
                     end: None,
+                    doc: of_parameter(&said, parameter.name.as_deref().unwrap_or_default()),
                 });
             }
             methods.push(MethodModel {
@@ -312,9 +356,23 @@ impl Reader<'_> {
                 parameters,
                 start,
                 end,
+                doc: said.text,
+                returns: said.returns,
             });
         }
+        let mut generic: Vec<String> = item
+            .extends
+            .iter()
+            .chain(&item.implements)
+            .map(|ty| self.ty(ty, id, &own))
+            .collect();
+        if !generic.iter().any(|ty| ty.contains('<')) {
+            generic.clear();
+        }
         TypeModel {
+            generic,
+            doc: said.text,
+            type_parameters: own,
             supertypes: Members::new(&self.project.classes).ancestors(&binary),
             direct: Members::new(&self.project.classes).supertypes(&binary),
             seen_as: BTreeMap::new(),

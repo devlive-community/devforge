@@ -123,3 +123,54 @@ fn types_below_a_class_tell_their_type_arguments_for_it() {
     assert_eq!(seen[1], ("app.Users", "fw.Store<app.User, String>"));
     assert_eq!(seen.len(), 2);
 }
+
+#[test]
+fn types_tell_their_parameters_and_what_their_comments_say() {
+    let text = "package app;
+/** A page.
+ * @param rows what is on it */
+public record Page<T>(java.util.List<T> rows) {}
+/** One user.
+ * <p>Kept <b>forever</b>, a &lt; b. */
+class User extends Base<Long> {
+  /** The {@code name} shown. */
+  @Deprecated private String name, nick;
+  int age;
+  /**
+   * Finds users.
+   * @param id who
+   * @return those found
+   */
+  Page<User> find(long id, int size) { return null; }
+}
+class Base<K> { K id; }
+";
+    let project = project(&[("/p/app/Page.java", text)]);
+    let mut found = project.named(&["app.Page".to_string(), "app.User".to_string()]);
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    let (page, user) = (&found[0], &found[1]);
+    assert_eq!(
+        (page.doc.as_str(), &page.type_parameters),
+        ("A page.", &vec!["T".to_string()])
+    );
+    assert_eq!(page.fields[0].ty, "java.util.List<T>");
+    assert_eq!(page.fields[0].doc, "what is on it");
+    assert_eq!(user.doc, "One user.\nKept forever, a < b.");
+    assert_eq!(user.generic, ["app.Base<Long>"]);
+    assert_eq!(user.fields[0].doc, "The `name` shown.");
+    assert_eq!(user.fields[1].doc, "The `name` shown.");
+    assert_eq!(user.fields[2].doc, "");
+    let find = &user.methods[0];
+    assert_eq!(
+        (find.doc.as_str(), find.returns.as_str()),
+        ("Finds users.", "those found")
+    );
+    assert_eq!(find.return_type, "app.Page<app.User>");
+    assert_eq!(
+        (
+            find.parameters[0].doc.as_str(),
+            find.parameters[1].doc.as_str()
+        ),
+        ("who", "")
+    );
+}
