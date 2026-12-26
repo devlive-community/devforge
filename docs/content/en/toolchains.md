@@ -1,8 +1,21 @@
 ## Manage toolchains
 
-Open Settings → Toolchains. Plugins contribute detection and downloads for JDKs and build tools such as Maven and Gradle. Detect installations on this machine or choose a version to download. JDK downloads also let you choose a vendor.
+Open Settings → Toolchains. Plugins contribute detection for JDKs, build tools such as Maven and Gradle, and the SDKs of Python, Go, Node.js, Rust, and C/C++. Detect installations on this machine, add one from a folder with **Add folder…**, or, for JDKs, Maven, and Gradle, choose a version to download. JDK downloads also let you choose a vendor.
 
-Each tool kind can have a default version. A project with an explicit requirement uses the matching version where available. At the top of each kind, **This project uses** sets the version of the project in the window whatever its files ask for; programs, tests, builds and the language service use it. Removing an entry forgets the toolchain without deleting its installation folder.
+Each tool kind can have a default version. A project with an explicit requirement uses the matching version where available. At the top of each kind, **This project uses** sets the version of the project in the window whatever its files ask for; programs, tests, debugging, builds and the language service use it. Removing an entry forgets the toolchain without deleting its installation folder.
+
+## Which SDK a project uses
+
+For Python, Go, Node.js, Rust, and C/C++, DevForge takes the first of these:
+
+1. the interpreter a Python run configuration names;
+2. the one chosen under **This project uses**;
+3. the one named in the language's own settings page;
+4. for Python, the virtual environment in the project;
+5. the default of the kind;
+6. the one on the `PATH`.
+
+Detection also looks where version managers keep theirs, such as pyenv, conda, uv, nvm, fnm, Volta, n, asdf, mise, goenv, and rustup. When the choice changes, the language service of the open project follows. A CMake build folder configured with another compiler is configured again.
 
 ## Follow downloads and imports
 
