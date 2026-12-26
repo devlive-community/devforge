@@ -1,0 +1,132 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.csharp"
+name = "plugin.csharp.name"
+category = "language"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It also runs
+# tests, to tell the test tree about each.
+runtime = "process"
+entry = "bin/{target}/devforge-csharp{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# The .NET SDKs on this computer, for a project to use one of its own.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "dotnet"
+impl = "sdk"
+kind = "dotnet"
+product = ".NET"
+downloads = false
+
+# Started with a project that has one, to hear which windows show it: they offer to install the
+# language server.
+[activation]
+on = ["workspaceContains:*.csproj", "workspaceContains:**/*.csproj"]
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "csharp"
+extensions = [".cs", ".csx"]
+lineComments = ["//"]
+blockComments = [["/*", "*/"]]
+strings = ['"', "'"]
+escape = "\\"
+wordChars = "_"
+
+# Token colors, folds, the outline and selection ranges.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "csharp"
+impl = "code"
+extensions = [".cs", ".csx"]
+
+# From the project's own files and the assemblies it uses, where no language server answers.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "csharp"
+language = "csharp"
+impl = "code"
+extensions = [".cs"]
+capabilities = ["completion", "definition", "hover"]
+triggers = ["."]
+
+# csharp-ls, which the user has or has installed from a notice.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "csharp-ls"
+languageId = "csharp"
+extensions = [".cs"]
+impl = "server"
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "program"
+title = "run.program.title"
+description = "run.program.description"
+icon = "play"
+impl = "program"
+produces = true
+places = [".cs"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+project = { type = "string", default = "", "x-choices" = "file", title = "run.project", description = "run.program.projectHint", "x-order" = 1 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 2 }
+configuration = { type = "string", default = "", title = "run.configuration", description = "run.configurationHint", "x-order" = 3 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.program.workingDirectory", description = "run.program.workingDirectoryHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+description = "run.test.description"
+icon = "test"
+impl = "test"
+tests = true
+produces = true
+places = [".cs"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+project = { type = "string", default = "", "x-choices" = "file", title = "run.project", description = "run.test.projectHint", "x-order" = 1 }
+filter = { type = "string", default = "", title = "run.test.filter", description = "run.test.filterHint", "x-order" = 2 }
+configuration = { type = "string", default = "", title = "run.configuration", description = "run.configurationHint", "x-order" = 3 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.test.options", description = "run.test.optionsHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# `/work/Shop.cs(12,5): error CS0103: …`, and the frames of a trace, in any language:
+# `   at Shop.Order.Total() in /work/Shop.cs:line 12`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "message"
+pattern = '^\s*(?<link>(?<file>(?:[A-Za-z]:)?[^:(]+\.cs)\((?<line>\d+),(?<column>\d+)\)): '
+
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "trace"
+pattern = '^\s+.*\) \S+ (?<link>(?<file>(?:[A-Za-z]:)?[^:]+\.cs):\S+ (?<line>\d+))'
+
+[settings]
+
+[[settings.properties]]
+key = "dotnet"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.dotnet"
+description = "settings.dotnet.hint"
+
+[[settings.properties]]
+key = "server"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.server"
+description = "settings.server.hint"

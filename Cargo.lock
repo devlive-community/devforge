@@ -1434,6 +1434,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-classes"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devforge-cli"
 version = "0.2.0"
 dependencies = [
@@ -1476,6 +1484,19 @@ name = "devforge-cpp-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-native",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "devforge-csharp-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-classes",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -2149,6 +2170,19 @@ version = "0.2.0"
 dependencies = [
  "devforge-syntax",
  "devforge-text",
+]
+
+[[package]]
+name = "devforge-php-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-classes",
+ "devforge-native",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

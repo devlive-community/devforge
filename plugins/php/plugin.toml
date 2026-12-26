@@ -1,0 +1,153 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.php"
+name = "plugin.php.name"
+category = "language"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It also runs
+# tests, to tell the test tree about each.
+runtime = "process"
+entry = "bin/{target}/devforge-php{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# The PHP versions on this computer, for a project to use one of its own.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "php"
+impl = "sdk"
+kind = "php"
+product = "PHP"
+downloads = false
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "php"
+extensions = [".php", ".phtml", ".inc"]
+lineComments = ["//", "#"]
+blockComments = [["/*", "*/"]]
+strings = ['"', "'"]
+escape = "\\"
+wordChars = "_$"
+
+# Token colors, folds, the outline and selection ranges.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "php"
+impl = "code"
+extensions = [".php", ".phtml", ".inc"]
+
+# From the project's own files and what the interpreter brings, where no language server answers.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "php"
+language = "php"
+impl = "code"
+extensions = [".php", ".phtml", ".inc"]
+capabilities = ["completion", "definition", "hover"]
+triggers = ["$", ">", ":", "\\"]
+
+# Intelephense or Phpactor, when the user has one.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "php"
+languageId = "php"
+extensions = [".php", ".phtml", ".inc"]
+impl = "server"
+
+# What `php -l` finds.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "php"
+impl = "check"
+extensions = [".php", ".phtml", ".inc"]
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "script"
+title = "run.script.title"
+description = "run.script.description"
+icon = "play"
+impl = "script"
+produces = true
+places = [".php"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["file"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", minLength = 1, "x-choices" = "file", title = "run.script.file", "x-order" = 1 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 2 }
+interpreterOptions = { type = "array", items = { type = "string" }, default = [], title = "run.options", description = "run.optionsHint", "x-order" = 3 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.script.workingDirectory", description = "run.script.workingDirectoryHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# The server PHP brings, for developing.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "web"
+title = "run.web.title"
+description = "run.web.description"
+icon = "play"
+impl = "web"
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b)]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+address = { type = "string", default = "localhost:8000", title = "run.web.address", description = "run.web.addressHint", "x-order" = 1 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.web.folder", description = "run.web.folderHint", "x-order" = 2 }
+router = { type = "string", default = "", "x-choices" = "file", title = "run.web.router", description = "run.web.routerHint", "x-order" = 3 }
+interpreterOptions = { type = "array", items = { type = "string" }, default = [], title = "run.options", description = "run.optionsHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+description = "run.test.description"
+icon = "test"
+impl = "test"
+tests = true
+produces = true
+insteadOf = ["org.devlive.devforge.php/script"]
+places = [".php"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", default = "", "x-choices" = "file", title = "run.test.file", description = "run.test.fileHint", "x-order" = 1 }
+test = { type = "string", default = "", title = "run.test.test", description = "run.test.testHint", "x-order" = 2 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.test.folder", description = "run.test.folderHint", "x-order" = 3 }
+phpunit = { type = "string", default = "", "x-choices" = "file", title = "run.test.phpunit", description = "run.test.phpunitHint", "x-order" = 4 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 5 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
+
+# `in /work/a.php on line 3` and `/work/a.php:3`, and the frames of a trace: `#0 /work/a.php(3)`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "message"
+pattern = '^.* in (?<link>(?<file>.+?\.(?:php|phtml|inc))(?: on line |:)(?<line>\d+))'
+
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "trace"
+pattern = '^(?:#\d+ )?(?<link>(?<file>(?:[A-Za-z]:)?[^\s:(][^:(]*\.(?:php|phtml|inc))[:(](?<line>\d+)\)?)'
+
+[settings]
+
+[[settings.properties]]
+key = "interpreter"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.interpreter"
+description = "settings.interpreter.hint"
+
+[[settings.properties]]
+key = "server"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.server"
+description = "settings.server.hint"
