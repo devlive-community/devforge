@@ -292,3 +292,9 @@ Besides reading, searching and editing files and running commands, the AI Agent 
 - After it changes a file, it is told the errors the IDE finds there, also in files that are not open, and goes on fixing them.
 
 These work while the project is open in a window. What a language offers depends on its plugin.
+
+## Edit Protocol Buffers files
+
+The Protocol Buffers plugin, from the marketplace, colors `.proto` files, completes types, field numbers, and options, and checks names, numbers, and imports. Completing a type of another file adds its import. Command-click or Ctrl-click a type to go to its declaration, and rename it in every `.proto` file of the project at once. Generated code keeps the old name until you generate it again.
+
+Types under `google/protobuf` are found when `protoc` is installed. An import that is not in the project, such as one a build tool brings, is marked but its types are not checked.
