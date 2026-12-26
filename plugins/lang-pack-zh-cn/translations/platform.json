@@ -240,6 +240,9 @@
       }
     },
     "keymap": {
+      "scheme": {
+        "invalid": "快捷键方案 {path} 无效：{reason}"
+      },
       "keystroke": {
         "invalid": "“{keystroke}” 不是可用的按键"
       },
@@ -925,6 +928,7 @@
     "editRunConfigurations": "编辑配置…",
     "debug": "调试",
     "resume": "恢复程序",
+    "startOrResume": "开始或继续调试",
     "pause": "暂停程序",
     "stepOver": "步过",
     "stepInto": "步入",
@@ -1210,6 +1214,9 @@
       "languageSystem": "跟随系统",
       "zoom": "界面大小（%）",
       "zoomHint": "窗口中所有内容的大小，50 到 200。编辑器字号单独设置。",
+      "keymap": "快捷键方案",
+      "keymapHint": "各操作默认使用的快捷键，您自己设置的优先。其他编辑器的方案由插件提供。",
+      "keymapDefault": "DevForge",
       "toolWindowButtons": "工具窗口按钮",
       "toolWindowButtonsHint": "哪些工具窗口在窗口边缘显示按钮，其余的收在“…”里。"
     },
@@ -1723,6 +1730,7 @@
   },
   "keymap": {
     "title": "快捷键",
+    "scheme": "快捷键方案",
     "search": "搜索操作或按键",
     "nothing": "没有匹配的操作",
     "modified": "已修改",

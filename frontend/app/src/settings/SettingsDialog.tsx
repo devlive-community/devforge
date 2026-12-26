@@ -29,6 +29,7 @@ import { LiveTemplates } from "./LiveTemplates.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
 import { PathField } from "./PathField.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
+import { SchemeSelect } from "../keymap/SchemeSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
 import { AgentFolder } from "./AgentFolder.tsx";
 import { ToolWindowButtons } from "./ToolWindowButtons.tsx";
@@ -138,6 +139,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
   switch (control.kind) {
     case "switch":
       field = <Switch aria-label={title} checked={property.value === true} disabled={disabled} onCheckedChange={(checked) => onSet(property.key, checked)} />;
+      break;
+    case "keymap":
+      field = <SchemeSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "theme":
       field = <ThemeSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

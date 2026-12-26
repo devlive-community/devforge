@@ -257,6 +257,21 @@ impl Core {
                 translations.prefer(language(&settings));
             }
         });
+        // The keys follow the scheme chosen.
+        let scheme = |settings: &SettingsService| {
+            let chosen = settings.settings().get(crate::settings::KEYMAP);
+            chosen.and_then(|id| id.as_str().map(ToString::to_string))
+        };
+        menus.use_scheme(scheme(&settings));
+        let (weak_menus, weak_settings) = (Arc::downgrade(&menus), Arc::downgrade(&settings));
+        settings.observe_keys(move |keys| {
+            if keys.iter().any(|key| key == crate::settings::KEYMAP)
+                && let (Some(menus), Some(settings)) =
+                    (weak_menus.upgrade(), weak_settings.upgrade())
+            {
+                menus.use_scheme(scheme(&settings));
+            }
+        });
         // Menu texts follow the language.
         let weak = Arc::downgrade(&menus);
         translations.observe(move || {
@@ -456,6 +471,7 @@ impl Core {
             annotators: Arc::clone(&annotators),
             editor_keys: Arc::clone(&editor_keys),
             file_editors: Arc::clone(&file_editors),
+            key_schemes: Arc::clone(menus.schemes()),
             change_trackers: Arc::clone(&change_trackers),
             accounts: Arc::clone(&accounts),
             markers: Arc::clone(&markers),

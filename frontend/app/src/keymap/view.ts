@@ -19,7 +19,17 @@ export interface Conflict {
   actions: string[];
 }
 
+/** Other default keys, which a plugin contributes. */
+export interface KeyScheme {
+  id: string;
+  plugin: string;
+  label: string;
+}
+
 export interface KeymapView {
+  schemes: KeyScheme[];
+  /** The one whose keys apply; `default` for the platform's own. */
+  scheme: string;
   actions: KeymapAction[];
   conflicts: Conflict[];
 }
@@ -46,7 +56,7 @@ export function filterActions(actions: readonly KeymapAction[], query: string, m
 }
 
 /** The sequences of `action` that clash with another action's. */
-export function conflicting(view: KeymapView, action: string): Set<string> {
+export function conflicting(view: Pick<KeymapView, "actions" | "conflicts">, action: string): Set<string> {
   const found = new Set<string>();
   const own = view.actions.find((a) => a.id === action)?.keybindings ?? [];
   for (const conflict of view.conflicts) {

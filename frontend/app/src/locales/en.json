@@ -240,6 +240,9 @@
       }
     },
     "keymap": {
+      "scheme": {
+        "invalid": "The shortcut scheme {path} is not valid: {reason}"
+      },
       "keystroke": {
         "invalid": "“{keystroke}” is not a key this keymap knows"
       },
@@ -925,6 +928,7 @@
     "editRunConfigurations": "Edit Configurations…",
     "debug": "Debug",
     "resume": "Resume Program",
+    "startOrResume": "Start or Resume Debugging",
     "pause": "Pause Program",
     "stepOver": "Step Over",
     "stepInto": "Step Into",
@@ -1210,6 +1214,9 @@
       "languageSystem": "Same as the system",
       "zoom": "Interface size (%)",
       "zoomHint": "The size of everything in the window, from 50 to 200. The editor’s font size is set separately.",
+      "keymap": "Shortcuts",
+      "keymapHint": "The keys the actions have, unless you gave them others. Plugins can bring those of other editors.",
+      "keymapDefault": "DevForge",
       "toolWindowButtons": "Tool window buttons",
       "toolWindowButtonsHint": "Which tool windows have a button at the window’s edges. The others are under “…” there."
     },
@@ -1723,6 +1730,7 @@
   },
   "keymap": {
     "title": "Keymap",
+    "scheme": "Shortcuts scheme",
     "search": "Search actions or keys",
     "nothing": "No actions match",
     "modified": "Changed from the default",

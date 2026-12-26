@@ -76,6 +76,7 @@ mod indexing;
 mod injection;
 mod inline_completions;
 mod inspection;
+mod key_schemes;
 mod keymaps;
 mod language_servers;
 mod language_services;

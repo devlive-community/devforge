@@ -10,6 +10,7 @@ import { formatKeybinding, keystrokes } from "../chrome/format.ts";
 import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { MAX_CHORD, keystroke } from "./keys.ts";
+import { SchemeSelect } from "./SchemeSelect.tsx";
 import { clashes, conflicting, filterActions, type KeymapAction, type KeymapView } from "./view.ts";
 
 /** The settings dialog's page id for the keymap; settings pages never take this form. */
@@ -210,6 +211,7 @@ export function KeymapPage() {
     <div className="py-2">
       <div className="flex items-center gap-2 py-2">
         <h3 className="flex-1 text-sm font-semibold text-fg">{t("keymap.title")}</h3>
+        <SchemeSelect value={view.scheme} disabled={false} onChange={(value) => void change("settings/set", { key: "appearance.keymap", value })} />
         <Button size="sm" variant="ghost" disabled={!view.actions.some((action) => action.customized)} onClick={() => void change("keymap/reset", {})}>
           <RotateCcw size={13} /> {t("keymap.resetAll")}
         </Button>

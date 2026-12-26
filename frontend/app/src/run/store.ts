@@ -13,7 +13,7 @@ import i18next from "i18next";
 
 import { activeTab } from "../editor/layout.ts";
 import { activeCommands, openFile, sendTyping, useEditor } from "../editor/store.ts";
-import { command as debugCommand, reloadClasses, sendBreakpoints } from "../debug/store.ts";
+import { command as debugCommand, currentSession, reloadClasses, sendBreakpoints } from "../debug/store.ts";
 import { openToolWindow } from "../workbench/openToolWindow.ts";
 import { connectCoverage } from "./coverageStore.ts";
 import { connectLinks, forgetPlaces } from "./linkStore.ts";
@@ -502,6 +502,10 @@ export async function connectRun(): Promise<void> {
     else if (command === "runFile") void runHere();
     else if (command === "debugFile") void runHere(true);
     else if (command === "debug") void runSelected(true);
+    else if (command === "startOrResume") {
+      if (currentSession()?.state === "stopped") void debugCommand("resume");
+      else void runSelected(true);
+    }
     else if (command === "build" || command === "rebuild" || command === "clean" || command === "check") void build(command);
     else if (command === "module") void buildModule();
     else if (command === "paste") setPasting(true);

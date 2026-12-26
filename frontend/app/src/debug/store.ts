@@ -258,7 +258,7 @@ export async function stopAtExceptions(type: string, id: string, enabled: boolea
 
 // Sessions.
 
-function currentSession(): Session | undefined {
+export function currentSession(): Session | undefined {
   const { sessions, current } = useDebug.getState();
   return sessions.find((s) => s.id === current);
 }

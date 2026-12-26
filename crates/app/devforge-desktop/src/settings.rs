@@ -37,6 +37,8 @@ pub const PLUGIN_CHANGED_EVENT: &str = "platform.settings.changed";
 pub const THEME: &str = "appearance.theme";
 /// The interface language: `system`, or a locale an installed language pack provides.
 pub const LANGUAGE: &str = "appearance.language";
+/// The key scheme: `default`, or one a plugin contributes (see `key_schemes.rs`).
+pub const KEYMAP: &str = "appearance.keymap";
 /// The size of the whole interface in percent (see `zoom.rs`).
 pub const ZOOM: &str = "appearance.zoom";
 /// Whether quitting asks first (unsaved changes are always asked about).
@@ -211,6 +213,15 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "description": "settings.appearance.zoomHint",
                         "x-order": 3
                     },
+                    "keymap": {
+                        "type": "string",
+                        "minLength": 1,
+                        "default": "default",
+                        "title": "settings.appearance.keymap",
+                        "description": "settings.appearance.keymapHint",
+                        "x-control": "keymap",
+                        "x-order": 4
+                    },
                     // The user's choices by window id; the others are as their plugins say.
                     "toolWindowButtons": {
                         "type": "object",
@@ -219,7 +230,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.appearance.toolWindowButtons",
                         "description": "settings.appearance.toolWindowButtonsHint",
                         "x-control": "toolWindowButtons",
-                        "x-order": 4
+                        "x-order": 5
                     }
                 }
             }),

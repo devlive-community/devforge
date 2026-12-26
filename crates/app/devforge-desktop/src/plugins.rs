@@ -60,6 +60,7 @@ use crate::generators::{GENERATOR_POINT, Generators};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
 use crate::injection::{INJECTOR_POINT, injector_def};
+use crate::key_schemes::{KEYMAP_POINT, KeySchemes, SchemeDef, SchemeInfo};
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
 use crate::language_services::{SERVICE_POINT, service_def};
 use crate::languages::{LANGUAGE_POINT, Languages, language_def};
@@ -122,6 +123,7 @@ pub struct Targets {
     pub annotators: Arc<Annotators>,
     pub editor_keys: Arc<EditorKeys>,
     pub file_editors: Arc<FileEditors>,
+    pub key_schemes: Arc<KeySchemes>,
     pub change_trackers: Arc<ChangeTrackers>,
     pub accounts: Arc<Accounts>,
     pub markers: Arc<Markers>,
@@ -1384,6 +1386,11 @@ impl Plugins {
                 .themes
                 .add(theme_def(&id, &record.location, payload)?);
         }
+        for payload in extensions(manifest, KEYMAP_POINT) {
+            self.targets
+                .key_schemes
+                .add(key_scheme(&id, &record.location, payload)?);
+        }
         for payload in extensions(manifest, STATUS_BAR_WIDGET_POINT) {
             self.targets
                 .workbench
@@ -1426,6 +1433,7 @@ impl Plugins {
         self.targets.annotators.remove_plugin(plugin);
         self.targets.editor_keys.remove_plugin(plugin);
         self.targets.file_editors.remove_plugin(plugin);
+        self.targets.key_schemes.remove_plugin(plugin);
         self.targets.change_trackers.remove_plugin(plugin);
         self.targets.accounts.remove_plugin(plugin);
         self.targets.markers.remove_plugin(plugin);
@@ -1925,6 +1933,33 @@ pub fn theme_def(plugin: &PluginId, location: &Path, payload: &Value) -> Result<
             base: theme.base,
         },
         colors,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeySchemePayload {
+    id: String,
+    label: String,
+    file: String,
+}
+
+/// A `keymap` extension; its keys are read now from the plugin's directory.
+fn key_scheme(plugin: &PluginId, location: &Path, payload: &Value) -> Result<SchemeDef> {
+    let scheme: KeySchemePayload = serde_json::from_value(payload.clone())
+        .map_err(|e| invalid(plugin, KEYMAP_POINT, e.to_string()))?;
+    check_path(&scheme.file)
+        .map_err(|e| invalid(plugin, KEYMAP_POINT, scheme.file.clone()).caused_by(e))?;
+    let file = location.join(&scheme.file);
+    let keys = crate::key_schemes::read(&file, crate::menus::key_os())
+        .map_err(|e| invalid(plugin, KEYMAP_POINT, scheme.id.clone()).caused_by(e))?;
+    Ok(SchemeDef {
+        info: SchemeInfo {
+            id: format!("{plugin}.{}", scheme.id),
+            plugin: plugin.clone(),
+            label: scheme.label,
+        },
+        keys,
     })
 }
 

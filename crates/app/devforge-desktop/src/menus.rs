@@ -8,7 +8,7 @@
 //! out by whoever draws the menu.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_core::{
@@ -22,10 +22,11 @@ use serde_json::{Value, json};
 
 use crate::documents::Documents;
 use crate::i18n::{PLATFORM, Translations};
+use crate::key_schemes::{self, KeySchemes, SchemeInfo};
 use crate::keymaps::UserKeymap;
 use crate::projects::PROJECT_WINDOW_PREFIX;
 use crate::projects::Projects;
-use crate::sessions::{Listeners, Windows, from_value, to_value};
+use crate::sessions::{Listeners, Windows, from_value, lock, to_value};
 use crate::zoom::Zoom;
 
 /// The context menu of the editor's text.
@@ -105,7 +106,7 @@ pub const OPEN_FILE_ITEM: &str = "platform.editor.open";
 pub const RUN_COMMAND: &str = "run/command";
 
 /// Commands the window's run console carries out: (command id, what the page is told).
-const RUN_COMMANDS: [(&str, &str); 19] = [
+const RUN_COMMANDS: [(&str, &str); 20] = [
     ("platform.run.run", "run"),
     ("platform.run.runFile", "runFile"),
     ("platform.run.debugFile", "debugFile"),
@@ -118,6 +119,7 @@ const RUN_COMMANDS: [(&str, &str); 19] = [
     ("platform.build.clean", "clean"),
     ("platform.build.check", "check"),
     ("platform.debug.resume", "resume"),
+    ("platform.debug.startOrResume", "startOrResume"),
     ("platform.debug.pause", "pause"),
     ("platform.debug.stepOver", "stepOver"),
     ("platform.debug.stepInto", "stepInto"),
@@ -259,6 +261,10 @@ pub struct KeymapAction {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeymapView {
+    /// The key schemes there are besides the platform's own keys.
+    pub schemes: Vec<SchemeInfo>,
+    /// The one whose keys apply; `default` for the platform's.
+    pub scheme: String,
     pub actions: Vec<KeymapAction>,
     pub conflicts: Vec<Conflict>,
 }
@@ -329,6 +335,9 @@ pub struct Menus {
     scope: Arc<Scope>,
     listeners: Listeners,
     keymap: UserKeymap,
+    schemes: Arc<KeySchemes>,
+    /// The scheme chosen, whether or not its plugin is here now.
+    scheme: Mutex<Option<String>>,
     /// What the Quit action does for a window; quits at once until set.
     quit: Arc<std::sync::OnceLock<QuitHook>>,
 }
@@ -358,7 +367,7 @@ fn on_mac() -> bool {
     client_os() == "macos"
 }
 
-fn key_os() -> KeyOs {
+pub fn key_os() -> KeyOs {
     if on_mac() { KeyOs::Mac } else { KeyOs::Other }
 }
 
@@ -613,6 +622,8 @@ impl Menus {
             quit,
             listeners: Listeners::default(),
             keymap: UserKeymap::default(),
+            schemes: Arc::default(),
+            scheme: Mutex::default(),
         })
     }
 
@@ -677,7 +688,20 @@ impl Menus {
         replaced
     }
 
-    /// The defaults of every action that runs a command, and the user's bindings.
+    /// The key schemes, for plugins to add theirs.
+    pub fn schemes(&self) -> &Arc<KeySchemes> {
+        &self.schemes
+    }
+
+    /// Has the keys of scheme `id` apply; the platform's own for `None` and for one no plugin
+    /// contributes now.
+    pub fn use_scheme(&self, id: Option<String>) {
+        *lock(&self.scheme) = id;
+        self.changed();
+    }
+
+    /// The defaults of every action that runs a command, by the scheme chosen, and the user's
+    /// bindings.
     pub fn keymap(&self) -> Keymap {
         let os = key_os();
         let defaults = self
@@ -694,6 +718,11 @@ impl Menus {
                 (action.id, keys)
             })
             .collect();
+        let scheme = lock(&self.scheme).clone();
+        let defaults = match scheme.and_then(|id| self.schemes.keys(&id)) {
+            Some(keys) => key_schemes::over(defaults, &keys),
+            None => defaults,
+        };
         Keymap::new(defaults, self.keymap.parsed(os))
     }
 
@@ -748,7 +777,17 @@ impl Menus {
                 (conflict.actions.len() > 1).then_some(conflict)
             })
             .collect();
-        KeymapView { actions, conflicts }
+        let schemes = self.schemes.list();
+        let scheme = lock(&self.scheme)
+            .clone()
+            .filter(|id| schemes.iter().any(|scheme| &scheme.id == id))
+            .unwrap_or_else(|| key_schemes::DEFAULT.to_string());
+        KeymapView {
+            schemes,
+            scheme,
+            actions,
+            conflicts,
+        }
     }
 
     /// The key sequences `window` carries out: those of actions available there.
@@ -799,8 +838,7 @@ impl Menus {
 
     /// Binds `action` to `keys`; binding it to its defaults forgets the user's bindings.
     pub fn set_keybindings(&self, action: &str, keys: &[String]) -> Result<()> {
-        let def = self
-            .menus
+        self.menus
             .action(action)
             .filter(|def| def.role.is_none())
             .ok_or_else(|| Error::new("menu.action.not-found").with("action", action))?;
@@ -811,13 +849,9 @@ impl Menus {
             .collect::<Result<Vec<_>>>()?;
         let mut seen = std::collections::HashSet::new();
         sequences.retain(|sequence| seen.insert(sequence.clone()));
-        let defaults: Vec<KeySequence> = def
-            .keybinding
-            .iter()
-            .filter_map(|text| KeySequence::parse(text, os).ok())
-            .collect();
-        let keys =
-            (sequences != defaults).then(|| sequences.iter().map(ToString::to_string).collect());
+        let keymap = self.keymap();
+        let keys = (sequences != keymap.defaults(action))
+            .then(|| sequences.iter().map(ToString::to_string).collect());
         self.keymap.set(action, keys)?;
         self.changed();
         Ok(())
@@ -1874,6 +1908,13 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("F9")
             .when("window.kind == 'project'")
             .in_group("Run.Debug"),
+        // One key for both, as some key schemes have it; in no menu, which have each of them.
+        command(
+            "platform.startOrResume",
+            "action.startOrResume",
+            "platform.debug.startOrResume",
+        )
+        .when("window.kind == 'project'"),
         command("platform.pause", "action.pause", "platform.debug.pause")
             .when("window.kind == 'project'")
             .in_group("Run.Debug"),
@@ -2079,6 +2120,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             keybinding: entry.keybinding.map(ToString::to_string),
             placements: std::iter::once(entry.group)
                 .chain(entry.also.iter().copied())
+                .filter(|group| !group.is_empty())
                 .map(Placement::parse)
                 .collect::<Result<_>>()?,
         });
