@@ -991,10 +991,19 @@ pub fn run_line(
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(failed)?;
     let written = Arc::new(Mutex::new(Vec::new()));
+    // The line writes its errors to its output; what comes here is what kept it from running.
+    if let Some(mut stderr) = child.stderr.take() {
+        let written = Arc::clone(&written);
+        std::thread::spawn(move || {
+            let mut said = Vec::new();
+            let _ = stderr.read_to_end(&mut said);
+            lock(&written).extend(said);
+        });
+    }
     let (read, ended) = std::sync::mpsc::channel::<()>();
     if let Some(mut stdout) = child.stdout.take() {
         let written = Arc::clone(&written);

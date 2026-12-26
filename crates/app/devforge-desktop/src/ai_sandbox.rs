@@ -7,9 +7,10 @@
 //! hooks and configuration stay as they are, and Docker is out of reach, which would write
 //! anywhere.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
+use std::sync::{Mutex, PoisonError};
 
 use devforge_ai::Sandbox;
 use devforge_base::{Error, Result};
@@ -214,7 +215,10 @@ impl Places {
         for path in self.kept.iter().filter(|path| path.exists()) {
             bind("--ro-bind", path, path);
         }
-        for path in &self.engines {
+        // Only where they are: bubblewrap cannot mount on a path that leads through a link
+        // (`/var/run`), and what the link leads to is closed itself.
+        let there = |path: &&PathBuf| std::fs::canonicalize(path).is_ok_and(|real| real == **path);
+        for path in self.engines.iter().filter(there) {
             bind("--ro-bind-try", Path::new("/dev/null"), path);
         }
         if sandbox == Sandbox::Offline {
@@ -240,25 +244,30 @@ pub fn confined<'a>(program: &str, arguments: &'a [String]) -> Option<&'a [Strin
 }
 
 /// Whether bubblewrap may confine as `sandbox` says: some systems have it installed and do not
-/// let it, and then every command would fail without a word. Tried once.
-fn bubblewrap_works(sandbox: Sandbox) -> bool {
-    static PROJECT: OnceLock<bool> = OnceLock::new();
-    static OFFLINE: OnceLock<bool> = OnceLock::new();
-    let tried = if sandbox == Sandbox::Offline {
-        &OFFLINE
-    } else {
-        &PROJECT
+/// let it, and then every command would fail. Tried once with each `wrapping`.
+fn bubblewrap_works(wrapping: &[String]) -> bool {
+    static TRIED: Mutex<BTreeMap<Vec<String>, bool>> = Mutex::new(BTreeMap::new());
+    let mut tried = TRIED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(works) = tried.get(wrapping) {
+        return *works;
+    }
+    let ran = std::process::Command::new(BUBBLEWRAP)
+        .args(wrapping)
+        .arg("true")
+        .stdin(Stdio::null())
+        .output();
+    let works = match ran {
+        Ok(output) => {
+            let said = String::from_utf8_lossy(&output.stderr);
+            if !output.status.success() {
+                tracing::warn!(reason = %said.trim(), "bubblewrap cannot confine commands");
+            }
+            output.status.success()
+        }
+        Err(_) => false,
     };
-    *tried.get_or_init(|| {
-        let status = std::process::Command::new(BUBBLEWRAP)
-            .args(Places::default().wrapping(sandbox))
-            .arg("true")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        status.is_ok_and(|status| status.success())
-    })
+    tried.insert(wrapping.to_vec(), works);
+    works
 }
 
 /// The program and arguments that run the shell's command line `line` in the project at `root`,
@@ -276,7 +285,7 @@ pub fn command(root: &Path, line: &str, sandbox: Sandbox) -> Result<(String, Vec
     } else {
         return Err(Error::new("ai.sandbox-unavailable"));
     };
-    if !Path::new(program).is_file() || (program == BUBBLEWRAP && !bubblewrap_works(sandbox)) {
+    if !Path::new(program).is_file() || (program == BUBBLEWRAP && !bubblewrap_works(&arguments)) {
         return Err(Error::new("ai.sandbox-unavailable"));
     }
     arguments.push(shell.into());
