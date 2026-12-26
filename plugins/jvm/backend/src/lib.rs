@@ -22,7 +22,8 @@
 //! (`{project, options}`, the options of an `application` configuration) answer as the
 //! platform's `launch` and `debug` do, `choices` (`{project, key}`) as the form's, `places`
 //! (`{path, text}`) and `produce` (the same) as for the lines and the configuration of a
-//! source that declares a main method.
+//! source that declares a main method. `projectJava` (`{project, level?}`) answers `{java}`, the
+//! `java` such a program of the project runs with.
 //!
 //! Its service `devforge:jvm/classes@1.0.0` (implementation `classes`) is for debuggers that
 //! replace classes in a running JVM (see [`classes`]).
@@ -109,6 +110,17 @@ struct JavaArgs {
     at_least: u32,
 }
 
+/// The toolchains plugin's service, which knows the JDK the user chose for a project.
+const TOOLCHAINS: &str = "devforge:toolchains/registry@1.0.0";
+const TOOLCHAINS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+#[derive(Debug, serde::Deserialize)]
+struct ProjectJavaArgs {
+    project: std::path::PathBuf,
+    #[serde(default)]
+    level: Option<String>,
+}
+
 /// The implementation of the launcher service.
 pub const LAUNCHER: &str = "launcher";
 
@@ -176,8 +188,22 @@ impl JvmPlugin {
         Ok(json!({ "choices": choices }))
     }
 
-    /// The JDK the project at `project` runs with, a module of language level `level`.
-    fn jdk(&self, project: &std::path::Path, level: Option<&str>) -> Result<detect::FoundJdk> {
+    /// The JDK the project at `project` runs with, a module of language level `level`: the one
+    /// the user chose for the project, else one it asks for.
+    fn jdk(
+        &self,
+        host: &Host,
+        project: &std::path::Path,
+        level: Option<&str>,
+    ) -> Result<detect::FoundJdk> {
+        let args = json!({ "project": project, "kind": "jdk" });
+        let chosen = host.call_service(TOOLCHAINS, "chosen", args, TOOLCHAINS_TIMEOUT);
+        let home = chosen
+            .ok()
+            .and_then(|toolchain| toolchain["home"].as_str().map(std::path::PathBuf::from));
+        if let Some(jdk) = home.and_then(|home| detect::describe(&home, "project")) {
+            return Ok(jdk);
+        }
         let places = self.places();
         let found = detect(&places);
         let wanted = run::wanted(&requirements::read(project), level);
@@ -226,7 +252,7 @@ impl JvmPlugin {
             return Ok(json!({ "classes": 0 }));
         };
         let count = classes::recompile(model, &mut remembered, |level| {
-            let jdk = self.jdk(&project, level).ok()?;
+            let jdk = self.jdk(host, &project, level).ok()?;
             let javac = jdk.executables.get("javac").cloned()?;
             Some((javac, requirements::major(&jdk.version)?))
         })?;
@@ -263,7 +289,7 @@ impl JvmPlugin {
             (Vec::new(), None)
         };
         let java = if options.jdk.trim().is_empty() {
-            self.jdk(&project, level.as_deref())?
+            self.jdk(host, &project, level.as_deref())?
                 .executables
                 .get("java")
                 .cloned()
@@ -378,6 +404,10 @@ impl Plugin for JvmPlugin {
             (LAUNCHER, "java") => {
                 parse::<JavaArgs>(call.args).and_then(|args| self.java(args.at_least))
             }
+            (LAUNCHER, "projectJava") => parse::<ProjectJavaArgs>(call.args).and_then(|args| {
+                let jdk = self.jdk(cx, &args.project, args.level.as_deref())?;
+                Ok(json!({ "java": jdk.executables.get("java") }))
+            }),
             (LAUNCHER, "choices") => {
                 parse::<ChoicesArgs>(call.args).and_then(|args| self.choices(cx, args))
             }

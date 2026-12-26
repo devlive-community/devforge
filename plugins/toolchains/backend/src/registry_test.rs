@@ -286,3 +286,26 @@ fn a_project_keeps_one_toolchain_per_kind() {
     let unknown = ToolchainId::parse("jdk:x:1:x64").expect("id");
     assert!(f.registry.bind("/work/app", &unknown).is_err());
 }
+
+#[test]
+fn what_the_user_chose_for_a_project_goes_before_what_it_was_given() {
+    let f = fixture();
+    let given = f.add("jdk", Some("temurin"), "25", Arch::host());
+    let chosen = f.add("jdk", Some("zulu"), "11.0.2", Arch::host());
+    let jdk = ToolchainKind::new("jdk").expect("kind");
+    let used = |project: &str| {
+        let bound = f.registry.bound(project, &jdk).expect("bound");
+        bound.map(|toolchain| toolchain.id)
+    };
+    f.registry.bind("/work/app", &given).expect("bind");
+    f.registry
+        .choose("/work/app", &jdk, Some(&chosen))
+        .expect("choose");
+    assert_eq!(used("/work/app"), Some(chosen.clone()));
+    assert_eq!(used("/work/other"), None);
+    f.registry.choose("/work/app", &jdk, None).expect("back");
+    assert_eq!(used("/work/app"), Some(given));
+    let maven = ToolchainKind::new("maven").expect("kind");
+    let wrong = f.registry.choose("/work/app", &maven, Some(&chosen));
+    assert_eq!(wrong.expect_err("kind").code(), "toolchain.unknown");
+}

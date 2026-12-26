@@ -6,7 +6,8 @@
 //! from an earlier run), it runs those. The module is the one the configuration names, else
 //! the one whose test sources hold the class or package (see [`crate::model`]).
 //!
-//! The JDK is the one the configuration names (`jdk`, a JDK folder), else the one `JAVA_HOME`
+//! The JDK is the one the configuration names (`jdk`, a JDK folder), else the one the JVM plugin
+//! runs programs of the project with, else the one `JAVA_HOME`
 //! names, else `java` on the `PATH`. Debugging answers the same command with the JVM waiting
 //! for a debugger, which the `java` debugger attaches to.
 

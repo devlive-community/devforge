@@ -7,7 +7,8 @@
 //! 2. otherwise the first requirement a provider of the kind reads from the project's files
 //!    (`requirements {project}` → `{requirements: [ProjectRequirement]}`, strongest first).
 //!
-//! The toolchain the project had stays while it still meets the requirement. Otherwise the
+//! The one the user chose for the project is used whatever it asks for. Otherwise the toolchain
+//! the project had stays while it still meets the requirement. Otherwise the
 //! closest installed one is given to it: the kind's default when it qualifies, else the lowest
 //! major version that does, newest build first, of the vendor the project prefers if one
 //! qualifies. Before deciding none is installed, the providers of the kind are
@@ -312,6 +313,14 @@ pub fn check(
     let mut outcomes = Vec::new();
     for requirement in requirements(providers, project)? {
         let kind = requirement.requirement.kind.clone();
+        // The user knows better than the project's files.
+        if let Some(toolchain) = registry.chosen(&key, &kind)? {
+            outcomes.push(Outcome::Kept {
+                requirement,
+                toolchain,
+            });
+            continue;
+        }
         if let Some(toolchain) = registry.bound(&key, &kind)?
             && requirement.requirement.accepts(&toolchain, Arch::host())
             && toolchain.home.exists()

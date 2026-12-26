@@ -3,7 +3,7 @@
 //
 // The host loads this file as a UI module and shows it as a page of the settings dialog. It
 // talks to this plugin's own process (backend/) through `sdk.backend`: `toolchains/list`,
-// `providers`, `detect`, `setDefault`, `remove`, `remoteOptions`, `listRemote`, `install`, and
+// `providers`, `choices` and `choose` (what the window's project uses), `detect`, `setDefault`, `remove`, `remoteOptions`, `listRemote`, `install`, and
 // the event `toolchains.changed`.
 //
 // What a provider offers for download is the provider's to define; the dialog understands the
@@ -17,6 +17,7 @@
  * @typedef {{ id: string, kind: string, vendor: string | null, version: string, arch: string, home: string,
  *   source: Source, features: string[], missing: boolean, default: boolean }} Entry
  * @typedef {{ plugin: string, id: string | null, kind: string, product?: string | null }} Provider
+ * @typedef {{ project: string | null, choices: Record<string, { chosen: string | null, used: string | null }> }} Choices
  * @typedef {{ id: string, name: string }} Vendor
  * @typedef {{ major: number, support?: string, earlyAccess?: boolean }} Major
  * @typedef {{ id: string, vendor: string, vendorName?: string, version: string, arch: string, size?: number,
@@ -27,6 +28,8 @@
 
 /** Every vendor or version, in the dialog's filters. */
 const ANY = "*";
+/** What the project asks for, among the toolchains to choose from for it. */
+const AUTOMATIC = "*";
 
 const text = {
   muted: { color: "var(--df-fg-muted)", fontSize: 12 },
@@ -98,6 +101,21 @@ export function productName(kind, providers) {
 export function displayName(entry) {
   const vendor = entry.vendor ? entry.vendor.charAt(0).toUpperCase() + entry.vendor.slice(1) : null;
   return [vendor, entry.version].filter(Boolean).join(" ");
+}
+
+/**
+ * What can be chosen for a project: first what follows from the project itself (`automatic`
+ * names it, given the toolchain it uses now), then every toolchain that is there.
+ * @param {Entry[]} entries
+ * @param {{ chosen: string | null, used: string | null } | undefined} choice
+ * @param {(name: string | null) => string} automatic
+ */
+export function projectOptions(entries, choice, automatic) {
+  const used = choice && !choice.chosen ? entries.find((entry) => entry.id === choice.used) : undefined;
+  return [
+    { value: AUTOMATIC, label: automatic(used ? displayName(used) : null) },
+    ...entries.filter((entry) => !entry.missing).map((entry) => ({ value: entry.id, label: `${displayName(entry)} · ${entry.arch}` })),
+  ];
 }
 
 /** @param {number | undefined} bytes */
@@ -350,10 +368,16 @@ export default function define(sdk) {
     const [dialog, setDialog] = React.useState(/** @type {{ kind: string, offer: { vendors: Vendor[], versions: Major[] } } | null} */ (null));
     const [removing, setRemoving] = React.useState(/** @type {Entry | null} */ (null));
     const [tab, setTab] = React.useState(/** @type {string | null} */ (null));
+    const [own, setOwn] = React.useState(/** @type {Choices} */ ({ project: null, choices: {} }));
 
     const load = React.useCallback(async () => {
       try {
-        const [listed, found] = await Promise.all([backend.call("toolchains/list", {}), backend.call("toolchains/providers")]);
+        const [listed, found, choices] = await Promise.all([
+          backend.call("toolchains/list", {}),
+          backend.call("toolchains/providers"),
+          backend.call("toolchains/choices", {}),
+        ]);
+        setOwn(/** @type {Choices} */ (choices));
         setEntries(/** @type {Entry[]} */ (listed));
         setProviders(/** @type {Provider[]} */ (found));
       } catch (reason) {
@@ -404,6 +428,16 @@ export default function define(sdk) {
       } catch (reason) {
         report(reason);
       }
+    }
+
+    /** @param {string} kind @param {string} id */
+    async function choose(kind, id) {
+      try {
+        await backend.call("toolchains/choose", { kind, id: id === AUTOMATIC ? null : id });
+      } catch (reason) {
+        report(reason);
+      }
+      await load();
     }
 
     async function remove() {
@@ -468,6 +502,26 @@ export default function define(sdk) {
               h(
                 "div",
                 { style: { display: "flex", alignItems: "center", gap: 8, padding: "8px 0 4px" } },
+                own.project !== null && list.length > 0
+                  ? h(
+                      React.Fragment,
+                      null,
+                      h("span", { style: { ...text.muted, flexShrink: 0 }, title: own.project }, t("project.uses")),
+                      h(
+                        "div",
+                        { style: { width: 280, minWidth: 0 } },
+                        h(ui["Select"], {
+                          size: "sm",
+                          value: own.choices[kind]?.chosen ?? AUTOMATIC,
+                          onValueChange: (/** @type {string} */ id) => choose(kind, id),
+                          options: projectOptions(list, own.choices[kind], (name) =>
+                            name ? t("project.automaticNow", { name }) : t("project.automatic"),
+                          ),
+                          "aria-label": t("project.uses"),
+                        }),
+                      ),
+                    )
+                  : null,
                 h("span", { style: { flex: 1 } }),
                 h(ui["Button"], { size: "sm", variant: "ghost", onClick: () => openDownload(kind), loading: opening === kind }, t("action.download")),
               ),

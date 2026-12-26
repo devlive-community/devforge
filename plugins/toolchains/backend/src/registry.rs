@@ -6,7 +6,8 @@
 //! missing; they never answer a requirement.
 //!
 //! A project (by its folder) has at most one toolchain of each kind ([`Registry::bind`]); the
-//! binding outlives the toolchain, which answers nothing once it is gone.
+//! binding outlives the toolchain, which answers nothing once it is gone. What the user chose
+//! for a project ([`Registry::choose`]) goes before what it was given.
 //!
 //! Errors: `toolchain.home-missing` (`home`), `toolchain.unknown` (`id`), and the storage's
 //! `store.*` codes.
@@ -41,6 +42,15 @@ const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 2,
         sql: "CREATE TABLE project_toolchains (
+                  project TEXT NOT NULL,
+                  kind    TEXT NOT NULL,
+                  id      TEXT NOT NULL,
+                  PRIMARY KEY (project, kind)
+              );",
+    },
+    Migration {
+        version: 3,
+        sql: "CREATE TABLE project_choices (
                   project TEXT NOT NULL,
                   kind    TEXT NOT NULL,
                   id      TEXT NOT NULL,
@@ -297,8 +307,58 @@ impl Registry {
         Ok(())
     }
 
-    /// The toolchain of `kind` given to `project`, while it is known.
+    /// Makes `project` use toolchain `id` of `kind` whatever it asks for; none leaves it to
+    /// what the project asks for again. Errors: `toolchain.unknown` (`id`).
+    pub fn choose(
+        &self,
+        project: &str,
+        kind: &ToolchainKind,
+        id: Option<&ToolchainId>,
+    ) -> Result<()> {
+        if let Some(id) = id {
+            let known = self.get(id)?.filter(|toolchain| toolchain.kind == *kind);
+            known.ok_or_else(|| unknown(id))?;
+        }
+        self.store.with(|connection| {
+            match id {
+                Some(id) => connection.execute(
+                    "INSERT INTO project_choices (project, kind, id) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (project, kind) DO UPDATE SET id = excluded.id",
+                    params![project, kind.as_str(), id.as_str()],
+                ),
+                None => connection.execute(
+                    "DELETE FROM project_choices WHERE project = ?1 AND kind = ?2",
+                    params![project, kind.as_str()],
+                ),
+            }
+            .map_err(|e| sql_error(&e))
+        })?;
+        Ok(())
+    }
+
+    /// The toolchain of `kind` the user chose for `project`, while it is there.
+    pub fn chosen(&self, project: &str, kind: &ToolchainKind) -> Result<Option<Toolchain>> {
+        let id = self.store.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT id FROM project_choices WHERE project = ?1 AND kind = ?2",
+                    params![project, kind.as_str()],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(|e| sql_error(&e))
+        })?;
+        let Some(id) = id else { return Ok(None) };
+        let toolchain = self.get(&ToolchainId::parse(&id)?)?;
+        Ok(toolchain.filter(|toolchain| toolchain.home.is_dir()))
+    }
+
+    /// The toolchain of `kind` that `project` uses, while it is known: the one the user chose
+    /// for it, else the one it was given.
     pub fn bound(&self, project: &str, kind: &ToolchainKind) -> Result<Option<Toolchain>> {
+        if let Some(chosen) = self.chosen(project, kind)? {
+            return Ok(Some(chosen));
+        }
         let id = self.store.with(|connection| {
             connection
                 .query_row(

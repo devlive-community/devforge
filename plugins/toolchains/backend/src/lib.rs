@@ -22,6 +22,11 @@
 //! - `toolchains/install {kind, provider, package, name?, size?, dir?}` → `{task}`: installs the
 //!   package in the background (see [`install`]) as a cancellable task, into `dir` or
 //!   `~/.devforge/toolchains/<kind>`, and records it; `name` is what the task shows;
+//! - `toolchains/choices` → `{project, choices: {<kind>: {chosen, used}}}`: the ids of the
+//!   toolchains the user chose for the caller's project and of those it uses; `project` is null
+//!   without one;
+//! - `toolchains/choose {kind, id}`: the caller's project uses toolchain `id`, none for what it
+//!   asks for;
 //! - `toolchains/project` → `{project, toolchains: [Outcome]}`: the toolchains the caller's
 //!   project asks for and gets (see [`project`]).
 //!
@@ -29,6 +34,8 @@
 //! [`REGISTRY_IMPLEMENTATION`]), which only reads it:
 //!
 //! - `list {kind?}` → `[Entry]`, as `toolchains/list`;
+//! - `chosen {project, kind}` → the `Toolchain` of `kind` the user chose for the project, or
+//!   `null`;
 //! - `bound {project, kind}` → the `Toolchain` of `kind` the project at `project` was given, or
 //!   `null`.
 //!
@@ -104,6 +111,13 @@ pub struct ToolchainsPlugin {
 struct KindParams {
     #[serde(default)]
     kind: Option<ToolchainKind>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChooseParams {
+    kind: ToolchainKind,
+    #[serde(default)]
+    id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -470,6 +484,10 @@ impl ToolchainsPlugin {
                 let KindParams { kind } = parse(call.args.clone())?;
                 to_value(self.registry()?.list(kind.as_ref())?)
             }
+            "chosen" => {
+                let BoundParams { project, kind } = parse(call.args.clone())?;
+                to_value(self.registry()?.chosen(&project, &kind)?)
+            }
             "bound" => {
                 let BoundParams { project, kind } = parse(call.args.clone())?;
                 to_value(self.registry()?.bound(&project, &kind)?)
@@ -626,6 +644,42 @@ impl Plugin for ToolchainsPlugin {
         method: &str,
         params: Value,
     ) -> Result<Value> {
+        if method == "toolchains/choices" {
+            let Some(project) = &caller.project else {
+                return Ok(json!({ "project": null, "choices": {} }));
+            };
+            let key = project.display().to_string();
+            let registry = self.registry()?;
+            let mut choices = serde_json::Map::new();
+            for entry in registry.list(None)? {
+                let kind = entry.toolchain.kind;
+                if choices.contains_key(kind.as_str()) {
+                    continue;
+                }
+                let id = |found: Option<Toolchain>| found.map(|toolchain| toolchain.id);
+                choices.insert(
+                    kind.to_string(),
+                    json!({
+                        "chosen": id(registry.chosen(&key, &kind)?),
+                        "used": id(registry.bound(&key, &kind)?),
+                    }),
+                );
+            }
+            return Ok(json!({ "project": project, "choices": choices }));
+        }
+        if method == "toolchains/choose" {
+            let project = caller
+                .project
+                .as_ref()
+                .ok_or_else(|| Error::new("toolchains.no-project"))?;
+            let ChooseParams { kind, id } = parse(params)?;
+            let id = id.as_deref().map(ToolchainId::parse).transpose()?;
+            let registry = self.shared_registry()?;
+            registry.choose(&project.display().to_string(), &kind, id.as_ref())?;
+            Self::changed(host, &kind);
+            self.watch.recheck(host, &registry);
+            return Ok(Value::Null);
+        }
         if method == "toolchains/project" {
             let project = caller
                 .project

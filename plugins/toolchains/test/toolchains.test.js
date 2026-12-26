@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { byKind, shownKinds, defaultVersion, displayName, megabytes, mergeOptions, productName } from "../ui/toolchains.js";
+import { byKind, shownKinds, defaultVersion, displayName, megabytes, mergeOptions, productName, projectOptions } from "../ui/toolchains.js";
 
 test("options of several providers merge without repeats", () => {
   const merged = mergeOptions([
@@ -82,4 +82,16 @@ test("only kinds a running plugin provides are shown", () => {
   // Gradle toolchains are still recorded, but its plugin is disabled: no provider, no tab.
   assert.deepEqual(shownKinds(providers), ["jdk", "maven"]);
   assert.deepEqual(shownKinds([]), []);
+});
+
+test("a project chooses among the toolchains that are there, first what it asks for", () => {
+  const entry = (/** @type {string} */ id, /** @type {string} */ version, missing = false) =>
+    /** @type {any} */ ({ id, version, vendor: "zulu", arch: "x64", missing });
+  const entries = [entry("a", "21"), entry("b", "11"), entry("c", "8", true)];
+  const automatic = (/** @type {string | null} */ name) => `auto ${name}`;
+  assert.deepEqual(
+    projectOptions(entries, { chosen: null, used: "b" }, automatic).map((o) => o.label),
+    ["auto Zulu 11", "Zulu 21 · x64", "Zulu 11 · x64"],
+  );
+  assert.equal(projectOptions(entries, { chosen: "a", used: "a" }, automatic)[0]?.label, "auto null");
 });

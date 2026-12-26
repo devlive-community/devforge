@@ -23,7 +23,7 @@ use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::launch::{IMPLEMENTATION, LaunchArgs};
+use crate::launch::{IMPLEMENTATION, LaunchArgs, Options};
 use crate::launcher::Artifact;
 
 /// The runner's jar in the package.
@@ -142,6 +142,21 @@ impl TestPlugin {
         Ok(PathBuf::from(done.path))
     }
 
+    /// The `java` to run `module` of the project with: the configuration's JDK, else the one a
+    /// program of the project runs with, else this machine's.
+    fn java(host: &Host, options: &Options, project: &Path, module: &Value) -> Result<PathBuf> {
+        if options.jdk.trim().is_empty() {
+            let level = &module["properties"]["java"]["languageLevel"];
+            let args = json!({ "project": project, "level": level.as_str() });
+            let answer = host.call_service(JVM, "projectJava", args, ASK_TIMEOUT);
+            if let Some(java) = answer.ok().as_ref().and_then(|a| a["java"].as_str()) {
+                return Ok(PathBuf::from(java));
+            }
+        }
+        let java_home = std::env::var_os("JAVA_HOME").map(PathBuf::from);
+        launch::java(options, java_home.as_deref())
+    }
+
     /// How to run a configuration.
     fn launch(&self, host: &Host, args: LaunchArgs) -> Result<Value> {
         let options = args.configuration.options;
@@ -156,8 +171,7 @@ impl TestPlugin {
         let classes = model::test_classes(&model, &module)?;
         let classpath = self.classpath(Some(host), tests)?;
         let runner = launch::runner_args(&options, &args.tests, &classes)?;
-        let java_home = std::env::var_os("JAVA_HOME").map(PathBuf::from);
-        let java = launch::java(&options, java_home.as_deref())?;
+        let java = Self::java(host, &options, &args.project, &model["modules"][&module])?;
         launch::answer(&options, &java, &classpath, runner)
     }
 
@@ -174,8 +188,7 @@ impl TestPlugin {
         benchmarks::check(&classpath)?;
         let folder = benchmarks::folder(self.data.as_deref(), &args.project)?;
         let result = benchmarks::next_file(&folder)?;
-        let java_home = std::env::var_os("JAVA_HOME").map(PathBuf::from);
-        let java = launch::java(&options, java_home.as_deref())?;
+        let java = Self::java(host, &options, &args.project, &model["modules"][&module])?;
         let arguments = benchmarks::arguments(&options, &result, debug);
         launch::command(&options, &java, &classpath, benchmarks::MAIN, arguments)
     }
