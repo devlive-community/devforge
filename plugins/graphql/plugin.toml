@@ -1,0 +1,37 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.graphql"
+name = "plugin.graphql.name"
+version = "0.1.0"
+license = "Apache-2.0"
+category = "language"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-graphql{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "graphql"
+extensions = [".graphql", ".graphqls", ".gql"]
+lineComments = ["#"]
+strings = ['"""', '"']
+escape = "\\"
+wordChars = "_"
+
+# Token colors, folds, the outline of types and operations, and problems.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "graphql"
+impl = "graphql"
+extensions = [".graphql", ".graphqls", ".gql"]
+
+# Fields, arguments, values and fragments, by the schema the project's files declare.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "graphql"
+language = "graphql"
+impl = "graphql"
+extensions = [".graphql", ".graphqls", ".gql"]
+capabilities = ["completion", "definition", "references", "hover", "rename"]
+triggers = ["{", "(", "$", "@", ":", ".", " "]

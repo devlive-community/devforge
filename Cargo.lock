@@ -1647,6 +1647,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-graphql-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-i18n"
 version = "0.2.0"
 dependencies = [

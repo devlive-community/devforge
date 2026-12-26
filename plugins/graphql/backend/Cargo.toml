@@ -1,0 +1,29 @@
+# The GraphQL plugin's own code: GraphQL files in the editor.
+# Built into the plugin package as `bin/<target>/devforge-graphql`; the IDE starts it as a
+# process plugin.
+[package]
+name = "devforge-graphql-backend"
+description = "The GraphQL plugin's process: GraphQL files"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-graphql"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -122,6 +122,7 @@ fn the_official_plugins_declare_valid_languages() {
             "dockerfile",
             "dotenv",
             "go",
+            "graphql",
             "groovy",
             "java",
             "javascript",
