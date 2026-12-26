@@ -72,6 +72,7 @@ pub mod repos;
 pub mod stash;
 pub mod status;
 pub mod tags;
+pub mod worktrees;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -83,6 +84,7 @@ use devforge_process_sdk::{Cx, Host, Plugin, Serial, UiCaller};
 use serde_json::{Value, json};
 
 use crate::git::Git;
+use crate::worktrees::Wanted;
 
 /// The method the platform asks line annotators.
 pub const ANNOTATE: &str = "annotate";
@@ -233,6 +235,20 @@ struct BranchArgs {
     start: Option<String>,
     #[serde(default)]
     switch: bool,
+    #[serde(default)]
+    force: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct WorktreeArgs {
+    root: PathBuf,
+    path: PathBuf,
+    /// The branch to check out there.
+    #[serde(default)]
+    branch: String,
+    /// Whether that branch is to be made.
+    #[serde(default)]
+    new: bool,
     #[serde(default)]
     force: bool,
 }
@@ -604,6 +620,28 @@ impl GitPlugin {
                 } = parse(params)?;
                 self.write(host, project, &root, |git, root| {
                     branches::delete(git, root, &name, force).map(|()| Value::Null)
+                })
+            }
+            "worktrees" => {
+                let RootArgs { root } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                worktrees::list(&self.git()?, &root)
+            }
+            "newWorktree" => {
+                let args: WorktreeArgs = parse(params)?;
+                self.write(host, project, &args.root, |git, root| {
+                    let wanted = if args.new {
+                        Wanted::New(&args.branch)
+                    } else {
+                        Wanted::Existing(&args.branch)
+                    };
+                    worktrees::add(git, root, &args.path, &wanted)
+                })
+            }
+            "removeWorktree" => {
+                let args: WorktreeArgs = parse(params)?;
+                self.write(host, project, &args.root, |git, root| {
+                    worktrees::remove(git, root, &args.path, args.force).map(|()| Value::Null)
                 })
             }
             "cherryPick" | "revert" | "checkoutCommit" => {

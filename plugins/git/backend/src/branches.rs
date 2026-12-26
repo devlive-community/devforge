@@ -74,19 +74,20 @@ pub fn parse(output: &str) -> Vec<Branch> {
 }
 
 /// The branches of the repository at `root`, local ones first.
+pub fn all(git: &Git, root: &Path) -> Result<Vec<Branch>> {
+    let refs = ["for-each-ref", FORMAT, "refs/heads", "refs/remotes"];
+    Ok(parse(&git.text(root, &refs, None)?))
+}
+
+/// The branches of the repository at `root`, and the one checked out.
 pub fn list(git: &Git, root: &Path) -> Result<Value> {
-    let out = git.text(
-        root,
-        &["for-each-ref", FORMAT, "refs/heads", "refs/remotes"],
-        None,
-    )?;
-    let branches = parse(&out);
+    let branches = all(git, root)?;
     let current = branches.iter().find(|b| b.current).map(|b| b.name.clone());
     Ok(json!({ "current": current, "branches": branches }))
 }
 
 /// Fails with `git.branch-invalid` unless git takes `name` as a new branch's name.
-fn check_name(git: &Git, root: &Path, name: &str) -> Result<()> {
+pub fn check_name(git: &Git, root: &Path, name: &str) -> Result<()> {
     if name.trim().is_empty() || name.starts_with('-') {
         return Err(Error::new("git.branch-invalid").with("name", name));
     }
@@ -98,12 +99,7 @@ fn check_name(git: &Git, root: &Path, name: &str) -> Result<()> {
 /// Checks out `name`: a local branch, or a remote one through a local branch following it
 /// (the one of the same name when there is one).
 pub fn checkout(git: &Git, root: &Path, name: &str) -> Result<()> {
-    let out = git.text(
-        root,
-        &["for-each-ref", FORMAT, "refs/heads", "refs/remotes"],
-        None,
-    )?;
-    let branches = parse(&out);
+    let branches = all(git, root)?;
     let branch = branches
         .iter()
         .find(|b| b.name == name)

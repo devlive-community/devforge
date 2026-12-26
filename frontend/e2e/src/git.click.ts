@@ -2,7 +2,7 @@
 // changes aside and bringing them back, and pushing from the menu.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -297,6 +297,45 @@ test("the commit that broke something is found, by hand and by a command", async
     await found.waitFor();
     await end();
   } finally {
+    await app.close();
+  }
+});
+
+test("a working tree is made, refused, and removed", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  const made = `${project}-side-job`;
+  try {
+    await page.getByRole("button", { name: git("branch", "--show-current"), exact: true }).click();
+    await page.getByRole("button", { name: "Working Trees…" }).click();
+    const dialog = page.getByRole("dialog", { name: /^Working trees of/ });
+    const trees = dialog.getByRole("list", { name: "Working trees" }).getByRole("listitem");
+    await trees.filter({ hasText: "This window" }).waitFor();
+    await dialog.getByRole("textbox", { name: "Branch name" }).fill("side/job");
+    assert.ok((await dialog.getByRole("textbox", { name: "Folder" }).inputValue()).endsWith("-side-job"));
+    await dialog.getByRole("checkbox", { name: "Open it in a window" }).click();
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await trees.filter({ hasText: "side/job" }).waitFor();
+    assert.equal(readFileSync(join(made, "b.txt"), "utf8"), "goodbye\n");
+    // The branch is there now, so another cannot be made with its name.
+    await dialog.getByRole("textbox", { name: "Branch name" }).fill("side/job");
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await page.getByText("already exists and is not empty").first().waitFor();
+
+    // Changes are only thrown away when the user says so again.
+    writeFileSync(join(made, "b.txt"), "changed\n");
+    await trees.filter({ hasText: "side/job" }).getByRole("button", { name: /^Remove/ }).click();
+    const sure = page.getByRole("dialog", { name: "Remove the working tree?" });
+    await sure.getByRole("button", { name: "Remove", exact: true }).click();
+    await sure.getByText("has changes that are not committed").waitFor();
+    assert.ok(existsSync(made));
+    await sure.getByRole("button", { name: "Remove", exact: true }).click();
+    await sure.waitFor({ state: "detached" });
+    await trees.filter({ hasText: "side/job" }).waitFor({ state: "detached" });
+    assert.ok(!existsSync(made));
+    assert.equal(git("branch", "--list", "side/job"), "side/job");
+  } finally {
+    rmSync(made, { recursive: true, force: true });
     await app.close();
   }
 });
