@@ -20,6 +20,7 @@ import {
 } from "@codemirror/view";
 
 import { completionClosers } from "./closers.ts";
+import { indentedWithTabs } from "./indentation.ts";
 import { agentBase, type AgentChangeHandlers, agentChanges, agentChangesOf, coreOrigin, setAgentBase } from "./agentChanges.ts";
 import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from "./annotations.ts";
 import { coverage, setCoverage, type CoverageLines } from "./coverage.ts";
@@ -114,12 +115,12 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   stickyLines: true,
 };
 
-/** The extensions for a set of editor settings. */
-export function optionExtensions(options: EditorOptionsValues): Extension {
+/** The extensions for a set of editor settings; `tabs` for a file indented with tabs whatever they say. */
+export function optionExtensions(options: EditorOptionsValues, tabs = false): Extension {
   return [
     EditorView.theme({ "&": { fontSize: `${options.fontSize}px` } }),
     EditorState.tabSize.of(options.tabSize),
-    indentUnit.of(options.insertSpaces ? " ".repeat(options.tabSize) : "\t"),
+    indentUnit.of(options.insertSpaces && !tabs ? " ".repeat(options.tabSize) : "\t"),
     options.wordWrap ? EditorView.lineWrapping : [],
     options.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     inlayHintsShown.of(options.inlayHints),
@@ -182,6 +183,8 @@ export interface Editor {
   setHighlighting(extension: Extension): void;
   /** Applies the user's editor settings. */
   setOptions(options: EditorOptionsValues): void;
+  /** Indents with tabs from now on, whatever the options say. */
+  indentWithTabs(): void;
   /**
    * Selects `[from, to)` of zero-based `line` (UTF-16 columns), centred on screen; false once
    * destroyed. With `name`, where that range does not hold it, the name's declaration instead.
@@ -448,6 +451,8 @@ function grouper(): (transaction: Transaction) => string | null {
 }
 
 export function createEditor(parent: HTMLElement, options: EditorOptions): Editor {
+  let shownOptions = options.options ?? DEFAULT_OPTIONS;
+  let tabs = indentedWithTabs(options.text);
   let view: EditorView | undefined;
   const sync = new DocumentSync({
     me: options.me,
@@ -479,7 +484,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     // A plugin's annotations, left of everything else in the gutter.
     annotations(),
     // The user's settings: font size, tabs, wrapping, line numbers (the first gutter).
-    settings.of(optionExtensions(options.options ?? DEFAULT_OPTIONS)),
+    settings.of(optionExtensions(shownOptions, tabs)),
     // What can be run, right of the line numbers.
     runPlaces(),
     // Plugins' markers leading elsewhere, right of the line numbers.
@@ -583,7 +588,13 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     sync,
     layers,
     setOptions(values) {
-      view?.dispatch({ effects: settings.reconfigure(optionExtensions(values)) });
+      shownOptions = values;
+      view?.dispatch({ effects: settings.reconfigure(optionExtensions(values, tabs)) });
+    },
+    indentWithTabs() {
+      if (tabs) return;
+      tabs = true;
+      view?.dispatch({ effects: settings.reconfigure(optionExtensions(shownOptions, tabs)) });
     },
     setHighlighting(extension) {
       grammar = extension;

@@ -66,6 +66,19 @@ pub struct IdLanguage {
     pub syntax: IdSyntax,
 }
 
+impl IdLanguage {
+    /// Whether the file at `path` is of the language, by its name.
+    pub fn is_of(&self, path: &Path) -> bool {
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            return false;
+        };
+        let name = name.to_ascii_lowercase();
+        let named = |f: &String| file_name_is(&f.to_ascii_lowercase(), &name);
+        let ends = |e: &String| name.ends_with(&e.to_ascii_lowercase());
+        self.filenames.iter().any(named) || self.extensions.iter().any(ends)
+    }
+}
+
 /// Indexes the words of every text file, each with the places it stands in (see [`place`]).
 #[derive(Debug, Clone)]
 pub struct IdIndexer {

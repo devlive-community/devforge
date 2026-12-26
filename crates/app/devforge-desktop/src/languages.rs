@@ -9,21 +9,26 @@
 //! strings = ['"""', '"', "'"]
 //! escape = "\\"
 //! wordChars = "_$"
+//! tabs = true
 //! ```
 //!
 //! A language names the files that are of it (`extensions`, `filenames`, matched ignoring
 //! case) and how its comments and strings are written, and which characters besides letters
 //! and digits its names hold (`_` when it does not say). The id index reads files with it, so
 //! that a search for the uses of a name knows a name in code from one in a comment or a string.
+//! `tabs` is for languages whose lines are indented with tabs whatever the user's editor
+//! settings say, as a makefile's have to be; an editor asks with `language/indentation {path}`.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_index::{IdLanguage, IdSyntax};
+use devforge_protocol::Router;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::sessions::lock;
+use crate::sessions::{from_value, lock};
 
 pub const LANGUAGE_POINT: &str = "org.devlive.devforge.platform.language";
 
@@ -33,6 +38,8 @@ pub struct LanguageDef {
     pub plugin: PluginId,
     pub id: String,
     pub language: IdLanguage,
+    /// Whether its files are indented with tabs.
+    pub tabs: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -51,6 +58,8 @@ struct LanguagePayload {
     strings: Vec<String>,
     escape: Option<String>,
     word_chars: Option<String>,
+    #[serde(default)]
+    tabs: bool,
 }
 
 /// The language `plugin` declares in `payload`.
@@ -105,6 +114,7 @@ pub fn language_def(plugin: &PluginId, payload: &Value) -> Result<LanguageDef> {
     Ok(LanguageDef {
         plugin: plugin.clone(),
         id: parsed.id,
+        tabs: parsed.tabs,
         language: IdLanguage {
             extensions: parsed.extensions,
             filenames: parsed.filenames,
@@ -165,6 +175,26 @@ impl Languages {
         let mut defs = lock(&self.defs).clone();
         defs.sort_by(|a, b| (a.plugin.as_str(), &a.id).cmp(&(b.plugin.as_str(), &b.id)));
         defs.into_iter().map(|def| def.language).collect()
+    }
+
+    /// Whether the file at `path` is of a language indented with tabs.
+    pub fn tabs_at(&self, path: &Path) -> bool {
+        let defs = lock(&self.defs);
+        defs.iter().any(|def| def.tabs && def.language.is_of(path))
+    }
+
+    /// Adds `language/indentation` to `router`.
+    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
+        #[derive(Deserialize)]
+        struct Args {
+            path: PathBuf,
+        }
+        let this = Arc::clone(self);
+        router.request("language/indentation", move |params, _context| {
+            let Args { path } = from_value(params)?;
+            Ok(json!({ "tabs": this.tabs_at(&path) }))
+        })?;
+        Ok(())
     }
 
     fn changed(&self) {

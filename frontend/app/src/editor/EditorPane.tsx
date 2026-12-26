@@ -364,6 +364,10 @@ export function EditorPane({
         none: (kind) => toast({ title: i18next.t(`places.none.${kind}`) }),
       },
     });
+    void call<{ tabs: boolean }>("language/indentation", { path: tab.document.path }).then(
+      ({ tabs }) => tabs && created.indentWithTabs(),
+      (reason: unknown) => console.warn("language/indentation", reason),
+    );
     editor.current = created;
     // The file's breakpoints and the line the debugged program stopped on, as they change.
     const showDebug = (

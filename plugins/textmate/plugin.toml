@@ -105,6 +105,7 @@ blockComments = [["/*", "*/"]]
 strings = ['"', "'", "`"]
 escape = "\\"
 wordChars = "_"
+tabs = true
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "rust"
