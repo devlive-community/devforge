@@ -12,6 +12,8 @@ The **Git Log** tool window lists the commits. The menu of a commit can apply or
 
 **Edit Commits from Here** rewrites the branch from that commit on: change the order or the messages, join a commit to the one before it, or delete it. Commit or stash your changes first. If a commit no longer fits, resolve the conflict in the Commit window and continue, or abort to get the branch back as it was. Commits that are already on a remote then need a forced push.
 
+**Find What Broke Since Here** finds the commit that broke something. Choose it on a commit that still works: the commits after it are checked out in turn, always the middle of those left, and you say **Works** or **Broken** in the bar above the log. Give a test command to have it decide in your place: status 0 means it works, 125 that it cannot tell, any other that it is broken. **End Search** brings back what was checked out before.
+
 ## Issues
 
 The **Issues** tool window lists the issues of the project’s repositories on GitHub, GitLab, and Gitee. Signed in, it starts with those assigned to you; public projects can also be read without signing in. Choose an issue to read it and its conversation, or to leave a comment.
