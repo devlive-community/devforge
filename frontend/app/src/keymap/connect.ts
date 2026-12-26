@@ -14,6 +14,17 @@ function isField(target: EventTarget | null): boolean {
   return target.isContentEditable || target.closest("input, textarea, select, [contenteditable='true']") !== null;
 }
 
+/** Carries out what the window's keys have for a press; whether they had something. */
+let press: (event: KeyboardEvent) => boolean = () => false;
+
+/**
+ * Gives a key pressed in the text to the window's keymap before the editor acts on it, so that
+ * the user's shortcuts work there too; whether that was all there is to it.
+ */
+export function windowKey(event: KeyboardEvent): boolean {
+  return press(event);
+}
+
 /** Starts carrying out key bindings in this window. */
 export async function connectKeymap(): Promise<void> {
   const client = await core();
@@ -31,19 +42,21 @@ export async function connectKeymap(): Promise<void> {
   await load();
 
   window.addEventListener("blur", () => keys.reset());
-  // Bubbling, so a focused component that handles a key itself (the editor) keeps it.
-  window.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.isComposing || event.repeat) return;
+  press = (event) => {
+    if (event.defaultPrevented || event.isComposing || event.repeat) return false;
     // A dialog owns the keyboard while it is open.
-    if (document.querySelector("[aria-modal='true']")) return;
+    if (document.querySelector("[aria-modal='true']")) return false;
     const stroke = keystroke(event);
-    if (!stroke) return;
+    if (!stroke) return false;
     const outcome = keys.feed(stroke, event.timeStamp, isField(event.target));
-    if (outcome.kind === "none") return;
+    if (outcome.kind === "none") return false;
     event.preventDefault();
-    if (outcome.kind !== "run") return;
+    if (outcome.kind !== "run") return true;
     runAction(outcome.action, () => client.request("actions/run", { id: outcome.action })).catch((reason: unknown) => {
       toast({ title: errorText(reason), tone: "danger" });
     });
-  });
+    return true;
+  };
+  // Bubbling, so a focused component that handles a key itself keeps it.
+  window.addEventListener("keydown", (event) => void press(event));
 }

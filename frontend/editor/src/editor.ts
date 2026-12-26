@@ -5,7 +5,7 @@ import { closeBrackets, closeBracketsKeymap, snippet } from "@codemirror/autocom
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { Annotation, ChangeSet, Compartment, EditorState, type Extension, Transaction } from "@codemirror/state";
+import { Annotation, ChangeSet, Compartment, EditorState, type Extension, Prec, Transaction } from "@codemirror/state";
 import {
   EditorView,
   crosshairCursor,
@@ -154,6 +154,8 @@ export interface EditorOptions {
   redo(): void;
   save(): void;
   onError?: (reason: unknown) => void;
+  /** Gets a key pressed in the text before the editor acts on it; true when it was for it. */
+  onKey?: (event: KeyboardEvent) => boolean;
   /** The document's language servers, if the page reaches them. */
   language?: LanguageProvider;
   /** Text suggested at the cursor, if the page asks plugins for it. */
@@ -528,6 +530,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     macroRecorder(),
     options.language ? language(options.language, sync, options.onError ?? (() => {})) : [],
     options.inline && !options.readOnly ? inlineCompletion(options.inline, options.onError ?? (() => {})) : [],
+    // Before the editor's own keys, and after a plugin's and those of an open list.
+    options.onKey ? Prec.high(EditorView.domEventHandlers({ keydown: options.onKey })) : [],
     keymap.of([
       { key: "Mod-z", run: () => (noteUndo(), options.undo(), true), preventDefault: true },
       { key: "Mod-Shift-z", run: () => (options.redo(), true), preventDefault: true },

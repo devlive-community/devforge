@@ -41,6 +41,7 @@ import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
+import { windowKey } from "../keymap/connect.ts";
 import { MarkdownPreview } from "../markdown/MarkdownPreview.tsx";
 import { DrawingPreview } from "../preview/DrawingPreview.tsx";
 import { previewKind } from "../preview/kinds.ts";
@@ -273,6 +274,7 @@ export function EditorPane({
       save,
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
       onPath: setPath,
+      onKey: windowKey,
       inline: {
         enabled: () => useSettings.getState().values["editor.inlineSuggestions"] !== false,
         settled: () => settled(created.sync),
