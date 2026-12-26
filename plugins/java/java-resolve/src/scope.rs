@@ -1,7 +1,7 @@
 //! The scope of a file's names: its imports resolved, and what a type name stands for where
 //! it is written.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 
 use devforge_java_hir::{ItemTree, TypeId};
@@ -69,6 +69,11 @@ pub struct FileScope<'a, C: ClassPath + ?Sized> {
     on_demand: Vec<String>,
     /// How deep inherited member types are being looked for, against cycles in broken code.
     depth: Cell<usize>,
+    /// The file's types by binary name.
+    own: HashMap<String, TypeId>,
+    /// The member types the file's types inherit, as looked for so far: every simple name in
+    /// a class is looked for there first.
+    inherited: RefCell<HashMap<TypeId, HashMap<String, Option<String>>>>,
 }
 
 /// How many supertypes deep inherited member types are looked for.
@@ -94,7 +99,13 @@ impl<'a, C: ClassPath + ?Sized> FileScope<'a, C> {
             single: HashMap::new(),
             on_demand: Vec::new(),
             depth: Cell::new(0),
+            own: HashMap::new(),
+            inherited: RefCell::default(),
         };
+        for (id, _) in tree.types() {
+            // Of two with one name, broken code, the first counts.
+            scope.own.entry(scope.binary_name(id)).or_insert(id);
+        }
         for import in &tree.imports {
             let resolved = scope.import(import);
             scope.imports.push(resolved);
@@ -206,12 +217,8 @@ impl<'a, C: ClassPath + ?Sized> FileScope<'a, C> {
             return None;
         }
         self.depth.set(depth + 1);
-        let found = match self
-            .tree
-            .types()
-            .find(|(id, _)| self.binary_name(*id) == binary)
-        {
-            Some((id, item)) => item
+        let found = match self.own.get(binary) {
+            Some(&id) => self.tree[id]
                 .types
                 .iter()
                 .find(|&&m| self.tree[m].name == name)
@@ -225,6 +232,26 @@ impl<'a, C: ClassPath + ?Sized> FileScope<'a, C> {
 
     /// The member type `name` the file's type `id` inherits from its supertypes.
     fn inherited_member(&self, id: TypeId, name: &str) -> Option<String> {
+        // Within another search the depth left decides too, so only whole ones are kept.
+        if self.depth.get() > 0 {
+            return self.find_inherited(id, name);
+        }
+        let known = |all: &HashMap<TypeId, HashMap<String, Option<String>>>| {
+            all.get(&id).and_then(|names| names.get(name)).cloned()
+        };
+        if let Some(found) = known(&self.inherited.borrow()) {
+            return found;
+        }
+        let found = self.find_inherited(id, name);
+        self.inherited
+            .borrow_mut()
+            .entry(id)
+            .or_default()
+            .insert(name.to_string(), found.clone());
+        found
+    }
+
+    fn find_inherited(&self, id: TypeId, name: &str) -> Option<String> {
         let item = &self.tree[id];
         item.extends
             .iter()
