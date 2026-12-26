@@ -138,6 +138,19 @@ function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, wid
   }, [active, virtualizer]);
   // Folders opened or closed: what was the widest may be gone.
   useLayoutEffect(() => setWidest(0), [count]);
+  // Rows are at least as wide as the view, so in a narrower one they are measured anew.
+  useEffect(() => {
+    const view = scroller.current;
+    if (!wide || !view) return undefined;
+    let width = view.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (view.clientWidth === width) return;
+      width = view.clientWidth;
+      setWidest(0);
+    });
+    observer.observe(view);
+    return () => observer.disconnect();
+  }, [wide]);
   useLayoutEffect(() => {
     if (!wide) return;
     const rows = [...(content.current?.children ?? [])] as HTMLElement[];

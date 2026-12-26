@@ -30,3 +30,29 @@ test("a long name is shown whole, scrolled sideways", async () => {
     await app.close();
   }
 });
+
+test("short names need no scrolling after the window was wide", async () => {
+  const app = await open({ "a.txt": "a\n", "b.txt": "b\n" });
+  const { page } = app;
+  try {
+    const row = page.getByRole("treeitem", { name: "a.txt" });
+    await row.waitFor({ timeout: 30_000 });
+    const edge = page.getByRole("separator").first();
+    const drag = async (by: number) => {
+      const box = await edge.boundingBox();
+      assert.ok(box);
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + by, y, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      return (await row.boundingBox())?.width ?? 0;
+    };
+    const wide = await drag(200);
+    const narrow = await drag(-150);
+    assert.ok(Math.abs(wide - narrow - 150) < 3, `${wide} and then ${narrow}`);
+  } finally {
+    await app.close();
+  }
+});
