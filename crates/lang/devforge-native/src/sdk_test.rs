@@ -65,3 +65,13 @@ fn versions_kept_beside_each_other_are_found_the_last_first() {
         [folder.path().join("v20/bin"), folder.path().join("v18/bin")]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_program_may_write_much_but_not_without_end() {
+    let run = |script: &str| super::output(std::process::Command::new("sh").args(["-c", script]));
+    let (status, text) = run("head -c 300000 /dev/zero | tr '\\0' a").expect("it ends");
+    assert!(status.success());
+    assert_eq!(text.len(), 300_000);
+    assert!(run("exec yes").is_none());
+}

@@ -6,8 +6,9 @@
 //! `{project, kind}`), whose answer [`program`] reads.
 
 use std::collections::BTreeSet;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
@@ -20,6 +21,8 @@ pub const REGISTRY: &str = "devforge:toolchains/registry@1.0.0";
 pub const REGISTRY_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a program may take to say what it is; the system may check one first that never ran.
 const ASK_TIMEOUT: Duration = Duration::from_secs(30);
+/// How much of what it says is read, in bytes.
+const OUTPUT_LIMIT: u64 = 8 << 20;
 /// Folders many programs share, which say nothing about one of them.
 const SHARED: &[&str] = &["/", "/usr", "/usr/local", "/opt/homebrew", "/opt/local"];
 
@@ -106,14 +109,28 @@ pub fn ask_without(program: &Path, args: &[&str], variables: &[&str]) -> Option<
     for variable in variables {
         command.env_remove(variable);
     }
+    command.args(args).current_dir(std::env::temp_dir());
+    let (status, text) = output(&mut command)?;
+    status.success().then(|| text.trim().to_string())
+}
+
+/// How `command` ended and what it wrote; none when it could not be started, or was stopped
+/// because it took too long or wrote without end.
+pub fn output(command: &mut Command) -> Option<(ExitStatus, String)> {
+    devforge_base::programs::quiet(command);
     let mut child = command
-        .args(args)
-        .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
+    let out = child.stdout.take()?;
+    // Read while it runs: it waits for that once it wrote more than a pipe holds.
+    let read = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = out.take(OUTPUT_LIMIT + 1).read_to_end(&mut bytes);
+        read.ok().map(|_| bytes)
+    });
     let began = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -128,8 +145,9 @@ pub fn ask_without(program: &Path, args: &[&str], variables: &[&str]) -> Option<
             }
         }
     };
-    let text = std::io::read_to_string(child.stdout.take()?).ok()?;
-    status.success().then(|| text.trim().to_string())
+    let bytes = read.join().ok()??;
+    let whole = bytes.len() as u64 <= OUTPUT_LIMIT;
+    whole.then(|| (status, String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 /// The version in `text` the way toolchains are compared: numbers with dots, and what comes
