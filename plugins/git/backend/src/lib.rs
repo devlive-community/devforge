@@ -35,6 +35,11 @@
 //! (`{root, name}`). An interactive rebase (see [`rebase`]): `rebasePlan` (`{root, commit}`) →
 //! the commits it replays, `rebase` (`{root, commit, steps}`).
 //!
+//! Finding the commit that broke something (see [`bisect`]): `bisect` (`{root}`) → the search
+//! under way or null; `bisectStart` (`{root, good, bad, command?}`), `bisectMark` (`{root,
+//! commit?, verdict}`), `bisectTest` (`{root, command}`) has a command say of each commit
+//! whether it works, until `bisectHalt` (`{root}`) or the end; `bisectEnd` (`{root}`).
+//!
 //! It makes projects by cloning a repository: the generator `clone` of the platform's point
 //! `org.devlive.devforge.platform.projectGenerator` (see [`remotes::clone`]).
 //!
@@ -51,6 +56,7 @@
 //! `annotate` (`{path, text}`, see [`blame`]).
 
 pub mod agent;
+pub mod bisect;
 pub mod blame;
 pub mod branches;
 pub mod changes;
@@ -67,7 +73,10 @@ pub mod stash;
 pub mod status;
 pub mod tags;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{Cx, Host, Plugin, Serial, UiCaller};
@@ -81,15 +90,45 @@ pub const ANNOTATE: &str = "annotate";
 /// The topic the window hears on when a repository changed through it: `{root}`.
 pub const CHANGED: &str = "changed";
 
-/// The Git plugin as the IDE runs it; calls run at the same time.
-#[derive(Debug, Default)]
+/// The event of a task the user cancelled: `{key}`.
+const TASK_CANCELLED: &str = "platform.task.cancelled";
+
+/// The Git plugin as the IDE runs it; calls run at the same time. Clones are the same plugin.
+#[derive(Debug, Default, Clone)]
 pub struct GitPlugin {
     /// The git to run; this machine's unless a test says otherwise.
     program: Option<PathBuf>,
     /// Writes to a repository, one at a time.
     writing: Serial<PathBuf>,
     /// The marks on the files of the projects shown (see [`marks`]).
-    marks: std::sync::Arc<marks::Watcher>,
+    marks: Arc<marks::Watcher>,
+    /// The repositories where a command looks for the commit that broke something, and what
+    /// stops each.
+    testing: Arc<Mutex<HashMap<PathBuf, Arc<AtomicBool>>>>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct BisectArgs {
+    root: PathBuf,
+    #[serde(default)]
+    good: String,
+    #[serde(default)]
+    bad: String,
+    #[serde(default)]
+    command: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct MarkArgs {
+    root: PathBuf,
+    #[serde(default)]
+    commit: Option<String>,
+    verdict: bisect::Verdict,
+}
+
+/// The task of the command run at `root`.
+fn testing_key(root: &Path) -> String {
+    format!("bisect:{}", root.display())
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -390,6 +429,87 @@ impl GitPlugin {
         done
     }
 
+    fn testing(&self) -> MutexGuard<'_, HashMap<PathBuf, Arc<AtomicBool>>> {
+        self.testing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Fails while a command looks through the commits of `root`.
+    fn check_untested(&self, root: &Path) -> Result<()> {
+        if self.testing().contains_key(root) {
+            return Err(Error::new("git.bisect-testing"));
+        }
+        Ok(())
+    }
+
+    /// Has `command` say of each commit whether it works, as a task of `project`, until the one
+    /// that broke it is known.
+    fn test(&self, host: &Host, project: &Path, root: PathBuf, command: String) -> Result<()> {
+        if command.trim().is_empty() {
+            return Err(Error::new("git.bisect-no-command"));
+        }
+        if bisect::state(&self.git()?, &root)?.is_none() {
+            return Err(Error::new("git.no-bisect"));
+        }
+        let stopped = Arc::new(AtomicBool::new(false));
+        {
+            let mut testing = self.testing();
+            if testing.contains_key(&root) {
+                return Err(Error::new("git.bisect-testing"));
+            }
+            testing.insert(root.clone(), Arc::clone(&stopped));
+        }
+        let key = testing_key(&root);
+        let params = json!({ "command": command });
+        let task = host.start_project_task(project, &key, "task.bisect", params, true);
+        let task = match task {
+            Ok(task) => task,
+            Err(error) => {
+                self.testing().remove(&root);
+                return Err(error);
+            }
+        };
+        let (this, host) = (self.clone(), host.clone());
+        // Where the project is in the repository, unless the repository is in the project.
+        let at = if project.starts_with(&root) {
+            project.to_path_buf()
+        } else {
+            root.clone()
+        };
+        std::thread::spawn(move || {
+            let say = |line: &str| {
+                let _ = task.log("info", line);
+            };
+            let look = || -> Result<()> {
+                loop {
+                    let Some(search) = bisect::state(&this.git()?, &root)? else {
+                        return Ok(());
+                    };
+                    if search.over() {
+                        return Ok(());
+                    }
+                    let short: String = search.current.hash.chars().take(8).collect();
+                    say(&format!("{short} {}", search.current.subject));
+                    let verdict = bisect::test(&at, &command, &stopped, &say)?;
+                    this.write_at(&host, &root, |git, root| {
+                        bisect::mark(git, root, None, verdict).map(|()| Value::Null)
+                    })?;
+                }
+            };
+            let looked = look();
+            this.testing().remove(&root);
+            let error = looked.as_ref().err().filter(|error| !error.is_cancelled());
+            let data = json!({ "root": root, "error": error });
+            if let Err(error) = host.emit(None, "bisected", data) {
+                eprintln!("git: the log window was not told of the end: {error}");
+            }
+            let _ = match &looked {
+                Ok(()) => task.succeed(),
+                Err(error) => task.fail(error),
+            };
+        });
+        Ok(())
+    }
+
     /// Answers a call of the window of `project`.
     pub fn handle(
         &self,
@@ -533,6 +653,57 @@ impl GitPlugin {
                     rebase::run(git, root, &commit, &steps)
                 })
             }
+            "bisect" => {
+                let RootArgs { root } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                bisect::view(&self.git()?, &root, self.testing().contains_key(&root))
+            }
+            "bisectStart" => {
+                let BisectArgs {
+                    root,
+                    good,
+                    bad,
+                    command,
+                } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    bisect::start(git, root, &good, &bad).map(|()| Value::Null)
+                })?;
+                if !command.trim().is_empty() {
+                    self.test(host, project, root, command)?;
+                }
+                Ok(Value::Null)
+            }
+            "bisectMark" => {
+                let MarkArgs {
+                    root,
+                    commit,
+                    verdict,
+                } = parse(params)?;
+                self.check_untested(&root)?;
+                self.write(host, project, &root, |git, root| {
+                    bisect::mark(git, root, commit.as_deref(), verdict).map(|()| Value::Null)
+                })
+            }
+            "bisectTest" => {
+                let BisectArgs { root, command, .. } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                self.test(host, project, root, command)?;
+                Ok(Value::Null)
+            }
+            "bisectHalt" => {
+                let RootArgs { root } = parse(params)?;
+                if let Some(stopped) = self.testing().get(&root) {
+                    stopped.store(true, Ordering::Relaxed);
+                }
+                Ok(Value::Null)
+            }
+            "bisectEnd" => {
+                let RootArgs { root } = parse(params)?;
+                self.check_untested(&root)?;
+                self.write(host, project, &root, |git, root| {
+                    bisect::end(git, root).map(|()| Value::Null)
+                })
+            }
             "leaving" => {
                 let RevisionArgs { root, commit } = parse(params)?;
                 let root = Self::repository(project, &root)?;
@@ -658,6 +829,14 @@ impl Plugin for GitPlugin {
                 }
             }
             "platform.document.saved" => self.marks.wake(),
+            TASK_CANCELLED => {
+                let testing = self.testing();
+                let mut keys = testing.iter();
+                if let Some((_, stopped)) = keys.find(|(root, _)| event["key"] == testing_key(root))
+                {
+                    stopped.store(true, Ordering::Relaxed);
+                }
+            }
             _ => {}
         }
     }

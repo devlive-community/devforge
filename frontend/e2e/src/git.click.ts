@@ -249,3 +249,54 @@ test("a conflict is resolved in the editor and marked resolved", async () => {
     await app.close();
   }
 });
+
+test("the commit that broke something is found, by hand and by a command", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    for (const n of [1, 2, 3, 4, 5]) {
+      writeFileSync(join(project, "n.txt"), n < 4 ? `fine ${n}` : `wrong ${n}`);
+      git("add", "-A");
+      git("commit", "-q", "-m", `Change ${n}`);
+    }
+    const four = git("rev-parse", "HEAD~1").slice(0, 8);
+    await app.reload();
+    await toolWindow(page, "Git Log");
+    await row(page, "Change 5").waitFor();
+    const bar = log(page).getByRole("group", { name: "Finding the commit that broke it" });
+    const dialog = page.getByRole("dialog");
+    const found = bar.getByText(`${four} by Click Test broke it`);
+    const end = async () => {
+      await bar.getByRole("button", { name: "End Search" }).click();
+      await bar.waitFor({ state: "detached" });
+      assert.equal(git("symbolic-ref", "--short", "HEAD"), "main");
+    };
+
+    await fromMenu(page, "Change 5", "Find What Broke Since Here…");
+    await dialog.getByRole("button", { name: "Start" }).click();
+    await dialog.getByText("The broken commit must come after the one that works").waitFor();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await fromMenu(page, "Teach it to count", "Find What Broke Since Here…");
+    await dialog.getByRole("button", { name: "Start" }).click();
+    await bar.waitFor();
+    for (let left = 5; !(await found.isVisible()); left -= 1) {
+      assert.ok(left > 0, "not found");
+      const head = git("rev-parse", "HEAD");
+      const works = !readFileSync(join(project, "n.txt"), "utf8").startsWith("wrong");
+      await bar.getByText(head.slice(0, 8)).waitFor();
+      await bar.getByRole("button", { name: works ? "Works" : "Broken" }).click();
+      await found.or(bar.getByText("Does").filter({ hasNotText: head.slice(0, 8) })).first().waitFor();
+    }
+    await row(page, "Change 4").getByText("broke it").waitFor();
+    await end();
+
+    await fromMenu(page, "Teach it to count", "Find What Broke Since Here…");
+    await dialog.getByRole("textbox", { name: "Test command" }).fill("git grep -q fine -- n.txt");
+    await dialog.getByRole("button", { name: "Start" }).click();
+    await found.waitFor();
+    await end();
+  } finally {
+    await app.close();
+  }
+});

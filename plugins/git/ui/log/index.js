@@ -18,7 +18,10 @@
 // `stashAct {root, commit, action}` (stash.rs); and looks again on `changed` (a commit, a
 // checkout). Tags: `newTag {root, name, commit, message}`, `pushTag` and `deleteTag
 // {root, name}` (tags.rs). An interactive rebase: `rebasePlan {root, commit}`, `rebase {root,
-// commit, steps}` (rebase.rs).
+// commit, steps}` (rebase.rs). Finding the commit that broke something: `bisect {root}`,
+// `bisectStart {root, good, bad, command}`, `bisectMark {root, commit, verdict}`, `bisectTest
+// {root, command}`, `bisectHalt` and `bisectEnd {root}` (bisect.rs); `bisected` tells that the
+// command has ended.
 
 export default function define(sdk) {
   const { React, ui } = sdk;
@@ -71,6 +74,16 @@ export default function define(sdk) {
     });
     parts.push(h("circle", { key: "dot", cx: x(row.lane), cy: y(1), r: 3.5, fill: color(row.color), stroke: "var(--df-surface)", strokeWidth: 1 }));
     return h("svg", { width, height: ROW, "aria-hidden": true, style: { flexShrink: 0, overflow: "hidden" } }, parts);
+  }
+
+  /** What the search for the commit that broke something knows of a commit. */
+  function Verdict({ verdict }) {
+    const tone = { good: "success", bad: "danger", found: "danger", current: "info" }[verdict];
+    return h(
+      "span",
+      { style: { flexShrink: 0, fontSize: 11, lineHeight: "16px", fontWeight: 600, color: tone ? `var(--df-${tone})` : "var(--df-fg-subtle)" } },
+      sdk.t(`bisect.is.${verdict}`),
+    );
   }
 
   /** A branch or tag name beside a commit. */
@@ -344,6 +357,99 @@ export default function define(sdk) {
     );
   }
 
+  /**
+   * Asks for what a search for the commit that broke something needs: `at` is `{good}` for a new
+   * one, `{}` to have a command go on with the one under way, null when closed.
+   */
+  function BisectDialog({ at, name, busy, error, onClose, onStart }) {
+    const [bad, setBad] = useState("");
+    const [command, setCommand] = useState("");
+    // The command stays for the next time.
+    useEffect(() => setBad(name), [at, name]);
+    const starts = Boolean(at && at.good);
+    const ready = starts ? bad.trim() !== "" : command.trim() !== "";
+    const start = () => !busy && ready && onStart({ bad: bad.trim(), command: command.trim() });
+    const field = (key, value, change, autoFocus) =>
+      h(
+        "label",
+        { style: { display: "flex", flexDirection: "column", gap: 4, fontSize: 13 } },
+        sdk.t(`bisect.${key}`),
+        h(ui.Input, {
+          value,
+          onValueChange: change,
+          "aria-label": sdk.t(`bisect.${key}`),
+          autoFocus,
+          onKeyDown: (event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            start();
+          },
+        }),
+        h("span", { style: { fontSize: 12, color: "var(--df-fg-subtle)" } }, sdk.t(`bisect.${key}Hint`)),
+      );
+    return h(
+      ui.Modal,
+      {
+        open: at !== null,
+        onOpenChange: (open) => !busy && !open && onClose(),
+        title: sdk.t(starts ? "bisect.title" : "bisect.testTitle"),
+        closeLabel: sdk.t("commit.close"),
+        size: "sm",
+        busy,
+        footer: h(
+          React.Fragment,
+          null,
+          h(ui.Button, { disabled: busy, onClick: onClose }, sdk.t("commit.cancel")),
+          h(ui.Button, { variant: "primary", loading: busy, disabled: !ready, onClick: start }, sdk.t("bisect.start")),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 12 } },
+        error ? h(ui.Banner, { tone: "danger" }, error) : null,
+        starts ? h("div", { style: { fontSize: 13 } }, sdk.t("bisect.description", { commit: at.good.hash.slice(0, 8), subject: at.good.subject })) : null,
+        starts ? field("bad", bad, setBad, true) : null,
+        field("command", command, setCommand, !starts),
+      ),
+    );
+  }
+
+  /** The search under way: the commit to look at, or the one that broke it. */
+  function BisectBar({ search, busy, onMark, onTest, onHalt, onEnd, onShow }) {
+    const small = { size: "sm", disabled: busy };
+    const { current, found, among, testing } = search;
+    const over = Boolean(found) || among.length > 0;
+    const commit = found || current;
+    const text = found
+      ? sdk.t("bisect.found", { commit: found.hash.slice(0, 8), author: found.author })
+      : over
+        ? sdk.t("bisect.among", { count: among.length })
+        : sdk.t(testing ? "bisect.testing" : "bisect.look", { commit: current.hash.slice(0, 8), steps: search.steps });
+    return h(
+      "div",
+      {
+        role: "group",
+        "aria-label": sdk.t("bisect.label"),
+        style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, padding: "4px 8px", borderBottom: "1px solid var(--df-border)", flexShrink: 0, fontSize: 13 },
+      },
+      testing ? h(ui.Spinner, null) : null,
+      h("span", { role: "status", style: { color: found ? "var(--df-danger)" : "var(--df-fg)" } }, text),
+      h("span", { title: commit.subject, style: { flex: 1, minWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--df-fg-muted)" } }, over && !found ? "" : commit.subject),
+      over && !found ? null : h(ui.Button, { size: "sm", variant: "ghost", onClick: () => onShow(commit.hash) }, sdk.t("bisect.show")),
+      over || testing
+        ? null
+        : h(
+            React.Fragment,
+            null,
+            h(ui.Button, { ...small, onClick: () => onMark("good") }, sdk.t("bisect.good")),
+            h(ui.Button, { ...small, onClick: () => onMark("bad") }, sdk.t("bisect.isBad")),
+            h(ui.Button, { ...small, variant: "ghost", onClick: () => onMark("skip") }, sdk.t("bisect.skip")),
+            h(ui.Button, { ...small, variant: "ghost", onClick: onTest }, sdk.t("bisect.test")),
+          ),
+      testing ? h(ui.Button, { size: "sm", onClick: onHalt }, sdk.t("bisect.halt")) : h(ui.Button, { ...small, variant: over ? "primary" : "ghost", onClick: onEnd }, sdk.t("bisect.end")),
+    );
+  }
+
   /** A commit's message and files, or with `stash` those of changes put aside. */
   function Details({ root, commit, stash }) {
     const [details, setDetails] = useState(null);
@@ -471,6 +577,10 @@ export default function define(sdk) {
     const [tagging, setTagging] = useState(null);
     const [untagging, setUntagging] = useState(null);
     const [rebasing, setRebasing] = useState(null);
+    const [bisecting, setBisecting] = useState(null);
+    // The search for the commit that broke something, with the repository it is in.
+    const [search, setSearch] = useState(null);
+    const searched = useRef(0);
     const listRef = useRef(null);
     // Counts what was asked for, so that a late answer does not replace a newer one.
     const asked = useRef(0);
@@ -555,13 +665,31 @@ export default function define(sdk) {
       if (best >= 0) setIndex(best);
     }, [file, heads]);
 
+    const loadSearch = useCallback(() => {
+      if (!root) return;
+      const mine = ++searched.current;
+      sdk.backend.call("bisect", { root }).then(
+        (found) => mine === searched.current && setSearch(found && { ...found, root }),
+        (failed) => mine === searched.current && setError(failure(failed)),
+      );
+    }, [root]);
+    useEffect(() => {
+      loadSearch();
+      return sdk.backend.on("bisected", (ended) => {
+        if (ended.root !== root) return;
+        loadSearch();
+        if (ended.error) setError(failure(ended.error));
+      });
+    }, [loadSearch, root]);
+
     useEffect(() => {
       loadHeads();
       return sdk.backend.on("changed", () => {
         loadHeads();
         loadLog();
+        loadSearch();
       });
-    }, [loadHeads, loadLog]);
+    }, [loadHeads, loadLog, loadSearch]);
 
     useEffect(() => {
       loadLog();
@@ -582,7 +710,7 @@ export default function define(sdk) {
       else if (top + ROW > box.scrollTop + box.clientHeight) box.scrollTop = top + ROW - box.clientHeight;
     }, [selectedIndex]);
 
-    /** Has the plugin's code do something to the repository, then says `done`. */
+    /** Has the plugin's code do something to the repository, then says `done`, if given. */
     const act = async (method, params, done) => {
       setBusy(true);
       try {
@@ -590,7 +718,7 @@ export default function define(sdk) {
         await sdk.saveFiles();
         const answer = await sdk.backend.call(method, { root, ...params });
         if (answer && answer.conflicts) ui.toast({ tone: "warning", title: sdk.t("log.conflicts") });
-        else ui.toast({ tone: "success", title: typeof done === "function" ? done(answer) : done });
+        else if (done) ui.toast({ tone: "success", title: typeof done === "function" ? done(answer) : done });
         setError(null);
         return true;
       } catch (failed) {
@@ -600,6 +728,10 @@ export default function define(sdk) {
         setBusy(false);
       }
     };
+
+    const bisect = search && search.root === root ? search : null;
+    /** Says of `commit`, or of the one checked out, whether it works. */
+    const mark = (verdict, commit) => void act("bisectMark", { commit, verdict });
 
     const closeMenu = useCallback(() => setMenu(null), []);
     const branchName = (repository && repository.branch && repository.branch.name) || "HEAD";
@@ -645,6 +777,10 @@ export default function define(sdk) {
         entry("checkout", () => void act("checkoutCommit", { commit: commit.hash }, sdk.t("branch.checkedOut", { name: short }))),
         entry("branch", () => setBranching(commit)),
         entry("rebase", () => void askRebase(commit), merge),
+        { kind: "separator" },
+        ...(bisect
+          ? ["good", "bad", "skip"].map((verdict) => entry(`bisect-${verdict}`, () => mark(verdict, commit.hash), bisect.testing || bisect.found))
+          : [entry("bisect", () => setBisecting({ good: commit }))]),
         { kind: "separator" },
         entry("tag", () => setTagging(commit)),
         ...commit.refs
@@ -801,7 +937,11 @@ export default function define(sdk) {
               },
             },
             graph ? h(Graph, { row: graph, width }) : h("span", { style: { width: 2, flexShrink: 0 } }),
-            ...commit.refs.filter((name) => name !== "HEAD").map((name) => h(Ref, { key: name, name })),
+            bisect && (bisect.marks[commit.hash] || bisect.current.hash === commit.hash)
+              ? h(Verdict, { verdict: bisect.found && bisect.found.hash === commit.hash ? "found" : bisect.marks[commit.hash] || "current" })
+              : null,
+            // Those of the search are shown as what was said.
+            ...commit.refs.filter((name) => name !== "HEAD" && !/^(refs\/)?bisect\//.test(name)).map((name) => h(Ref, { key: name, name })),
             h("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: "var(--df-fg)" } }, commit.subject),
             h("span", { style: { fontSize: 12, color: "var(--df-fg-muted)", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" } }, commit.author),
             h("span", { style: { fontSize: 12, color: "var(--df-fg-subtle)", width: 130, textAlign: "right", flexShrink: 0 } }, formatTime(commit.time)),
@@ -817,6 +957,17 @@ export default function define(sdk) {
       "div",
       { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, height: "100%" } },
       toolbar,
+      bisect
+        ? h(BisectBar, {
+            search: bisect,
+            busy,
+            onMark: (verdict) => mark(verdict),
+            onTest: () => setBisecting({}),
+            onHalt: () => sdk.backend.call("bisectHalt", { root }).catch((failed) => setError(failure(failed))),
+            onEnd: () => void act("bisectEnd", {}, sdk.t("bisect.ended")),
+            onShow: setSelected,
+          })
+        : null,
       error && log ? h(ui.Banner, { tone: "danger", closeLabel: sdk.t("commit.close"), onClose: () => setError(null) }, error) : null,
       h(
         "div",
@@ -857,6 +1008,25 @@ export default function define(sdk) {
         onClose: () => setRebasing(null),
         onRebase: async (steps) => {
           if (await act("rebase", { commit: rebasing.from, steps }, sdk.t("rebase.done"))) setRebasing(null);
+        },
+      }),
+      h(BisectDialog, {
+        at: bisecting,
+        name: branchName,
+        busy,
+        error: bisecting ? error : null,
+        onClose: () => {
+          setBisecting(null);
+          setError(null);
+        },
+        onStart: async ({ bad, command }) => {
+          const started = bisecting.good
+            ? await act("bisectStart", { good: bisecting.good.hash, bad, command })
+            : await act("bisectTest", { command });
+          if (started) {
+            loadSearch();
+            setBisecting(null);
+          }
         },
       }),
       h(ui.ConfirmDialog, {
