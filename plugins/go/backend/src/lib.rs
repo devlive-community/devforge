@@ -15,15 +15,16 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected};
+use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::{
-    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SETTINGS_CHANGED,
-    TASK_CANCELLED,
+    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SERVICE_NOTE,
+    SETTINGS_CHANGED, TASK_CANCELLED,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::programs::{DELVE, GOPLS, TOOLS, Tool, variable};
+use crate::programs::{DELVE, GOPLS, KIND, TOOLS, Tool, variable};
 
 /// The language server's id in the manifest, and its implementation's.
 const SERVER: &str = "gopls";
@@ -34,6 +35,8 @@ const TEST: &str = "test";
 const DEBUGGER: &str = "debugger";
 /// The implementation that finds the programs the settings name.
 const SETTINGS: &str = "settings";
+/// The implementation that provides the SDKs to the toolchains plugin.
+const SDK: &str = "sdk";
 /// The setting naming the user's own `go`.
 const OWN_GO: &str = "go.program";
 /// The button of a notice that installs a program.
@@ -112,6 +115,33 @@ fn detect(args: &Value) -> Value {
     detected(&found, asked(args).and_then(|path| chosen(&path, &[name])))
 }
 
+/// The SDK the project at `project` uses, as the toolchains plugin says: its own, else the
+/// default, unless the settings name one; null for none.
+fn sdk(host: &Host, project: &Path) -> Value {
+    let ask = |method: &str, args: Value| {
+        host.call_service(REGISTRY, method, args, REGISTRY_TIMEOUT)
+            .unwrap_or_default()
+    };
+    let own = ask("bound", json!({ "project": project, "kind": KIND }));
+    if own.is_null() && setting(host, OWN_GO).is_empty() {
+        return ask("default", json!({ "kind": KIND }));
+    }
+    own
+}
+
+/// The project of a note of the toolchains plugin that says it uses another SDK.
+fn another_sdk(event: &Value) -> Option<PathBuf> {
+    let data = &event["data"];
+    let project = data["project"].as_str().filter(|_| data["kind"] == KIND)?;
+    Some(project.into())
+}
+
+/// The `go` of a project, and its `GOROOT` where the environment names another's.
+struct Go {
+    program: PathBuf,
+    root: Option<PathBuf>,
+}
+
 /// The id of the notice that offers to install a program, and of the task that does.
 fn notice_id(tool: Tool) -> String {
     format!("install-{}", tool.name)
@@ -128,8 +158,20 @@ impl GoPlugin {
         Self::default()
     }
 
-    fn go(host: &Host) -> Result<PathBuf> {
-        programs::go(&setting(host, OWN_GO), &variable)
+    /// The `go` for `project`: the one it uses, else the user's for all.
+    fn go(host: &Host, project: &Path) -> Result<Go> {
+        let own = sdk(host, project);
+        if let Some(program) = sdk::program(&own, "go") {
+            let root = variable("GOROOT")
+                .and(own["home"].as_str())
+                .map(PathBuf::from);
+            return Ok(Go { program, root });
+        }
+        let program = programs::go(&setting(host, OWN_GO), &variable)?;
+        Ok(Go {
+            program,
+            root: None,
+        })
     }
 
     /// Where `tool` is; when it is not there, the windows of `project` offer to install it.
@@ -156,13 +198,16 @@ impl GoPlugin {
     fn launch_server(&self, host: &Host, root: &Path) -> Result<Value> {
         lock(&self.state).projects.insert(root.to_path_buf());
         // It asks `go` about every package.
-        let go = Self::go(host)?;
+        let go = Self::go(host, root)?;
         let Some(program) = self.tool(host, root, GOPLS)? else {
             return Ok(json!({ "waiting": true }));
         };
         let mut env = json!({});
-        if let Some(path) = programs::path_with(&go, &variable) {
+        if let Some(path) = programs::path_with(&go.program, &variable) {
             env["PATH"] = json!(path);
+        }
+        if let Some(root) = go.root {
+            env["GOROOT"] = json!(root);
         }
         Ok(json!({ "command": program, "env": env }))
     }
@@ -180,13 +225,14 @@ impl GoPlugin {
             configuration: Configuration { options },
             tests,
         } = args;
-        let go = Self::go(host)?;
+        let Go { program: go, root } = Self::go(host, &project)?;
         let own = std::env::current_exe().map_err(|e| io_error(&e))?;
         let path = programs::path_with(&go, &variable);
         let programs = run::Programs {
             go: &go,
             own: &own,
             path: path.as_deref(),
+            root: root.as_deref(),
         };
         if !debug {
             return if implementation == PROGRAM {
@@ -241,7 +287,7 @@ impl GoPlugin {
     }
 
     fn run_install(&self, host: &Host, tool: Tool) -> Result<()> {
-        let go = Self::go(host)?;
+        let go = programs::go(&setting(host, OWN_GO), &variable)?;
         let mut child = Command::new(&go)
             .args(["install", tool.package])
             // Not the module of a project, whose settings would be used.
@@ -366,6 +412,19 @@ impl Plugin for GoPlugin {
                 self.launch_server(host, Path::new(project))
             }
             (SETTINGS, "detect") => Ok(detect(&args)),
+            (SDK, "detect") => Ok(sdk::answer(
+                KIND,
+                &programs::sdks(&variable),
+                &programs::describe,
+            )),
+            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "verify") => {
+                let dir = args["dir"].as_str().unwrap_or_default();
+                let sdk = chosen(Path::new(dir), &["go"]).and_then(|go| programs::describe(&go));
+                let sdk =
+                    sdk.ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
+                Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
+            }
             (PROGRAM | TEST, "launch") => self.start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => self.start(host, implementation, parse(args)?, true),
             // Delve was started for it and listens.
@@ -420,6 +479,15 @@ impl Plugin for GoPlugin {
                     .and_then(|tool| lock(&self.state).installing.get(tool.name).cloned());
                 if let Some(child) = running {
                     let _ = lock(&child).kill();
+                }
+            }
+            SERVICE_NOTE => {
+                let project = another_sdk(&event);
+                if let Some(project) =
+                    project.filter(|project| lock(&self.state).projects.contains(project))
+                {
+                    let args = json!({ "project": project, "server": SERVER });
+                    told(cx.request("language/start", args).map(drop));
                 }
             }
             SETTINGS_CHANGED => {

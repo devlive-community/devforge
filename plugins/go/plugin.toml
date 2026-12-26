@@ -14,6 +14,17 @@ entry = "bin/{target}/devforge-go{exe}"
 # A debug adapter that is told what it will debug.
 platform = ">=0.2.0, <2.0.0"
 
+# The SDKs of Go on this computer, for a project to use one of its own.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "go"
+impl = "sdk"
+kind = "go"
+product = "Go"
+downloads = false
+
 # Started with a project that has modules, to hear which windows show it: they offer to install
 # what is missing.
 [activation]

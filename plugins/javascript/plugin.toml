@@ -13,6 +13,17 @@ entry = "bin/{target}/devforge-javascript{exe}"
 # Servers with a language id for each ending, and that tell problems when asked.
 platform = ">=0.2.0, <2.0.0"
 
+# The Node.js runtimes on this computer, for a project to use one of its own.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "node"
+impl = "sdk"
+kind = "node"
+product = "Node.js"
+downloads = false
+
 # Started with a project that has packages, to hear which windows show it: they are asked
 # whether its own tools may run.
 [activation]

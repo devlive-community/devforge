@@ -5,6 +5,7 @@
 pub mod project;
 pub mod run;
 pub mod runner;
+pub mod sdks;
 pub mod source;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,10 +16,15 @@ use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::lldb;
 use devforge_native::programs::{self, variable};
-use devforge_process_sdk::{Cx, Host, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SETTINGS_CHANGED};
+use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
+use devforge_process_sdk::{
+    Cx, Host, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SERVICE_NOTE, SETTINGS_CHANGED,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+
+use crate::sdks::KIND;
 
 /// The language server's id in the manifest, and its implementation's.
 const SERVER: &str = "clangd";
@@ -33,6 +39,8 @@ const OWN_CMAKE: &str = "cpp.cmake";
 const OWN_LLDB: &str = "cpp.lldb";
 /// The implementation that finds the programs the settings name.
 const SETTINGS: &str = "settings";
+/// The implementation that provides the compilers to the toolchains plugin.
+const SDK: &str = "sdk";
 /// The notice that clangd is missing.
 const MISSING: &str = "missing-clangd";
 
@@ -97,7 +105,31 @@ fn told(outcome: Result<()>) {
     }
 }
 
-fn clangd(host: &Host) -> Result<Option<PathBuf>> {
+/// The SDK the project at `project` uses, as the toolchains plugin says: its own, else the
+/// default; null for none.
+fn sdk(host: &Host, project: &Path) -> Value {
+    let ask = |method: &str, args: Value| {
+        host.call_service(REGISTRY, method, args, REGISTRY_TIMEOUT)
+            .unwrap_or_default()
+    };
+    let own = ask("bound", json!({ "project": project, "kind": KIND }));
+    if own.is_null() {
+        return ask("default", json!({ "kind": KIND }));
+    }
+    own
+}
+
+/// The project of a note of the toolchains plugin that says it uses another SDK.
+fn another_sdk(event: &Value) -> Option<PathBuf> {
+    let data = &event["data"];
+    let project = data["project"].as_str().filter(|_| data["kind"] == KIND)?;
+    Some(project.into())
+}
+
+fn clangd(host: &Host, sdk: &Value) -> Result<Option<PathBuf>> {
+    if let Some(own) = sdk::program(sdk, SERVER) {
+        return Ok(Some(own));
+    }
     if let Some(own) = programs::own(SERVER, &setting(host, OWN_SERVER))? {
         return Ok(Some(own));
     }
@@ -152,8 +184,19 @@ impl CppPlugin {
     /// `compile_commands.json` in the folder `build` by itself.
     fn launch_server(&self, host: &Host, root: &Path) -> Result<Value> {
         lock(&self.state).projects.insert(root.to_path_buf());
-        if let Some(program) = clangd(host)? {
-            return Ok(json!({ "command": program }));
+        let own = sdk(host, root);
+        if let Some(program) = clangd(host, &own)? {
+            // It asks these compilers where their headers are.
+            let compilers: Vec<String> = ["cc", "cxx"]
+                .iter()
+                .filter_map(|name| sdk::program(&own, name))
+                .map(|path| path.display().to_string())
+                .collect();
+            let args: Vec<String> = (!compilers.is_empty())
+                .then(|| format!("--query-driver={}", compilers.join(",")))
+                .into_iter()
+                .collect();
+            return Ok(json!({ "command": program, "args": args }));
         }
         let windows = {
             let mut state = lock(&self.state);
@@ -182,7 +225,11 @@ impl CppPlugin {
         let lldb = debug
             .then(|| lldb::find(&setting(host, OWN_LLDB), &variable))
             .transpose()?;
+        let sdk = sdk(host, &project);
+        let compilers = sdk::program(&sdk, "cc").zip(sdk::program(&sdk, "cxx"));
+        let compilers = compilers.as_ref();
         let programs = run::Programs {
+            compilers: compilers.map(|(cc, cxx)| (cc.as_path(), cxx.as_path())),
             cmake: &|| cmake(host),
             own: &own,
             lldb: lldb.as_deref(),
@@ -263,6 +310,15 @@ impl Plugin for CppPlugin {
             (PROGRAM | TEST, "launch") => Self::start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
             (SETTINGS, "detect") => Ok(detect(&args)),
+            (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
+            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "verify") => {
+                let dir = args["dir"].as_str().unwrap_or_default();
+                let sdk = sdks::within_folder(Path::new(dir)).and_then(|cc| sdks::describe(&cc));
+                let sdk =
+                    sdk.ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
+                Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
+            }
             (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
             (TEST, "locate") => run::locate(&args["location"]),
             (PROGRAM | TEST, "produce" | "places") => {
@@ -292,6 +348,15 @@ impl Plugin for CppPlugin {
             NOTICE_DISMISSED if text("id") == MISSING => {
                 lock(&self.state).refused = true;
                 self.clear(cx);
+            }
+            SERVICE_NOTE => {
+                let project = another_sdk(&event);
+                if let Some(project) =
+                    project.filter(|project| lock(&self.state).projects.contains(project))
+                {
+                    let args = json!({ "project": project, "server": SERVER });
+                    told(cx.request("language/start", args).map(drop));
+                }
             }
             SETTINGS_CHANGED => {
                 let keys = event["keys"].as_array();

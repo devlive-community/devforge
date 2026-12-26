@@ -56,6 +56,9 @@ pub struct Cmake {
     /// The build type, such as `Debug`.
     pub kind: String,
     pub options: Vec<String>,
+    /// The compiler for C chosen for the project.
+    #[serde(default)]
+    pub compiler: Option<PathBuf>,
 }
 
 /// How the built program is run.
@@ -96,8 +99,36 @@ fn tool(program: &Path, args: &[String]) -> Result<Built<()>> {
     })
 }
 
+/// The file in a build folder that names the compiler chosen for the project.
+const CHOSEN: &str = ".devforge-compiler";
+
+/// CMake keeps the compiler it first used in `build`; what it keeps is dropped when another is
+/// chosen for the project, or none any more.
+fn renew(build: &Path, compiler: Option<&Path>) -> Result<()> {
+    let note = build.join(CHOSEN);
+    let before = std::fs::read_to_string(&note).ok();
+    let now = compiler.map(|path| path.display().to_string());
+    if before == now {
+        return Ok(());
+    }
+    let gone = |result: Result<()>| match result {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    };
+    gone(std::fs::remove_file(build.join("CMakeCache.txt")))?;
+    gone(std::fs::remove_dir_all(build.join("CMakeFiles")))?;
+    match now {
+        Some(now) => {
+            std::fs::create_dir_all(build)?;
+            std::fs::write(note, now)
+        }
+        None => gone(std::fs::remove_file(note)),
+    }
+}
+
 impl Cmake {
     fn build(&self, target: Option<&str>) -> Result<Built<()>> {
+        renew(&self.build, self.compiler.as_deref())?;
         project::ask(&self.build)?;
         let build = self.build.display().to_string();
         let mut args = vec![

@@ -462,6 +462,12 @@ impl Plugin for JdtPlugin {
             && let Some(project) = event["project"].as_str()
         {
             self.workspace_changed(host, PathBuf::from(project));
+        } else if topic == devforge_process_sdk::SERVICE_NOTE
+            && event["data"]["kind"] == "jdk"
+            && let Some(project) = event["data"]["project"].as_str()
+        {
+            // The toolchains plugin: the project uses another JDK.
+            self.workspace_changed(host, PathBuf::from(project));
         }
     }
 }

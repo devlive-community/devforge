@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
 use devforge_native::chosen;
+use devforge_native::sdk::{self, Place, Sdk};
 
 /// A program that `go install` installs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +38,10 @@ pub fn variable(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
+fn home(variable: &Variable<'_>) -> Option<PathBuf> {
+    variable(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
 fn path(variable: &Variable<'_>) -> Vec<PathBuf> {
     let path = variable("PATH").unwrap_or_default();
     std::env::split_paths(&path).collect()
@@ -61,6 +66,94 @@ pub fn go(chosen: &str, variable: &Variable<'_>) -> Result<PathBuf> {
     }
     let found = all_go(variable).into_iter().next();
     found.ok_or_else(|| Error::new("go.missing"))
+}
+
+/// The kind of toolchain the SDKs of Go are.
+pub const KIND: &str = "go";
+
+/// Every `go` of this computer, with those version managers and `go install` keep.
+pub fn sdks(variable: &Variable<'_>) -> Vec<(&'static str, PathBuf)> {
+    let mut places = sdk::on_path();
+    places.extend(variable("GOROOT").map(|root| Place {
+        how: "GOROOT",
+        folder: Path::new(&root).join("bin"),
+    }));
+    let usual = if cfg!(windows) {
+        "C:\\Program Files\\Go\\bin"
+    } else {
+        "/usr/local/go/bin"
+    };
+    places.push(Place {
+        how: "go.dev",
+        folder: usual.into(),
+    });
+    if let Some(home) = home(variable) {
+        // `go install golang.org/dl/go1.22.1@latest` and `go1.22.1 download`.
+        places.extend(sdk::beside("golang.org/dl", &home.join("sdk"), "bin"));
+        places.extend(sdk::beside("goenv", &home.join(".goenv/versions"), "bin"));
+        places.extend(sdk::beside(
+            "asdf",
+            &home.join(".asdf/installs/golang"),
+            "go/bin",
+        ));
+        places.extend(sdk::beside(
+            "mise",
+            &home.join(".local/share/mise/installs/go"),
+            "bin",
+        ));
+        // What `go` itself downloads for modules that ask for another version.
+        places.extend(sdk::beside(
+            "go",
+            &home.join("go/pkg/mod/golang.org"),
+            "bin",
+        ));
+    }
+    if cfg!(target_os = "macos") {
+        for parent in ["/opt/homebrew/opt", "/usr/local/opt"] {
+            let kept = sdk::beside("Homebrew", Path::new(parent), "bin");
+            places.extend(kept.into_iter().filter(|place| {
+                let formula = place.folder.parent().and_then(Path::file_name);
+                formula.is_some_and(|name| name.to_string_lossy().starts_with("go@"))
+            }));
+        }
+    } else if cfg!(target_os = "linux") {
+        let kept = sdk::beside("system", Path::new("/usr/lib"), "bin");
+        places.extend(kept.into_iter().filter(|place| {
+            let folder = place.folder.parent().and_then(Path::file_name);
+            folder.is_some_and(|name| name.to_string_lossy().starts_with("go-"))
+        }));
+    }
+    sdk::programs_in(&["go"], &places)
+}
+
+/// What the `go` at `program` is.
+pub fn describe(program: &Path) -> Option<Sdk> {
+    let said = sdk::ask_without(
+        program,
+        &["env", "GOVERSION", "GOROOT", "GOHOSTARCH"],
+        &["GOROOT", "GOFLAGS"],
+    )?;
+    let mut lines = said.lines();
+    let version = sdk::version(lines.next()?)?;
+    let home = PathBuf::from(lines.next()?.trim());
+    let arch = lines.next().unwrap_or_default().trim().to_string();
+    let own = home
+        .join("bin")
+        .join(format!("go{}", std::env::consts::EXE_SUFFIX));
+    Some(Sdk {
+        vendor: None,
+        version,
+        arch,
+        programs: vec![(
+            "go",
+            if own.is_file() {
+                own
+            } else {
+                program.to_path_buf()
+            },
+        )],
+        home,
+    })
 }
 
 /// Every `go` of this computer, the one used first.

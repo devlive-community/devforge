@@ -5,6 +5,7 @@
 
 pub mod interpreter;
 pub mod run;
+pub mod sdks;
 pub mod server;
 pub mod source;
 pub mod testing;
@@ -16,12 +17,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected, on_path as on_the_path};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, SETTINGS_CHANGED};
+use devforge_native::programs::variable;
+use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
+use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, SERVICE_NOTE, SETTINGS_CHANGED};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::interpreter::{Installed, on_path};
+use crate::sdks::KIND;
 use crate::tools::{DEBUGPY, PYRIGHT, Package};
 
 /// The language server's id in the manifest, and its implementation's.
@@ -33,6 +37,8 @@ const TEST: &str = "test";
 const DEBUGGER: &str = "debugger";
 /// The implementation that finds the programs the settings name.
 const SETTINGS: &str = "settings";
+/// The implementation that provides the interpreters to the toolchains plugin.
+const SDK: &str = "sdk";
 /// The settings naming the user's own programs.
 const OWN_SERVER: &str = "python.server";
 const OWN_INTERPRETER: &str = "python.interpreter";
@@ -90,6 +96,44 @@ fn text_setting(host: &Host, key: &str) -> String {
     text.unwrap_or_default().trim().to_string()
 }
 
+/// The SDK the project at `project` uses, as the toolchains plugin says; null for none.
+fn sdk(host: &Host, project: &Path) -> Value {
+    let args = json!({ "project": project, "kind": KIND });
+    host.call_service(REGISTRY, "bound", args, REGISTRY_TIMEOUT)
+        .unwrap_or_default()
+}
+
+/// The project of a note of the toolchains plugin that says it uses another SDK.
+fn another_sdk(event: &Value) -> Option<PathBuf> {
+    let data = &event["data"];
+    let project = data["project"].as_str().filter(|_| data["kind"] == KIND)?;
+    Some(project.into())
+}
+
+/// The interpreter the user chose for `project`, else for all; empty for neither.
+///
+/// What finds others is [`finder`].
+fn interpreter_of(host: &Host, project: &Path) -> String {
+    match sdk::program(&sdk(host, project), "python") {
+        Some(program) => program.display().to_string(),
+        None => text_setting(host, OWN_INTERPRETER),
+    }
+}
+
+/// Finds the interpreter of a project without its own or an environment: the default one, else
+/// that on the `PATH`.
+fn finder(host: &Host) -> impl Fn(&str) -> Option<PathBuf> {
+    let args = json!({ "kind": KIND });
+    let default = host
+        .call_service(REGISTRY, "default", args, REGISTRY_TIMEOUT)
+        .unwrap_or_default();
+    let default = sdk::program(&default, "python");
+    move |name| match &default {
+        Some(default) if interpreter::NAMES.contains(&name) => Some(default.clone()),
+        _ => on_path(name),
+    }
+}
+
 impl PythonPlugin {
     /// The plugin with the data folder the IDE gave its process.
     pub fn new() -> Self {
@@ -115,8 +159,8 @@ impl PythonPlugin {
         self.lock().projects.insert(root.to_path_buf());
         let own = text_setting(host, OWN_SERVER);
         if let Some(mut answer) = server::launch(&own, self.data()?, &on_path)? {
-            let interpreter = text_setting(host, OWN_INTERPRETER);
-            answer["settings"] = server::settings(root, &interpreter, &on_path);
+            let interpreter = interpreter_of(host, root);
+            answer["settings"] = server::settings(root, &interpreter, &finder(host));
             return Ok(answer);
         }
         let mut state = self.lock();
@@ -212,9 +256,10 @@ impl PythonPlugin {
             configuration: Configuration { options },
             tests,
         } = args;
-        let own = text_setting(host, OWN_INTERPRETER);
+        let own = interpreter_of(host, &project);
+        let find = finder(host);
         if implementation == SCRIPT {
-            let program = run::script(&project, &parse(options)?, &own, &on_path)?;
+            let program = run::script(&project, &parse(options)?, &own, &find)?;
             if !debug {
                 return Ok(program.launch());
             }
@@ -229,13 +274,21 @@ impl PythonPlugin {
             interpreter: &own,
         };
         let options = parse(options)?;
-        let (program, has) =
-            testing::program(&project, &options, &how, &on_path, &interpreter::ask)?;
+        let (program, has) = testing::program(&project, &options, &how, &find, &interpreter::ask)?;
         if !debug {
             return Ok(program.launch());
         }
         let debugpy = self.debugpy(host, &has)?;
         program.debug(&has, &debugpy, Some(&runner))
+    }
+}
+
+/// Tells the server of `project` which interpreter it uses now.
+fn configure(host: &Host, project: &Path) {
+    let settings = server::settings(project, &interpreter_of(host, project), &finder(host));
+    let args = json!({ "project": project, "server": SERVER, "settings": settings });
+    if let Err(error) = host.request("language/configure", args) {
+        eprintln!("devforge-python: {error}");
     }
 }
 
@@ -275,6 +328,16 @@ impl Plugin for PythonPlugin {
                 self.launch_server(host, Path::new(project))
             }
             (SETTINGS, "detect") => Ok(detect(&args)),
+            (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
+            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "verify") => {
+                let dir = args["dir"].as_str().unwrap_or_default();
+                let sdk =
+                    sdks::within_folder(Path::new(dir)).and_then(|python| sdks::describe(&python));
+                let sdk =
+                    sdk.ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
+                Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
+            }
             (SCRIPT | TEST, "launch") => self.start(host, implementation, parse(args)?, false),
             (SCRIPT | TEST, "debug") => self.start(host, implementation, parse(args)?, true),
             // The program itself listens, once it runs.
@@ -306,6 +369,13 @@ impl Plugin for PythonPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if topic == SERVICE_NOTE {
+            let project = another_sdk(&event);
+            if let Some(project) = project.filter(|p| self.lock().projects.contains(p)) {
+                configure(cx, &project);
+            }
+            return;
+        }
         if topic != SETTINGS_CHANGED {
             return;
         }
@@ -315,13 +385,8 @@ impl Plugin for PythonPlugin {
         };
         let projects = self.lock().projects.clone();
         if changed(OWN_INTERPRETER) {
-            let own = text_setting(cx, OWN_INTERPRETER);
             for project in &projects {
-                let settings = server::settings(project, &own, &on_path);
-                let args = json!({ "project": project, "server": SERVER, "settings": settings });
-                if let Err(error) = cx.request("language/configure", args) {
-                    eprintln!("devforge-python: {error}");
-                }
+                configure(cx, project);
             }
         }
         if changed(OWN_SERVER) {

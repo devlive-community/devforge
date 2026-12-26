@@ -61,6 +61,8 @@ pub struct Programs<'a> {
     pub own: &'a Path,
     /// LLDB's adapter, to debug.
     pub lldb: Option<&'a Path>,
+    /// The compilers for C and C++ chosen for the project.
+    pub compilers: Option<(&'a Path, &'a Path)>,
 }
 
 impl std::fmt::Debug for Programs<'_> {
@@ -92,6 +94,7 @@ fn cmake(project: &Path, options: &CmakeOptions, programs: &Programs<'_>) -> Res
         folder,
         kind: or(&options.build_type, DEBUG).into(),
         options: filled(&options.configure),
+        compiler: programs.compilers.map(|(cc, _)| cc.to_path_buf()),
     })
 }
 
@@ -108,6 +111,11 @@ fn working(
         port,
     });
     let mut env = variables(environment, None)?;
+    if let Some((cc, cxx)) = programs.compilers {
+        // As CMake takes them; the configuration may name others.
+        env.entry("CC").or_insert_with(|| json!(cc));
+        env.entry("CXX").or_insert_with(|| json!(cxx));
+    }
     let text = serde_json::to_string(&Job { what, debugger })
         .map_err(|e| Error::new("native.io").with("reason", e.to_string()))?;
     env.insert(JOB.into(), json!(text));

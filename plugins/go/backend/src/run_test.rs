@@ -7,6 +7,7 @@ fn programs() -> Programs<'static> {
         go: Path::new("/go/bin/go"),
         own: Path::new("/p/devforge-go"),
         path: Some("/go/bin:/bin"),
+        root: None,
     }
 }
 

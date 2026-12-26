@@ -13,6 +13,17 @@ entry = "bin/{target}/devforge-python{exe}"
 # A debug adapter that is told what it will debug.
 platform = ">=0.2.0, <2.0.0"
 
+# The interpreters on this computer, for a project to use one of its own.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "python"
+impl = "sdk"
+kind = "python"
+product = "Python"
+downloads = false
+
 # Pyright: the user's own, else a downloaded one.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
 id = "pyright"

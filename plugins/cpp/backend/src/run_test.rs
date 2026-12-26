@@ -27,6 +27,7 @@ fn a_target_goes_before_a_file() {
         cmake: &found,
         own: Path::new("/plugin/devforge-cpp"),
         lldb: Some(Path::new("/lldb")),
+        compilers: None,
     };
     let job = told(program(project, &options, &programs));
     let What::Target { cmake, target, run } = job.what else {
@@ -46,6 +47,7 @@ fn a_target_goes_before_a_file() {
     let programs = Programs {
         cmake: &missing,
         lldb: None,
+        compilers: None,
         ..programs
     };
     let job = told(program(project, &options, &programs));
@@ -62,6 +64,7 @@ fn one_test_is_debugged() {
         cmake: &found,
         own: Path::new("/plugin/devforge-cpp"),
         lldb: Some(Path::new("/lldb")),
+        compilers: None,
     };
     let run = |only: &[String]| tests(Path::new("/work"), &TestOptions::default(), only, &programs);
     assert_eq!(run(&[]).expect_err("all").code(), "cpp.debug-one-test");

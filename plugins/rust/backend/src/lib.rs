@@ -5,6 +5,7 @@
 pub mod package;
 pub mod run;
 pub mod runner;
+pub mod sdks;
 pub mod source;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,13 +18,16 @@ use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::lldb;
 use devforge_native::programs::{self, variable};
+use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::{
-    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SETTINGS_CHANGED,
-    TASK_CANCELLED,
+    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SERVICE_NOTE,
+    SETTINGS_CHANGED, TASK_CANCELLED,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+
+use crate::sdks::KIND;
 
 /// The language server's id in the manifest, which is its program's name too, and its
 /// implementation's.
@@ -39,6 +43,8 @@ const OWN_SERVER: &str = "rust.analyzer";
 const OWN_LLDB: &str = "rust.lldb";
 /// The implementation that finds the programs the settings name.
 const SETTINGS: &str = "settings";
+/// The implementation that provides the toolchains to the toolchains plugin.
+const SDK: &str = "sdk";
 /// The notice that offers rust-analyzer, and the task that adds it.
 const OFFER: &str = "install-rust-analyzer";
 /// The button of the notice.
@@ -153,18 +159,46 @@ fn detect(args: &Value) -> Value {
     detected(&found, asked(args).and_then(|path| chosen(&path, &[name])))
 }
 
+/// The SDK the project at `project` uses, as the toolchains plugin says: its own, else the
+/// default, unless the settings name one; null for none.
+fn sdk(host: &Host, project: &Path) -> Value {
+    let ask = |method: &str, args: Value| {
+        host.call_service(REGISTRY, method, args, REGISTRY_TIMEOUT)
+            .unwrap_or_default()
+    };
+    let own = ask("bound", json!({ "project": project, "kind": KIND }));
+    if own.is_null() && setting(host, OWN_CARGO).is_empty() {
+        return ask("default", json!({ "kind": KIND }));
+    }
+    own
+}
+
+/// The project of a note of the toolchains plugin that says it uses another SDK.
+fn another_sdk(event: &Value) -> Option<PathBuf> {
+    let data = &event["data"];
+    let project = data["project"].as_str().filter(|_| data["kind"] == KIND)?;
+    Some(project.into())
+}
+
 impl RustPlugin {
     pub fn new() -> Self {
         Self::default()
     }
 
-    fn cargo(host: &Host) -> Result<PathBuf> {
+    /// The Cargo of a project that uses `own`, else the user's for all.
+    fn cargo(host: &Host, own: &Value) -> Result<PathBuf> {
+        if let Some(cargo) = sdk::program(own, "cargo") {
+            return Ok(cargo);
+        }
         programs::find("cargo", &setting(host, OWN_CARGO), &folders(), &variable)?
             .ok_or_else(|| Error::new("rust.missing"))
     }
 
-    fn server(host: &Host, root: &Path) -> Result<Option<PathBuf>> {
+    fn server(host: &Host, root: &Path, sdk: &Value) -> Result<Option<PathBuf>> {
         if let Some(own) = programs::own(SERVER, &setting(host, OWN_SERVER))? {
+            return Ok(Some(own));
+        }
+        if let Some(own) = sdk::program(sdk, SERVER) {
             return Ok(Some(own));
         }
         let all = programs::all(SERVER, &folders(), &variable);
@@ -175,8 +209,9 @@ impl RustPlugin {
     fn launch_server(&self, host: &Host, root: &Path) -> Result<Value> {
         lock(&self.state).projects.insert(root.to_path_buf());
         // It asks Cargo about every package.
-        let cargo = Self::cargo(host)?;
-        let Some(program) = Self::server(host, root)? else {
+        let own = sdk(host, root);
+        let cargo = Self::cargo(host, &own)?;
+        let Some(program) = Self::server(host, root, &own)? else {
             let windows = {
                 let mut state = lock(&self.state);
                 state.missing.insert(root.to_path_buf());
@@ -195,6 +230,12 @@ impl RustPlugin {
         if let Some(path) = programs::path_with(&cargo, &variable) {
             env["PATH"] = json!(path);
         }
+        // It looks for these where rustup puts its own before it looks on the `PATH`.
+        for (variable, name) in [("CARGO", "cargo"), ("RUSTC", "rustc")] {
+            if let Some(program) = sdk::program(&own, name) {
+                env[variable] = json!(program);
+            }
+        }
         Ok(json!({ "command": program, "env": env }))
     }
 
@@ -205,7 +246,7 @@ impl RustPlugin {
             configuration: Configuration { options },
             tests,
         } = args;
-        let cargo = Self::cargo(host)?;
+        let cargo = Self::cargo(host, &sdk(host, &project))?;
         let own = std::env::current_exe().map_err(|e| io_error(&e))?;
         let path = programs::path_with(&cargo, &variable);
         let programs = run::Programs {
@@ -260,8 +301,12 @@ impl RustPlugin {
     fn run_install(&self, host: &Host, project: &Path) -> Result<()> {
         let rustup = programs::find("rustup", "", &folders(), &variable)?
             .ok_or_else(|| Error::new("rust.rustup-missing"))?;
+        let own = sdk(host, project);
+        let named = own["home"].as_str();
+        let named = named.and_then(|home| sdks::name(Path::new(home), &variable));
         let mut child = Command::new(rustup)
             .args(["component", "add", SERVER])
+            .args(named.iter().flat_map(|name| ["--toolchain", name]))
             .current_dir(project)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -287,7 +332,7 @@ impl RustPlugin {
             return Err(Error::new("rust.install-failed").with("reason", last));
         }
         // Another toolchain may have been meant than the one it was added to.
-        match Self::server(host, project)? {
+        match Self::server(host, project, &own)? {
             Some(_) => Ok(()),
             None => Err(Error::new("rust.install-elsewhere")),
         }
@@ -369,6 +414,16 @@ impl Plugin for RustPlugin {
             (PROGRAM | TEST, "launch") => Self::start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
             (SETTINGS, "detect") => Ok(detect(&args)),
+            (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
+            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "verify") => {
+                let dir = args["dir"].as_str().unwrap_or_default();
+                let sdk =
+                    chosen(Path::new(dir), &["rustc"]).and_then(|rustc| sdks::describe(&rustc));
+                let sdk =
+                    sdk.ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
+                Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
+            }
             (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
             (TEST, "locate") => run::locate(&args["location"]),
             (PROGRAM | TEST, "produce" | "places") => {
@@ -406,6 +461,15 @@ impl Plugin for RustPlugin {
                 let running = lock(&self.state).installing.clone();
                 if let Some(child) = running {
                     let _ = lock(&child).kill();
+                }
+            }
+            SERVICE_NOTE => {
+                let project = another_sdk(&event);
+                if let Some(project) =
+                    project.filter(|project| lock(&self.state).projects.contains(project))
+                {
+                    let args = json!({ "project": project, "server": SERVER });
+                    told(cx.request("language/start", args).map(drop));
                 }
             }
             SETTINGS_CHANGED => {

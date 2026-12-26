@@ -9,6 +9,7 @@ pub mod debugging;
 pub mod eslint;
 pub mod prettier;
 pub mod run;
+pub mod sdks;
 pub mod server;
 pub mod testing;
 pub mod vue;
@@ -19,10 +20,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
-use devforge_native::chosen::{asked, detected};
+use devforge_native::chosen::{asked, chosen, detected};
+use devforge_native::programs::variable;
+use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::{
     Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
-    SETTINGS_CHANGED,
+    SERVICE_NOTE, SETTINGS_CHANGED,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -31,6 +34,7 @@ use serde_json::{Value, json};
 use crate::consent::{Change, Consent};
 use crate::eslint::Linters;
 use crate::prettier::Formatters;
+use crate::sdks::{KIND, Node};
 
 /// The language server's id in the manifest, and its implementation's.
 const SERVER: &str = "typescript";
@@ -43,6 +47,8 @@ const TEST: &str = "test";
 const DEBUGGER: &str = "debugger";
 /// The implementation that finds the programs the settings name.
 const SETTINGS: &str = "settings";
+/// The implementation that provides the runtimes to the toolchains plugin.
+const SDK: &str = "sdk";
 /// The implementation that checks files with ESLint and offers its fixes.
 const ESLINT: &str = "eslint";
 /// The implementation that formats files with Prettier.
@@ -63,6 +69,8 @@ struct State {
     preparing: bool,
     /// The projects whose Vue server starts once the user allows it.
     components: BTreeSet<PathBuf>,
+    /// Those whose Vue server was started.
+    started: BTreeSet<PathBuf>,
     /// The projects told that Vue components need more than they have.
     without_vue: BTreeSet<PathBuf>,
     /// Why the program could not be had, told to each project that waited, once.
@@ -149,6 +157,27 @@ fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
         .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))
 }
 
+/// The SDK the project at `project` uses, as the toolchains plugin says: its own, else the
+/// default; null for none.
+fn sdk(host: &Host, project: &Path) -> Value {
+    let ask = |method: &str, args: Value| {
+        host.call_service(REGISTRY, method, args, REGISTRY_TIMEOUT)
+            .unwrap_or_default()
+    };
+    let own = ask("bound", json!({ "project": project, "kind": KIND }));
+    if own.is_null() {
+        return ask("default", json!({ "kind": KIND }));
+    }
+    own
+}
+
+/// The project of a note of the toolchains plugin that says it uses another SDK.
+fn another_sdk(event: &Value) -> Option<PathBuf> {
+    let data = &event["data"];
+    let project = data["project"].as_str().filter(|_| data["kind"] == KIND)?;
+    Some(project.into())
+}
+
 impl JavaScriptPlugin {
     /// The plugin with the data folder the IDE gave its process.
     pub fn new() -> Self {
@@ -213,9 +242,16 @@ impl JavaScriptPlugin {
     }
 
     /// How to run or debug a file or tests.
-    fn start(&self, implementation: &str, args: RunArgs, debug: bool) -> Result<Value> {
+    fn start(
+        &self,
+        host: &Host,
+        implementation: &str,
+        args: RunArgs,
+        debug: bool,
+    ) -> Result<Value> {
         let options = args.configuration.options;
-        let find = &run::on_path;
+        let node = Node::of(&sdk(host, &args.project));
+        let find = &|name: &str| node.find(name);
         let launch = if implementation == NODE {
             run::node(&args.project, &parse(options)?, find)?
         } else {
@@ -226,6 +262,7 @@ impl JavaScriptPlugin {
             };
             testing::launch(&args.project, &parse(options)?, &how, find)?
         };
+        let launch = node.first(launch);
         if debug {
             debugging::answer(&args.project, launch)
         } else {
@@ -265,7 +302,8 @@ impl JavaScriptPlugin {
                 pass
             });
         }
-        let node = run::found(&run::on_path, "node")?;
+        let own = Node::of(&sdk(host, &project));
+        let node = run::found(&|name| own.find(name), "node")?;
         self.formatters
             .format(&node, &folder, &args.path, &args.text)
     }
@@ -285,8 +323,28 @@ impl JavaScriptPlugin {
         if !self.may_run(host, project) {
             return Ok(waiting);
         }
-        self.lock().components.remove(project);
-        vue::answer(self.data()?, &checker, &run::on_path)
+        {
+            let mut state = self.lock();
+            state.components.remove(project);
+            state.started.insert(project.to_path_buf());
+        }
+        let own = Node::of(&sdk(host, project));
+        vue::answer(self.data()?, &checker, &|name| own.find(name))
+    }
+
+    /// `project` uses another Node.js: what runs on the one before starts anew.
+    fn another_runtime(&self, host: &Host, project: PathBuf) {
+        self.linters.stop();
+        self.formatters.stop();
+        if self.lock().started.contains(&project) {
+            let args = json!({ "project": project, "server": VUE });
+            if let Err(error) = host.request("language/start", args) {
+                eprintln!("devforge-javascript: {error}");
+            }
+        }
+        if let Err(error) = host.check_files() {
+            eprintln!("devforge-javascript: open files are not checked again: {error}");
+        }
     }
 
     /// Starts the Vue servers that waited for the user.
@@ -308,7 +366,8 @@ impl JavaScriptPlugin {
         if !self.may_run(host, &args.project) {
             return Ok(Value::Null);
         }
-        let outcome = run::on_path("node")
+        let outcome = Node::of(&sdk(host, &args.project))
+            .find("node")
             .ok_or_else(|| Error::new("javascript.program-missing").with("program", "node"))
             .and_then(|node| self.linters.check(&node, &setup, &args.path));
         let reason = outcome.as_ref().err().map(|error| {
@@ -395,6 +454,15 @@ impl Plugin for JavaScriptPlugin {
                 answer["downloads"] = json!(true);
                 Ok(answer)
             }
+            (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
+            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "verify") => {
+                let dir = args["dir"].as_str().unwrap_or_default();
+                let sdk = chosen(Path::new(dir), &["node"]).and_then(|node| sdks::describe(&node));
+                let sdk =
+                    sdk.ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
+                Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
+            }
             (VUE, "launch") => {
                 let LaunchArgs { project } = parse(args)?;
                 self.components(host, &project)
@@ -415,10 +483,13 @@ impl Plugin for JavaScriptPlugin {
                     configuration,
                     ..
                 } = parse(args)?;
-                run::script(&project, &parse(configuration.options)?, &run::on_path)
+                let own = Node::of(&sdk(host, &project));
+                let find = &|name: &str| own.find(name);
+                let launch = run::script(&project, &parse(configuration.options)?, find)?;
+                Ok(own.first(launch))
             }
-            (NODE | TEST, "launch") => self.start(implementation, parse(args)?, false),
-            (NODE | TEST, "debug") => self.start(implementation, parse(args)?, true),
+            (NODE | TEST, "launch") => self.start(host, implementation, parse(args)?, false),
+            (NODE | TEST, "debug") => self.start(host, implementation, parse(args)?, true),
             (TEST, "locate") => testing::locate(&args["location"]),
             (TEST, "produce") => {
                 let args: SourceArgs = parse(args)?;
@@ -429,7 +500,11 @@ impl Plugin for JavaScriptPlugin {
                 let args: SourceArgs = parse(args)?;
                 Ok(json!({ "places": testing::places(&args.path, &args.text) }))
             }
-            (DEBUGGER, "adapter") => debugging::adapter(self.data()?, &run::on_path),
+            (DEBUGGER, "adapter") => {
+                let project = PathBuf::from(args["project"].as_str().unwrap_or_default());
+                let own = Node::of(&sdk(host, &project));
+                debugging::adapter(self.data()?, &|name| own.find(name))
+            }
             (SCRIPT, "produce") => {
                 let SourceArgs {
                     project,
@@ -466,6 +541,12 @@ impl Plugin for JavaScriptPlugin {
         let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or_default();
         let (window, about) = (text("window"), text("id"));
         let mut again = false;
+        if topic == SERVICE_NOTE {
+            if let Some(project) = another_sdk(&event) {
+                self.another_runtime(host, project);
+            }
+            return;
+        }
         let changes = match topic {
             PROJECT_OPENED => self.consent().opened(window, Path::new(text("project"))),
             NOTICE_DISMISSED if about == consent::NOTICE => self.consent().close(window),

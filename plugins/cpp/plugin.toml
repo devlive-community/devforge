@@ -14,6 +14,17 @@ entry = "bin/{target}/devforge-cpp{exe}"
 # A debug adapter that is told what it will debug.
 platform = ">=0.2.0, <2.0.0"
 
+# The compilers on this computer, for a project to use one of its own.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "cpp"
+impl = "sdk"
+kind = "cpp"
+product = "C/C++"
+downloads = false
+
 # Started with a project that has C or C++, to hear which windows show it: they are told when clangd is
 # missing.
 [activation]

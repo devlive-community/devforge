@@ -48,12 +48,17 @@ pub struct Programs<'a> {
     pub own: &'a Path,
     /// The `PATH` that has `go`, if it is not that of the IDE.
     pub path: Option<&'a str>,
+    /// Its `GOROOT`, where that of the IDE's environment is another's.
+    pub root: Option<&'a Path>,
 }
 
 fn variables(entries: &[String], programs: &Programs<'_>) -> Result<Map<String, Value>> {
     let mut env = Map::new();
     if let Some(path) = programs.path {
         env.insert("PATH".into(), json!(path));
+    }
+    if let Some(root) = programs.root {
+        env.insert("GOROOT".into(), json!(root));
     }
     for entry in entries.iter().map(|e| e.trim()).filter(|e| !e.is_empty()) {
         match entry.split_once('=') {
