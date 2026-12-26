@@ -16,11 +16,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::declared_indexes::DeclaredIndexes;
-use crate::fuzzy::{Match, fuzzy_match};
+use crate::fuzzy::{Match, Query, fuzzy_match};
 use crate::i18n::Translations;
 use crate::indexing::Indexing;
 use crate::menus::Menus;
-use crate::project_watch::{HIDDEN, ProjectWatch};
+use crate::own_files;
+use crate::project_watch::ProjectWatch;
 use crate::projects::Shell;
 use crate::sessions::{from_value, lock, to_value};
 use crate::settings::SettingsService;
@@ -124,48 +125,32 @@ impl std::fmt::Debug for Search {
     }
 }
 
-/// The files under `root`, skipping version control metadata, up to the limit.
+/// The project's own files under `root` (see [`crate::own_files`]), up to the limit.
 pub fn index(root: &Path) -> Vec<(String, String)> {
     let mut found = Vec::new();
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        let Ok(listing) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in listing.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if HIDDEN.contains(&name.as_str()) {
-                continue;
-            }
-            let path = entry.path();
-            // Links are not followed, so a link to a parent never loops.
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => pending.push(path),
-                Ok(kind) if kind.is_file() || kind.is_symlink() => {
-                    let relative = path
-                        .strip_prefix(root)
-                        .unwrap_or(&path)
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    found.push((relative, name));
-                    if found.len() >= INDEX_LIMIT {
-                        return found;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
+    own_files::walk(
+        root,
+        |_| true,
+        |path, entry| {
+            let relative = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            found.push((relative, entry.file_name().to_string_lossy().into_owned()));
+            found.len() < INDEX_LIMIT
+        },
+    );
     found.sort();
     found
 }
 
 /// A file's match: on its name, else (weaker) on its path.
-fn file_match(query: &str, relative: &str, name: &str) -> Option<Match> {
-    if let Some(found) = fuzzy_match(query, name) {
+fn file_match(query: &Query, relative: &str, name: &str) -> Option<Match> {
+    if let Some(found) = query.find(name) {
         return Some(found);
     }
-    fuzzy_match(query, relative).map(|found| Match {
+    query.find(relative).map(|found| Match {
         score: found.score - 20,
         positions: Vec::new(),
     })
@@ -201,9 +186,11 @@ impl Search {
             settings,
             translations,
             indexes,
-            // A change anywhere forgets every index; the next search builds its own again.
-            watch: ProjectWatch::new(move |_, _| {
-                lock(&changed).clear();
+            // The next search lists the files again once some came or went.
+            watch: ProjectWatch::new(move |root, changes| {
+                if own_files::touches(root, changes, true) {
+                    lock(&changed).remove(root);
+                }
                 if let Some(hook) = hook.get() {
                     hook();
                 }
@@ -262,23 +249,31 @@ impl Search {
             return Vec::new();
         };
         let index = self.index_of(&root);
-        let hits = index
+        let query = Query::new(query);
+        let mut found: Vec<(Match, &(String, String))> = index
             .iter()
-            .filter_map(|(relative, name)| {
-                let found = file_match(query, relative, name)?;
-                Some(Hit {
-                    category: Category::File,
-                    title: name.clone(),
-                    detail: parent_of(relative),
-                    positions: found.positions,
-                    score: found.score,
-                    data: json!({ "path": root.join(relative).display().to_string() }),
-                    enabled: true,
-                    keybinding: None,
-                })
-            })
+            .filter_map(|file| Some((file_match(&query, &file.0, &file.1)?, file)))
             .collect();
-        best(hits, limit)
+        // Only those shown are made into results: a letter matches most of a project's files.
+        found.sort_by(|(a, one), (b, other)| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| (&one.1, &one.0).cmp(&(&other.1, &other.0)))
+        });
+        found.truncate(limit);
+        found
+            .into_iter()
+            .map(|(found, (relative, name))| Hit {
+                category: Category::File,
+                title: name.clone(),
+                detail: parent_of(relative),
+                positions: found.positions,
+                score: found.score,
+                data: json!({ "path": root.join(relative).display().to_string() }),
+                enabled: true,
+                keybinding: None,
+            })
+            .collect()
     }
 
     /// The folders holding files of the project of `window` that `query` names, relative to its
@@ -297,6 +292,7 @@ impl Search {
             }
         }
         let query = query.trim().trim_end_matches('/');
+        let wanted = Query::new(query);
         let mut found: Vec<(i64, String)> = all
             .into_iter()
             .filter_map(|folder| {
@@ -304,7 +300,7 @@ impl Search {
                     return Some((0, folder));
                 }
                 let name = folder.rsplit('/').next().unwrap_or_default();
-                Some((file_match(query, &folder, name)?.score, folder))
+                Some((file_match(&wanted, &folder, name)?.score, folder))
             })
             .collect();
         found.sort_by(|(a, one), (b, other)| {

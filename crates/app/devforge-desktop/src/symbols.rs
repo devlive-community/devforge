@@ -22,7 +22,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::declared_indexes::{DeclaredIndexes, valid_id};
-use crate::fuzzy::fuzzy_match;
+use crate::fuzzy::Query;
 use crate::indexing::Indexing;
 use crate::sessions::lock;
 
@@ -125,6 +125,7 @@ impl SymbolSources {
             .filter(|s| !classes_only || s.kind == SymbolKind::Class)
             .cloned()
             .collect();
+        let query = &Query::new(query);
         let mut found = Vec::new();
         for source in sources {
             let read = indexing.read(root, |index| {
@@ -133,7 +134,7 @@ impl SymbolSources {
                     .indexes()
                     .scan_prefix(&source.index, b"", |key, files| {
                         let name = String::from_utf8_lossy(key);
-                        if let Some(hit) = fuzzy_match(query, &name) {
+                        if let Some(hit) = query.find(&name) {
                             for (file, value) in files {
                                 let Some(path) = index.path(file) else {
                                     continue;
@@ -165,7 +166,7 @@ impl SymbolSources {
                 let mut matched = 0;
                 bundle.scan_prefix(&source.index, version, b"", |key, files| {
                     let name = String::from_utf8_lossy(key);
-                    if let Some(hit) = fuzzy_match(query, &name) {
+                    if let Some(hit) = query.find(&name) {
                         for (file, value) in files {
                             let Some(path) = bundle.path(*file) else {
                                 continue;

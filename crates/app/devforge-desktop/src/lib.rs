@@ -88,6 +88,7 @@ mod menus;
 mod native_menu;
 mod new_projects;
 mod onboarding;
+mod own_files;
 mod plugin_files;
 mod plugin_network;
 mod plugin_notices;

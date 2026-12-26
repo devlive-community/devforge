@@ -24,6 +24,10 @@ The project view presents directories and files as a tree. A single click opens 
 
 Windows without a button at the edge are under **…** there, as are those that do not fit. Right-click a button to hide it, or choose which windows have one in **Settings → Appearance**.
 
+## What search looks through
+
+Search Everywhere, Find in Files and the code indexes cover the project’s own files. They leave out `node_modules` and similar folders of dependencies and caches, and build output such as `target`, `build` or `dist` when Git ignores it. Generated sources in there are still found, and so are other files that Git ignores, such as a local `.env`.
+
 ## Terminal and background tasks
 
 The terminal plugin provides interactive sessions in the project window. Files and web addresses in a terminal's output open with a click; while a program such as an editor uses the mouse itself, hold `Cmd` or `Ctrl`. The split button beside the tabs opens another terminal to the right, and the border between them can be dragged.

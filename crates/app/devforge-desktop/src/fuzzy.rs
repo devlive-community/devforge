@@ -34,22 +34,54 @@ fn word_start(chars: &[char], i: usize) -> bool {
 /// Matches `query` against `candidate`; `None` if some query character is missing. An empty
 /// query matches everything with score 0.
 pub fn fuzzy_match(query: &str, candidate: &str) -> Option<Match> {
-    let query: Vec<char> = query.chars().filter(|c| !c.is_whitespace()).collect();
-    if query.is_empty() {
-        return Some(Match {
-            score: 0,
-            positions: Vec::new(),
-        });
+    Query::new(query).find(candidate)
+}
+
+/// A query to match many candidates against.
+#[derive(Debug, Clone)]
+pub struct Query {
+    wanted: Vec<char>,
+}
+
+fn lowered(c: char) -> char {
+    if c.is_ascii() {
+        c.to_ascii_lowercase()
+    } else {
+        c.to_lowercase().next().unwrap_or(c)
     }
+}
+
+impl Query {
+    pub fn new(query: &str) -> Self {
+        Self {
+            wanted: query
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .map(lowered)
+                .collect(),
+        }
+    }
+
+    /// Matches `candidate` as [`fuzzy_match`] does.
+    pub fn find(&self, candidate: &str) -> Option<Match> {
+        if self.wanted.is_empty() {
+            return Some(Match {
+                score: 0,
+                positions: Vec::new(),
+            });
+        }
+        // Most candidates are none: told without taking them apart.
+        let mut rest = candidate.chars().map(lowered);
+        if !self.wanted.iter().all(|w| rest.any(|c| c == *w)) {
+            return None;
+        }
+        aligned(&self.wanted, candidate)
+    }
+}
+
+fn aligned(wanted: &[char], candidate: &str) -> Option<Match> {
     let chars: Vec<char> = candidate.chars().collect();
-    let lower: Vec<char> = chars
-        .iter()
-        .map(|c| c.to_lowercase().next().unwrap_or(*c))
-        .collect();
-    let wanted: Vec<char> = query
-        .iter()
-        .map(|c| c.to_lowercase().next().unwrap_or(*c))
-        .collect();
+    let lower: Vec<char> = chars.iter().copied().map(lowered).collect();
 
     // Greedy from the left would miss better alignments ("fb" in "foo/bar" should take the
     // word start "b"); choose each next character preferring a word start before the next

@@ -25,7 +25,8 @@ use serde_json::{Value, json};
 
 use crate::documents::Documents;
 use crate::i18n::PLATFORM;
-use crate::project_watch::{HIDDEN, ProjectWatch};
+use crate::own_files;
+use crate::project_watch::ProjectWatch;
 use crate::projects::Shell;
 use crate::sessions::{Windows, lock, to_value};
 use crate::tasks::Tasks;
@@ -139,7 +140,9 @@ impl Indexing {
         let weak = Arc::downgrade(&this);
         let _ = this.watch.set(ProjectWatch::new(move |root, changes| {
             if let Some(this) = weak.upgrade() {
-                this.changed(root);
+                if own_files::touches(root, changes, false) {
+                    this.changed(root);
+                }
                 // Open files changed on disk (a checkout, a restore, another program) show
                 // what is there now, unless they have unsaved changes.
                 this.documents.files_changed(changes);
@@ -457,48 +460,27 @@ fn work(
     outcome.and(flushed).map(|()| json!({}))
 }
 
-/// The files of the project at `root` (hidden folders of version control left out), with
-/// their stamps; those of `open` first.
+/// The project's own files at `root` (see [`crate::own_files`]) with their stamps; those of
+/// `open` first.
 fn scan(root: &Path, open: &[PathBuf]) -> Vec<(PathBuf, Stamp, Priority)> {
     let mut found = Vec::new();
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        let Ok(listing) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in listing.flatten() {
-            let name = entry.file_name();
-            if HIDDEN.iter().any(|hidden| name == *hidden) {
-                continue;
-            }
-            // Links are not followed, so a link to a parent never loops.
-            let Ok(kind) = entry.file_type() else {
-                continue;
+    // Hidden folders hold tools' copies and caches (`.claude/worktrees`, `.idea`), which the
+    // project model and the language servers leave out too: indexed, their copies of the
+    // project's classes would answer beside the real ones.
+    let shown = |name: &str| !name.starts_with('.');
+    own_files::walk(root, shown, |path, entry| {
+        if entry.file_type().is_ok_and(|kind| kind.is_file())
+            && let Ok(metadata) = entry.metadata()
+        {
+            let priority = if open.contains(&path) {
+                Priority::Open
+            } else {
+                Priority::Project
             };
-            let path = entry.path();
-            if kind.is_dir() {
-                // Hidden folders hold tools' copies and caches (`.claude/worktrees`, `.idea`),
-                // which the project model and the language servers leave out too: indexed, their
-                // copies of the project's classes would answer beside the real ones.
-                if name.to_string_lossy().starts_with('.') {
-                    continue;
-                }
-                pending.push(path);
-            } else if kind.is_file()
-                && let Ok(metadata) = entry.metadata()
-            {
-                let priority = if open.contains(&path) {
-                    Priority::Open
-                } else {
-                    Priority::Project
-                };
-                found.push((path, Stamp::of(&metadata), priority));
-                if found.len() >= MAX_FILES {
-                    return found;
-                }
-            }
+            found.push((path, Stamp::of(&metadata), priority));
         }
-    }
+        found.len() < MAX_FILES
+    });
     found
 }
 
