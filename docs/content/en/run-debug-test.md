@@ -37,6 +37,12 @@ Warnings and errors are colored. Choose the least level to show, or type a text 
 
 The last line appears once it is complete. Only the first 4,000 bytes of a line are shown and searched.
 
+## Run project scripts
+
+The Project Scripts plugin, from the marketplace, lists the targets of makefiles, the recipes of justfiles, and the scripts of `package.json` files in the **Scripts** window. Double-click one to run it, or select it and press Enter. A recipe that needs arguments asks for them first. The marks beside the lines of these files run them too.
+
+Running targets and recipes needs `make` or `just` on the `PATH`. The scripts of `package.json` files run with the JavaScript plugin. Makefiles are always indented with tabs, whatever your editor settings say.
+
 ## Read stack traces and threads
 
 Files of the project named in the output are links. To follow a stack trace, a thread dump, or a log from somewhere else, choose **Run › Show Pasted Output…** and paste it.
