@@ -473,6 +473,13 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.searchUrl",
                         "description": "settings.ai.searchUrlHint", "x-order": 3
                     },
+                    // Never from a project: see ai_web.rs.
+                    "privateHosts": {
+                        "type": "array", "items": { "type": "string", "minLength": 1 }, "default": [],
+                        "x-group": "tools",
+                        "title": "settings.ai.privateHosts",
+                        "description": "settings.ai.privateHostsHint", "x-order": 4
+                    },
                     "agentMode": {
                         "type": "string", "enum": ["ask", "plan", "edit", "auto"], "default": "edit",
                         "x-enumTitles": ["settings.ai.modes.ask", "settings.ai.modes.plan", "settings.ai.modes.edit", "settings.ai.modes.auto"],

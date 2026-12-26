@@ -9,6 +9,9 @@ use std::time::Duration;
 use devforge_base::{Error, Result};
 use serde::{Deserialize, Serialize};
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, TlsProvider};
+use ureq::unversioned::transport::DefaultConnector;
+
+use crate::public::{PublicOnly, check_host, check_lookup};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "mode")]
@@ -35,6 +38,8 @@ pub struct NetworkConfig {
 #[derive(Debug)]
 pub(crate) struct Agents {
     direct: ureq::Agent,
+    /// Direct, and only to addresses of the internet.
+    public: ureq::Agent,
     proxied: Option<(ureq::Agent, ureq::Proxy, Vec<String>)>,
 }
 
@@ -69,8 +74,15 @@ impl Agents {
             }
         }
         .map(|(proxy, bypass)| (agent(Some(proxy.clone())), proxy, bypass));
+        let direct = agent(None);
+        let public = ureq::Agent::with_parts(
+            direct.config().clone(),
+            DefaultConnector::default(),
+            PublicOnly::default(),
+        );
         Ok(Self {
-            direct: agent(None),
+            direct,
+            public,
             proxied,
         })
     }
@@ -88,6 +100,19 @@ impl Agents {
             Some(host) if bypasses(&host, bypass) => &self.direct,
             _ => agent,
         }
+    }
+
+    /// The agent for `uri`, which someone else than the user chose. Errors:
+    /// `download.address-private` (`url`).
+    pub(crate) fn for_public(&self, uri: &ureq::http::Uri) -> Result<&ureq::Agent> {
+        check_host(uri)?;
+        let agent = self.for_url(&uri.to_string());
+        if std::ptr::eq(agent, &self.direct) {
+            return Ok(&self.public);
+        }
+        // The proxy connects: what the name is there cannot be seen, only what it is here.
+        check_lookup(uri)?;
+        Ok(agent)
     }
 
     /// The proxy in use for `url`, credentials left out (for logs and diagnostics).

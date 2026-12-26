@@ -304,7 +304,7 @@ test("a command of the project, a picture and a web page reach the model", async
   });
   const app = await open(
     { ".devforge/commands/look.md": "---\ndescription: Look closely\n---\nLook at $ARGUMENTS twice.\n" },
-    { settings: { ...settings(url), "ai.web": true } },
+    { settings: { ...settings(url), "ai.web": true, "ai.privateHosts": ["127.0.0.1"] } },
   );
   const { page } = app;
   try {

@@ -1128,7 +1128,20 @@ impl Core {
                 text: String::from_utf8_lossy(&read.body).into_owned(),
             })
         });
-        ai_agents.add_tool(Arc::new(crate::ai_web::ReadPage(Arc::clone(&get))));
+        let (reading, allowing) = (Arc::clone(&downloads), Arc::clone(&settings));
+        let page: Arc<crate::ai_web::Get> = Arc::new(move |url, limit| {
+            // The user's own word: a project could open the computer's network with it.
+            let allowed = allowing.user_values().remove(crate::ai_web::PRIVATE_HOSTS);
+            let allowed: Vec<String> = allowed
+                .and_then(|hosts| serde_json::from_value(hosts).ok())
+                .unwrap_or_default();
+            let read = reading.downloader()?.read_public(url, limit, &allowed)?;
+            Ok(crate::ai_web::Page {
+                content_type: read.content_type,
+                text: String::from_utf8_lossy(&read.body).into_owned(),
+            })
+        });
+        ai_agents.add_tool(Arc::new(crate::ai_web::ReadPage(page)));
         let searching = Arc::clone(&settings);
         ai_agents.add_tool(Arc::new(crate::ai_web::SearchWeb {
             get,

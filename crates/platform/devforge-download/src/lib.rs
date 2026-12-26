@@ -16,6 +16,7 @@ mod checksum;
 mod downloader;
 mod mirrors;
 mod network;
+mod public;
 mod sse;
 
 pub use checksum::{Algorithm, Checksum, Hasher};
@@ -25,4 +26,5 @@ pub use downloader::{
 };
 pub use mirrors::{MirrorPreset, MirrorRule, Mirrors, Source, presets};
 pub use network::{NetworkConfig, ProxyConfig, bypasses};
+pub use public::is_public;
 pub use sse::{SseEvent, SseParser};

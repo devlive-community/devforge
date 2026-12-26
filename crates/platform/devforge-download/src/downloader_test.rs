@@ -1040,3 +1040,81 @@ fn two_downloads_of_one_file_take_turns() {
     assert_eq!(fs::read(&dest).expect("read"), data);
     assert_eq!(leftovers(&dest), (false, false));
 }
+
+/// Answers every request with a redirect to `location`; how many it got.
+fn leading_to(location: String) -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            count.fetch_add(1, Ordering::SeqCst);
+            let mut lines = BufReader::new(stream.try_clone().expect("clone")).lines();
+            while lines
+                .next()
+                .is_some_and(|line| line.is_ok_and(|l| !l.is_empty()))
+            {}
+            let _ = write!(
+                stream,
+                "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\
+                 Connection: close\r\n\r\n"
+            );
+        }
+    });
+    (format!("http://localhost:{port}/"), asked)
+}
+
+#[test]
+fn pages_of_this_computer_are_read_only_where_the_user_allows_it() {
+    let server = Server::start(Behavior {
+        body: b"secret".to_vec(),
+        ..Behavior::default()
+    });
+    let reader = quick(1);
+    let allowed = |hosts: &[&str]| hosts.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let error = reader
+        .read_public(&server.url, 100, &[])
+        .expect_err("this computer");
+    assert_eq!(error.code(), "download.address-private");
+    assert!(server.hits().is_empty());
+    let read = reader.read_public(&server.url, 100, &allowed(&["127.0.0.1"]));
+    assert_eq!(read.expect("allowed").body, b"secret");
+    let long = reader.read_public(&server.url, 3, &allowed(&["127.0.0.1"]));
+    assert_eq!(long.expect_err("long").code(), "download.too-large");
+
+    // What an address leads to is looked at as well.
+    let (link, asked) = leading_to(server.url.clone());
+    let error = reader
+        .read_public(&link, 100, &allowed(&["localhost"]))
+        .expect_err("led to this computer");
+    assert_eq!(error.code(), "download.address-private");
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert_eq!(server.hits().len(), 2);
+    let read = reader.read_public(&link, 100, &allowed(&["localhost", "127.0.0.1"]));
+    assert_eq!(read.expect("both allowed").body, b"secret");
+    let (round, asked) = leading_to("/again".into());
+    let error = reader
+        .read_public(&round, 100, &allowed(&["localhost"]))
+        .expect_err("round and round");
+    assert_eq!(error.code(), "download.network");
+    assert_eq!(asked.load(Ordering::SeqCst), 11);
+}
+
+/// A name of the internet that leads home is refused before anything is sent.
+#[test]
+fn a_public_name_with_a_private_address_is_refused() {
+    use ureq::unversioned::resolver::Resolver;
+    use ureq::unversioned::transport::{NextTimeout, time::Duration as Limit};
+
+    let limit = NextTimeout {
+        after: Limit::from_secs(5),
+        reason: ureq::Timeout::Resolve,
+        per_read: None,
+        per_write: None,
+    };
+    let uri = "http://localhost/".parse().expect("uri");
+    let found =
+        crate::public::PublicOnly::default().resolve(&uri, &ureq::config::Config::default(), limit);
+    assert!(found.is_err_and(|error| crate::public::is_refusal(&error)));
+}

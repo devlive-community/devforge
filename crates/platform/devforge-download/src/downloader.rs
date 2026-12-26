@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::checksum::{Checksum, io_error};
 use crate::mirrors::Mirrors;
-use crate::network::{Agents, NetworkConfig, Timeouts};
+use crate::network::{Agents, NetworkConfig, Timeouts, bypasses};
+use crate::public::{is_refusal, led_to, refused};
 
 /// How often progress is reported at most.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
@@ -404,6 +405,69 @@ impl Downloader {
     /// with at most `limit` bytes of the body. Errors: `download.request-invalid` (`reason`),
     /// `download.network`.
     pub fn send(&self, request: &HttpRequest, limit: u64) -> Result<HttpResponse> {
+        self.send_with(self.agents.for_url(&request.url), request, limit)
+    }
+
+    /// Reads `url`, which someone else than the user chose (a model, a page), whole: only from
+    /// the public internet, wherever it leads, not from this computer, its network or a cloud's
+    /// metadata. Hosts in `allowed` (as on a no-proxy list) are read whatever they are. Errors:
+    /// those of [`Self::read_small`] and `download.address-private` (`url`).
+    pub fn read_public(&self, url: &str, limit: u64, allowed: &[String]) -> Result<Fetched> {
+        let mut url = url.to_string();
+        for _ in 0..=MAX_REDIRECTS {
+            let uri: ureq::http::Uri = url
+                .parse()
+                .map_err(|_| Error::new("download.url-invalid").with("url", url.as_str()))?;
+            let agent = if bypasses(uri.host().unwrap_or_default(), allowed) {
+                self.agents.for_url(&url)
+            } else {
+                self.agents.for_public(&uri)?
+            };
+            let request = HttpRequest {
+                method: "GET".into(),
+                url: url.clone(),
+                keep_redirects: true,
+                ..HttpRequest::default()
+            };
+            let answer = self.send_with(agent, &request, limit)?;
+            let header = |name: &str| {
+                let found = answer.headers.iter().find(|(known, _)| known == name);
+                found.map(|(_, value)| value.clone())
+            };
+            if matches!(answer.status, 301 | 302 | 303 | 307 | 308)
+                && let Some(location) = header("location")
+            {
+                url = led_to(&uri, &location)
+                    .ok_or_else(|| Error::new("download.url-invalid").with("url", location))?;
+                continue;
+            }
+            if answer.status >= 400 {
+                return Err(Error::new("download.http-status")
+                    .with("url", url)
+                    .with("status", u32::from(answer.status)));
+            }
+            if answer.truncated {
+                return Err(Error::new("download.too-large")
+                    .with("url", url)
+                    .with("limit", limit));
+            }
+            return Ok(Fetched {
+                status: answer.status,
+                content_type: header("content-type"),
+                body: answer.body,
+            });
+        }
+        Err(Error::new("download.network")
+            .with("url", url)
+            .with("reason", "too-many-redirects"))
+    }
+
+    fn send_with(
+        &self,
+        agent: &ureq::Agent,
+        request: &HttpRequest,
+        limit: u64,
+    ) -> Result<HttpResponse> {
         let invalid =
             |reason: String| Error::new("download.request-invalid").with("reason", reason);
         let mut builder = ureq::http::Request::builder()
@@ -412,7 +476,6 @@ impl Downloader {
         for (name, value) in &request.headers {
             builder = builder.header(name.as_str(), value.as_str());
         }
-        let agent = self.agents.for_url(&request.url);
         let redirects = if request.keep_redirects {
             0
         } else {
@@ -760,6 +823,9 @@ fn retryable(error: &Error) -> bool {
 }
 
 fn network_error(url: &str, error: &ureq::Error) -> Error {
+    if is_refusal(error) {
+        return refused(url);
+    }
     let reason = match error {
         ureq::Error::Timeout(_) => "timeout".to_string(),
         ureq::Error::HostNotFound => "host-not-found".to_string(),
