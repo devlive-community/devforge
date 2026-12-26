@@ -140,6 +140,35 @@ export default function define(sdk) {
 
 编辑器对象提供 `text()`、`selection()`、`select(anchor, head)`、`change(edits, head)`、`group(on)`（一起撤销的内容）、`undo(times)`、`redo(times)`、`run(command)`、`save()`、`close()`、`scroll(where)`、`page()`、`indent()`、`copy(text)`、`paste()`，以及显示块状光标和正文下方状态行的 `show({ block, mode, line })`。`vim` 插件是一个完整示例。
 
+## 文件编辑器
+
+插件可以用自己的方式显示某种文件，而不是显示为文本，例如把笔记本显示为单元格。需要 `ui-module` 权限：
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "notebook"
+title = "editor.notebook"
+extensions = [".ipynb"]
+module = "ui/notebook/index.js"
+```
+
+组件通过 `file` 得到文件：
+
+```js
+export default function define(sdk) {
+  return function Editor({ file }) {
+    // file.path、file.name、file.readonly
+    // file.text()                    当前文本，包括未保存的修改
+    // file.setText(text, group)      修改文本；同一 group 的修改一起撤销
+    // file.onText(listener)          文本被别处修改，例如撤销
+    // file.onCommand(handler)        菜单命令；已执行时返回 true
+    // file.onClosed(listener)        已没有标签页打开该文件
+  };
+}
+```
+
+保存、撤销和磁盘变化由 IDE 处理，与其他文件一样。编辑器上方可以切换到文本：这时组件会被移除，但只有文件关闭后才会调用 `onClosed`。`ui.CodeField` 的 `language` 接受一个文件名，用来给文本着色；`ui.Markdown` 和 `ui.ConsoleText` 显示相应格式的 `text`。
+
 ## 首次运行向导
 
 插件可以向首次启动时显示的向导添加步骤。步骤用与设置对话框相同的控件显示（任意插件的）设置，不需要编写界面代码。一个存在的设置都没有的步骤不会显示。

@@ -140,6 +140,35 @@ export default function define(sdk) {
 
 The editor has `text()`, `selection()`, `select(anchor, head)`, `change(edits, head)`, `group(on)` for what is undone together, `undo(times)`, `redo(times)`, `run(command)`, `save()`, `close()`, `scroll(where)`, `page()`, `indent()`, `copy(text)`, `paste()`, and `show({ block, mode, line })` for a block cursor and the line below the text. The `vim` plugin is a complete example.
 
+## File editors
+
+A plugin can show a kind of file its own way instead of as text, such as a notebook as its cells. This needs the `ui-module` permission:
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "notebook"
+title = "editor.notebook"
+extensions = [".ipynb"]
+module = "ui/notebook/index.js"
+```
+
+The component gets the file as `file`:
+
+```js
+export default function define(sdk) {
+  return function Editor({ file }) {
+    // file.path, file.name, file.readonly
+    // file.text()                    its text now, with changes not saved
+    // file.setText(text, group)      changes it; edits of one group are undone together
+    // file.onText(listener)          something else changed it, such as undoing
+    // file.onCommand(handler)        a command of the menus; return true when it was carried out
+    // file.onClosed(listener)        no tab has it open any more
+  };
+}
+```
+
+The IDE saves, undoes and tells changes on disk, as for any file. A switch above the editor shows the text instead: the component goes then, but `onClosed` is only called once the file is closed. `ui.CodeField` takes a file name as `language` to color its text, and `ui.Markdown` and `ui.ConsoleText` show `text` of those kinds.
+
 ## The first-run wizard
 
 A plugin can add a step to the wizard shown on first start. A step shows settings (of any plugin) with the same controls as the settings dialog; it needs no UI code. Steps with no setting that exists are left out.

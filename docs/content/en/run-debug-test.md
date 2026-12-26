@@ -116,3 +116,14 @@ Debugging Rust, C, and C++ needs `lldb-dap`, which comes with Xcode and LLVM. On
 ## Open a program’s address
 
 When a program such as a Spring Boot application writes the address it listens on, a globe button beside its output opens that address in the browser. With the Spring Boot plugin, the marks beside an application's class run it as a Spring Boot application.
+
+## Jupyter notebooks
+
+With the **Jupyter Notebook** plugin, an `.ipynb` file opens as its cells. **Text**, above them, shows the file itself; the kernel goes on running meanwhile.
+
+- **Run**: ⌘/Ctrl+Enter runs the cell you are in, Shift+Enter also goes on to the next. The toolbar runs all cells, interrupts, restarts and shuts the kernel down.
+- **Kernel**: chosen at the top right. Without a choice, a notebook runs in the Python of the project, then in the first on this computer that has `ipykernel`. When the one you choose has none, a button installs it. Kernels of other languages that Jupyter knows are listed too.
+- **Output**: text, errors, pictures, tables and Markdown are shown below the cell, and `input()` asks there. Scripts in an output are not run, so interactive charts show their plain form.
+- **File**: cells you did not change keep their exact text, so a change stays small in version control. **Edit → Undo** also undoes adding, moving and running cells.
+
+The kernel ends when you close the notebook; cells that are still running finish first.
