@@ -167,7 +167,7 @@ export default function define(sdk) {
 }
 ```
 
-保存、撤销和磁盘变化由 IDE 处理，与其他文件一样。编辑器上方可以切换到文本：这时组件会被移除，但只有文件关闭后才会调用 `onClosed`。`ui.CodeField` 的 `language` 接受一个文件名，用来给文本着色；`ui.Markdown` 和 `ui.ConsoleText` 显示相应格式的 `text`。
+保存、撤销和磁盘变化由 IDE 处理，与其他文件一样。文本框撤销的是自己输入的内容；只用来接收按键的文本框请加上 `data-undo="file"`，在其中撤销就是撤销对文件的修改。编辑器上方可以切换到文本：这时组件会被移除，但只有文件关闭后才会调用 `onClosed`。`ui.CodeField` 的 `language` 接受一个文件名，用来给文本着色；`ui.Markdown` 和 `ui.ConsoleText` 显示相应格式的 `text`。
 
 ## 首次运行向导
 

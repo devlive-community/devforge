@@ -10,7 +10,7 @@ import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import type { FileEditorInfo } from "./fileEditorFor.ts";
-import { FILE_COMMAND } from "./filePanes.ts";
+import { FILE_COMMAND, OWN_UNDO } from "./filePanes.ts";
 import { allTabs, type Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
 import { attachCommands, attachEditor, documentCall, editorSource, useEditor } from "./store.ts";
@@ -149,7 +149,7 @@ export function FilePane({ tab, editor, visible, focus }: { tab: Tab; editor: Fi
   /** Where no text field undoes for itself. */
   const keyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.altKey) return;
-    if ((event.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
+    if ((event.target as HTMLElement).matches(OWN_UNDO)) return;
     const key = event.key.toLowerCase();
     if (key !== "z" && !(key === "y" && !event.shiftKey)) return;
     event.preventDefault();

@@ -167,7 +167,7 @@ export default function define(sdk) {
 }
 ```
 
-The IDE saves, undoes and tells changes on disk, as for any file. A switch above the editor shows the text instead: the component goes then, but `onClosed` is only called once the file is closed. `ui.CodeField` takes a file name as `language` to color its text, and `ui.Markdown` and `ui.ConsoleText` show `text` of those kinds.
+The IDE saves, undoes and tells changes on disk, as for any file. A text field undoes its own typing; mark one that only takes the keys with `data-undo="file"`, and undoing there undoes in the file. A switch above the editor shows the text instead: the component goes then, but `onClosed` is only called once the file is closed. `ui.CodeField` takes a file name as `language` to color its text, and `ui.Markdown` and `ui.ConsoleText` show `text` of those kinds.
 
 ## The first-run wizard
 
