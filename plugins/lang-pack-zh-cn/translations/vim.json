@@ -1,0 +1,12 @@
+{
+  "plugin.vim.name": "Vim 按键",
+  "plugin.vim.description": "用 Vim 的模式、移动、操作符、寄存器和命令编辑；在设置中开启",
+  "settings.enabled": "使用 Vim 按键编辑",
+  "settings.enabled.hint": "立即应用到已打开的编辑器。",
+  "settings.controlKeys": "Ctrl 组合键归 Vim 使用",
+  "settings.controlKeys.hint": "除插入模式外，Ctrl 加 D、U、F、B、R、A、X、N、P 执行 Vim 的操作，而不是 IDE 的快捷键。",
+  "mode.normal": "普通",
+  "mode.insert": "插入",
+  "mode.visual": "可视",
+  "mode.lines": "可视行"
+}
