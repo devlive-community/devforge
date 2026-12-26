@@ -40,7 +40,7 @@ test("a picture is shown, made larger, and there after opening the project again
 
 test("a CSV file is shown as a table that is ordered and filtered", async () => {
   const many = Array.from({ length: 3000 }, (_, i) => `person ${i},${3000 - i}`).join("\n");
-  const app = await open({ "people.csv": `name,age\n"Lee, Ann",41\nBo,7\n${many}\n` });
+  const app = await open({ "people.csv": `name,age\n"Lee, Ann",41\nBo,7\n${many}\n` }, { without: ["tables"] });
   const { page } = app;
   try {
     await openFile(page, "people.csv");
