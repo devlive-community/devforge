@@ -107,6 +107,30 @@ fn imports_that_are_unused_or_wrong_are_removed() {
     );
 }
 
+#[test]
+fn no_empty_lines_are_left_where_the_last_imports_were() {
+    let shop = |imports: &str| format!("package shop;\n\n{imports}\n\npublic class Shop {{}}\n");
+    let without = |imports: &str, fix: &str| {
+        let text = shop(imports);
+        let (project, file) = project(&text);
+        let offset = text.find("import").expect("import");
+        let (_, rename) = project.quick_fix(&file, offset, fix).expect("fix");
+        applied(&text, &rename)
+    };
+    let two = "import java.util.List;\nimport java.util.Map;";
+    assert_eq!(
+        without(two, "removeUnusedImports"),
+        "package shop;\n\npublic class Shop {}\n"
+    );
+    assert_eq!(
+        without("import java.util.Map;", "removeImport:15"),
+        "package shop;\n\npublic class Shop {}\n"
+    );
+    let noted = "import java.util.List;\n// Kept.\n\nimport java.util.Map;";
+    let left = without(noted, "removeUnusedImports");
+    assert!(left.contains("// Kept."), "{left:?}");
+}
+
 const COUNTER: &str = "package shop;
 class Counter {
     private int spare = 1;

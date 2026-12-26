@@ -261,18 +261,19 @@ impl Project {
             }
             Fix::RemoveImport(range) => {
                 let import = import_at(&file.root, *range).ok_or("java.fix.gone")?;
-                edits.remove_declaration(file, &import);
+                remove_imports(&mut edits, file, &[import]);
             }
             Fix::RemoveUnusedImports => {
-                for problem in self.semantic_diagnostics(file) {
-                    if problem.key != "java.check.unused-import" {
-                        continue;
-                    }
-                    let range = TextRange::new(to_size(problem.start), to_size(problem.end));
-                    if let Some(import) = import_at(&file.root, range) {
-                        edits.remove_declaration(file, &import);
-                    }
-                }
+                let unused: Vec<SyntaxNode> = self
+                    .semantic_diagnostics(file)
+                    .iter()
+                    .filter(|problem| problem.key == "java.check.unused-import")
+                    .filter_map(|problem| {
+                        let range = TextRange::new(to_size(problem.start), to_size(problem.end));
+                        import_at(&file.root, range)
+                    })
+                    .collect();
+                remove_imports(&mut edits, file, &unused);
             }
             Fix::RemoveDeclaration(at) => {
                 let declaration = declaration_at(file, *at).ok_or("java.fix.gone")?;
@@ -404,6 +405,40 @@ fn import_at(root: &SyntaxNode, range: TextRange) -> Option<SyntaxNode> {
     root.children()
         .filter(|c| c.kind() == IMPORT_DECL)
         .find(|import| import.text_range().contains_range(range))
+}
+
+/// Removes `imports`; with the last of a file go the empty lines after them, which would else
+/// join those before.
+fn remove_imports(edits: &mut Edits, file: &SourceFile, imports: &[SyntaxNode]) {
+    let all: Vec<SyntaxNode> = file
+        .root
+        .children()
+        .filter(|c| c.kind() == IMPORT_DECL)
+        .collect();
+    if let (Some(first), Some(last)) = (all.first(), all.last())
+        && all.iter().all(|import| imports.contains(import))
+    {
+        let (start, end) = (
+            first.text_range().start(),
+            usize::from(last.text_range().end()),
+        );
+        let apart = |pair: &[SyntaxNode]| {
+            let (from, to) = (pair[0].text_range().end(), pair[1].text_range().start());
+            file.text[usize::from(from)..usize::from(to)]
+                .trim()
+                .is_empty()
+        };
+        // Nothing but white space between them, no comment.
+        if all.windows(2).all(apart) {
+            let after = &file.text[end..];
+            let end = end + (after.len() - after.trim_start().len());
+            edits.replace(file, TextRange::new(start, to_size(end)), String::new());
+            return;
+        }
+    }
+    for import in imports {
+        edits.remove_declaration(file, import);
+    }
 }
 
 fn to_size(at: impl TryInto<u32>) -> TextSize {
