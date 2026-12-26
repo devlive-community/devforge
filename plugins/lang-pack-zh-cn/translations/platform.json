@@ -894,6 +894,13 @@
     "findInFiles": "在文件中查找…",
     "expandSelection": "扩展选区",
     "shrinkSelection": "收缩选区",
+    "selectNextOccurrence": "选中下一个相同内容",
+    "toggleComment": "切换行注释",
+    "toggleBlockComment": "切换块注释",
+    "duplicateLine": "复制当前行",
+    "deleteLine": "删除当前行",
+    "moveLineUp": "上移当前行",
+    "moveLineDown": "下移当前行",
     "fileStructure": "文件结构…",
     "recentFiles": "最近的文件…",
     "toggleBookmark": "切换书签",
@@ -2495,7 +2502,14 @@
       "cut": "剪切",
       "paste": "粘贴",
       "expandSelection": "扩展选区",
-      "shrinkSelection": "缩小选区"
+      "shrinkSelection": "缩小选区",
+      "selectNextOccurrence": "选中下一个相同内容",
+      "toggleComment": "切换行注释",
+      "toggleBlockComment": "切换块注释",
+      "duplicateLine": "复制当前行",
+      "deleteLine": "删除当前行",
+      "moveLineUp": "上移当前行",
+      "moveLineDown": "下移当前行"
     }
   }
 }

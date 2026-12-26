@@ -152,6 +152,26 @@ strings = ['"', "'", "`"]
 escape = "\\"
 wordChars = "_$"
 
+# Commented out as marked up text is; what a name in it is, is not known.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "markup"
+extensions = [".html", ".htm", ".vue", ".md", ".markdown", ".mdown", ".mkd"]
+blockComments = [["<!--", "-->"]]
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "cmake"
+extensions = [".cmake"]
+filenames = ["CMakeLists.txt"]
+lineComments = ["#"]
+strings = ['"']
+escape = "\\"
+wordChars = "_"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "gomod"
+filenames = ["go.mod", "go.work"]
+lineComments = ["//"]
+
 [[extensions."org.devlive.devforge.platform.textmateGrammar"]]
 language = "markdown"
 scopeName = "text.html.markdown"

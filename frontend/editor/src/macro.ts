@@ -117,6 +117,9 @@ const LIST_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Enter"
 /** With Ctrl or Command: undoing takes steps back, saving and searching leave the text. */
 const LEFT_OUT = new Set(["z", "y", "s", "f"]);
 
+/** Where Alt types signs; elsewhere it makes a shortcut. */
+const MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+
 /** Listens to the keyboard and the clipboard while a macro is recorded. */
 export function macroRecorder() {
   return ViewPlugin.define((view) => {
@@ -136,7 +139,7 @@ export function macroRecorder() {
         if (listed || (chord && LEFT_OUT.has(name.toLowerCase()))) return;
         const flags = { ...(ctrlKey && { ctrl: true }), ...(altKey && { alt: true }), ...(shiftKey && { shift: true }), ...(metaKey && { meta: true }) };
         add({ kind: "key", key: name, keyCode, ...flags });
-      } else if ([...name].length === 1 && (!chord || event.getModifierState("AltGraph")) && !view.state.readOnly) {
+      } else if ([...name].length === 1 && (!(chord || (altKey && !MAC)) || event.getModifierState("AltGraph")) && !view.state.readOnly) {
         add({ kind: "text", text: name });
       }
     };

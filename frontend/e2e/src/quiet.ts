@@ -3,6 +3,7 @@
 /** Items that rightly show nothing here, each with the reason. */
 export const QUIET: Record<string, string> = {
   "Open…": "the system's dialog, which is cancelled",
+  "Add Project to This Window…": "puts another project over this one; see projects.click.ts",
   "Open File…": "the system's dialog, which is cancelled",
   "Import Settings…": "the system's dialog, which is cancelled",
   "Save All": "nothing is unsaved",
@@ -12,6 +13,8 @@ export const QUIET: Record<string, string> = {
   Paste: "a page may not read the clipboard",
   "Shrink Selection": "nothing was expanded; see editing.click.ts",
   "Select in Project View": "the file is selected there already",
+  "Select Next Occurrence": "only selects a word",
+  "Move Line Up": "the cursor is on the first line; see editing.click.ts",
   Minimize: "there is no window",
   Zoom: "there is no window",
 };

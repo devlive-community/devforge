@@ -155,7 +155,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 55] = [
+const EDITOR_COMMANDS: [(&str, &str); 62] = [
     ("platform.editor.macroRecord", "macroRecord"),
     ("platform.editor.macroPlay", "macroPlay"),
     ("platform.editor.macros", "macros"),
@@ -178,6 +178,16 @@ const EDITOR_COMMANDS: [(&str, &str); 55] = [
     ("platform.editor.splitDown", "splitDown"),
     ("platform.editor.expandSelection", "expandSelection"),
     ("platform.editor.shrinkSelection", "shrinkSelection"),
+    (
+        "platform.editor.selectNextOccurrence",
+        "selectNextOccurrence",
+    ),
+    ("platform.editor.toggleComment", "toggleComment"),
+    ("platform.editor.toggleBlockComment", "toggleBlockComment"),
+    ("platform.editor.duplicateLine", "duplicateLine"),
+    ("platform.editor.deleteLine", "deleteLine"),
+    ("platform.editor.moveLineUp", "moveLineUp"),
+    ("platform.editor.moveLineDown", "moveLineDown"),
     ("platform.editor.fileStructure", "fileStructure"),
     ("platform.editor.toggleBookmark", "toggleBookmark"),
     ("platform.editor.reformatCode", "reformatCode"),
@@ -1122,7 +1132,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 53] = [
+    let groups: [(&str, Option<&str>, bool, &str); 54] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1173,6 +1183,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.History", None, false, "MainMenu.Edit"),
         ("Edit.Clipboard", None, false, "MainMenu.Edit"),
         ("Edit.Select", None, false, "MainMenu.Edit"),
+        ("Edit.Line", None, false, "MainMenu.Edit"),
         ("Edit.Find", None, false, "MainMenu.Edit"),
         ("Edit.Format", None, false, "MainMenu.Edit"),
         ("Edit.Compare", None, false, "MainMenu.Edit"),
@@ -1365,6 +1376,62 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("Alt+Down")
         .when("window.kind == 'project'")
         .in_group("Edit.Select@after:platform.expandSelection"),
+        command(
+            "platform.selectNextOccurrence",
+            "action.selectNextOccurrence",
+            "platform.editor.selectNextOccurrence",
+        )
+        .keys(if on_mac() { "Ctrl+G" } else { "Alt+J" })
+        .when("window.kind == 'project'")
+        .in_group("Edit.Select@after:platform.shrinkSelection"),
+        command(
+            "platform.toggleComment",
+            "action.toggleComment",
+            "platform.editor.toggleComment",
+        )
+        .keys("CmdOrCtrl+/")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Line"),
+        command(
+            "platform.toggleBlockComment",
+            "action.toggleBlockComment",
+            "platform.editor.toggleBlockComment",
+        )
+        .keys("CmdOrCtrl+Shift+/")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Line"),
+        command(
+            "platform.duplicateLine",
+            "action.duplicateLine",
+            "platform.editor.duplicateLine",
+        )
+        .keys("CmdOrCtrl+D")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Line"),
+        command(
+            "platform.deleteLine",
+            "action.deleteLine",
+            "platform.editor.deleteLine",
+        )
+        .keys("CmdOrCtrl+Alt+D")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Line"),
+        command(
+            "platform.moveLineUp",
+            "action.moveLineUp",
+            "platform.editor.moveLineUp",
+        )
+        .keys("Alt+Shift+Up")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Line"),
+        command(
+            "platform.moveLineDown",
+            "action.moveLineDown",
+            "platform.editor.moveLineDown",
+        )
+        .keys("Alt+Shift+Down")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Line"),
         command(
             "platform.quickFixes",
             "action.quickFixes",

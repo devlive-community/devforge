@@ -15,6 +15,7 @@ import {
   type RunPlaceHandlers,
   type Completions,
   type DocumentInfo,
+  type CommentSigns,
   type DocumentView,
   type HierarchyItem,
   type HoverAnswer,
@@ -364,8 +365,11 @@ export function EditorPane({
         none: (kind) => toast({ title: i18next.t(`places.none.${kind}`) }),
       },
     });
-    void call<{ tabs: boolean }>("language/indentation", { path: tab.document.path }).then(
-      ({ tabs }) => tabs && created.indentWithTabs(),
+    void call<{ tabs: boolean; comments: CommentSigns }>("language/indentation", { path: tab.document.path }).then(
+      ({ tabs, comments }) => {
+        if (tabs) created.indentWithTabs();
+        created.setComments(comments);
+      },
       (reason: unknown) => console.warn("language/indentation", reason),
     );
     editor.current = created;

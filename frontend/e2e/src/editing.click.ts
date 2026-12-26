@@ -224,3 +224,30 @@ test("JSON, YAML and XML files are reformatted, and one with errors says so", as
     await app.close();
   }
 });
+
+test("lines are commented out, copied, moved and deleted", async () => {
+  const app = await open({ "run.sh": "one\ntwo\n", "notes.txt": "a\n" });
+  const { page } = app;
+  const lines = (...expected: string[]) =>
+    page.waitForFunction((text) => [...document.querySelectorAll(".cm-line")].map((line) => line.textContent).join("|") === text, expected.join("|"));
+  try {
+    await openFile(page, "run.sh", 1);
+    await choose(page, "Edit", "Toggle Line Comment");
+    await lines("# one", "two", "");
+    await choose(page, "Edit", "Toggle Line Comment");
+    await lines("one", "two", "");
+    await choose(page, "Edit", "Duplicate Line");
+    await lines("one", "one", "two", "");
+    await choose(page, "Edit", "Move Line Down");
+    await lines("one", "two", "one", "");
+    await choose(page, "Edit", "Delete Line");
+    await lines("one", "two", "");
+    // What is done in another field are not the editor's.
+    await page.getByPlaceholder("Search files").click();
+    await choose(page, "Edit", "Duplicate Line");
+    await page.waitForTimeout(300);
+    await lines("one", "two", "");
+  } finally {
+    await app.close();
+  }
+});

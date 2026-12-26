@@ -67,6 +67,7 @@ import {
   showDocumentation,
   showHierarchyAt,
 } from "./language.ts";
+import { type CommentSigns, commentSigns, isLineCommand, runLineCommand, withoutWindowKeys } from "./lines.ts";
 import { inlayHintsShown, refreshInlayHints } from "./inlay.ts";
 import { inlineCompletion, type InlineSource } from "./inlineCompletion.ts";
 import { showSignatures, signatureSource } from "./signature.ts";
@@ -185,6 +186,8 @@ export interface Editor {
   setOptions(options: EditorOptionsValues): void;
   /** Indents with tabs from now on, whatever the options say. */
   indentWithTabs(): void;
+  /** How the file's language writes comments. */
+  setComments(signs: CommentSigns): void;
   /**
    * Selects `[from, to)` of zero-based `line` (UTF-16 columns), centred on screen; false once
    * destroyed. With `name`, where that range does not hold it, the name's declaration instead.
@@ -479,6 +482,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   const group = grouper();
   const highlighting = new Compartment();
   const settings = new Compartment();
+  const comments = new Compartment();
 
   const extensions: Extension[] = [
     // A plugin's annotations, left of everything else in the gutter.
@@ -501,6 +505,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     decorations(),
     structure(),
     highlighting.of([]),
+    comments.of([]),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
     drawSelection(),
@@ -524,8 +529,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       { key: "Mod-s", run: () => (options.save(), true), preventDefault: true },
       ...closeBracketsKeymap,
       ...foldKeymap,
-      ...searchKeymap,
-      ...defaultKeymap,
+      ...withoutWindowKeys([...searchKeymap, ...defaultKeymap]),
       indentWithTab,
     ]),
     theme,
@@ -596,6 +600,9 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       tabs = true;
       view?.dispatch({ effects: settings.reconfigure(optionExtensions(shownOptions, tabs)) });
     },
+    setComments(signs) {
+      view?.dispatch({ effects: comments.reconfigure(commentSigns(signs)) });
+    },
     setHighlighting(extension) {
       grammar = extension;
       if (!structureColors) view?.dispatch({ effects: highlighting.reconfigure(extension) });
@@ -653,6 +660,10 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (command === "expandSelection" || command === "shrinkSelection") {
         noteCommand(command);
         return command === "expandSelection" ? expandSelection(view) : shrinkSelection(view);
+      }
+      if (isLineCommand(command)) {
+        noteCommand(command);
+        return runLineCommand(view, command);
       }
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
       if (command === "toggleBookmark") return toggleBookmark(view);

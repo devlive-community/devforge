@@ -894,6 +894,13 @@
     "findInFiles": "Find in Files…",
     "expandSelection": "Expand Selection",
     "shrinkSelection": "Shrink Selection",
+    "selectNextOccurrence": "Select Next Occurrence",
+    "toggleComment": "Toggle Line Comment",
+    "toggleBlockComment": "Toggle Block Comment",
+    "duplicateLine": "Duplicate Line",
+    "deleteLine": "Delete Line",
+    "moveLineUp": "Move Line Up",
+    "moveLineDown": "Move Line Down",
     "fileStructure": "File Structure…",
     "recentFiles": "Recent Files…",
     "toggleBookmark": "Toggle Bookmark",
@@ -2495,7 +2502,14 @@
       "cut": "Cut",
       "paste": "Paste",
       "expandSelection": "Expand selection",
-      "shrinkSelection": "Shrink selection"
+      "shrinkSelection": "Shrink selection",
+      "selectNextOccurrence": "Select Next Occurrence",
+      "toggleComment": "Toggle Line Comment",
+      "toggleBlockComment": "Toggle Block Comment",
+      "duplicateLine": "Duplicate Line",
+      "deleteLine": "Delete Line",
+      "moveLineUp": "Move Line Up",
+      "moveLineDown": "Move Line Down"
     }
   }
 }

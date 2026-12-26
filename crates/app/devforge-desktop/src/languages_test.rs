@@ -117,11 +117,13 @@ fn the_official_plugins_declare_valid_languages() {
         ids,
         [
             "c",
+            "cmake",
             "cpp",
             "css",
             "dockerfile",
             "dotenv",
             "go",
+            "gomod",
             "graphql",
             "groovy",
             "java",
@@ -130,6 +132,7 @@ fn the_official_plugins_declare_valid_languages() {
             "justfile",
             "kotlin",
             "makefile",
+            "markup",
             "nginx",
             "properties",
             "protobuf",
@@ -168,4 +171,21 @@ fn a_file_is_indented_with_tabs_when_its_language_says_so() {
     assert!(tabs("/p/rules.MK"));
     assert!(!tabs("/p/App.java"));
     assert!(!tabs("/p/notes.txt"));
+}
+
+#[test]
+fn a_file_has_the_comments_of_the_first_language_that_says_any() {
+    let languages = Languages::default();
+    let owner = plugin("org.example.lang");
+    for payload in [
+        json!({ "id": "a", "extensions": [".x"] }),
+        json!({ "id": "b", "extensions": [".x"], "lineComments": ["#", ";"] }),
+        json!({ "id": "c", "extensions": [".y"], "blockComments": [["<!--", "-->"]] }),
+    ] {
+        languages.add(language_def(&owner, &payload).expect("valid"));
+    }
+    let at = |path: &str| languages.comments_at(std::path::Path::new(path));
+    assert_eq!(at("one.x"), (Some("#".into()), None));
+    assert_eq!(at("one.y"), (None, Some(("<!--".into(), "-->".into()))));
+    assert_eq!(at("one.z"), (None, None));
 }

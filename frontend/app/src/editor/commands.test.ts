@@ -16,6 +16,9 @@ test("every editor command the core sends is carried out by the page", () => {
   assert.match(window, /typeof command === "string"\) \{[^}]*activeCommands\(\);[\s\S]{0,200}editor\.run\(command\)/);
   const handled = (source: string, command: string) =>
     source.includes(`command === "${command}"`) || new RegExp(`^\\s+${command}: `, "m").test(source);
-  const dropped = sent.filter((command) => command && !handled(window, command) && !handled(editor, command));
+  // Those for whole lines are a table of their own, by name.
+  const lines = /const COMMANDS[\s\S]*? = \{([\s\S]*?)\n\};/.exec(read("../../../editor/src/lines.ts"))?.[1] ?? "";
+  const named = (command: string) => new RegExp(`^  ${command}[,:]`, "m").test(lines);
+  const dropped = sent.filter((command) => command && !handled(window, command) && !handled(editor, command) && !named(command));
   assert.deepEqual(dropped, []);
 });

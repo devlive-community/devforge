@@ -17,7 +17,8 @@
 //! and digits its names hold (`_` when it does not say). The id index reads files with it, so
 //! that a search for the uses of a name knows a name in code from one in a comment or a string.
 //! `tabs` is for languages whose lines are indented with tabs whatever the user's editor
-//! settings say, as a makefile's have to be; an editor asks with `language/indentation {path}`.
+//! settings say, as a makefile's have to be; an editor asks with `language/indentation {path}`
+//! (`{tabs, comments: {line, block}}`: also how comments are written there, or null).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -183,6 +184,18 @@ impl Languages {
         defs.iter().any(|def| def.tabs && def.language.is_of(path))
     }
 
+    /// How comments are written in the file at `path`: before a line, and around text.
+    pub fn comments_at(&self, path: &Path) -> (Option<String>, Option<(String, String)>) {
+        for language in self.languages().iter().filter(|l| l.is_of(path)) {
+            let line = language.syntax.line_comments.first().cloned();
+            let block = language.syntax.block_comments.first().cloned();
+            if line.is_some() || block.is_some() {
+                return (line, block);
+            }
+        }
+        (None, None)
+    }
+
     /// Adds `language/indentation` to `router`.
     pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
         #[derive(Deserialize)]
@@ -192,7 +205,9 @@ impl Languages {
         let this = Arc::clone(self);
         router.request("language/indentation", move |params, _context| {
             let Args { path } = from_value(params)?;
-            Ok(json!({ "tabs": this.tabs_at(&path) }))
+            let (line, block) = this.comments_at(&path);
+            let comments = json!({ "line": line, "block": block });
+            Ok(json!({ "tabs": this.tabs_at(&path), "comments": comments }))
         })?;
         Ok(())
     }
