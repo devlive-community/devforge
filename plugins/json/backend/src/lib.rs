@@ -1,20 +1,16 @@
 //! The JSON plugin's code. It contributes the extension `json` (implementation `json`) to the
 //! platform's point `org.devlive.devforge.platform.languageStructure`, whose `analyze`
 //! (`{path, version, text}`) answers what the editor shows of the file from its syntax tree
-//! (see [`devforge_json_ide`]), checked against the file's schema (see [`schemas`]).
-
-mod glob;
-pub mod schemas;
+//! (see [`devforge_json_ide`]), checked against the file's schema (see [`devforge_json_schema`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use devforge_base::{Error, Result};
 use devforge_json_ide::{Diagnostic, Document, Leniency, SchemaRef, Structure};
+use devforge_json_schema::{Loader, Remote, Settings, Status, glob};
 use devforge_process_sdk::{Cx, Host, Plugin};
 use serde_json::{Map, Value, json};
-
-use crate::schemas::{Loader, Remote, Settings, Status};
 
 /// The setting of how far a level is indented.
 const INDENT_SIZE: &str = "json.indentSize";
@@ -92,7 +88,7 @@ impl Plugin for JsonPlugin {
                 });
                 let settings = cx
                     .settings(&["json.schemas", "json.schemaDownload"])
-                    .map(|values| Settings::from_values(&values))
+                    .map(|values| Settings::from_values(&values, "json"))
                     .unwrap_or_default();
                 analyze(loader, &settings, args)
             }

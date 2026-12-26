@@ -1,7 +1,7 @@
 //! Finding and loading the schema of a file.
 //!
 //! A file's schema is the one it names (`"$schema"`), else the first of the user's mappings
-//! (`json.schemas`) whose `fileMatch` takes it, else, when downloading is on, the first entry of
+//! (`<plugin>.schemas`) whose `fileMatch` takes it, else, when downloading is on, the first entry of
 //! the SchemaStore catalog that does. Local schemas are read at once. Remote ones (and the
 //! catalog) are read from the plugin's cache folder when there, else fetched in the background;
 //! once one arrives the IDE is told the structure is stale and asks again. A copy older than
@@ -13,10 +13,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use devforge_json_schema::{SchemaSet, resolve, split_fragment};
 use serde_json::Value;
 
 use crate::glob::matches_any;
+use crate::set::SchemaSet;
+use crate::url::{resolve, split_fragment};
 
 /// Where the catalog of public schemas is.
 pub const CATALOG_URL: &str = "https://www.schemastore.org/api/json/catalog.json";
@@ -59,17 +60,18 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// The settings from the IDE's values (`json.schemas`, `json.schemaDownload`).
-    pub fn from_values(values: &serde_json::Map<String, Value>) -> Self {
+    /// The settings of a plugin whose keys start with `section`: `<section>.schemas` and
+    /// `<section>.schemaDownload`.
+    pub fn from_values(values: &serde_json::Map<String, Value>, section: &str) -> Self {
         let mappings = values
-            .get("json.schemas")
+            .get(&format!("{section}.schemas"))
             .and_then(Value::as_array)
             .map(|entries| entries.iter().filter_map(mapping).collect())
             .unwrap_or_default();
         Self {
             mappings,
             download: values
-                .get("json.schemaDownload")
+                .get(&format!("{section}.schemaDownload"))
                 .and_then(Value::as_bool)
                 .unwrap_or(true),
         }
@@ -145,24 +147,56 @@ fn is_remote(url: &str) -> bool {
 
 /// A schema's text as a value: JSON, or JSON with comments and trailing commas.
 pub fn read_schema(text: &str) -> Option<Value> {
-    if let Ok(value) = serde_json::from_str(text) {
-        return Some(value);
+    serde_json::from_str(text)
+        .ok()
+        .or_else(|| serde_json::from_str(&plain(text)).ok())
+}
+
+/// `text` without its comments and trailing commas.
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    // Where a comma stands in `out` that nothing but white space followed so far.
+    let mut comma = None;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let length = if rest.starts_with("//") {
+            rest.find('\n').unwrap_or(rest.len())
+        } else if rest.starts_with("/*") {
+            rest.find("*/").map_or(rest.len(), |end| end + 2)
+        } else {
+            let length = if c == '"' {
+                string_length(rest)
+            } else {
+                c.len_utf8()
+            };
+            if matches!(c, ']' | '}')
+                && let Some(at) = comma
+            {
+                out.replace_range(at..=at, " ");
+            }
+            if !c.is_whitespace() {
+                comma = (c == ',').then_some(out.len());
+            }
+            out.push_str(&rest[..length]);
+            length
+        };
+        rest = &rest[length..];
     }
-    use devforge_json_syntax::kinds::{COMMA, COMMENT, R_BRACK, R_CURLY, WHITESPACE};
-    let lexed = devforge_json_parser::lex(text);
-    let kinds: Vec<_> = (0..lexed.len()).map(|i| lexed.kind(i)).collect();
-    let mut plain = String::with_capacity(text.len());
-    for (i, &kind) in kinds.iter().enumerate() {
-        let trailing = kind == COMMA
-            && kinds[i + 1..]
-                .iter()
-                .find(|&&k| k != WHITESPACE && k != COMMENT)
-                .is_some_and(|&k| k == R_CURLY || k == R_BRACK);
-        if kind != COMMENT && !trailing {
-            plain.push_str(lexed.token_text(i));
+    out
+}
+
+/// How long the string `text` starts with is, its quotes included.
+fn string_length(text: &str) -> usize {
+    let mut escaped = false;
+    for (at, c) in text.char_indices().skip(1) {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => return at + 1,
+            _ => {}
         }
     }
-    serde_json::from_str(&plain).ok()
+    text.len()
 }
 
 impl std::fmt::Debug for Loader {
@@ -371,4 +405,4 @@ impl Loader {
 
 #[cfg(test)]
 #[path = "schemas_test.rs"]
-pub(crate) mod tests;
+mod tests;

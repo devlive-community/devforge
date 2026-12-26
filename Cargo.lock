@@ -1943,9 +1943,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-json-ide",
- "devforge-json-parser",
  "devforge-json-schema",
- "devforge-json-syntax",
  "devforge-process-sdk",
  "serde",
  "serde_json",
@@ -1980,6 +1978,7 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

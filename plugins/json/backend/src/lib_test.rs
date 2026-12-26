@@ -1,10 +1,43 @@
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+use devforge_json_schema::{Loader, Remote, Settings};
 use serde_json::json;
 
-use super::schemas::tests::remote;
-use super::schemas::{Loader, Settings};
 use super::{analyze, structure};
+
+/// A network of canned answers; jobs run at once.
+struct FakeRemote {
+    answers: HashMap<String, String>,
+    changes: AtomicUsize,
+}
+
+impl Remote for FakeRemote {
+    fn fetch(&self, url: &str) -> Result<String, String> {
+        self.answers
+            .get(url)
+            .cloned()
+            .ok_or_else(|| "not found".to_string())
+    }
+
+    fn changed(&self) {
+        self.changes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn spawn(&self, job: Box<dyn FnOnce() + Send>) {
+        job();
+    }
+}
+
+fn remote(answers: &[(&str, serde_json::Value)]) -> Arc<FakeRemote> {
+    let answers = answers.iter();
+    let answers = answers.map(|(url, value)| ((*url).to_string(), value.to_string()));
+    Arc::new(FakeRemote {
+        answers: answers.collect(),
+        changes: AtomicUsize::new(0),
+    })
+}
 
 fn keys(structure: &devforge_json_ide::Structure) -> Vec<&'static str> {
     structure.diagnostics.iter().map(|d| d.key).collect()
@@ -49,7 +82,7 @@ fn a_remote_schema_checks_the_file_once_it_arrived() {
         keys(&structure(&loader, &settings, "/p/conf.json", text, false)),
         ["json.schema.type"]
     );
-    assert_eq!(remote.changes.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(remote.changes.load(Ordering::SeqCst), 1);
     // Injected JSON is not matched by its host's path, so only its comment is a problem.
     assert_eq!(
         keys(&structure(&loader, &settings, "/p/conf.json", text, true)),
@@ -135,7 +168,7 @@ fn every_problem_the_front_end_reports_has_an_english_message() {
         "json-parser/src/grammar.rs",
         "json-ide/src/lib.rs",
         "json-ide/src/format.rs",
-        "json-schema/src/validate.rs",
+        "../../crates/lang/devforge-json-schema/src/validate.rs",
         "backend/src/lib.rs",
     ] {
         let text = std::fs::read_to_string(root.join(file)).expect("source");

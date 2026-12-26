@@ -163,6 +163,10 @@ fn schemas_with_comments_and_trailing_commas_are_read() {
         read_schema("{\"a\": [1, 2,], /* c */ \"b\": 1,}"),
         Some(json!({"a": [1, 2], "b": 1}))
     );
+    assert_eq!(
+        read_schema("{\"a\": \"x // \\\", ]\", // , }\n }"),
+        Some(json!({"a": "x // \", ]"}))
+    );
     assert_eq!(read_schema("{"), None);
 }
 
@@ -172,7 +176,7 @@ fn settings_are_read_from_their_values() {
         "json.schemas": [{"fileMatch": ["a.json"], "url": "/s/a.json"}, {"fileMatch": "b.json", "url": "x"}, {"url": "y"}],
         "json.schemaDownload": false,
     });
-    let settings = Settings::from_values(values.as_object().expect("object"));
+    let settings = Settings::from_values(values.as_object().expect("object"), "json");
     assert_eq!(
         settings,
         Settings {

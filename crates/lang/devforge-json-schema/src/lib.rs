@@ -1,7 +1,7 @@
 //! JSON Schema validation for the editor.
 //!
 //! The document is an [`Instance`]: a JSON value whose every part knows where it stands in the
-//! text, built by the language that read it (JSON, and later YAML). Schemas are plain
+//! text, built by the language that read it (JSON, TOML). Schemas are plain
 //! `serde_json` values gathered in a [`SchemaSet`] under their URLs; [`validate`] checks an
 //! instance against one of them and says what is wrong where, as [`Problem`]s whose `key` is a
 //! message of the plugin (`json.schema.*`). References to schemas the set does not hold are
@@ -15,13 +15,24 @@
 //! `$ref` (with `$id`, `id`, `$anchor` and JSON pointers), and `deprecated`. The messages
 //! some schemas carry (`errorMessage`, `patternErrorMessage`, `deprecationMessage`) are shown
 //! in place of the plain ones. `format` and the `unevaluated*` keywords are not checked.
+//!
+//! [`Guide`] tells what a schema has for a place in a document: its properties, values and what
+//! they are for. [`Loader`] finds the schema of a file and gets it: from the disk, a cache or
+//! the network the plugin gives it.
 
+pub mod glob;
+mod guide;
 mod instance;
+mod schemas;
 mod set;
 mod url;
 mod validate;
 
+pub use guide::{About, Guide, Member, Step};
 pub use instance::{Instance, Kind, Property, Span};
+pub use schemas::{
+    CATALOG_URL, Loader, Mapping, Remote, Settings, State, Status, file_url, read_schema,
+};
 pub use set::SchemaSet;
 pub use url::{resolve, split_fragment};
 pub use validate::{Outcome, Problem, Severity, validate};
