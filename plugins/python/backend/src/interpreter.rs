@@ -6,10 +6,9 @@ use std::process::Command;
 
 use devforge_base::{Error, Result};
 use devforge_native::chosen::{self, chosen};
+pub use devforge_pythons::environment;
+use devforge_pythons::program;
 use serde::Deserialize;
-
-/// The folders a virtual environment is usually in.
-const ENVIRONMENTS: &[&str] = &[".venv", "venv", "env"];
 
 /// What an interpreter is called.
 pub const NAMES: &[&str] = &["python3", "python"];
@@ -27,24 +26,6 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .flat_map(|dir| endings.iter().map(move |e| dir.join(format!("{name}{e}"))))
         .find(|candidate| candidate.is_file())
-}
-
-/// The virtual environment nearest to `start`, a folder of `project`.
-pub fn environment(project: &Path, start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .take_while(|dir| dir.starts_with(project))
-        .flat_map(|dir| ENVIRONMENTS.iter().map(move |name| dir.join(name)))
-        .find(|dir| dir.join("pyvenv.cfg").is_file())
-}
-
-/// The interpreter of the virtual environment `environment`.
-fn program(environment: &Path) -> PathBuf {
-    if cfg!(windows) {
-        environment.join("Scripts").join("python.exe")
-    } else {
-        environment.join("bin").join("python")
-    }
 }
 
 /// The Python on the `PATH`.

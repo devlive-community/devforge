@@ -11,6 +11,9 @@ use serde::Deserialize;
 /// The kind of toolchain they are.
 pub const KIND: &str = "python";
 
+/// The folders a virtual environment is usually in.
+const ENVIRONMENTS: &[&str] = &[".venv", "venv", "env"];
+
 /// Names of interpreters installed beside each other.
 const VERSIONED: std::ops::RangeInclusive<u32> = 8..=20;
 
@@ -149,4 +152,22 @@ pub fn describe(program: &Path) -> Option<Sdk> {
 pub fn within_folder(dir: &Path) -> Option<PathBuf> {
     let folders = ["bin", "Scripts", ""].map(|inner| dir.join(inner));
     within(&["python3", "python"], folders).into_iter().next()
+}
+
+/// The virtual environment nearest to `start`, a folder of `project`.
+pub fn environment(project: &Path, start: &Path) -> Option<PathBuf> {
+    start
+        .ancestors()
+        .take_while(|dir| dir.starts_with(project))
+        .flat_map(|dir| ENVIRONMENTS.iter().map(move |name| dir.join(name)))
+        .find(|dir| dir.join("pyvenv.cfg").is_file())
+}
+
+/// The interpreter of the virtual environment `environment`.
+pub fn program(environment: &Path) -> PathBuf {
+    if cfg!(windows) {
+        environment.join("Scripts").join("python.exe")
+    } else {
+        environment.join("bin").join("python")
+    }
 }

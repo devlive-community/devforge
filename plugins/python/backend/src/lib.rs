@@ -5,7 +5,6 @@
 
 pub mod interpreter;
 pub mod run;
-pub mod sdks;
 pub mod server;
 pub mod source;
 pub mod testing;
@@ -25,8 +24,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::interpreter::{Installed, on_path};
-use crate::sdks::KIND;
 use crate::tools::{DEBUGPY, PYRIGHT, Package};
+use devforge_pythons::{self as sdks, KIND};
 
 /// The language server's id in the manifest, and its implementation's.
 const SERVER: &str = "pyright";

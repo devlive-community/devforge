@@ -2372,12 +2372,23 @@ dependencies = [
  "devforge-base",
  "devforge-native",
  "devforge-process-sdk",
+ "devforge-pythons",
  "flate2",
  "serde",
  "serde_json",
  "tar",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "devforge-pythons"
+version = "0.2.0"
+dependencies = [
+ "devforge-native",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
