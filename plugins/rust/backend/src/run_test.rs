@@ -141,10 +141,9 @@ fn configurations_are_made_from_files() {
 
     let places = test_places(root, &order, text);
     assert_eq!(places[0]["line"], 2);
-    assert_eq!(
-        locate(&places[0]["location"]).expect("found"),
-        json!({ "path": order, "line": 3 })
-    );
+    let found = locate(&places[0]["location"]).expect("found");
+    assert_eq!(Path::new(found["path"].as_str().expect("path")), order);
+    assert_eq!(found["line"], 3);
     let doc = json!({ "folder": root.join("shop"), "doc": "src/lib.rs - add (line 2)" });
     assert_eq!(locate(&doc).expect("found")["line"], 2);
     let gone = json!({ "root": main, "test": "gone" });

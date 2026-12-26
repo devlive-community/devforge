@@ -126,7 +126,7 @@ fn a_program_is_stopped_looked_at_and_stepped_through() {
         .map(|entry| entry.expect("source").path())
         .collect();
     compile(&javac, &sources, &root.join("adapter"));
-    let file = root.join("src/shop/Cart.java");
+    let file = root.join("src").join("shop").join("Cart.java");
     fs::create_dir_all(file.parent().expect("folder")).expect("folder");
     fs::write(&file, PROGRAM).expect("program");
     compile(&javac, std::slice::from_ref(&file), &root.join("classes"));

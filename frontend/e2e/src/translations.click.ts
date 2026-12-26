@@ -52,8 +52,15 @@ test("translations are filled in beside each other, and code leads to them", asy
     await page.getByRole("treeitem", { name: "messages_zh_CN.properties" }).waitFor();
     // A key in a page leads to its texts.
     await openFile(page, "page.html");
-    await page.locator(".cm-line:visible", { hasText: "#{hello}" }).getByText("hello").first().hover();
-    await page.locator(".cm-tooltip").getByText("Grüß Gott").waitFor();
+    const key = page.locator(".cm-line:visible", { hasText: "#{hello}" }).getByText("hello").first();
+    const told = page.locator(".cm-tooltip").getByText("Grüß Gott");
+    // The page may still be read when it is pointed at first: then there is nothing to tell yet.
+    for (let i = 0; i < 10 && !(await told.isVisible()); i++) {
+      await page.mouse.move(0, 0);
+      await key.hover();
+      await told.waitFor({ timeout: 2_000 }).catch(() => {});
+    }
+    await told.waitFor();
   } finally {
     await app.close();
   }

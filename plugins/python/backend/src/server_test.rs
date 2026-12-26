@@ -21,7 +21,10 @@ fn the_users_server_comes_before_a_downloaded_one() {
     let answer = start(&text, &all).expect("own").expect("there");
     assert_eq!(answer, json!({ "command": own, "args": ["--stdio"] }));
     let answer = start("", &all).expect("path").expect("there");
-    assert_eq!(answer["command"], "/bin/pyright-langserver");
+    assert_eq!(
+        answer["command"],
+        json!(Path::new("/bin").join("pyright-langserver"))
+    );
     assert_eq!(start("", &node).expect("wait"), None);
     let error = start("", &|_| None).expect_err("no Node.js");
     assert_eq!(error.code(), "python.node-missing");

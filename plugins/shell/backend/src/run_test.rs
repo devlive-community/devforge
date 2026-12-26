@@ -40,7 +40,8 @@ fn runs_with_the_shell_a_script_names() {
         ("a.sh", "#!/no/such/dash -e\n", "ksh", "/found/ksh", vec![]),
     ] {
         let launch = started(name, text, shell).expect("a launch");
-        assert_eq!(launch["command"], json!(PathBuf::from(command)), "{text}");
+        let ran = Path::new(launch["command"].as_str().expect("a program"));
+        assert_eq!(ran, Path::new(command), "{text}");
         let mut all = args;
         all.extend(["<script>", "a b"]);
         assert_eq!(launch["args"], json!(all));
