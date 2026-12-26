@@ -18,6 +18,7 @@ use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
+use crate::ai_view_steps::{Action, Step, asking, key, problem, schema};
 
 const TICK: Duration = Duration::from_millis(50);
 /// How long a page that is never quiet may take, and the most the model may ask for.
@@ -35,6 +36,11 @@ const PICTURE_CHARS: usize = 5_000_000;
 const MOST_MESSAGE: usize = 64 << 20;
 const MESSAGES: usize = 30;
 const MESSAGE: usize = 500;
+const STEPS: usize = 20;
+/// How long a step waits for what it is done to.
+const APPEARS: Duration = Duration::from_secs(5);
+/// How long the page may stay busy after a step.
+const SETTLES: Duration = Duration::from_secs(3);
 
 /// The browsers that can draw a page without a window, those of the search path by name.
 const NAMES: [&str; 6] = [
@@ -281,14 +287,14 @@ impl Browser {
         }
     }
 
-    /// Opens `url` in a window of `size` and draws it once it is quiet, or `wait` is over.
-    fn draw(
+    /// Opens `url` in a window of `size` and waits until it is quiet, or `wait` is over.
+    fn open(
         &mut self,
         url: &str,
         (width, height): (u32, u32),
         wait: Duration,
         watch: &Watch<'_>,
-    ) -> Result<String> {
+    ) -> Result<()> {
         let page = self.ask(
             "Target.createTarget",
             &json!({ "url": "about:blank" }),
@@ -305,18 +311,136 @@ impl Browser {
         });
         self.ask("Emulation.setDeviceMetricsOverride", &window, watch)?;
         self.seen = Seen::default();
-        let began = Instant::now();
         // It is answered when the page begins to come, which may be long after.
         self.send("Page.navigate", &json!({ "url": url }))?;
+        self.settle(QUIET, wait, watch)
+    }
+
+    /// Waits until nothing happened for `quiet`, or `wait` is over.
+    fn settle(&mut self, quiet: Duration, wait: Duration, watch: &Watch<'_>) -> Result<()> {
+        let began = Instant::now();
         let mut busy = Instant::now();
         while began.elapsed() < wait {
             watch.check()?;
             if self.read()?.is_some() || !self.seen.loaded || !self.seen.asked.is_empty() {
                 busy = Instant::now();
-            } else if busy.elapsed() > QUIET {
+            } else if busy.elapsed() > quiet {
                 break;
             }
         }
+        Ok(())
+    }
+
+    /// What `function` of the page's (see ai_view_page.js) answers.
+    fn page(&mut self, function: &str, arguments: &[&str], watch: &Watch<'_>) -> Result<Value> {
+        self.evaluate(&asking(function, arguments), watch)
+    }
+
+    fn evaluate(&mut self, expression: &str, watch: &Watch<'_>) -> Result<Value> {
+        let asked = json!({ "expression": expression, "returnByValue": true });
+        let mut answer = self.ask("Runtime.evaluate", &asked, watch)?;
+        if let Some(thrown) = answer["exceptionDetails"]["exception"]["description"].as_str() {
+            return Err(failed(thrown.lines().next().unwrap_or(thrown)));
+        }
+        Ok(answer["result"]["value"].take())
+    }
+
+    /// Does `step`; what kept it from being done, in words.
+    fn step(&mut self, step: &Step, watch: &Watch<'_>) -> Result<Option<String>> {
+        let (target, text) = (step.target.trim(), step.text.as_str());
+        let began = Instant::now();
+        let answer = loop {
+            let answer = match step.action {
+                Action::Click => self.page("place", &[target], watch)?,
+                Action::Fill => self.page("enter", &[target], watch)?,
+                Action::Select => self.page("choose", &[target, text], watch)?,
+                Action::Press => json!({}),
+            };
+            match problem(&answer) {
+                None => break answer,
+                Some((said, again)) if !again || began.elapsed() > APPEARS => {
+                    return Ok(Some(said));
+                }
+                // The page may still be getting there.
+                Some(_) => self.settle(QUIET / 4, QUIET / 2, watch)?,
+            }
+        };
+        match step.action {
+            Action::Click => {
+                for (kind, held) in [("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 0)] {
+                    let button = if kind == "mouseMoved" { "none" } else { "left" };
+                    let event = json!({
+                        "type": kind, "x": answer["x"], "y": answer["y"], "button": button,
+                        "buttons": held, "clickCount": u8::from(kind != "mouseMoved")
+                    });
+                    self.ask("Input.dispatchMouseEvent", &event, watch)?;
+                }
+            }
+            Action::Fill if answer["typed"] == false => {
+                let set = self.page("set", &[target, text], watch)?;
+                if let Some((said, _)) = problem(&set) {
+                    return Ok(Some(said));
+                }
+            }
+            Action::Fill if text.is_empty() => self.press("Delete", watch)?,
+            Action::Fill => {
+                self.ask("Input.insertText", &json!({ "text": text }), watch)?;
+            }
+            Action::Press => self.press(text, watch)?,
+            Action::Select => {}
+        }
+        self.settle(QUIET / 2, SETTLES, watch)?;
+        Ok(None)
+    }
+
+    fn press(&mut self, name: &str, watch: &Watch<'_>) -> Result<()> {
+        let Some((key, code, number, text)) = key(name) else {
+            return Ok(());
+        };
+        for kind in ["keyDown", "keyUp"] {
+            let mut event = json!({
+                "type": kind, "key": key, "code": code,
+                "windowsVirtualKeyCode": number, "nativeVirtualKeyCode": number
+            });
+            if kind == "keyDown" && !text.is_empty() {
+                event["text"] = json!(text);
+            }
+            self.ask("Input.dispatchKeyEvent", &event, watch)?;
+        }
+        Ok(())
+    }
+
+    /// Does `steps` one after the other, as long as the page is one of this computer; what
+    /// happened, in words.
+    fn act(&mut self, steps: &[Step], watch: &Watch<'_>) -> Result<Vec<String>> {
+        let mut told = Vec::new();
+        for (at, step) in steps.iter().enumerate() {
+            let problem = self.step(step, watch)?;
+            let done = problem.is_none();
+            let how = problem.map_or("done".into(), |said| format!("not done: {said}"));
+            told.push(format!("{}. {}: {how}", at + 1, step.told()));
+            let address = self.evaluate("location.href", watch)?;
+            let address = address.as_str().unwrap_or_default();
+            if local(address).is_err() {
+                // Neither shown nor touched: only this computer's pages are the agent's to use.
+                self.ask("Page.navigate", &json!({ "url": "about:blank" }), watch)?;
+                told.push(format!(
+                    "It led to {address}, which is not of this computer: it was left there."
+                ));
+                break;
+            }
+            if !done {
+                let left = steps.len() - at - 1;
+                if left > 0 {
+                    told.push(format!("The {left} steps after it were not tried."));
+                }
+                break;
+            }
+        }
+        Ok(told)
+    }
+
+    fn picture(&mut self, watch: &Watch<'_>) -> Result<String> {
         let drawn = self.ask("Page.captureScreenshot", &json!({ "format": "png" }), watch)?;
         match drawn["data"].as_str() {
             Some(data) if data.len() <= PICTURE_CHARS => Ok(data.to_string()),
@@ -358,6 +482,19 @@ struct Input {
     height: Option<u32>,
     #[serde(default)]
     wait_seconds: Option<u64>,
+    #[serde(default)]
+    steps: Vec<Step>,
+}
+
+/// What came of looking at a page.
+struct Look {
+    picture: String,
+    console: Vec<String>,
+    /// What came of the steps.
+    told: Vec<String>,
+    /// What can be acted on, and how much more there is.
+    list: Value,
+    address: String,
 }
 
 impl AgentTool for ViewPage {
@@ -370,7 +507,13 @@ impl AgentTool for ViewPage {
                               wrote to the browser's console. Start its server first. width and \
                               height are the window's, in pixels: use them to see how it looks \
                               on a phone. It is drawn once nothing more loads, at the latest after \
-                              waitSeconds. It is opened anew each time, signed in nowhere."
+                              waitSeconds. It is opened anew each time, signed in nowhere. With \
+                              steps you use it as a user would, to check that it works: click, \
+                              fill (replaces what the field holds), select an option, press a \
+                              key; target is the name users see (a button's text, a field's \
+                              label) or css= and a selector. You get the picture after the last \
+                              step and what can be acted on then. They stop at the first that \
+                              cannot be done, and when they lead to another computer's page."
                     .into(),
                 input_schema: json!({
                     "type": "object",
@@ -378,7 +521,8 @@ impl AgentTool for ViewPage {
                         "url": { "type": "string", "minLength": 1 },
                         "width": { "type": "integer", "minimum": 320, "maximum": SIDE },
                         "height": { "type": "integer", "minimum": 200, "maximum": SIDE },
-                        "waitSeconds": { "type": "integer", "minimum": 1, "maximum": MOST_SECONDS }
+                        "waitSeconds": { "type": "integer", "minimum": 1, "maximum": MOST_SECONDS },
+                        "steps": { "type": "array", "items": schema(), "maxItems": STEPS }
                     },
                     "required": ["url"],
                     "additionalProperties": false
@@ -395,6 +539,11 @@ impl AgentTool for ViewPage {
     fn run(&self, cx: &ToolCx<'_>, value: &Value) -> Result<ToolAnswer> {
         let input: Input = serde_json::from_value(value.clone())
             .map_err(|e| Error::new("ai.tool-input-invalid").with("reason", e.to_string()))?;
+        if input.steps.len() > STEPS {
+            let reason = format!("at most {STEPS} steps");
+            return Err(Error::new("ai.tool-input-invalid").with("reason", reason));
+        }
+        input.steps.iter().try_for_each(Step::check)?;
         let url = input.url.trim();
         let (host, port) = local(url)?;
         let browser = browser().ok_or_else(|| Error::new("ai.tool-no-browser"))?;
@@ -405,8 +554,23 @@ impl AgentTool for ViewPage {
         let height = input.height.unwrap_or(SIZE.1).clamp(200, SIDE);
         let wait =
             Duration::from_secs(input.wait_seconds.unwrap_or(SECONDS).clamp(1, MOST_SECONDS));
-        let (picture, said) = draw(cx, &browser, url, (width, height), wait)?;
-        let mut text = format!("{url} at {width}×{height}, as in the picture.");
+        let look = draw(cx, &browser, url, (width, height), wait, &input.steps)?;
+        let (picture, said) = (look.picture, look.console);
+        let address = Some(look.address).filter(|address| !address.is_empty());
+        let address = address.unwrap_or_else(|| url.to_string());
+        let mut text = format!("{address} at {width}×{height}, as in the picture.");
+        if !look.told.is_empty() {
+            text = format!("The steps:\n{}\n\n{text}", look.told.join("\n"));
+        }
+        let lines = look.list["lines"].as_array().into_iter().flatten();
+        let lines: Vec<&str> = lines.filter_map(Value::as_str).collect();
+        if !lines.is_empty() {
+            text.push_str("\nWhat can be acted on:\n- ");
+            text.push_str(&lines.join("\n- "));
+            if let Some(more @ 1..) = look.list["more"].as_u64() {
+                text.push_str(&format!("\n({more} more)"));
+            }
+        }
         if said.is_empty() {
             text.push_str("\nIt wrote nothing to the console.");
         } else {
@@ -430,7 +594,7 @@ impl AgentTool for ViewPage {
     }
 }
 
-/// The picture of `url` (base64) and what it wrote to the console.
+/// Looks at `url` after `steps`.
 /// Errors: `ai.tool-page-failed` (`reason`), a cancelled error.
 fn draw(
     cx: &ToolCx<'_>,
@@ -438,7 +602,8 @@ fn draw(
     url: &str,
     size: (u32, u32),
     wait: Duration,
-) -> Result<(String, Vec<String>)> {
+    steps: &[Step],
+) -> Result<Look> {
     let folder = tempfile::tempdir().map_err(|e| failed(e.to_string()))?;
     let mut command = Command::new(browser);
     command
@@ -470,7 +635,7 @@ fn draw(
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().map_err(|e| failed(e.to_string()))?;
     let watch = Watch {
-        until: Instant::now() + wait + GRACE,
+        until: Instant::now() + wait + GRACE + (APPEARS + SETTLES) * steps.len() as u32,
         token: cx.token,
     };
     let drawn = (|| {
@@ -484,8 +649,16 @@ fn draw(
             }
             std::thread::sleep(TICK);
         };
-        let picture = browser.draw(url, size, wait, &watch)?;
-        Ok((picture, browser.seen.console))
+        browser.open(url, size, wait, &watch)?;
+        let told = browser.act(steps, &watch)?;
+        let address = browser.evaluate("location.href", &watch)?;
+        Ok(Look {
+            list: browser.page("list", &[], &watch)?,
+            picture: browser.picture(&watch)?,
+            told,
+            address: address.as_str().unwrap_or_default().to_string(),
+            console: browser.seen.console,
+        })
     })();
     crate::executions::terminate(child.id(), true);
     let _ = child.kill();

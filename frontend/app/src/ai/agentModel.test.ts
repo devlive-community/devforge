@@ -62,6 +62,9 @@ test("calls are summed up by what they act on", () => {
   assert.equal(summary("find_usages", { path: "a.rs", symbol: "one" }), "one (a.rs)");
   assert.equal(summary("run_tests", { path: "ATest.java", test: "adds" }), "ATest.java › adds");
   assert.equal(summary("run_configuration", { name: "App" }), "App");
+  assert.equal(summary("view_page", { url: "http://localhost/", steps: [] }), "http://localhost/");
+  assert.equal(summary("extract_code", { path: "A.java", code: "1 + 2", into: "variable", name: "sum" }), "variable sum (A.java)");
+  assert.equal(summary("fix_problem", { path: "A.java", line: 3, fix: "import:a.B" }), "A.java › import:a.B");
   assert.equal(summary("move_file", { from: "a", to: "b" }), "a → b");
   assert.equal(summary("list_dir", {}), "");
   assert.deepEqual(editOf(edit), { before: "x", after: "y" });
@@ -102,6 +105,8 @@ test("what a call would do is told in full before it is approved", () => {
   assert.equal(detailOf(call("plugin_tool", { url: "u" })), "url: u");
   const commit = { message: "fix: it\n\npaths: none\n", paths: ["a", "b"], amend: false };
   assert.equal(detailOf(call("plugin_tool", commit)), "message:\n  fix: it\n  \n  paths: none\npaths:\n  - a\n  - b\namend: false");
+  const steps = [{ action: "fill", target: "Name", text: "a\nb" }, { action: "click", target: "Save" }];
+  assert.equal(detailOf(call("view_page", { steps })), 'steps:\n  - action: "fill", target: "Name", text: "a\\nb"\n  - action: "click", target: "Save"');
   assert.equal(detailOf(call("plugin_tool", {})), null);
 });
 

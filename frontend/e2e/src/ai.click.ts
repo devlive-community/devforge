@@ -801,6 +801,82 @@ test("the agent looks at a page this computer serves, and is told of its errors"
   }
 });
 
+test("the agent uses a page this computer serves as a user would", async () => {
+  const saved: string[] = [];
+  const site = createServer((request, response) => {
+    if (request.url === "/save") {
+      request.on("data", (part: Buffer) => saved.push(part.toString()));
+      request.on("end", () => response.end("ok"));
+      return;
+    }
+    response.setHeader("content-type", "text/html");
+    response.end(`<body><label>Name <input id="name" value="old"></label>
+      <label for="size">Size</label><select id="size"><option>Small</option><option value="l">Large</option></select>
+      <label>Day <input type="date" id="day"></label>
+      <button id="more">More</button><button>Twin</button><button>Twin</button><div id="late"></div>
+      <a href="https://example.com/">Away</a>
+      <script>
+        let typed = 0;
+        document.getElementById("name").addEventListener("input", () => typed++);
+        more.onclick = () => setTimeout(() => { late.innerHTML = "<button id=save>Save</button>"; save.onclick = async () => {
+          const [name, size, day] = ["name", "size", "day"].map((id) => document.getElementById(id).value);
+          await fetch("/save", { method: "POST", body: [name, size, day, typed > 0].join("|") });
+          late.textContent = "Saved"; console.log("saved it"); } }, 800);
+      </script>`);
+  });
+  await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
+  const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`;
+  const rounds = [
+    [
+      { action: "fill", target: "Name", text: "Ada “L” 你好" },
+      { action: "select", target: "Size", text: "Large" },
+      { action: "fill", target: "Day", text: "2026-12-24" },
+      { action: "click", target: "More" },
+      { action: "click", target: "save" },
+    ],
+    [{ action: "click", target: "Twin" }, { action: "press", text: "Enter" }],
+    [{ action: "click", target: "Away" }, { action: "press", text: "Enter" }],
+  ];
+  const told: string[] = [];
+  const { server, url } = await model((request) => {
+    const results = request.messages.filter((message) => message.role === "tool");
+    if (results.length > told.length) told.push(JSON.stringify(results.at(-1)));
+    const steps = rounds[results.length];
+    if (!steps) return { delta: { role: "assistant", content: "It works." }, finish: "stop" };
+    const call = { name: "view_page", arguments: JSON.stringify({ url: address, waitSeconds: 2, steps }) };
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: `u${results.length}`, type: "function", function: call }] }, finish: "tool_calls" };
+  });
+  // The page the last link names is not to be reached: the sandbox keeps the browser offline.
+  const app = await open({ "a.txt": "a\n" }, { settings: { ...settings(url), "ai.sandbox": "offline" } });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Does saving work?");
+    await box.press("Enter");
+    for (let i = 0; i < rounds.length; i++) {
+      await window.getByRole("button", { name: "Approve", exact: true }).click({ timeout: 60_000 });
+      if (i === 0 && process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "agent-steps.png") });
+      await window.getByRole("img", { name: "What the agent saw" }).nth(i).waitFor({ timeout: 60_000 });
+    }
+    await window.getByText("It works.").waitFor({ timeout: 60_000 });
+    assert.deepEqual(saved, ["Ada “L” 你好|l|2026-12-24|true"]);
+    assert.match(told[0] ?? "", /5\. click .*save.*: done/);
+    assert.match(told[0] ?? "", /log: saved it/);
+    assert.match(told[0] ?? "", /textbox .*Name.* = /);
+    assert.match(told[1] ?? "", /1\. click .*Twin.*: not done: 2 elements have that name/);
+    assert.match(told[1] ?? "", /The 1 steps after it were not tried/);
+    assert.match(told[2] ?? "", /not of this computer/);
+    assert.doesNotMatch(told[2] ?? "", /2\. press/);
+  } finally {
+    await app.close();
+    server.close();
+    site.closeAllConnections();
+    site.close();
+  }
+});
+
 test("a task shows how long it runs, how full the context is and its trace", async () => {
   const { server, url } = await model(async ({ messages }) => {
     if (messages.some((message) => message.role === "tool")) {

@@ -196,8 +196,11 @@ export function summary(name: string, input: unknown): string {
     const to = field(input, "newName") ?? field(input, "folder");
     return `${words}${to ? ` → ${to}` : ""} (${field(input, "path") ?? ""})`;
   }
+  const path = field(input, "path") ?? "";
+  if (name === "extract_code") return `${field(input, "into") ?? ""} ${field(input, "name") ?? ""} (${path})`;
+  if (name === "fix_problem") return [path, field(input, "fix")].filter(Boolean).join(" › ");
   if (name === "run_tests") return [field(input, "path"), field(input, "test")].filter(Boolean).join(" › ");
-  for (const key of ["command", "path", "pattern", "query", "name"]) {
+  for (const key of ["command", "path", "pattern", "query", "url", "name"]) {
     const value = field(input, key);
     if (value !== undefined) return value;
   }
@@ -231,6 +234,12 @@ export function detailOf(call: Call): string | null {
 
 /** `value` as it is read: several lines go below its name, set in, so none of them can pass for a name. */
 function told(value: unknown): string {
+  // Things alike, such as steps to take: a line each.
+  const flat = (item: unknown) => item !== null && typeof item === "object" && Object.values(item).every((part) => part === null || typeof part !== "object");
+  if (Array.isArray(value) && value.length > 0 && value.every(flat)) {
+    const lines = value.map((item) => Object.entries(item as object).map(([name, part]) => `${name}: ${JSON.stringify(part)}`));
+    return `\n${lines.map((parts) => `  - ${parts.join(", ")}`).join("\n")}`;
+  }
   const simple = Array.isArray(value) && value.every((item) => typeof item === "string" && !item.includes("\n"));
   const text = simple ? value.map((item) => `- ${item}`).join("\n") : typeof value === "string" ? value : JSON.stringify(value, null, 2);
   return simple || /[\n\r]/.test(text) ? `\n${text.trimEnd().replace(/^/gm, "  ")}` : ` ${text}`;
