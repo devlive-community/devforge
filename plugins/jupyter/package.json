@@ -1,0 +1,11 @@
+{
+  "name": "@devforge/plugin-jupyter",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "The tests of the Jupyter plugin's page; the plugin package is plugin.toml, bin/, locales/ and ui/",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

@@ -1,0 +1,40 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.jupyter"
+name = "plugin.jupyter.name"
+category = "language"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It starts the
+# kernels and talks to them.
+runtime = "process"
+entry = "bin/{target}/devforge-jupyter{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# The Python a project uses runs its notebooks.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+# A notebook as its cells, instead of its JSON.
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "notebook"
+title = "editor.notebook"
+extensions = [".ipynb"]
+module = "ui/notebook/index.js"
+
+[settings]
+
+[[settings.properties]]
+key = "python"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.python"
+description = "settings.python.hint"
+
+[permissions]
+ui = ["ui-module"]

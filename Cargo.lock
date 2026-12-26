@@ -1990,6 +1990,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-jupyter-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-native",
+ "devforge-process-sdk",
+ "devforge-pythons",
+ "getrandom 0.4.3",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-jvm-api"
 version = "0.1.0"
 dependencies = [

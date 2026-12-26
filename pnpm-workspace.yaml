@@ -3,4 +3,5 @@ packages:
   - frontend/*
   - plugins/terminal
   - plugins/toolchains
+  - plugins/jupyter
   - plugins/vim

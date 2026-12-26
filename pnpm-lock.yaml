@@ -278,6 +278,8 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  plugins/jupyter: {}
+
   plugins/vim: {}
 
 packages:
