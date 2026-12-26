@@ -45,6 +45,7 @@
 pub mod augment;
 pub mod inspect;
 pub mod jdk_index;
+mod libraries;
 pub mod navigation;
 mod patterns;
 

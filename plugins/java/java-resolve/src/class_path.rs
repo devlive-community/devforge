@@ -362,6 +362,22 @@ impl ClassSet {
         }
     }
 
+    /// Adds what `other` has; a class of both is as `other` declares it.
+    pub fn add_set(&mut self, other: &ClassSet) {
+        self.classes.extend(other.classes.iter().cloned());
+        self.packages.extend(other.packages.iter().cloned());
+        for (module, exported) in &other.modules {
+            let own = self.modules.entry(module.clone()).or_default();
+            own.extend(exported.iter().cloned());
+        }
+        let infos = other.infos.iter();
+        self.infos
+            .extend(infos.map(|(name, info)| (name.clone(), Arc::clone(info))));
+        for (package, module) in &other.package_modules {
+            self.add_module_package(module, package);
+        }
+    }
+
     /// Says module `module` exports `package` to everyone.
     pub fn add_export(&mut self, module: &str, package: &str) {
         self.modules

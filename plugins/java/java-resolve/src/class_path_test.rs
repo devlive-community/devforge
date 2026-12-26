@@ -68,3 +68,20 @@ fn a_module_package_is_seen_only_when_exported() {
         ["com.example.Free", "java.util.List", "jdk.internal.Secret"]
     );
 }
+
+#[test]
+fn a_set_takes_in_another() {
+    let mut jdk = ClassSet::new();
+    jdk.add_class("java.util.List");
+    jdk.add_class("jdk.internal.Secret");
+    jdk.add_module_package("java.base", "java.util");
+    jdk.add_module_package("java.base", "jdk.internal");
+    jdk.add_export("java.base", "java.util");
+    let mut whole = ClassSet::new();
+    whole.add_class("a.Own");
+    whole.add_set(&jdk);
+    assert!(whole.has_class("a.Own") && whole.has_class("java.util.List"));
+    assert!(whole.has_package("java") && whole.has_package("a"));
+    assert_eq!(whole.module_packages("java.base"), ["java.util"]);
+    assert!(whole.exported("java.util") && !whole.exported("jdk.internal"));
+}

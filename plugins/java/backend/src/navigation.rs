@@ -25,9 +25,11 @@ use devforge_java_ide::{
     Deleting, ExtractKind, Extracting, HierarchyNode, Inlining, MemberMove, Moving, MovingMembers,
     NewParameter, NewSignature, Project, Rename, Renaming, Signing, SourceFile,
 };
-use devforge_java_resolve::{ClassSet, add_jar, add_jdk};
+use devforge_java_resolve::ClassSet;
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+use crate::libraries::Libraries;
 
 /// Folders of a project folder that hold no sources of it.
 const SKIPPED: &[&str] = &["target", "build", "out", "bin", "node_modules"];
@@ -62,6 +64,7 @@ pub struct Navigation {
     opened: Mutex<Vec<PathBuf>>,
     models: Mutex<HashMap<PathBuf, Arc<Mutex<Option<Model>>>>>,
     augmenter: std::sync::OnceLock<Arc<dyn Augmenter>>,
+    libraries: Libraries,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -137,7 +140,8 @@ impl Navigation {
     fn make(self: &Arc<Self>, root: PathBuf, sources: Arc<dyn Sources + Send>) {
         let this = Arc::clone(self);
         std::thread::spawn(move || {
-            if this.project(&root, sources.as_ref()).is_ok() {
+            // Of one that changed meanwhile, who makes the next model tells.
+            if let Ok(Some(_)) = this.attempt(&root, sources.as_ref()) {
                 sources.made(&root);
             }
         });
@@ -991,13 +995,32 @@ impl Navigation {
 
     /// The project at `root`, made or brought up to date with its sources.
     pub(crate) fn project(&self, root: &Path, sources: &dyn Sources) -> Result<Arc<Project>> {
+        loop {
+            if let Some(project) = self.attempt(root, sources)? {
+                return Ok(project);
+            }
+        }
+    }
+
+    /// [`Self::project`]; `None` when the project's model changed before it was made, which
+    /// is then given up: reading a large build changes it several times in a row.
+    fn attempt(&self, root: &Path, sources: &dyn Sources) -> Result<Option<Arc<Project>>> {
         let slot = Arc::clone(lock(&self.models).entry(root.to_path_buf()).or_default());
-        let mut model = lock(&slot);
-        let model = match &mut *model {
-            Some(model) => model,
-            empty => empty.insert(Model::new(root, sources, self.augmenter.get().cloned())?),
+        let current = || {
+            lock(&self.models)
+                .get(root)
+                .is_some_and(|now| Arc::ptr_eq(now, &slot))
         };
-        Ok(model.refresh())
+        let mut model = lock(&slot);
+        if model.is_none() {
+            if !current() {
+                return Ok(None);
+            }
+            let augmenter = self.augmenter.get().cloned();
+            *model = Model::new(root, sources, augmenter, &self.libraries, &current)?;
+            self.libraries.prune();
+        }
+        Ok(model.as_mut().and_then(|model| model.refresh(&current)))
     }
 }
 
@@ -1007,6 +1030,8 @@ struct Model {
     roots: Vec<(PathBuf, bool)>,
     /// The JDK's and the libraries' classes.
     base: ClassSet,
+    /// What `base` was put together from, kept for the next model.
+    _libraries: Vec<Arc<ClassSet>>,
     /// Each source file, as last read, by when it changed.
     files: HashMap<PathBuf, (Option<SystemTime>, Arc<SourceFile>)>,
     project: Option<Arc<Project>>,
@@ -1075,11 +1100,14 @@ fn read_model(project: &Value) -> (Vec<PathBuf>, Vec<PathBuf>) {
 }
 
 impl Model {
+    /// `None` when `current` says it is no longer wanted.
     fn new(
         root: &Path,
         sources: &dyn Sources,
         augmenter: Option<Arc<dyn Augmenter>>,
-    ) -> Result<Self> {
+        libraries: &Libraries,
+        current: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Option<Self>> {
         let workspace = sources.workspace(root)?;
         let (source_roots, jars) = read_model(&workspace["project"]);
         let roots = if source_roots.is_empty() {
@@ -1087,29 +1115,24 @@ impl Model {
         } else {
             source_roots.into_iter().map(|r| (r, false)).collect()
         };
-        let mut base = ClassSet::new();
-        if let Some(home) = sources.jdk(root)
-            && let Err(error) = add_jdk(&mut base, &home)
-        {
-            eprintln!("devforge-java: the JDK's classes were not read: {error}");
-        }
-        for jar in &jars {
-            if let Err(error) = add_jar(&mut base, jar) {
-                eprintln!("devforge-java: a library's classes were not read: {error}");
-            }
-        }
-        Ok(Self {
+        let jdk = sources.jdk(root);
+        let Some((base, parts)) = libraries.classes(jdk.as_deref(), &jars, current) else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
             roots,
             base,
+            _libraries: parts,
             files: HashMap::new(),
             project: None,
             augmenter,
-        })
+        }))
     }
 
     /// The project with its sources as they are on disk now: files changed since they were
-    /// read are read again, and the project made anew when any changed.
-    fn refresh(&mut self) -> Arc<Project> {
+    /// read are read again, and the project made anew when any changed. `None` when `current`
+    /// says it is no longer wanted.
+    fn refresh(&mut self, current: &dyn Fn() -> bool) -> Option<Arc<Project>> {
         let mut found: HashMap<PathBuf, Option<SystemTime>> = HashMap::new();
         for (root, skip) in &self.roots {
             java_files(root, *skip, &mut found);
@@ -1125,6 +1148,11 @@ impl Model {
             {
                 continue;
             }
+            if !current() {
+                // What was read so far is not in the project.
+                self.project = None;
+                return None;
+            }
             let Ok(text) = std::fs::read_to_string(&path) else {
                 continue;
             };
@@ -1136,14 +1164,14 @@ impl Model {
             self.files.insert(path, (modified, file));
         }
         match &self.project {
-            Some(project) if !changed => Arc::clone(project),
+            Some(project) if !changed => Some(Arc::clone(project)),
             _ => {
                 let mut files: Vec<Arc<SourceFile>> =
                     self.files.values().map(|(_, f)| Arc::clone(f)).collect();
                 files.sort_by(|a, b| a.path.cmp(&b.path));
                 let project = Arc::new(Project::new(self.base.clone(), files));
                 self.project = Some(Arc::clone(&project));
-                project
+                Some(project)
             }
         }
     }

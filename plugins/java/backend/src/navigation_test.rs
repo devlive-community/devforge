@@ -1019,3 +1019,104 @@ fn quick_fixes_are_listed_and_made_as_change_sets() {
         Value::Null
     );
 }
+
+/// Sources whose first model waits, once asked for, until it is told to go on.
+struct Slow {
+    model: Mutex<Value>,
+    asked: std::sync::mpsc::Sender<()>,
+    go_on: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    made: std::sync::atomic::AtomicUsize,
+}
+
+impl Sources for Slow {
+    fn workspace(&self, _root: &Path) -> Result<Value> {
+        let answer = self.model.lock().expect("model").clone();
+        let first = self.go_on.lock().expect("first").take();
+        if let Some(go_on) = first {
+            let _ = self.asked.send(());
+            let _ = go_on.recv();
+        }
+        Ok(answer)
+    }
+
+    fn jdk(&self, _root: &Path) -> Option<PathBuf> {
+        None
+    }
+
+    fn made(&self, _root: &Path) {
+        self.made.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let _ = self.asked.send(());
+    }
+}
+
+#[test]
+fn a_model_that_changed_while_it_was_made_is_given_up_for_the_next() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path().join("app");
+    let (old, new) = (root.join("old"), root.join("new"));
+    let thing = "package p;\nclass Thing { void spin() {} }\n";
+    write(&old.join("p/Thing.java"), thing);
+    write(&new.join("p/Thing.java"), thing);
+    let user = new.join("p/User.java");
+    write(&user, USER);
+
+    let (asked, was_asked) = std::sync::mpsc::channel();
+    let (go_on, wait) = std::sync::mpsc::channel();
+    let sources = Arc::new(Slow {
+        model: Mutex::new(model(&old)),
+        asked,
+        go_on: Mutex::new(Some(wait)),
+        made: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let navigation = Arc::new(Navigation::default());
+    let patient = Duration::from_secs(30);
+    navigation.opened(
+        root.clone(),
+        Arc::clone(&sources) as Arc<dyn Sources + Send>,
+    );
+    was_asked.recv_timeout(patient).expect("the first is made");
+
+    // Asked while the first is made: waits, and is answered from the second.
+    let question = {
+        let (navigation, sources) = (Arc::clone(&navigation), Arc::clone(&sources));
+        std::thread::spawn(move || {
+            let at = USER.find("Thing").expect("at");
+            navigation.places(
+                Asked::Declaration,
+                json!({ "path": user, "text": USER, "offset": at }),
+                sources.as_ref(),
+            )
+        })
+    };
+    *sources.model.lock().expect("model") = model(&new);
+    navigation.changed(&root, Arc::clone(&sources) as Arc<dyn Sources + Send>);
+    was_asked.recv_timeout(patient).expect("the second is made");
+    go_on.send(()).expect("go on");
+    let answer = question.join().expect("thread").expect("places");
+    let path = answer[0]["path"].as_str().expect("path");
+    assert!(Path::new(path).starts_with(&new), "{answer}");
+    assert_eq!(sources.made.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_library_is_read_once_until_it_changes_or_nobody_has_it() {
+    let dir = tempfile::tempdir().expect("dir");
+    let jar = dir.path().join("a.jar");
+    // Not a jar: it has no classes, and is not tried again either.
+    std::fs::write(&jar, "x").expect("write");
+    let libraries = super::Libraries::default();
+    let reads = || libraries.reads.load(std::sync::atomic::Ordering::SeqCst);
+    let jars = [jar.clone(), jar.clone()];
+    let held = libraries.classes(None, &jars, &|| true).expect("classes");
+    libraries.prune();
+    let again = libraries.classes(None, &jars, &|| true).expect("classes");
+    assert_eq!(reads(), 1);
+    std::fs::write(&jar, "longer").expect("write");
+    let changed = libraries.classes(None, &jars, &|| true).expect("classes");
+    assert_eq!(reads(), 2);
+    drop((held, again, changed));
+    libraries.prune();
+    assert!(libraries.classes(None, &jars, &|| false).is_none());
+    assert!(libraries.classes(None, &jars, &|| true).is_some());
+    assert_eq!(reads(), 3);
+}
