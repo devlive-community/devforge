@@ -126,7 +126,9 @@ fn the_official_plugins_declare_valid_languages() {
             "java",
             "javascript",
             "json",
+            "justfile",
             "kotlin",
+            "makefile",
             "nginx",
             "properties",
             "python",
@@ -149,4 +151,19 @@ fn the_official_plugins_declare_valid_languages() {
         found.get(b"Main".as_slice()).map(|v| v[0]),
         Some(place::CODE | place::STRING | place::COMMENT)
     );
+}
+
+#[test]
+fn a_file_is_indented_with_tabs_when_its_language_says_so() {
+    let languages = Languages::default();
+    let payload =
+        json!({ "id": "make", "filenames": ["Makefile"], "extensions": [".mk"], "tabs": true });
+    languages.add(language_def(&plugin("org.example.make"), &payload).expect("valid"));
+    let java = json!({ "id": "java", "extensions": [".java"] });
+    languages.add(language_def(&plugin("org.example.java"), &java).expect("valid"));
+    let tabs = |path: &str| languages.tabs_at(std::path::Path::new(path));
+    assert!(tabs("/p/makefile"));
+    assert!(tabs("/p/rules.MK"));
+    assert!(!tabs("/p/App.java"));
+    assert!(!tabs("/p/notes.txt"));
 }

@@ -1,0 +1,95 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.scripts"
+name = "plugin.scripts.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-scripts{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# What the project's makefiles, justfiles and package.json files offer to run.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "scripts"
+anchor = "right"
+title = "toolwindow.scripts"
+icon = "play"
+module = "ui/scripts/index.js"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "makefile"
+extensions = [".mk", ".mak"]
+filenames = ["Makefile", "GNUmakefile"]
+lineComments = ["#"]
+wordChars = "_-."
+# Make takes only a tab at the start of a command.
+tabs = true
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "justfile"
+extensions = [".just"]
+filenames = ["justfile", ".justfile"]
+lineComments = ["#"]
+strings = ['"', "'"]
+wordChars = "_-"
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "makefile"
+scopeName = "source.makefile"
+grammar = "grammars/makefile.tmLanguage.json"
+extensions = [".mk", ".mak"]
+filenames = ["Makefile", "GNUmakefile"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "justfile"
+scopeName = "source.just"
+grammar = "grammars/just.tmLanguage.json"
+extensions = [".just"]
+filenames = ["justfile", ".justfile"]
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "make"
+title = "run.make.title"
+description = "run.make.description"
+icon = "terminal"
+impl = "make"
+produces = true
+places = ["makefile"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["file"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", minLength = 1, "x-choices" = "file", title = "run.make.file", "x-order" = 1 }
+target = { type = "string", default = "", title = "run.make.target", description = "run.make.targetHint", "x-order" = 2 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.make.argumentsHint", "x-order" = 3 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 4 }
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "just"
+title = "run.just.title"
+description = "run.just.description"
+icon = "terminal"
+impl = "just"
+produces = true
+places = ["justfile"]
+addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["file"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", minLength = 1, "x-choices" = "file", title = "run.just.file", "x-order" = 1 }
+target = { type = "string", default = "", title = "run.just.recipe", description = "run.just.recipeHint", "x-order" = 2 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.just.argumentsHint", "x-order" = 3 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 4 }
+
+[permissions]
+ui = ["toolwindow", "ui-module"]

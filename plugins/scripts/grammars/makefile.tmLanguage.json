@@ -1,0 +1,60 @@
+{
+  "scopeName": "source.makefile",
+  "name": "Makefile",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#recipe" },
+    { "include": "#define" },
+    { "include": "#directives" },
+    { "include": "#assignment" },
+    { "include": "#rule" },
+    { "include": "#variables" }
+  ],
+  "repository": {
+    "comments": { "match": "(?<!\\\\)#.*$", "name": "comment.line.number-sign.makefile" },
+    "recipe": {
+      "begin": "^\\t([@+-]*)",
+      "beginCaptures": { "1": { "name": "keyword.operator.makefile" } },
+      "end": "(?<!\\\\)$",
+      "patterns": [
+        { "match": "(?<=\\s|^)#.*$", "name": "comment.line.number-sign.makefile" },
+        { "include": "#variables" },
+        { "include": "#strings" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        { "begin": "\"", "end": "\"|$", "name": "string.quoted.double.makefile", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.makefile" }, { "include": "#variables" }] },
+        { "begin": "'", "end": "'|$", "name": "string.quoted.single.makefile", "patterns": [{ "include": "#variables" }] }
+      ]
+    },
+    "define": { "match": "^\\s*(define|endef)\\b\\s*([\\w.-]*)", "captures": { "1": { "name": "keyword.control.makefile" }, "2": { "name": "variable.other.makefile" } } },
+    "directives": { "match": "^\\s*(-?include|sinclude|ifeq|ifneq|ifdef|ifndef|else|endif|export|unexport|override|vpath|undefine)\\b", "name": "keyword.control.makefile" },
+    "assignment": {
+      "match": "(?:^|(?<=\\s))([\\w.-]+)\\s*(:{0,3}=|\\?=|\\+=|!=)",
+      "captures": { "1": { "name": "variable.other.makefile" }, "2": { "name": "keyword.operator.assignment.makefile" } }
+    },
+    "rule": {
+      "match": "^(\\.[A-Z_]+)\\s*(::?)|^([^\\s:#=$][^:#=]*?)\\s*(::?)(?!=)",
+      "captures": {
+        "1": { "name": "keyword.other.makefile" },
+        "2": { "name": "keyword.operator.makefile" },
+        "3": { "name": "entity.name.function.makefile", "patterns": [{ "include": "#variables" }] },
+        "4": { "name": "keyword.operator.makefile" }
+      }
+    },
+    "variables": {
+      "patterns": [
+        { "match": "\\$\\$", "name": "constant.character.escape.makefile" },
+        {
+          "begin": "(\\$[({])(subst|patsubst|strip|findstring|filter|filter-out|sort|word|wordlist|words|firstword|lastword|dir|notdir|suffix|basename|addsuffix|addprefix|join|wildcard|realpath|abspath|if|or|and|foreach|file|call|value|eval|origin|flavor|error|warning|info|shell)(?=\\s)",
+          "beginCaptures": { "1": { "name": "variable.other.makefile" }, "2": { "name": "support.function.makefile" } },
+          "end": "[)}]|$",
+          "endCaptures": { "0": { "name": "variable.other.makefile" } },
+          "patterns": [{ "include": "#variables" }]
+        },
+        { "match": "\\$(?:\\([^()$\\s]*\\)|\\{[^{}$\\s]*\\}|[@%<?^+|*\\w])", "name": "variable.other.makefile" }
+      ]
+    }
+  }
+}

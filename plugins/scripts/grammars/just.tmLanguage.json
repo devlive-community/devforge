@@ -1,0 +1,36 @@
+{
+  "scopeName": "source.just",
+  "name": "Just",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#body" },
+    { "match": "^\\[[^\\]]*\\]", "name": "storage.modifier.just" },
+    { "match": "^(set|import\\??|mod\\??|export|unexport|alias)\\b(?=\\s)", "name": "keyword.control.just" },
+    { "match": "([A-Za-z_][\\w-]*)\\s*(:=)", "captures": { "1": { "name": "variable.other.just" }, "2": { "name": "keyword.operator.assignment.just" } } },
+    { "match": "^(@?)([A-Za-z_][\\w-]*)(?=[^=]*:(?!=)|\\s*:(?!=))", "captures": { "1": { "name": "keyword.operator.just" }, "2": { "name": "entity.name.function.just" } } },
+    { "match": "\\b(if|else)\\b", "name": "keyword.control.just" },
+    { "match": "\\b(true|false)\\b", "name": "constant.language.just" },
+    { "match": "\\b[A-Za-z_]\\w*(?=\\()", "name": "support.function.just" },
+    { "match": "[+*$]?\\b[A-Za-z_][\\w-]*(?==)", "name": "variable.parameter.just" },
+    { "include": "#strings" }
+  ],
+  "repository": {
+    "comments": { "match": "^\\s*#(?!!).*$", "name": "comment.line.number-sign.just" },
+    "body": {
+      "begin": "^[ \\t]+(@?-?)",
+      "beginCaptures": { "1": { "name": "keyword.operator.just" } },
+      "end": "$",
+      "patterns": [
+        { "begin": "\\{\\{", "end": "\\}\\}|$", "name": "variable.other.just", "patterns": [{ "include": "#strings" }] },
+        { "include": "#strings" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        { "begin": "\"", "end": "\"|$", "name": "string.quoted.double.just", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.just" }] },
+        { "begin": "'", "end": "'|$", "name": "string.quoted.single.just" },
+        { "begin": "`", "end": "`|$", "name": "string.interpolated.just" }
+      ]
+    }
+  }
+}
