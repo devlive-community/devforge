@@ -1,0 +1,27 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.keymaps"
+name = "plugin.keymaps.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+# The default keys of other editors, for those who have them in their fingers. Each file names
+# the actions whose keys differ from the platform's; Settings > Keymap lists the schemes.
+[[extensions."org.devlive.devforge.platform.keymap"]]
+id = "code"
+label = "keymap.code"
+file = "keymaps/code.json"
+
+[[extensions."org.devlive.devforge.platform.keymap"]]
+id = "eclipse"
+label = "keymap.eclipse"
+file = "keymaps/eclipse.json"
+
+[[extensions."org.devlive.devforge.platform.keymap"]]
+id = "sublime"
+label = "keymap.sublime"
+file = "keymaps/sublime.json"

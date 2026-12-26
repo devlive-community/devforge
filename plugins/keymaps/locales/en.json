@@ -1,0 +1,7 @@
+{
+  "plugin.keymaps.name": "Keymaps",
+  "plugin.keymaps.description": "The shortcuts of other editors, to choose under Settings > Keymap.",
+  "keymap.code": "VS Code", "keymap.code.note": "df-allow: forbidden-words the editor whose keys these are",
+  "keymap.eclipse": "Eclipse",
+  "keymap.sublime": "Sublime Text"
+}

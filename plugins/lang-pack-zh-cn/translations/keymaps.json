@@ -1,0 +1,7 @@
+{
+  "plugin.keymaps.name": "键位方案",
+  "plugin.keymaps.description": "其他编辑器的快捷键，在「设置 > 快捷键」中选择。",
+  "keymap.code": "VS Code", "keymap.code.note": "df-allow: forbidden-words the editor whose keys these are",
+  "keymap.eclipse": "Eclipse",
+  "keymap.sublime": "Sublime Text"
+}

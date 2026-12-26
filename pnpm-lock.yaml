@@ -282,6 +282,8 @@ importers:
 
   plugins/hex: {}
 
+  plugins/keymaps: {}
+
   plugins/tables: {}
 
   plugins/vim: {}

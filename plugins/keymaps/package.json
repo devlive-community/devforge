@@ -1,0 +1,11 @@
+{
+  "name": "@devforge/plugin-keymaps",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "The tests of the key schemes; the plugin package is plugin.toml, locales/ and keymaps/",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

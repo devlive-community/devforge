@@ -1,0 +1,23 @@
+{
+  "keybindings": {
+    "platform.searchEverywhere": ["CmdOrCtrl+Shift+P"],
+    "platform.gotoFile": ["CmdOrCtrl+P"],
+    "platform.fileStructure": ["CmdOrCtrl+R"],
+    "platform.gotoSymbol": ["CmdOrCtrl+Shift+R"],
+    "platform.newScratch": ["CmdOrCtrl+N"],
+    "platform.openProject": {"mac": ["Cmd+O"], "other": []},
+    "platform.openFile": {"mac": [], "other": ["Ctrl+O"]},
+    "platform.gotoDeclaration": ["F12"],
+    "platform.findUsages": ["Shift+F12"],
+    "platform.selectNextOccurrence": ["CmdOrCtrl+D"],
+    "platform.expandSelection": ["CmdOrCtrl+Shift+Space"],
+    "platform.duplicateLine": ["CmdOrCtrl+Shift+D"],
+    "platform.deleteLine": ["Ctrl+Shift+K"],
+    "platform.moveLineUp": {"mac": ["Ctrl+Cmd+Up"], "other": ["Ctrl+Shift+Up"]},
+    "platform.moveLineDown": {"mac": ["Ctrl+Cmd+Down"], "other": ["Ctrl+Shift+Down"]},
+    "platform.toggleBlockComment": {"mac": ["Alt+Cmd+/"], "other": ["Ctrl+Shift+/"]},
+    "platform.buildProject": ["CmdOrCtrl+B"],
+    "platform.splitRight": {"mac": ["Alt+Cmd+2"], "other": ["Alt+Shift+2"]},
+    "platform.focusMode": {"mac": ["Ctrl+Shift+Cmd+F"], "other": ["Shift+F11"]}
+  }
+}
