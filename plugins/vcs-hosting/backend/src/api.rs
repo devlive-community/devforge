@@ -131,7 +131,7 @@ impl Api {
         self.call("GET", format!("{}/{url}", self.project(project)), None)
     }
 
-    fn pull_url(&self, project: &str, number: u64) -> String {
+    pub(crate) fn pull_url(&self, project: &str, number: u64) -> String {
         match self.service {
             Service::GitLab => format!("{}/merge_requests/{number}", self.project(project)),
             _ => format!("{}/pulls/{number}", self.project(project)),

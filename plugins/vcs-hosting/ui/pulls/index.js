@@ -1,13 +1,14 @@
 // The Pull Requests window: the pull requests (merge requests on GitLab) of the project's
 // repositories on GitHub, GitLab and Gitee. A list on the left, the chosen one on the right with
-// its description, files and conversation; a comment is added from the window, and Check Out
-// brings its commits in as a local branch. A UI module: the host passes its React and
+// its description, files and conversation; it is commented on, approved and merged from the
+// window (see review.js), and Check Out brings its commits in as a local branch. A UI module: the host passes its React and
 // components; styling uses them and the design variables (`var(--df-…)`).
 //
 // It asks the plugin's code (backend/src/lib.rs): `repositories`, `pulls {root, remote, all}`,
-// `pull {root, remote, number}`, `comment {.., body}`, `checkout {..}`, `links {root, remote,
+// `pull {root, remote, number, rows}`, `review {..}`, `comment {.., body}`, `checkout {..}`, `links {root, remote,
 // path?}`, `signIn {root, remote, token}` and `signOut {root, remote}`.
 
+import { defineReview } from "./review.js";
 import { defineShared } from "./shared.js";
 
 export default function define(sdk) {
@@ -15,49 +16,38 @@ export default function define(sdk) {
   const h = React.createElement;
   const { useCallback, useEffect, useMemo, useState } = React;
 
-  const { failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation } = defineShared(sdk);
+  const shared = defineShared(sdk);
+  const { failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation } = shared;
+  const { Files, Verdict, Merge } = defineReview(sdk, shared);
   const STATE_TONE = { open: "success", merged: "primary", closed: "neutral" };
-  const STATUS_TONE = { added: "success", deleted: "danger", renamed: "warning", modified: "neutral" };
 
-  function Files({ files, error }) {
-    if (error) return h(ui.Empty, { title: failure(error) });
-    if (!files.length) return h(ui.Empty, { title: sdk.t("pulls.noFiles") });
-    return h(
-      "div",
-      null,
-      files.map((file) =>
-        h(
-          "div",
-          { key: file.path, style: { display: "flex", alignItems: "center", gap: 8, padding: "3px 12px", fontSize: 12 } },
-          h(ui.Badge, { tone: STATUS_TONE[file.status] || "neutral" }, sdk.t(`pulls.file.${file.status}`)),
-          h("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: file.path }, file.path, file.previous ? h("span", { style: muted }, " ", sdk.t("pulls.renamedFrom", { path: file.previous })) : null),
-          h("span", { style: { color: "var(--df-success)", fontVariantNumeric: "tabular-nums" } }, `+${file.additions}`),
-          h("span", { style: { color: "var(--df-danger)", fontVariantNumeric: "tabular-nums" } }, `−${file.deletions}`),
-        ),
-      ),
-    );
-  }
-
-  function Detail({ repository, number }) {
+  function Detail({ repository, number, onChanged }) {
     const [detail, setDetail] = useState(null);
     const [error, setError] = useState(null);
     const [tab, setTab] = useState("description");
     const [status, setStatus] = useState(null);
     const [checking, setChecking] = useState(false);
+    // The comments on lines and who approved: `null` until they are there.
+    const [review, setReview] = useState(null);
+    const [asking, setAsking] = useState(null);
+    const [again, setAgain] = useState(0);
 
     useEffect(() => {
       let live = true;
-      setDetail(null);
+      const target = { root: repository.root, remote: repository.remote, number };
       setError(null);
-      setStatus(null);
       sdk.backend
-        .call("pull", { root: repository.root, remote: repository.remote, number })
+        .call("pull", { ...target, rows: true })
         .then((answer) => live && setDetail(answer))
         .catch((e) => live && setError(failure(e)));
+      sdk.backend
+        .call("review", target)
+        .then((answer) => live && setReview(answer))
+        .catch((e) => live && setReview({ threadsError: e }));
       return () => {
         live = false;
       };
-    }, [repository.root, repository.remote, repository.signedIn, number]);
+    }, [repository.root, repository.remote, repository.signedIn, number, again]);
 
     if (error) return h(ui.Empty, { title: error });
     if (!detail) return h("div", { style: centered }, h(ui.Spinner, null));
@@ -77,7 +67,19 @@ export default function define(sdk) {
     };
     const comments = detail.comments || [];
     let content;
-    if (tab === "files") content = h(Files, { files: detail.files || [], error: detail.filesError });
+    const setThreads = (change) => setReview((now) => ({ ...now, threads: change((now && now.threads) || []) }));
+    const changes = () =>
+      h(Files, {
+        files: detail.files || [],
+        error: detail.filesError,
+        review,
+        repository,
+        number,
+        refs: detail.refs,
+        onThread: (thread) => (thread ? setThreads((all) => [...all, thread]) : setAgain((n) => n + 1)),
+        onReply: (thread, comment) => setThreads((all) => all.map((t) => (t.id === thread.id ? { ...t, comments: [...t.comments, comment] } : t))),
+      });
+    if (tab === "files") content = changes();
     else if (tab === "conversation")
       content = h(Conversation, {
         method: "comment",
@@ -89,9 +91,27 @@ export default function define(sdk) {
       });
     else content = pull.body.trim() ? h("p", { style: { ...prose, padding: 12 } }, pull.body) : h(ui.Empty, { title: sdk.t("pulls.noDescription") });
 
+    const opinions = (review && review.opinions) || [];
+    const done = (text) => {
+      setStatus({ text });
+      setAgain((n) => n + 1);
+      onChanged();
+    };
+    const dialog = { repository, pull, refs: detail.refs, abilities: detail.abilities, opinions, onDone: done, onClose: () => setAsking(null) };
+    const canReview = repository.signedIn && pull.state === "open";
+
     return h(
       "div",
       { style: { display: "flex", flexDirection: "column", height: "100%", minWidth: 0 } },
+      asking === "changes"
+        ? h(
+            ui.Modal,
+            { open: true, onOpenChange: (next) => !next && setAsking(null), title: `${pull.title} #${pull.number}`, closeLabel: sdk.t("pulls.close"), size: "xl" },
+            h("div", { style: { height: "min(640px, calc(100vh - 160px))", overflow: "auto", border: "1px solid var(--df-border)", borderRadius: 6 } }, changes()),
+          )
+        : null,
+      asking === "review" ? h(Verdict, dialog) : null,
+      asking === "merge" ? h(Merge, dialog) : null,
       h(
         "div",
         { style: { padding: "8px 12px", borderBottom: "1px solid var(--df-border)", flexShrink: 0 } },
@@ -101,15 +121,13 @@ export default function define(sdk) {
           h("strong", { style: { flex: 1, minWidth: 0, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: pull.title }, pull.title, h("span", { style: { ...muted, fontSize: 14 } }, ` #${pull.number}`)),
           h(ui.Badge, { tone: STATE_TONE[pull.state] || "neutral" }, sdk.t(`pulls.state.${pull.state}`)),
           pull.draft ? h(ui.Badge, null, sdk.t("pulls.draft")) : null,
-        ),
-        h("div", { style: { ...muted, marginTop: 4 } }, sdk.t("pulls.by", { author: pull.author, source: pull.source, target: pull.target })),
-        h(
-          "div",
-          { style: { display: "flex", alignItems: "center", gap: 6, marginTop: 8 } },
           h(ui.Button, { size: "sm", loading: checking, disabled: pull.state !== "open", onClick: checkout }, sdk.t("pulls.checkout")),
+          h(ui.Button, { size: "sm", onClick: () => setAsking("changes") }, sdk.t("pulls.viewChanges")),
+          h(ui.Button, { size: "sm", disabled: !canReview, title: repository.signedIn ? undefined : sdk.t("pulls.signInToReview"), onClick: () => setAsking("review") }, sdk.t("pulls.review")),
+          h(ui.Button, { size: "sm", disabled: !canReview || pull.draft, title: repository.signedIn ? undefined : sdk.t("pulls.signInToReview"), onClick: () => setAsking("merge") }, sdk.t("pulls.mergeOpen")),
           h(ui.Button, { size: "sm", variant: "ghost", disabled: !pull.url, onClick: () => void sdk.openUrl(pull.url) }, sdk.t("pulls.openInBrowser")),
-          status ? h("span", { style: { fontSize: 12, color: status.danger ? "var(--df-danger)" : "var(--df-fg-muted)" } }, status.text) : null,
         ),
+        h("div", { style: { ...muted, marginTop: 4 } }, sdk.t("pulls.by", { author: pull.author, source: pull.source, target: pull.target }), opinions.map((opinion) => h("span", { key: opinion.author }, " · ", h("span", { style: { color: opinion.approved ? "var(--df-success)" : "var(--df-danger)" } }, sdk.t(opinion.approved ? "pulls.approvedBy" : "pulls.changesBy", { author: opinion.author })))), status ? h("span", { role: "status", style: { color: status.danger ? "var(--df-danger)" : "var(--df-fg)" } }, " · ", status.text) : null),
       ),
       h(ui.Tabs, {
         value: tab,
@@ -168,6 +186,17 @@ export default function define(sdk) {
         live = false;
       };
     }, [repository, all, reload]);
+
+    // After a merge or a review: the list as it is now, without a spinner in between.
+    const refreshQuietly = () =>
+      sdk.backend.call("pulls", { root: repository.root, remote: repository.remote, all }).then(
+        (answer) => setPulls((now) => {
+          // The one looked at stays until the user goes on, also when it is no longer open.
+          const kept = (now || []).find((p) => p.number === selected);
+          return !kept || answer.pulls.some((p) => p.number === selected) ? answer.pulls : [{ ...kept, state: "merged" }, ...answer.pulls];
+        }),
+        () => undefined,
+      );
 
     const openOnWeb = async (which) => {
       try {
@@ -262,7 +291,7 @@ export default function define(sdk) {
         "div",
         { style: { display: "flex", flex: 1, minHeight: 0 } },
         h("div", { role: "listbox", "aria-label": sdk.t("toolwindow.pulls"), style: { width: "40%", minWidth: 220, overflow: "auto", borderRight: "1px solid var(--df-border)" } }, list),
-        h("div", { style: { flex: 1, minWidth: 0 } }, selected === null ? h(ui.Empty, { title: sdk.t("pulls.choose") }) : h(Detail, { key: `${chosen}#${selected}`, repository, number: selected })),
+        h("div", { style: { flex: 1, minWidth: 0 } }, selected === null ? h(ui.Empty, { title: sdk.t("pulls.choose") }) : h(Detail, { key: `${chosen}#${selected}`, repository, number: selected, onChanged: refreshQuietly })),
       ),
     );
   };

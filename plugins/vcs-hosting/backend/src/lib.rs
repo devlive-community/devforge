@@ -11,8 +11,15 @@
 //! - `repositories` → `{repositories: [{root, name, remote, service, host, project, branch,
 //!   signedIn, tokenPage}], unhosted}`: each hosted remote of each repository, `origin` first;
 //! - `pulls` (`{root, remote, all}`) → `{pulls: [..]}`, open ones unless `all`;
-//! - `pull` (`{root, remote, number}`) → `{pull, files, comments}`, the last two null with
-//!   `filesError` or `commentsError` (`{code, params}`) when the service refused them;
+//! - `pull` (`{root, remote, number, rows}`) → `{pull, files, comments, refs, abilities}`, files
+//!   and comments null with `filesError` or `commentsError` (`{code, params}`) when the service
+//!   refused them; with `rows`, each file has its changed lines as `rows` in place of `patch`;
+//! - `review` (`{root, remote, number}`) → `{threads, opinions}`: the comments on lines and who
+//!   approved, null with `threadsError` or `opinionsError`;
+//! - `lineComment` (`{.., refs, place, body}`) → the thread it starts; `reply` (`{.., thread,
+//!   body}`) → the comment added; `verdict` (`{.., verdict, head, body}`), `verdict` being
+//!   `approve` or `requestChanges`; `merge` (`{.., method, head}`), `method` being `merge`,
+//!   `squash` or `rebase`;
 //! - `comment` (`{root, remote, number, body}`) → the comment added;
 //! - `checkout` (`{root, remote, number}`) → `{branch}`: the pull request's commits as the
 //!   branch `pr/<n>` (`mr/<n>` on GitLab);
@@ -32,6 +39,7 @@ pub mod api;
 pub mod git;
 pub mod issues;
 pub mod remote;
+pub mod reviews;
 
 use std::path::{Path, PathBuf};
 
@@ -44,6 +52,7 @@ use serde_json::{Value, json};
 use crate::api::{Api, Call, State};
 use crate::git::Git;
 use crate::remote::{address, service_of};
+use crate::reviews::{Method, Place, Refs, Verdict};
 
 /// The setting naming the address of a GitLab of the user's own.
 pub const GITLAB_URL: &str = "vcs-hosting.gitlabUrl";
@@ -226,6 +235,10 @@ fn ask(host: &dyn Host, at: &str, call: Call) -> Result<Value> {
     if sent.status >= 400 {
         return Err(api::failure(at, sent.status, &sent.body));
     }
+    // An approval or a merge may be answered with nothing.
+    if sent.body.trim().is_empty() {
+        return Ok(Value::Null);
+    }
     serde_json::from_str(&sent.body).map_err(|_| {
         Error::new("vcs-hosting.failed")
             .with("host", at)
@@ -249,6 +262,65 @@ struct PullArgs {
     number: u64,
     #[serde(default)]
     body: String,
+    #[serde(default)]
+    rows: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct LineArgs {
+    #[serde(flatten)]
+    target: Target,
+    number: u64,
+    refs: Refs,
+    place: Place,
+    body: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReplyArgs {
+    #[serde(flatten)]
+    target: Target,
+    number: u64,
+    thread: String,
+    body: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct VerdictArgs {
+    #[serde(flatten)]
+    target: Target,
+    number: u64,
+    verdict: Verdict,
+    head: String,
+    #[serde(default)]
+    body: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct MergeArgs {
+    #[serde(flatten)]
+    target: Target,
+    number: u64,
+    method: Method,
+    head: String,
+}
+
+/// `error` for the window to word.
+fn refusal(error: &Error) -> Value {
+    json!({ "code": error.code(), "params": error.params() })
+}
+
+/// The changed files of `answer`, with their lines read when `rows`.
+fn files_of(service: crate::remote::Service, answer: &Value, rows: bool) -> Value {
+    let mut files = json!(api::files(service, answer));
+    if let (true, Some(files)) = (rows, files.as_array_mut()) {
+        for file in files.iter_mut().filter_map(Value::as_object_mut) {
+            let patch = file.remove("patch");
+            let patch = patch.as_ref().and_then(Value::as_str).unwrap_or_default();
+            file.insert("rows".into(), json!(reviews::rows(patch)));
+        }
+    }
+    files
 }
 
 #[derive(Debug, Deserialize)]
@@ -327,28 +399,97 @@ pub fn handle(
             let pull = ask(host, &at.host, at.api.pull(&at.project, args.number))?;
             // The files and the conversation are shown when the service gives them: GitLab
             // keeps its notes from users who have not signed in.
-            let refusal = |error: Error| json!({ "code": error.code(), "params": error.params() });
             let (files, files_error) =
                 match ask(host, &at.host, at.api.files(&at.project, args.number)) {
                     // GitLab answers its diffs as a list; older ones only under `changes`.
                     Ok(files) if files.is_array() => {
-                        (json!(api::files(service, &files)), Value::Null)
+                        (files_of(service, &files, args.rows), Value::Null)
                     }
-                    Ok(files) => (json!(api::files(service, &files["changes"])), Value::Null),
-                    Err(error) => (Value::Null, refusal(error)),
+                    Ok(files) => (files_of(service, &files["changes"], args.rows), Value::Null),
+                    Err(error) => (Value::Null, refusal(&error)),
                 };
             let (comments, comments_error) =
                 match ask(host, &at.host, at.api.comments(&at.project, args.number)) {
                     Ok(comments) => (json!(api::comments(service, &comments)), Value::Null),
-                    Err(error) => (Value::Null, refusal(error)),
+                    Err(error) => (Value::Null, refusal(&error)),
                 };
             Ok(json!({
                 "pull": api::pull(service, &pull),
+                "refs": reviews::refs(service, &pull),
+                "abilities": reviews::abilities(service),
                 "files": files,
                 "filesError": files_error,
                 "comments": comments,
                 "commentsError": comments_error,
             }))
+        }
+        "review" => {
+            let args: PullArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let service = at.api.service;
+            let mut answer = json!({});
+            match ask(host, &at.host, at.api.threads(&at.project, args.number)) {
+                Ok(threads) => answer["threads"] = json!(reviews::threads(service, &threads)),
+                Err(error) => answer["threadsError"] = refusal(&error),
+            }
+            match ask(host, &at.host, at.api.opinions(&at.project, args.number)) {
+                Ok(said) => answer["opinions"] = json!(reviews::opinions(service, &said)),
+                Err(error) => answer["opinionsError"] = refusal(&error),
+            }
+            Ok(answer)
+        }
+        "lineComment" => {
+            let args: LineArgs = parse(params)?;
+            if args.body.trim().is_empty() {
+                return Err(Error::new("vcs-hosting.comment-empty"));
+            }
+            let at = hosted(project, &args.target, git, host)?;
+            let call = at.api.line_comment(
+                &at.project,
+                args.number,
+                &args.refs,
+                &args.place,
+                &args.body,
+            );
+            let answer = ask(host, &at.host, call)?;
+            let threads = reviews::threads(at.api.service, &json!([answer]));
+            Ok(json!(threads.first()))
+        }
+        "reply" => {
+            let args: ReplyArgs = parse(params)?;
+            if args.body.trim().is_empty() {
+                return Err(Error::new("vcs-hosting.comment-empty"));
+            }
+            let at = hosted(project, &args.target, git, host)?;
+            let call = at
+                .api
+                .reply(&at.project, args.number, &args.thread, &args.body)?;
+            let answer = ask(host, &at.host, call)?;
+            Ok(json!(api::comment(at.api.service, &answer)))
+        }
+        "verdict" => {
+            let args: VerdictArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let calls = at.api.verdict(
+                &at.project,
+                args.number,
+                args.verdict,
+                &args.head,
+                &args.body,
+            )?;
+            for call in calls {
+                ask(host, &at.host, call)?;
+            }
+            Ok(Value::Null)
+        }
+        "merge" => {
+            let args: MergeArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let call = at
+                .api
+                .merge(&at.project, args.number, args.method, &args.head);
+            ask(host, &at.host, call).map_err(reviews::merge_refusal)?;
+            Ok(Value::Null)
         }
         "comment" => {
             let args: PullArgs = parse(params)?;
