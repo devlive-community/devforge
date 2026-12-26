@@ -205,4 +205,29 @@ file = "themes/dusk.json"
 
 内置的 `theme-high-contrast` 插件是一个完整示例。
 
+## 快捷键方案
+
+插件可以为各操作提供另一套默认按键，由用户在「设置 › 快捷键」中选择：
+
+```toml
+[[extensions."org.devlive.devforge.platform.keymap"]]
+id = "mine"
+label = "keymap.mine"
+file = "keymaps/mine.json"
+```
+
+文件只列出按键不同的操作。组合键写成用空格分隔的两个按键，空列表表示该操作没有按键，macOS 上的按键可以不同：
+
+```json
+{
+  "keybindings": {
+    "platform.gotoFile": ["CmdOrCtrl+P"],
+    "platform.quickDocumentation": ["CmdOrCtrl+K CmdOrCtrl+I"],
+    "platform.expandSelection": { "mac": ["Ctrl+Shift+Cmd+Right"], "other": ["Alt+Shift+Right"] }
+  }
+}
+```
+
+文件没有列出的操作，如果按键被方案用在了别处，就会失去该按键。`keymaps` 插件是完整的示例。
+
 [示例插件](https://github.com/devlive-community/devforge/tree/dev/plugins/samples)中有可直接复制的声明式视图、UI 模块和沙箱页面。

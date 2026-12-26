@@ -205,4 +205,29 @@ file = "themes/dusk.json"
 
 The bundled `theme-high-contrast` plugin is a complete example.
 
+## Shortcut schemes
+
+A plugin can give the actions other default keys, for the user to choose under **Settings › Keymap**:
+
+```toml
+[[extensions."org.devlive.devforge.platform.keymap"]]
+id = "mine"
+label = "keymap.mine"
+file = "keymaps/mine.json"
+```
+
+The file names the actions whose keys differ. A chord is two keys with a space, an empty list leaves the action without a key, and keys may differ on macOS:
+
+```json
+{
+  "keybindings": {
+    "platform.gotoFile": ["CmdOrCtrl+P"],
+    "platform.quickDocumentation": ["CmdOrCtrl+K CmdOrCtrl+I"],
+    "platform.expandSelection": { "mac": ["Ctrl+Shift+Cmd+Right"], "other": ["Alt+Shift+Right"] }
+  }
+}
+```
+
+An action the file does not name loses a key that the scheme uses. The `keymaps` plugin is a complete example.
+
 See the [sample plugins](https://github.com/devlive-community/devforge/tree/dev/plugins/samples) for a declarative view, a UI module, and a sandboxed page you can copy.

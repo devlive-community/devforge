@@ -48,6 +48,12 @@ Long operations, including project imports and downloads, run as background task
 
 In Appearance settings, choose a theme, the interface language and the interface size. **Window › Zoom In**, **Zoom Out** and **Reset Zoom** change the size of everything in all windows. The bundled Simplified Chinese language pack supplies translations. Enable the hot-exit option to restore open files and their unsaved edits when reopening a project.
 
+## Shortcuts
+
+**Settings › Keymap** lists every action with its keys: remove keys, add others by pressing them, or return to the defaults. Keys that two actions share are marked, as only one of them would run.
+
+With the **Keymaps** plugin from the marketplace you can start from the keys of Eclipse, Sublime Text and others: choose the scheme at the top of that page. An action the scheme does not name keeps its key unless the scheme uses it for something else, and the keys you set yourself always go first. Your shortcuts also work while you type in the editor.
+
 ## Use the same settings on several computers
 
 Open **Settings → Settings Sync**, choose **Choose Folder…**, and pick a folder that all your computers share, such as one of a cloud drive. Do the same on each computer. The settings already in the folder replace those of a computer that joins; afterwards, the latest change of each setting applies everywhere within a few seconds of the folder being updated. DevForge has no server for this and sends nothing itself.
