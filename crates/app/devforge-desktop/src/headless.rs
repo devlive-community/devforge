@@ -191,6 +191,7 @@ impl Headless {
             .set_catalog(vec![Marketplace::packages_in(&market)]);
         core.marketplace().set_cache(market);
         core.scratches().set_dir(home.join("scratches"));
+        core.themes().load_own(home.join("themes"));
         core.ai_egress().set_personal(crate::ai_personal::Defaults {
             own: Some(home.join("agent")),
             home: None,

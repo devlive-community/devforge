@@ -115,6 +115,7 @@ syn = { version = "2", default-features = false, features = ["full", "parsing"] 
 wit-parser = "0.263"
 wasmtime = { version = "51.0.2", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "parallel-compilation"] }
 wasmtime-wasi = { version = "51.0.2", default-features = false }
+plist = "1"
 semver = { version = "1", features = ["serde"] }
 ts-rs = { version = "12", default-features = false, features = ["serde-compat", "no-serde-warnings"] }
 keyring = { version = "3.6", default-features = false }

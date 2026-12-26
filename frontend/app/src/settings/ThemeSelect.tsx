@@ -1,8 +1,12 @@
-// The theme picker: the platform's themes and those plugins contribute (`themes/list`).
+// The theme picker: the platform's themes, those plugins contribute (`themes/list`), and the
+// user's own, made of files for other editors.
 
-import { Select, toast } from "@devforge/ui";
+import { Button, IconButton, Select, toast } from "@devforge/ui";
+import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import type { DfpClient } from "@devforge/protocol";
 
 import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
@@ -12,6 +16,8 @@ interface ThemeInfo {
   id: string;
   plugin: string;
   label: string;
+  /** What one of the user's own is called. */
+  name: string | null;
   base: "light" | "dark";
 }
 
@@ -25,6 +31,7 @@ const PLATFORM = [
 export function ThemeSelect({ value, disabled, onChange }: { value: unknown; disabled: boolean; onChange: (value: string) => void }) {
   const { t } = useTranslation();
   const [themes, setThemes] = useState<ThemeInfo[]>([]);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -49,9 +56,43 @@ export function ThemeSelect({ value, disabled, onChange }: { value: unknown; dis
 
   const options = [
     ...PLATFORM.map((option) => ({ value: option.value, label: t(option.label) })),
-    ...themes.map((theme) => ({ value: theme.id, label: pluginText(theme.plugin, theme.label) })),
+    ...themes.map((theme) => ({ value: theme.id, label: theme.name ?? pluginText(theme.plugin, theme.label) })),
   ];
   // A theme whose plugin is gone shows as the system's, which is what applies.
   const current = typeof value === "string" && options.some((option) => option.value === value) ? value : "system";
-  return <Select value={current} disabled={disabled} onValueChange={onChange} options={options} className="w-56" />;
+  const own = themes.find((theme) => theme.id === current && theme.name !== null);
+
+  const attempt = async (work: (client: DfpClient) => Promise<void>) => {
+    const client = await core();
+    if (!client || busy) return;
+    setBusy(true);
+    try {
+      await work(client);
+    } catch (reason) {
+      toast({ title: errorText(reason), tone: "danger" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const add = () =>
+    attempt(async (client) => {
+      const { path } = await client.request<{ path: string | null }>("shell/pickFile", null);
+      if (path) onChange(await client.request<string>("themes/import", { path }));
+    });
+  const remove = (id: string) =>
+    attempt(async (client) => {
+      await client.request("themes/remove", { id });
+      onChange("system");
+    });
+  return (
+    <div className="flex items-center gap-1.5">
+      {own && (
+        <IconButton size="sm" label={t("settings.appearance.themeRemove", { name: own.name ?? "" })} icon={<Trash2 size={13} />} disabled={disabled || busy} onClick={() => void remove(own.id)} />
+      )}
+      <Button size="sm" disabled={disabled || busy} onClick={() => void add()}>
+        {t("settings.appearance.themeImport")}
+      </Button>
+      <Select value={current} disabled={disabled} onValueChange={onChange} options={options} className="w-56" />
+    </div>
+  );
 }

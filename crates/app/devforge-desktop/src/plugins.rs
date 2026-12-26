@@ -1930,6 +1930,7 @@ pub fn theme_def(plugin: &PluginId, location: &Path, payload: &Value) -> Result<
             id: format!("{plugin}.{}", theme.id),
             plugin: plugin.clone(),
             label: theme.label,
+            name: None,
             base: theme.base,
         },
         colors,

@@ -95,6 +95,7 @@ fn a_contributed_theme_colors_the_first_frame() {
             id: "org.example.t.contrast".into(),
             plugin: devforge_base::PluginId::parse("org.example.t").expect("id"),
             label: "t".into(),
+            name: None,
             base: Base::Dark,
         },
         colors: [("bg".to_string(), "#010203".to_string())].into(),

@@ -798,6 +798,11 @@
       "document-unknown": "该文档已不再打开"
     },
     "theme": {
+      "import": {
+        "unreadable": "无法将 {path} 读取为配色主题：{reason}",
+        "unknown": "{path} 不是配色主题",
+        "unwritable": "无法将主题保存到 {path}"
+      },
       "invalid": "主题 {path} 无效：{reason}",
       "unknown": "没有主题 {theme}"
     },
@@ -1205,7 +1210,9 @@
     },
     "appearance": {
       "theme": "主题",
-      "themeHint": "窗口的配色。“跟随系统”与操作系统保持一致。",
+      "themeHint": "窗口的配色。“跟随系统”与操作系统保持一致。“导入”可读取为其他编辑器制作的配色主题（.json、.tmTheme）。",
+      "themeImport": "导入…",
+      "themeRemove": "移除主题 {name}",
       "themeSystem": "跟随系统",
       "themeLight": "浅色",
       "themeDark": "深色",

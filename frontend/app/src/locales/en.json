@@ -798,6 +798,11 @@
       "document-unknown": "The document is no longer open"
     },
     "theme": {
+      "import": {
+        "unreadable": "{path} cannot be read as a color theme: {reason}",
+        "unknown": "{path} is not a color theme",
+        "unwritable": "The theme cannot be saved to {path}"
+      },
       "invalid": "The theme {path} is not valid: {reason}",
       "unknown": "There is no theme {theme}"
     },
@@ -1205,7 +1210,9 @@
     },
     "appearance": {
       "theme": "Theme",
-      "themeHint": "How windows are colored. System follows the operating system.",
+      "themeHint": "How windows are colored. System follows the operating system. Import reads color themes made for other editors (.json, .tmTheme).",
+      "themeImport": "Import…",
+      "themeRemove": "Remove the theme {name}",
       "themeSystem": "System",
       "themeLight": "Light",
       "themeDark": "Dark",

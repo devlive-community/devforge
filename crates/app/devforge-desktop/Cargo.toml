@@ -83,6 +83,7 @@ regex.workspace = true
 base64 = "0.23"
 tempfile.workspace = true
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+plist.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true

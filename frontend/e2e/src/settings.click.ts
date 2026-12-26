@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { choose, open } from "./app.ts";
@@ -110,6 +111,40 @@ test("the interface grows, shrinks and gets its size back", async () => {
     await shown("110");
     await choose(page, "Window", "Reset Zoom");
     await shown("100");
+  } finally {
+    await app.close();
+  }
+});
+
+test("a color theme made for another editor is imported, chosen and removed", async () => {
+  const app = await open({ "a.txt": "a\n" });
+  const { page } = app;
+  try {
+    // The dialog for a file gives the one saved last.
+    await choose(page, "File", "Export Settings…");
+    const told = await page.getByText("Settings exported to").first().innerText();
+    const file = told.slice("Settings exported to ".length);
+    const theme = { name: "Night Shift", type: "dark", colors: { "editor.background": "#102030", "editor.foreground": "#ddeeff" }, tokenColors: [] };
+    writeFileSync(file, `// Made elsewhere.\n${JSON.stringify(theme)}`);
+
+    await choose(page, "File", "Settings…");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("navigation").getByRole("button", { name: "Appearance", exact: true }).click();
+    await settings.getByRole("button", { name: "Import…" }).click();
+    const remove = settings.getByRole("button", { name: "Remove the theme Night Shift" });
+    await remove.waitFor();
+    const surface = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--df-surface").trim());
+    await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
+    assert.equal(await surface(), "#102030");
+
+    await remove.click();
+    await remove.waitFor({ state: "detached" });
+    await settings.getByRole("combobox").filter({ hasText: "System" }).first().waitFor();
+    assert.notEqual(await surface(), "#102030");
+
+    writeFileSync(file, "{}");
+    await settings.getByRole("button", { name: "Import…" }).click();
+    await page.getByText("is not a color theme").waitFor();
   } finally {
     await app.close();
   }

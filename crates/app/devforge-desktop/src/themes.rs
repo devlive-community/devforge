@@ -5,17 +5,22 @@
 //!
 //! The setting `appearance.theme` holds `system`, `light`, `dark` or a contributed theme's id
 //! (`<plugin id>.<theme id>`); a theme that is gone reads as `system`.
+//!
+//! The user's own themes, made of files for other editors (`theme_import.rs`), are kept in the
+//! `themes` folder next to the settings, as `{"name", "base", "colors"}`; theirs are `own.<file>`.
 
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::{Arc, RwLock};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_protocol::{Endpoint, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::sessions::{Listeners, from_value, to_value};
+use crate::i18n::PLATFORM;
+use crate::sessions::{Listeners, from_value, lock, to_value};
+use crate::theme_import;
 
 /// Sent to every session when themes came or went.
 pub const CHANGED: &str = "themes/changed";
@@ -35,8 +40,10 @@ pub struct ThemeInfo {
     /// `<plugin id>.<theme id>`.
     pub id: String,
     pub plugin: PluginId,
-    /// A text key of the plugin.
+    /// A text key of the plugin; empty for one of the user's own.
     pub label: String,
+    /// What one of the user's own is called.
+    pub name: Option<String>,
     pub base: Base,
 }
 
@@ -58,6 +65,22 @@ pub struct ThemeDef {
 #[serde(deny_unknown_fields)]
 struct ThemeFile {
     colors: BTreeMap<String, String>,
+}
+
+/// One of the user's own themes as it is kept.
+#[derive(Debug, Deserialize)]
+struct OwnFile {
+    name: String,
+    base: Base,
+    colors: BTreeMap<String, String>,
+}
+
+/// What the ids of the user's own themes start with.
+const OWN: &str = "own.";
+
+#[derive(Debug, Deserialize)]
+struct PathParams {
+    path: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,15 +128,21 @@ pub fn read_colors(file: &Path) -> Result<BTreeMap<String, String>> {
     };
     let text = std::fs::read_to_string(file).map_err(|e| invalid(e.to_string()))?;
     let theme: ThemeFile = serde_json::from_str(&text).map_err(|e| invalid(e.to_string()))?;
-    for (name, value) in &theme.colors {
+    check(&theme.colors).map_err(invalid)?;
+    Ok(theme.colors)
+}
+
+/// What is wrong with `colors`, if anything.
+fn check(colors: &BTreeMap<String, String>) -> std::result::Result<(), String> {
+    for (name, value) in colors {
         if !is_token(name) {
-            return Err(invalid(format!("`{name}` is not a token name")));
+            return Err(format!("`{name}` is not a token name"));
         }
         if !is_color(value) {
-            return Err(invalid(format!("`{value}` of `{name}` is not a color")));
+            return Err(format!("`{value}` of `{name}` is not a color"));
         }
     }
-    Ok(theme.colors)
+    Ok(())
 }
 
 /// The page background of a theme, when its `bg` is a `#rrggbb` color.
@@ -127,9 +156,27 @@ pub fn background(colors: &BTreeMap<String, String>) -> Option<(u8, u8, u8)> {
     Some((channel(0)?, channel(2)?, channel(4)?))
 }
 
+/// A name for the file of a theme called `name`: its letters and digits, joined by `-`.
+fn file_name(name: &str) -> String {
+    let words: Vec<String> = name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    if words.is_empty() {
+        "theme".to_string()
+    } else {
+        // Never a name Windows keeps for itself, nor one too long.
+        let name: String = words.join("-").chars().take(60).collect();
+        format!("t-{name}")
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Themes {
     defs: RwLock<Vec<ThemeDef>>,
+    /// Where the user's own themes are kept, once that is known.
+    own: Mutex<Option<PathBuf>>,
     listeners: Listeners,
 }
 
@@ -158,6 +205,111 @@ impl Themes {
         if removed {
             self.listeners.notify(CHANGED, Value::Null);
         }
+    }
+
+    /// Reads the user's own themes from `folder` and keeps them there from now on. A file that
+    /// is none, or has what is no color, is passed over.
+    pub fn load_own(&self, folder: PathBuf) {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|extension| extension != "json") {
+                continue;
+            }
+            let theme = std::fs::read_to_string(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|text| serde_json::from_str::<OwnFile>(&text).map_err(|e| e.to_string()))
+                .and_then(|theme| check(&theme.colors).map(|()| theme));
+            match (theme, path.file_stem().and_then(|stem| stem.to_str())) {
+                (Ok(theme), Some(stem)) => self.add_own(stem, theme),
+                (Err(reason), _) => {
+                    tracing::warn!(path = %path.display(), reason, "a theme is not used");
+                }
+                _ => {}
+            }
+        }
+        *lock(&self.own) = Some(folder);
+    }
+
+    fn add_own(&self, stem: &str, theme: OwnFile) {
+        let Ok(plugin) = PluginId::parse(PLATFORM) else {
+            return;
+        };
+        self.add(ThemeDef {
+            info: ThemeInfo {
+                id: format!("{OWN}{stem}"),
+                plugin,
+                label: String::new(),
+                name: Some(theme.name),
+                base: theme.base,
+            },
+            colors: theme.colors,
+        });
+    }
+
+    /// Makes one of the user's own themes of the file at `path`, instead of one of the same name;
+    /// returns its id. See [`theme_import::read`] for what is no theme; `theme.import.unwritable`
+    /// (`path`) if it cannot be kept.
+    pub fn import(&self, path: &Path) -> Result<String> {
+        let theme = theme_import::read(path)?;
+        let folder = lock(&self.own)
+            .clone()
+            .ok_or_else(|| Error::new("theme.import.unwritable").with("path", ""))?;
+        let known = self.list();
+        let known = known
+            .iter()
+            .filter_map(|info| Some((info.id.strip_prefix(OWN)?, info.name.as_deref()?)));
+        let known: BTreeMap<&str, &str> = known.collect();
+        let same = known.iter().find(|(_, name)| **name == theme.name);
+        let stem = same.map_or_else(
+            || {
+                let first = file_name(&theme.name);
+                let mut free = std::iter::once(first.clone())
+                    .chain((2..).map(|number| format!("{first}-{number}")))
+                    .skip_while(|stem| known.contains_key(stem.as_str()));
+                free.next().unwrap_or(first)
+            },
+            |(stem, _)| (*stem).to_string(),
+        );
+        let file = folder.join(format!("{stem}.json"));
+        let unwritable =
+            |_| Error::new("theme.import.unwritable").with("path", file.display().to_string());
+        std::fs::create_dir_all(&folder).map_err(unwritable)?;
+        std::fs::write(&file, format!("{:#}\n", theme_import::kept(&theme))).map_err(unwritable)?;
+        self.add_own(
+            &stem,
+            OwnFile {
+                name: theme.name,
+                base: theme.base,
+                colors: theme.colors,
+            },
+        );
+        Ok(format!("{OWN}{stem}"))
+    }
+
+    /// Forgets one of the user's own themes; `theme.unknown` (`theme`) for another.
+    pub fn remove(&self, id: &str) -> Result<()> {
+        let unknown = || Error::new("theme.unknown").with("theme", id);
+        // Only one that is listed: an id is no way to other files.
+        let stem = id
+            .strip_prefix(OWN)
+            .filter(|_| self.list().iter().any(|info| info.id == id))
+            .ok_or_else(unknown)?;
+        let folder = lock(&self.own).clone().ok_or_else(unknown)?;
+        let file = folder.join(format!("{stem}.json"));
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(
+                    Error::new("theme.import.unwritable").with("path", file.display().to_string())
+                );
+            }
+            _ => {}
+        }
+        self.defs
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|d| d.info.id != id);
+        self.listeners.notify(CHANGED, Value::Null);
+        Ok(())
     }
 
     /// Every contributed theme, sorted by id.
@@ -202,6 +354,17 @@ impl Themes {
         router.request("themes/get", move |params, _context| {
             let params: IdParams = from_value(params)?;
             to_value(&this.colors(&params.id)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("themes/import", move |params, _context| {
+            let params: PathParams = from_value(params)?;
+            to_value(&this.import(&params.path)?)
+        })?;
+        let this = Arc::clone(self);
+        router.request("themes/remove", move |params, _context| {
+            let params: IdParams = from_value(params)?;
+            this.remove(&params.id)?;
+            Ok(Value::Null)
         })?;
         Ok(())
     }

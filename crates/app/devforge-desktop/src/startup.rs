@@ -201,6 +201,9 @@ pub fn start_core(
     );
     core.telemetry().start();
     core.marketplace().start();
+    if let Some(config) = &config {
+        core.themes().load_own(config.join("themes"));
+    }
     if let Some(config) = config
         && let Err(error) = core.menus().load_keymap(config.join("keymap.json"))
     {

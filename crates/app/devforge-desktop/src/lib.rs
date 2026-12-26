@@ -126,6 +126,7 @@ mod test_events;
 #[cfg(test)]
 mod testing;
 mod text_diff;
+mod theme_import;
 mod themes;
 mod updater;
 mod views;
