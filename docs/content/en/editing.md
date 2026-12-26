@@ -203,6 +203,8 @@ The agent can look at a page that your computer serves, such as the one you are 
 
 It only opens addresses of your own computer, such as `http://localhost:5173`, and asks you first. The browser starts with an empty profile, so pages that need you to sign in show their sign-in page. The model has to be able to look at pictures; others get only the messages.
 
+It can also use the page to check that it works: click buttons, fill in fields, choose options and press keys. The approval lists every step beforehand. It stops at the first step it cannot do, and when a step leads to a page of another computer, which it neither looks at nor uses.
+
 ### Commands that keep running
 
 The agent can leave a server or a watcher running while it goes on, reads later what it says and ends it. Such a command shows in the **Run** window like any other run: you see its output, stop it there, or run it again. It keeps running when the agent is done. An ordinary command that is stopped or takes too long ends together with everything it started.
@@ -227,7 +229,9 @@ While DevForge is in the background, the system tells you when the agent is done
 
 ### Model and usage
 
-The agent uses the model the AI settings name for it. Below the text box you can choose another one for a session, and how hard it thinks where the model offers that; it counts from the next task on and stays with the session. Below the last answer you see how many tokens the task and the whole session took, sub-agents and summaries included. What they cost depends on your service.
+The agent uses the model the AI settings name for it. Below the text box you can choose another one for a session, and how hard it thinks where the model offers that; it counts from the next task on and stays with the session. Below the last answer you see how many tokens the task and the whole session took, sub-agents and summaries included.
+
+Services do not say what a token costs. Enter the prices of a model under **Settings → AI → Prices of models**, and the line shows about what the session cost. Sessions started with an earlier version may show nothing.
 
 The line below the model shows how full its context is. Click it to set the size yourself under **Settings → AI → Context size of models**, for example when your service does not tell it; before it is full, the conversation is summarized.
 
@@ -236,6 +240,8 @@ Calls, sub-agents and the whole task show how long they run. The **Trace** butto
 ### Rules for a project
 
 Put an `AGENTS.md` file into the project's root folder to tell the agent how to work there: how to build and test, which conventions count, what to leave alone. It goes along with every task. An `AGENTS.md` in a folder below counts for the files in that folder and goes along once the agent has to do with one of them.
+
+Rules can name other files with an `@`, such as `@docs/style.md`: their text goes along too. The path starts at the folder of the file that names it. Only files of the project count, at most ten; names within code are left alone.
 
 ### The agent's folder
 
@@ -260,6 +266,8 @@ Type `@` in the text box of the AI Agent or the AI Chat to mention something: a 
 
 Drag a file or folder from the project view, or an editor tab, onto the text box to mention it. Files named in the conversation open in the editor when you click them.
 
+In the AI Agent you can also drop pictures and text files of up to 256 KB from outside DevForge. Their text goes to the model with your message.
+
 Type `/` in the text box for what is asked often. Every project has `/explain`, `/fix`, `/init` (writes `AGENTS.md`), `/review`, and `/test`. Keep your own in the project; one of the same name takes the place of a built-in one:
 
 - A **command** is a file `commands/<name>.md` in the agent's folder. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words.
@@ -270,7 +278,7 @@ Both may begin with a line `description: …` between two lines of `---`. Neithe
 ### Pictures and the web
 
 - Paste pictures into the text box, or add them with the picture button, for example a screenshot of a problem. The model has to be able to look at pictures.
-- With **Let AI fetch web pages** turned on in the AI settings, the agent can read web pages. With the address of a search service that answers with JSON as SearXNG does, it can also search. In edit mode it asks before each.
+- With **Let AI fetch web pages** turned on in the AI settings, the agent can read web pages. Addresses of your computer and your own network stay closed to it, except those you list under **Local addresses the agent may read**. With the address of a search service that answers with JSON as SearXNG does, it can also search. In edit mode it asks before each.
 
 ### What the agent can use of the IDE
 
@@ -279,6 +287,8 @@ Besides reading, searching and editing files and running commands, the AI Agent 
 - It finds the usages and the declaration of a name, who calls a method and what it calls, and the types above and below a class.
 - It renames, moves, inlines and safely deletes as the refactorings in the editor do, where the language offers them. You approve each one like any other change.
 - It builds the project, runs its code checks, the tests of a file and your run configurations. They show in the Run window, and you approve each start unless the mode allows it.
+- It extracts code into a variable, constant, field, parameter or method, and formats a file as **Format** does.
+- It lists and makes the quick fixes of a problem, such as importing a class or removing unused imports.
 - After it changes a file, it is told the errors the IDE finds there, also in files that are not open, and goes on fixing them.
 
 These work while the project is open in a window. What a language offers depends on its plugin.

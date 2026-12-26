@@ -4,6 +4,12 @@ Open Plugins in Settings to review plugin states and dependencies. Enable, disab
 
 The [bundled catalog](../../plugins/) comes from the desktop bundle list and plugin manifests. It shows each plugin’s runtime, platform range, dependencies, contributions, and pack members.
 
+## Install from the marketplace
+
+DevForge comes with a small set of plugins. The first run offers the languages and tools you work with; everything else is on the **Marketplace** page of the plugin window. Downloads continue where they stopped, and every package is checked against the marketplace’s signature before it is installed.
+
+Plugins marked **Ultimate** can only be downloaded once a license is active on this computer. Without one, DevForge says so and leads to the license page.
+
 ## Install a local package
 
 Choose installation from a local file and select a `.dfp` package. Read the trust information, permissions, and dependencies in the installation review. Continue when you trust the package’s origin. A license declaration and the application’s trust check describe different aspects of a package.

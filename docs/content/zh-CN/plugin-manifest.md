@@ -14,6 +14,7 @@ runtime = "wasm"                # wasm | process; omit for data-only plugins
 entry = "plugin.wasm"           # the component or executable inside the package
 kind = "plugin"                 # plugin | pack | language-pack
 dynamic = "auto"                # or false when every change needs a restart
+category = "language"           # optional: offered at the first run as a language to work with
 
 [plugin.vendor]
 name = "Example"
