@@ -6,7 +6,7 @@ import { ItemIcon } from "./icons.tsx";
 import { isWithin, onReveal } from "./reveal.ts";
 import { openMatches } from "./searchTree.ts";
 import { keptTree } from "./treeState.ts";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { field, type ColumnSpec, type Invoke, type Item, type ItemTemplate, type ViewHost } from "./types.ts";
 
@@ -112,11 +112,16 @@ interface VirtualRowsProps {
   onKeyDown: (event: KeyboardEvent) => void;
   onEnd: () => void;
   header?: ReactNode;
+  /** Rows as wide as what they say, scrolled sideways, instead of as wide as the view. */
+  wide?: boolean;
   row: (index: number) => ReactNode;
 }
 
-function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, row }: VirtualRowsProps) {
+function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, wide = false, row }: VirtualRowsProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  // Only the rows in view are there: the widest seen so far keeps the width steady.
+  const [widest, setWidest] = useState(0);
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scroller.current,
@@ -131,6 +136,14 @@ function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, row
   useEffect(() => {
     virtualizer.scrollToIndex(active, { align: "auto" });
   }, [active, virtualizer]);
+  // Folders opened or closed: what was the widest may be gone.
+  useLayoutEffect(() => setWidest(0), [count]);
+  useLayoutEffect(() => {
+    if (!wide) return;
+    const rows = [...(content.current?.children ?? [])] as HTMLElement[];
+    const width = Math.max(0, ...rows.map((one) => one.offsetWidth));
+    if (width > widest) setWidest(width);
+  });
   return (
     <div
       ref={scroller}
@@ -141,11 +154,11 @@ function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, row
       className="min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       {header}
-      <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+      <div ref={content} className="relative min-w-full" style={{ height: virtualizer.getTotalSize(), width: wide && widest ? widest : undefined }}>
         {items.map((item) => (
           <div
             key={item.key}
-            className="absolute inset-x-0"
+            className={wide ? "absolute left-0 w-max min-w-full" : "absolute inset-x-0"}
             style={{ top: item.start, height: ROW_HEIGHT }}
           >
             {row(item.index)}
@@ -547,6 +560,7 @@ export function TreeView({
       count={rows.length}
       label={id}
       role="tree"
+      wide
       active={nav.active}
       onEnd={top.more}
       onKeyDown={(event) =>
@@ -623,8 +637,8 @@ export function TreeView({
               {parent && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
             </span>
             {item.icon && <ItemIcon name={field(row.item, item.icon)} open={open} />}
-            <span className={cn("truncate", reveal && host.fileClass?.(field(row.item, reveal)))}>{field(row.item, item.text)}</span>
-            {item.description && <span className="truncate text-xs text-fg-muted">{field(row.item, item.description)}</span>}
+            <span className={cn("shrink-0 whitespace-nowrap", reveal && host.fileClass?.(field(row.item, reveal)))}>{field(row.item, item.text)}</span>
+            {item.description && <span className="shrink-0 text-xs whitespace-nowrap text-fg-muted">{field(row.item, item.description)}</span>}
           </div>
         );
       }}
