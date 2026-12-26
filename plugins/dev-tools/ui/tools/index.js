@@ -11,7 +11,7 @@ export default function define(sdk) {
 
   const line = "1px solid var(--df-border)";
   const muted = { color: "var(--df-fg-muted)", fontSize: 12 };
-  const mono = { fontFamily: "var(--df-font-mono, monospace)", fontSize: 12, lineHeight: "18px" };
+  const mono = { fontFamily: "var(--font-mono)", fontSize: 12, lineHeight: "18px" };
   const column = { display: "flex", flexDirection: "column", gap: 8, padding: 8, flex: 1, minHeight: 0 };
   const row = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
 

@@ -197,7 +197,7 @@ export default function define(sdk) {
         h(
           "div",
           { role: "rowheader", style: { ...keyCell, display: "flex", alignItems: "center", gap: 4, zIndex: 1 } },
-          h("span", { title: row.key, onClick: () => sdk.openFile(bundle.files[where].path, row.cells[where].at), style: { ...cut, flex: 1, cursor: "pointer", fontFamily: "var(--df-font-mono, monospace)" } }, row.key),
+          h("span", { title: row.key, onClick: () => sdk.openFile(bundle.files[where].path, row.cells[where].at), style: { ...cut, flex: 1, cursor: "pointer", fontFamily: "var(--font-mono)" } }, row.key),
           h("button", {
             type: "button", title: sdk.t("translations.remove"), "aria-label": sdk.t("translations.remove.key", { key: row.key }), onClick: () => void attempt({ do: "remove", key: row.key }),
             style: { border: "none", background: "none", color: "var(--df-fg-subtle)", cursor: "pointer", padding: "0 2px", fontSize: 14, lineHeight: "18px" },

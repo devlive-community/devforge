@@ -13,7 +13,7 @@ export default function define(sdk) {
   const line = "1px solid var(--df-border)";
   const muted = { color: "var(--df-fg-muted)", fontSize: 12 };
   const cut = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-  const mono = { fontFamily: "var(--df-font-mono, monospace)", fontSize: 12 };
+  const mono = { fontFamily: "var(--font-mono)", fontSize: 12 };
   const bar = { display: "flex", alignItems: "center", gap: 8, padding: "4px 8px", borderBottom: line, flexShrink: 0 };
 
   function failure(error) {
