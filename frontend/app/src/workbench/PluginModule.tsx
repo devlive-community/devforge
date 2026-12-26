@@ -54,7 +54,7 @@ function backendFor(plugin: string): BackendApi {
   };
 }
 
-function sdkFor(plugin: string): PluginUiSdk {
+export function sdkFor(plugin: string): PluginUiSdk {
   return {
     apiVersion: 1,
     plugin,

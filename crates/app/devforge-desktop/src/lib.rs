@@ -53,6 +53,7 @@ mod desktop;
 mod desktop_notice;
 mod documents;
 mod downloads;
+mod editor_keys;
 mod execution_targets;
 mod executions;
 mod file_checkers;

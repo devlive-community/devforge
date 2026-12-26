@@ -50,6 +50,7 @@ use crate::console_filters::{CONSOLE_FILTER_POINT, ConsoleFilters, console_filte
 use crate::coverage::{COVERAGE_POINT, measurer};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
 use crate::declared_indexes::{DeclaredIndexes, FILE_INDEX_POINT, index_def};
+use crate::editor_keys::{EDITOR_KEYS_POINT, EditorKeys, EditorKeysDef};
 use crate::execution_targets::{EXECUTION_TARGET_POINT, target_type};
 use crate::file_checkers::{FILE_CHECKER_POINT, FileCheckers, checker_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
@@ -118,6 +119,7 @@ pub struct Targets {
     pub file_checkers: Arc<FileCheckers>,
     pub inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     pub annotators: Arc<Annotators>,
+    pub editor_keys: Arc<EditorKeys>,
     pub change_trackers: Arc<ChangeTrackers>,
     pub accounts: Arc<Accounts>,
     pub markers: Arc<Markers>,
@@ -1332,6 +1334,11 @@ impl Plugins {
         for payload in extensions(manifest, ANNOTATOR_POINT) {
             self.targets.annotators.add(annotator_def(&id, payload)?);
         }
+        for payload in extensions(manifest, EDITOR_KEYS_POINT) {
+            self.targets
+                .editor_keys
+                .add(editor_keys(manifest, payload)?);
+        }
         for payload in extensions(manifest, TRACKER_POINT) {
             self.targets.change_trackers.add(tracker_def(&id, payload)?);
         }
@@ -1410,6 +1417,7 @@ impl Plugins {
         self.targets.file_checkers.remove_plugin(plugin);
         self.targets.inline_completions.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);
+        self.targets.editor_keys.remove_plugin(plugin);
         self.targets.change_trackers.remove_plugin(plugin);
         self.targets.accounts.remove_plugin(plugin);
         self.targets.markers.remove_plugin(plugin);
@@ -1671,6 +1679,24 @@ pub fn module_page(manifest: &Manifest, payload: &Value) -> Result<PageInfo> {
             path: page.module,
             version: manifest.plugin.version.to_string(),
         }),
+    })
+}
+
+/// An `editorKeys` extension.
+fn editor_keys(manifest: &Manifest, payload: &Value) -> Result<EditorKeysDef> {
+    let plugin = manifest.id();
+    let payload: crate::editor_keys::Payload = serde_json::from_value(payload.clone())
+        .map_err(|e| invalid(plugin, EDITOR_KEYS_POINT, e.to_string()))?;
+    check_ui_file(
+        manifest,
+        EDITOR_KEYS_POINT,
+        &payload.module,
+        UI_MODULE_PERMISSION,
+    )?;
+    Ok(EditorKeysDef {
+        plugin: plugin.clone(),
+        version: manifest.plugin.version.to_string(),
+        payload,
     })
 }
 

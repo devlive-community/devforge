@@ -22,6 +22,7 @@ use crate::declared_indexes::DeclaredIndexes;
 use crate::decorations::Decorations;
 use crate::documents::Documents;
 use crate::downloads::Downloads;
+use crate::editor_keys::EditorKeys;
 use crate::executions::Executions;
 use crate::file_checkers::{FileCheckers, with_params};
 use crate::file_systems::FileSystems;
@@ -138,6 +139,7 @@ pub struct Core {
     formatters: Arc<Formatters>,
     inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     annotators: Arc<Annotators>,
+    editor_keys: Arc<EditorKeys>,
     change_trackers: Arc<ChangeTrackers>,
     accounts: Arc<Accounts>,
     markers: Arc<Markers>,
@@ -386,6 +388,15 @@ impl Core {
         );
         let inline_completions = Arc::new(crate::inline_completions::InlineCompletions::default());
         let annotators = Arc::new(Annotators::default());
+        let editor_keys = Arc::new(EditorKeys::default());
+        {
+            let windows = Arc::downgrade(&windows);
+            editor_keys.on_change(move || {
+                if let Some(windows) = windows.upgrade() {
+                    windows.notify_all(crate::editor_keys::CHANGED, Value::Null);
+                }
+            });
+        }
         let change_trackers = Arc::new(ChangeTrackers::default());
         let accounts = Arc::new(Accounts::default());
         let markers = Arc::new(Markers::default());
@@ -432,6 +443,7 @@ impl Core {
             file_checkers: Arc::clone(&file_checkers),
             inline_completions: Arc::clone(&inline_completions),
             annotators: Arc::clone(&annotators),
+            editor_keys: Arc::clone(&editor_keys),
             change_trackers: Arc::clone(&change_trackers),
             accounts: Arc::clone(&accounts),
             markers: Arc::clone(&markers),
@@ -1263,6 +1275,7 @@ impl Core {
             formatters,
             inline_completions,
             annotators,
+            editor_keys,
             change_trackers,
             accounts,
             markers,
@@ -1547,6 +1560,7 @@ impl Core {
         self.inline_completions
             .serve(&self.documents, &mut router)?;
         self.annotators.serve(&self.documents, &mut router)?;
+        self.editor_keys.serve(&self.settings, &mut router)?;
         self.change_trackers.serve(&self.documents, &mut router)?;
         self.accounts.serve(&mut router)?;
         self.markers.serve(&self.documents, &mut router)?;

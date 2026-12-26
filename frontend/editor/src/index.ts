@@ -125,4 +125,5 @@ export {
 } from "./mergeEditor.ts";
 export { diffLines, merge3, splitLines, type Region } from "./merge3.ts";
 export type { CommentSigns } from "./lines.ts";
+export type { AttachKeys, KeysEditor, KeysHandler, KeysHost, KeysShown } from "./keys.ts";
 export { MOST_TIMES, macroRecording, playMacro, startMacro, stopMacro, type MacroStep } from "./macro.ts";

@@ -68,6 +68,7 @@ import {
   showHierarchyAt,
 } from "./language.ts";
 import { type CommentSigns, commentSigns, isLineCommand, runLineCommand, withoutWindowKeys } from "./lines.ts";
+import { type AttachKeys, type KeysHost, keysFor, keysGroup } from "./keys.ts";
 import { inlayHintsShown, refreshInlayHints } from "./inlay.ts";
 import { inlineCompletion, type InlineSource } from "./inlineCompletion.ts";
 import { showSignatures, signatureSource } from "./signature.ts";
@@ -188,6 +189,8 @@ export interface Editor {
   indentWithTabs(): void;
   /** How the file's language writes comments. */
   setComments(signs: CommentSigns): void;
+  /** Gives the keys pressed in the text to a plugin's module; `null` takes them back. */
+  setKeys(keys: { attach: AttachKeys; settings: Record<string, unknown>; host: KeysHost } | null): void;
   /**
    * Selects `[from, to)` of zero-based `line` (UTF-16 columns), centred on screen; false once
    * destroyed. With `name`, where that range does not hold it, the name's declaration instead.
@@ -428,14 +431,14 @@ export const theme = EditorView.theme({
 });
 
 /** The undo group of a transaction: typing and deleting group by pauses, the rest stands alone. */
-function grouper(): (transaction: Transaction) => string | null {
+function grouper(held: () => string | null): (transaction: Transaction) => string | null {
   let last = 0;
   let kind = "";
   let counter = 0;
   return (transaction) => {
     // A macro undoes as one, however long it is.
-    const macro = macroGroup();
-    if (macro) return macro;
+    const together = macroGroup() ?? held();
+    if (together) return together;
     const now = Date.now();
     const current = transaction.isUserEvent("input.type")
       ? "input"
@@ -479,10 +482,12 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       },
     },
   });
-  const group = grouper();
+  const group = grouper(() => keysGroup(view));
   const highlighting = new Compartment();
   const settings = new Compartment();
   const comments = new Compartment();
+  const keys = new Compartment();
+  let stopKeys: (() => void) | null = null;
 
   const extensions: Extension[] = [
     // A plugin's annotations, left of everything else in the gutter.
@@ -506,6 +511,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     structure(),
     highlighting.of([]),
     comments.of([]),
+    keys.of([]),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
     drawSelection(),
@@ -602,6 +608,16 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     setComments(signs) {
       view?.dispatch({ effects: comments.reconfigure(commentSigns(signs)) });
+    },
+    setKeys(wanted) {
+      if (!view) return;
+      stopKeys?.();
+      stopKeys = null;
+      const made = wanted && keysFor(view, wanted.attach, wanted.settings, wanted.host, options.onError ?? (() => {}));
+      view.dispatch({ effects: keys.reconfigure(made ? made.extension : []) });
+      if (!made) return;
+      stopKeys = made.stop;
+      made.start();
     },
     setHighlighting(extension) {
       grammar = extension;
@@ -763,6 +779,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     destroy() {
       stopWaiting();
+      stopKeys?.();
       layers.dispose();
       sync.dispose();
       view?.destroy();

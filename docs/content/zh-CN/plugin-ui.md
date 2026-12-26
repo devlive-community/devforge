@@ -109,6 +109,37 @@ export default function define(sdk) {
 
 `sdk.linksIn(line, folder)` 像运行控制台一样，找出程序输出的一行中的文件和网址。每个链接包含它在该行中的 `start`、`end`，以及用于打开它的 `open()`。`folder` 是程序运行时所在的目录。
 
+## 编辑器按键
+
+插件可以提供其他编辑器的按键方式。它的模块会在编辑器之前收到文本编辑器中的每一次按键。需要 `ui-module` 权限；`setting` 是插件自己的一个是否类设置，用来开启它。
+
+```toml
+[[extensions."org.devlive.devforge.platform.editorKeys"]]
+id = "sample"
+module = "ui/keys/index.js"
+setting = "enabled"
+```
+
+默认导出接收 SDK，返回一个函数；每个编辑器都会用编辑器对象和插件设置调用它。该函数返回 `key(event)`（这次按键是否已处理）、`typing()`（输入的文字是否写入文件），以及可选的 `moved()`（文本或选区因其他原因改变时调用）。
+
+```js
+export default function define(sdk) {
+  return function attach(editor, settings) {
+    return {
+      typing: () => true,
+      key(event) {
+        if (!event.ctrlKey || event.key !== "j") return false;
+        const { head } = editor.selection();
+        editor.change([{ from: head, to: head, insert: "\n" }], head + 1);
+        return true;
+      },
+    };
+  };
+}
+```
+
+编辑器对象提供 `text()`、`selection()`、`select(anchor, head)`、`change(edits, head)`、`group(on)`（一起撤销的内容）、`undo(times)`、`redo(times)`、`run(command)`、`save()`、`close()`、`scroll(where)`、`page()`、`indent()`、`copy(text)`、`paste()`，以及显示块状光标和正文下方状态行的 `show({ block, mode, line })`。`vim` 插件是一个完整示例。
+
 ## 首次运行向导
 
 插件可以向首次启动时显示的向导添加步骤。步骤用与设置对话框相同的控件显示（任意插件的）设置，不需要编写界面代码。一个存在的设置都没有的步骤不会显示。

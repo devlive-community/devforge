@@ -117,6 +117,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         file_checkers: crate::testing::file_checkers(),
         inline_completions: Default::default(),
         annotators: Arc::default(),
+        editor_keys: Arc::default(),
         change_trackers: Arc::default(),
         accounts: Arc::default(),
         markers: Arc::default(),

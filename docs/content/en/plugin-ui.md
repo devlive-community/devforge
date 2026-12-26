@@ -109,6 +109,37 @@ export default function define(sdk) {
 
 `sdk.linksIn(line, folder)` finds the files and web addresses in a line of a program's output, as the run console does. Each link has `start` and `end` in the line and `open()`. `folder` is where the program ran.
 
+## Keys of the editor
+
+A plugin can edit with the keys of another editor. Its module gets every key pressed in a text editor before the editor does. It needs the `ui-module` permission, and `setting` names a yes/no setting of the plugin that turns it on.
+
+```toml
+[[extensions."org.devlive.devforge.platform.editorKeys"]]
+id = "sample"
+module = "ui/keys/index.js"
+setting = "enabled"
+```
+
+The default export receives the SDK and returns a function that is called for each editor with the editor and the plugin's settings. It returns `key(event)`, which says whether the key was handled, `typing()`, which says whether typed text goes into the file, and optionally `moved()`, called when the text or the selection changed by something else.
+
+```js
+export default function define(sdk) {
+  return function attach(editor, settings) {
+    return {
+      typing: () => true,
+      key(event) {
+        if (!event.ctrlKey || event.key !== "j") return false;
+        const { head } = editor.selection();
+        editor.change([{ from: head, to: head, insert: "\n" }], head + 1);
+        return true;
+      },
+    };
+  };
+}
+```
+
+The editor has `text()`, `selection()`, `select(anchor, head)`, `change(edits, head)`, `group(on)` for what is undone together, `undo(times)`, `redo(times)`, `run(command)`, `save()`, `close()`, `scroll(where)`, `page()`, `indent()`, `copy(text)`, `paste()`, and `show({ block, mode, line })` for a block cursor and the line below the text. The `vim` plugin is a complete example.
+
 ## The first-run wizard
 
 A plugin can add a step to the wizard shown on first start. A step shows settings (of any plugin) with the same controls as the settings dialog; it needs no UI code. Steps with no setting that exists are left out.

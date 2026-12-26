@@ -54,6 +54,7 @@ import {
 import {
   attachCommands,
   attachEditor,
+  closeTab,
   documentCall,
   editorSource,
   loadDecorations,
@@ -82,6 +83,7 @@ import { askSignature, type MethodSignature } from "./SignatureDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
 import type { GenerateAction } from "./generateRows.ts";
 import { showHierarchy } from "./HierarchyView.tsx";
+import { followKeys } from "./editorKeys.ts";
 import { attachRevealer, flushReveal } from "./reveals.ts";
 import { bookmarksOf, setFileBookmarks, useVisited } from "../visited/store.ts";
 
@@ -246,6 +248,10 @@ export function EditorPane({
         },
         (reason: unknown) => console.warn("language/info", reason),
       );
+    // What was typed just before belongs to what is undone or saved: it reaches the core first.
+    const history = (which: "undo" | "redo") =>
+      void settled(created.sync, SEND_MS).then(() => documentCall(`document/${which}`, id));
+    const save = () => void whileSaving(settled(created.sync, SEND_MS).then(() => documentCall("document/save", id)));
     const created = createEditor(parent, {
       me: source,
       options: editorOptions(useSettings.getState().values),
@@ -262,9 +268,9 @@ export function EditorPane({
           }),
         get: () => call<DocumentInfo>("document/get", {}),
       },
-      undo: () => void documentCall("document/undo", id),
-      redo: () => void documentCall("document/redo", id),
-      save: () => void whileSaving(settled(created.sync, SEND_MS).then(() => documentCall("document/save", id))),
+      undo: () => history("undo"),
+      redo: () => history("redo"),
+      save,
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
       onPath: setPath,
       inline: {
@@ -983,30 +989,31 @@ export function EditorPane({
       extractParameter: "parameter",
       extractMethod: "method",
     };
+    const runCommand = (command: string): boolean => {
+      if (command === "reformatCode") void reformat();
+      else if (command === "annotate") void annotate();
+      else if (command === "previewMarkdown") togglePreview();
+      else if (command === "generate") void generate();
+      else if (command === "surroundWith") void surroundWith();
+      else if (command === "rename") void rename();
+      else if (command === "move") void move();
+      else if (command === "inline") void inline();
+      else if (command === "changeSignature") void changeSignature();
+      else if (command === "safeDelete") void safeDelete();
+      else if (command === "quickFixes") void quickFixes();
+      else if (command === "aiEdit") void aiEdit();
+      else if (command === "aiDocument") void aiDocument();
+      else if (command === "aiFix") void aiFix();
+      else if (command === "aiTests") void aiTests();
+      else if (command === "aiExplain") void aiExplain();
+      else if (command === "pullUp") void moveMembers(true);
+      else if (command === "pushDown") void moveMembers(false);
+      else if (extractions[command]) void extract(extractions[command]);
+      else return created.run(command);
+      return true;
+    };
     const detachCommands = attachCommands(tab.key, {
-      run: (command) => {
-        if (command === "reformatCode") void reformat();
-        else if (command === "annotate") void annotate();
-        else if (command === "previewMarkdown") togglePreview();
-        else if (command === "generate") void generate();
-        else if (command === "surroundWith") void surroundWith();
-        else if (command === "rename") void rename();
-        else if (command === "move") void move();
-        else if (command === "inline") void inline();
-        else if (command === "changeSignature") void changeSignature();
-        else if (command === "safeDelete") void safeDelete();
-        else if (command === "quickFixes") void quickFixes();
-        else if (command === "aiEdit") void aiEdit();
-        else if (command === "aiDocument") void aiDocument();
-        else if (command === "aiFix") void aiFix();
-        else if (command === "aiTests") void aiTests();
-        else if (command === "aiExplain") void aiExplain();
-        else if (command === "pullUp") void moveMembers(true);
-        else if (command === "pushDown") void moveMembers(false);
-        else if (extractions[command]) void extract(extractions[command]);
-        else return created.run(command);
-        return true;
-      },
+      run: runCommand,
       unsent: () => !created.sync.settled,
       settle: () => settled(created.sync, SEND_MS),
       focus: () => created.view.focus(),
@@ -1028,6 +1035,25 @@ export function EditorPane({
         };
       },
     });
+    // The keys of another editor's, when a plugin brings them and the user wants them.
+    const stopKeys = followKeys((keys) =>
+      created.setKeys(
+        keys && {
+          ...keys,
+          host: {
+            run: runCommand,
+            undo: () => history("undo"),
+            redo: () => history("redo"),
+            save,
+            close: () => {
+              const { groups } = useEditor.getState().layout;
+              const group = Object.keys(groups).find((name) => groups[name]?.tabs.some((open) => open.key === tab.key));
+              if (group) void closeTab(group, tab.key);
+            },
+          },
+        },
+      ),
+    );
     let live = true;
     // The structure (folds, tag pairs, outline, problems) follows the text after a pause; one
     // question at a time, asked again once if the text changed meanwhile.
@@ -1278,6 +1304,7 @@ export function EditorPane({
       stopStructure();
       stopStale?.();
       detachCommands();
+      stopKeys();
       created.view.dom.removeEventListener("contextmenu", onContextMenu);
       detach();
       detachRevealer();
