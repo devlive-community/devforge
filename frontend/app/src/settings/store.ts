@@ -9,6 +9,7 @@ import { core } from "../dfp.ts";
 /** Settings this page applies itself. */
 const WATCHED = [
   "ai.notify",
+  "ai.prices",
   "appearance.theme",
   "appearance.toolWindowButtons",
   "editor.fontSize",

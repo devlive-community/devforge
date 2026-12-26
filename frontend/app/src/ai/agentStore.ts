@@ -28,6 +28,7 @@ import {
   type SlashEntry,
 } from "./agentModel.ts";
 import type { Picture } from "./images.ts";
+import { itemsOf, type AttachedText } from "./texts.ts";
 import { needsOwnCopy, titleOf } from "./backgroundModel.ts";
 import { loadBackground, startApart, useBackground } from "./backgroundStore.ts";
 import { contextOf } from "./context.ts";
@@ -337,6 +338,7 @@ export async function startTask(
   images: Picture[] = [],
   /** The message it takes the place of, with all that came after it. */
   instead?: { message: number; undo: boolean },
+  texts: AttachedText[] = [],
 ): Promise<boolean> {
   const root = workspace();
   if (!root) {
@@ -346,6 +348,7 @@ export async function startTask(
   const { current } = useAgent.getState();
   const context = contextOf(text, await mentionKinds());
   if (!context) return false;
+  context.items.push(...itemsOf(texts));
   const options = { mode, images, route: useAgent.getState().route, ...context };
   if (current === null && useBackground.getState().available) {
     const { running, sessions } = useAgent.getState();
@@ -410,11 +413,12 @@ export async function agentFolder(): Promise<string> {
 }
 
 /** Adds `text` to the run of the session shown; it goes along with the next request. */
-export async function sayMore(text: string, images: Picture[] = []): Promise<boolean> {
+export async function sayMore(text: string, images: Picture[] = [], texts: AttachedText[] = []): Promise<boolean> {
   const { current } = useAgent.getState();
   if (current === null) return false;
   const context = contextOf(text, await mentionKinds());
   if (!context) return false;
+  context.items.push(...itemsOf(texts));
   const words = text.trim();
   useAgent.setState((state) => ({ queued: [...state.queued, words] }));
   try {
@@ -423,7 +427,7 @@ export async function sayMore(text: string, images: Picture[] = []): Promise<boo
   } catch (error) {
     useAgent.setState((state) => ({ queued: state.queued.filter((_, i) => i !== state.queued.lastIndexOf(words)) }));
     // It ended meanwhile, so this is the next task.
-    if ((error as DfpError).code === "ai.agent-not-running" && useAgent.getState().current === current) return startTask(text, undefined, images);
+    if ((error as DfpError).code === "ai.agent-not-running" && useAgent.getState().current === current) return startTask(text, undefined, images, undefined, texts);
     toast({ title: errorText(error), tone: "danger" });
     return false;
   }

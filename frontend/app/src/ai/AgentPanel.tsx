@@ -39,6 +39,8 @@ import { fileDrop } from "./files.ts";
 import { MOST_PICTURES, pictureOf, picturesIn, urlOf, type Picture } from "./images.ts";
 import { Said } from "./Said.tsx";
 import { sent } from "./agentRoutes.ts";
+import { moneyText, pricesOf, spentOn, usageOf } from "./prices.ts";
+import { MOST_TEXTS, textOf, type AttachedText } from "./texts.ts";
 import { ModelChoice } from "./ModelChoice.tsx";
 import { useMentioning } from "./MentionList.tsx";
 import { SessionList } from "./SessionList.tsx";
@@ -74,7 +76,9 @@ import {
   type Outcome,
   type Risk,
   type SlashEntry,
+  type Step,
 } from "./agentModel.ts";
+import { useSettings } from "../settings/store.ts";
 import {
   answer,
   cancelRun,
@@ -446,9 +450,13 @@ function CopyAnswer({ message }: { message: AgentMessage }) {
   );
 }
 
-/** What the session took: its last task, and all of them once there were more. */
-function UsageLine({ session: { usage } }: { session: Session }) {
+/** What the session took: its last task, and all of them once there were more. A background task's session is not listed: its steps tell. */
+function UsageLine({ session, steps }: { session: Session | undefined; steps: readonly Step[] }) {
   const { t, i18n } = useTranslation();
+  const prices = useSettings((state) => state.values["ai.prices"]);
+  const usage = useMemo(() => session?.usage ?? usageOf(steps), [session, steps]);
+  const spent = useMemo(() => spentOn(steps, pricesOf(prices)), [steps, prices]);
+  if (!sent(usage.total)) return null;
   const short = new Intl.NumberFormat(i18n.language, { notation: "compact", maximumFractionDigits: 1 });
   const told = ({ last, total }: Session["usage"], which: "last" | "total") => {
     const one = which === "last" ? last : total;
@@ -460,6 +468,7 @@ function UsageLine({ session: { usage } }: { session: Session }) {
     <p className="text-[11px] text-fg-subtle" title={cached ? t("ai.agent.usage.cached", { count: short.format(cached) }) : undefined}>
       {told(usage, "last")}
       {more ? ` · ${told(usage, "total")}` : null}
+      {spent ? ` · ${t("ai.agent.usage.cost", { amount: moneyText(spent, i18n.language) })}` : null}
     </p>
   );
 }
@@ -474,6 +483,7 @@ export function AgentPanel() {
   const [sending, setSending] = useState(false);
   const [tracing, setTracing] = useState(false);
   const [pictures, setPictures] = useState<Picture[]>([]);
+  const [texts, setTexts] = useState<AttachedText[]>([]);
   const [entries, setEntries] = useState<SlashEntry[]>([]);
   const [folder, setFolder] = useState(".devforge");
   const [active, setActive] = useState(0);
@@ -537,9 +547,17 @@ export function AgentPanel() {
   };
 
   const attach = async (found: File[]) => {
-    const made = await Promise.all(found.map(pictureOf));
+    const [images, others] = [found.filter((file) => file.type.startsWith("image/")), found.filter((file) => !file.type.startsWith("image/"))];
+    const written = (await Promise.all(others.map(textOf))).filter((text) => text !== null);
+    if (written.length < others.length) toast({ title: t("ai.agent.textUnreadable"), tone: "warning" });
+    setTexts((now) => {
+      const all = [...now.filter((one) => !written.some((text) => text.name === one.name)), ...written];
+      if (all.length > MOST_TEXTS) toast({ title: t("ai.agent.textMost", { count: MOST_TEXTS }), tone: "warning" });
+      return all.slice(0, MOST_TEXTS);
+    });
+    const made = await Promise.all(images.map(pictureOf));
     const read = made.filter((picture) => picture !== null);
-    if (read.length < found.length) toast({ title: t("ai.agent.pictureUnreadable"), tone: "warning" });
+    if (read.length < images.length) toast({ title: t("ai.agent.pictureUnreadable"), tone: "warning" });
     setPictures((now) => {
       if (now.length + read.length > MOST_PICTURES) toast({ title: t("ai.agent.pictureMost", { count: MOST_PICTURES }), tone: "warning" });
       return [...now, ...read].slice(0, MOST_PICTURES);
@@ -551,9 +569,10 @@ export function AgentPanel() {
     // What the task mentions is gathered first, which can take a while.
     setSending(true);
     try {
-      if (await (busy ? sayMore(text, pictures) : startTask(text, undefined, pictures))) {
+      if (await (busy ? sayMore(text, pictures, texts) : startTask(text, undefined, pictures, undefined, texts))) {
         setText("");
         setPictures([]);
+        setTexts([]);
       }
     } finally {
       setSending(false);
@@ -608,6 +627,25 @@ export function AgentPanel() {
           void attach(found);
         }}
       >
+        {texts.length ? (
+          <ul aria-label={t("ai.agent.texts")} className="flex flex-wrap gap-1">
+            {texts.map(({ name }) => (
+              <li key={name} className="flex max-w-full items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 text-xs text-fg-muted">
+                <span className="truncate" title={name}>
+                  {name}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("ai.agent.textRemove", { name })}
+                  onClick={() => setTexts((now) => now.filter((one) => one.name !== name))}
+                  className="rounded-sm text-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X size={10} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {pictures.length ? (
           <ul aria-label={t("ai.agent.pictures")} className="flex flex-wrap gap-1">
             {pictures.map((picture, i) => (
@@ -759,7 +797,7 @@ export function AgentPanel() {
               </Button>
             </div>
           ) : null}
-          {!busy && session && sent(session.usage.total) ? <UsageLine session={session} /> : null}
+          {busy || current === null ? null : <UsageLine session={session} steps={steps} />}
           {busy ? (
             <p className="flex items-center gap-1.5 text-[11px] text-fg-subtle">
               {t("ai.agent.running")}

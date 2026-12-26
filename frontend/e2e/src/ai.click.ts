@@ -447,6 +447,23 @@ test("a session is given another model and tells what it took", async () => {
     await box.press("Enter");
     await window.getByText("Session: 2.5K in, 60 out").waitFor({ timeout: 30_000 });
     assert.deepEqual(asked, ["other", "other"]);
+    // What it cost, once the user says what the model does.
+    assert.equal(await window.getByText(/about/).count(), 0);
+    await choose(page, "File", "Settings…");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("navigation").getByRole("button", { name: "AI", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Currency" }).waitFor();
+    await dialog.getByRole("combobox", { name: "Model", exact: true }).last().click();
+    await page.getByRole("option", { name: /^other · / }).click();
+    await dialog.getByRole("textbox", { name: "Currency" }).fill("¥");
+    await dialog.getByRole("textbox", { name: "Input", exact: true }).fill("1000,0");
+    await dialog.getByRole("textbox", { name: "Output", exact: true }).fill("ten");
+    await dialog.getByText("Give amounts such as 2.5").waitFor();
+    await dialog.getByRole("textbox", { name: "Output", exact: true }).fill("10000");
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "prices.png") });
+    await dialog.getByRole("button", { name: "Save", exact: true }).last().click();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await window.getByText("Session: 2.5K in, 60 out · about ¥3.07").waitFor();
     // Another session begins with it too; the first one's choice comes back with it.
     await window.getByRole("button", { name: "New session" }).click();
     await choice.click();
@@ -731,11 +748,30 @@ test("files are dropped on the agent's composer and opened from its answers", as
     await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some((t) => t.value === "Look at @file:top.txt "));
     await page.getByRole("treeitem", { name: "src" }).first().dragTo(box);
     await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some((t) => /@file:top.txt @folder:src\S* $/.test(t.value)));
+    // From outside the IDE: a text goes along, anything else is said not to.
+    const drop = (name: string, bytes: number[]) =>
+      box.evaluate(
+        (field, [title, content]) => {
+          const data = new DataTransfer();
+          data.items.add(new File([new Uint8Array(content)], title));
+          field.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+        },
+        [name, bytes] as const,
+      );
+    await drop("server.log", [...Buffer.from("boom at 12:30\n")]);
+    await drop("other.log", [...Buffer.from("not this\n")]);
+    await drop("tool.bin", [255, 0, 1]);
+    await page.getByText("Only text files of up to 256 KB can go along").first().waitFor();
+    await window.getByRole("button", { name: "Remove other.log" }).click();
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "dropped.png") });
     await box.press("Enter");
     const links = window.getByRole("link");
     await links.nth(1).waitFor({ timeout: 30_000 });
     assert.deepEqual(await links.allInnerTexts(), ["src/deep/note.txt:2", "src/deep/note.txt"]);
     assert.match(asked, /top\.txt/);
+    assert.match(asked, /server\.log.*boom at 12:30/);
+    assert.doesNotMatch(asked, /not this/);
+    assert.equal(await window.getByRole("list", { name: "Files that go along" }).count(), 0);
     await links.first().click();
     await page.getByRole("tab", { name: "note.txt" }).waitFor();
     await window.getByRole("button", { name: "@file:top.txt" }).click();

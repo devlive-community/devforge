@@ -1372,6 +1372,15 @@
       "contextKnown": "自动：{count}",
       "contextUnknown": "自动",
       "contextInvalid": "请填写不小于 16k 的数字",
+      "prices": "模型价格",
+      "pricesHint": "在你使用的服务中每百万 token 的价格。填写后，Agent 会话会显示大约花费。全部留空即可删除价格。",
+      "price": {
+        "currency": "货币",
+        "input": "输入",
+        "cached": "缓存输入",
+        "output": "输出",
+        "invalid": "请填写金额，例如 2.5"
+      },
       "saveBodies": "在记录中保留 AI 请求的正文",
       "saveBodiesHint": "用于调试。记录始终保留时间、模型、文件和 token 用量；开启后还会保留发送和返回的内容（已去除密钥）。",
       "roles": "模型",
@@ -2179,6 +2188,10 @@
       "pictureRemove": "移除这张图片",
       "pictureUnreadable": "有文件不是可读取的图片",
       "pictureMost": "最多附带 {count} 张图片",
+      "texts": "附带的文件",
+      "textRemove": "移除 {name}",
+      "textUnreadable": "只能附带 256 KB 以内的文本文件和图片",
+      "textMost": "最多附带 {count} 个文件",
       "model": {
         "title": "模型",
         "default": "跟随设置：{model}",
@@ -2207,6 +2220,7 @@
         "emptyHint": "从现在起开始的任务会连同耗时一起记录。"
       },
       "usage": {
+        "cost": "约 {amount}",
         "last": "本次任务：输入 {input} token，输出 {output}",
         "total": "整个会话：输入 {input}，输出 {output}",
         "cached": "整个会话的输入中有 {count} token 来自服务的缓存"

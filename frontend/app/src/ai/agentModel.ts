@@ -45,6 +45,7 @@ export interface Tokens {
 
 /** A request to the model; `id` and `index` when it was one of the agents of a call. */
 export interface ModelRequest {
+  provider?: string;
   model: string;
   ms: number;
   usage?: Tokens;

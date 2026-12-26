@@ -1241,6 +1241,7 @@ impl Agents {
         let sent = send();
         let mut step = json!({
             "kind": "request",
+            "provider": route.provider,
             "model": route.model,
             "ms": u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
         });

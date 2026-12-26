@@ -525,6 +525,25 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.contextSizes",
                         "description": "settings.ai.contextSizesHint", "x-order": 5
                     },
+                    // By "<provider> <model>", for a million tokens; only the page reads it.
+                    "prices": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "input": { "type": "number", "minimum": 0 },
+                                "cached": { "type": "number", "minimum": 0 },
+                                "output": { "type": "number", "minimum": 0 },
+                                "currency": { "type": "string", "maxLength": 8 }
+                            },
+                            "required": ["input", "output"]
+                        },
+                        "default": {},
+                        "x-control": "modelPrices",
+                        "x-group": "models",
+                        "title": "settings.ai.prices",
+                        "description": "settings.ai.pricesHint", "x-order": 7
+                    },
                     "saveBodies": {
                         "type": "boolean", "default": false,
                         "x-group": "models",

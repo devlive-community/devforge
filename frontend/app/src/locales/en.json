@@ -1372,6 +1372,15 @@
       "contextKnown": "Automatic: {count}",
       "contextUnknown": "Automatic",
       "contextInvalid": "A number of at least 16k",
+      "prices": "Prices of models",
+      "pricesHint": "What a million tokens cost at your service. With them, an agent session shows about what it cost. Leave all empty to remove a price.",
+      "price": {
+        "currency": "Currency",
+        "input": "Input",
+        "cached": "Cached input",
+        "output": "Output",
+        "invalid": "Give amounts such as 2.5"
+      },
       "saveBodies": "Keep the text of AI requests in the log",
       "saveBodiesHint": "For debugging. The log always keeps the time, model, files and token use; with this on it also keeps what was sent and answered, after secrets were taken out.",
       "roles": "Models",
@@ -2179,6 +2188,10 @@
       "pictureRemove": "Remove the picture",
       "pictureUnreadable": "A file is not a picture that can be read",
       "pictureMost": "At most {count} pictures go along",
+      "texts": "Files that go along",
+      "textRemove": "Remove {name}",
+      "textUnreadable": "Only text files of up to 256 KB can go along, and pictures",
+      "textMost": "At most {count} files go along",
       "model": {
         "title": "Model",
         "default": "From settings: {model}",
@@ -2207,6 +2220,7 @@
         "emptyHint": "Tasks started from now on are recorded with their times."
       },
       "usage": {
+        "cost": "about {amount}",
         "last": "This task: {input} tokens in, {output} out",
         "total": "Session: {input} in, {output} out",
         "cached": "{count} of the session’s input tokens came from the service’s cache"
