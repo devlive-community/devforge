@@ -42,9 +42,11 @@ A file that is not text says so when you open it, and “Open as text” shows i
 
 ## Translations
 
-`.properties` files that differ only in their language, such as `messages.properties` and `messages_zh_CN.properties`, show beside each other in the **Translations** window. What a language lacks is marked; **Only missing** hides the rest. Click a text to change it: Enter keeps it, Escape does not, Shift+Enter starts a new line, and an emptied text is taken out of that language. **Add Key** and **Add Language** add to the files, and each change can be undone. If a file already writes characters as `\uXXXX`, so do changes to it.
+`.properties` files that differ only in their language, such as `messages.properties` and `messages_zh_CN.properties`, show beside each other in the **Translations** window. So do JSON and YAML files named after their language in a folder such as `locales` or `i18n`: `locales/en.json`, `locales/en/common.json`, or `messages.en.yml`. Keys of nested maps are joined by dots. What a language lacks is marked; **Only missing** hides the rest. Click a text to change it: Enter keeps it, Escape does not, Shift+Enter starts a new line, and an emptied text is taken out of that language. **Add Key** and **Add Language** add to the files, and each change can be undone. If a file already writes characters as `\uXXXX`, so do changes to it.
 
-In Java, Kotlin, and HTML files, a string or `#{…}` that names one of the keys leads to it with Go to Definition, and hovering it shows its texts. Keys are completed inside `getMessage("…")` and similar calls, `"{…}"` messages of constraints, and `#{…}`.
+In Java, Kotlin, HTML, JavaScript, TypeScript, Vue, and Python files, a string or `#{…}` that names one of the keys leads to it with Go to Definition, and hovering it shows its texts. Keys are completed inside `getMessage("…")`, `t("…")` and similar calls, `"{…}"` messages of constraints, and `#{…}`. A key named there that no language has is marked, except where the key is put together as the program runs.
+
+The buttons beside a key show where code uses it, rename it in every language and, if you want, in the code, or remove it.
 
 ## Class and method lines at the top
 
