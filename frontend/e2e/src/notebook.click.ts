@@ -120,3 +120,45 @@ test("cells run in the kernel there is", async (t) => {
     await app.close();
   }
 });
+
+test("mistakes are marked, names lead to their definitions, and variables and exports show the rest", async (t) => {
+  const app = await open({
+    "a.ipynb": notebook(cell("aa", "markdown", "# Title"), cell("bb", "code", "def helper(a):\n    return a * 2"), cell("cc", "code", "total = helper(21)\nprint(totl)")),
+  });
+  const { page, project } = app;
+  try {
+    await show(page);
+    await page.waitForFunction(() => !document.querySelector('[role=combobox][aria-label="Kernel"][disabled]'), null, { timeout: 60_000 });
+    const chosen = (await page.getByRole("combobox", { name: "Kernel" }).textContent()) ?? "";
+    if (chosen.includes("cannot run") || chosen.includes("No kernel")) return t.skip("no kernel on this computer");
+
+    // Found without running anything.
+    const wrong = codeCell(page, 3).locator(".cm-lintRange-warning");
+    await wrong.waitFor({ timeout: 30_000 });
+    assert.equal(await wrong.textContent(), "totl");
+    await page.getByRole("button", { name: "1 problems" }).click();
+    await page.keyboard.type("total");
+    await wrong.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "1 problems" }).waitFor({ state: "detached" });
+
+    const selected = () => page.evaluate(() => getSelection()?.toString());
+    await codeCell(page, 3).getByText("helper").first().click();
+    await page.keyboard.press("F12");
+    await page.waitForFunction(() => document.activeElement?.closest("section")?.getAttribute("aria-label") === "Code cell 2");
+    assert.equal(await selected(), "helper");
+
+    await page.getByRole("button", { name: "Variables" }).click();
+    const variables = page.getByRole("complementary", { name: "Variables" });
+    await variables.getByText("Run a cell to see its variables").waitFor();
+    await page.getByRole("button", { name: "Run all cells" }).click();
+    await variables.getByRole("row", { name: "total int 42" }).waitFor({ timeout: 60_000 });
+
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: "As Markdown with outputs…" }).click();
+    const told = (await page.getByText(/^Exported to /).innerText()).slice("Exported to ".length);
+    assert.match(readFileSync(told, "utf8"), /^# Title\n\n```python\ndef helper[\s\S]*```text\n42\n```\n$/);
+    assert.ok(!told.startsWith(project));
+  } finally {
+    await app.close();
+  }
+});

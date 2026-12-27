@@ -72,6 +72,21 @@ fn cells_run_in_a_real_kernel() {
     );
 
     kernel
+        .run(
+            "v",
+            "import math\nnames = ['a', 'é']\ndef f(): pass\n_own = 1",
+        )
+        .expect("sent");
+    done(&heard, "v");
+    let variables = kernel.variables().expect("variables");
+    let one = |name: &str, kind: &str, size: &str, value: &str| json!({ "name": name, "kind": kind, "size": size, "value": value });
+    let wanted = [
+        one("names", "list", "2", "['a', 'é']"),
+        one("x", "int", "", "20"),
+    ];
+    assert_eq!(variables, json!({ "variables": wanted, "more": 0 }));
+
+    kernel
         .run("b", "print(input('who? ') + '!')")
         .expect("sent");
     loop {

@@ -30,6 +30,8 @@ const AGAIN: Duration = Duration::from_millis(500);
 const END: Duration = Duration::from_secs(3);
 /// How long completions may take; a kernel that runs a cell answers only after it.
 const COMPLETE: Duration = Duration::from_secs(3);
+/// Tells a Python kernel's variables.
+const VARIABLES: &str = include_str!("python/variables.py");
 /// How much of what a kernel that did not start wrote is told.
 const TOLD: usize = 2000;
 
@@ -250,11 +252,12 @@ impl Shared {
     }
 
     fn answered(&self, message: Message) {
-        if message.kind == "execute_reply" {
+        let asked = lock(&self.replies).remove(&message.parent);
+        if let Some(reply) = asked {
+            let _ = reply.send(message.content);
+        } else if message.kind == "execute_reply" {
             let status = text(&message.content["status"]);
             self.note(&message.parent, |run| run.replied = Some(status));
-        } else if let Some(reply) = lock(&self.replies).remove(&message.parent) {
-            let _ = reply.send(message.content);
         }
     }
 
@@ -279,6 +282,10 @@ impl Shared {
             ..
         } = message;
         if kind == "status" {
+            // What the IDE asks for itself is not the user's work.
+            if self.cell(&parent).is_none() {
+                return;
+            }
             let state = text(&content["execution_state"]);
             if state == "idle" {
                 self.note(&parent, |run| run.idle = true);
@@ -555,6 +562,34 @@ impl Kernel {
         let answer = answer.recv_timeout(COMPLETE).ok();
         lock(&self.shared.replies).remove(&id);
         answer
+    }
+
+    /// The variables of a Python kernel; none while a cell runs.
+    pub fn variables(&self) -> Option<Value> {
+        if self.is_busy() {
+            return None;
+        }
+        // JSON of ASCII text is a Python string too. Nothing stays in the user's namespace.
+        let program = json!(VARIABLES).to_string();
+        let tell = format!(
+            "(lambda d: (__import__('builtins').exec({program}, d), d['said'])[1])({{'ns': globals()}})"
+        );
+        let content = json!({
+            "code": "", "silent": true, "store_history": false,
+            "user_expressions": { "said": tell }, "allow_stdin": false, "stop_on_error": false,
+        });
+        let (id, answer) = ask(&self.shared, &self.shell, "execute_request", &content).ok()?;
+        let answer = answer.recv_timeout(COMPLETE).ok();
+        lock(&self.shared.replies).remove(&id);
+        let answer = answer?;
+        let said = answer["user_expressions"]["said"]["data"]["text/plain"].as_str()?;
+        let digits = said.trim_matches('\'').as_bytes();
+        let (pairs, _) = digits.as_chunks::<2>();
+        let bytes: Option<Vec<u8>> = pairs
+            .iter()
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
+            .collect();
+        serde_json::from_slice(&bytes?).ok()
     }
 
     /// Stops the cell that runs, and with it those that wait.

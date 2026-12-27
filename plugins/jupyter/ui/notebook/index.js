@@ -3,6 +3,7 @@
 // them and the design variables.
 
 import { codeName } from "./document.js";
+import { markdown, named, script } from "./export.js";
 import { outputs } from "./output.js";
 import { sessionOf } from "./session.js";
 
@@ -24,6 +25,9 @@ export default function define(sdk) {
     down: ["M12 5v14", "M6 13l6 6 6-6"],
     remove: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13"],
     add: ["M12 5v14", "M5 12h14"],
+    problem: ["M12 4l9 16H3z", "M12 10v4", "M12 17v.01"],
+    variables: ["M8 4c-3 0-3 2-3 4s0 4-2 4c2 0 2 2 2 4s0 4 3 4", "M16 4c3 0 3 2 3 4s0 4 2 4c-2 0-2 2-2 4s0 4-3 4", "M10 10l4 4", "M14 10l-4 4"],
+    export: ["M12 15V4", "M8 8l4-4 4 4", "M5 13v6h14v-6"],
   };
   const icon = (name) =>
     h(
@@ -64,7 +68,7 @@ export default function define(sdk) {
   const LINE = { width: 1, height: 16, margin: "0 6px", background: "var(--df-border)" };
   const TYPES = ["code", "markdown", "raw"].map((value) => ({ value, label: sdk.t(`type.${value}`) }));
 
-  const Cell = memo(function Cell({ session, cell, index, state, asks, selected, editing, language, readonly, onSelect, onRun, onEdit }) {
+  const Cell = memo(function Cell({ session, cell, index, state, asks, selected, editing, language, readonly, found, target, onSelect, onRun, onEdit, onDefinition }) {
     const { key, type, source } = cell;
     const field = useRef(null);
     const box = useRef(null);
@@ -77,6 +81,10 @@ export default function define(sdk) {
       }
       box.current?.scrollIntoView({ block: "nearest" });
     }, [selected, rendered]);
+    useEffect(() => {
+      if (target) field.current?.select(target.from, target.to);
+    }, [target]);
+    const problems = useMemo(() => (found ?? []).map((one) => ({ from: one.from, to: one.to, severity: one.kind === "syntax" ? "error" : "warning", text: problemText(one) })), [found]);
     const complete = useCallback(
       (text, offset) => sdk.backend.call("complete", { path: session.path, text, offset }).catch(() => []),
       [session],
@@ -131,13 +139,72 @@ export default function define(sdk) {
                 "aria-label": label,
                 language: type === "code" ? language : type === "markdown" ? "cell.md" : "cell.txt",
                 field,
-                ...(type === "code" ? { complete, triggers: ["."] } : {}),
+                ...(type === "code" ? { complete, triggers: ["."], problems, onDefinition: (offset) => onDefinition(key, offset) } : {}),
               }),
         type === "code" && cell.outputs.length > 0 && h("div", { role: "group", "aria-label": sdk.t("output.label", { number: index + 1 }), style: { paddingTop: 4 } }, cell.outputs.map((output, i) => h(Output, { key: i, output }))),
         asks && h(Ask, { session, asks }),
       ),
     );
   });
+
+  const problemText = ({ kind, text }) => (kind === "undefined" ? sdk.t("problem.undefined", { name: text }) : sdk.t("problem.syntax", { reason: text }));
+
+  function Export({ session }) {
+    const [open, setOpen] = useState(false);
+    const save = async (made) => {
+      setOpen(false);
+      const { end, text } = made;
+      try {
+        const to = await sdk.saveFile(named(session.path, end));
+        if (!to) return;
+        await sdk.backend.call("export", { path: session.path, to, text });
+        ui.toast({ title: sdk.t("export.done", { path: to }), tone: "success" });
+      } catch (error) {
+        ui.toast({ title: failure(error), tone: "danger" });
+      }
+    };
+    const choice = (label, make) => h(ui.Button, { size: "sm", variant: "ghost", style: { justifyContent: "flex-start" }, onClick: () => void save(make(session.notebook)) }, sdk.t(label));
+    const content = h(
+      "div",
+      { style: { display: "flex", flexDirection: "column", padding: 4, minWidth: 180 } },
+      choice("export.script", script),
+      choice("export.markdown", (notebook) => markdown(notebook, sdk.t("output.picture"))),
+    );
+    return h(ui.Popover, { open, onOpenChange: setOpen, label: sdk.t("export.title"), content }, h(ui.IconButton, { size: "sm", icon: icon("export"), label: sdk.t("export.title") }));
+  }
+
+  const CELL = { padding: "4px 8px", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", borderBottom: "1px solid var(--df-border)" };
+
+  function Variables({ session }) {
+    useEffect(() => session.watchVariables(), [session]);
+    const { variables: told } = session;
+    const running = ["idle", "busy"].includes(session.kernel.state);
+    const empty = !running ? "variables.notRunning" : told === undefined ? null : told === null ? "variables.unknown" : told.variables.length === 0 ? "variables.none" : null;
+    const heads = ["name", "kind", "size", "value"];
+    return h(
+      "aside",
+      { "aria-label": sdk.t("variables.title"), style: { width: "36%", minWidth: 260, maxWidth: 560, display: "flex", flexDirection: "column", borderLeft: "1px solid var(--df-border)", minHeight: 0 } },
+      h("div", { style: { padding: "6px 8px", fontSize: 12, fontWeight: 600, borderBottom: "1px solid var(--df-border)" } }, sdk.t("variables.title")),
+      empty
+        ? h("div", { style: { padding: 12, fontSize: 12, color: "var(--df-fg-muted)" } }, sdk.t(empty))
+        : h(
+            "div",
+            { style: { flex: 1, minHeight: 0, overflow: "auto" } },
+            h(
+              "table",
+              { style: { width: "100%", tableLayout: "fixed", borderCollapse: "collapse", fontSize: 12 } },
+              h("colgroup", null, ["26%", "20%", "16%", "38%"].map((width) => h("col", { key: width, style: { width } }))),
+              h("thead", null, h("tr", null, heads.map((head) => h("th", { key: head, scope: "col", style: { ...CELL, color: "var(--df-fg-muted)", fontWeight: 500 } }, sdk.t(`variables.${head}`))))),
+              h(
+                "tbody",
+                null,
+                (told?.variables ?? []).map((one) => h("tr", { key: one.name }, heads.map((head) => h("td", { key: head, title: one[head], style: { ...CELL, fontFamily: "var(--font-mono)", userSelect: "text" } }, one[head])))),
+              ),
+            ),
+            told?.more > 0 && h("div", { style: { padding: 8, fontSize: 12, color: "var(--df-fg-muted)" } }, sdk.t("variables.more", { count: told.more })),
+          ),
+    );
+  }
 
   function Kernel({ session }) {
     const { list, chosen } = session.kernels;
@@ -174,6 +241,9 @@ export default function define(sdk) {
     const [, redraw] = useReducer((n) => n + 1, 0);
     const [selected, setSelected] = useState(null);
     const [editing, setEditing] = useState(null);
+    /** The place gone to last, `{cell, from, to}`. */
+    const [target, setTarget] = useState(null);
+    const [variables, setVariables] = useState(false);
     useEffect(() => {
       session.listeners.add(redraw);
       const detach = session.attach(file);
@@ -201,6 +271,24 @@ export default function define(sdk) {
       },
       [session],
     );
+    const define = useCallback(
+      async (key, offset) => {
+        try {
+          const found = await session.define(key, offset);
+          if (found?.cell) {
+            setSelected(found.cell);
+            setTarget(found);
+          } else if (found?.path) {
+            sdk.openFile(found.path, { line: found.line - 1, from: found.from, to: found.to });
+          } else {
+            ui.toast({ title: sdk.t("define.none"), tone: "info" });
+          }
+        } catch (error) {
+          ui.toast({ title: failure(error), tone: "danger" });
+        }
+      },
+      [session],
+    );
     const add = (type) => {
       const key = session.add(selected, type);
       if (type === "markdown") setEditing(key);
@@ -220,6 +308,14 @@ export default function define(sdk) {
     const alive = ["starting", "idle", "busy"].includes(session.kernel.state);
     const language = codeName(notebook);
     const code = cells.filter((cell) => cell.type === "code");
+    const problems = code.flatMap((cell) => session.problems.get(cell.key) ?? []);
+    /** Goes to the mistake after the one gone to last. */
+    const nextProblem = () => {
+      const last = problems.findIndex((one) => one.cell === target?.cell && one.from === target.from);
+      const next = problems[(last + 1) % problems.length];
+      setSelected(next.cell);
+      setTarget({ ...next });
+    };
     return h(
       "div",
       { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 } },
@@ -240,13 +336,17 @@ export default function define(sdk) {
           act("restart", "action.restart", () => void session.ask("restart"), { key: "restart", disabled: !alive }),
           act("end", "action.end", () => void session.ask("stop"), { key: "end", disabled: !alive }),
           act("clear", "action.clear", () => session.clear(), { key: "clear", disabled: code.every((cell) => cell.outputs.length === 0 && cell.count === null) }),
+          h("span", { key: "line3", style: LINE }),
         ],
+        act("variables", "variables.title", () => setVariables((shown) => !shown), { "aria-pressed": variables, ...(variables ? { style: { background: "var(--df-active)" } } : {}) }),
+        h(Export, { session }),
+        problems.length > 0 && h(ui.Button, { size: "sm", variant: "ghost", title: sdk.t("problem.next"), onClick: nextProblem }, h("span", { style: { display: "flex", color: "var(--df-warning)" } }, icon("problem")), sdk.t("problem.count", { count: problems.length })),
         h(Kernel, { session }),
       ),
       h(Problem, { session }),
-      h(
+      h("div", { style: { flex: 1, minHeight: 0, display: "flex" } }, h(
         "div",
-        { style: { flex: 1, minHeight: 0, overflow: "auto", padding: "8px 0 80px" } },
+        { style: { flex: 1, minWidth: 0, overflow: "auto", padding: "8px 0 80px" } },
         cells.map((cell, index) =>
           h(Cell, {
             key: cell.key,
@@ -259,13 +359,16 @@ export default function define(sdk) {
             editing: editing === cell.key,
             language,
             readonly,
+            found: session.problems.get(cell.key),
+            target: target?.cell === cell.key ? target : null,
             onSelect: select,
             onRun: run,
             onEdit: edit,
+            onDefinition: define,
           }),
         ),
         cells.length === 0 && h(ui.Empty, { title: sdk.t("notebook.empty") }),
-      ),
+      ), variables && h(Variables, { session })),
     );
   };
 }

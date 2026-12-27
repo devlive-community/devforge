@@ -3,11 +3,12 @@
 //! cells to run, and hears what the kernel answers.
 //!
 //! The page asks `open`, `close`, `kernels`, `choose`, `install`, `run`, `interrupt`, `restart`,
-//! `stop`, `answer` and `complete`, each with the notebook's `path`, and hears `kernel` (its
+//! `stop`, `answer`, `complete`, `variables`, `check`, `define` and `export`, each with the notebook's `path`, and hears `kernel` (its
 //! state), `said` (what a cell printed, that it is done…) and `installed`.
 
 pub mod kernel;
 pub mod kernels;
+pub mod look;
 pub mod message;
 pub mod wire;
 
@@ -70,6 +71,8 @@ struct State {
     /// The kernels of each project, found once.
     kernels: Mutex<HashMap<PathBuf, Vec<kernels::Kernel>>>,
     installing: Mutex<Option<Arc<Mutex<Child>>>>,
+    /// Looks at code without running it, with the interpreter last asked for.
+    look: Mutex<Option<(PathBuf, look::Look)>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -103,6 +106,10 @@ struct Asked {
     cells: Vec<Cell>,
     text: String,
     offset: usize,
+    /// The index of the cell `offset` is in.
+    at: usize,
+    /// Where to write `text`.
+    to: PathBuf,
     refresh: bool,
 }
 
@@ -213,6 +220,19 @@ fn completions(code: &str, answer: &Value) -> Value {
     items.collect()
 }
 
+/// Has the places in `found`, a cell's characters, count as the page does.
+fn placed(found: &mut Value, cells: &[Cell]) {
+    let index = found["cell"].as_u64().and_then(|n| usize::try_from(n).ok());
+    let Some(cell) = index.and_then(|index| cells.get(index)) else {
+        return;
+    };
+    found["cell"] = json!(cell.cell);
+    for key in ["from", "to"] {
+        let at = found[key].as_u64().and_then(|n| usize::try_from(n).ok());
+        found[key] = json!(units(&cell.code, at.unwrap_or(0)));
+    }
+}
+
 fn setting(host: &Host) -> Option<PathBuf> {
     let value = host.setting(OWN_PYTHON).ok().flatten()?;
     let path = value.as_str()?.trim();
@@ -286,6 +306,36 @@ impl JupyterPlugin {
         let own = choice.and_then(|id| all.iter().find(|kernel| kernel.id == id));
         own.or_else(|| kernels::choose(all, &asked.language, &asked.spec))
             .cloned()
+    }
+
+    /// What the program that looks at code answers to `question` about the cells of `asked`;
+    /// null for a notebook that is not in Python.
+    fn look(&self, host: &Host, project: &Path, asked: &Asked, question: Value) -> Result<Value> {
+        let all = self.kernels(host, project, false);
+        let Some(kernel) = self.fitting(&all, asked) else {
+            return Ok(Value::Null);
+        };
+        let program = kernel.argv.first().map(PathBuf::from).unwrap_or_default();
+        let name = program.file_name().unwrap_or_default().to_string_lossy();
+        // Some kernels start with a program that sets up an environment first.
+        if kernel.language != kernels::PYTHON || !name.to_lowercase().starts_with("py") {
+            return Ok(Value::Null);
+        }
+        let mut question = question;
+        let cells: Vec<&str> = asked.cells.iter().map(|cell| cell.code.as_str()).collect();
+        question["cells"] = json!(cells);
+        let mut look = lock(&self.0.look);
+        let (with, mut running) = match look.take() {
+            Some((with, running)) if with == program => (with, running),
+            _ => {
+                let running = look::Look::start(&program)?;
+                (program, running)
+            }
+        };
+        // One that failed is not kept.
+        let answer = running.ask(&question)?;
+        *look = Some((with, running));
+        Ok(answer)
     }
 
     /// Starts the notebook's kernel on a thread of its own, unless it runs or starts already.
@@ -442,6 +492,11 @@ impl JupyterPlugin {
         sessions.retain(|_, s| {
             !s.views.is_empty() || s.kernel.is_some() || !s.kept.is_empty() || s.state == "starting"
         });
+        if sessions.values().all(|session| session.views.is_empty()) {
+            // It may be busy with an answer nobody waits for any more.
+            let this = self.clone();
+            std::thread::spawn(move || drop(lock(&this.0.look).take()));
+        }
     }
 
     fn run(&self, host: &Host, project: &Path, mut asked: Asked) -> Result<()> {
@@ -537,6 +592,7 @@ impl JupyterPlugin {
 
 impl Plugin for JupyterPlugin {
     fn deactivate(&self, _cx: &Cx) -> Result<()> {
+        lock(&self.0.look).take();
         let sessions = std::mem::take(&mut *lock(&self.0.sessions));
         std::thread::scope(|scope| {
             for session in sessions.into_values() {
@@ -675,6 +731,41 @@ impl Plugin for JupyterPlugin {
                 let offset = characters(&asked.text, asked.offset);
                 let answer = kernel().and_then(|kernel| kernel.complete(&asked.text, offset));
                 Ok(answer.map_or_else(|| json!([]), |a| completions(&asked.text, &a)))
+            }
+            // Null when they cannot be told now: a cell runs, or the kernel is not Python.
+            "variables" => Ok(kernel()
+                .and_then(|kernel| kernel.variables())
+                .unwrap_or_default()),
+            "check" => {
+                let mut found = self.look(cx, &project, &asked, json!({ "ask": "check" }))?;
+                for problem in found.as_array_mut().into_iter().flatten() {
+                    placed(problem, &asked.cells);
+                }
+                Ok(found)
+            }
+            "define" => {
+                let code = asked.cells.get(asked.at).map_or("", |cell| &cell.code);
+                let question = json!({
+                    "ask": "define", "cell": asked.at, "at": characters(code, asked.offset),
+                    // Not there: the notebook's code as a file beside it.
+                    "path": path.with_extension("ipynb.py"), "project": project,
+                });
+                let mut found = self.look(cx, &project, &asked, question)?;
+                if found["missing"].is_string() {
+                    return Err(Error::new("jupyter.jedi-missing"));
+                }
+                if found["path"].is_null() {
+                    placed(&mut found, &asked.cells);
+                }
+                Ok(found)
+            }
+            "export" => {
+                std::fs::write(&asked.to, &asked.text).map_err(|e| {
+                    Error::new("jupyter.export-failed")
+                        .with("path", asked.to.display().to_string())
+                        .with("reason", e.to_string())
+                })?;
+                Ok(Value::Null)
             }
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }

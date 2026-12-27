@@ -6,6 +6,8 @@ import { append, change, insert, kernelOf, move, parse, print, randomId, remove,
 
 /** How long what cells print is gathered before it is written. */
 const GATHER_MS = 50;
+/** How long the code rests before it is looked at, or the kernel before its variables are. */
+const REST_MS = 400;
 /** How much text one cell may print into the notebook. */
 const MOST = 2_000_000;
 
@@ -34,6 +36,15 @@ class Session {
     this.clearing = new Set();
     /** Cells that were not run, as the kernel did not start. */
     this.missed = [];
+    /** What is wrong in the code, by cell. */
+    this.problems = new Map();
+    this.checked = "";
+    this.checkTimer = 0;
+    this.checking = false;
+    /** What `variables` answered; undefined before, null when the kernel cannot tell. */
+    this.variables = undefined;
+    this.watching = 0;
+    this.variablesTimer = 0;
     this.listeners = new Set();
     this.version = 0;
     this.stops = [
@@ -72,7 +83,10 @@ class Session {
 
   close() {
     sessions.delete(this.path);
+    this.closed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.checkTimer);
+    clearTimeout(this.variablesTimer);
     for (const stop of this.stops) stop();
     void this.sdk.backend.call("close", { path: this.path, view: this.view }).catch(() => {});
   }
@@ -97,6 +111,71 @@ class Session {
 
   read() {
     this.notebook = parse(this.files[0].text(), this.notebook);
+    this.look();
+  }
+
+  /** The code cells, as the plugin's code takes them. */
+  code() {
+    return (this.notebook?.cells ?? []).filter((cell) => cell.type === "code").map((cell) => ({ cell: cell.key, code: cell.source }));
+  }
+
+  /** Has the code looked at for mistakes once it rests, when it is another than last time. */
+  look() {
+    clearTimeout(this.checkTimer);
+    if (!this.closed) this.checkTimer = setTimeout(() => void this.check(), REST_MS);
+  }
+
+  async check() {
+    // The code changed meanwhile is looked at after the answer.
+    if (this.checking) return this.look();
+    const cells = this.code();
+    const now = JSON.stringify([cells, kernelOf(this.notebook ?? { metadata: {} }), this.kernels.chosen]);
+    if (!this.notebook || now === this.checked) return;
+    this.checked = now;
+    this.checking = true;
+    // Without an answer nothing is marked: the user did not ask for this.
+    const found = await this.sdk.backend.call("check", { path: this.path, view: this.view, ...kernelOf(this.notebook), cells }).catch(() => null);
+    this.checking = false;
+    if (this.closed) return;
+    // One typed in meanwhile keeps its marks, which move with the text, until the next look.
+    const same = new Set(cells.filter(({ cell, code }) => this.cell(cell)?.source === code).map(({ cell }) => cell));
+    const problems = new Map([...this.problems].filter(([cell]) => !same.has(cell) && this.cell(cell)));
+    for (const { cell } of cells) {
+      const own = (found ?? []).filter((one) => one.cell === cell);
+      // Those a cell never had need no change.
+      if (same.has(cell) && (own.length > 0 || this.problems.has(cell))) problems.set(cell, own);
+    }
+    this.problems = problems;
+    this.tell();
+  }
+
+  /** Where what is at `offset` of the cell `key` is defined: a place in a cell or a file. */
+  define(key, offset) {
+    const cells = this.code();
+    const at = cells.findIndex(({ cell }) => cell === key);
+    return this.sdk.backend.call("define", { path: this.path, view: this.view, ...kernelOf(this.notebook), cells, at, offset });
+  }
+
+  /** Keeps `variables` up to date until the stop it returns is called. */
+  watchVariables() {
+    this.watching += 1;
+    this.askVariables();
+    return () => {
+      this.watching -= 1;
+    };
+  }
+
+  askVariables() {
+    clearTimeout(this.variablesTimer);
+    if (this.watching === 0 || this.closed) return;
+    this.variablesTimer = setTimeout(async () => {
+      if (this.states.size > 0 || this.kernel.state !== "idle") return;
+      const told = await this.sdk.backend.call("variables", { path: this.path, view: this.view }).catch(() => null);
+      // A cell that began meanwhile asks again when it is done.
+      if (this.closed || this.states.size > 0) return;
+      this.variables = told;
+      this.tell();
+    }, REST_MS / 2);
   }
 
   get readonly() {
@@ -108,6 +187,7 @@ class Session {
     if (next === this.notebook || this.readonly) return;
     this.notebook = next;
     this.files[0].setText(print(next), group);
+    this.look();
     this.tell();
   }
 
@@ -189,6 +269,7 @@ class Session {
     const answer = await this.ask("kernels", { refresh });
     if (!answer) return;
     this.kernels = { list: answer.kernels, chosen: answer.chosen };
+    this.look();
     this.tell();
   }
 
@@ -252,6 +333,8 @@ class Session {
     if (kind === "kernel") {
       const { state, kernel, error } = news.status;
       this.kernel = { state, kernel, error };
+      if (["starting", "none", "gone", "failed"].includes(state)) this.variables = undefined;
+      if (state === "idle") this.askVariables();
       if (kernel) this.kernels = { ...this.kernels, chosen: kernel.id };
       if (!["starting", "idle", "busy"].includes(state)) this.asks = null;
       // One of those a run in this window started.
@@ -260,6 +343,7 @@ class Session {
     if (kind === "began") this.states.set(key, "running");
     if (kind === "done") {
       this.states.delete(key);
+      this.askVariables();
       this.clearing.delete(key);
       if (this.asks?.cell === key) this.asks = null;
       if (news.status === "aborted") this.missed.push(key);
