@@ -124,6 +124,10 @@ With the **Jupyter Notebook** plugin, an `.ipynb` file opens as its cells. **Tex
 - **Run**: ⌘/Ctrl+Enter runs the cell you are in, Shift+Enter also goes on to the next. The toolbar runs all cells, interrupts, restarts and shuts the kernel down.
 - **Kernel**: chosen at the top right. Without a choice, a notebook runs in the Python of the project, then in the first on this computer that has `ipykernel`. When the one you choose has none, a button installs it. Kernels of other languages that Jupyter knows are listed too.
 - **Output**: text, errors, pictures, tables and Markdown are shown below the cell, and `input()` asks there. Scripts in an output are not run, so interactive charts show their plain form.
+- **Mistakes**: syntax errors, and names no cell defines, are marked in Python cells before you run them. **Problems** in the toolbar goes from one to the next.
+- **Definitions**: F12, or ⌘/Ctrl+click, goes to where a name is defined: in another cell, a file of the project or a library.
+- **Variables**: the toolbar opens a list of what the kernel holds, with types, sizes and values, renewed after each run. Python kernels only.
+- **Export**: as a script, or as Markdown with the outputs and pictures in it.
 - **File**: cells you did not change keep their exact text, so a change stays small in version control. **Edit → Undo** also undoes adding, moving and running cells.
 
 The kernel ends when you close the notebook; cells that are still running finish first.
