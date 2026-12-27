@@ -132,7 +132,7 @@ pub fn short(text: &str) -> String {
 }
 
 /// How a declaration is written, on a line.
-fn header(file: &File, decl: &Decl) -> String {
+pub(crate) fn header(file: &File, decl: &Decl) -> String {
     let end = decl.body.map_or(decl.span.end, |body| body.start);
     let written = Span::new(decl.span.start, end).of(&file.text);
     let written = written.trim_end_matches([';', ',']);
@@ -177,21 +177,21 @@ pub fn hover(world: &World, offset: usize) -> Value {
 }
 
 /// Collects completions for the word at `span`, `typed` so far.
-struct Offers<'w> {
+pub(crate) struct Offers<'w> {
     world: &'w World,
-    span: Span,
-    typed: String,
+    pub span: Span,
+    pub typed: String,
     /// Whether arguments are written already.
     called: bool,
-    items: Vec<Value>,
+    pub items: Vec<Value>,
     names: HashSet<(String, String)>,
-    more: bool,
+    pub more: bool,
 }
 
 impl Offers<'_> {
     /// Whether the letters typed are in `name` in this order, the first at its start or at that
     /// of a word in it.
-    fn fits(&self, name: &str) -> bool {
+    pub fn fits(&self, name: &str) -> bool {
         let name = name.trim_start_matches('$');
         let typed = self.typed.trim_start_matches('$').to_lowercase();
         let Some(first) = typed.chars().next() else {
@@ -209,7 +209,7 @@ impl Offers<'_> {
         })
     }
 
-    fn add(&mut self, label: &str, kind: &str, detail: Option<String>) -> Option<&mut Value> {
+    pub fn add(&mut self, label: &str, kind: &str, detail: Option<String>) -> Option<&mut Value> {
         let key = (label.to_string(), detail.clone().unwrap_or_default());
         if !self.fits(label) || self.names.contains(&key) {
             return None;
@@ -227,7 +227,7 @@ impl Offers<'_> {
         self.items.last_mut()
     }
 
-    fn declared(&mut self, found: &Found, edit: Option<Value>) {
+    pub fn declared(&mut self, found: &Found, edit: Option<Value>) {
         let decl = found.decl();
         let kind = match decl.kind {
             Kind::Class | Kind::Trait => "class",
@@ -278,7 +278,7 @@ impl Offers<'_> {
         let snippet = called && !decl.params.is_empty();
         let insert = match (called, snippet) {
             (true, true) => format!("{name}(${{0}})"),
-            (true, false) => format!("{name}()"),
+            (true, false) if !self.world.current().dialect.bare_calls => format!("{name}()"),
             _ => name.to_string(),
         };
         let doc = decl.doc.clone();
@@ -328,7 +328,7 @@ impl Offers<'_> {
         }
     }
 
-    fn words(&mut self, words: &[&str], kind: &str) {
+    pub fn words(&mut self, words: &[&str], kind: &str) {
         for word in words {
             self.add(word, kind, None);
         }
@@ -351,13 +351,13 @@ fn import(file: &File, full: &str) -> Value {
     json!({ "start": at, "end": at, "insert": insert })
 }
 
-/// What can be written at `offset`: `{items, incomplete}`.
-pub fn complete(world: &World, offset: usize) -> Value {
+/// Completions for the word at `offset`, none yet, and the token before it; none where nothing
+/// is completed, as in comments.
+pub(crate) fn offers(world: &World, offset: usize) -> Option<(Offers<'_>, Option<usize>)> {
     let file = world.current();
-    let nothing = json!({ "items": [] });
     let text = &file.text;
     if !text.is_char_boundary(offset) {
-        return nothing;
+        return None;
     }
     let in_comment = |c: &Span| {
         let line = !c.of(text).starts_with("/*");
@@ -374,7 +374,7 @@ pub fn complete(world: &World, offset: usize) -> Value {
         || file.extra.iter().any(in_extra)
         || file.foreign.iter().any(|span| span.touches(offset))
     {
-        return nothing;
+        return None;
     }
     let is_name =
         |at: &usize| matches!(file.tokens[*at].kind, TokenKind::Word | TokenKind::Variable);
@@ -385,14 +385,12 @@ pub fn complete(world: &World, offset: usize) -> Value {
         && file.kind(last) == Some(TokenKind::Number)
         && file.span(last).end == offset
     {
-        return nothing;
+        return None;
     }
     let span = own.map_or(Span::new(offset, offset), |at| file.span(at));
     let before = file.token_before(span.start);
-    let sign = before.map_or("", |at| file.at(at));
     let next = own.map_or_else(|| before.map_or(0, |b| b + 1), |at| at + 1);
-    let dialect = file.dialect;
-    let mut offers = Offers {
+    let offers = Offers {
         world,
         span,
         typed: text[span.start..offset].to_string(),
@@ -401,6 +399,18 @@ pub fn complete(world: &World, offset: usize) -> Value {
         names: HashSet::new(),
         more: false,
     };
+    Some((offers, before))
+}
+
+/// What can be written at `offset`: `{items, incomplete}`.
+pub fn complete(world: &World, offset: usize) -> Value {
+    let file = world.current();
+    let dialect = file.dialect;
+    let nothing = json!({ "items": [] });
+    let Some((mut offers, before)) = offers(world, offset) else {
+        return nothing;
+    };
+    let sign = before.map_or("", |at| file.at(at));
     let on_object = dialect.on_object.contains(&sign);
     if on_object || dialect.on_type.contains(&sign) {
         let on = before.and_then(|b| b.checked_sub(1));

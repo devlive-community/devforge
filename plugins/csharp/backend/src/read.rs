@@ -112,6 +112,7 @@ pub static CSHARP: Dialect = Dialect {
     own: &[],
     base: "base",
     bare_members: true,
+    bare_calls: false,
     import,
     plain,
 };

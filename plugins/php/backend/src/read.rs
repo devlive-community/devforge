@@ -89,6 +89,7 @@ pub static PHP: Dialect = Dialect {
     own: &["self", "static"],
     base: "parent",
     bare_members: false,
+    bare_calls: false,
     import: |full| format!("use {full};"),
     plain,
 };

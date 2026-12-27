@@ -218,6 +218,8 @@ pub struct Dialect {
     pub base: &'static str,
     /// Whether members are named without the object they belong to.
     pub bare_members: bool,
+    /// Whether what takes nothing is called without parentheses.
+    pub bare_calls: bool,
     /// The statement importing a type by its whole name.
     pub import: fn(&str) -> String,
     /// Where a comment's signs are taken off, what is left.

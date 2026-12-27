@@ -6,8 +6,10 @@
 //! type an expression has as far as the declarations say; [`service`] answers completion,
 //! definition and hover from it, [`structure`] colors, folds and the outline.
 //!
-//! It knows no language: what differs is told by a [`Dialect`].
+//! It knows no language: what differs is told by a [`Dialect`]. For languages that write no types,
+//! [`dynamic`] answers instead of [`service`], with what a language can tell of an expression.
 
+pub mod dynamic;
 pub mod file;
 pub mod service;
 pub mod structure;
