@@ -1,6 +1,7 @@
-//! The translations of a project: `.properties` files that differ only in the language at the
-//! end of their name, `messages.properties` and `messages_zh_CN.properties`, are one
-//! [`Bundle`]. What the Translations window shows and changes, and what code that names a key
+//! The translations of a project: files that differ only in their language are one [`Bundle`].
+//! `.properties` files have it at the end of their name, `messages.properties` and
+//! `messages_zh_CN.properties`; JSON and YAML files there too, or as their whole name,
+//! `locales/en.json`, or that of their folder, `locales/en/common.json`. What the Translations window shows and changes, and what code that names a key
 //! completes, leads to and shows about it (the language service `translations`).
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -8,9 +9,12 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
-use devforge_properties_ide::{Entry, entries, escape_key, escape_value};
+use devforge_properties_ide::Entry;
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+use crate::texts::{File, Format, Refused};
+use crate::usages::{self, named};
 
 /// Folders with nothing written by hand.
 const PASSED_OVER: [&str; 7] = [
@@ -26,6 +30,19 @@ const PASSED_OVER: [&str; 7] = [
 const MOST_FOLDERS: usize = 20_000;
 /// Names that are translations even with a single language.
 const KNOWN: [&str; 2] = ["messages", "ValidationMessages"];
+/// Folders whose JSON and YAML files are translations when they are named after a language.
+const FOLDERS: [&str; 10] = [
+    "i18n",
+    "l10n",
+    "lang",
+    "langs",
+    "language",
+    "languages",
+    "locale",
+    "locales",
+    "messages",
+    "translations",
+];
 
 /// Reads the text of a file, as the editor holds it when it is open there.
 pub trait Files {
@@ -44,8 +61,32 @@ pub struct Translation {
 pub struct Bundle {
     pub folder: PathBuf,
     pub name: String,
-    /// The one without a language first.
+    pub format: Format,
+    /// The one without a language first, or the English one.
     pub files: Vec<Translation>,
+    /// What stands before and after the language in the paths of the files.
+    around: (String, String),
+}
+
+impl Bundle {
+    /// What the window calls it by.
+    fn id(&self) -> PathBuf {
+        self.folder.join(&self.name)
+    }
+
+    /// Whether a new language is written with `-`, as most of the others are.
+    fn hyphens(&self) -> bool {
+        self.format != Format::Properties && !self.files.iter().any(|f| f.language.contains('_'))
+    }
+}
+
+/// `file` of a bundle in `format`, whose text is `text`.
+fn read<'a>(format: Format, file: &'a Translation, text: &'a str) -> File<'a> {
+    File {
+        format,
+        language: &file.language,
+        text,
+    }
 }
 
 /// `messages_zh_CN` as `messages` and `zh_CN`.
@@ -82,9 +123,30 @@ pub fn is_language(text: &str) -> bool {
     parts.next().is_none()
 }
 
-/// The bundles under `project`, in the order of their paths.
-pub fn find(project: &Path) -> Vec<Bundle> {
-    let mut groups: BTreeMap<(PathBuf, String), Vec<Translation>> = BTreeMap::new();
+/// Whether a JSON or YAML file or folder of this name is one language's: `en`, `zh-CN`, `pt-br`.
+fn names_language(name: &str) -> bool {
+    let name = name.replace('-', "_");
+    // Three letters are a word more often than a language.
+    let short = name
+        .split('_')
+        .next()
+        .is_some_and(|l| l.len() == 2 || l == "fil");
+    let region = name.rsplit_once('_').is_some_and(|(language, region)| {
+        is_language(language)
+            && region.bytes().all(|b| b.is_ascii_lowercase())
+            && (region.len() == 2 || region.len() == 4)
+    });
+    short && (is_language(&name) || region)
+}
+
+fn file_name(path: &Path) -> &str {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+}
+
+/// Calls `found` with every file of `project` that is not in a folder passed over.
+pub(crate) fn walk(project: &Path, found: &mut dyn FnMut(PathBuf)) {
     let mut left = vec![project.to_path_buf()];
     let mut seen = 0;
     while let Some(folder) = left.pop() {
@@ -92,47 +154,129 @@ pub fn find(project: &Path) -> Vec<Bundle> {
         if seen > MOST_FOLDERS {
             break;
         }
-        for entry in std::fs::read_dir(&folder)
-            .into_iter()
-            .flatten()
-            .filter_map(|entry| entry.ok())
-        {
-            let name = entry.file_name().to_string_lossy().into_owned();
+        let entries = std::fs::read_dir(&folder).into_iter().flatten();
+        for entry in entries.filter_map(|entry| entry.ok()) {
+            let name = entry.file_name();
             let Ok(kind) = entry.file_type() else {
                 continue;
             };
             if kind.is_dir() {
-                if !name.starts_with('.') && !PASSED_OVER.contains(&name.as_str()) {
+                let name = name.to_string_lossy();
+                if !name.starts_with('.') && !PASSED_OVER.contains(&&*name) {
                     left.push(entry.path());
                 }
-            } else if let Some(stem) = name.strip_suffix(".properties") {
-                let (base, language) = split(stem);
-                groups
-                    .entry((folder.clone(), base.to_string()))
-                    .or_default()
-                    .push(Translation {
-                        path: entry.path(),
-                        language: language.to_string(),
-                    });
+            } else {
+                found(entry.path());
             }
         }
     }
+}
+
+/// Where a file belongs: its bundle's folder and name, its language, whether one language alone
+/// is enough, and what is around the language in its path.
+struct Place {
+    folder: PathBuf,
+    name: String,
+    language: String,
+    alone: bool,
+    around: (String, String),
+}
+
+fn place_of(path: &Path, format: Format) -> Option<Place> {
+    let folder = path.parent()?;
+    let stem = path.file_stem()?.to_str()?;
+    let end = format!(".{}", path.extension()?.to_str()?);
+    let before = |folder: &Path, name: &str| folder.join(name).to_string_lossy().into_owned();
+    if format == Format::Properties {
+        let (base, language) = split(stem);
+        return Some(Place {
+            folder: folder.to_path_buf(),
+            name: base.to_string(),
+            language: language.to_string(),
+            alone: KNOWN.contains(&base),
+            around: (before(folder, &format!("{base}_")), end),
+        });
+    }
+    let known = |folder: &Path| FOLDERS.contains(&file_name(folder).to_lowercase().as_str());
+    if names_language(stem) {
+        return known(folder).then(|| Place {
+            folder: folder.parent().unwrap_or(folder).to_path_buf(),
+            name: file_name(folder).to_string(),
+            language: stem.to_string(),
+            alone: true,
+            around: (before(folder, ""), end),
+        });
+    }
+    let outer = folder.parent().unwrap_or(folder);
+    if names_language(file_name(folder)) && known(outer) {
+        let after = Path::new("").join(path.file_name()?);
+        return Some(Place {
+            folder: outer.to_path_buf(),
+            name: stem.to_string(),
+            language: file_name(folder).to_string(),
+            alone: true,
+            around: (
+                before(outer, ""),
+                format!("{}{}", std::path::MAIN_SEPARATOR, after.display()),
+            ),
+        });
+    }
+    let mut cuts = stem.match_indices(['.', '_']).filter(|(at, _)| *at > 0);
+    let (at, _) = cuts.find(|(at, _)| names_language(&stem[at + 1..]))?;
+    let base = &stem[..at];
+    (known(folder) || KNOWN.contains(&base) || FOLDERS.contains(&base)).then(|| Place {
+        folder: folder.to_path_buf(),
+        name: base.to_string(),
+        language: stem[at + 1..].to_string(),
+        alone: known(folder),
+        around: (before(folder, &stem[..=at]), end),
+    })
+}
+
+/// The bundles under `project`, in the order of their paths.
+pub fn find(project: &Path) -> Vec<Bundle> {
+    let mut groups: BTreeMap<(PathBuf, String, Format), (Bundle, bool)> = BTreeMap::new();
+    walk(project, &mut |path| {
+        let Some(format) = Format::of(&path) else {
+            return;
+        };
+        let Some(place) = place_of(&path, format) else {
+            return;
+        };
+        let key = (place.folder.clone(), place.name.clone(), format);
+        let (bundle, alone) = groups.entry(key).or_insert_with(|| {
+            let bundle = Bundle {
+                folder: place.folder,
+                name: place.name,
+                format,
+                files: Vec::new(),
+                around: place.around,
+            };
+            (bundle, false)
+        });
+        *alone |= place.alone;
+        bundle.files.push(Translation {
+            path,
+            language: place.language,
+        });
+    });
     groups
-        .into_iter()
-        .filter(|((_, name), files)| files.len() > 1 || KNOWN.contains(&name.as_str()))
-        .map(|((folder, name), mut files)| {
-            files.sort_by(|a, b| a.language.cmp(&b.language));
-            Bundle {
-                folder,
-                name,
-                files,
-            }
+        .into_values()
+        .filter(|(bundle, alone)| bundle.files.len() > 1 || *alone)
+        .map(|(mut bundle, _)| {
+            bundle.files.sort_by_cached_key(|file| {
+                let first = file.language.is_empty() || file.language.starts_with("en");
+                let first =
+                    first && (bundle.format != Format::Properties || file.language.is_empty());
+                (!first, file.language.clone(), file.path.clone())
+            });
+            bundle
         })
         .collect()
 }
 
 /// Zero-based line and UTF-16 columns of bytes `range` of `text`.
-fn place(text: &str, range: &Range<usize>) -> Value {
+pub(crate) fn place(text: &str, range: &Range<usize>) -> Value {
     let line_start = text[..range.start].rfind('\n').map_or(0, |p| p + 1);
     let line_end = text[range.start..]
         .find('\n')
@@ -155,7 +299,7 @@ pub fn view(project: &Path, files: &dyn Files) -> Value {
             let mut keys: BTreeMap<String, Vec<Value>> = BTreeMap::new();
             for (column, file) in bundle.files.iter().enumerate() {
                 let text = files.text(&file.path).unwrap_or_default();
-                for entry in entries(&text) {
+                for entry in read(bundle.format, file, &text).entries() {
                     let cells = keys.entry(entry.key.clone()).or_insert_with(|| {
                         order.push(entry.key.clone());
                         vec![Value::Null; bundle.files.len()]
@@ -174,7 +318,7 @@ pub fn view(project: &Path, files: &dyn Files) -> Value {
                 .strip_prefix(project)
                 .unwrap_or(&bundle.folder);
             json!({
-                "id": bundle.folder.join(&bundle.name),
+                "id": bundle.id(),
                 "name": bundle.name,
                 "folder": folder,
                 "files": bundle.files.iter()
@@ -204,226 +348,190 @@ pub enum Change {
         key: String,
         text: String,
     },
+    /// The key called `to` in every file, and in the code that surely names it if `code`.
+    Rename {
+        bundle: PathBuf,
+        key: String,
+        to: String,
+        code: bool,
+    },
     /// The key taken out of every file.
     Remove { bundle: PathBuf, key: String },
     /// A file for one more language.
     Language { bundle: PathBuf, language: String },
 }
 
+/// What could not be done to the file at `path`.
+fn refused(path: &Path, refused: Refused) -> Error {
+    match refused {
+        Refused::Broken => {
+            Error::new("translations.unreadable").with("path", file_name(path).to_string())
+        }
+        Refused::Taken(key) => Error::new("translations.key-taken").with("key", key),
+    }
+}
+
 /// The change set that makes `change`, for `sdk.applyChanges`.
 pub fn change(project: &Path, change: Change, files: &dyn Files) -> Result<Value> {
     let (Change::Set { bundle: id, .. }
     | Change::Add { bundle: id, .. }
+    | Change::Rename { bundle: id, .. }
     | Change::Remove { bundle: id, .. }
     | Change::Language { bundle: id, .. }) = &change;
     let bundle = find(project)
         .into_iter()
-        .find(|bundle| bundle.folder.join(&bundle.name) == *id)
+        .find(|bundle| bundle.id() == *id)
         .ok_or_else(|| Error::new("translations.gone"))?;
-    let text_of = |path: &Path| files.text(path).unwrap_or_default();
+    let format = bundle.format;
+    let texts: Vec<String> = bundle
+        .files
+        .iter()
+        .map(|file| files.text(&file.path).unwrap_or_default())
+        .collect();
+    let all: Vec<File<'_>> = bundle
+        .files
+        .iter()
+        .zip(&texts)
+        .map(|(file, text)| read(format, file, text))
+        .collect();
+    let has = |key: &str| all.iter().any(|f| f.entries().iter().any(|e| e.key == key));
+    let flat = all.iter().find_map(File::flat).unwrap_or(false);
+    let wanted = |key: &str| {
+        let key = key.trim().to_string();
+        if key.is_empty() {
+            Err(Error::new("translations.key-missing"))
+        } else if has(&key) {
+            Err(Error::new("translations.key-exists").with("key", key))
+        } else {
+            Ok(key)
+        }
+    };
     let (title, key, changes) = match change {
         Change::Set {
             path, key, text, ..
         } => {
-            if !bundle.files.iter().any(|file| file.path == path) {
-                return Err(Error::new("translations.gone"));
-            }
-            let own = text_of(&path);
-            let edits = match text {
+            let at = bundle.files.iter().position(|file| file.path == path);
+            let own = all[at.ok_or_else(|| Error::new("translations.gone"))?];
+            let new = match text {
                 Some(text) => {
                     // A new key goes where the file most like it has it.
-                    let order: Vec<String> = bundle
-                        .files
+                    let order: Vec<String> = all
                         .iter()
-                        .filter(|file| file.path != path)
-                        .map(|file| entries(&text_of(&file.path)))
+                        .zip(&bundle.files)
+                        .filter(|(_, file)| file.path != path)
+                        .map(|(other, _)| other.entries())
                         .find(|all| all.iter().any(|entry| entry.key == key))
                         .map(|all| all.into_iter().map(|entry| entry.key).collect())
                         .unwrap_or_default();
-                    vec![set(&own, &key, &text, &order)]
+                    let new = own.set(&key, &text, &order, flat);
+                    new.map_err(|why| refused(&path, why))?
                 }
-                None => remove(&own, &key),
+                None => own.remove(&key).unwrap_or_else(|| own.text.to_string()),
             };
-            ("translations.change.set", key, vec![edit(&path, edits)])
+            (
+                "translations.change.set",
+                key,
+                vec![edit(&path, own.text, &new)],
+            )
         }
         Change::Add { key, text, .. } => {
-            let key = key.trim().to_string();
-            if key.is_empty() {
-                return Err(Error::new("translations.key-missing"));
-            }
+            let key = wanted(&key)?;
             let first = &bundle.files[0].path;
-            if bundle
-                .files
-                .iter()
-                .any(|file| entries(&text_of(&file.path)).iter().any(|e| e.key == key))
-            {
-                return Err(Error::new("translations.key-exists").with("key", key));
+            let new = all[0].set(&key, &text, &[], flat);
+            let new = new.map_err(|why| refused(first, why))?;
+            (
+                "translations.change.add",
+                key,
+                vec![edit(first, all[0].text, &new)],
+            )
+        }
+        Change::Rename { key, to, code, .. } => {
+            let to = wanted(&to)?;
+            let mut changes = Vec::new();
+            for (own, file) in all.iter().zip(&bundle.files) {
+                if let Some(new) = own.rename(&key, &to) {
+                    let new = new.map_err(|why| refused(&file.path, why))?;
+                    changes.push(edit(&file.path, own.text, &new));
+                }
             }
-            let edits = vec![set(&text_of(first), &key, &text, &[])];
-            ("translations.change.add", key, vec![edit(first, edits)])
+            if code {
+                changes.extend(usages::renamed(project, &key, &to, files));
+            }
+            ("translations.change.rename", to, changes)
         }
         Change::Remove { key, .. } => {
-            let changes = bundle
-                .files
+            let changes = all
                 .iter()
-                .map(|file| (&file.path, remove(&text_of(&file.path), &key)))
-                .filter(|(_, edits)| !edits.is_empty())
-                .map(|(path, edits)| edit(path, edits))
+                .zip(&bundle.files)
+                .filter_map(|(own, file)| Some(edit(&file.path, own.text, &own.remove(&key)?)))
                 .collect();
             ("translations.change.remove", key, changes)
         }
         Change::Language { language, .. } => {
-            let language = language.trim().replace('-', "_");
-            if !is_language(&language) {
-                return Err(Error::new("translations.language-invalid").with("language", language));
+            let given = language.trim().replace('-', "_");
+            if !is_language(&given) {
+                return Err(Error::new("translations.language-invalid").with("language", given));
             }
-            if bundle.files.iter().any(|file| file.language == language) {
-                return Err(Error::new("translations.language-exists").with("language", language));
+            let same = |file: &&Translation| file.language.replace('-', "_") == given;
+            if bundle.files.iter().any(|file| same(&file)) {
+                return Err(Error::new("translations.language-exists").with("language", given));
             }
-            let path = bundle
-                .folder
-                .join(format!("{}_{language}.properties", bundle.name));
-            let create = json!({ "path": path, "kind": "create", "text": "" });
+            let language = if bundle.hyphens() {
+                given.replace('_', "-")
+            } else {
+                given
+            };
+            let (before, after) = &bundle.around;
+            let path = format!("{before}{language}{after}");
+            let text = match format {
+                Format::Json => "{}\n".to_string(),
+                Format::Yaml if all.iter().any(File::rooted) => format!("{language}:\n"),
+                _ => String::new(),
+            };
+            let create = json!({ "path": path, "kind": "create", "text": text });
             ("translations.change.language", language, vec![create])
         }
     };
     Ok(json!({ "title": title, "titleParams": { "name": key }, "changes": changes }))
 }
 
-fn edit(path: &Path, edits: Vec<Value>) -> Value {
-    json!({ "path": path, "kind": "edit", "edits": edits })
-}
-
-/// Whether what is not ASCII is written as `\uXXXX` in `text`.
-fn escapes(text: &str) -> bool {
-    text.is_ascii() && text.contains("\\u")
-}
-
-/// The edit that gives `key` the text `value`; a key not there yet goes beside the one next to
-/// it in `order`.
-fn set(text: &str, key: &str, value: &str, order: &[String]) -> Value {
-    let all = entries(text);
-    let written = escape_value(value, escapes(text));
-    // Given twice, the later one counts.
-    if let Some(entry) = all.iter().rev().find(|entry| entry.key == key) {
-        let Range { start, end } = entry.value_range.clone();
-        // A key alone on its line has no separator yet.
-        let lead = if entry.separated { "" } else { "=" };
-        return json!({ "start": start, "end": end, "old": &text[start..end], "text": format!("{lead}{written}") });
-    }
-    let line = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let spaced = all
-        .first()
-        .is_some_and(|entry| text[entry.key_range.end..].starts_with(" = "));
-    let property = format!(
-        "{}{}{written}",
-        escape_key(key, escapes(text)),
-        if spaced { " = " } else { "=" }
-    );
-    let there = |other: &String| all.iter().rev().find(|entry| entry.key == *other);
-    let at = order.iter().position(|other| other == key);
-    let before = at.and_then(|at| order[..at].iter().rev().find_map(there));
-    let after = at.and_then(|at| order[at + 1..].iter().find_map(there));
-    let (at, new) = match (before, after) {
-        (Some(entry), _) => (entry.value_range.end, format!("{line}{property}")),
-        (None, Some(entry)) => {
-            let start = text[..entry.key_range.start]
-                .rfind('\n')
-                .map_or(0, |p| p + 1);
-            (start, format!("{property}{line}"))
-        }
-        (None, None) if text.is_empty() || text.ends_with('\n') => {
-            (text.len(), format!("{property}{line}"))
-        }
-        (None, None) => (text.len(), format!("{line}{property}{line}")),
-    };
-    json!({ "start": at, "end": at, "old": "", "text": new })
-}
-
-/// The edits that take the lines of `key` out.
-fn remove(text: &str, key: &str) -> Vec<Value> {
-    entries(text)
-        .into_iter()
-        .filter(|entry| entry.key == key)
-        .map(|entry| {
-            let start = text[..entry.key_range.start]
-                .rfind('\n')
-                .map_or(0, |p| p + 1);
-            let end = text[entry.value_range.end..]
-                .find('\n')
-                .map_or(text.len(), |p| entry.value_range.end + p + 1);
-            json!({ "start": start, "end": end, "old": &text[start..end], "text": "" })
-        })
-        .collect()
-}
-
-/// A key named in code: where it is written.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Named {
-    range: Range<usize>,
-    /// Surely a key, rather than some text that may be one.
-    sure: bool,
-}
-
-/// What a call that takes a key is named in front of its first argument.
-const CALLS: [&str; 5] = [
-    "getMessage(",
-    "getString(",
-    "message(",
-    "msg(",
-    "translate(",
-];
-
-/// The key written at `offset` of `text`: in a page `#{key}` or `#{key(…)}`, in other code a
-/// string, whole or as the `{key}` of a constraint's message.
-fn named(path: &Path, text: &str, offset: usize) -> Option<Named> {
-    if offset > text.len() || !text.is_char_boundary(offset) {
-        return None;
-    }
-    let line = text[..offset].rfind('\n').map_or(0, |p| p + 1);
-    let line_end = text[offset..].find('\n').map_or(text.len(), |p| offset + p);
-    let is_key = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '-');
-    let end = offset
-        + text[offset..line_end]
-            .find(|c| !is_key(c))
-            .unwrap_or(line_end - offset);
-    let start = text[line..offset].rfind(|c| !is_key(c)).map_or(line, |p| {
-        p + line + text[line + p..].chars().next().map_or(1, char::len_utf8)
-    });
-    let before = &text[line..start];
-    if path
-        .extension()
-        .is_some_and(|extension| extension == "html" || extension == "htm")
-    {
-        return before.ends_with("#{").then_some(Named {
-            range: start..end,
-            sure: true,
-        });
-    }
-    let after = &text[end..line_end];
-    if let Some(before) = before.strip_suffix("\"{") {
-        // `@NotNull(message = "{key}")`
-        return before.trim_end().ends_with('=').then_some(Named {
-            range: start..end,
-            sure: true,
-        });
-    }
-    let before = before.strip_suffix('"')?;
-    let sure = CALLS.iter().any(|call| before.trim_end().ends_with(call));
-    (sure || after.starts_with('"')).then_some(Named {
-        range: start..end,
-        sure,
-    })
+/// The change of the file at `path` from `old` to `new`: what is between what both start and
+/// end with.
+fn edit(path: &Path, old: &str, new: &str) -> Value {
+    let same = |(a, b): &(char, char)| a == b;
+    let start: usize = old
+        .chars()
+        .zip(new.chars())
+        .take_while(same)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    let (rest, put) = (&old[start..], &new[start..]);
+    let tail: usize = rest
+        .chars()
+        .rev()
+        .zip(put.chars().rev())
+        .take_while(same)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    let end = old.len() - tail;
+    let edit = json!({ "start": start, "end": end, "old": &old[start..end], "text": &put[..put.len() - tail] });
+    json!({ "path": path, "kind": "edit", "edits": [edit] })
 }
 
 /// The keys of `project` with where each is given: file and entry.
 fn all(project: &Path, files: &dyn Files) -> Vec<(Translation, Entry)> {
     find(project)
         .into_iter()
-        .flat_map(|bundle| bundle.files)
-        .flat_map(|file| {
+        .flat_map(|bundle| {
+            bundle
+                .files
+                .into_iter()
+                .map(move |file| (bundle.format, file))
+        })
+        .flat_map(|(format, file)| {
             let text = files.text(&file.path).unwrap_or_default();
-            entries(&text)
+            read(format, &file, &text)
+                .entries()
                 .into_iter()
                 .map(|entry| (file.clone(), entry))
                 .collect::<Vec<_>>()
@@ -497,6 +605,60 @@ pub fn in_code(
         .collect();
     let lines: Vec<String> = lines.into_iter().collect();
     json!({ "markdown": lines.join("\n"), "start": start, "end": end })
+}
+
+/// What `check` of a file checker answers for the code in `text`: the keys it surely names that
+/// no language has.
+pub fn check(project: &Path, path: &Path, text: &str, files: &dyn Files) -> Value {
+    let named = usages::keys(path, text);
+    if named.is_empty() {
+        return json!({ "findings": [] });
+    }
+    let scripts = usages::is_script(path);
+    // Code in a script reads other files than Java does.
+    let bundles: Vec<Bundle> = find(project)
+        .into_iter()
+        .filter(|bundle| !scripts || bundle.format != Format::Properties)
+        .collect();
+    let mut known: BTreeSet<String> = BTreeSet::new();
+    for bundle in &bundles {
+        for file in &bundle.files {
+            let text = files.text(&file.path).unwrap_or_default();
+            let entries = read(bundle.format, file, &text).entries();
+            for Entry { key, .. } in entries {
+                // Some libraries put the file's name in front.
+                known.insert(format!("{}.{key}", bundle.name));
+                known.insert(key);
+            }
+        }
+    }
+    if known.is_empty() {
+        return json!({ "findings": [] });
+    }
+    let there = |key: &str| {
+        let more = known
+            .range(key.to_string()..)
+            .take_while(|k| k.starts_with(key));
+        // Itself, what is in it, or its forms: `item_one`, `item_other`.
+        more.into_iter()
+            .any(|k| matches!(k[key.len()..].chars().next(), None | Some('.' | '_')))
+    };
+    let findings: Vec<Value> = named
+        .into_iter()
+        .filter(|range| !there(&text[range.clone()]))
+        .map(|range| {
+            let start = text[..range.start].rfind('\n').map_or(0, |p| p + 1);
+            json!({
+                "line": text[..range.start].matches('\n').count() + 1,
+                "column": text[start..range.start].chars().count() + 1,
+                "length": text[range.clone()].chars().count(),
+                "severity": "warning",
+                "key": "translations.unknown",
+                "params": { "key": &text[range] },
+            })
+        })
+        .collect();
+    json!({ "findings": findings })
 }
 
 /// The first line of `value`, not too long.

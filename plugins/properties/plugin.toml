@@ -16,7 +16,7 @@ platform = ">=0.1.0, <2.0.0"
 
 # Which project a file belongs to is known from its opening.
 [activation]
-on = ["workspaceContains:**/messages*.properties", "workspaceContains:**/ValidationMessages*.properties", "workspaceContains:**/*_??.properties"]
+on = ["workspaceContains:**/messages*.properties", "workspaceContains:**/ValidationMessages*.properties", "workspaceContains:**/*_??.properties", "workspaceContains:**/locales/**", "workspaceContains:**/locale/**", "workspaceContains:**/i18n/**", "workspaceContains:**/lang/*.json", "workspaceContains:**/translations/*.json", "workspaceContains:**/messages.*.json"]
 
 # How properties files write comments, for the id index. Only `#`: `!` is common inside values.
 [[extensions."org.devlive.devforge.platform.language"]]
@@ -32,7 +32,7 @@ impl = "properties"
 extensions = [".properties"]
 
 # Files that differ only in their language, such as messages.properties and
-# messages_de.properties, beside each other: what is missing shows, texts are changed in place.
+# messages_de.properties or locales/en.json and locales/de.json, beside each other: what is missing shows, texts are changed in place.
 [[extensions."org.devlive.devforge.platform.toolWindow"]]
 id = "translations"
 anchor = "bottom"
@@ -69,6 +69,48 @@ impl = "translations"
 capabilities = ["completion", "definition", "hover"]
 triggers = ["{"]
 adds = true
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "translations-javascript"
+language = "javascript"
+extensions = [".js", ".mjs", ".cjs", ".jsx"]
+impl = "translations"
+capabilities = ["completion", "definition", "hover"]
+triggers = ["\"", "'", "."]
+adds = true
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "translations-typescript"
+language = "typescript"
+extensions = [".ts", ".mts", ".cts", ".tsx"]
+impl = "translations"
+capabilities = ["completion", "definition", "hover"]
+triggers = ["\"", "'", "."]
+adds = true
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "translations-vue"
+language = "vue"
+extensions = [".vue"]
+impl = "translations"
+capabilities = ["completion", "definition", "hover"]
+triggers = ["\"", "'", "."]
+adds = true
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "translations-python"
+language = "python"
+extensions = [".py"]
+impl = "translations"
+capabilities = ["completion", "definition", "hover"]
+triggers = ["\"", "'", "."]
+adds = true
+
+# Keys code names that no language has.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "translations"
+impl = "translations"
+extensions = [".java", ".kt", ".html", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte"]
 
 [permissions]
 ui = ["toolwindow", "ui-module"]

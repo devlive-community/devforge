@@ -65,3 +65,43 @@ test("translations are filled in beside each other, and code leads to them", asy
     await app.close();
   }
 });
+
+test("JSON translations are renamed with the code that names them, and unknown keys are told", async () => {
+  const app = await open({
+    "src/locales/en.json": '{\n  "order": {\n    "paid": "Paid"\n  }\n}\n',
+    "src/locales/zh-CN.json": '{\n  "order": {}\n}\n',
+    "src/a.ts": 'import i18n from "i18n";\n\nexport const paid = i18n.t("order.paid");\nexport const gone = i18n.t("order.gone");\n',
+  });
+  const { page } = app;
+  const read = (path: string) => readFileSync(join(app.project, path), "utf8");
+  const until = async (path: string, wanted: string) => {
+    for (let i = 0; i < 100 && read(path) !== wanted; i++) await page.waitForTimeout(100);
+    assert.equal(read(path), wanted);
+  };
+  try {
+    await toolWindow(page, "Translations");
+    const table = page.getByRole("table", { name: "locales" });
+    await table.getByRole("cell", { name: "order.paid zh-CN", exact: true }).click();
+    await page.keyboard.type("已付");
+    await page.keyboard.press("Enter");
+    await until("src/locales/zh-CN.json", '{\n  "order": {\n    "paid": "已付"\n  }\n}\n');
+
+    await page.getByRole("button", { name: "Rename order.paid" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Also change 1 place in code").waitFor();
+    await dialog.getByRole("textbox", { name: "New key" }).fill("order.done");
+    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await until("src/locales/en.json", '{\n  "order": {\n    "done": "Paid"\n  }\n}\n');
+    await until("src/a.ts", 'import i18n from "i18n";\n\nexport const paid = i18n.t("order.done");\nexport const gone = i18n.t("order.gone");\n');
+
+    await page.getByRole("button", { name: "Uses of order.done in Code" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /i18n\.t\("order\.done"\)/ }).click();
+    const wrong = page.locator(".cm-lintRange-warning", { hasText: "order.gone" });
+    await wrong.waitFor();
+    await wrong.hover();
+    await page.locator(".cm-diagnostic", { hasText: "No language has the key order.gone" }).waitFor();
+  } finally {
+    await app.close();
+  }
+});

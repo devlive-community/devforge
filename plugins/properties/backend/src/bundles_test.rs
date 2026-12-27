@@ -196,3 +196,92 @@ fn code_that_names_a_key_leads_to_it() {
     assert_eq!(shown["markdown"], "- `de` Bezahlt\n- `–` Paid \\*now\\*");
     assert_eq!(ask("hover", "A.java", "var k = \"or|\";"), Value::Null);
 }
+
+#[test]
+fn json_and_yaml_files_are_bundles_by_their_places() {
+    let dir = project(&[
+        ("ui/src/locales/zh-CN.json", "{\"a\": {\"b\": \"乙\"}}"),
+        ("ui/src/locales/en-US.json", "{\"a\": {\"b\": \"B\"}}"),
+        ("ui/src/locales/index.json", "{}"),
+        ("app/i18n/en/common.json", "{\"x.y\": \"X\"}"),
+        ("app/i18n/pt-br/common.json", "{}"),
+        ("config/locales/en.yml", "en:\n  hi: Hi\n"),
+        ("config/locales/devise.en.yml", "en:\n  out: Out\n"),
+        ("src/messages.fr.json", "{}"),
+        ("src/messages.en.json", "{}"),
+        ("data/de.json", "{}"),
+        ("data/fr.json", "{}"),
+        ("lang/app.json", "{}"),
+    ]);
+    let root = dir.path();
+    let shown: Vec<(PathBuf, Vec<String>)> = find(root)
+        .into_iter()
+        .map(|b| {
+            let id = b.id().strip_prefix(root).expect("inside").to_path_buf();
+            (id, b.files.into_iter().map(|f| f.language).collect())
+        })
+        .collect();
+    let of = |id: &str, languages: &[&str]| {
+        let languages = languages.iter().map(ToString::to_string).collect();
+        (id.split('/').collect::<PathBuf>(), languages)
+    };
+    assert_eq!(
+        shown,
+        [
+            of("app/i18n/common", &["en", "pt-br"]),
+            of("config/locales", &["en"]),
+            of("config/locales/devise", &["en"]),
+            of("src/messages", &["en", "fr"]),
+            of("ui/src/locales", &["en-US", "zh-CN"]),
+        ]
+    );
+
+    let language = |bundle: &str, language: &str| {
+        let asked = Change::Language {
+            bundle: bundle
+                .split('/')
+                .fold(root.to_path_buf(), |p, part| p.join(part)),
+            language: language.into(),
+        };
+        let set = change(root, asked, &Disk).expect("created");
+        let made = &set["changes"][0];
+        let path = PathBuf::from(made["path"].as_str().expect("path"));
+        let path = path.strip_prefix(root).expect("inside").to_path_buf();
+        (path, made["text"].as_str().expect("text").to_string())
+    };
+    let path = |path: &str| path.split('/').collect::<PathBuf>();
+    assert_eq!(
+        language("ui/src/locales", "zh_TW"),
+        (path("ui/src/locales/zh-TW.json"), "{}\n".into())
+    );
+    assert_eq!(
+        language("app/i18n/common", "de"),
+        (path("app/i18n/de/common.json"), "{}\n".into())
+    );
+    assert_eq!(
+        language("config/locales/devise", "de"),
+        (path("config/locales/devise.de.yml"), "de:\n".into())
+    );
+
+    // As the other languages have it: with dots, or as maps.
+    let add = |bundle: &str, file: &str| {
+        let asked = Change::Set {
+            bundle: root.join(path(bundle)),
+            path: root.join(path(file)),
+            key: "k.l".into(),
+            text: Some("L".into()),
+        };
+        applied(
+            &change(root, asked, &Disk).expect("set"),
+            &root.join(path(file)),
+        )
+    };
+    assert_eq!(
+        add("app/i18n/common", "app/i18n/pt-br/common.json"),
+        "{\n  \"k.l\": \"L\"\n}"
+    );
+    assert_eq!(
+        add("config/locales", "config/locales/en.yml"),
+        "en:\n  hi: Hi\n  k:\n    l: L\n"
+    );
+}

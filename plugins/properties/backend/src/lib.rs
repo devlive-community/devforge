@@ -6,6 +6,8 @@
 //! names their keys.
 
 pub mod bundles;
+pub mod texts;
+pub mod usages;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -66,6 +68,12 @@ struct CodeArgs {
     offset: usize,
 }
 
+#[derive(Debug, serde::Deserialize)]
+struct CheckArgs {
+    project: PathBuf,
+    path: PathBuf,
+}
+
 fn parse<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))
@@ -105,6 +113,13 @@ impl Plugin for PropertiesPlugin {
                     &files,
                 ))
             }
+            ("translations", "check") => {
+                let CheckArgs { project, path } = parse(args)?;
+                let files = Edited::new(cx.host());
+                // Gone since: nothing to say of it.
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                Ok(bundles::check(&project, &path, &text, &files))
+            }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
@@ -119,6 +134,10 @@ impl Plugin for PropertiesPlugin {
         let files = Edited::new(cx.host());
         match method {
             "translations" => Ok(bundles::view(project, &files)),
+            "usages" => {
+                let key = params["key"].as_str().unwrap_or_default();
+                Ok(usages::view(project, key, &files))
+            }
             "change" => bundles::change(project, parse(params)?, &files),
             _ => Err(Error::new("plugin.ui-request.unsupported").with("method", method)),
         }
@@ -134,8 +153,10 @@ impl Plugin for PropertiesPlugin {
             WINDOW_CLOSED => {
                 self.windows.lock().remove(text("window"));
             }
-            DOCUMENT_SAVED if text("path").ends_with(".properties") => {
-                if let Err(error) = cx.host().emit(None, "changed", Value::Null) {
+            DOCUMENT_SAVED if texts::Format::of(Path::new(text("path"))).is_some() => {
+                let told = cx.host().emit(None, "changed", Value::Null);
+                // Code may name a key that is there now, or is gone.
+                if let Err(error) = told.and_then(|()| cx.host().check_files()) {
                     eprintln!("devforge-properties: the window was not told: {error}");
                 }
             }

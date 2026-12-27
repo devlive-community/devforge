@@ -1,9 +1,9 @@
-// The Translations window: the keys of a set of `.properties` files that differ in their
-// language, with the text of each language beside each other. A click on a text changes it, one
-// on a key opens it in its file; keys and languages are added and taken out.
+// The Translations window: the keys of a set of files that differ in their language, with the
+// text of each language beside each other. A click on a text changes it, one on a key opens it
+// in its file; keys and languages are added and taken out, keys renamed and found in code.
 //
-// It asks the plugin's code (backend/src/bundles.rs): `translations`, and `change` for the
-// change set of what the user did.
+// It asks the plugin's code (backend/src/bundles.rs): `translations`, `usages` of a key, and
+// `change` for the change set of what the user did.
 
 export default function define(sdk) {
   const { React, ui } = sdk;
@@ -12,7 +12,7 @@ export default function define(sdk) {
 
   /** The most keys drawn; typing more narrows them. */
   const MOST = 400;
-  const KEY_WIDTH = 240;
+  const KEY_WIDTH = 280;
   const TEXT_WIDTH = 240;
   const line = "1px solid var(--df-border)";
   const muted = { color: "var(--df-fg-muted)", fontSize: 12 };
@@ -107,6 +107,112 @@ export default function define(sdk) {
     );
   }
 
+  /** Where the code names `key`; null until it is known. */
+  function useUsages(key) {
+    const [found, setFound] = useState(null);
+    const [error, setError] = useState(null);
+    useEffect(() => {
+      let live = true;
+      sdk.backend.call("usages", { key }).then(
+        (answer) => live && setFound(answer),
+        (failed) => live && setError(failure(failed)),
+      );
+      return () => {
+        live = false;
+      };
+    }, [key]);
+    return { found, error };
+  }
+
+  /** The places in code; a fixed height, so that nothing jumps once they are known. */
+  function Places({ usages: { found, error }, height, onOpen }) {
+    const row = { display: "flex", alignItems: "baseline", gap: 8, width: "100%", padding: "4px 8px", border: "none", background: "none", color: "var(--df-fg)", textAlign: "left", fontSize: 12, ...(onOpen ? { cursor: "pointer" } : {}) };
+    const body = error
+      ? h("div", { style: { ...muted, padding: 8, color: "var(--df-danger)" } }, error)
+      : !found
+        ? h("div", { style: { display: "flex", justifyContent: "center", paddingTop: 16 } }, h(ui.Spinner, null))
+        : found.places.length === 0
+          ? h("div", { style: { ...muted, padding: 8 } }, sdk.t("translations.usages.none"))
+          : found.places.map((place, at) =>
+              h(
+                onOpen ? "button" : "div",
+                { key: at, ...(onOpen ? { type: "button", onClick: () => onOpen(place) } : {}), title: `${place.file}:${place.at.line + 1}`, style: row },
+                h("span", { style: { ...cut, flexShrink: 0, maxWidth: "45%", color: "var(--df-fg-muted)", direction: "rtl" } }, h("bdi", null, `${place.file}:${place.at.line + 1}`)),
+                h("span", { style: { ...cut, flex: 1, fontFamily: "var(--font-mono)" } }, place.text),
+              ),
+            );
+    return h("div", { style: { height, overflow: "auto", border: line, borderRadius: 6 } }, body, found && found.count > found.places.length && h("div", { style: { ...muted, padding: 8 } }, sdk.t("translations.more", { count: found.places.length })));
+  }
+
+  function UsagesDialog({ name, onClose }) {
+    const usages = useUsages(name);
+    const open = (place) => {
+      onClose();
+      sdk.openFile(place.path, place.at);
+    };
+    return h(
+      ui.Modal,
+      { open: true, size: "lg", closeLabel: sdk.t("translations.close"), onOpenChange: (shown) => !shown && onClose(), title: sdk.t("translations.usages.title", { key: name }) },
+      h(Places, { usages, height: 320, onOpen: open }),
+    );
+  }
+
+  function RenameDialog({ name, onClose, onRename }) {
+    const usages = useUsages(name);
+    const [to, setTo] = useState(name);
+    const [code, setCode] = useState(true);
+    const [error, setError] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const count = usages.found ? usages.found.count : 0;
+    // What the code names is changed too, so it has to be known first.
+    const ready = !busy && to.trim() && to.trim() !== name && (usages.found || usages.error || !code);
+    const rename = async () => {
+      if (!ready) return;
+      setBusy(true);
+      try {
+        await onRename({ do: "rename", key: name, to, code: code && count > 0 });
+        onClose();
+      } catch (failed) {
+        setError(failure(failed));
+        setBusy(false);
+      }
+    };
+    return h(
+      ui.Modal,
+      {
+        open: true, size: "lg", busy, closeLabel: sdk.t("translations.close"),
+        onOpenChange: (open) => !open && onClose(),
+        title: sdk.t("translations.rename.key", { key: name }),
+        footer: h(
+          React.Fragment,
+          null,
+          h(ui.Button, { variant: "ghost", onClick: onClose, disabled: busy }, sdk.t("translations.cancel")),
+          h(ui.Button, { variant: "primary", onClick: () => void rename(), disabled: !ready }, sdk.t("translations.rename")),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 12 } },
+        h(ui.Input, { value: to, onValueChange: setTo, autoFocus: true, "aria-label": sdk.t("translations.rename.to"), onKeyDown: (event) => event.key === "Enter" && !event.nativeEvent.isComposing && void rename() }),
+        h(ui.Checkbox, { checked: code, onCheckedChange: setCode, label: sdk.t("translations.rename.code", { count }) }),
+        h(Places, { usages, height: 180 }),
+        h("div", { role: "alert", style: { minHeight: 18, fontSize: 12, color: "var(--df-danger)" } }, error),
+      ),
+    );
+  }
+
+  const ICONS = {
+    usages: ["M11 4a7 7 0 1 1 0 14a7 7 0 0 1 0-14", "M16 16l4 4"],
+    rename: ["M4 20h4L19 9l-4-4L4 16z", "M13 7l4 4"],
+    remove: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13"],
+  };
+  const act = (name, label, onClick) =>
+    h(
+      "button",
+      { type: "button", title: label, "aria-label": label, onClick, style: { border: "none", background: "none", color: "var(--df-fg-subtle)", cursor: "pointer", padding: 1, display: "flex", flexShrink: 0 } },
+      h("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, ICONS[name].map((d) => h("path", { key: d, d }))),
+    );
+
   return function TranslationsWindow() {
     const [bundles, setBundles] = useState(null);
     const [error, setError] = useState(null);
@@ -115,6 +221,8 @@ export default function define(sdk) {
     const [lacking, setLacking] = useState(false);
     const [editing, setEditing] = useState(null);
     const [adding, setAdding] = useState(null);
+    /** The key a dialog is about, `{kind, key}`. */
+    const [about, setAbout] = useState(null);
     // The last question asked; answers to earlier ones are of no use.
     const asked = useRef(0);
 
@@ -198,10 +306,9 @@ export default function define(sdk) {
           "div",
           { role: "rowheader", style: { ...keyCell, display: "flex", alignItems: "center", gap: 4, zIndex: 1 } },
           h("span", { title: row.key, onClick: () => sdk.openFile(bundle.files[where].path, row.cells[where].at), style: { ...cut, flex: 1, cursor: "pointer", fontFamily: "var(--font-mono)" } }, row.key),
-          h("button", {
-            type: "button", title: sdk.t("translations.remove"), "aria-label": sdk.t("translations.remove.key", { key: row.key }), onClick: () => void attempt({ do: "remove", key: row.key }),
-            style: { border: "none", background: "none", color: "var(--df-fg-subtle)", cursor: "pointer", padding: "0 2px", fontSize: 14, lineHeight: "18px" },
-          }, "×"),
+          act("usages", sdk.t("translations.usages.title", { key: row.key }), () => setAbout({ kind: "usages", key: row.key })),
+          act("rename", sdk.t("translations.rename.key", { key: row.key }), () => setAbout({ kind: "rename", key: row.key })),
+          act("remove", sdk.t("translations.remove.key", { key: row.key }), () => void attempt({ do: "remove", key: row.key })),
         ),
         bundle.files.map((file, column) => {
           const text = row.cells[column];
@@ -251,6 +358,8 @@ export default function define(sdk) {
         shown.length > MOST ? h("div", { style: { ...muted, padding: 8 } }, sdk.t("translations.more", { count: MOST })) : null,
       ),
       adding ? h(AddDialog, { kind: adding, first: bundle.files[0], onClose: () => setAdding(null), onAdd: make }) : null,
+      about && about.kind === "usages" ? h(UsagesDialog, { key: about.key, name: about.key, onClose: () => setAbout(null) }) : null,
+      about && about.kind === "rename" ? h(RenameDialog, { key: about.key, name: about.key, onClose: () => setAbout(null), onRename: make }) : null,
     );
   };
 }
