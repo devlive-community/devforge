@@ -1,4 +1,4 @@
-import { createCodeField, type CodeField as Field, type FieldCompletion, type StyleSpans } from "@devforge/editor";
+import { createCodeField, type CodeField as Field, type FieldCompletion, type FieldProblem, type StyleSpans } from "@devforge/editor";
 import { cn } from "@devforge/ui";
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 
@@ -18,12 +18,16 @@ export interface CodeFieldProps {
   highlight?: (text: string) => Promise<StyleSpans[]>;
   /** What can be written at an offset of the text. */
   complete?: (text: string, offset: number) => Promise<FieldCompletion[]>;
+  /** Mistakes to mark, `[from, to)` in UTF-16; pass the same list while they are the same. */
+  problems?: FieldProblem[];
+  /** F12, or a click with ⌘/Ctrl: go to where what is at the offset is defined. */
+  onDefinition?: (offset: number) => void;
   /** A file name whose grammar colors the text, such as `a.py`, instead of `highlight`. */
   language?: string;
   /** Without a box of its own, for a place that has one. */
   plain?: boolean;
-  /** Filled with the way to read the text selected. */
-  field?: RefObject<{ selected(): string; focus(): void } | null>;
+  /** Filled with the way to read the text selected, and to select some. */
+  field?: RefObject<{ selected(): string; select(from: number, to: number): void; focus(): void } | null>;
   style?: CSSProperties;
 }
 
@@ -44,6 +48,7 @@ export function CodeField(props: CodeFieldProps) {
       onChange: (text) => now.current.onValueChange(text),
       onSubmit: (selected) => now.current.onSubmit?.(selected),
       highlight: (text) => now.current.highlight?.(text) ?? Promise.resolve([]),
+      ...(first.onDefinition ? { onDefinition: (offset: number) => now.current.onDefinition?.(offset) } : {}),
       complete: (text, offset) => now.current.complete?.(text, offset) ?? Promise.resolve([]),
     });
     editor.current = made;
@@ -70,6 +75,11 @@ export function CodeField(props: CodeFieldProps) {
   }, [language]);
 
   useEffect(() => editor.current?.setText(props.value), [props.value]);
+
+  const { problems } = props;
+  useEffect(() => {
+    if (problems) editor.current?.setProblems(problems);
+  }, [problems]);
 
   return (
     <div

@@ -548,7 +548,7 @@ export function goToDefinition(view: EditorView, provider: LanguageProvider, syn
 }
 
 /** Whether the key that makes a click go to a definition is down: Cmd on macOS, Ctrl elsewhere. */
-function definitionKey(event: MouseEvent | KeyboardEvent): boolean {
+export function definitionKey(event: MouseEvent | KeyboardEvent): boolean {
   return /Mac/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
 }
 
