@@ -90,6 +90,8 @@ targets = [
   { plugin = "org.devlive.devforge.toml", version = ">=0.1.0, <1.0.0", file = "translations/toml.json" },
   { plugin = "org.devlive.devforge.php", version = ">=0.1.0, <1.0.0", file = "translations/php.json" },
   { plugin = "org.devlive.devforge.csharp", version = ">=0.1.0, <1.0.0", file = "translations/csharp.json" },
+  { plugin = "org.devlive.devforge.ruby", version = ">=0.1.0, <1.0.0", file = "translations/ruby.json" },
+  { plugin = "org.devlive.devforge.lua", version = ">=0.1.0, <1.0.0", file = "translations/lua.json" },
   { plugin = "org.devlive.devforge.jupyter", version = ">=0.1.0, <1.0.0", file = "translations/jupyter.json" },
   { plugin = "org.devlive.devforge.hex", version = ">=0.1.0, <1.0.0", file = "translations/hex.json" },
   { plugin = "org.devlive.devforge.keymaps", version = ">=0.1.0, <1.0.0", file = "translations/keymaps.json" },

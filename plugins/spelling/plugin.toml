@@ -16,7 +16,7 @@ platform = ">=0.1.0, <2.0.0"
 # English words in comments and in prose.
 [[extensions."org.devlive.devforge.platform.fileChecker"]]
 id = "spelling"
-extensions = [".java", ".kt", ".kts", ".groovy", ".gradle", ".scala", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".css", ".scss", ".less", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".cs", ".swift", ".php", ".proto", ".sql", ".xml", ".html", ".svg", ".yml", ".yaml", ".properties", ".toml", ".sh", ".py", ".rb", ".md", ".markdown", ".txt"]
+extensions = [".java", ".kt", ".kts", ".groovy", ".gradle", ".scala", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".css", ".scss", ".less", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".cs", ".swift", ".php", ".proto", ".sql", ".xml", ".html", ".svg", ".yml", ".yaml", ".properties", ".toml", ".sh", ".py", ".rb", ".lua", ".md", ".markdown", ".txt"]
 impl = "spelling"
 
 # Show Fixes at a misspelled word: what may have been meant, and keeping the word. One entry
@@ -46,7 +46,7 @@ capabilities = ["quickFix"]
 id = "spelling-text"
 language = "text"
 impl = "spelling"
-extensions = [".kt", ".kts", ".groovy", ".gradle", ".scala", ".vue", ".css", ".scss", ".less", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".cs", ".swift", ".php", ".proto", ".sql", ".xml", ".html", ".svg", ".yml", ".yaml", ".properties", ".toml", ".sh", ".py", ".rb", ".md", ".markdown", ".txt"]
+extensions = [".kt", ".kts", ".groovy", ".gradle", ".scala", ".vue", ".css", ".scss", ".less", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".cs", ".swift", ".php", ".proto", ".sql", ".xml", ".html", ".svg", ".yml", ".yaml", ".properties", ".toml", ".sh", ".py", ".rb", ".lua", ".md", ".markdown", ".txt"]
 capabilities = ["quickFix"]
 
 [settings]

@@ -2139,6 +2139,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-lua-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-classes",
+ "devforge-native",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-mapstruct-backend"
 version = "0.1.0"
 dependencies = [
@@ -2422,6 +2435,19 @@ name = "devforge-refactor"
 version = "0.2.0"
 dependencies = [
  "devforge-base",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "devforge-ruby-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-classes",
+ "devforge-native",
+ "devforge-process-sdk",
  "serde",
  "serde_json",
  "tempfile",

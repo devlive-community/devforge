@@ -1,0 +1,142 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.ruby"
+name = "plugin.ruby.name"
+category = "language"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target. It also runs
+# tests, to tell the test tree about each.
+runtime = "process"
+entry = "bin/{target}/devforge-ruby{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# The Ruby versions on this computer, for a project to use one of its own.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "ruby"
+impl = "sdk"
+kind = "ruby"
+product = "Ruby"
+downloads = false
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "ruby"
+extensions = [".rb", ".rake", ".gemspec", ".ru"]
+filenames = ["Rakefile", "Gemfile"]
+lineComments = ["#"]
+blockComments = []
+strings = ['"', "'", "`"]
+escape = "\\"
+wordChars = "_@$?!"
+
+# Token colors, folds, the outline and selection ranges.
+[[extensions."org.devlive.devforge.platform.languageStructure"]]
+id = "ruby"
+impl = "code"
+extensions = [".rb", ".rake", ".gemspec", ".ru"]
+filenames = ["Rakefile", "Gemfile"]
+
+# From the project's own files and what the interpreter brings, where no language server answers.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "ruby"
+language = "ruby"
+impl = "code"
+extensions = [".rb", ".rake", ".gemspec", ".ru"]
+filenames = ["Rakefile", "Gemfile"]
+capabilities = ["completion", "definition", "hover"]
+triggers = [".", ":", "@"]
+
+# Ruby LSP or Solargraph, when the user has one.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "ruby"
+languageId = "ruby"
+extensions = [".rb", ".rake", ".gemspec", ".ru"]
+filenames = ["Rakefile", "Gemfile"]
+impl = "server"
+
+# What Ruby finds when it reads the file.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "ruby"
+impl = "check"
+extensions = [".rb", ".rake", ".gemspec", ".ru"]
+filenames = ["Rakefile", "Gemfile"]
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "script"
+title = "run.script.title"
+description = "run.script.description"
+icon = "play"
+impl = "script"
+produces = true
+places = [".rb"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["file"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", minLength = 1, "x-choices" = "file", title = "run.script.file", "x-order" = 1 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 2 }
+interpreterOptions = { type = "array", items = { type = "string" }, default = [], title = "run.options", description = "run.optionsHint", "x-order" = 3 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.script.workingDirectory", description = "run.script.workingDirectoryHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+withoutBundler = { type = "boolean", default = false, title = "run.withoutBundler", description = "run.withoutBundlerHint", "x-order" = 6 }
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+description = "run.test.description"
+icon = "test"
+impl = "test"
+tests = true
+produces = true
+insteadOf = ["org.devlive.devforge.ruby/script"]
+places = [".rb"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", default = "", "x-choices" = "file", title = "run.test.file", description = "run.test.fileHint", "x-order" = 1 }
+test = { type = "string", default = "", title = "run.test.test", description = "run.test.testHint", "x-order" = 2 }
+folder = { type = "string", default = "", "x-choices" = "directory", title = "run.test.folder", description = "run.test.folderHint", "x-order" = 3 }
+framework = { type = "string", enum = ["auto", "minitest", "test-unit", "rspec"], default = "auto", title = "run.test.framework", description = "run.test.frameworkHint", "x-enumTitles" = ["run.test.framework.auto", "run.test.framework.minitest", "run.test.framework.testUnit", "run.test.framework.rspec"], "x-order" = 4 }
+withoutBundler = { type = "boolean", default = false, title = "run.withoutBundler", description = "run.withoutBundlerHint", "x-order" = 7 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 5 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
+
+# `/work/a.rb:3:in 'total'`, where something was raised.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "trace"
+pattern = '^\s*(?:from |# )?(?<link>(?<file>(?:[A-Za-z]:)?[^\s:][^:]*\.(?:rb|rake)):(?<line>\d+))'
+
+# Where a failure of Minitest is: `[test/order_test.rb:12]`.
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "message"
+pattern = '^.*\[(?<link>(?<file>[^\[\]:]+\.rb):(?<line>\d+))\]'
+
+[settings]
+
+[[settings.properties]]
+key = "interpreter"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.interpreter"
+description = "settings.interpreter.hint"
+
+[[settings.properties]]
+key = "server"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.server"
+description = "settings.server.hint"

@@ -1,0 +1,31 @@
+# The Lua plugin's own code: what the editor shows and completes, how Lua is run and tested.
+# Built into the plugin package as `bin/<target>/devforge-lua`; the IDE starts it as a process
+# plugin.
+[package]
+name = "devforge-lua-backend"
+description = "The Lua plugin's process: completion, running and testing"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-lua"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-classes.workspace = true
+devforge-native.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
