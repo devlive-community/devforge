@@ -103,6 +103,10 @@ Click the mark beside the first statement of a script to run it, or beside a tes
 
 Click the mark beside `Main` or the first top-level statement to run the project of the file with `dotnet run`. Marks beside test classes and methods run xUnit, NUnit, and MSTest tests with `dotnet test`; the tree is filled in when the run is over. Run needs a `.csproj` in the folder of the file or above it. C# cannot be debugged yet.
 
+## Ruby and Lua
+
+Click the mark beside the first statement of a file to run it. Marks beside tests run Minitest, test-unit, and RSpec tests of Ruby, and [busted](https://lunarmodules.github.io/busted/) tests of Lua. DevForge tells the framework of a Ruby test by its file; you can choose one in the configuration. When there is a `Gemfile`, Ruby runs with Bundler unless you select **Without Bundler**. busted is taken from `lua_modules` of the project, the `PATH`, or where LuaRocks installs it for you. Ruby and Lua cannot be debugged yet.
+
 ## Rust
 
 Click the mark beside `fn main()` or a test. Programs run with `cargo run`, tests with `cargo test`.

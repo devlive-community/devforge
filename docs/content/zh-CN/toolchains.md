@@ -6,7 +6,7 @@
 
 ## 项目使用哪个 SDK
 
-除 JDK、Maven、Gradle 外，还可以检测 Python、Go、Node.js、Rust、PHP、.NET 和 C/C++ 的 SDK，或用**添加文件夹…**手动添加。对这些语言，DevForge 按以下顺序取第一个：
+除 JDK、Maven、Gradle 外，还可以检测 Python、Go、Node.js、Rust、PHP、Ruby、Lua、.NET 和 C/C++ 的 SDK，或用**添加文件夹…**手动添加。对这些语言，DevForge 按以下顺序取第一个：
 
 1. Python 运行配置中指定的解释器；
 2. **当前项目使用**中选择的版本；

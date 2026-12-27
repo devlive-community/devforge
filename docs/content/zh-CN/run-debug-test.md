@@ -103,6 +103,10 @@ Kotlin 插件自带调试器，需要本机有 JDK 17 或更高版本，不会�
 
 点击 `Main` 或第一条顶级语句旁的标记，会用 `dotnet run` 运行文件所属的项目。测试类和测试方法旁的标记用 `dotnet test` 运行 xUnit、NUnit 和 MSTest 测试，运行结束后显示测试树。运行需要文件所在文件夹或上级文件夹里有 `.csproj`。目前还不能调试 C#。
 
+## Ruby 与 Lua
+
+点击文件第一条语句旁的标记可运行该文件。测试旁的标记可运行 Ruby 的 Minitest、test-unit 和 RSpec 测试，以及 Lua 的 [busted](https://lunarmodules.github.io/busted/) 测试。DevForge 根据文件判断 Ruby 测试使用的框架，您也可以在配置中选择。存在 `Gemfile` 时，Ruby 通过 Bundler 运行，除非您选中**不使用 Bundler**。busted 取自项目的 `lua_modules`、`PATH`，或 LuaRocks 为您安装的位置。目前还不能调试 Ruby 和 Lua。
+
 ## Rust
 
 点击 `fn main()` 或测试旁的标记。程序用 `cargo run` 运行，测试用 `cargo test` 运行。
