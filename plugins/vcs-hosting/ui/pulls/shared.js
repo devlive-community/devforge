@@ -132,5 +132,30 @@ export function defineShared(sdk) {
     );
   }
 
-  return { failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation };
+  /** The end of a list that goes on: `onMore` reads the next page. */
+  function More({ onMore }) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+    const read = async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        await onMore();
+      } catch (e) {
+        setError(failure(e));
+      }
+      setBusy(false);
+    };
+    return h(
+      "div",
+      { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: 8 } },
+      h(ui.Button, { size: "sm", variant: "ghost", loading: busy, onClick: read }, sdk.t("pulls.more")),
+      error ? h("span", { style: { color: "var(--df-danger)", fontSize: 12 } }, error) : null,
+    );
+  }
+
+  /** `items` and those of `next` that are not among them, told apart by `number`. */
+  const withPage = (items, next) => [...items, ...next.filter((item) => !items.some((known) => known.number === item.number))];
+
+  return { More, withPage, failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation };
 }

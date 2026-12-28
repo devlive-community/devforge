@@ -11,8 +11,8 @@ import { defineShared } from "./shared.js";
 export default function define(sdk) {
   const { React, ui } = sdk;
   const h = React.createElement;
-  const { useCallback, useEffect, useMemo, useState } = React;
-  const { failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation } = defineShared(sdk);
+  const { useCallback, useEffect, useMemo, useRef, useState } = React;
+  const { More, withPage, failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation } = defineShared(sdk);
 
   const STATE_TONE = { open: "success", progressing: "warning", closed: "neutral" };
   const line = "1px solid var(--df-border)";
@@ -154,6 +154,8 @@ export default function define(sdk) {
     const [find, setFind] = useState("");
     const [issues, setIssues] = useState(null);
     const [issuesError, setIssuesError] = useState(null);
+    // The page read last, and whether there are more.
+    const [paged, setPaged] = useState({ page: 1, more: false });
     const [selected, setSelected] = useState(null);
     const [signingIn, setSigningIn] = useState(false);
     const [notice, setNotice] = useState(null);
@@ -184,6 +186,7 @@ export default function define(sdk) {
         .then((answer) => {
           if (!live) return;
           setIssues(answer.issues);
+          setPaged({ page: 1, more: answer.more });
           setSelected((n) => (answer.issues.some((i) => i.number === n) ? n : null));
         })
         .catch((e) => live && setIssuesError(failure(e)));
@@ -191,6 +194,18 @@ export default function define(sdk) {
         live = false;
       };
     }, [repository, all, onlyMine]);
+
+    // Another list may have been asked for while the page was on its way.
+    const showing = useRef(null);
+    showing.current = `${chosen}\n${all}\n${onlyMine}`;
+    const readMore = async () => {
+      const of = showing.current;
+      const page = paged.page + 1;
+      const answer = await sdk.backend.call("issues", { root: repository.root, remote: repository.remote, all, mine: onlyMine, page });
+      if (showing.current !== of) return;
+      setIssues((now) => withPage(now || [], answer.issues));
+      setPaged({ page, more: answer.more });
+    };
 
     if (error) return h(ui.Empty, { title: error });
     if (!listed) return h("div", { style: centered }, h(ui.Spinner, null));
@@ -272,7 +287,7 @@ export default function define(sdk) {
       h(
         "div",
         { style: { display: "flex", flex: 1, minHeight: 0 } },
-        h("div", { role: "listbox", "aria-label": sdk.t("toolwindow.issues"), style: { width: "40%", minWidth: 220, overflow: "auto", borderRight: line } }, list),
+        h("div", { role: "listbox", "aria-label": sdk.t("toolwindow.issues"), style: { width: "40%", minWidth: 220, overflow: "auto", borderRight: line } }, list, issues && !issuesError && paged.more ? h(More, { key: `${chosen}#${all}#${onlyMine}`, onMore: readMore }) : null),
         h("div", { style: { flex: 1, minWidth: 0 } }, selected === null ? h(ui.Empty, { title: sdk.t("issues.choose") }) : h(Detail, { key: `${chosen}#${selected}`, repository, number: selected })),
       ),
     );

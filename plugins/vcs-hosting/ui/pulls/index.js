@@ -9,17 +9,19 @@
 // path?}`, `checks {root, remote, revision?}`, `signIn {root, remote, token}` and `signOut {root, remote}`.
 
 import { defineBuild } from "./build.js";
+import { definePublish } from "./publish.js";
 import { defineReview } from "./review.js";
 import { defineShared } from "./shared.js";
 
 export default function define(sdk) {
   const { React, ui } = sdk;
   const h = React.createElement;
-  const { useCallback, useEffect, useMemo, useState } = React;
+  const { useCallback, useEffect, useMemo, useRef, useState } = React;
 
   const shared = defineShared(sdk);
-  const { failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation } = shared;
+  const { failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation, More, withPage } = shared;
   const { Files, Verdict, Merge } = defineReview(sdk, shared);
+  const { Publish } = definePublish(sdk, shared);
   const { Dot, Build } = defineBuild(sdk, shared);
 
   /** The builds of a pull request's last commit: one of them, chosen above when there are more. */
@@ -44,6 +46,8 @@ export default function define(sdk) {
       h("div", { style: { flex: 1, minHeight: 0 } }, h(Build, { key: build.id, repository, id: build.id, onChanged })),
     );
   }
+  /** How many pull requests a page lists (PULLS_A_PAGE in backend/src/api.rs). */
+  const PAGE = 50;
   const STATE_TONE = { open: "success", merged: "primary", closed: "neutral" };
 
   function Detail({ repository, number, onChanged }) {
@@ -190,13 +194,15 @@ export default function define(sdk) {
     );
   }
 
-  return function PullRequestsWindow() {
+  function Pulls({ onPublish }) {
     const [listed, setListed] = useState(null);
     const [error, setError] = useState(null);
     const [chosen, setChosen] = useState(null);
     const [all, setAll] = useState(false);
     const [pulls, setPulls] = useState(null);
     const [pullsError, setPullsError] = useState(null);
+    // The page read last, and whether there are more.
+    const [paged, setPaged] = useState({ page: 1, more: false });
     const [selected, setSelected] = useState(null);
     const [signingIn, setSigningIn] = useState(false);
     const [notice, setNotice] = useState(null);
@@ -228,6 +234,7 @@ export default function define(sdk) {
         .then((answer) => {
           if (!live) return;
           setPulls(answer.pulls);
+          setPaged({ page: 1, more: answer.more });
           setSelected((n) => (answer.pulls.some((p) => p.number === n) ? n : null));
         })
         .catch((e) => live && setPullsError(failure(e)));
@@ -255,10 +262,24 @@ export default function define(sdk) {
         (answer) => setPulls((now) => {
           // The one looked at stays until the user goes on, also when it is no longer open.
           const kept = (now || []).find((p) => p.number === selected);
-          return !kept || answer.pulls.some((p) => p.number === selected) ? answer.pulls : [{ ...kept, state: "merged" }, ...answer.pulls];
+          const fresh = !kept || answer.pulls.some((p) => p.number === selected) ? answer.pulls : [{ ...kept, state: "merged" }, ...answer.pulls];
+          // The pages read after the first stay as they were.
+          return withPage(fresh, (now || []).slice(PAGE));
         }),
         () => undefined,
       );
+
+    // Another list may have been asked for while the page was on its way.
+    const showing = useRef(null);
+    showing.current = `${chosen}\n${all}\n${reload}`;
+    const readMore = async () => {
+      const of = showing.current;
+      const page = paged.page + 1;
+      const answer = await sdk.backend.call("pulls", { root: repository.root, remote: repository.remote, all, page });
+      if (showing.current !== of) return;
+      setPulls((now) => withPage(now || [], answer.pulls));
+      setPaged({ page, more: answer.more });
+    };
 
     const openOnWeb = async (which) => {
       try {
@@ -281,7 +302,7 @@ export default function define(sdk) {
 
     if (error) return h(ui.Empty, { title: error });
     if (!listed) return h("div", { style: centered }, h(ui.Spinner, null));
-    if (!repository) return h(ui.Empty, { title: sdk.t("pulls.noRepository.title"), description: sdk.t("pulls.noRepository.description") });
+    if (!repository) return h(ui.Empty, { title: sdk.t("pulls.noRepository.title"), description: sdk.t("pulls.noRepository.description"), action: h(ui.Button, { size: "sm", variant: "primary", onClick: onPublish }, sdk.t("publish.open")) });
 
     const service = sdk.t(`service.${repository.service}`);
     const head = h(
@@ -353,9 +374,32 @@ export default function define(sdk) {
       h(
         "div",
         { style: { display: "flex", flex: 1, minHeight: 0 } },
-        h("div", { role: "listbox", "aria-label": sdk.t("toolwindow.pulls"), style: { width: "40%", minWidth: 220, overflow: "auto", borderRight: "1px solid var(--df-border)" } }, list),
+        h("div", { role: "listbox", "aria-label": sdk.t("toolwindow.pulls"), style: { width: "40%", minWidth: 220, overflow: "auto", borderRight: "1px solid var(--df-border)" } }, list, pulls && !pullsError && paged.more ? h(More, { key: showing.current, onMore: readMore }) : null),
         h("div", { style: { flex: 1, minWidth: 0 } }, selected === null ? h(ui.Empty, { title: sdk.t("pulls.choose") }) : h(Detail, { key: `${chosen}#${selected}`, repository, number: selected, onChanged: refreshQuietly })),
       ),
+    );
+  }
+
+  return function PullRequestsWindow() {
+    const [publishing, setPublishing] = useState(null);
+    // A project published here is listed at once.
+    const [published, setPublished] = useState(0);
+    const publish = useCallback(async () => {
+      try {
+        const known = await sdk.backend.call("publishable");
+        if (known.folders.length === 0) ui.toast({ title: sdk.t("publish.already") });
+        else if (known.accounts.length === 0) ui.toast({ title: sdk.t("publish.signIn"), tone: "warning" });
+        else setPublishing(known);
+      } catch (e) {
+        ui.toast({ title: failure(e), tone: "danger" });
+      }
+    }, []);
+    useEffect(() => sdk.onCommand("org.devlive.devforge.vcs-hosting.pulls.publish", () => void publish()), [publish]);
+    return h(
+      React.Fragment,
+      null,
+      h(Pulls, { key: published, onPublish: () => void publish() }),
+      publishing ? h(Publish, { known: publishing, onClose: () => setPublishing(null), onPublished: () => setPublished((n) => n + 1) }) : null,
     );
   };
 }

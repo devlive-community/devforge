@@ -20,6 +20,22 @@ pub struct Call {
     pub body: Option<String>,
 }
 
+impl Call {
+    /// The call for the page `page` of the list this one asks for, from 1.
+    #[must_use]
+    pub fn page(mut self, page: u32) -> Self {
+        if page > 1 {
+            let join = if self.url.contains('?') { '&' } else { '?' };
+            self.url = format!("{}{join}page={page}", self.url);
+        }
+        self
+    }
+}
+
+/// How many pull requests a page lists, and how many of anything else.
+pub const PULLS_A_PAGE: usize = 50;
+pub const ITEMS_A_PAGE: usize = 100;
+
 /// Which pull requests to list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -70,7 +86,7 @@ impl Api {
         self.token.is_some()
     }
 
-    fn base(&self) -> String {
+    pub(crate) fn base(&self) -> String {
         match self.service {
             Service::GitHub => "https://api.github.com".to_string(),
             Service::GitLab => format!("{}/api/v4", self.web),

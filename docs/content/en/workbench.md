@@ -20,6 +20,10 @@ To work on two branches at once, click the branch in the status bar and choose *
 
 **Find What Broke Since Here** finds the commit that broke something. Choose it on a commit that still works: the commits after it are checked out in turn, always the middle of those left, and you say **Works** or **Broken** in the bar above the log. Give a test command to have it decide in your place: status 0 means it works, 125 that it cannot tell, any other that it is broken. **End Search** brings back what was checked out before.
 
+## Publish a project
+
+**VCS > Publish Project…** puts a project on GitHub, GitLab, or Gitee. Sign in to the service under **Settings > Accounts** first. Choose the account, the owner (yourself or one of your organizations), and a name; the project is private unless you clear the checkbox. DevForge makes the project there, adds it as a remote, and pushes the current branch. A folder without a Git repository gets one, but none of its files are uploaded: commit those you want to share, then push.
+
 ## Pull requests
 
 The **Pull Requests** tool window lists the pull requests of a repository on GitHub, GitLab or Gitee. **View changes…** shows the changed files; click a file to read its changes, and the plus sign beside a line to comment on that line. Comments of others appear below their lines, and you can reply there on GitHub and GitLab. A dot before a pull request on GitHub or GitLab tells how the builds of its last commit went; its **Checks** tab shows them with their jobs and logs.

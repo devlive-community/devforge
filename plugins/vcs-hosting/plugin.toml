@@ -89,6 +89,14 @@ title = "account.gitee"
 impl = "accounts"
 host = "gitee.com"
 
+# Makes a project on a service for a folder that is on none yet, and pushes the branch there.
+[[actions]]
+id = "org.devlive.devforge.vcs-hosting.publish"
+command = "org.devlive.devforge.vcs-hosting.pulls.publish"
+text = "publish.open"
+when = "window.kind == 'project'"
+groups = ["MainMenu.Vcs"]
+
 [settings]
 
 # A GitLab of the user's own: its remotes are read as GitLab's and asked there.

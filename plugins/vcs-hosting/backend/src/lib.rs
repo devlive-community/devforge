@@ -10,7 +10,9 @@
 //!
 //! - `repositories` → `{repositories: [{root, name, remote, service, host, project, branch,
 //!   signedIn, tokenPage}], unhosted}`: each hosted remote of each repository, `origin` first;
-//! - `pulls` (`{root, remote, all}`) → `{pulls: [..]}`, open ones unless `all`;
+//! - `publishable`, `owners` (`{host}`) and `publish` (`{root, host, name, ..}`): puts a folder
+//!   that is on no service yet on one (see [`publish`]);
+//! - `pulls` (`{root, remote, all, page?}`) → `{pulls: [..], more}`, open ones unless `all`;
 //! - `pull` (`{root, remote, number, rows}`) → `{pull, files, comments, refs, abilities}`, files
 //!   and comments null with `filesError` or `commentsError` (`{code, params}`) when the service
 //!   refused them; with `rows`, each file has its changed lines as `rows` in place of `patch`;
@@ -43,6 +45,7 @@ pub mod builds;
 pub mod git;
 pub mod issues;
 pub mod places;
+pub mod publish;
 pub mod remote;
 pub mod reviews;
 
@@ -54,7 +57,7 @@ use devforge_process_sdk::{Cx, Plugin, Reply, SendRequest, Sent, ServiceCall, Ui
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::api::{Api, Call, State};
+use crate::api::{Api, Call, ITEMS_A_PAGE, PULLS_A_PAGE, State};
 use crate::builds::Of;
 use crate::git::Git;
 use crate::places::Files;
@@ -290,12 +293,45 @@ fn ask(host: &dyn Host, at: &str, call: Call) -> Result<Value> {
     })
 }
 
+/// The most pages of a conversation or of the files of a pull request that are read.
+const MOST_PAGES: u32 = 10;
+
+/// Sends `call` for each page of its list; the pages' items as one list.
+fn ask_all(host: &dyn Host, at: &str, call: Call) -> Result<Value> {
+    let mut found = Vec::new();
+    for page in 1..=MOST_PAGES {
+        let items = match ask(host, at, call.clone().page(page))? {
+            Value::Array(items) => items,
+            // Not a list: as it is.
+            other if page == 1 => return Ok(other),
+            _ => break,
+        };
+        let full = items.len() >= ITEMS_A_PAGE;
+        found.extend(items);
+        if !full {
+            break;
+        }
+    }
+    Ok(Value::Array(found))
+}
+
+/// Whether a list goes on after the page `answer`, which holds `size` items when full.
+fn goes_on(answer: &Value, size: usize) -> bool {
+    answer.as_array().is_some_and(|items| items.len() >= size)
+}
+
+fn first_page() -> u32 {
+    1
+}
+
 #[derive(Debug, Deserialize)]
 struct PullsArgs {
     #[serde(flatten)]
     target: Target,
     #[serde(default)]
     all: bool,
+    #[serde(default = "first_page")]
+    page: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -401,6 +437,8 @@ fn files_of(service: crate::remote::Service, answer: &Value, rows: bool) -> Valu
 struct IssuesArgs {
     #[serde(flatten)]
     target: Target,
+    #[serde(default = "first_page")]
+    page: u32,
     #[serde(default)]
     all: bool,
     #[serde(default)]
@@ -426,6 +464,11 @@ struct LinksArgs {
     target: Target,
     #[serde(default)]
     path: Option<PathBuf>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HostArgs {
+    host: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -459,12 +502,22 @@ pub fn handle(
 ) -> Result<Value> {
     match method {
         "repositories" => Ok(repositories(project, git, host)),
+        "publishable" => Ok(publish::publishable(project, git, host)),
+        "owners" => {
+            let args: HostArgs = parse(params)?;
+            publish::owners_at(host, &args.host)
+        }
+        "publish" => publish::publish(project, parse(params)?, git, host),
         "pulls" => {
             let args: PullsArgs = parse(params)?;
             let at = hosted(project, &args.target, git, host)?;
             let state = if args.all { State::All } else { State::Open };
-            let answer = ask(host, &at.host, at.api.pulls(&at.project, state))?;
-            Ok(json!({ "pulls": api::pulls(at.api.service, &answer) }))
+            let call = at.api.pulls(&at.project, state).page(args.page);
+            let answer = ask(host, &at.host, call)?;
+            Ok(json!({
+                "pulls": api::pulls(at.api.service, &answer),
+                "more": goes_on(&answer, PULLS_A_PAGE),
+            }))
         }
         "pull" => {
             let args: PullArgs = parse(params)?;
@@ -474,7 +527,7 @@ pub fn handle(
             // The files and the conversation are shown when the service gives them: GitLab
             // keeps its notes from users who have not signed in.
             let (files, files_error) =
-                match ask(host, &at.host, at.api.files(&at.project, args.number)) {
+                match ask_all(host, &at.host, at.api.files(&at.project, args.number)) {
                     // GitLab answers its diffs as a list; older ones only under `changes`.
                     Ok(files) if files.is_array() => {
                         (files_of(service, &files, args.rows), Value::Null)
@@ -483,7 +536,7 @@ pub fn handle(
                     Err(error) => (Value::Null, refusal(&error)),
                 };
             let (comments, comments_error) =
-                match ask(host, &at.host, at.api.comments(&at.project, args.number)) {
+                match ask_all(host, &at.host, at.api.comments(&at.project, args.number)) {
                     Ok(comments) => (json!(api::comments(service, &comments)), Value::Null),
                     Err(error) => (Value::Null, refusal(&error)),
                 };
@@ -502,7 +555,7 @@ pub fn handle(
             let at = hosted(project, &args.target, git, host)?;
             let service = at.api.service;
             let mut answer = json!({});
-            match ask(host, &at.host, at.api.threads(&at.project, args.number)) {
+            match ask_all(host, &at.host, at.api.threads(&at.project, args.number)) {
                 Ok(threads) => answer["threads"] = json!(reviews::threads(service, &threads)),
                 Err(error) => answer["threadsError"] = refusal(&error),
             }
@@ -598,11 +651,14 @@ pub fn handle(
             let state = if args.all { State::All } else { State::Open };
             let of = args.mine.then(|| login_at(host, &at)).transpose()?;
             let mut found = Vec::new();
+            let mut more = false;
             for call in at.api.issues(&at.project, state, of.as_deref()) {
-                found.extend(issues::issues(at.api.service, &ask(host, &at.host, call)?));
+                let answer = ask(host, &at.host, call.page(args.page))?;
+                more |= goes_on(&answer, ITEMS_A_PAGE);
+                found.extend(issues::issues(at.api.service, &answer));
             }
             found.sort_by(|a, b| b.updated.cmp(&a.updated));
-            Ok(json!({ "issues": found }))
+            Ok(json!({ "issues": found, "more": more }))
         }
         "issue" => {
             let args: IssueArgs = parse(params)?;
@@ -610,7 +666,7 @@ pub fn handle(
             let at = hosted(project, &args.target, git, host)?;
             let service = at.api.service;
             let issue = ask(host, &at.host, at.api.issue(&at.project, number))?;
-            let talk = ask(host, &at.host, at.api.issue_comments(&at.project, number));
+            let talk = ask_all(host, &at.host, at.api.issue_comments(&at.project, number));
             let (comments, comments_error) = match talk {
                 Ok(comments) => (json!(api::comments(service, &comments)), Value::Null),
                 Err(error) => (
