@@ -44,6 +44,7 @@ targets = [
   { plugin = "org.devlive.devforge.java-decompiler", version = ">=0.1.0, <1.0.0", file = "translations/java-decompiler.json" },
   { plugin = "org.devlive.devforge.java-format-google", version = ">=0.1.0, <1.0.0", file = "translations/java-format-google.json" },
   { plugin = "org.devlive.devforge.java-quality", version = ">=0.1.0, <1.0.0", file = "translations/java-quality.json" },
+  { plugin = "org.devlive.devforge.markdown", version = ">=0.1.0, <1.0.0", file = "translations/markdown.json" },
   { plugin = "org.devlive.devforge.spelling", version = ">=0.1.0, <1.0.0", file = "translations/spelling.json" },
   { plugin = "org.devlive.devforge.mapstruct", version = ">=0.1.0, <1.0.0", file = "translations/mapstruct.json" },
   { plugin = "org.devlive.devforge.spring-data", version = ">=0.1.0, <1.0.0", file = "translations/spring-data.json" },

@@ -34,6 +34,17 @@ In a Markdown file, the eye at the top right of the editor (or **Window > Previe
 
 Install the **Mermaid Diagrams** plugin from the marketplace to see `mermaid` code blocks as diagrams, here and in what the AI answers. A diagram follows what you type and the theme. When it cannot be drawn, the reason is shown below the last picture. Files that end in `.mmd` or `.mermaid` have a preview of their own, with buttons to enlarge it.
 
+## Write Markdown
+
+The Markdown plugin helps while you write.
+
+- **Edit > Reformat Code** aligns the tables and brings the table of contents up to date. Nothing else changes.
+- **Edit > Show Quick Fixes** aligns the table at the cursor, or, at a heading or on an empty line, inserts a table of contents. It lists the headings that follow it.
+- After `](`, the files of the folder are offered, and after `#` the headings of the file.
+- Links and pictures whose file does not exist, and links to missing headings, are marked when a document is opened or saved. Turn this off in the plugin’s settings.
+
+Paste a picture to put it into the document. It is saved in the folder of pictures beside the document (`images`, `image`, `img`, `assets` or `pictures`); if there is none, `images` is made.
+
 ## Encoding and line separators
 
 The status bar shows how the file in front is stored: its line separators (LF, CRLF, or CR) and its encoding. Files that are not UTF-8 are read as GBK when they look like Chinese text, and as windows-1252 otherwise. Saving keeps the file as it was stored.

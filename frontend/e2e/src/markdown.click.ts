@@ -1,8 +1,10 @@
 // The preview of a Markdown document beside its editor.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { open, openFile } from "./app.ts";
+import { choose, open, openFile } from "./app.ts";
 
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>';
 
@@ -43,6 +45,50 @@ test("a document is previewed as it is typed, with its pictures and links", asyn
 
     await preview.getByRole("link", { name: "Notes" }).click();
     await page.getByRole("tab", { name: /notes\.md/ }).waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test("tables, contents, links and pictures are helped with", async () => {
+  const app = await open({
+    "guide.md": "# Guide\n\n[Notes](docs/gone.md)\n\n## One\n\n|a|b|\n|-|-|\n|long|1|\n\n## Two\n\n",
+    "docs/notes.md": "# Notes\n",
+  });
+  const { page, project } = app;
+  try {
+    await openFile(page, "guide.md");
+    const lines = () => page.locator(".cm-content:visible .cm-line").allTextContents();
+    const line = (text: string) => page.locator(".cm-content:visible .cm-line").filter({ hasText: text }).first();
+    await page.locator(".cm-lintRange-warning:visible").filter({ hasText: "docs/gone.md" }).first().waitFor();
+
+    await line("# Guide").click();
+    await choose(page, "Edit", "Show Quick Fixes…");
+    await page.getByText("Insert table of contents").click();
+    await line("- [Two](#two)").waitFor();
+
+    await choose(page, "Edit", "Reformat Code");
+    await line("| long | 1   |").waitFor();
+    assert.ok((await lines()).includes("| a    | b   |"));
+
+    // A link being written is offered the files.
+    await page.locator(".cm-content:visible .cm-line").last().click();
+    await page.keyboard.type("[more](docs/");
+    await page.locator(".cm-tooltip-autocomplete").getByText("notes.md").click();
+    await line("[more](docs/notes.md)").waitFor();
+
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => {
+      const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([bytes], "image.png", { type: "image/png" }));
+      document.activeElement?.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    });
+    await line("![](images/guide.png)").waitFor();
+    assert.ok(existsSync(join(project, "images/guide.png")));
+    await page.keyboard.type("A dot");
+    await line("![A dot](images/guide.png)").waitFor();
   } finally {
     await app.close();
   }

@@ -1,0 +1,28 @@
+# The Markdown plugin's own code: help with writing Markdown. Built into
+# the package as `bin/<target>/devforge-markdown`; the IDE starts it as a process plugin.
+[package]
+name = "devforge-markdown-backend"
+description = "The Markdown plugin's process: help with writing Markdown"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-markdown"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-process-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

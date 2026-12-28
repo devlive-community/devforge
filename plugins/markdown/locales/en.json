@@ -1,0 +1,13 @@
+{
+  "plugin.markdown.name": "Markdown",
+  "plugin.markdown.description": "Help with writing Markdown: aligned tables, tables of contents, link completion and broken links",
+  "error.unknown": "Something went wrong ({code})",
+  "settings.title": "Markdown",
+  "settings.checkLinks": "Check links",
+  "settings.checkLinks.hint": "Marks links and pictures whose file does not exist, and links to missing headings, when a document is opened or saved",
+  "finding.file": "“{path}” does not exist",
+  "finding.heading": "No heading is called “{name}”",
+  "fix.table": "Align table",
+  "fix.tocInsert": "Insert table of contents",
+  "fix.tocUpdate": "Update table of contents"
+}

@@ -1,0 +1,13 @@
+{
+  "plugin.markdown.name": "Markdown",
+  "plugin.markdown.description": "帮助编写 Markdown：对齐表格、生成目录、补全链接、检查失效链接",
+  "error.unknown": "出现问题（{code}）",
+  "settings.title": "Markdown",
+  "settings.checkLinks": "检查链接",
+  "settings.checkLinks.hint": "打开或保存文档时，标出文件不存在的链接和图片，以及指向不存在标题的链接",
+  "finding.file": "“{path}”不存在",
+  "finding.heading": "没有名为“{name}”的标题",
+  "fix.table": "对齐表格",
+  "fix.tocInsert": "插入目录",
+  "fix.tocUpdate": "更新目录"
+}

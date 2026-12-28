@@ -23,5 +23,6 @@ members = [
   { id = "org.devlive.devforge.dockerfile", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.nginx", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.css", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.markdown", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.spelling", version = ">=0.1.0, <1.0.0" },
 ]

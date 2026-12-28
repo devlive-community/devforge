@@ -1,0 +1,46 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.markdown"
+name = "plugin.markdown.name"
+version = "0.1.0"
+license = "Apache-2.0"
+category = "language"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-markdown{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# Links and pictures that lead to no file, and links to headings that are not there.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "links"
+extensions = [".md", ".markdown"]
+impl = "markdown"
+
+# Files and headings while a link is written; Show Fixes aligns a table and writes a table of
+# contents.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "markdown"
+language = "markdown"
+impl = "markdown"
+extensions = [".md", ".markdown"]
+capabilities = ["completion", "quickFix"]
+triggers = ["(", "/", "#"]
+
+# Reformat Code: tables are aligned and the table of contents is brought up to date. The rest
+# stays as it was written.
+[[extensions."org.devlive.devforge.platform.formatter"]]
+id = "markdown"
+extensions = [".md", ".markdown"]
+impl = "markdown"
+
+[settings]
+
+[[settings.properties]]
+key = "checkLinks"
+type = "boolean"
+default = true
+title = "settings.checkLinks"
+description = "settings.checkLinks.hint"
