@@ -163,6 +163,9 @@
       "activation": {
         "failed": "插件 {plugin} 启动失败"
       },
+      "contribution": {
+        "rejected": "插件 {plugin} 没有加载：它要扩展的位置（{point}）不接受它提供的内容"
+      },
       "entitlement": {
         "missing": "插件 {plugin} 需要的许可尚未激活"
       },

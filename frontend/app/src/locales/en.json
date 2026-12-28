@@ -163,6 +163,9 @@
       "activation": {
         "failed": "The plugin {plugin} failed to start"
       },
+      "contribution": {
+        "rejected": "The plugin {plugin} was not loaded: another plugin does not accept what it adds ({point})"
+      },
       "entitlement": {
         "missing": "The plugin {plugin} needs a license that is not active"
       },

@@ -42,6 +42,8 @@ impl = "jdtls"
 [[extension-points]]
 name = "bundles"
 dynamic = true
+# A bundle is a resource of the plugin and no code.
+declarative = true
 
 # Plugins depending on this one run the server's commands: `execute` (`{project, command,
 # arguments?}`), the answer of `workspace/executeCommand` (see backend/src/lib.rs).

@@ -1,3 +1,5 @@
+use devforge_plugin_manifest::Manifest;
+
 use super::*;
 use crate::shell::repo_root;
 
@@ -266,4 +268,35 @@ fn the_base_is_among_the_shipped_plugins_and_needs_no_other() {
             assert!(ids.contains(need), "{folder} needs {need}");
         }
     }
+}
+
+/// A plugin started together with the owner of such a point works, and one installed later is
+/// refused: only the manifests tell.
+#[test]
+fn a_point_given_data_without_code_accepts_it() {
+    let manifests: Vec<Manifest> = std::fs::read_dir(repo_root().join("plugins"))
+        .expect("plugins")
+        .flatten()
+        .filter_map(|entry| std::fs::read_to_string(entry.path().join("plugin.toml")).ok())
+        .map(|text| Manifest::parse(&text).expect("manifest"))
+        .collect();
+    let refused: Vec<String> = manifests
+        .iter()
+        .flat_map(|manifest| {
+            manifest
+                .extension_points
+                .iter()
+                .filter(|point| !point.declarative)
+                .map(|point| manifest.extension_point_id(point))
+        })
+        .filter(|point| {
+            manifests.iter().any(|manifest| {
+                manifest
+                    .extensions
+                    .get(point)
+                    .is_some_and(|given| given.iter().any(|payload| payload.get("impl").is_none()))
+            })
+        })
+        .collect();
+    assert!(refused.is_empty(), "not declarative: {refused:?}");
 }
