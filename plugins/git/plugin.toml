@@ -227,6 +227,39 @@ default = "merge"
 title = "settings.updateMethod"
 description = "settings.updateMethod.hint"
 
+# What is looked at before a commit is made; the user can commit all the same.
+[[settings.properties]]
+key = "messageRule"
+type = "string"
+enum = ["none", "conventional", "pattern"]
+"x-enumTitles" = ["settings.messageRule.none", "settings.messageRule.conventional", "settings.messageRule.pattern"]
+default = "none"
+title = "settings.messageRule"
+description = "settings.messageRule.hint"
+
+[[settings.properties]]
+key = "messagePattern"
+type = "string"
+default = ""
+title = "settings.messagePattern"
+description = "settings.messagePattern.hint"
+
+[[settings.properties]]
+key = "subjectLength"
+type = "integer"
+minimum = 0
+maximum = 500
+default = 0
+title = "settings.subjectLength"
+description = "settings.subjectLength.hint"
+
+[[settings.properties]]
+key = "findSecrets"
+type = "boolean"
+default = true
+title = "settings.findSecrets"
+description = "settings.findSecrets.hint"
+
 [permissions]
 ui = ["toolwindow", "ui-module"]
 # The user's accounts (GitHub and so on) answer https remotes when fetching and pushing.

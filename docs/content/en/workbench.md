@@ -28,6 +28,12 @@ The **Issues** tool window lists the issues of the project’s repositories on G
 
 **Start a branch…** makes a branch for the issue and switches to it, from the current branch or from the newest state of the remote. When you commit there, the Commit window adds a line such as `Refs: #12` to the message, unless the message already names the issue. Clear **Name #12 in the message** to leave it out.
 
+## Before a commit is made
+
+When a commit adds text that looks like a password, a key, or a token, or a file that usually holds secrets such as `.env`, the places are listed first. Click one to open it, or choose **Commit Anyway** when nothing is wrong. For a line that has to stay, write `gitleaks:allow` in it and it is not asked about again.
+
+In **Settings > Git** you can also have commit messages follow Conventional Commits or match a regular expression, and limit the length of their first line. When Git has a `commit.template`, new messages begin with that template.
+
 ## Who last changed a line
 
 After the line the cursor is on, the editor shows who last changed it, when, and the commit's message; point at the text to see which commit it was. Lines that are not committed yet show nothing. To turn this off, clear **Show who last changed the line** in **Settings > Editor**.

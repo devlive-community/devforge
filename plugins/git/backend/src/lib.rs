@@ -9,6 +9,8 @@
 //! - `compare` (`{root, path}`) → the file in the last commit and now (see [`ops::compare`]);
 //! - `commit` (`{root, message, paths, amend}`) → commits the chosen files as they are now
 //!   (see [`ops::commit`]);
+//! - `review` (as `commit`) → what to show the user before that commit is made (see
+//!   [`review`]); `template` (`{root}`) → the text new messages begin with;
 //! - `lastMessage` (`{root}`) → the last commit's message, to amend it;
 //! - `rollback` (`{root, paths}`) → takes the chosen changes back (see [`ops::rollback`]);
 //! - `fetch`, `pull` and `push` (`{root, force?}`) with the repository's remotes (see
@@ -69,6 +71,7 @@ pub mod ops;
 pub mod rebase;
 pub mod remotes;
 pub mod repos;
+pub mod review;
 pub mod stash;
 pub mod status;
 pub mod tags;
@@ -550,6 +553,18 @@ impl GitPlugin {
                 let RootArgs { root } = parse(params)?;
                 let root = Self::repository(project, &root)?;
                 ops::last_message(&self.git()?, &root).map(Value::String)
+            }
+            "review" => {
+                let CommitArgs { root, commit } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                let values = review::SETTINGS.map(|name| host.setting(name).ok().flatten());
+                let rules = review::Rules::from_values(values);
+                review::review(&self.git()?, &root, &commit, &rules)
+            }
+            "template" => {
+                let RootArgs { root } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                Ok(Value::String(review::template(&self.git()?, &root)))
             }
             "commit" => {
                 let CommitArgs { root, commit } = parse(params)?;

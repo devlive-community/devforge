@@ -361,3 +361,32 @@ test("the line the cursor is on says who last changed it", async () => {
     await app.close();
   }
 });
+
+test("a commit with a password or an unwanted message is asked about first", async () => {
+  const app = await open({ "a.txt": "one\n" }, { git: true, settings: { "git.messageRule": "conventional" } });
+  const { page } = app;
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: app.project, encoding: "utf8" }).trim();
+  git("config", "user.name", "Click Test");
+  git("config", "user.email", "click@example.com");
+  git("config", "commit.gpgsign", "false");
+  writeFileSync(join(app.project, "a.txt"), 'one\ntoken = "a1B2c3D4e5F6g7H8i9J0"\n');
+  try {
+    await app.reload();
+    await toolWindow(page, "Commit");
+    const commits = page.getByRole("region", { name: "Commit", exact: true });
+    await commits.getByRole("textbox", { name: "Commit message" }).fill("Add it");
+    await commits.getByRole("button", { name: "Commit", exact: true }).click();
+    const asked = page.getByRole("dialog", { name: "Look at this before committing" });
+    await asked.getByText("The first line does not begin with a type").waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review.png` });
+    await asked.getByRole("button", { name: /a\.txt:2/ }).click();
+    await page.getByRole("tab", { name: "a.txt" }).waitFor();
+    assert.equal(git("log", "-1", "--format=%s"), "Start");
+    await commits.getByRole("button", { name: "Commit", exact: true }).click();
+    await asked.getByRole("button", { name: "Commit Anyway" }).click();
+    await until(() => git("log", "-1", "--format=%s") === "Add it");
+    await asked.waitFor({ state: "detached" });
+  } finally {
+    await app.close();
+  }
+});

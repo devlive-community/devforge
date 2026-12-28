@@ -5,7 +5,7 @@
 // The checked files are committed as they are now (or rolled back); a double click or Enter
 // compares a file with the last commit. What it shows comes from the plugin's code
 // (backend/src/lib.rs) through `backend.call`: `view`, `compare {root, path}`,
-// `commit {root, message, paths, amend}`, `lastMessage {root}`, `rollback {root, paths}`,
+// `review` and `commit {root, message, paths, amend}`, `template {root}`, `lastMessage {root}`, `rollback {root, paths}`,
 // `stash {root, message, paths}`. The code says `changed {root}` after it wrote to a repository; the window also looks again every
 // few seconds while it is shown, and when the IDE window gets the focus.
 
@@ -236,6 +236,69 @@ export default function define(sdk) {
     );
   }
 
+  /** What was found in a commit before it is made: the user goes back or commits all the same. */
+  function ReviewDialog({ found, busy, onClose, onCommit }) {
+    // Kept while the dialog goes away.
+    const kept = useRef(found);
+    if (found) kept.current = found;
+    const { message, secrets } = kept.current || { message: [], secrets: [] };
+    const heading = (text) => h("div", { style: { fontWeight: 600, fontSize: 12 } }, text);
+    const place = (one) => (one.line ? `${one.path}:${one.line}` : one.path);
+    return h(
+      ui.Modal,
+      {
+        open: found !== null,
+        onOpenChange: (open) => !busy && !open && onClose(),
+        title: sdk.t("review.title"),
+        closeLabel: sdk.t("commit.close"),
+        size: "md",
+        busy,
+        footer: h(
+          React.Fragment,
+          null,
+          h(ui.Button, { disabled: busy, onClick: onClose }, sdk.t("review.back")),
+          h(ui.Button, { variant: secrets.length > 0 ? "danger" : "primary", loading: busy, onClick: onCommit }, sdk.t("review.commit")),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 12, fontSize: 13 } },
+        message.length > 0
+          ? h("div", { style: { display: "flex", flexDirection: "column", gap: 4 } }, heading(sdk.t("review.message")), ...message.map((one) => h("div", { key: one.key }, sdk.t(one.key, one.params))))
+          : null,
+        secrets.length > 0
+          ? h(
+              "div",
+              { style: { display: "flex", flexDirection: "column", gap: 4 } },
+              heading(sdk.t("review.secrets")),
+              h("div", { style: { color: "var(--df-fg-muted)" } }, sdk.t("review.secrets.hint")),
+              h(
+                "div",
+                { style: { maxHeight: 240, overflow: "auto", display: "flex", flexDirection: "column", gap: 2 } },
+                ...secrets.map((one) =>
+                  h(
+                    "button",
+                    {
+                      key: `${one.root}:${place(one)}`,
+                      type: "button",
+                      title: place(one),
+                      onClick: () => {
+                        onClose();
+                        void sdk.openFile(`${one.root}/${one.path}`, one.line ? { line: one.line - 1, from: 0, to: 0 } : undefined);
+                      },
+                      style: { display: "flex", gap: 8, border: "none", background: "none", padding: "2px 0", color: "var(--df-fg)", textAlign: "left", cursor: "pointer" },
+                    },
+                    h("span", { style: { fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, place(one)),
+                    h("span", { style: { color: "var(--df-fg-muted)", flexShrink: 0, marginLeft: "auto" } }, sdk.t(`review.secret.${one.kind}`)),
+                  ),
+                ),
+              ),
+            )
+          : null,
+      ),
+    );
+  }
+
   return function CommitWindow() {
     const [view, setView] = useState(null);
     const [error, setError] = useState(null);
@@ -254,6 +317,8 @@ export default function define(sdk) {
     const [pushing, setPushing] = useState(null);
     // The message of the changes about to be put aside; null while nobody asked.
     const [stashing, setStashing] = useState(null);
+    // What was found in the commit about to be made, and whether to push it; null while nothing.
+    const [found, setFound] = useState(null);
     // The repository whose operation the user asked to abort.
     const [aborting, setAborting] = useState(null);
     // Files seen before: new ones get their box set (tracked changes checked, others not).
@@ -441,6 +506,20 @@ export default function define(sdk) {
       }
     };
 
+    // New messages begin with the text of git's `commit.template`.
+    const template = useRef("");
+    const first = view && view.repositories.length > 0 ? view.repositories[0].root : null;
+    useEffect(() => {
+      if (!first) return;
+      sdk.backend.call("template", { root: first }).then(
+        (text) => {
+          setMessage((current) => (current === template.current ? text : current));
+          template.current = text;
+        },
+        () => {},
+      );
+    }, [first]);
+
     const issueOf = (root) => (view ? (view.repositories.find((r) => r.root === root) || {}).issue || null : null);
     /** The issues of the branches committed to. */
     const issues = [...new Set((chosen.length > 0 ? chosen.map((c) => c.root) : view && view.repositories.length === 1 ? [view.repositories[0].root] : []).map(issueOf).filter(Boolean))];
@@ -448,7 +527,7 @@ export default function define(sdk) {
     /** Repositories a commit ends a merge, cherry-pick or revert of: they commit with no file chosen. */
     const concluding = view ? view.repositories.filter((r) => r.operation && r.operation !== "rebase").map((r) => r.root) : [];
 
-    const commit = async (andPush) => {
+    const commit = async (andPush, sure = false) => {
       let targets = chosen.length > 0 ? chosen : amend && amendRoot() ? [{ root: amendRoot(), paths: [] }] : [];
       if (!amend) {
         for (const root of concluding) if (!targets.some((t) => t.root === root)) targets = [...targets, { root, paths: [] }];
@@ -458,6 +537,15 @@ export default function define(sdk) {
       try {
         // Git takes the files on disk.
         await sdk.saveFiles();
+        if (!sure) {
+          const answers = await Promise.all(targets.map((target) => sdk.backend.call("review", { root: target.root, message, paths: target.paths, amend })));
+          const secrets = answers.flatMap((answer, at) => answer.secrets.map((one) => ({ ...one, root: targets[at].root })));
+          if (answers[0].message.length > 0 || secrets.length > 0) {
+            setFound({ message: answers[0].message, secrets, andPush });
+            return;
+          }
+        }
+        setFound(null);
         let last = null;
         for (const target of targets) {
           last = await sdk.backend.call("commit", { root: target.root, message, paths: target.paths, amend, ...(naming && !amend && issueOf(target.root) ? { issue: issueOf(target.root) } : {}) });
@@ -466,7 +554,7 @@ export default function define(sdk) {
           tone: "success",
           title: amend ? sdk.t("commit.amended", { summary: last.summary }) : sdk.t("commit.committed", { count: chosenCount, summary: last.summary }),
         });
-        setMessage("");
+        setMessage(template.current);
         setAmend(false);
         setError(null);
         if (andPush) {
@@ -733,7 +821,7 @@ export default function define(sdk) {
       );
     }
 
-    const canCommit = !busy && message.trim() !== "" && (chosenCount > 0 || (amend && amendRoot() !== null) || (!amend && concluding.length > 0));
+    const canCommit = !busy && message.trim() !== "" && message !== template.current && (chosenCount > 0 || (amend && amendRoot() !== null) || (!amend && concluding.length > 0));
 
     // What git is in the middle of, per repository: a line with how to go on or back.
     const operations = view
@@ -820,6 +908,12 @@ export default function define(sdk) {
         danger: true,
         busy,
         onConfirm: () => void rollback(),
+      }),
+      h(ReviewDialog, {
+        found,
+        busy,
+        onClose: () => setFound(null),
+        onCommit: () => void commit(found.andPush, true),
       }),
       h(PushDialog, {
         pushes: pushing,
