@@ -209,6 +209,13 @@ when = "window.kind == 'project'"
 groups = ["MainMenu.Vcs"]
 
 [[actions]]
+id = "org.devlive.devforge.git.compareBranches"
+command = "org.devlive.devforge.git.log.compareBranches"
+text = "action.compareBranches"
+when = "window.kind == 'project'"
+groups = ["MainMenu.Vcs"]
+
+[[actions]]
 id = "org.devlive.devforge.git.showStashes"
 command = "org.devlive.devforge.git.log.showStashes"
 text = "action.showStashes"

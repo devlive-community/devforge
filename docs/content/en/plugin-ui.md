@@ -109,6 +109,8 @@ export default function define(sdk) {
 
 `sdk.applyChanges({ title, changes })` edits files as one change that the user can undo. Each entry of `changes` has a `path`, `kind: "edit"`, and `edits` with `start` and `end` in bytes, the `old` text, and the new `text`. A file open in an editor is changed there and left unsaved.
 
+`sdk.run(command, args)` runs a command. One of the plugin’s own commands that its code does not register goes to its UI modules (`sdk.onCommand`), and `<plugin>.<window>.<name>` opens that tool window first, as a menu action does.
+
 `sdk.linksIn(line, folder)` finds the files and web addresses in a line of a program's output, as the run console does. Each link has `start` and `end` in the line and `open()`. `folder` is where the program ran.
 
 ## Keys of the editor

@@ -336,6 +336,27 @@ export default function define(sdk) {
             ? h("span", { className: ui.popupMuted, style: { fontSize: 11 } }, [branch.ahead > 0 ? `↑${branch.ahead}` : "", branch.behind > 0 ? `↓${branch.behind}` : ""].join(" ").trim())
             : null,
         ),
+        !branch.current
+          ? h(
+              "button",
+              {
+                type: "button",
+                "aria-label": sdk.t("branch.compare", { name: branch.name }),
+                title: sdk.t("branch.compare", { name: branch.name }),
+                className: ui.popupItem,
+                style: { width: 24, flexShrink: 0, justifyContent: "center", padding: 0 },
+                onMouseEnter: focusOnHover,
+                onClick: () => {
+                  setOpen(false);
+                  const current = (branches || []).find((other) => other.current);
+                  sdk
+                    .run("org.devlive.devforge.git.log.compareBranches", { root: repository.root, base: current ? current.name : "HEAD", branch: branch.name })
+                    .catch((failed) => ui.toast({ tone: "danger", title: failure(failed) }));
+                },
+              },
+              "⇄",
+            )
+          : null,
         !branch.remote && !branch.current
           ? h(
               "button",

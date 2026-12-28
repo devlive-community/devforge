@@ -453,11 +453,66 @@ export default function define(sdk) {
     );
   }
 
+  /** Changed files, each compared with a double click or Enter. */
+  function Files({ files, onCompare }) {
+    const [active, setActive] = useState(null);
+    return h(
+      React.Fragment,
+      null,
+      h("div", { style: { padding: "6px 12px 2px", fontSize: 12, color: "var(--df-fg-muted)", flexShrink: 0 } }, sdk.t("log.files", { count: files.length })),
+      h(
+        "div",
+        { role: "listbox", "aria-label": sdk.t("log.files", { count: files.length }), style: { flex: 1, minHeight: 0, overflow: "auto", paddingBottom: 4 } },
+        files.map((file) => {
+          const at = file.path.lastIndexOf("/");
+          const status = sdk.t(`log.status.${file.status}`, { orig: file.orig || "" });
+          return h(
+            "div",
+            {
+              key: file.path,
+              role: "option",
+              "aria-selected": active === file.path,
+              title: `${file.path} — ${status}`,
+              onMouseDown: () => setActive(file.path),
+              onDoubleClick: () => onCompare(file),
+              onKeyDown: (event) => event.key === "Enter" && onCompare(file),
+              tabIndex: 0,
+              style: {
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                height: ROW,
+                padding: "0 12px",
+                fontSize: 13,
+                cursor: "default",
+                whiteSpace: "nowrap",
+                outline: "none",
+                background: active === file.path ? "var(--df-active)" : "transparent",
+              },
+            },
+            h(
+              "span",
+              {
+                style: {
+                  color: file.status === "A" ? "var(--df-success)" : file.status === "D" ? "var(--df-fg-subtle)" : "var(--df-info)",
+                  textDecoration: file.status === "D" ? "line-through" : "none",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                },
+              },
+              at < 0 ? file.path : file.path.slice(at + 1),
+            ),
+            at > 0 ? h("span", { style: { fontSize: 12, color: "var(--df-fg-subtle)", overflow: "hidden", textOverflow: "ellipsis" } }, file.path.slice(0, at)) : null,
+          );
+        }),
+      ),
+    );
+  }
+
   /** A commit's message and files, or with `stash` those of changes put aside. */
   function Details({ root, commit, stash }) {
     const [details, setDetails] = useState(null);
     const [error, setError] = useState(null);
-    const [active, setActive] = useState(null);
 
     useEffect(() => {
       let live = true;
@@ -508,53 +563,28 @@ export default function define(sdk) {
           : null,
         !stash && details.parents.length > 1 ? h("div", { style: muted }, sdk.t("log.parents", { parents: details.parents.map((p) => p.slice(0, 8)).join(", ") })) : null,
       ),
-      h("div", { style: { padding: "6px 12px 2px", ...muted, flexShrink: 0 } }, sdk.t("log.files", { count: details.files.length })),
-      h(
-        "div",
-        { role: "listbox", "aria-label": sdk.t("log.files", { count: details.files.length }), style: { flex: 1, minHeight: 0, overflow: "auto", paddingBottom: 4 } },
-        details.files.map((file) => {
-          const at = file.path.lastIndexOf("/");
-          const status = sdk.t(`log.status.${file.status}`, { orig: file.orig || "" });
-          return h(
-            "div",
-            {
-              key: file.path,
-              role: "option",
-              "aria-selected": active === file.path,
-              title: `${file.path} — ${status}`,
-              onMouseDown: () => setActive(file.path),
-              onDoubleClick: () => compare(file),
-              onKeyDown: (event) => event.key === "Enter" && compare(file),
-              tabIndex: 0,
-              style: {
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                height: ROW,
-                padding: "0 12px",
-                fontSize: 13,
-                cursor: "default",
-                whiteSpace: "nowrap",
-                outline: "none",
-                background: active === file.path ? "var(--df-active)" : "transparent",
-              },
-            },
-            h(
-              "span",
-              {
-                style: {
-                  color: file.status === "A" ? "var(--df-success)" : file.status === "D" ? "var(--df-fg-subtle)" : "var(--df-info)",
-                  textDecoration: file.status === "D" ? "line-through" : "none",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                },
-              },
-              at < 0 ? file.path : file.path.slice(at + 1),
-            ),
-            at > 0 ? h("span", { style: { fontSize: 12, color: "var(--df-fg-subtle)", overflow: "hidden", textOverflow: "ellipsis" } }, file.path.slice(0, at)) : null,
-          );
-        }),
-      ),
+      h(Files, { files: details.files, onCompare: compare }),
+    );
+  }
+
+  /** What `pair.branch` changed since it left `pair.base`: the files that differ. */
+  function Between({ root, pair, between }) {
+    const compare = (file) => {
+      sdk.backend.call("compareBetween", { root, from: between.from, to: between.to, path: file.path, orig: file.orig }).then(
+        (answer) =>
+          sdk.showDiff({
+            title: file.path,
+            left: { title: sdk.t("log.compare.parted", { branch: pair.branch, base: pair.base }), ...sideOf(answer.before) },
+            right: { title: pair.branch, ...sideOf(answer.after) },
+          }),
+        (failed) => ui.toast({ tone: "danger", title: failure(failed) }),
+      );
+    };
+    return h(
+      "div",
+      { style: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" } },
+      h("div", { style: { padding: "8px 12px 0", fontSize: 13, color: "var(--df-fg)" } }, sdk.t("log.compare.changed", { branch: pair.branch, base: pair.base })),
+      h(Files, { files: between.files, onCompare: compare }),
     );
   }
 
@@ -588,6 +618,10 @@ export default function define(sdk) {
     // Counts what was asked for, so that a late answer does not replace a newer one.
     const asked = useRef(0);
     const stashes = scope === "stashes";
+    const comparing = scope === "compare";
+    // The branches there are, and the two compared: what `branch` has that `base` does not.
+    const [branches, setBranches] = useState(null);
+    const [pair, setPair] = useState(null);
     const filtered = filter.text.trim() !== "" || filter.author.trim() !== "";
 
     useEffect(() => {
@@ -609,12 +643,45 @@ export default function define(sdk) {
       );
     }, []);
 
+    // The branches to choose from, and two to start with: the one checked out, and another.
+    useEffect(() => {
+      if (!comparing || !root) return;
+      let live = true;
+      const load = () =>
+        sdk.backend.call("branches", { root }).then(
+          (answer) => {
+            if (!live) return;
+            const names = answer.branches.map((branch) => branch.name);
+            const base = answer.current || "HEAD";
+            setBranches(answer.current ? names : ["HEAD", ...names]);
+            setPair((current) => {
+              const there = (name) => name === "HEAD" || names.includes(name);
+              if (current && there(current.base) && there(current.branch)) return current;
+              const other = names.find((name) => name !== base);
+              return other ? { base, branch: other } : null;
+            });
+          },
+          (failed) => live && setError(failure(failed)),
+        );
+      load();
+      const stop = sdk.backend.on("changed", load);
+      return () => {
+        live = false;
+        stop();
+      };
+    }, [comparing, root]);
+
     // Whether the error shown is that the log could not be read.
     const unread = useRef(false);
     const loadLog = useCallback(() => {
-      if (!root) return;
+      if (!root || (comparing && !pair)) return;
       const mine = ++asked.current;
-      const answer = stashes
+      const answer = comparing
+        ? Promise.all([
+            sdk.backend.call("log", { root, limit, between: pair, filter }),
+            sdk.backend.call("compareBranches", { root, ...pair }),
+          ]).then(([found, between]) => ({ ...found, between: { ...between, pair } }))
+        : stashes
         ? sdk.backend.call("stashes", { root }).then((found) => ({
             more: false,
             commits: found.stashes.map(({ hash, time, branch, message }) => ({
@@ -636,7 +703,7 @@ export default function define(sdk) {
           setError(failure(failed));
         },
       );
-    }, [root, limit, scope, stashes, file, filter]);
+    }, [root, limit, scope, stashes, comparing, pair, file, filter]);
 
     const showScope = useCallback((next) => {
       setScope(next);
@@ -648,6 +715,37 @@ export default function define(sdk) {
 
     useEffect(() => sdk.onCommand("org.devlive.devforge.git.log.showStashes", () => showScope("stashes")), [showScope]);
 
+    /** Compares `next.branch` with `next.base`, starting anew. */
+    const showPair = useCallback((next) => {
+      setPair(next);
+      setLog(null);
+      setSelected(null);
+      setLimit(PAGE);
+    }, []);
+
+    // Compare Branches, and the branch widget's button with the two it is about.
+    const wanted = useRef(null);
+    useEffect(
+      () =>
+        sdk.onCommand("org.devlive.devforge.git.log.compareBranches", (args) => {
+          showScope("compare");
+          setFile(null);
+          setTyped({ text: "", author: "" });
+          if (args && args.base && args.branch) {
+            wanted.current = args.root;
+            showPair({ base: args.base, branch: args.branch });
+          }
+          loadHeads();
+        }),
+      [showScope, showPair, loadHeads],
+    );
+    useEffect(() => {
+      const at = heads && wanted.current ? heads.findIndex((head) => head.root === wanted.current) : -1;
+      if (at < 0) return;
+      wanted.current = null;
+      setIndex(at);
+    }, [heads]);
+
     // Show History: the repository holding the file, narrowed to it.
     useEffect(
       () =>
@@ -656,7 +754,7 @@ export default function define(sdk) {
           if (path) {
             setFile(path);
             // Of the commits; the fields may hide some of them.
-            setScope((current) => (current === "stashes" ? "all" : current));
+            setScope((current) => (current === "stashes" || current === "compare" ? "all" : current));
             setTyped({ text: "", author: "" });
             setSelected(null);
             setLimit(PAGE);
@@ -711,6 +809,7 @@ export default function define(sdk) {
       const lanes = commits.reduce((most, entry) => Math.max(most, entry.graph ? entry.graph.width : 0), 1);
       return x(Math.min(lanes, MAX_LANES + 1) - 1) + 8;
     }, [commits]);
+    const between = comparing && log ? log.between : null;
     const selectedIndex = commits.findIndex((entry) => entry.commit.hash === selected);
 
     useEffect(() => {
@@ -855,6 +954,11 @@ export default function define(sdk) {
             onValueChange: (value) => {
               setIndex(Number(value));
               setSelected(null);
+              if (comparing) {
+                setPair(null);
+                setBranches(null);
+                setLog(null);
+              }
               setLimit(PAGE);
             },
             options: heads.map((head, i) => ({ value: String(i), label: head.name })),
@@ -868,10 +972,32 @@ export default function define(sdk) {
         options: [
           { value: "all", label: sdk.t("log.all") },
           { value: "head", label: sdk.t("log.head") },
+          { value: "compare", label: sdk.t("log.compare") },
           { value: "stashes", label: sdk.t("log.stashes") },
         ],
         "aria-label": sdk.t("log.scope"),
       })),
+      comparing && pair && branches
+        ? h(
+            React.Fragment,
+            null,
+            ["branch", "base"].map((side) =>
+              h(
+                "div",
+                { key: side, style: { display: "flex", alignItems: "center", gap: 6 } },
+                side === "base" ? h("span", { style: { fontSize: 12, color: "var(--df-fg-muted)" } }, sdk.t("log.compare.with")) : null,
+                h("div", { style: { width: 170 } }, h(ui.Select, {
+                  size: "sm",
+                  value: pair[side],
+                  onValueChange: (value) => showPair({ ...pair, [side]: value }),
+                  options: branches.map((name) => ({ value: name, label: name })),
+                  "aria-label": sdk.t(`log.compare.${side}`),
+                })),
+              ),
+            ),
+            h(ui.Button, { size: "sm", variant: "ghost", onClick: () => showPair({ base: pair.branch, branch: pair.base }) }, sdk.t("log.compare.swap")),
+          )
+        : null,
       stashes
         ? null
         : [
@@ -892,7 +1018,7 @@ export default function define(sdk) {
             ),
           ),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !root, onClick: loadLog }, sdk.t("log.refresh")),
-      file && !stashes
+      file && !stashes && !comparing
         ? h(
             "div",
             { style: { display: "flex", alignItems: "center", gap: 4, minWidth: 0, marginLeft: "auto" } },
@@ -921,12 +1047,14 @@ export default function define(sdk) {
     let list;
     if (heads && heads.length === 0) {
       list = h(ui.Empty, { title: sdk.t("commit.empty.title"), description: sdk.t("commit.empty.description") });
+    } else if (comparing && branches && !pair) {
+      list = h(ui.Empty, { title: sdk.t("log.compare.none") });
     } else if (error && !log) {
       list = h(ui.Empty, { title: sdk.t("commit.failed"), description: error, action: h(ui.Button, { size: "sm", onClick: loadLog }, sdk.t("commit.retry")) });
     } else if (!log) {
       list = h("div", { style: { display: "flex", flex: 1, alignItems: "center", justifyContent: "center" } }, h(ui.Spinner, null));
     } else if (commits.length === 0) {
-      list = h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t(stashes ? "stash.empty" : filtered ? "log.noMatch" : "log.empty"));
+      list = h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, stashes ? sdk.t("stash.empty") : filtered ? sdk.t("log.noMatch") : comparing ? sdk.t("log.compare.same", pair) : sdk.t("log.empty"));
     } else {
       list = h(
         "div",
@@ -997,6 +1125,14 @@ export default function define(sdk) {
             onShow: setSelected,
           })
         : null,
+      between
+        ? h(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: 12, minHeight: 30, padding: "2px 12px", borderBottom: "1px solid var(--df-border)", flexShrink: 0, fontSize: 12, color: "var(--df-fg-muted)" } },
+            h("span", { role: "status" }, sdk.t("log.compare.counts", { ...between.pair, ahead: between.ahead, behind: between.behind })),
+            selected ? h(ui.Button, { size: "sm", variant: "ghost", onClick: () => setSelected(null) }, sdk.t("log.compare.all")) : null,
+          )
+        : null,
       error && log ? h(ui.Banner, { tone: "danger", closeLabel: sdk.t("commit.close"), onClose: () => setError(null) }, error) : null,
       h(
         "div",
@@ -1007,7 +1143,9 @@ export default function define(sdk) {
           { style: { flex: 2, minWidth: 0, borderLeft: "1px solid var(--df-border)", display: "flex", flexDirection: "column" } },
           selected && root && (!stashes || selectedIndex >= 0)
             ? h(Details, { key: selected, root, commit: selected, stash: stashes })
-            : h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t(stashes ? "stash.pick" : "log.pick")),
+            : between
+              ? h(Between, { root, pair: between.pair, between })
+              : h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t(stashes ? "stash.pick" : "log.pick")),
         ),
       ),
       menu ? h(ui.ContextMenu, { entries: entries(menu.commit), at: menu.at, keyboard: menu.keyboard, onClose: closeMenu }) : null,

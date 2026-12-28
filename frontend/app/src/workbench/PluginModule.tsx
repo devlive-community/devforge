@@ -19,7 +19,7 @@ import { Markdown } from "../ai/Markdown.tsx";
 import { ConsoleOutput } from "../run/ConsoleText.tsx";
 import { CodeField } from "./CodeField.tsx";
 import { openToolWindow } from "./openToolWindow.ts";
-import { onPluginCommand } from "./pluginCommands.ts";
+import { deliverPluginCommand, onPluginCommand } from "./pluginCommands.ts";
 
 /** Where the page loads a plugin's file from (crates/app/devforge-desktop/src/plugin_files.rs). */
 export function pluginFileUrl(plugin: string, path: string, version: string): string {
@@ -63,7 +63,16 @@ export function sdkFor(plugin: string): PluginUiSdk {
     React,
     ui: { ...ui, CodeField, ConsoleText: ConsoleOutput, Markdown },
     t: (key, values) => pluginTextOrPlatform(plugin, key, values ?? {}),
-    run: (command, args) => call("commands/run", { command, args: args ?? null }),
+    run: async (command, args) => {
+      try {
+        return await call("commands/run", { command, args: args ?? null });
+      } catch (error) {
+        // One of the plugin's own that no code registered is for its modules, as from a menu.
+        if (!command.startsWith(`${plugin}.`) || (error as { code?: string } | null)?.code !== "command.not-found") throw error;
+        deliverPluginCommand(plugin, command, args ?? null);
+        return null;
+      }
+    },
     backend: backendFor(plugin),
     showDiff,
     showMerge,

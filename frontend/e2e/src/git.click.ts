@@ -515,3 +515,41 @@ test("a picture is compared with the one committed", async () => {
     await app.close();
   }
 });
+
+test("a branch is compared with the one checked out, both ways", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    const main = git("branch", "--show-current");
+    git("switch", "-q", "-c", "feature", "HEAD~1");
+    writeFileSync(join(project, "c.txt"), "new\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "Add c");
+    git("switch", "-q", main);
+    await app.reload();
+
+    await page.getByRole("button", { name: main }).click();
+    await page.getByRole("button", { name: "Compare feature with the current branch" }).click();
+    await log(page).getByText(`1 commit only in feature, 1 commit only in ${main}`).waitFor();
+    await row(page, "Add c").waitFor();
+    assert.equal(await row(page, "Teach it to count").count(), 0);
+    await log(page).getByText("1 file changed").waitFor();
+    await row(page, "c.txt").dblclick();
+    const shown = page.getByRole("dialog");
+    await shown.getByText(`Where feature left ${main}`).waitFor();
+    await shown.getByRole("button", { name: "Close" }).click();
+    await shown.waitFor({ state: "detached" });
+
+    await row(page, "Add c").click();
+    await log(page).getByText("Click Test <click@example.com>").waitFor();
+    await log(page).getByRole("button", { name: "All Changes" }).click();
+    await log(page).getByText(`Changed in feature since it left ${main}`).waitFor();
+
+    await log(page).getByRole("button", { name: "Swap" }).click();
+    await row(page, "Say goodbye").waitFor();
+    await row(page, "b.txt").waitFor();
+    assert.equal(await row(page, "Add c").count(), 0);
+  } finally {
+    await app.close();
+  }
+});

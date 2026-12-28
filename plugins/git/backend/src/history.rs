@@ -217,13 +217,24 @@ fn named(git: &Git, root: &Path, filter: &Filter) -> Option<Commit> {
     })
 }
 
-/// The newest `limit` commits of the repository at `root` (of every branch when `all`) that
+/// Which commits a log has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which<'a> {
+    /// Those of the branch checked out.
+    Head,
+    /// Those of every branch.
+    All,
+    /// Those of the commit `branch` that the commit `base` does not have.
+    Between { base: &'a str, branch: &'a str },
+}
+
+/// The newest `limit` commits of the repository at `root`, of those `which` says, that
 /// `filter` takes, each with its graph row. Filtered ones stand alone: no lines join them.
 pub fn log(
     git: &Git,
     root: &Path,
     limit: usize,
-    all: bool,
+    which: Which<'_>,
     path: Option<&str>,
     filter: &Filter,
 ) -> Result<Value> {
@@ -231,15 +242,21 @@ pub fn log(
     if git
         .run(root, &["rev-parse", "--verify", "-q", "HEAD"], None)
         .is_err()
-        && !all
+        && which == Which::Head
     {
         return Ok(json!({ "commits": [], "more": false }));
     }
     let count = format!("--max-count={}", limit + 1);
     let format = format!("--format={FIELDS}");
     let mut args = vec!["log", "--topo-order", "--decorate=short", &count, &format];
-    if all {
-        args.push("--all");
+    let range;
+    match which {
+        Which::Head => {}
+        Which::All => args.push("--all"),
+        Which::Between { base, branch } => {
+            range = format!("{base}..{branch}");
+            args.push(&range);
+        }
     }
     let text = format!("--grep={}", filter.text.trim());
     let author = format!("--author={}", filter.author.trim());
@@ -261,7 +278,9 @@ pub fn log(
     let mut commits = parse_log(&out);
     let more = commits.len() > limit;
     commits.truncate(limit);
+    // A hash is found on any branch, but not among the commits one branch has alone.
     if path.is_none()
+        && !matches!(which, Which::Between { .. })
         && let Some(named) = named(git, root, filter)
     {
         commits.retain(|commit| commit.hash != named.hash);
@@ -391,7 +410,7 @@ pub fn details(git: &Git, root: &Path, hash: &str) -> Result<Value> {
 }
 
 /// What the file `path` held at `revision`; `None` when it is not there.
-fn blob(git: &Git, root: &Path, revision: &str, path: &str) -> Result<Option<Vec<u8>>> {
+pub(crate) fn blob(git: &Git, root: &Path, revision: &str, path: &str) -> Result<Option<Vec<u8>>> {
     let spec = format!("{revision}:{path}");
     match git.run(root, &["cat-file", "blob", &spec], None) {
         Ok(bytes) => Ok(Some(bytes)),

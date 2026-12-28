@@ -109,6 +109,8 @@ export default function define(sdk) {
 
 `sdk.applyChanges({ title, changes })` 把多个文件的编辑作为一次改动应用，用户可以撤销。`changes` 的每一项包含 `path`、`kind: "edit"` 和 `edits`；每个编辑包含按字节计算的 `start`、`end`，原来的文本 `old` 和新的 `text`。已在编辑器中打开的文件会在编辑器里修改，不会自动保存。
 
+`sdk.run(command, args)` 运行一条命令。插件自己的命令如果没有由代码注册，会交给它的界面模块（`sdk.onCommand`）；`<plugin>.<window>.<name>` 会先打开对应的工具窗口，与菜单动作一致。
+
 `sdk.linksIn(line, folder)` 像运行控制台一样，找出程序输出的一行中的文件和网址。每个链接包含它在该行中的 `start`、`end`，以及用于打开它的 `open()`。`folder` 是程序运行时所在的目录。
 
 ## 编辑器按键

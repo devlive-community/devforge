@@ -22,6 +22,9 @@
 //! - `log` (`{root, limit, all}`) → the newest commits with their graph rows (see
 //!   [`history::log`]), those a `filter` (`{text, author}`) takes; `details` (`{root, commit}`) → one commit and its files;
 //!   `compareAt` (`{root, commit, path, orig?}`) → a file before and after a commit;
+//! - `compareBranches` (`{root, base, branch}`) → what a branch has that another does not (see
+//!   [`between::compare`]), `log` with `between` (`{base, branch}`) → those commits, and
+//!   `compareBetween` (`{root, from, to, path, orig?}`) → a file at two commits;
 //! - `branches` (`{root}`) → the branches (see [`branches::list`]); `checkout`
 //!   (`{root, name}`), `newBranch` (`{root, name, start?, switch}`), `deleteBranch`
 //!   (`{root, name, force}`);
@@ -58,6 +61,7 @@
 //! `annotate` (`{path, text}`, see [`blame`]).
 
 pub mod agent;
+pub mod between;
 pub mod bisect;
 pub mod blame;
 pub mod branches;
@@ -183,11 +187,38 @@ struct LogArgs {
     limit: usize,
     #[serde(default)]
     all: bool,
+    /// Only the commits `between.branch` has and `between.base` does not.
+    #[serde(default)]
+    between: Option<PairArgs>,
     /// Only the commits that changed this file (absolute, or relative to the root).
     #[serde(default)]
     path: Option<PathBuf>,
     #[serde(default)]
     filter: history::Filter,
+}
+
+/// Two branches by name, or `HEAD`.
+#[derive(Debug, serde::Deserialize)]
+struct PairArgs {
+    base: String,
+    branch: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct CompareBranchesArgs {
+    root: PathBuf,
+    #[serde(flatten)]
+    pair: PairArgs,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct SidesArgs {
+    root: PathBuf,
+    from: String,
+    to: String,
+    path: String,
+    #[serde(default)]
+    orig: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -602,6 +633,7 @@ impl GitPlugin {
                     root,
                     limit,
                     all,
+                    between,
                     path,
                     filter,
                 } = parse(params)?;
@@ -612,7 +644,37 @@ impl GitPlugin {
                         .to_string_lossy()
                         .replace('\\', "/")
                 });
-                history::log(&self.git()?, &root, limit, all, path.as_deref(), &filter)
+                let git = self.git()?;
+                let tips = between
+                    .map(|PairArgs { base, branch }| {
+                        Ok::<_, Error>((
+                            between::tip(&git, &root, &base)?,
+                            between::tip(&git, &root, &branch)?,
+                        ))
+                    })
+                    .transpose()?;
+                let which = match &tips {
+                    Some((base, branch)) => history::Which::Between { base, branch },
+                    None if all => history::Which::All,
+                    None => history::Which::Head,
+                };
+                history::log(&git, &root, limit, which, path.as_deref(), &filter)
+            }
+            "compareBranches" => {
+                let CompareBranchesArgs { root, pair } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                between::compare(&self.git()?, &root, &pair.base, &pair.branch)
+            }
+            "compareBetween" => {
+                let SidesArgs {
+                    root,
+                    from,
+                    to,
+                    path,
+                    orig,
+                } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                between::sides(&self.git()?, &root, &from, &to, &path, orig.as_deref())
             }
             "details" => {
                 let RevisionArgs { root, commit } = parse(params)?;
