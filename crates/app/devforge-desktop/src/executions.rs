@@ -832,7 +832,7 @@ impl Executions {
             .get()
             .ok_or_else(|| Error::new("run.unavailable"))?;
         let params = json!({ "project": root, "path": path, "text": text, "line": line });
-        for def in self.types.producers() {
+        for def in self.types.producers_for(path) {
             if kind.is_some_and(|kind| kind != def.id) {
                 continue;
             }

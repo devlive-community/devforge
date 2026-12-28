@@ -551,12 +551,21 @@ impl RunTypes {
 
     /// Of [`Self::producers`], those that say which lines of the file at `path` they can run.
     pub fn placers(&self, path: &Path) -> Vec<TypeDef> {
+        let mut found = self.producers_for(path);
+        found.retain(|d| !d.places.is_empty());
+        found
+    }
+
+    /// Of [`Self::producers`], those for the file at `path`: a type that names the files it runs
+    /// lines of is not asked about others, which it might take for its own.
+    pub fn producers_for(&self, path: &Path) -> Vec<TypeDef> {
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().to_lowercase())
             .unwrap_or_default();
         let mut found = self.producers();
-        found.retain(|d| d.places.iter().any(|e| name.ends_with(&e.to_lowercase())));
+        let named = |d: &TypeDef| d.places.iter().any(|e| name.ends_with(&e.to_lowercase()));
+        found.retain(|d| d.places.is_empty() || named(d));
         found
     }
 

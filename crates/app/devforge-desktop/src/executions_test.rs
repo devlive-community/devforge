@@ -1090,6 +1090,10 @@ fn a_type_stands_in_for_another_where_both_run_a_line() {
     let made = f.executions.produce(f.dir.path(), &file, "", 1, None);
     let made = made.expect("asked").expect("made");
     assert_eq!(made.options["by"], "special");
+    // Neither says it is for makefiles, though both would answer.
+    let other = f.dir.path().join("Makefile");
+    let made = f.executions.produce(f.dir.path(), &other, "", 1, None);
+    assert!(made.expect("asked").is_none());
 }
 
 #[cfg(unix)]

@@ -69,7 +69,7 @@ description = "run.script.description"
 icon = "play"
 impl = "script"
 produces = true
-places = [".php"]
+places = [".php", ".phtml"]
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"
