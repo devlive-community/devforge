@@ -22,6 +22,7 @@ export {
 } from "./components/CaptionButton.tsx";
 export { Card, type CardProps } from "./components/Card.tsx";
 export { Checkbox, type CheckboxProps } from "./components/Checkbox.tsx";
+export { ColorPicker, type ColorPickerProps, type PickedColor } from "./components/ColorPicker.tsx";
 export { Combobox, type ComboboxProps } from "./components/Combobox.tsx";
 export { filterOptions, type ComboboxOption } from "./combobox.ts";
 export {

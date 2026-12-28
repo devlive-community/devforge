@@ -1053,6 +1053,14 @@
     "openAsText": "以文本打开",
     "shownAs": "显示方式",
     "text": "文本",
+    "color": {
+      "change": "更改颜色 {color}",
+      "title": "颜色",
+      "shade": "饱和度与明度",
+      "hue": "色相",
+      "opacity": "不透明度",
+      "text": "颜色的写法"
+    },
     "conflict": {
       "title": "合并冲突",
       "ours": "保留你的",
@@ -1280,6 +1288,8 @@
       "inlineSuggestionsHint": "插件在光标处建议的文字以灰色显示：Tab 接受，Esc 拒绝",
       "inlineNotes": "显示当前行的最后修改者",
       "inlineNotesHint": "在光标所在行的末尾显示作者、日期和提交说明",
+      "colors": "显示颜色",
+      "colorsHint": "在样式表的颜色值和其他代码里写成颜色的字符串前显示色块，点击可以选择其他颜色",
       "todoWords": "TODO 窗口列出的标记词",
       "todoWordsHint": "按整词查找，区分大小写"
     },

@@ -1053,6 +1053,14 @@
     "openAsText": "Open as text",
     "shownAs": "Shown as",
     "text": "Text",
+    "color": {
+      "change": "Change the color {color}",
+      "title": "Color",
+      "shade": "Saturation and brightness",
+      "hue": "Hue",
+      "opacity": "Opacity",
+      "text": "Color as text"
+    },
     "conflict": {
       "title": "Merge conflict",
       "ours": "Keep Yours",
@@ -1280,6 +1288,8 @@
       "inlineSuggestionsHint": "Text plugins suggest at the cursor, in gray: Tab takes it, Escape turns it down",
       "inlineNotes": "Show who last changed the line",
       "inlineNotesHint": "After the line the cursor is on: the author, the date and the commit’s message",
+      "colors": "Show colors",
+      "colorsHint": "A swatch before each color in style sheets, and before strings that are colors in other code; click one to choose another",
       "todoWords": "Words the TODO window lists",
       "todoWordsHint": "Found as whole words, with the same upper and lower case"
     },

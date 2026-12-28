@@ -24,6 +24,7 @@ import {
   type LanguageInfo,
   type OutlineNode,
   type StructureParams,
+  colorPlaces,
   playMacro,
   type TextEdit,
   type Target,
@@ -65,6 +66,7 @@ import {
 import { choosePlace } from "./PlacePicker.tsx";
 import { markAgentChanges } from "../ai/agentChanges.ts";
 import { closeChange, showChange } from "./ChangePopup.tsx";
+import { closeColor, pickColor } from "./ColorPopup.tsx";
 import { chooseGeneration, chooseRow } from "./GenerateChooser.tsx";
 import { refactor, type ChangeSet } from "../refactor/store.ts";
 import { onCoverage } from "../run/coverageStore.ts";
@@ -253,7 +255,15 @@ export function EditorPane({
     const history = (which: "undo" | "redo") =>
       void settled(created.sync, SEND_MS).then(() => documentCall(`document/${which}`, id));
     const save = () => void whileSaving(settled(created.sync, SEND_MS).then(() => documentCall("document/save", id)));
+    const places = colorPlaces(tab.document.path);
     const created = createEditor(parent, {
+      colors: places
+        ? {
+            places,
+            label: (text) => i18next.t("editor.color.change", { color: text }),
+            onPick: (found, anchor) => pickColor({ found, anchor, replace: (from, old, text) => created.replaceText(from, old, text) }),
+          }
+        : undefined,
       me: source,
       options: editorOptions(useSettings.getState().values),
       text: tab.document.text,
@@ -1323,6 +1333,7 @@ export function EditorPane({
       stopCoverage();
       stopChangeShown();
       stopNotes();
+      closeColor();
       stopAgent?.();
       stopBaseSaved?.();
       stopBaseMarks?.();

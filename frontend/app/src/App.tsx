@@ -13,6 +13,7 @@ import { HierarchyView } from "./editor/HierarchyView.tsx";
 import { GenerateChooser } from "./editor/GenerateChooser.tsx";
 import { PlacePicker } from "./editor/PlacePicker.tsx";
 import { ChangePopup } from "./editor/ChangePopup.tsx";
+import { ColorPopup } from "./editor/ColorPopup.tsx";
 import { ContextMenuHost } from "./chrome/contextMenu.tsx";
 import { FileDialogs } from "./files/FileDialogs.tsx";
 import { ExtractDialog } from "./editor/ExtractDialog.tsx";
@@ -70,6 +71,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <FileStructure />
       <PlacePicker />
       <ChangePopup />
+      <ColorPopup />
       <GenerateChooser />
       <HierarchyView />
       <RunConfigurationsDialog />

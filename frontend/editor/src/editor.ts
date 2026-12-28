@@ -73,6 +73,7 @@ import { inlayHintsShown, refreshInlayHints } from "./inlay.ts";
 import { inlineCompletion, type InlineSource } from "./inlineCompletion.ts";
 import { showSignatures, signatureSource } from "./signature.ts";
 import { type LineNoteSource, lineNotes, refreshLineNotes } from "./lineNotes.ts";
+import { type ColorSource, colorSource, colorSwatches } from "./colorSwatches.ts";
 import { stickyLines } from "./stickyLines.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
@@ -106,6 +107,8 @@ export interface EditorOptionsValues {
   inlayHints: boolean;
   /** Whether the class and method of the first line stay in sight. */
   stickyLines: boolean;
+  /** Whether a swatch is before each color. */
+  colors: boolean;
 }
 
 export const DEFAULT_OPTIONS: EditorOptionsValues = {
@@ -116,6 +119,7 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   lineNumbers: true,
   inlayHints: true,
   stickyLines: true,
+  colors: true,
 };
 
 /** The extensions for a set of editor settings; `tabs` for a file indented with tabs whatever they say. */
@@ -128,6 +132,7 @@ export function optionExtensions(options: EditorOptionsValues, tabs = false): Ex
     options.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     inlayHintsShown.of(options.inlayHints),
     options.stickyLines ? stickyLines() : [],
+    options.colors ? colorSwatches() : [],
   ];
 }
 
@@ -144,6 +149,8 @@ function pathListener(onPath: (path: OutlineNode[] | null) => void): Extension {
 }
 
 export interface EditorOptions {
+  /** Where the text has colors, and what a press on one does. */
+  colors?: ColorSource | undefined;
   /** This window's label. */
   me: string;
   /** The user's editor settings at creation. */
@@ -260,6 +267,8 @@ export interface Editor {
   showAgentChange(): boolean;
   /** Selects the first place that holds `text`, centred on screen; false without one. */
   revealText(text: string): boolean;
+  /** Writes `text` over `old` at `from`; false when that is not there any more. */
+  replaceText(from: number, old: string, text: string): boolean;
   /** Puts `change` back as the base had it. */
   rollbackChange(change: LineChange): boolean;
   destroy(): void;
@@ -534,6 +543,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     highlightActiveLine(),
     highlightSelectionMatches(),
     noteSlot.of([]),
+    options.colors ? colorSource.of(options.colors) : [],
     macroRecorder(),
     options.language ? language(options.language, sync, options.onError ?? (() => {})) : [],
     options.inline && !options.readOnly ? inlineCompletion(options.inline, options.onError ?? (() => {})) : [],
@@ -790,6 +800,11 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
         effects: EditorView.scrollIntoView(anchor, { y: "center" }),
       });
       view.focus();
+      return true;
+    },
+    replaceText(from, old, text) {
+      if (!view || view.state.sliceDoc(from, from + old.length) !== old) return false;
+      view.dispatch({ changes: { from, to: from + old.length, insert: text }, userEvent: "input.replace" });
       return true;
     },
     rollbackChange(change) {

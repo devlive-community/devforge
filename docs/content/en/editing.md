@@ -46,6 +46,10 @@ Pictures open in a tab of their own: PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO fi
 
 CSV and TSV files can show a table beside the text, and SVG files their drawing: click the eye at the top right of the editor. In a table, click a column’s name to order by it, type to filter, and click a row to go to its line. The table is for reading; change the values in the text.
 
+## Colors
+
+A swatch stands before each color: values in style sheets, `style` attributes, and in other code strings that are a color as a whole (`"#ff8800"`, `rgb(…)`, `hsl(…)`) and `Color(0xFFFF8800)` as Android writes it. Click it to choose another shade, hue, or opacity, or type a color. What you choose is written the way the old one was, and **HEX**, **RGB**, and **HSL** write it another way. Each choice is one step to undo. Turn swatches off with **Settings → Editor → Show colors**. Colors that must be worked out, such as `var(--main)` or `rgb(from …)`, have none.
+
 ## Files that are not text
 
 A file that is not text says so when you open it, and “Open as text” shows it anyway. With the **Hex Viewer** plugin from the marketplace it opens as its bytes instead, however large it is: go to an offset, search for text or bytes, and select bytes to read them as numbers or copy them. The viewer does not change the file.
