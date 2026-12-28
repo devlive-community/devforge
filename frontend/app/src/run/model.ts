@@ -13,6 +13,8 @@ export interface Execution {
   signal: number | null;
   error: { code: string; params?: Record<string, unknown> } | null;
   stopped: boolean;
+  /** The configuration that runs before it, while it does. */
+  waiting?: string | null;
   /** Whether it is debugged. */
   debug?: boolean;
   /** Whether the lines it goes through are measured. */

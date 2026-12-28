@@ -82,6 +82,7 @@ use serde_json::{Value, json};
 
 use crate::coverage::{ATTACH, Coverage, Measurer, REPORT, ReportAnswer};
 use crate::debugger::{DebugSink, DebugStart, Debugger};
+use crate::env_files;
 use crate::execution_targets::{self, CHECK, Target, TargetType};
 use crate::projects::Shell;
 use crate::run_addresses::Addresses;
@@ -90,6 +91,7 @@ use crate::run_configurations::{
     RunTypes, Starter, THREADS, TypeDef,
 };
 use crate::run_history::RunHistory;
+use crate::run_order;
 use crate::sessions::{Windows, from_value, lock, to_value};
 use crate::test_events::{Node, Splitter, TestTree};
 
@@ -97,6 +99,8 @@ use crate::test_events::{Node, Splitter, TestTree};
 pub const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 /// How long a stopped process may take to end before it is ended.
 pub const GRACE: Duration = Duration::from_secs(3);
+/// How often what runs before a run is looked at.
+const BEFORE_POLL: Duration = Duration::from_millis(50);
 
 /// Sent to a window when one of its executions changes.
 pub const EXECUTION: &str = "run/execution";
@@ -317,6 +321,8 @@ struct Inner {
     /// Whether the user stopped it.
     stopped: bool,
     pid: Option<u32>,
+    /// The configuration that runs before it, while it does.
+    waiting: Option<String>,
     /// What it was started with.
     program: Option<String>,
     stdin: Option<ChildStdin>,
@@ -377,6 +383,7 @@ impl Execution {
             "signal": inner.signal,
             "error": inner.error,
             "stopped": inner.stopped,
+            "waiting": inner.waiting,
             "addresses": addresses,
         })
     }
@@ -773,15 +780,20 @@ impl Executions {
         tests: &[String],
     ) -> Result<Value> {
         let root = self.root(window)?;
-        let configuration = match run_configurations::find(&root, name) {
+        let configuration = self.find(&root, name)?;
+        self.start_configuration(window, root, configuration, mode.into(), tests)
+    }
+
+    /// The configuration of the project at `root` called `name`, saved or temporary.
+    fn find(&self, root: &Path, name: &str) -> Result<Configuration> {
+        match run_configurations::find(root, name) {
             Err(error) if error.code() == "run.configuration.unknown" => self
-                .temporaries(&root)
+                .temporaries(root)
                 .into_iter()
                 .find(|c| c.name == name)
-                .ok_or(error)?,
-            found => found?,
-        };
-        self.start_configuration(window, root, configuration, mode.into(), tests)
+                .ok_or(error),
+            found => found,
+        }
     }
 
     /// The temporary configurations of the project at `root`, newest first.
@@ -853,7 +865,7 @@ impl Executions {
                             name: produced.name,
                             kind: def.id.clone(),
                             options: produced.options,
-                            target: None,
+                            ..Configuration::default()
                         };
                         if self.types.check(&configuration).is_ok() {
                             return Ok(Some(configuration));
@@ -1035,6 +1047,103 @@ impl Executions {
         mode: Mode,
         tests: &[String],
     ) -> Result<Value> {
+        let started = self.start_all(window, &root, configuration, mode, tests)?;
+        let last = started.into_iter().next_back();
+        let (_, summary) = last.ok_or_else(|| Error::new("run.group.empty"))?;
+        Ok(summary)
+    }
+
+    /// Starts `configuration`, or what it names when it is a group: each with how it was as it
+    /// started. Of a group, what cannot be started in `mode` just runs.
+    fn start_all(
+        &self,
+        window: &str,
+        root: &Path,
+        configuration: Configuration,
+        mode: Mode,
+        tests: &[String],
+    ) -> Result<Vec<(Arc<Execution>, Value)>> {
+        self.types.check(&configuration)?;
+        let lookup = |name: &str| self.find(root, name);
+        run_order::check(&configuration, &lookup)?;
+        if !run_order::is_group(&configuration) {
+            let started = self.start_one(window, root.to_path_buf(), configuration, mode, tests)?;
+            return Ok(vec![started]);
+        }
+        let members = run_order::members(configuration, &lookup)?;
+        // Nothing starts when one of them cannot.
+        let modes = members
+            .iter()
+            .map(|member| Ok(self.mode_of(&self.types.check(member)?, member, mode)))
+            .collect::<Result<Vec<Mode>>>()?;
+        members
+            .into_iter()
+            .zip(modes)
+            .map(|(member, mode)| self.start_one(window, root.to_path_buf(), member, mode, &[]))
+            .collect()
+    }
+
+    /// `mode` when `configuration`, of type `def`, can be started so, else [`Mode::Run`].
+    fn mode_of(&self, def: &TypeDef, configuration: &Configuration, mode: Mode) -> Mode {
+        let can = match mode {
+            Mode::Run => true,
+            Mode::Debug => def.debugger.as_ref().is_some_and(|kind| {
+                let debugger = self.debugger.get();
+                debugger.is_some_and(|debugger| debugger.can_debug(kind))
+            }),
+            Mode::Coverage => {
+                configuration.target.is_none() && self.types.measurer_of(&def.id).is_some()
+            }
+        };
+        if can { mode } else { Mode::Run }
+    }
+
+    /// Runs what `configuration` names to run before it, one after the other; `false` when the
+    /// user stopped `execution` meanwhile.
+    fn run_before(
+        &self,
+        root: &Path,
+        configuration: &Configuration,
+        execution: &Arc<Execution>,
+    ) -> Result<bool> {
+        for name in &configuration.before {
+            lock(&execution.inner).waiting = Some(name.clone());
+            self.announce(execution);
+            let first = self.find(root, name)?;
+            let started = self.start_all(&execution.window, root, first, Mode::Run, &[])?;
+            while !started.iter().all(|(first, _)| first.finished()) {
+                if lock(&execution.inner).stopped {
+                    for (first, _) in &started {
+                        self.stop_execution(first, GRACE);
+                    }
+                    break;
+                }
+                std::thread::sleep(BEFORE_POLL);
+            }
+            if lock(&execution.inner).stopped {
+                break;
+            }
+            let failed = started
+                .iter()
+                .find(|(first, _)| lock(&first.inner).exit_code != Some(0));
+            if let Some((failed, _)) = failed {
+                lock(&execution.inner).waiting = None;
+                return Err(Error::new("run.before.failed").with("name", failed.name.clone()));
+            }
+        }
+        let mut inner = lock(&execution.inner);
+        inner.waiting = None;
+        Ok(!inner.stopped)
+    }
+
+    fn start_one(
+        &self,
+        window: &str,
+        root: PathBuf,
+        configuration: Configuration,
+        mode: Mode,
+        tests: &[String],
+    ) -> Result<(Arc<Execution>, Value)> {
         let def = self.types.check(&configuration)?;
         // What runs elsewhere can only be debugged.
         let mode = if def.attaches && mode == Mode::Run {
@@ -1089,6 +1198,7 @@ impl Executions {
             .this
             .upgrade()
             .ok_or_else(|| Error::new("run.unavailable"))?;
+        let begun = Arc::clone(&execution);
         let started = std::thread::Builder::new()
             .name("run-start".into())
             .spawn(move || {
@@ -1124,7 +1234,7 @@ impl Executions {
         if let Err(error) = started {
             return Err(Error::new("run.start.failed").with("reason", error.to_string()));
         }
-        Ok(summary)
+        Ok((begun, summary))
     }
 
     /// How programs of the type `kind` write where they listen.
@@ -1196,6 +1306,7 @@ impl Executions {
                 error: None,
                 stopped: false,
                 pid: None,
+                waiting: None,
                 program: None,
                 stdin: None,
                 output: VecDeque::new(),
@@ -1213,6 +1324,7 @@ impl Executions {
         {
             let mut inner = lock(&execution.inner);
             inner.phase = Phase::Failed;
+            inner.waiting = None;
             inner.error = Some(error);
         }
         self.announce(execution);
@@ -1243,7 +1355,7 @@ impl Executions {
             name: "\nbuild".into(),
             kind: "platform/build".into(),
             options: Value::Null,
-            target: None,
+            ..Configuration::default()
         };
         let execution = self.open(
             window,
@@ -1415,7 +1527,8 @@ impl Executions {
         configuration: &Configuration,
         execution: &Arc<Execution>,
     ) -> Result<bool> {
-        let build = self.before.get().map_or(Ok(true), |before| before(root))?;
+        let go_on = self.run_before(root, configuration, execution)?;
+        let build = go_on && self.before.get().map_or(Ok(true), |before| before(root))?;
         if build && let Some(launch) = self.build_launch(root, def, configuration)? {
             self.build(execution, &launch)?;
         }
@@ -1532,7 +1645,11 @@ impl Executions {
     /// What the type's code is asked about `configuration`: with `tests`, the ids of the only
     /// tests to run, when there are any.
     fn arguments(root: &Path, configuration: &Configuration, tests: &[String]) -> Value {
-        let mut arguments = json!({ "project": root, "configuration": configuration });
+        let mut told = configuration.clone();
+        // The platform's own business.
+        told.before.clear();
+        told.env_files.clear();
+        let mut arguments = json!({ "project": root, "configuration": told });
         if !tests.is_empty() {
             arguments["tests"] = json!(tests);
         }
@@ -1547,7 +1664,25 @@ impl Executions {
         configuration: &Configuration,
         tests: &[String],
     ) -> Result<Launch> {
+        let mut launch = self.launch_of(root, def, configuration, tests)?;
+        add_missing(
+            &mut launch.env,
+            &env_files::read(root, &configuration.env_files)?,
+        );
+        Ok(launch)
+    }
+
+    /// [`Self::launch`] without the variables of files.
+    fn launch_of(
+        &self,
+        root: &Path,
+        def: &TypeDef,
+        configuration: &Configuration,
+        tests: &[String],
+    ) -> Result<Launch> {
         match &def.starter {
+            // It is opened before.
+            Starter::Group => Err(Error::new("run.unavailable")),
             Starter::Command => command_launch(root, &configuration.options),
             Starter::Code { implementation } => {
                 let caller = self
@@ -1698,11 +1833,16 @@ impl Executions {
             &Self::arguments(root, configuration, tests),
             LAUNCH_TIMEOUT,
         )?;
-        let answer: DebugAnswer = serde_json::from_value(answer).map_err(|e| {
+        let mut answer: DebugAnswer = serde_json::from_value(answer).map_err(|e| {
             Error::new("run.debug.invalid")
                 .with("plugin", def.plugin.as_str())
                 .with("reason", e.to_string())
         })?;
+        let variables = env_files::read(root, &configuration.env_files)?;
+        match &mut answer.launch {
+            Some(launch) => add_missing(&mut launch.env, &variables),
+            None => add_missing_arguments(&mut answer.arguments["env"], &variables),
+        }
         let owns_process = answer.launch.is_some();
         if let Some(launch) = answer.launch {
             let launch = to_launch(&def.plugin, root, launch)?;
@@ -2196,6 +2336,13 @@ impl Executions {
             .types
             .get(kind)
             .ok_or_else(|| Error::new("run.type-unknown").with("type", kind))?;
+        if def.starter == Starter::Group {
+            let listing = self.listing(&self.root(window)?);
+            let choices = listing.configurations.iter().map(|configuration| {
+                json!({ "value": configuration.name, "label": null, "detail": null })
+            });
+            return Ok(choices.collect());
+        }
         let provided = def.schema["properties"][key]["x-choices"] == "provider";
         let Starter::Code { implementation } = &def.starter else {
             return Ok(json!([]));
@@ -2288,7 +2435,15 @@ impl Executions {
             let params: SaveParams = from_value(params)?;
             let root = this.root(&label)?;
             this.types.check(&params.configuration)?;
-            run_configurations::save(&root, &params.configuration, params.previous.as_deref())?;
+            let previous = params.previous.as_deref();
+            run_configurations::save(&root, &params.configuration, previous)?;
+            if let Some(previous) = previous.filter(|name| *name != params.configuration.name) {
+                for mut other in run_configurations::list(&root).configurations {
+                    if run_order::rename(&mut other, previous, &params.configuration.name) {
+                        run_configurations::save(&root, &other, None)?;
+                    }
+                }
+            }
             // Saving a temporary configuration keeps it.
             this.forget_temporary(
                 &root,
@@ -2307,6 +2462,10 @@ impl Executions {
                 run_configurations::delete(&root, &params.name)?;
             }
             to_value(&this.listing(&root))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/envFiles", move |_params, _context| {
+            to_value(&env_files::find(&this.root(&label)?))
         })?;
         let this = Arc::clone(self);
         router.request("run/targetTypes", move |_params, _context| {
@@ -2425,6 +2584,39 @@ impl Executions {
             this.pick(&label, &params.kind)
         })?;
         Ok(())
+    }
+}
+
+/// Adds to `env` those of `variables` it does not set itself.
+fn add_missing(env: &mut BTreeMap<String, String>, variables: &BTreeMap<String, String>) {
+    for (name, value) in variables {
+        env.entry(name.clone()).or_insert_with(|| value.clone());
+    }
+}
+
+/// [`add_missing`] for the `env` of a debug adapter's arguments: an object, or a list of
+/// `NAME=value`.
+fn add_missing_arguments(env: &mut Value, variables: &BTreeMap<String, String>) {
+    if variables.is_empty() {
+        return;
+    }
+    if let Value::Array(entries) = env {
+        for (name, value) in variables {
+            let start = format!("{name}=");
+            let set = |entry: &Value| entry.as_str().is_some_and(|e| e.starts_with(&start));
+            if !entries.iter().any(set) {
+                entries.push(json!(format!("{start}{value}")));
+            }
+        }
+        return;
+    }
+    if env.is_null() {
+        *env = json!({});
+    }
+    if let Value::Object(entries) = env {
+        for (name, value) in variables {
+            entries.entry(name.clone()).or_insert_with(|| json!(value));
+        }
     }
 }
 

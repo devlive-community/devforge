@@ -17,6 +17,7 @@ import { command as debugCommand, currentSession, reloadClasses, sendBreakpoints
 import { openToolWindow } from "../workbench/openToolWindow.ts";
 import { connectCoverage } from "./coverageStore.ts";
 import { connectLinks, forgetPlaces } from "./linkStore.ts";
+import { startedBy } from "./group.ts";
 import { EMPTY_OUTPUT, append, isActive, upsert, type BuildAction, type Execution, type Output, type RunMode, type Stream } from "./model.ts";
 import { lastResults, locationKey, type TestResult } from "./results.ts";
 import { upsertNode, type TestNode } from "./tests.ts";
@@ -47,6 +48,10 @@ export interface Configuration {
   options: Record<string, unknown>;
   /** The execution target it runs on; this computer when none. */
   target?: string;
+  /** The configurations that run to their end first, in this order. */
+  before?: string[];
+  /** The files it takes environment variables from; later ones win. */
+  envFiles?: string[];
 }
 
 /** A type of execution targets, such as containers. */
@@ -217,7 +222,9 @@ function adopt(execution: Execution): void {
     const left = (record: Record<number, unknown>) => Object.entries(record).filter(([id]) => kept.some((e) => String(e.id) === id));
     const outputs = Object.fromEntries(left(state.outputs)) as Record<number, Output>;
     const testsKept = Object.fromEntries(left(state.tests)) as Record<number, TestNode[]>;
-    return { executions: upsert(kept, execution), outputs, tests: testsKept, shown: execution.id };
+    // The core may have told more of it before it answered the request that started it.
+    const known = kept.some((e) => e.id === execution.id);
+    return { executions: known ? kept : upsert(kept, execution), outputs, tests: testsKept, shown: execution.id };
   });
   revealConsole();
 }
@@ -279,8 +286,9 @@ export async function runSelected(debug = false): Promise<void> {
 /** Whether the configuration called `name` can be started in `mode`. */
 export function startable(name: string | null, mode: "debug" | "coverage"): boolean {
   const { configurations, types } = useRun.getState();
-  const kind = configurations.find((c) => c.name === name)?.type;
-  return types.some((type) => type.id === kind && (mode === "debug" ? type.debuggable : type.coverable) === true);
+  // A group can when one of its members can; the others just run.
+  const kinds = name === null ? [] : startedBy(name, configurations).map((member) => configurations.find((c) => c.name === member)?.type);
+  return types.some((type) => kinds.includes(type.id) && (mode === "debug" ? type.debuggable : type.coverable) === true);
 }
 
 export async function stop(id: number): Promise<void> {
@@ -484,8 +492,14 @@ export async function connectRun(): Promise<void> {
   }
   client.subscribe("run/execution", (params) => {
     const execution = params as Execution;
-    if (useRun.getState().executions.some((e) => e.id === execution.id)) {
-      useRun.setState((state) => ({ executions: upsert(state.executions, execution) }));
+    const before = useRun.getState().executions.find((e) => e.id === execution.id);
+    if (before) {
+      useRun.setState((state) => {
+        const looked = state.executions.find((e) => e.id === state.shown);
+        // What it waited for has ended well: from its output on to the one that starts now.
+        const goesOn = before.waiting && execution.state === "running" && looked?.name === before.waiting;
+        return { executions: upsert(state.executions, execution), ...(goesOn ? { shown: execution.id } : {}) };
+      });
     } else {
       adopt(execution);
     }

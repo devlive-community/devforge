@@ -1,7 +1,9 @@
 use devforge_plugin_manifest::Manifest;
 use serde_json::json;
 
-use super::{COMMAND_TYPE, Configuration, RunTypes, delete, find, folder, list, save, type_def};
+use super::{
+    COMMAND_TYPE, Configuration, GROUP_TYPE, RunTypes, delete, find, folder, list, save, type_def,
+};
 
 fn manifest() -> Manifest {
     Manifest::parse(
@@ -22,7 +24,7 @@ fn command(name: &str, program: &str) -> Configuration {
         name: name.into(),
         kind: COMMAND_TYPE.into(),
         options: json!({ "program": program }),
-        target: None,
+        ..Configuration::default()
     }
 }
 
@@ -42,13 +44,13 @@ fn types_are_declared_checked_and_withdrawn() {
         .iter()
         .map(|t| t["id"].as_str().unwrap_or_default().to_string())
         .collect();
-    assert_eq!(ids, [COMMAND_TYPE, "com.example.sample/app"]);
+    assert_eq!(ids, [COMMAND_TYPE, GROUP_TYPE, "com.example.sample/app"]);
 
     let app = |options| Configuration {
         name: "A".into(),
         kind: "com.example.sample/app".into(),
         options,
-        target: None,
+        ..Configuration::default()
     };
     assert!(types.check(&app(json!({ "main": "x" }))).is_ok());
     let error = types.check(&app(json!({}))).expect_err("main is required");
@@ -71,7 +73,7 @@ fn types_are_declared_checked_and_withdrawn() {
     );
 
     types.remove_plugin(manifest().id());
-    assert_eq!(types.list().len(), 1, "the platform's type stays");
+    assert_eq!(types.list().len(), 2, "the platform's types stay");
 
     for payload in [
         json!({ "id": "a/b", "title": "t", "impl": "x", "schema": { "type": "object" } }),

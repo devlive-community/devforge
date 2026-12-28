@@ -55,7 +55,7 @@ function Ending({ execution }: { execution: Execution }) {
   if (execution.state === "starting") {
     return (
       <div className="flex items-center gap-2 py-1 text-fg-muted">
-        <Spinner /> {t("run.console.starting")}
+        <Spinner /> {execution.waiting ? t("run.console.waiting", { name: execution.waiting }) : t("run.console.starting")}
       </div>
     );
   }

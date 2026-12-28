@@ -340,7 +340,8 @@
         "malformed": "{path} 不是有效的运行配置：{reason}",
         "duplicate": "已有其他文件保存了名为“{name}”的配置",
         "unreadable": "无法读取 {path}：{reason}",
-        "unwritable": "无法写入 {path}：{reason}"
+        "unwritable": "无法写入 {path}：{reason}",
+        "circular": "这些运行配置互相等待：{names}"
       },
       "type": {
         "unknown": "配置类型 {type} 不可用；它的插件是否已安装并启用？",
@@ -404,6 +405,16 @@
         "invalid": "运行目标“{name}”的设置无效",
         "coverage": "只能在本机测量覆盖率",
         "file": "无法读写 {path}：{reason}"
+      },
+      "before": {
+        "failed": "先运行的“{name}”没有成功结束，原因见它自己的输出"
+      },
+      "group": {
+        "empty": "这个组合没有指定要运行的配置"
+      },
+      "env-file": {
+        "unreadable": "无法读取环境变量文件 {path}：{reason}",
+        "invalid": "{path} 第 {line} 行不是 NAME=value 的形式"
       }
     },
     "debug": {
@@ -1860,7 +1871,8 @@
       "exited": "进程已结束，退出代码 {code}",
       "signal": "进程被信号 {signal} 结束",
       "stopped": "已停止",
-      "failed": "无法启动"
+      "failed": "无法启动",
+      "waiting": "正在等“{name}”先运行完…"
     },
     "widget": {
       "choose": "运行配置",
@@ -1884,7 +1896,13 @@
       "pick": "在左侧选择一个配置",
       "unsaved": "尚未应用",
       "problems": ".devforge/run 中有文件无法读取",
-      "unnamed": "未命名"
+      "unnamed": "未命名",
+      "envFiles": "环境变量文件",
+      "envFilesHint": "后面的文件优先于前面的；上面填写的变量优先于所有文件",
+      "envFilesAdd": "添加项目中的文件…",
+      "before": "先运行",
+      "beforeHint": "这些配置按顺序先运行完；其中一个失败，本配置就不启动",
+      "beforeAdd": "添加配置…"
     },
     "tests": {
       "title": "测试",
@@ -1948,6 +1966,18 @@
       "found": "已连通：{about}",
       "apply": "应用",
       "remove": "移除"
+    },
+    "group": {
+      "title": "组合",
+      "description": "同时启动多个运行配置，例如后端服务和前端页面。",
+      "configurations": "配置",
+      "configurationsHint": "调试组合时，不能调试的配置直接运行"
+    },
+    "ordered": {
+      "up": "上移“{name}”",
+      "down": "下移“{name}”",
+      "remove": "移除“{name}”",
+      "none": "没有其他可添加的"
     }
   },
   "debug": {

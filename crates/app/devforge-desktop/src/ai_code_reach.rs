@@ -384,7 +384,7 @@ impl Reach {
                     name: line.split_whitespace().collect::<Vec<_>>().join(" "),
                     kind: COMMAND_TYPE.into(),
                     options: json!({ "program": program, "arguments": arguments }),
-                    target: None,
+                    ..Configuration::default()
                 };
                 self.executions.start_temporary(&window, configuration)?
             }

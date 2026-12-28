@@ -6,6 +6,21 @@ Configurations live in `.devforge/run/`, one TOML file per configuration. You ca
 
 In a `package.json`, click the mark beside a script to run it. DevForge uses the package manager that `package.json` or the nearest lock file names (npm, pnpm, Yarn, or Bun), and npm otherwise. **Run Current File** runs a JavaScript or TypeScript file with Node.js; TypeScript files need Node.js 22.18 or later.
 
+## Have configurations work together
+
+Under **Run first**, choose other configurations: they run to their end, in order, before this one starts, such as
+generating code before a server starts. When one of them fails, this configuration does not start; stopping it also
+stops the one that runs first. Choose only programs that end by themselves.
+
+To start several programs together, such as a server and its web page, add a configuration of the type **Group** and
+check them. Stop in the title bar stops the whole group. When a group is debugged, configurations that cannot be
+debugged just run.
+
+**Environment files** takes variables from files such as `.env`: choose one of those found in the project, or browse
+with the folder button. Later files win over earlier ones, and variables set in the configuration itself win over all
+files. A file has one `NAME=value` per line, with quotes and `${NAME}` if you need them. Keep files with passwords out
+of Git.
+
 ## Run somewhere else
 
 Plugins can add run targets: other places than this computer to run and debug a configuration in. The Run Targets plugin of DevForge Ultimate adds Docker containers, other computers over SSH, and, on Windows, Linux distributions in WSL.

@@ -1,8 +1,8 @@
 // The run configurations dialog: the project's configurations on the left, the chosen one's
 // form (drawn from its type's schema) on the right. Changes stay drafts until applied.
 
-import { Badge, Button, Input, Modal, cn } from "@devforge/ui";
-import { TriangleAlert } from "lucide-react";
+import { Badge, Button, IconButton, Input, Modal, cn, toast } from "@devforge/ui";
+import { FolderOpen, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -12,6 +12,8 @@ import type { Schema } from "../settings/schema.ts";
 import { defaultsOf, fieldsOf, uniqueName } from "../forms/fields.ts";
 import { SchemaField, type Choice, type FieldSources } from "../forms/SchemaField.tsx";
 import { AddMenu } from "./AddMenu.tsx";
+import { GROUP_TYPE } from "./group.ts";
+import { OrderedNames } from "./OrderedNames.tsx";
 import { TargetField } from "./Targets.tsx";
 import {
   applyListing,
@@ -39,10 +41,14 @@ function typeTitle(type: RunType | undefined, id: string): string {
   return type ? pluginText(type.plugin, type.title) : id;
 }
 
-/** Where the form of a configuration of `type` gets choices and paths. */
-function sourcesOf(type: string): FieldSources {
+/** Where the form of a configuration gets choices and paths. */
+function sourcesOf({ type, name }: Configuration): FieldSources {
   return {
-    choices: async (key, options) => (await call<Choice[]>("run/choices", { type, key, options })) ?? [],
+    choices: async (key, options) => {
+      const choices = (await call<Choice[]>("run/choices", { type, key, options })) ?? [];
+      // A group does not start itself.
+      return type === GROUP_TYPE ? choices.filter((choice) => choice.value !== name) : choices;
+    },
     pick: async (kind) => (await call<string | null>("run/pick", { kind })) ?? null,
   };
 }
@@ -58,6 +64,7 @@ export function RunConfigurationsDialog() {
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [envFiles, setEnvFiles] = useState<string[]>([]);
 
   // Each opening starts from what is saved.
   useEffect(() => {
@@ -65,6 +72,7 @@ export function RunConfigurationsDialog() {
     setDrafts([]);
     setError(null);
     setCurrent(editing.name === null ? null : savedKey(editing.name));
+    call<string[]>("run/envFiles").then(setEnvFiles, () => setEnvFiles([]));
   }, [editing.open, editing.name]);
 
   const saved: Draft[] = configurations.map((configuration) => ({
@@ -94,6 +102,19 @@ export function RunConfigurationsDialog() {
     const next = { ...row, configuration: change(row.configuration) };
     setDrafts((all) => [...all.filter((d) => d.key !== row.key), next]);
     setError(null);
+  };
+
+  const set = (row: Draft, key: "before" | "envFiles", names: string[]) =>
+    update(row, ({ [key]: _before, ...c }) => (names.length > 0 ? { ...c, [key]: names } : c));
+
+  const browseEnvFile = async (row: Draft) => {
+    try {
+      const picked = await call<string | null>("run/pick", { kind: "file" });
+      const names = row.configuration.envFiles ?? [];
+      if (picked && !names.includes(picked)) set(row, "envFiles", [...names, picked]);
+    } catch (reason) {
+      toast({ title: errorText(reason), tone: "danger" });
+    }
   };
 
   const add = (runType: RunType) => {
@@ -301,19 +322,21 @@ export function RunConfigurationsDialog() {
                   {pluginText(type.plugin, type.description)}
                 </p>
               )}
-              <TargetField
-                value={selected.configuration.target}
-                onChange={(target) =>
-                  update(selected, ({ target: _before, ...c }) => (target ? { ...c, target } : c))
-                }
-              />
+              {selected.configuration.type !== GROUP_TYPE && (
+                <TargetField
+                  value={selected.configuration.target}
+                  onChange={(target) =>
+                    update(selected, ({ target: _before, ...c }) => (target ? { ...c, target } : c))
+                  }
+                />
+              )}
               <div className="mt-1 border-t border-border pt-2">
                 {type &&
                   fieldsOf(type.schema as Schema).map((field) => (
                     <SchemaField
                       key={field.key}
                       plugin={type.plugin}
-                      sources={sourcesOf(type.id)}
+                      sources={sourcesOf(selected.configuration)}
                       field={field}
                       value={selected.configuration.options[field.key]}
                       options={selected.configuration.options}
@@ -326,6 +349,30 @@ export function RunConfigurationsDialog() {
                     />
                   ))}
               </div>
+              {/* A group starts others, which have their own. */}
+              {selected.configuration.type !== GROUP_TYPE && (
+                <div className="mt-1 border-t border-border pt-2">
+                  <OrderedNames
+                    title={t("run.dialog.envFiles")}
+                    hint={t("run.dialog.envFilesHint")}
+                    add={t("run.dialog.envFilesAdd")}
+                    names={selected.configuration.envFiles ?? []}
+                    offered={envFiles}
+                    action={
+                      <IconButton label={t("form.chooseFile")} icon={<FolderOpen size={15} />} onClick={() => void browseEnvFile(selected)} />
+                    }
+                    onChange={(names) => set(selected, "envFiles", names)}
+                  />
+                  <OrderedNames
+                    title={t("run.dialog.before")}
+                    hint={t("run.dialog.beforeHint")}
+                    add={t("run.dialog.beforeAdd")}
+                    names={selected.configuration.before ?? []}
+                    offered={configurations.filter((c) => !temporary.includes(c.name) && c.name !== selected.saved).map((c) => c.name)}
+                    onChange={(names) => set(selected, "before", names)}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

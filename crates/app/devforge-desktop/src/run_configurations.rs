@@ -87,6 +87,10 @@
 //! `target = "Box"` has it run on an execution target of the project (see
 //! [`crate::execution_targets`]) rather than on this computer.
 //!
+//! `before = ["Build"]` names configurations that run to their end first, and `envFiles =
+//! [".env"]` files of environment variables (see [`crate::env_files`]); neither is told to the
+//! type's code. The platform's [`GROUP_TYPE`] starts several configurations together.
+//!
 //! The files are read each time they are listed, so edits made outside the IDE show at once.
 
 use std::collections::BTreeMap;
@@ -106,6 +110,8 @@ use crate::i18n::PLATFORM;
 pub const RUN_CONFIGURATION_TYPE_POINT: &str = "org.devlive.devforge.platform.runConfigurationType";
 /// The platform's own type: a program with arguments.
 pub const COMMAND_TYPE: &str = "org.devlive.devforge.platform/command";
+/// The platform's type that starts other configurations together.
+pub const GROUP_TYPE: &str = "org.devlive.devforge.platform/group";
 /// Where a project keeps its configurations, under its folder.
 pub const FOLDER: &str = ".devforge/run";
 /// The method a type's code is asked to start a configuration.
@@ -136,6 +142,8 @@ pub const TEMPORARY_LIMIT: usize = 5;
 pub enum Starter {
     /// The platform runs the program the options name.
     Command,
+    /// The platform starts the configurations the options name (see [`crate::run_order`]).
+    Group,
     /// The plugin's code is asked [`LAUNCH`].
     Code { implementation: String },
 }
@@ -373,8 +381,32 @@ pub fn command_type() -> TypeDef {
     }
 }
 
+/// The platform's [`GROUP_TYPE`].
+pub fn group_type() -> TypeDef {
+    TypeDef {
+        id: GROUP_TYPE.to_string(),
+        title: "run.group.title".into(),
+        description: Some("run.group.description".into()),
+        icon: Some("layers".into()),
+        schema: json!({
+            "type": "object",
+            "properties": {
+                "configurations": {
+                    "type": "array", "items": { "type": "string" }, "minItems": 1, "default": [],
+                    "x-choices": "provider",
+                    "title": "run.group.configurations",
+                    "description": "run.group.configurationsHint", "x-order": 1
+                }
+            },
+            "required": ["configurations"]
+        }),
+        starter: Starter::Group,
+        ..command_type()
+    }
+}
+
 /// A configuration as stored and as the page sees it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Configuration {
     pub name: String,
@@ -385,6 +417,12 @@ pub struct Configuration {
     /// The execution target it runs on; this computer when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// The configurations that run to their end first, in this order (see [`crate::run_order`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before: Vec<String>,
+    /// The files it takes environment variables from (see [`crate::env_files`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env_files: Vec<String>,
 }
 
 fn empty_options() -> Value {
@@ -421,7 +459,7 @@ pub struct RunTypes {
 impl Default for RunTypes {
     fn default() -> Self {
         Self {
-            defs: RwLock::new(vec![command_type()]),
+            defs: RwLock::new(vec![command_type(), group_type()]),
             build_systems: RwLock::default(),
             measurers: RwLock::default(),
             targets: RwLock::default(),

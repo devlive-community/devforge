@@ -340,7 +340,18 @@
         "malformed": "{path} is not a valid run configuration: {reason}",
         "duplicate": "Another file already holds a configuration named ''{name}''",
         "unreadable": "{path} could not be read: {reason}",
-        "unwritable": "{path} could not be written: {reason}"
+        "unwritable": "{path} could not be written: {reason}",
+        "circular": "These run configurations wait for each other: {names}"
+      },
+      "before": {
+        "failed": "''{name}'', which runs first, did not end well; its own output says why"
+      },
+      "group": {
+        "empty": "This group names no configurations to run"
+      },
+      "env-file": {
+        "unreadable": "The environment file {path} could not be read: {reason}",
+        "invalid": "Line {line} of {path} is not of the form NAME=value"
       },
       "type": {
         "unknown": "The configuration type {type} is not available; is its plugin installed and enabled?",
@@ -1848,6 +1859,18 @@
       "environment": "Environment variables",
       "environmentHint": "One NAME=value per line"
     },
+    "group": {
+      "title": "Group",
+      "description": "Starts several run configurations together, such as a server and its web page.",
+      "configurations": "Configurations",
+      "configurationsHint": "When the group is debugged, those that cannot be debugged just run"
+    },
+    "ordered": {
+      "up": "Move ''{name}'' up",
+      "down": "Move ''{name}'' down",
+      "remove": "Leave out ''{name}''",
+      "none": "Nothing else to add"
+    },
     "console": {
       "empty": "Nothing has run yet",
       "open": "Open {address}",
@@ -1857,6 +1880,7 @@
       "input": "Input for the program; Enter sends it",
       "trimmed": "Earlier output was dropped",
       "starting": "Starting…",
+      "waiting": "Waiting for ''{name}'' to finish first…",
       "exited": "Process finished with exit code {code}",
       "signal": "Process ended by signal {signal}",
       "stopped": "Stopped",
@@ -1873,6 +1897,12 @@
     },
     "dialog": {
       "title": "Run Configurations",
+      "envFiles": "Environment files",
+      "envFilesHint": "Later files win over earlier ones; variables set above win over all files",
+      "envFilesAdd": "Add a file of the project…",
+      "before": "Run first",
+      "beforeHint": "These run to their end first, in this order; when one fails, this configuration does not start",
+      "beforeAdd": "Add a configuration…",
       "list": "Configurations",
       "add": "Add configuration",
       "remove": "Remove",

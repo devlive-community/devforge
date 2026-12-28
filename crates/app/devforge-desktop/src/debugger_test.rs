@@ -238,7 +238,7 @@ fn debuggable(f: &Fixture, program: &Path, answer: Value) {
         name: "App".into(),
         kind: "com.example.sample/app".into(),
         options: json!({}),
-        target: None,
+        ..Configuration::default()
     };
     save(f.dir.path(), &configuration, None).expect("save");
 }
@@ -357,7 +357,7 @@ fn types_without_a_debugger_are_not_debugged() {
         name: "Cmd".into(),
         kind: crate::run_configurations::COMMAND_TYPE.into(),
         options: json!({ "program": "true" }),
-        target: None,
+        ..Configuration::default()
     };
     save(f.dir.path(), &configuration, None).expect("save");
     assert_eq!(

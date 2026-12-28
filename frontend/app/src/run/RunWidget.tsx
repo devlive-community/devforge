@@ -4,6 +4,7 @@ import { IconButton, Select } from "@devforge/ui";
 import { Bug, Play, ShieldCheck, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { startedBy } from "./group.ts";
 import { isActive } from "./model.ts";
 import { openConfigurations, run, select, startable, stop, useRun } from "./store.ts";
 
@@ -15,7 +16,8 @@ export function RunWidget() {
   const configurations = useRun((state) => state.configurations);
   const selected = useRun((state) => state.selected);
   const executions = useRun((state) => state.executions);
-  const running = executions.filter((e) => e.name === selected && isActive(e)).at(-1);
+  const names = selected === null ? [] : startedBy(selected, configurations);
+  const running = executions.filter((e) => names.includes(e.name) && isActive(e));
   // Follows the types as they load.
   const canDebug = useRun((state) => (state.types.length > 0 ? startable(selected, "debug") : false));
   const canCover = useRun((state) => (state.types.length > 0 ? startable(selected, "coverage") : false));
@@ -73,8 +75,8 @@ export function RunWidget() {
         size="sm"
         label={t("run.widget.stop", { name: selected ?? "" })}
         icon={<Square size={13} />}
-        disabled={!running}
-        onClick={() => running && void stop(running.id)}
+        disabled={running.length === 0}
+        onClick={() => running.forEach((execution) => void stop(execution.id))}
       />
     </div>
   );

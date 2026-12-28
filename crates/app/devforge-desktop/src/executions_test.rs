@@ -11,7 +11,7 @@ use super::Mode;
 use super::{Executions, Launch, command_launch};
 use crate::projects::Shell;
 #[cfg(unix)]
-use crate::run_configurations::{BuildAction, type_def};
+use crate::run_configurations::{BuildAction, GROUP_TYPE, type_def};
 use crate::run_configurations::{COMMAND_TYPE, Configuration, RunTypes, save};
 use crate::sessions::Windows;
 use crate::testing::FakeShell;
@@ -62,7 +62,7 @@ fn add(root: &Path, name: &str, options: Value) {
         name: name.into(),
         kind: COMMAND_TYPE.into(),
         options,
-        target: None,
+        ..Configuration::default()
     };
     save(root, &configuration, None).expect("save");
 }
@@ -256,7 +256,7 @@ fn a_plugin_type_is_started_by_its_code() {
         name: "App".into(),
         kind: "com.example.sample/app".into(),
         options: json!({ "who": "you" }),
-        target: None,
+        ..Configuration::default()
     };
     save(f.dir.path(), &configuration, None).expect("save");
     let id = f
@@ -426,7 +426,7 @@ fn a_test_type_reports_its_tests_as_a_tree() {
             name: "Tests".into(),
             kind: "com.example.sample/tests".into(),
             options: json!({}),
-            target: None,
+            ..Configuration::default()
         },
         None,
     )
@@ -760,9 +760,12 @@ fn what_runs_is_built_first_and_a_failed_build_ends_the_run() {
     let run = |name: &str, script: &str| {
         let configuration = Configuration {
             name: name.into(),
-            kind: f.types.list()[1]["id"].as_str().expect("type").into(),
+            kind: f.types.list().last().expect("added")["id"]
+                .as_str()
+                .expect("type")
+                .into(),
             options: json!({ "build": script }),
-            target: None,
+            ..Configuration::default()
         };
         save(f.dir.path(), &configuration, None).expect("save");
         let started = f.executions.start(WINDOW, name, false, &[]).expect("start");
@@ -921,12 +924,15 @@ fn a_measured_run_is_reported_once_it_ends() {
         )
         .expect("type"),
     );
-    let kind = f.types.list()[1]["id"].as_str().expect("type").to_string();
+    let kind = f.types.list().last().expect("added")["id"]
+        .as_str()
+        .expect("type")
+        .to_string();
     let configuration = Configuration {
         name: "Main".into(),
         kind: kind.clone(),
         options: json!({}),
-        target: None,
+        ..Configuration::default()
     };
     save(f.dir.path(), &configuration, None).expect("save");
     let unmeasured = f.executions.start(WINDOW, "Main", Mode::Coverage, &[]);
@@ -1138,6 +1144,7 @@ fn a_configuration_runs_on_the_target_it_names() {
         kind: COMMAND_TYPE.into(),
         options: json!({ "program": "sh", "arguments": ["-c", "echo $A"], "environment": ["A=1"] }),
         target: Some(target.into()),
+        ..Configuration::default()
     };
     save(&root, &configuration("One", "Box"), None).expect("saved");
     save(&root, &configuration("Lost", "Gone"), None).expect("saved");
@@ -1166,4 +1173,120 @@ fn a_configuration_runs_on_the_target_it_names() {
         .as_u64()
         .expect("id");
     assert_eq!(finished(&f, id)["error"]["code"], "run.target.invalid");
+}
+
+#[cfg(unix)]
+fn sh(f: &Fixture, name: &str, line: &str, before: &[&str], env_files: &[&str]) {
+    let strings = |names: &[&str]| names.iter().map(ToString::to_string).collect();
+    let configuration = Configuration {
+        name: name.into(),
+        kind: COMMAND_TYPE.into(),
+        options: json!({ "program": "sh", "arguments": ["-c", line], "environment": ["OWN=mine"] }),
+        before: strings(before),
+        env_files: strings(env_files),
+        ..Configuration::default()
+    };
+    save(f.dir.path(), &configuration, None).expect("save");
+}
+
+#[cfg(unix)]
+fn named(f: &Fixture, name: &str) -> Option<Value> {
+    f.executions
+        .list(WINDOW)
+        .into_iter()
+        .find(|e| e["name"] == name)
+}
+
+#[cfg(unix)]
+#[test]
+fn what_a_run_needs_ends_well_before_it_starts() {
+    let f = fixture();
+    let made = f.dir.path().join("made");
+    std::fs::write(f.dir.path().join(".env"), "OWN=file\nPORT=81\n").expect("write");
+    sh(&f, "Make", "sleep 0.2; echo done > made", &[], &[]);
+    sh(&f, "App", "cat made; echo $OWN $PORT", &["Make"], &[".env"]);
+    let started = f
+        .executions
+        .start(WINDOW, "App", Mode::Run, &[])
+        .expect("starts");
+    let id = started["id"].as_u64().expect("id");
+    until("it waits", || summary(&f, id)["waiting"] == "Make");
+    assert!(!made.exists());
+    until("it ends", || summary(&f, id)["state"] == "exited");
+    assert_eq!(summary(&f, id)["waiting"], Value::Null);
+    let output = f.executions.output(id).expect("output").to_string();
+    assert!(output.contains("done"), "{output}");
+    assert!(output.contains("mine 81"), "{output}");
+
+    // One that fails keeps it from starting.
+    sh(&f, "Make", "exit 3", &[], &[]);
+    let id = f
+        .executions
+        .start(WINDOW, "App", Mode::Run, &[])
+        .expect("starts")["id"]
+        .as_u64()
+        .expect("id");
+    until("it fails", || summary(&f, id)["state"] == "failed");
+    let ended = summary(&f, id);
+    assert_eq!(ended["error"]["code"], "run.before.failed");
+    assert_eq!(ended["error"]["params"]["name"], "Make");
+
+    // Stopped while it waits, it takes what runs before it along.
+    sh(&f, "Make", "sleep 30", &[], &[]);
+    let id = f
+        .executions
+        .start(WINDOW, "App", Mode::Run, &[])
+        .expect("starts")["id"]
+        .as_u64()
+        .expect("id");
+    until("the first runs", || {
+        named(&f, "Make").is_some_and(|e| e["state"] == "running")
+    });
+    f.executions.stop(id).expect("stops");
+    until("both ended", || {
+        summary(&f, id)["state"] == "exited"
+            && named(&f, "Make").is_some_and(|e| e["state"] == "exited")
+    });
+
+    sh(&f, "App", "true", &[], &["gone.env"]);
+    let id = f
+        .executions
+        .start(WINDOW, "App", Mode::Run, &[])
+        .expect("starts")["id"]
+        .as_u64()
+        .expect("id");
+    until("it fails", || summary(&f, id)["state"] == "failed");
+    assert_eq!(summary(&f, id)["error"]["code"], "run.env-file.unreadable");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_group_starts_its_configurations_together_or_none() {
+    let f = fixture();
+    sh(&f, "Api", "sleep 30", &[], &[]);
+    sh(&f, "Web", "sleep 30", &[], &[]);
+    let group = |members: Value| {
+        let configuration = Configuration {
+            name: "All".into(),
+            kind: GROUP_TYPE.into(),
+            options: json!({ "configurations": members }),
+            ..Configuration::default()
+        };
+        save(f.dir.path(), &configuration, None).expect("save");
+    };
+    group(json!(["Api", "Gone"]));
+    let start = || f.executions.start(WINDOW, "All", Mode::Run, &[]);
+    assert_eq!(
+        start().expect_err("one is gone").code(),
+        "run.configuration.unknown"
+    );
+    assert!(f.executions.list(WINDOW).is_empty());
+    group(json!(["Api", "Web"]));
+    start().expect("starts");
+    until("both run", || {
+        ["Api", "Web"]
+            .iter()
+            .all(|name| named(&f, name).is_some_and(|e| e["state"] == "running"))
+    });
+    f.executions.stop_all();
 }
