@@ -48,7 +48,8 @@ test("targets, recipes and package scripts are listed and run", { skip: !posix &
     await page.getByRole("searchbox", { name: "Filter scripts" }).fill("HELLO");
     await tree.getByRole("treeitem", { name: /greet/ }).waitFor({ state: "detached" });
     await tree.getByRole("treeitem", { name: /hello/ }).dblclick();
-    await page.getByText("42", { exact: true }).first().waitFor(patient);
+    // A line of its own, though what npm says before it may be drawn together with it.
+    await page.getByText(/^42$/m).first().waitFor(patient);
   } finally {
     await app.close();
     rmSync(programs, { recursive: true, force: true });
