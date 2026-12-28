@@ -25,6 +25,12 @@ on = ["workspaceContains:build.gradle", "workspaceContains:build.gradle.kts", "w
 # Which versions of a dependency Maven Central has.
 "org.devlive.devforge.jvm-repository" = ">=0.1.0, <1.0.0"
 
+# Where the project's build files write down versions, for plugins that change them: `declared
+# {project}` answers `{declared: [{group, artifact, version, path, start, end}]}`.
+[[services]]
+interface = "devforge:gradle/versions@1.0.0"
+impl = "versions"
+
 # The compiler's errors in a build's output, linked in the console:
 # `/project/src/Main.java:12: error: cannot find symbol`.
 [[extensions."org.devlive.devforge.platform.consoleFilter"]]

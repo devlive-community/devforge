@@ -59,7 +59,8 @@ use std::sync::Arc;
 use devforge_base::{Error, Result};
 use devforge_process_sdk::roots::Nested;
 use devforge_process_sdk::{
-    Cx, Host, Plugin, PluginMutex, SETTINGS_CHANGED, Serial, TASK_CANCELLED, Turn, UiCaller,
+    Cx, Host, Plugin, PluginMutex, Reply, SETTINGS_CHANGED, Serial, ServiceCall, TASK_CANCELLED,
+    Turn, UiCaller,
 };
 use serde_json::{Value, json};
 
@@ -413,8 +414,9 @@ impl MavenPlugin {
         Ok(analyze::analyze(tree))
     }
 
-    /// The versions the project's POMs name that Maven Central has a newer one for.
-    fn updates(&self, host: &Host, project: &Path) -> Result<Value> {
+    /// The versions the project's POMs name, each `{group, artifact, version, path, start, end}`
+    /// with the bytes of the version in the file at `path`.
+    fn declared(&self, host: &Host, project: &Path) -> Result<Vec<Value>> {
         let view = self.view(project)?;
         let modules = view["modules"].as_array().cloned().unwrap_or_default();
         let mut own = Vec::new();
@@ -453,6 +455,12 @@ impl MavenPlugin {
                 }
             }
         }
+        Ok(found)
+    }
+
+    /// The versions the project's POMs name that Maven Central has a newer one for.
+    fn updates(&self, host: &Host, project: &Path) -> Result<Value> {
+        let found = self.declared(host, project)?;
         let args = json!({ "root": project, "declared": found });
         host.call_service(sources::INTERFACE, "updates", args, UPDATES_TIMEOUT)
     }
@@ -619,6 +627,9 @@ fn above<'a>(path: &Path, texts: &'a [(PathBuf, String)]) -> Vec<(&'a PathBuf, &
     found
 }
 
+/// The service that tells other plugins where the project writes down its versions.
+const VERSIONS: &str = "versions";
+
 /// The registry of the toolchains plugin, which knows the JDKs of this machine and of projects.
 const TOOLCHAINS: &str = "devforge:toolchains/registry@1.0.0";
 const TOOLCHAINS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -713,6 +724,18 @@ impl Plugin for MavenPlugin {
                 .with("implementation", implementation)
                 .with("method", method)),
         }
+    }
+
+    fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
+        if (call.implementation.as_str(), call.method.as_str()) != (VERSIONS, "declared") {
+            reply.send(Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation)
+                .with("method", call.method)));
+            return;
+        }
+        let declared =
+            parse(call.args).and_then(|ProjectArgs { project }| self.declared(cx.host(), &project));
+        reply.send(declared.map(|declared| json!({ "declared": declared })));
     }
 
     fn ui_request(

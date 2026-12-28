@@ -57,8 +57,8 @@ use std::sync::Arc;
 use devforge_base::{Error, Result};
 use devforge_process_sdk::roots::Nested;
 use devforge_process_sdk::{
-    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, PluginMutex, SERVICE_NOTE,
-    SETTINGS_CHANGED, Serial, TASK_CANCELLED, Turn, UiCaller,
+    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, PluginMutex, Reply,
+    SERVICE_NOTE, SETTINGS_CHANGED, Serial, ServiceCall, TASK_CANCELLED, Turn, UiCaller,
 };
 use serde_json::{Value, json};
 
@@ -450,8 +450,9 @@ impl GradlePlugin {
 }
 
 impl GradlePlugin {
-    /// The versions the project's build files name that Maven Central has a newer one for.
-    fn updates(host: &Host, project: &Path) -> Result<Value> {
+    /// The versions the project's build files name, each `{group, artifact, version, path,
+    /// start, end}` with the bytes of the version in the file at `path`.
+    fn declared(host: &Host, project: &Path) -> Vec<Value> {
         let texts: Vec<(PathBuf, String)> = declared::files(project)
             .into_iter()
             .filter_map(|path| {
@@ -460,7 +461,7 @@ impl GradlePlugin {
                 Some((path, text))
             })
             .collect();
-        let found: Vec<Value> = declared::versions(&texts)
+        declared::versions(&texts)
             .into_iter()
             .map(|one| {
                 json!({
@@ -468,11 +469,19 @@ impl GradlePlugin {
                     "path": one.path, "start": one.place.start, "end": one.place.end,
                 })
             })
-            .collect();
+            .collect()
+    }
+
+    /// The versions the project's build files name that Maven Central has a newer one for.
+    fn updates(host: &Host, project: &Path) -> Result<Value> {
+        let found = Self::declared(host, project);
         let args = json!({ "root": project, "declared": found });
         host.call_service(ARTIFACTS, "updates", args, UPDATES_TIMEOUT)
     }
 }
+
+/// The service that tells other plugins where the project writes down its versions.
+const VERSIONS: &str = "versions";
 
 impl Plugin for GradlePlugin {
     fn call_extension(
@@ -528,6 +537,18 @@ impl Plugin for GradlePlugin {
                 .with("implementation", implementation)
                 .with("method", method)),
         }
+    }
+
+    fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
+        if (call.implementation.as_str(), call.method.as_str()) != (VERSIONS, "declared") {
+            reply.send(Err(Error::new("plugin.service.unsupported")
+                .with("implementation", call.implementation)
+                .with("method", call.method)));
+            return;
+        }
+        let declared =
+            parse(call.args).map(|ProjectArgs { project }| Self::declared(cx.host(), &project));
+        reply.send(declared.map(|declared| json!({ "declared": declared })));
     }
 
     fn ui_request(

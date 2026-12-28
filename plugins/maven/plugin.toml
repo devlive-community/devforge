@@ -19,6 +19,12 @@ platform = ">=0.1.0, <2.0.0"
 # The artifacts on this machine and their sources jars, downloaded when the tool window asks.
 "org.devlive.devforge.jvm-repository" = ">=0.1.0, <1.0.0"
 
+# Where the project's build files write down versions, for plugins that change them: `declared
+# {project}` answers `{declared: [{group, artifact, version, path, start, end}]}`.
+[[services]]
+interface = "devforge:maven/versions@1.0.0"
+impl = "versions"
+
 # Maven distributions for the toolchains plugin: the ones on this machine (`detect`), the
 # releases to download (`remoteOptions`, `listRemote`, `resolve`, `verify`) and the version a
 # project asks for (`requirements`).
