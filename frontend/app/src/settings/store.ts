@@ -19,6 +19,7 @@ const WATCHED = [
   "editor.lineNumbers",
   "editor.inlayHints",
   "editor.stickyLines",
+  "editor.inlineNotes",
   "editor.todoWords",
   "marketplace.notSuggested",
 ] as const;

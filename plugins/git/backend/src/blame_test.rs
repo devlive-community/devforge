@@ -31,6 +31,7 @@ fn porcelain_names_each_commit_once() {
     assert_eq!(shown[1]["line"], 2);
     assert_eq!(shown[0]["text"], "1970-01-01 Ann");
     assert_eq!(shown[0]["key"], a);
+    assert_eq!(shown[0]["inline"], "Ann, 1970-01-01 · First");
     assert!(
         shown[0]["tooltip"]
             .as_str()

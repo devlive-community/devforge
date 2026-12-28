@@ -28,6 +28,10 @@ The **Issues** tool window lists the issues of the project’s repositories on G
 
 **Start a branch…** makes a branch for the issue and switches to it, from the current branch or from the newest state of the remote. When you commit there, the Commit window adds a line such as `Refs: #12` to the message, unless the message already names the issue. Clear **Name #12 in the message** to leave it out.
 
+## Who last changed a line
+
+After the line the cursor is on, the editor shows who last changed it, when, and the commit's message; point at the text to see which commit it was. Lines that are not committed yet show nothing. To turn this off, clear **Show who last changed the line** in **Settings > Editor**.
+
 ## CI builds
 
 The **CI Builds** tool window lists what GitHub Actions and GitLab CI ran for the repository, of the current branch unless you clear that. Choose a build to see its jobs and their logs: a failed job is shown first, at its first error. Signed in, you can run failed jobs again and stop a running build, and a running build is refreshed by itself. GitHub shows logs only to users who have signed in; Gitee offers no such interface.

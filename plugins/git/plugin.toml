@@ -52,6 +52,7 @@ module = "ui/branch/index.js"
 id = "blame"
 title = "annotator.blame"
 impl = "blame"
+inline = true
 
 # The history of a file or folder, from the editor's and the project view's menus: the log
 # window opens on the commits that changed it (its module takes the command).

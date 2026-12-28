@@ -1252,6 +1252,8 @@
       "stickyLinesHint": "滚动时，它们的第一行会留在编辑器顶部",
       "inlineSuggestions": "显示行内建议",
       "inlineSuggestionsHint": "插件在光标处建议的文字以灰色显示：Tab 接受，Esc 拒绝",
+      "inlineNotes": "显示当前行的最后修改者",
+      "inlineNotesHint": "在光标所在行的末尾显示作者、日期和提交说明",
       "todoWords": "TODO 窗口列出的标记词",
       "todoWordsHint": "按整词查找，区分大小写"
     },

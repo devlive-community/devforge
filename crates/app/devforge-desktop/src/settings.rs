@@ -275,12 +275,17 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.editor.inlineSuggestions",
                         "description": "settings.editor.inlineSuggestionsHint", "x-order": 8
                     },
+                    "inlineNotes": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.editor.inlineNotes",
+                        "description": "settings.editor.inlineNotesHint", "x-order": 9
+                    },
                     // The words the TODO window lists.
                     "todoWords": {
                         "type": "array", "items": { "type": "string", "minLength": 1 },
                         "default": ["TODO", "FIXME"],
                         "title": "settings.editor.todoWords",
-                        "description": "settings.editor.todoWordsHint", "x-order": 9
+                        "description": "settings.editor.todoWordsHint", "x-order": 10
                     }
                 }
             }),

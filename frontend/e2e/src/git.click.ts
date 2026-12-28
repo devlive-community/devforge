@@ -339,3 +339,25 @@ test("a working tree is made, refused, and removed", async () => {
     await app.close();
   }
 });
+
+test("the line the cursor is on says who last changed it", async () => {
+  const { app, git } = await repository();
+  const { page } = app;
+  try {
+    await openFile(page, "a.txt", 3);
+    const editor = page.locator(".cm-content").first();
+    const note = editor.locator(".cm-df-line-note");
+    await editor.locator(".cm-line").nth(1).click();
+    await note.filter({ hasText: /^Bo, \d{4}-\d\d-\d\d · Teach it to count$/ }).waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/blame.png` });
+    await page.keyboard.type("x");
+    await note.waitFor({ state: "detached" });
+    await page.keyboard.press("ControlOrMeta+s");
+    await until(() => readFileSync(join(app.project, "a.txt"), "utf8").includes("x"));
+    git("commit", "-q", "-am", "Change two");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await note.filter({ hasText: "Click Test, " }).filter({ hasText: "Change two" }).waitFor();
+  } finally {
+    await app.close();
+  }
+});

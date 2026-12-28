@@ -9,13 +9,15 @@
 //! title = "annotator.sample"   # a message of the plugin, naming it
 //! impl = "annotate"
 //! extensions = [".sample"]     # optional: every file when left out
+//! inline = true                # optional: its lines say what to show after the current line
 //! ```
 //!
 //! The page asks `annotations/list` (`{id}`, a document) for the annotators of the document's
 //! file, then `annotations/get` (`{id, annotator}`). The core calls the annotator's `annotate`
 //! method with `{path, text}` (the document as the editor has it, so the lines match), which
-//! answers `{lines: [{line, text, tooltip?, key?}]}` (`line` from 1; lines with the same `key`
-//! belong together, such as one commit's) or `{reason}`, a message of its own saying why the
+//! answers `{lines: [{line, text, tooltip?, inline?, key?}]}` (`line` from 1; lines with the same `key`
+//! belong together, such as one commit's; `inline` is shown after the text of the line while the
+//! cursor is on it) or `{reason}`, a message of its own saying why the
 //! file has none.
 
 use std::path::Path;
@@ -48,6 +50,8 @@ pub struct AnnotatorDef {
     pub implementation: String,
     /// File name endings it annotates, ignoring case; every file when empty.
     pub extensions: Vec<String>,
+    /// Whether its lines have something to show after the line the cursor is on.
+    pub inline: bool,
 }
 
 impl AnnotatorDef {
@@ -74,6 +78,8 @@ struct Payload {
     implementation: String,
     #[serde(default)]
     extensions: Vec<String>,
+    #[serde(default)]
+    inline: bool,
 }
 
 /// A `lineAnnotator` extension of `plugin`.
@@ -90,6 +96,7 @@ pub fn annotator_def(plugin: &PluginId, payload: &Value) -> Result<AnnotatorDef>
         title: parsed.title,
         implementation: parsed.implementation,
         extensions: parsed.extensions,
+        inline: parsed.inline,
     })
 }
 
@@ -100,6 +107,7 @@ pub struct AnnotatorInfo {
     pub id: String,
     pub plugin: PluginId,
     pub title: String,
+    pub inline: bool,
 }
 
 /// One line's annotation.
@@ -111,6 +119,9 @@ pub struct LineAnnotation {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tooltip: Option<String>,
+    /// Shown after the text of the line while the cursor is on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inline: Option<String>,
     /// Lines with the same key belong together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
@@ -195,6 +206,7 @@ impl Annotators {
                 id: def.id.clone(),
                 plugin: def.plugin.clone(),
                 title: def.title.clone(),
+                inline: def.inline,
             })
             .collect()
     }

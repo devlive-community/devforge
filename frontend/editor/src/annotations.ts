@@ -11,6 +11,8 @@ export interface AnnotationLine {
   line: number;
   text: string;
   tooltip?: string | null;
+  /** What to show after the text of the line while the cursor is on it. */
+  inline?: string | null;
   /** Lines with the same key belong together. */
   key?: string | null;
 }

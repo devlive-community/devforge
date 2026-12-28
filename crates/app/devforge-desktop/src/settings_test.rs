@@ -44,6 +44,7 @@ fn platform_pages_list_their_settings_in_order() {
             "editor.inlayHints",
             "editor.stickyLines",
             "editor.inlineSuggestions",
+            "editor.inlineNotes",
             "editor.todoWords"
         ]
     );

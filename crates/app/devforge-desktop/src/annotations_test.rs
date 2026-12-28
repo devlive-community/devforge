@@ -66,7 +66,7 @@ fn the_annotator_gets_the_text_as_the_editor_has_it() {
     annotators.add(
         annotator_def(
             &sample(),
-            &json!({"id": "blame", "title": "t", "impl": "annotate"}),
+            &json!({"id": "blame", "title": "t", "impl": "annotate", "inline": true}),
         )
         .expect("def"),
     );
@@ -83,6 +83,7 @@ fn the_annotator_gets_the_text_as_the_editor_has_it() {
     });
     let listed = annotators.list(&documents, id).expect("list");
     assert_eq!(listed.len(), 1);
+    assert!(listed[0].inline);
     let got = annotators
         .get(&documents, id, "com.example.sample.blame")
         .expect("get");
@@ -104,7 +105,7 @@ fn answers_are_checked() {
     annotators.add(
         annotator_def(
             &sample(),
-            &json!({"id": "blame", "title": "t", "impl": "annotate"}),
+            &json!({"id": "blame", "title": "t", "impl": "annotate", "inline": true}),
         )
         .expect("def"),
     );
@@ -133,7 +134,7 @@ fn a_reason_says_why_there_are_none() {
     annotators.add(
         annotator_def(
             &sample(),
-            &json!({"id": "blame", "title": "t", "impl": "annotate"}),
+            &json!({"id": "blame", "title": "t", "impl": "annotate", "inline": true}),
         )
         .expect("def"),
     );

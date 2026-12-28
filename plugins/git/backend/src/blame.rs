@@ -119,6 +119,7 @@ pub fn annotations(lines: &[Line], origins: &HashMap<String, Origin>) -> Vec<Val
                 "line": line.line,
                 "text": format!("{date} {}", origin.author),
                 "tooltip": format!("{short} {} {full}\n{}", origin.author, origin.summary),
+                "inline": format!("{}, {date} · {}", origin.author, origin.summary),
                 "key": line.commit,
             })
         })

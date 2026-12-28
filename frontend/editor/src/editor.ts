@@ -72,6 +72,7 @@ import { type AttachKeys, type KeysHost, keysFor, keysGroup } from "./keys.ts";
 import { inlayHintsShown, refreshInlayHints } from "./inlay.ts";
 import { inlineCompletion, type InlineSource } from "./inlineCompletion.ts";
 import { showSignatures, signatureSource } from "./signature.ts";
+import { type LineNoteSource, lineNotes, refreshLineNotes } from "./lineNotes.ts";
 import { stickyLines } from "./stickyLines.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
@@ -178,6 +179,10 @@ export interface EditorOptions {
 export interface Editor {
   view: EditorView;
   sync: DocumentSync;
+  /** Shows notes after the line the cursor is on, asked of `source`; `null` for none. */
+  setLineNotes(source: LineNoteSource | null): void;
+  /** Asks for the notes again. */
+  refreshLineNotes(): void;
   /** Takes decoration layers from the core. */
   layers: DecorationLayers;
   /**
@@ -485,6 +490,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
   });
   const group = grouper(() => keysGroup(view));
+  const noteSlot = new Compartment();
   const highlighting = new Compartment();
   const settings = new Compartment();
   const comments = new Compartment();
@@ -527,6 +533,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     crosshairCursor(),
     highlightActiveLine(),
     highlightSelectionMatches(),
+    noteSlot.of([]),
     macroRecorder(),
     options.language ? language(options.language, sync, options.onError ?? (() => {})) : [],
     options.inline && !options.readOnly ? inlineCompletion(options.inline, options.onError ?? (() => {})) : [],
@@ -733,6 +740,13 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     setAnnotations(lines) {
       view?.dispatch({ effects: setAnnotations.of(lines) });
+    },
+    setLineNotes(source) {
+      const notes = source ? lineNotes(source, options.onError ?? (() => {})) : [];
+      view?.dispatch({ effects: noteSlot.reconfigure(notes) });
+    },
+    refreshLineNotes() {
+      view?.dispatch({ effects: refreshLineNotes.of(null) });
     },
     hasAnnotations() {
       return view ? hasAnnotations(view) : false;

@@ -1252,6 +1252,8 @@
       "stickyLinesHint": "While scrolling, their first lines stay at the top of the editor",
       "inlineSuggestions": "Show inline suggestions",
       "inlineSuggestionsHint": "Text plugins suggest at the cursor, in gray: Tab takes it, Escape turns it down",
+      "inlineNotes": "Show who last changed the line",
+      "inlineNotesHint": "After the line the cursor is on: the author, the date and the commit’s message",
       "todoWords": "Words the TODO window lists",
       "todoWordsHint": "Found as whole words, with the same upper and lower case"
     },

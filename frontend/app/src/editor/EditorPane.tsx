@@ -1245,12 +1245,35 @@ export function EditorPane({
           if (!live) return;
           tracked = answer && { ...answer, title: pluginText(answer.plugin, answer.title) };
           created.setChangeBase(tracked?.text ?? null, changeHandlers);
+          created.refreshLineNotes();
         } catch (reason) {
           console.warn("changes/base", reason);
         }
       }, BASE_PAUSE_MS);
     };
     askBase();
+    // Who last changed the line the cursor is on, after its text.
+    const notes = {
+      settled: () => settled(created.sync),
+      version: () => created.sync.version,
+      ask: async () => {
+        const client = await core();
+        if (!client) return null;
+        const annotators = await client.request<{ id: string; inline: boolean }[]>("annotations/list", { id });
+        const annotator = annotators.find((one) => one.inline);
+        if (!annotator) return null;
+        const answer = await client.request<{ lines: AnnotationLine[] }>("annotations/get", { id, annotator: annotator.id });
+        return answer.lines;
+      },
+    };
+    let noted = false;
+    const showNotes = (values: Record<string, unknown>) => {
+      const wanted = values["editor.inlineNotes"] !== false;
+      if (wanted !== noted) created.setLineNotes(wanted ? notes : null);
+      noted = wanted;
+    };
+    showNotes(useSettings.getState().values);
+    const stopNotes = useSettings.subscribe((state) => showNotes(state.values));
     const stopAgent = tab.document.readonly
       ? undefined
       : markAgentChanges(created, tab.document.path, () => settled(created.sync));
@@ -1299,6 +1322,7 @@ export function EditorPane({
       stopResults();
       stopCoverage();
       stopChangeShown();
+      stopNotes();
       stopAgent?.();
       stopBaseSaved?.();
       stopBaseMarks?.();
