@@ -225,7 +225,14 @@ export async function toolWindow(page: Page, name: string): Promise<void> {
   const more = stripe.getByRole("button", { name: "More tool windows", exact: true });
   // Windows of plugins may come after the project's.
   await button.or(more).first().waitFor();
-  if (await button.isVisible()) return button.click();
+  // A window that opens meanwhile takes a place, and may send the button to the others.
+  for (let left = 3; left > 0 && (await button.isVisible()); left -= 1) {
+    const clicked = await button.click({ timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (clicked) return;
+  }
   await more.click();
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
