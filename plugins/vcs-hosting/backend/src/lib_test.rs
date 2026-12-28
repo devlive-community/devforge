@@ -442,3 +442,54 @@ fn a_branch_starts_from_the_newest_state_of_the_remote() {
     let subject = git.run(&root, &["log", "-1", "--format=%s"]).expect("log");
     assert_eq!(subject, "newer");
 }
+
+/// Answers a file of `MAX_LOG + 5` bytes as a server that knows ranges does.
+struct LongLog;
+
+impl Host for LongLog {
+    fn http(&self, request: &SendRequest) -> Result<Sent> {
+        let range = request.headers.iter().find(|(name, _)| name == "Range");
+        Ok(match range {
+            Some((_, range)) => Sent {
+                status: 206,
+                body: format!("the end, {range}"),
+                ..Default::default()
+            },
+            None => Sent {
+                status: 200,
+                headers: vec![("content-length".into(), (MAX_LOG + 5).to_string())],
+                body: "the beginning".into(),
+                truncated: true,
+                ..Default::default()
+            },
+        })
+    }
+
+    fn secret(&self, _: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
+
+    fn set_secret(&self, _: &str, _: &str) -> Result<()> {
+        Ok(())
+    }
+
+    fn delete_secret(&self, _: &str) -> Result<()> {
+        Ok(())
+    }
+
+    fn gitlab(&self) -> Option<String> {
+        None
+    }
+
+    fn client_id(&self, _: crate::remote::Service) -> Option<String> {
+        None
+    }
+}
+
+#[test]
+fn of_a_long_log_the_end_is_read() {
+    let api = Api::new(crate::remote::Service::GitLab, "gitlab.com", None, None);
+    let call = api.log("g/p", "3").expect("call");
+    let (log, cut) = log_of(&LongLog, "gitlab.com", &call).expect("log");
+    assert_eq!((log.as_str(), cut), ("the end, bytes=5-", true));
+}

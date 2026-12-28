@@ -28,6 +28,10 @@ The **Issues** tool window lists the issues of the project’s repositories on G
 
 **Start a branch…** makes a branch for the issue and switches to it, from the current branch or from the newest state of the remote. When you commit there, the Commit window adds a line such as `Refs: #12` to the message, unless the message already names the issue. Clear **Name #12 in the message** to leave it out.
 
+## CI builds
+
+The **CI Builds** tool window lists what GitHub Actions and GitLab CI ran for the repository, of the current branch unless you clear that. Choose a build to see its jobs and their logs: a failed job is shown first, at its first error. Signed in, you can run failed jobs again and stop a running build, and a running build is refreshed by itself. GitHub shows logs only to users who have signed in; Gitee offers no such interface.
+
 ## Tool windows and the editor
 
 The project view presents directories and files as a tree. A single click opens a preview, and double-clicking the tab pins it. Enabled plugins can contribute tool windows at the left, right, or bottom. Drag the splitters to resize panels or arrange editor tabs side by side or one above another.

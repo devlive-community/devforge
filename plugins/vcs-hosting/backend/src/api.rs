@@ -65,6 +65,11 @@ impl Api {
         }
     }
 
+    /// Whether requests carry the user's token.
+    pub fn signed_in(&self) -> bool {
+        self.token.is_some()
+    }
+
     fn base(&self) -> String {
         match self.service {
             Service::GitHub => "https://api.github.com".to_string(),

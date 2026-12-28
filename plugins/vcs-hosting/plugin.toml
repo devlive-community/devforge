@@ -41,6 +41,16 @@ icon = "circle-dot"
 button = false
 module = "ui/pulls/issues.js"
 
+# The Builds window: what GitHub Actions and GitLab CI ran for the repositories, with the jobs and
+# their logs; failed jobs are run again and a running build is stopped from there.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "builds"
+anchor = "bottom"
+title = "toolwindow.builds"
+icon = "workflow"
+button = false
+module = "ui/pulls/builds.js"
+
 # For the agent: a pull request from the branch checked out, once the user approved.
 [[extensions."org.devlive.devforge.platform.aiTool"]]
 id = "createPull"

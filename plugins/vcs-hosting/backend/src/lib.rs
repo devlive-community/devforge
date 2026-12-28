@@ -36,6 +36,7 @@
 pub mod accounts;
 pub mod agent;
 pub mod api;
+pub mod builds;
 pub mod git;
 pub mod issues;
 pub mod remote;
@@ -62,6 +63,8 @@ pub const GITLAB_CLIENT_ID: &str = "vcs-hosting.gitlabClientId";
 
 /// The most bytes of an answer read.
 pub(crate) const MAX_ANSWER: u64 = 16 << 20;
+/// The most of a job's log to read; of a longer one, its end.
+const MAX_LOG: u64 = 4 << 20;
 
 /// What the plugin needs of the IDE.
 pub trait Host {
@@ -222,6 +225,40 @@ fn hosted(project: &Path, target: &Target, git: &Git, host: &dyn Host) -> Result
     })
 }
 
+/// The text of a job's log, from its end when it is longer than one answer; whether its
+/// beginning is left out.
+fn log_of(host: &dyn Host, at: &str, call: &Call) -> Result<(String, bool)> {
+    let read = |headers: Vec<(String, String)>| {
+        host.http(&SendRequest {
+            method: call.method.to_string(),
+            url: call.url.clone(),
+            headers,
+            max_bytes: Some(MAX_LOG),
+            ..Default::default()
+        })
+    };
+    let sent = read(call.headers.clone())?;
+    if sent.status >= 400 {
+        return Err(api::failure(at, sent.status, &sent.body));
+    }
+    let size = sent
+        .headers
+        .iter()
+        .find(|(name, _)| name == "content-length")
+        .and_then(|(_, size)| size.parse::<u64>().ok());
+    if let (true, Some(size)) = (sent.truncated, size) {
+        let mut headers = call.headers.clone();
+        let from = size.saturating_sub(MAX_LOG);
+        headers.push(("Range".into(), format!("bytes={from}-")));
+        let end = read(headers)?;
+        // A server that knows no ranges answers from the beginning again.
+        if end.status == 206 {
+            return Ok((end.body, true));
+        }
+    }
+    Ok((sent.body, false))
+}
+
 /// Sends `call` to `host`'s service; its answer as JSON, a refusal as its error.
 fn ask(host: &dyn Host, at: &str, call: Call) -> Result<Value> {
     let sent = host.http(&SendRequest {
@@ -253,6 +290,29 @@ struct PullsArgs {
     target: Target,
     #[serde(default)]
     all: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct BuildsArgs {
+    #[serde(flatten)]
+    target: Target,
+    /// Whether to list only those of the branch checked out.
+    #[serde(default)]
+    current: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct BuildArgs {
+    #[serde(flatten)]
+    target: Target,
+    build: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct LogArgs {
+    #[serde(flatten)]
+    target: Target,
+    job: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -578,6 +638,48 @@ pub fn handle(
                 credential.as_ref(),
             )?;
             Ok(json!({ "branch": branch, "made": made }))
+        }
+        "builds" => {
+            let args: BuildsArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let branch = git.branch(&at.root);
+            let of = branch.as_deref().filter(|_| args.current);
+            let answer = ask(host, &at.host, at.api.builds(&at.project, of)?)?;
+            Ok(json!({
+                "builds": builds::builds(at.api.service, &answer),
+                "branch": branch,
+            }))
+        }
+        "build" => {
+            let args: BuildArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let build = ask(host, &at.host, at.api.build(&at.project, &args.build)?)?;
+            let jobs = ask(host, &at.host, at.api.jobs(&at.project, &args.build)?)?;
+            Ok(json!({
+                "build": builds::build(at.api.service, &build),
+                "jobs": builds::jobs(at.api.service, &jobs),
+            }))
+        }
+        "buildLog" => {
+            let args: LogArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let call = at.api.log(&at.project, &args.job)?;
+            if at.api.service == crate::remote::Service::GitHub && !at.api.signed_in() {
+                return Err(Error::new("vcs-hosting.log-sign-in").with("host", at.host.clone()));
+            }
+            let (log, end) = log_of(host, &at.host, &call)?;
+            let (lines, cut) = builds::lines(at.api.service, &log);
+            Ok(json!({ "lines": lines, "cut": cut || end }))
+        }
+        "buildAgain" | "buildStop" => {
+            let args: BuildArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            let call = match method {
+                "buildAgain" => at.api.run_again(&at.project, &args.build)?,
+                _ => at.api.stop_build(&at.project, &args.build)?,
+            };
+            ask(host, &at.host, call)?;
+            Ok(Value::Null)
         }
         "links" => {
             let args: LinksArgs = parse(params)?;
