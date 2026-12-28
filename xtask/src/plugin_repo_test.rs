@@ -40,7 +40,7 @@ impl Site {
     /// The plugin's sources and what was assembled of them on two computers.
     fn plugin(&self, version: &str, edition: &str, note: &str) {
         let manifest = format!(
-            "schema = 1\n# {note}\n[plugin]\nid = \"org.example.notes\"\nname = \"plugin.notes.name\"\nversion = \"{version}\"\nedition = \"{edition}\"\n"
+            "schema = 1\n# {note}\n[plugin]\nid = \"org.example.notes\"\nname = \"plugin.notes.name\"\nversion = \"{version}\"\nedition = \"{edition}\"\nruntime = \"process\"\nentry = \"bin/{{target}}/notes{{exe}}\"\n"
         );
         write(&self.path("code/plugins/notes/plugin.toml"), &manifest);
         for (computer, triple) in [

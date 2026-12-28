@@ -208,6 +208,42 @@ fn accepts_language_packs_and_checks_their_files() {
 }
 
 #[test]
+fn a_program_is_there_for_at_least_one_kind_of_computer() {
+    let plugin = manifest("runtime = \"process\"\nentry = \"bin/{target}/devforge-maven{exe}\"\n");
+    let missing = |present: &'static str| validate_files(&plugin, &|path| path == present).len();
+    assert_eq!(missing("bin/aarch64-apple-darwin/devforge-maven"), 0);
+    assert_eq!(missing("bin/x86_64-pc-windows-msvc/devforge-maven.exe"), 0);
+    // As Windows would not find it.
+    assert_eq!(missing("bin/x86_64-pc-windows-msvc/devforge-maven"), 1);
+    assert_eq!(missing("bin/{target}/devforge-maven{exe}"), 1);
+}
+
+#[test]
+fn an_icon_is_a_name_or_a_file() {
+    let plugin = manifest(
+        r#"
+[[actions]]
+id = "a"
+command = "org.devlive.devforge.maven.a"
+text = "t"
+icon = "wrench"
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "one"
+icon = "file-search"
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "two"
+icon = "icons/two.svg"
+"#,
+    );
+    let missing: Vec<_> = validate_files(&plugin, &|_| false)
+        .into_iter()
+        .map(|d| d.problem.to_string())
+        .collect();
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert!(missing[0].contains("icons/two.svg"), "{missing:?}");
+}
+
+#[test]
 fn rejects_malformed_language_packs() {
     let broken = ZH_CN
         .replace("locale = \"zh-CN\"", "locale = \"Chinese\"")

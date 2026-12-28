@@ -620,7 +620,38 @@ fn check_contributions(manifest: &Manifest, report: &mut Report) {
     }
 }
 
-/// Checks that the files the manifest refers to exist in the package.
+/// The kinds of computers `{target}` in a path stands for.
+const TARGETS: [&str; 6] = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-pc-windows-msvc",
+    "x86_64-pc-windows-msvc",
+];
+
+/// Whether an icon is a file of the package and not the name of one the platform has.
+fn is_file(icon: &str) -> bool {
+    icon.contains(['/', '.'])
+}
+
+/// Whether the package has `path`; one with `{target}` or `{exe}` for some kind of computer.
+fn packaged(path: &str, exists: &dyn Fn(&str) -> bool) -> bool {
+    if !path.contains("{target}") && !path.contains("{exe}") {
+        return exists(path);
+    }
+    TARGETS.iter().any(|target| {
+        let exe = if target.contains("-windows-") {
+            ".exe"
+        } else {
+            ""
+        };
+        exists(&path.replace("{target}", target).replace("{exe}", exe))
+    })
+}
+
+/// Checks that the files the manifest refers to exist in the package, a program for at least
+/// one kind of computer.
 pub fn validate_files(manifest: &Manifest, exists: &dyn Fn(&str) -> bool) -> Vec<Diagnostic> {
     let mut report = Report {
         diagnostics: Vec::new(),
@@ -636,11 +667,19 @@ pub fn validate_files(manifest: &Manifest, exists: &dyn Fn(&str) -> bool) -> Vec
     if let Some(pack) = &manifest.language_pack {
         referenced.extend(pack.targets.iter().map(|target| target.file.as_str()));
     }
-    referenced.extend(manifest.actions.iter().filter_map(|a| a.icon.as_deref()));
+    referenced.extend(
+        manifest
+            .actions
+            .iter()
+            .filter_map(|a| a.icon.as_deref())
+            .filter(|icon| is_file(icon)),
+    );
     for payloads in manifest.extensions.values() {
         for payload in payloads {
             for key in ["icon", "view", "grammar", "schema"] {
-                if let Some(path) = payload.get(key).and_then(|v| v.as_str()) {
+                if let Some(path) = payload.get(key).and_then(|v| v.as_str())
+                    && (key != "icon" || is_file(path))
+                {
                     referenced.push(path);
                 }
             }
@@ -649,7 +688,7 @@ pub fn validate_files(manifest: &Manifest, exists: &dyn Fn(&str) -> bool) -> Vec
     for path in referenced {
         if path.starts_with('/') || path.contains("..") {
             with(report.error("manifest.file.outside-package"), "path", path);
-        } else if !exists(path) {
+        } else if !packaged(path, exists) {
             with(report.error("manifest.file.missing"), "path", path);
         }
     }
