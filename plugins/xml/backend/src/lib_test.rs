@@ -1,6 +1,12 @@
 use serde_json::json;
 
-use super::analyze;
+use devforge_base::Result;
+use serde_json::Value;
+
+/// What `analyze` answers in a project without schemas.
+fn analyze(args: Value) -> Result<Value> {
+    super::analyze(&super::read(args)?, Vec::new)
+}
 
 #[test]
 fn analyze_answers_the_structure_of_the_text() {
@@ -15,6 +21,29 @@ fn analyze_answers_the_structure_of_the_text() {
 fn analyze_refuses_arguments_without_text() {
     let error = analyze(json!({"path": "/p/a.xml"})).expect_err("no text");
     assert_eq!(error.code(), "plugin.params.invalid");
+}
+
+#[test]
+fn a_document_is_checked_by_a_schema_once_it_is_well_formed() {
+    use devforge_xml_ide::schema::File;
+    let schema = "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\
+                  <xs:element name='a' type='xs:int'/></xs:schema>";
+    let path = std::path::Path::new("/p/a.xsd");
+    let keys = |text: &str| {
+        let args = json!({ "path": "/p/a.xml", "text": text });
+        let files = || vec![std::sync::Arc::new(File::new(path, schema))];
+        let answer = super::analyze(&super::read(args).expect("args"), files).expect("answer");
+        let all = answer["diagnostics"].as_array().expect("list").iter();
+        all.map(|d| d["key"].as_str().unwrap_or_default().to_string())
+            .collect::<Vec<_>>()
+    };
+    let given =
+        "xmlns:x='http://www.w3.org/2001/XMLSchema-instance' x:noNamespaceSchemaLocation='a.xsd'";
+    assert_eq!(keys(&format!("<a {given}>x</a>")), ["xml.schema.integer"]);
+    assert_eq!(keys(&format!("<a {given}>1</a>")), Vec::<String>::new());
+    assert_eq!(keys(&format!("<a {given}>x")), ["xml.unclosed"]);
+    assert_eq!(keys("<a>x</a>"), Vec::<String>::new());
+    assert!(super::is_schema("A.XSD") && !super::is_schema("xsd"));
 }
 
 /// The string literals in Rust files under `dir` (tests aside) that start with `xml.`.

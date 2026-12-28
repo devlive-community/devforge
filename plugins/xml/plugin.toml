@@ -27,6 +27,16 @@ id = "xml"
 impl = "xml"
 extensions = [".xml", ".pom", ".xsd", ".xsl", ".xslt", ".wsdl", ".svg", ".fxml", ".jnlp", ".plist", ".iml", ".csproj", ".props", ".targets", ".resx", ".xaml", ".tld"]
 
+# Elements, attributes and values by the XML schemas (XSD) among the project's files, and what
+# they lead to and say. The problems of a document by its schema come with its structure.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "xml"
+language = "xml"
+impl = "xml"
+extensions = [".xml", ".pom", ".xsd", ".xsl", ".xslt", ".wsdl", ".svg", ".fxml", ".jnlp", ".plist", ".iml", ".csproj", ".props", ".targets", ".resx", ".xaml", ".tld"]
+capabilities = ["completion", "definition", "hover"]
+triggers = ["<", "/", " ", "\"", "'", ":"]
+
 # Edit > Surround With in XML files; the tag's name is typed once for both ends.
 [[extensions."org.devlive.devforge.platform.liveTemplate"]]
 id = "xml"

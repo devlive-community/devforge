@@ -356,8 +356,13 @@ fn detail(text: &str, element: &SyntaxNode) -> Option<String> {
     })
 }
 
+pub mod check;
+pub mod content;
 pub mod format;
 mod injection;
+pub mod schema;
+pub mod service;
+pub mod tree;
 pub use injection::{Injection, Injector, injections};
 
 mod problems;
