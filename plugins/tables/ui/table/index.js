@@ -6,7 +6,7 @@
 // any field. Only the rows and columns in view are drawn.
 
 import {
-  DELIMITERS, deleteColumns, deleteRows, fromClipboard, guessDelimiter, hasHeader, insertColumn, insertRows, isNumber, letters, parse, setCell, shownRows, toClipboard, uneven,
+  DELIMITERS, deleteColumns, deleteRows, fromClipboard, guessDelimiter, hasHeader, insertColumn, insertRows, isNumber, letters, parse, setCell, shownRows, statistics, toClipboard, toMarkdown, uneven,
   valueOf, widthOf, write,
 } from "./document.js";
 
@@ -24,7 +24,7 @@ const known = new Map();
 export default function define(sdk) {
   const { React, ui } = sdk;
   const h = React.createElement;
-  const { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } = React;
+  const { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } = React;
 
   const LINE = "1px solid var(--df-border)";
   const CELL = {
@@ -213,6 +213,26 @@ export default function define(sdk) {
       });
 
     const copied = () => rowsChosen().map((index) => Array.from({ length: range.right - range.left + 1 }, (_, n) => valueOf(table.rows[index].cells[range.left + n])));
+    const copyMarkdown = () => {
+      const names = columns.slice(range.left, range.right + 1).map((one) => one.name);
+      const values = range.top === HEAD ? [] : copied();
+      // The names alone are asked for with all that is below them.
+      const all = () => order.map((index) => names.map((_, n) => valueOf(table.rows[index].cells[range.left + n])));
+      void navigator.clipboard?.writeText(toMarkdown(names, range.top === HEAD ? all() : values));
+    };
+    // Counting a large choice on every movement of the mouse would hold it up.
+    const counted = useDeferredValue(single ? null : `${range.top} ${range.bottom} ${range.left} ${range.right}`);
+    const stats = useMemo(() => {
+      if (counted === null) return null;
+      const [top, bottom, left, right] = counted.split(" ").map(Number);
+      const values = [];
+      for (let at = Math.max(0, top); at <= bottom; at += 1) {
+        const cells = table.rows[order[at]]?.cells;
+        if (cells) for (let col = left; col <= right; col += 1) values.push(valueOf(cells[col]));
+      }
+      return statistics(values);
+    }, [counted, table, order, version]);
+
     const onCopy = (event, cut) => {
       if (editing || !some) return;
       event.preventDefault();
@@ -373,6 +393,7 @@ export default function define(sdk) {
     const fixed = file.readonly;
     const entries = () => [
       item("copy", () => void navigator.clipboard?.writeText(toClipboard(copied())), !some),
+      item("copyMarkdown", copyMarkdown, !some),
       { kind: "separator" },
       item("rowAbove", () => addRow(false), fixed),
       item("rowBelow", () => addRow(true), fixed),
@@ -412,7 +433,15 @@ export default function define(sdk) {
           focus();
         },
       }, sdk.t("table.uneven", { count: wrong.length })),
-      h("span", { role: "status", style: { color: "var(--df-fg-muted)", whiteSpace: "nowrap" } }, filter.trim()
+    );
+    const said = [];
+    if (stats?.numbers) for (const what of ["sum", "average", "least", "most"]) said.push(sdk.t(`table.${what}`, { value: stats.numbers[what] }));
+    if (stats) said.push(sdk.t("table.filled", { count: stats.filled }));
+    const foot = h(
+      "div",
+      { style: { display: "flex", gap: 16, flexShrink: 0, height: 24, alignItems: "center", padding: "0 12px", borderTop: LINE, fontSize: 12, color: "var(--df-fg-muted)", whiteSpace: "nowrap", overflow: "hidden" } },
+      h("div", { role: "group", "aria-label": sdk.t("table.statistics"), style: { flex: 1, minWidth: 0, display: "flex", gap: 16, overflow: "hidden", userSelect: "text", WebkitUserSelect: "text" } }, said.map((text) => h("span", { key: text }, text))),
+      h("span", { role: "status" }, filter.trim()
         ? sdk.t("table.found", { count: order.length, total: table.rows.length - (header ? 1 : 0) })
         : sdk.t("table.size", { rows: order.length, columns: width })),
     );
@@ -488,6 +517,7 @@ export default function define(sdk) {
           !editing && h("style", null, "[data-undo=file]::selection { background: transparent; color: transparent }"),
         ),
       ),
+      foot,
       menu ? h(ui.ContextMenu, { entries: entries(), at: menu.at, keyboard: menu.keyboard, onClose: () => { setMenu(null); focus(); } }) : null,
     );
   };

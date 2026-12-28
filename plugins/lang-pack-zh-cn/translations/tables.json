@@ -25,5 +25,12 @@
   "menu.deleteRows": "删除行",
   "menu.columnLeft": "在左侧插入列",
   "menu.columnRight": "在右侧插入列",
-  "menu.deleteColumns": "删除列"
+  "menu.deleteColumns": "删除列",
+  "table.statistics": "选中的单元格",
+  "table.sum": "合计 {value}",
+  "table.average": "平均 {value}",
+  "table.least": "最小 {value}",
+  "table.most": "最大 {value}",
+  "table.filled": "{count} 个值",
+  "menu.copyMarkdown": "复制为 Markdown"
 }

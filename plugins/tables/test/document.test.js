@@ -77,3 +77,15 @@ test("cells go through the clipboard", () => {
   const cells = [["a", "b\tc"], ['say "x"', "two\nlines"]];
   assert.deepEqual(d.fromClipboard(d.toClipboard(cells)), cells);
 });
+
+test("cells become a Markdown table", () => {
+  assert.equal(d.toMarkdown(["a|b", "size"], [["x\ny", "1"], ["", ""], ["z", "2.5"]]), "| a\\|b | size |\n| --- | ---: |\n| x<br>y | 1 |\n|  |  |\n| z | 2.5 |\n");
+});
+
+test("chosen numbers are added up", () => {
+  assert.deepEqual(d.statistics(["0.1", " 0.2 ", "", "x", "-1"]), { filled: 4, numbers: { count: 3, sum: "-0.7", average: "-0.233333333333", least: "-1", most: "0.2" } });
+  assert.equal(d.statistics(["9007199254740993", "1.50"]).numbers.sum, "9007199254740994.5");
+  assert.equal(d.statistics(["-0.05", ".05"]).numbers.sum, "0");
+  assert.equal(d.statistics(["1e3", "5%"]).numbers.sum, "1005");
+  assert.deepEqual(d.statistics(["a", ""]), { filled: 1, numbers: null });
+});

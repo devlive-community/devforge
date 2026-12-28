@@ -25,5 +25,12 @@
   "menu.deleteRows": "Delete Rows",
   "menu.columnLeft": "Insert Column Left",
   "menu.columnRight": "Insert Column Right",
-  "menu.deleteColumns": "Delete Columns"
+  "menu.deleteColumns": "Delete Columns",
+  "table.statistics": "Chosen cells",
+  "table.sum": "Sum {value}",
+  "table.average": "Average {value}",
+  "table.least": "Min {value}",
+  "table.most": "Max {value}",
+  "table.filled": "{count, plural, one {# value} other {# values}}",
+  "menu.copyMarkdown": "Copy as Markdown"
 }

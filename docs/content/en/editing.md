@@ -387,4 +387,6 @@ With the **Tables** plugin from the marketplace, `.csv`, `.tsv` and `.psv` files
 - **Edit**: type to replace a cell, or press F2, Enter or double-click to change it. Shift+Enter makes a new line within the cell. Only changed cells are written; quotes and line ends of all others stay as they are.
 - **Rows and columns**: right-click to insert or delete them. Cells can be copied to and pasted from a spreadsheet.
 - **Sort and filter**: with the button in a column's head and the field above the table. This changes the view only, not the file.
+- **Totals**: choose several cells to see the sum, average, minimum, and maximum of the numbers among them at the bottom.
+- **Copy as Markdown** in the context menu copies the chosen cells as a Markdown table, with the column names on top.
 - The delimiter and whether the first row holds the names are guessed, and can be changed above the table. Rows with another number of cells than most are counted there; click the number to go to the next one.

@@ -187,3 +187,37 @@ export function letters(index) {
 /** Cells for the clipboard, and back: tab separated, as spreadsheets do it. */
 export const toClipboard = (values) => values.map((row) => row.map((value) => (/["\t\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value)).join("\t")).join("\n");
 export const fromClipboard = (text) => parse(text, "\t").rows.map((row) => row.cells.map(valueOf));
+
+/** `values` as a Markdown table under `names`; what is left of `|` and line breaks stays in its cell. */
+export function toMarkdown(names, values) {
+  const line = (cells) => `| ${cells.map((cell) => cell.trim().replaceAll("|", "\\|").replace(/\r\n|\r|\n/g, "<br>")).join(" | ")} |`;
+  const numbers = names.map((_, at) => values.some((row) => row[at] !== "") && values.every((row) => row[at] === "" || isNumber(row[at])));
+  return [line(names), `| ${numbers.map((number) => (number ? "---:" : "---")).join(" | ")} |`, ...values.map(line), ""].join("\n");
+}
+
+/** Decimal numbers added without losing a digit; those with an exponent as the computer adds them. */
+function sumOf(numbers) {
+  const parts = numbers.map((text) => /^([-+]?)(\d*)\.?(\d*)$/.exec(text));
+  if (parts.some((part) => !part)) return String(Number(numbers.reduce((sum, text) => sum + Number(text), 0).toPrecision(15)));
+  const places = Math.max(...parts.map((part) => part[3].length));
+  const whole = parts.reduce((sum, [, sign, before, after]) => {
+    const size = BigInt(`${before}${after.padEnd(places, "0")}` || "0");
+    return sign === "-" ? sum - size : sum + size;
+  }, 0n);
+  const digits = String(whole < 0n ? -whole : whole).padStart(places + 1, "0");
+  const after = places ? digits.slice(-places).replace(/0+$/, "") : "";
+  return `${whole < 0n ? "-" : ""}${digits.slice(0, digits.length - places)}${after && `.${after}`}`;
+}
+
+/**
+ * What the chosen cells come to: how many are filled, and the sum, average, least and most of the
+ * numbers among them; null without numbers.
+ */
+export function statistics(values) {
+  const filled = values.filter((value) => value.trim() !== "");
+  const numbers = filled.filter(isNumber).map((value) => value.replace(/[\s%]/g, ""));
+  if (numbers.length === 0) return { filled: filled.length, numbers: null };
+  const sum = sumOf(numbers);
+  const [least, most] = numbers.reduce(([low, high], text) => [Number(text) < Number(low) ? text : low, Number(text) > Number(high) ? text : high], [numbers[0], numbers[0]]);
+  return { filled: filled.length, numbers: { count: numbers.length, sum, average: String(Number((Number(sum) / numbers.length).toPrecision(12))), least, most } };
+}

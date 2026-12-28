@@ -147,3 +147,25 @@ test("a long table shows the rows in view only", async () => {
     await app.close();
   }
 });
+
+test("chosen numbers are added up, and cells are copied as Markdown", async () => {
+  const app = await open({ "a.csv": "name,size,price\nAnn,10,0.1\nBob,9,0.2\nCem|x,100,\n" });
+  const { page } = app;
+  try {
+    await show(page, "a.csv");
+    const chosen = page.getByRole("group", { name: "Chosen cells" });
+    await cell(page, "10").click();
+    assert.equal(await chosen.textContent(), "");
+    await cell(page, "0.2").click({ modifiers: ["Shift"] });
+    await chosen.getByText("Sum 19.3", { exact: true }).waitFor();
+    assert.deepEqual(await chosen.locator("span").allTextContents(), ["Sum 19.3", "Average 4.825", "Min 0.1", "Max 10", "4 values"]);
+    await cell(page, "Ann").click();
+    await cell(page, "100").click({ modifiers: ["Shift"] });
+    await cell(page, "Bob").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Copy as Markdown" }).click();
+    await choose(page, "Edit", "Paste from History…");
+    await page.getByRole("dialog", { name: "Copied lately" }).locator("pre").getByText("| Cem\\|x | 100 |").waitFor();
+  } finally {
+    await app.close();
+  }
+});
