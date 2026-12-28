@@ -144,5 +144,20 @@
   "error.http-client.load-broken": "应答还没收完，连接就断开了：{reason}",
   "error.http-client.load-odd": "应答不是 HTTP/1.1",
   "error.http-client.load-busy": "已有压测正在进行",
-  "error.http-client.load-kind": "只有 HTTP 请求可以压测"
+  "error.http-client.load-kind": "只有 HTTP 请求可以压测",
+  "auth.title": "为“{name}”登录",
+  "auth.waiting": "请在浏览器中登录，完成后会自动发送请求",
+  "auth.again": "重新打开页面",
+  "auth.forget": "清除 {count} 个令牌",
+  "error.http-client.auth-unknown": "当前环境没有说明如何获取令牌“{name}”。请选择其他环境，或在 http-client.env.json 的 Security > Auth 下添加",
+  "error.http-client.auth-missing": "令牌“{name}”缺少“{field}”",
+  "error.http-client.auth-grant": "令牌“{name}”的授权类型“{grant}”不受支持。请使用 Client Credentials、Password 或 Authorization Code",
+  "error.http-client.auth-refused": "获取令牌“{name}”被拒绝：{reason}",
+  "error.http-client.auth-no-token": "服务器的应答中没有“{name}”的访问令牌",
+  "error.http-client.auth-no-id-token": "服务器没有返回“{name}”的 ID 令牌，Scope 可能需要包含 openid",
+  "error.http-client.auth-redirect": "{url} 不能用作重定向地址：请使用 http://localhost 加端口",
+  "error.http-client.auth-port": "无法使用端口 {port} 完成登录：{reason}",
+  "error.http-client.auth-random": "系统未能提供安全登录所需的随机数",
+  "error.http-client.auth-cancelled": "已取消为“{name}”登录",
+  "error.http-client.auth-silent": "三分钟内没有完成“{name}”的登录，请重新发送请求"
 }
