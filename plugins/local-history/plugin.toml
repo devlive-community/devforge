@@ -11,7 +11,7 @@ runtime = "process"
 entry = "bin/{target}/devforge-local-history{exe}"
 
 [compatibility]
-platform = ">=0.1.0, <2.0.0"
+platform = ">=0.3.0, <2.0.0"
 
 # Started when a window shows a project, so it hears of every file opened and saved there.
 [activation]
@@ -27,6 +27,19 @@ icon = "history"
 # Opened from the list of the others until the user wants a button.
 button = false
 module = "ui/history/index.js"
+
+# Files are kept as they were just before the IDE deletes them.
+[[extensions."org.devlive.devforge.platform.fileOperation"]]
+id = "history"
+impl = "history"
+
+# The history of the file or folder right-clicked.
+[[actions]]
+id = "org.devlive.devforge.local-history.show"
+command = "org.devlive.devforge.local-history.history.show"
+text = "action.show"
+when = "window.kind == 'project'"
+groups = ["EditorTab.Popup.Path", "ProjectView.Popup.Vcs"]
 
 [settings]
 

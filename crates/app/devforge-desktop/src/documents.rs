@@ -8,7 +8,7 @@
 //! onto the changes it has not sent yet.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use devforge_base::{Error, Result};
@@ -137,6 +137,7 @@ pub struct Documents {
     listeners: Arc<Listeners>,
     closed: ClosedHooks,
     saved: SavedHooks,
+    files: FileHooks,
     recovery: Recovery,
     encodings: std::sync::OnceLock<ChosenEncodings>,
     _scope: Arc<Scope>,
@@ -184,6 +185,23 @@ type SavedHook = Box<dyn Fn(&Path) + Send + Sync>;
 impl std::fmt::Debug for SavedHooks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} hooks", lock(&self.0).len())
+    }
+}
+
+type MovedHook = Box<dyn Fn(&Path, &Path) + Send + Sync>;
+
+type DeletingHook = Box<dyn Fn(&[PathBuf]) + Send + Sync>;
+
+/// Called for files and folders of the disk, open or not.
+#[derive(Default)]
+struct FileHooks {
+    moved: Mutex<Vec<MovedHook>>,
+    deleting: Mutex<Vec<DeletingHook>>,
+}
+
+impl std::fmt::Debug for FileHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileHooks").finish_non_exhaustive()
     }
 }
 
@@ -347,6 +365,7 @@ impl Documents {
             listeners,
             closed: ClosedHooks::default(),
             saved: SavedHooks::default(),
+            files: FileHooks::default(),
             recovery: Recovery::default(),
             encodings: std::sync::OnceLock::new(),
             _scope: scope,
@@ -803,6 +822,30 @@ impl Documents {
     /// Calls `hook` with the file of every document saved.
     pub fn on_saved(&self, hook: impl Fn(&Path) + Send + Sync + 'static) {
         lock(&self.saved.0).push(Box::new(hook));
+    }
+
+    /// Calls `hook` with where each file or folder the IDE moved was and where it is.
+    pub fn on_file_moved(&self, hook: impl Fn(&Path, &Path) + Send + Sync + 'static) {
+        lock(&self.files.moved).push(Box::new(hook));
+    }
+
+    /// The file or folder `from` is at `to` now.
+    pub fn file_moved(&self, from: &Path, to: &Path) {
+        for hook in lock(&self.files.moved).iter() {
+            hook(from, to);
+        }
+    }
+
+    /// Calls `hook` with files and folders the IDE is about to delete, while they are there.
+    pub fn on_files_deleting(&self, hook: impl Fn(&[PathBuf]) + Send + Sync + 'static) {
+        lock(&self.files.deleting).push(Box::new(hook));
+    }
+
+    /// `paths` are about to be deleted.
+    pub fn files_deleting(&self, paths: &[PathBuf]) {
+        for hook in lock(&self.files.deleting).iter() {
+            hook(paths);
+        }
     }
 
     /// Saves every document with unsaved changes; returns how many were saved.

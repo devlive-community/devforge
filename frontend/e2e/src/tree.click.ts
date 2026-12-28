@@ -106,8 +106,8 @@ test("several files are selected, copied, cut, pasted and deleted together", asy
     if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: join(process.env["CLICK_SHOTS"], "tree-several.png") });
     await page.getByRole("menuitem", { name: "Delete…" }).click();
     await page.getByText("Delete 2 items?").waitFor();
-    // The host of these tests has no trash.
-    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Move to Trash" }).click();
+    await until("both are gone", () => !there("b.txt") && !there("c.txt"));
   } finally {
     await app.close();
   }

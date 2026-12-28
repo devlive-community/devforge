@@ -28,6 +28,7 @@ use crate::executions::Executions;
 use crate::file_checkers::{FileCheckers, with_params};
 use crate::file_editors::FileEditors;
 use crate::file_formats::ChosenEncodings;
+use crate::file_operations::FileOperations;
 use crate::file_systems::FileSystems;
 use crate::files::Files;
 use crate::find_in_files::FindInFiles;
@@ -419,6 +420,7 @@ impl Core {
                 }
             });
         }
+        let file_operations = Arc::new(FileOperations::default());
         let code_blocks = Arc::new(CodeBlocks::default());
         {
             let windows = Arc::downgrade(&windows);
@@ -486,6 +488,7 @@ impl Core {
             editor_keys: Arc::clone(&editor_keys),
             file_editors: Arc::clone(&file_editors),
             code_blocks: Arc::clone(&code_blocks),
+            file_operations: Arc::clone(&file_operations),
             key_schemes: Arc::clone(menus.schemes()),
             change_trackers: Arc::clone(&change_trackers),
             accounts: Arc::clone(&accounts),
@@ -620,6 +623,29 @@ impl Core {
                 );
             }
         });
+        let told = Arc::downgrade(&plugins);
+        documents.on_file_moved(move |from, to| {
+            if let Some(plugins) = told.upgrade() {
+                plugins.broadcast(
+                    crate::file_operations::MOVED,
+                    &serde_json::json!({ "from": from, "to": to }),
+                );
+            }
+        });
+        let reach = Arc::downgrade(&plugins);
+        file_operations.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("plugin.not-running"))?
+                .call_code_within(
+                    plugin,
+                    implementation,
+                    method,
+                    args,
+                    crate::file_operations::TIMEOUT,
+                )
+        });
+        documents.on_files_deleting(move |paths| file_operations.deleting(paths));
         let told = Arc::downgrade(&plugins);
         workspaces.on_changed(move |root, diff| {
             if let Some(plugins) = told.upgrade() {

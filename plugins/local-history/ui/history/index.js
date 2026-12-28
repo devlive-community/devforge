@@ -1,10 +1,11 @@
 // The Local History window: the snapshots the plugin keeps of the file of the active editor,
-// newest first; a double click compares one with the file as it is now, and Restore puts its
+// or of all files of a folder or the project, newest first; a double click compares one with the file as it is now, and Restore puts its
 // content back. A UI module: the host passes its React and components; styling uses them and
 // the design variables (`var(--df-…)`).
 //
 // It asks the plugin's code (backend/src/lib.rs): `history {path}`, `compare {id}`,
-// `restore {id}`; and looks again on `changed` for its file.
+// `restore {id}`, `folder {path, deleted}`, `restoreDeleted {path, time}`, `mark {name}`; and looks
+// again on `changed` for what it shows.
 
 export default function define(sdk) {
   const { React, ui } = sdk;
@@ -34,7 +35,14 @@ export default function define(sdk) {
   const nameOf = (path) => path.split(/[\\/]/).pop() || path;
 
   return function HistoryWindow() {
-    const [path, setPath] = useState(() => sdk.activeFile());
+    const [active, setActive] = useState(() => sdk.activeFile());
+    // What is shown: `file` (the active one), `project`, or a folder or file right-clicked.
+    const [scope, setScope] = useState({ kind: "file" });
+    const [deleted, setDeleted] = useState(false);
+    const [marks, setMarks] = useState([]);
+    const [naming, setNaming] = useState(null);
+    const folder = scope.kind === "folder" || scope.kind === "project";
+    const path = scope.kind === "file" ? active : (scope.path ?? null);
     const [entries, setEntries] = useState(null);
     const [error, setError] = useState(null);
     const [selected, setSelected] = useState(null);
@@ -42,33 +50,59 @@ export default function define(sdk) {
     const [busy, setBusy] = useState(false);
     const listRef = useRef(null);
 
-    useEffect(() => sdk.onActiveFile(setPath), []);
+    useEffect(() => sdk.onActiveFile(setActive), []);
+
+    useEffect(
+      () =>
+        sdk.onCommand("org.devlive.devforge.local-history.history.show", (args) => {
+          const item = args && args.item;
+          const chosen = (item && item.path) || (args && args.path);
+          if (!chosen) setScope({ kind: "file" });
+          else setScope({ kind: item && item.kind === "dir" ? "folder" : "one", path: chosen });
+        }),
+      [],
+    );
+    // An answer to what was asked before another scope was chosen is not shown.
+    const asked = useRef(0);
 
     const load = useCallback(() => {
-      if (!path) {
+      const turn = ++asked.current;
+      if (!path && !folder) {
         setEntries(null);
         return;
       }
-      sdk.backend.call("history", { path }).then(
+      sdk.backend.call(folder ? "folder" : "history", folder ? { path, deleted } : { path }).then(
         (answer) => {
-          if (answer.path !== path) return;
+          if (asked.current !== turn) return;
           setEntries(answer.entries);
+          setMarks(answer.marks || []);
           setError(null);
         },
-        (failed) => setError(failure(failed)),
+        (failed) => asked.current === turn && setError(failure(failed)),
       );
-    }, [path]);
+    }, [path, folder, deleted]);
 
     useEffect(() => {
       setEntries(null);
       setSelected(null);
       load();
-      return sdk.backend.on("changed", (data) => {
-        if (data && data.path === path) load();
+      // Many files may be saved or deleted at once.
+      let timer = null;
+      const wait = () => {
+        clearTimeout(timer);
+        timer = setTimeout(load, 100);
+      };
+      const stop = sdk.backend.on("changed", (data) => {
+        if (data) wait();
       });
-    }, [load, path]);
+      return () => {
+        clearTimeout(timer);
+        stop();
+      };
+    }, [load]);
 
-    const items = entries || [];
+    // Named moments stand among the snapshots by their time.
+    const items = [...(entries || []), ...(entries && entries.length > 0 && !deleted ? marks.map((mark) => ({ ...mark, id: `mark-${mark.id}`, mark: true })) : [])].sort((a, b) => b.time - a.time);
     const selectedIndex = items.findIndex((entry) => entry.id === selected);
     const current = selectedIndex >= 0 ? items[selectedIndex] : null;
 
@@ -80,7 +114,12 @@ export default function define(sdk) {
       else if (top + ROW > box.scrollTop + box.clientHeight) box.scrollTop = top + ROW - box.clientHeight;
     }, [selectedIndex]);
 
+    const chosen = current && !current.mark ? current : null;
+    // Those deleted with the selected one and still gone.
+    const together = folder && chosen && chosen.label === "delete" ? items.filter((entry) => entry.label === "delete" && entry.time === chosen.time && entry.gone) : [];
+
     const compare = (entry) => {
+      if (entry.mark) return;
       sdk.backend.call("compare", { id: entry.id }).then(
         (answer) => {
           setError(null);
@@ -95,20 +134,49 @@ export default function define(sdk) {
     };
 
     const restore = () => {
-      if (!current) return;
+      if (!chosen) return;
       setBusy(true);
       sdk.backend
-        .call("restore", { id: current.id })
+        .call("restore", { id: chosen.id })
         .then(
           () => {
             setError(null);
-            ui.toast({ tone: "success", title: sdk.t("history.restored", { time: formatTime(current.time) }) });
+            ui.toast({ tone: "success", title: sdk.t("history.restored", { time: formatTime(chosen.time) }) });
           },
           (failed) => setError(failure(failed)),
         )
         .finally(() => {
           setBusy(false);
           setConfirming(false);
+          load();
+        });
+    };
+
+    const restoreAll = () => {
+      setBusy(true);
+      sdk.backend
+        .call("restoreDeleted", { path, time: chosen.time })
+        .then(
+          (answer) => {
+            setError(null);
+            ui.toast({ tone: "success", title: sdk.t("history.restoredCount", { count: answer.restored }) });
+          },
+          (failed) => setError(failure(failed)),
+        )
+        .finally(() => {
+          setBusy(false);
+          load();
+        });
+    };
+
+    const addMark = () => {
+      if (!naming || !naming.trim()) return;
+      setBusy(true);
+      sdk.backend
+        .call("mark", { name: naming })
+        .then(() => setNaming(null), (failed) => ui.toast({ tone: "danger", title: failure(failed) }))
+        .finally(() => {
+          setBusy(false);
           load();
         });
     };
@@ -132,23 +200,41 @@ export default function define(sdk) {
     const toolbar = h(
       "div",
       { style: { display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderBottom: "1px solid var(--df-border)", flexShrink: 0 } },
-      h(ui.Button, { size: "sm", variant: "ghost", disabled: !current, onClick: () => current && compare(current) }, sdk.t("history.compare")),
-      h(ui.Button, { size: "sm", variant: "ghost", disabled: !current || busy, onClick: () => setConfirming(true) }, sdk.t("history.restore")),
-      h(ui.Button, { size: "sm", variant: "ghost", disabled: !path, onClick: load }, sdk.t("history.refresh")),
+      h(
+        "div",
+        { style: { width: 160, flexShrink: 0 } },
+        h(ui.Select, {
+          size: "sm",
+          value: scope.kind,
+          onValueChange: (kind) => setScope(kind === scope.kind ? scope : { kind }),
+          options: [
+            { value: "file", label: sdk.t("history.scope.file") },
+            { value: "project", label: sdk.t("history.scope.project") },
+            ...(scope.path ? [{ value: scope.kind, label: nameOf(scope.path) }] : []),
+          ],
+          "aria-label": sdk.t("history.scope"),
+        }),
+      ),
+      folder ? h(ui.Checkbox, { checked: deleted, onCheckedChange: setDeleted, label: sdk.t("history.deletedOnly") }) : null,
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: !chosen, onClick: () => chosen && compare(chosen) }, sdk.t("history.compare")),
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: !chosen || busy, onClick: () => setConfirming(true) }, sdk.t("history.restore")),
+      together.length > 1 ? h(ui.Button, { size: "sm", variant: "ghost", disabled: busy, onClick: restoreAll }, `${sdk.t("history.restoreAll")} (${together.length})`) : null,
+      h(ui.Button, { size: "sm", variant: "ghost", disabled: !path && !folder, onClick: load }, sdk.t("history.refresh")),
+      h(ui.Button, { size: "sm", variant: "ghost", onClick: () => setNaming("") }, sdk.t("history.mark")),
       path
         ? h("span", { title: path, style: { marginLeft: "auto", fontSize: 12, color: "var(--df-fg-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, nameOf(path))
         : null,
     );
 
     let body;
-    if (!path) {
+    if (!path && !folder) {
       body = h(ui.Empty, { title: sdk.t("history.noFile.title"), description: sdk.t("history.noFile.description") });
     } else if (error && entries === null) {
       body = h(ui.Empty, { title: sdk.t("history.failed"), description: error, action: h(ui.Button, { size: "sm", onClick: load }, sdk.t("history.retry")) });
     } else if (entries === null) {
       body = h("div", { style: { display: "flex", flex: 1, alignItems: "center", justifyContent: "center" } }, h(ui.Spinner, null));
     } else if (items.length === 0) {
-      body = h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t("history.empty"));
+      body = h("div", { style: { padding: 12, fontSize: 13, color: "var(--df-fg-subtle)" } }, sdk.t(deleted && folder ? "history.emptyDeleted" : folder ? "history.emptyFolder" : "history.empty"));
     } else {
       body = h(
         "div",
@@ -184,8 +270,15 @@ export default function define(sdk) {
               },
             },
             h("span", { style: { color: "var(--df-fg)", minWidth: 180 } }, formatTime(entry.time)),
-            h("span", { style: { flex: 1, color: entry.label === "restore" ? "var(--df-warning)" : "var(--df-fg-muted)" } }, sdk.t(`history.label.${entry.label}`)),
-            h("span", { style: { fontSize: 12, color: "var(--df-fg-subtle)" } }, formatSize(entry.size)),
+            entry.mark
+              ? h("span", { style: { flex: 1, fontWeight: 600, color: "var(--df-primary)" } }, entry.name)
+              : h(
+                  React.Fragment,
+                  null,
+                  folder ? h("span", { title: entry.path, style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: entry.gone ? "var(--df-fg-muted)" : "var(--df-fg)" } }, entry.name) : null,
+                  h("span", { style: { ...(folder ? { minWidth: 110 } : { flex: 1 }), color: entry.label === "restore" || entry.label === "delete" ? "var(--df-warning)" : "var(--df-fg-muted)" } }, sdk.t(`history.label.${entry.label}`)),
+                  h("span", { style: { fontSize: 12, color: "var(--df-fg-subtle)" } }, formatSize(entry.size)),
+                ),
           ),
         ),
       );
@@ -201,13 +294,44 @@ export default function define(sdk) {
         open: confirming,
         onOpenChange: (open) => !busy && setConfirming(open),
         title: sdk.t("history.restoreTitle"),
-        message: current ? sdk.t("history.restoreMessage", { name: nameOf(path || ""), time: formatTime(current.time) }) : "",
+        message: chosen ? sdk.t(chosen.gone ? "history.restoreDeletedMessage" : "history.restoreMessage", { name: nameOf(chosen.path || path || ""), time: formatTime(chosen.time) }) : "",
         confirmLabel: sdk.t("history.restore"),
         cancelLabel: sdk.t("history.cancel"),
         closeLabel: sdk.t("history.close"),
         busy,
         onConfirm: restore,
       }),
+      naming === null
+        ? null
+        : h(
+            ui.Modal,
+            {
+              open: true,
+              onOpenChange: (open) => !busy && !open && setNaming(null),
+              title: sdk.t("history.markTitle"),
+              description: sdk.t("history.markHint"),
+              closeLabel: sdk.t("history.close"),
+              size: "sm",
+              busy,
+              footer: h(
+                React.Fragment,
+                null,
+                h(ui.Button, { disabled: busy, onClick: () => setNaming(null) }, sdk.t("history.cancel")),
+                h(ui.Button, { variant: "primary", disabled: !naming.trim(), loading: busy, onClick: addMark }, sdk.t("history.markAdd")),
+              ),
+            },
+            h(
+              "form",
+              {
+                style: { padding: 16 },
+                onSubmit: (event) => {
+                  event.preventDefault();
+                  addMark();
+                },
+              },
+              h(ui.Input, { value: naming, onValueChange: setNaming, autoFocus: true, "aria-label": sdk.t("history.markName") }),
+            ),
+          ),
     );
   };
 }

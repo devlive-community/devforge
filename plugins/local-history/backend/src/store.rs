@@ -20,6 +20,8 @@ pub enum Label {
     Save,
     /// The file as it was just before an older snapshot replaced it.
     Restore,
+    /// The file as it was when it was deleted.
+    Delete,
 }
 
 impl Label {
@@ -28,6 +30,7 @@ impl Label {
             Label::Open => "open",
             Label::Save => "save",
             Label::Restore => "restore",
+            Label::Delete => "delete",
         }
     }
 
@@ -35,6 +38,7 @@ impl Label {
         match text {
             "open" => Label::Open,
             "restore" => Label::Restore,
+            "delete" => Label::Delete,
             _ => Label::Save,
         }
     }
@@ -49,6 +53,31 @@ pub struct Entry {
     pub label: Label,
     /// Bytes.
     pub size: i64,
+}
+
+/// A snapshot of a file somewhere under a folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Under {
+    pub path: String,
+    #[serde(flatten)]
+    pub entry: Entry,
+}
+
+/// A name the user gave to a moment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Mark {
+    pub id: i64,
+    pub time: i64,
+    pub name: String,
+}
+
+/// `folder` as the paths under it begin.
+fn prefix(folder: &Path) -> String {
+    let mut text = key(folder);
+    if !text.ends_with(std::path::MAIN_SEPARATOR) {
+        text.push(std::path::MAIN_SEPARATOR);
+    }
+    text
 }
 
 fn io(path: &Path, error: impl std::fmt::Display) -> Error {
@@ -83,6 +112,7 @@ impl Store {
         connection
             .execute_batch(
                 "PRAGMA journal_mode = WAL;
+                 PRAGMA synchronous = NORMAL;
                  CREATE TABLE IF NOT EXISTS snapshots (
                      id INTEGER PRIMARY KEY,
                      path TEXT NOT NULL,
@@ -91,7 +121,14 @@ impl Store {
                      size INTEGER NOT NULL,
                      label TEXT NOT NULL
                  );
-                 CREATE INDEX IF NOT EXISTS snapshots_path ON snapshots (path, time);",
+                 CREATE INDEX IF NOT EXISTS snapshots_path ON snapshots (path, time);
+                 CREATE INDEX IF NOT EXISTS snapshots_time ON snapshots (time);
+                 CREATE TABLE IF NOT EXISTS marks (
+                     id INTEGER PRIMARY KEY,
+                     folder TEXT NOT NULL,
+                     time INTEGER NOT NULL,
+                     name TEXT NOT NULL
+                 );",
             )
             .map_err(db)?;
         Ok(Store {
@@ -111,7 +148,7 @@ impl Store {
     }
 
     /// Keeps `bytes` as a snapshot of `path` taken at `time` for `label`; its id, or `None` when
-    /// the newest snapshot of the file already has them.
+    /// the newest snapshot of the file already has them. That a file was deleted is always kept.
     pub fn record(
         &self,
         path: &Path,
@@ -129,7 +166,7 @@ impl Store {
             )
             .optional()
             .map_err(db)?;
-        if newest.as_deref() == Some(hash.as_str()) {
+        if label != Label::Delete && newest.as_deref() == Some(hash.as_str()) {
             return Ok(None);
         }
         let blob = self.blob(&hash);
@@ -182,6 +219,95 @@ impl Store {
         rows.collect::<std::result::Result<Vec<_>, _>>().map_err(db)
     }
 
+    /// The newest `limit` snapshots of the files under `folder`, newest first; only those of
+    /// files being deleted when `deleted`.
+    pub fn under(&self, folder: &Path, deleted: bool, limit: usize) -> Result<Vec<Under>> {
+        let prefix = prefix(folder);
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare(
+                "SELECT id, time, label, size, path FROM snapshots
+                 WHERE substr(path, 1, length(?1)) = ?1 AND (NOT ?2 OR label = 'delete')
+                 ORDER BY time DESC, id DESC LIMIT ?3",
+            )
+            .map_err(db)?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = statement
+            .query_map(params![prefix, deleted, limit], |row| {
+                Ok(Under {
+                    path: row.get(4)?,
+                    entry: Entry {
+                        id: row.get(0)?,
+                        time: row.get(1)?,
+                        label: Label::parse(&row.get::<_, String>(2)?),
+                        size: row.get(3)?,
+                    },
+                })
+            })
+            .map_err(db)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(db)
+    }
+
+    /// The snapshots of the files under `folder` deleted together at `time`.
+    pub fn deleted_at(&self, folder: &Path, time: i64) -> Result<Vec<i64>> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare(
+                "SELECT id FROM snapshots
+                 WHERE time = ?2 AND label = 'delete' AND substr(path, 1, length(?1)) = ?1",
+            )
+            .map_err(db)?;
+        let rows = statement
+            .query_map(params![prefix(folder), time], |row| row.get(0))
+            .map_err(db)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(db)
+    }
+
+    /// The file or folder `from` is at `to` now, and its snapshots with it.
+    pub fn moved(&self, from: &Path, to: &Path) -> Result<()> {
+        let (from, to) = (key(from), key(to));
+        self.connection()
+            .execute(
+                "UPDATE snapshots SET path = ?2 || substr(path, length(?1) + 1)
+                 WHERE path = ?1 OR substr(path, 1, length(?1) + 1) = ?1 || ?3",
+                params![from, to, std::path::MAIN_SEPARATOR_STR],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// Names the moment `time` in the history of the project at `folder`.
+    pub fn mark(&self, folder: &Path, name: &str, time: i64) -> Result<i64> {
+        let connection = self.connection();
+        connection
+            .execute(
+                "INSERT INTO marks (folder, time, name) VALUES (?1, ?2, ?3)",
+                params![key(folder), time, name],
+            )
+            .map_err(db)?;
+        Ok(connection.last_insert_rowid())
+    }
+
+    /// The named moments of the project at `folder`, newest first.
+    pub fn marks(&self, folder: &Path) -> Result<Vec<Mark>> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare(
+                "SELECT id, time, name FROM marks WHERE folder = ?1 ORDER BY time DESC, id DESC",
+            )
+            .map_err(db)?;
+        let rows = statement
+            .query_map(params![key(folder)], |row| {
+                Ok(Mark {
+                    id: row.get(0)?,
+                    time: row.get(1)?,
+                    name: row.get(2)?,
+                })
+            })
+            .map_err(db)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(db)
+    }
+
     /// The file and the bytes of snapshot `id`; `history.unknown` when there is none.
     pub fn content(&self, id: i64) -> Result<(PathBuf, Vec<u8>)> {
         let found: Option<(String, String)> = self
@@ -208,6 +334,9 @@ impl Store {
     pub fn prune(&self, before: i64, keep: usize) -> Result<usize> {
         let connection = self.connection();
         let keep = i64::try_from(keep).unwrap_or(i64::MAX);
+        connection
+            .execute("DELETE FROM marks WHERE time < ?1", params![before])
+            .map_err(db)?;
         let mut gone = connection
             .execute("DELETE FROM snapshots WHERE time < ?1", params![before])
             .map_err(db)?;

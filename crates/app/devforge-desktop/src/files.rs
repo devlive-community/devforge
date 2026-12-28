@@ -317,6 +317,8 @@ impl Files {
         }
         let following = self.open_under(from);
         fs::rename(from, to).map_err(|e| io("file.move-failed", from, &e))?;
+        // Before its editors open it where it is now.
+        self.documents.file_moved(from, to);
         for (old, _) in following {
             let new = match old.strip_prefix(from) {
                 Ok(rest) if !rest.as_os_str().is_empty() => to.join(rest),
@@ -359,6 +361,7 @@ impl Files {
             .flat_map(|path| self.open_under(path))
             .map(|(file, _)| file)
             .collect();
+        self.documents.files_deleting(&checked);
         self.projects.shell().trash(&checked)?;
         for file in open {
             self.documents.deleted(&file);

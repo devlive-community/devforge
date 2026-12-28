@@ -120,6 +120,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         editor_keys: Arc::default(),
         file_editors: Arc::default(),
         code_blocks: Arc::default(),
+        file_operations: Arc::default(),
         key_schemes: Arc::default(),
         change_trackers: Arc::default(),
         accounts: Arc::default(),

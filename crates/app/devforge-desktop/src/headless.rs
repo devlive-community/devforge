@@ -111,8 +111,28 @@ impl Shell for NoShell {
         Err(unavailable())
     }
 
-    fn trash(&self, _paths: &[PathBuf]) -> Result<()> {
-        Err(unavailable())
+    /// Beside the project, when dialogs are answered; else there is no trash.
+    fn trash(&self, paths: &[PathBuf]) -> Result<()> {
+        let trash = lock(&self.saves)
+            .as_ref()
+            .ok_or_else(unavailable)?
+            .join("trash");
+        let failed =
+            |e: std::io::Error| Error::new("file.trash-failed").with("reason", e.to_string());
+        for path in paths {
+            std::fs::create_dir_all(&trash).map_err(failed)?;
+            // A folder each, so that equal names do not meet.
+            let slot = trash.join(
+                std::fs::read_dir(&trash)
+                    .map_err(failed)?
+                    .count()
+                    .to_string(),
+            );
+            std::fs::create_dir_all(&slot).map_err(failed)?;
+            std::fs::rename(path, slot.join(path.file_name().unwrap_or_default()))
+                .map_err(failed)?;
+        }
+        Ok(())
     }
 }
 

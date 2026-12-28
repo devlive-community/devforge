@@ -55,6 +55,7 @@ use crate::editor_keys::{EDITOR_KEYS_POINT, EditorKeys, EditorKeysDef};
 use crate::execution_targets::{EXECUTION_TARGET_POINT, target_type};
 use crate::file_checkers::{FILE_CHECKER_POINT, FileCheckers, checker_def};
 use crate::file_editors::{FILE_EDITOR_POINT, FileEditorDef, FileEditors};
+use crate::file_operations::{FILE_OPERATION_POINT, FileOperations, operation_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
 use crate::formatters::{FORMATTER_POINT, Formatters, formatter_def};
 use crate::generators::{GENERATOR_POINT, Generators};
@@ -125,6 +126,7 @@ pub struct Targets {
     pub editor_keys: Arc<EditorKeys>,
     pub file_editors: Arc<FileEditors>,
     pub code_blocks: Arc<CodeBlocks>,
+    pub file_operations: Arc<FileOperations>,
     pub key_schemes: Arc<KeySchemes>,
     pub change_trackers: Arc<ChangeTrackers>,
     pub accounts: Arc<Accounts>,
@@ -1348,6 +1350,11 @@ impl Plugins {
         for payload in extensions(manifest, CODE_BLOCK_POINT) {
             self.targets.code_blocks.add(code_block(manifest, payload)?);
         }
+        for payload in extensions(manifest, FILE_OPERATION_POINT) {
+            self.targets
+                .file_operations
+                .add(operation_def(&id, payload)?);
+        }
         for payload in extensions(manifest, EDITOR_KEYS_POINT) {
             self.targets
                 .editor_keys
@@ -1439,6 +1446,7 @@ impl Plugins {
         self.targets.editor_keys.remove_plugin(plugin);
         self.targets.file_editors.remove_plugin(plugin);
         self.targets.code_blocks.remove_plugin(plugin);
+        self.targets.file_operations.remove_plugin(plugin);
         self.targets.key_schemes.remove_plugin(plugin);
         self.targets.change_trackers.remove_plugin(plugin);
         self.targets.accounts.remove_plugin(plugin);

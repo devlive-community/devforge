@@ -50,6 +50,8 @@ The project view presents directories and files as a tree. A single click opens 
 
 Select several files with Shift or Cmd/Ctrl and a click, or with Shift and the arrow keys, and drag, cut, copy or delete them together. Cut, copy and paste have their usual shortcuts there, F2 renames and Delete moves to the trash. A copy whose name is taken is called `name-copy`.
 
+**Local History** keeps your files as they were each time you opened, saved or deleted them in the IDE, without version control. A file you rename or move keeps its history. Right-click a file or folder and choose **Show Local History**, or show the whole project. **Deleted files only** lists what was deleted; **Restore All Deleted Then** brings back everything that went together. Add a label before a risky change to find that moment again. How many days are kept is a setting; files over 4 MB, files that are not text, and folders such as `node_modules` or `target` are not kept.
+
 Windows without a button at the edge are under **…** there, as are those that do not fit. Right-click a button to hide it, or choose which windows have one in **Settings → Appearance**.
 
 ## What search looks through

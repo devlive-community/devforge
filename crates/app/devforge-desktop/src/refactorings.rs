@@ -64,6 +64,7 @@ impl Files for EditorFiles<'_> {
             self.0.save(id)?;
         }
         std::fs::rename(from, to).map_err(|e| io_error("refactor.move-failed", from, &e))?;
+        self.0.file_moved(from, to);
         if open.is_some() {
             self.0.moved(from, to)?;
         }
@@ -71,6 +72,7 @@ impl Files for EditorFiles<'_> {
     }
 
     fn delete(&mut self, path: &Path) -> Result<()> {
+        self.0.files_deleting(&[path.to_path_buf()]);
         std::fs::remove_file(path).map_err(|e| io_error("refactor.delete-failed", path, &e))
     }
 }
