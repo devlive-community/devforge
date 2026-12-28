@@ -20,6 +20,7 @@ const WATCHED = [
   "editor.inlayHints",
   "editor.stickyLines",
   "editor.colors",
+  "editor.overview",
   "editor.inlineNotes",
   "editor.todoWords",
   "marketplace.notSuggested",
@@ -60,6 +61,7 @@ export function editorOptions(values: Record<string, unknown>): EditorOptionsVal
     inlayHints: pick("inlayHints", DEFAULT_OPTIONS.inlayHints, isBoolean),
     stickyLines: pick("stickyLines", DEFAULT_OPTIONS.stickyLines, isBoolean),
     colors: pick("colors", DEFAULT_OPTIONS.colors, isBoolean),
+    overview: pick("overview", DEFAULT_OPTIONS.overview, isBoolean),
   };
 }
 

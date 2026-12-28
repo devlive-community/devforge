@@ -1310,6 +1310,8 @@
       "inlineNotesHint": "After the line the cursor is on: the author, the date and the commit’s message",
       "colors": "Show colors",
       "colorsHint": "A swatch before each color in style sheets, and before strings that are colors in other code; click one to choose another",
+      "overview": "Mark places beside the scroll bar",
+      "overviewHint": "Shows where in the file its problems, uncommitted changes and search results are",
       "todoWords": "Words the TODO window lists",
       "todoWordsHint": "Found as whole words, with the same upper and lower case"
     },

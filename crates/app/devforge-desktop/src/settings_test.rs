@@ -46,6 +46,7 @@ fn platform_pages_list_their_settings_in_order() {
             "editor.inlineSuggestions",
             "editor.inlineNotes",
             "editor.colors",
+            "editor.overview",
             "editor.todoWords"
         ]
     );

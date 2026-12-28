@@ -87,6 +87,10 @@ The buttons beside a key show where code uses it, rename it in every language an
 
 While you scroll, the first lines of the class and method you are in stay at the top of the editor. Click one to go to it. Turn this off in **Settings > Editor**.
 
+## Marks beside the scroll bar
+
+The narrow strip right of the text stands for the whole file. On its left edge it shows the lines you changed since the last commit; beside them it shows errors, warnings, and what the find bar finds. Click a mark to go to its place, or anywhere else on the strip to scroll there. **Settings > Editor > Mark places beside the scroll bar** turns it off.
+
 ## Spelling
 
 The Spelling plugin marks English words its dictionary does not have, in comments, Markdown, and text files, when a file is opened or saved. American and British spelling are both right. Names from the code, words in backticks, and addresses are left out. At a marked word, press `Alt+Enter` to choose a correction or add the word to your dictionary. **Settings > Plugins** lists your words and turns the check off.

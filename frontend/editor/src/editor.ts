@@ -26,6 +26,7 @@ import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from
 import { coverage, setCoverage, type CoverageLines } from "./coverage.ts";
 import { refreshRunResults, runPlaces, setRunPlaces, type RunPlace, type RunPlaceHandlers } from "./runPlaces.ts";
 import { lineMarkers, setLineMarkers, type LineMarkerHandlers, type LineMarkerInfo } from "./lineMarkers.ts";
+import { overview } from "./overview.ts";
 import { type ChangeHandlers, changeMarkers, gotoChange, rollbackChanges, rollbackSelected, setChangeBase } from "./changeMarkers.ts";
 import type { LineChange } from "./lineChanges.ts";
 import {
@@ -110,6 +111,8 @@ export interface EditorOptionsValues {
   stickyLines: boolean;
   /** Whether a swatch is before each color. */
   colors: boolean;
+  /** Whether problems, changes and search results are marked beside the scroll bar. */
+  overview: boolean;
 }
 
 export const DEFAULT_OPTIONS: EditorOptionsValues = {
@@ -121,6 +124,7 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   inlayHints: true,
   stickyLines: true,
   colors: true,
+  overview: true,
 };
 
 /** The extensions for a set of editor settings; `tabs` for a file indented with tabs whatever they say. */
@@ -134,6 +138,7 @@ export function optionExtensions(options: EditorOptionsValues, tabs = false): Ex
     inlayHintsShown.of(options.inlayHints),
     options.stickyLines ? stickyLines() : [],
     options.colors ? colorSwatches() : [],
+    options.overview ? overview() : [],
   ];
 }
 
