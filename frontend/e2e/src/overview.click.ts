@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { open, openFile } from "./app.ts";
+import { choose, open, openFile } from "./app.ts";
 
 test("changes and search results are marked beside the text, and a click leads there", async () => {
   const lines = Array.from({ length: 300 }, (_, i) => `line ${i + 1}`);
@@ -17,7 +17,7 @@ test("changes and search results are marked beside the text, and a click leads t
     await page.keyboard.type("new ");
     await strip.locator(".cm-df-overview-modified").waitFor();
 
-    await text.press("ControlOrMeta+f");
+    await choose(page, "Edit", "Find…");
     await page.locator(".cm-search input[name=search]").pressSequentially("line 25");
     // `line 25` and `line 250` to `line 259`.
     const hits = strip.locator(".cm-df-overview-search");

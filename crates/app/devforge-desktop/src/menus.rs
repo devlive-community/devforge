@@ -168,7 +168,12 @@ const FILE_COMMANDS: [(&str, &str); 10] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 68] = [
+const EDITOR_COMMANDS: [(&str, &str); 73] = [
+    ("platform.editor.find", "find"),
+    ("platform.editor.replace", "replace"),
+    ("platform.editor.findNext", "findNext"),
+    ("platform.editor.findPrevious", "findPrevious"),
+    ("platform.editor.gotoLine", "gotoLine"),
     ("platform.editor.macroRecord", "macroRecord"),
     ("platform.editor.macroPlay", "macroPlay"),
     ("platform.editor.macros", "macros"),
@@ -1456,6 +1461,38 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("CmdOrCtrl+Alt+Shift+N")
         .when("window.kind == 'project'")
         .in_group("Navigate.Search"),
+        command("platform.find", "action.find", "platform.editor.find")
+            .keys("CmdOrCtrl+F")
+            .when("window.kind == 'project'")
+            .in_group("Edit.Find"),
+        command(
+            "platform.replace",
+            "action.replace",
+            "platform.editor.replace",
+        )
+        .keys("CmdOrCtrl+R")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Find"),
+        command(
+            "platform.findNext",
+            "action.findNext",
+            "platform.editor.findNext",
+        )
+        .keys(if on_mac() { "CmdOrCtrl+G" } else { "F3" })
+        .when("window.kind == 'project'")
+        .in_group("Edit.Find"),
+        command(
+            "platform.findPrevious",
+            "action.findPrevious",
+            "platform.editor.findPrevious",
+        )
+        .keys(if on_mac() {
+            "CmdOrCtrl+Shift+G"
+        } else {
+            "Shift+F3"
+        })
+        .when("window.kind == 'project'")
+        .in_group("Edit.Find"),
         command("platform.findInFiles", "action.findInFiles", FIND_IN_FILES)
             .keys("CmdOrCtrl+Shift+F")
             .when("window.kind == 'project'")
@@ -1638,6 +1675,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project'")
         .in_group("Edit.Format")
         .also_in(&["Editor.Popup.Code"]),
+        command(
+            "platform.gotoLine",
+            "action.gotoLine",
+            "platform.editor.gotoLine",
+        )
+        .keys(if on_mac() { "CmdOrCtrl+L" } else { "Ctrl+G" })
+        .when("window.kind == 'project'")
+        .in_group("Navigate.Search"),
         command(
             "platform.fileStructure",
             "action.fileStructure",

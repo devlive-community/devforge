@@ -59,6 +59,10 @@ const OF_THE_WINDOW = new Set([
   "Alt-ArrowDown",
   "Shift-Alt-ArrowUp",
   "Shift-Alt-ArrowDown",
+  "Mod-f",
+  "Mod-g",
+  "F3",
+  "Mod-Alt-g",
 ]);
 
 /** `bindings` without the keys the window's keymap decides about. */

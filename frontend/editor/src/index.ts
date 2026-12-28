@@ -47,6 +47,7 @@ export type {
   TextEdit,
 } from "./language.ts";
 export type { InlayHint } from "./inlay.ts";
+export type { SearchTexts } from "./searchBar.ts";
 export { colorPlaces, formatColor, parseColor, writeColor, type Color, type ColorForm, type FoundColor } from "./colors.ts";
 export {
   acceptInlineSuggestion,

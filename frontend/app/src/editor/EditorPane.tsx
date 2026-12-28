@@ -2,6 +2,7 @@ import {
   NO_LANGUAGE,
   baseLines,
   createEditor,
+  type SearchTexts,
   problemsAt,
   staged,
   settled,
@@ -167,6 +168,30 @@ const shownBefore = new Set<string>();
 
 /** The Markdown files whose preview is open, so that it stays when a tab moves to another split. */
 const previewed = new Set<string>();
+
+/** The words of the editor's bar that finds and replaces. */
+function searchTexts(): SearchTexts {
+  const t = (key: Exclude<keyof SearchTexts, "count">) => i18next.t(`editor.search.${key}`);
+  return {
+    find: t("find"),
+    replace: t("replace"),
+    matchCase: t("matchCase"),
+    words: t("words"),
+    regexp: t("regexp"),
+    previous: t("previous"),
+    next: t("next"),
+    selectAll: t("selectAll"),
+    replaceOne: t("replaceOne"),
+    replaceAll: t("replaceAll"),
+    toggleReplace: t("toggleReplace"),
+    close: t("close"),
+    none: t("none"),
+    invalid: t("invalid"),
+    count: (at, of, more) => i18next.t(at > 0 ? "editor.search.at" : "editor.search.count", { at, of: more ? `${of}+` : `${of}` }),
+    gotoLine: t("gotoLine"),
+    go: t("go"),
+  };
+}
 
 /** A CodeMirror editor for one tab, kept in step with the core. Hidden tabs stay mounted. */
 export function EditorPane({
@@ -334,6 +359,7 @@ export function EditorPane({
         describe: describeBreakpoint,
       },
       onBookmarks: (list) => setFileBookmarks(tab.document.path, list),
+      search: searchTexts(),
       conflicts: {
         conflict: i18next.t("editor.conflict.title"),
         ours: i18next.t("editor.conflict.ours"),

@@ -2,6 +2,10 @@
   "keybindings": {
     "platform.searchEverywhere": ["CmdOrCtrl+Shift+P"],
     "platform.gotoFile": ["CmdOrCtrl+P"],
+    "platform.replace": {"mac": ["Alt+Cmd+F"], "other": ["Ctrl+H"]},
+    "platform.typeHierarchy": {"mac": ["Ctrl+H"], "other": []},
+    "platform.extractField": {"mac": [], "other": ["Ctrl+Alt+F"]},
+    "platform.gotoLine": ["Ctrl+G"],
     "platform.fileStructure": ["CmdOrCtrl+R"],
     "platform.gotoSymbol": ["CmdOrCtrl+Shift+R"],
     "platform.newScratch": ["CmdOrCtrl+N"],

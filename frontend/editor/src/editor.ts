@@ -76,6 +76,7 @@ import { inlineCompletion, type InlineSource } from "./inlineCompletion.ts";
 import { showSignatures, signatureSource } from "./signature.ts";
 import { type LineNoteSource, lineNotes, refreshLineNotes } from "./lineNotes.ts";
 import { type ColorSource, colorSource, colorSwatches } from "./colorSwatches.ts";
+import { type SearchTexts, runSearchCommand, searchBar } from "./searchBar.ts";
 import { stickyLines } from "./stickyLines.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
 
@@ -182,6 +183,8 @@ export interface EditorOptions {
   onBookmarks?: (bookmarks: Bookmark[]) => void;
   /** The words of the buttons that resolve merge conflicts left in the text. */
   conflicts?: ConflictTexts;
+  /** The words of the bar that finds and replaces. */
+  search: SearchTexts;
   /** The text cannot be changed (the cursor and selection still move). */
   readOnly?: boolean;
   /**
@@ -550,6 +553,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     crosshairCursor(),
     highlightActiveLine(),
     highlightSelectionMatches(),
+    searchBar(options.search),
     noteSlot.of([]),
     options.colors ? colorSource.of(options.colors) : [],
     macroRecorder(),
@@ -711,6 +715,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
         noteCommand(command);
         return runLineCommand(view, command);
       }
+      const searched = runSearchCommand(view, command);
+      if (searched !== null) return searched;
       if (command === "toggleBreakpoint") return toggleBreakpoint(view);
       if (command === "toggleBookmark") return toggleBookmark(view);
       if (command === "rollbackChanges") return rollbackSelected(view);
