@@ -71,6 +71,8 @@ export function Onboarding() {
   /** What the marketplace offers; `null` while it is read, "none" when there is none. */
   const [market, setMarket] = useState<Offered | "none" | null>("none");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  /** How many of the chosen stacks the last step installed. */
+  const [installed, setInstalled] = useState(0);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -142,7 +144,8 @@ export function Onboarding() {
   };
 
   const install = async () => {
-    let installed = 0;
+    setInstalled(0);
+    let count = 0;
     for (const pack of packs.filter((p) => chosen.has(p.id))) {
       try {
         const info = await call<PackageInfo>("plugins/inspect", { path: pack.file });
@@ -152,7 +155,7 @@ export function Onboarding() {
           continue;
         }
         await call("plugins/install", { token: info.token });
-        installed += 1;
+        count += 1;
       } catch (reason) {
         toast({ title: errorText(reason), tone: "danger" });
       }
@@ -162,14 +165,14 @@ export function Onboarding() {
       try {
         const done = await call<{ installed: string[]; failed: { name: string; error: DfpError }[] }>("marketplace/installAll", { ids, locale: i18n.language });
         // What came with them is not counted: these are the stacks chosen.
-        installed += done.installed.filter((id) => ids.includes(id)).length;
+        count += done.installed.filter((id) => ids.includes(id)).length;
         for (const { name, error } of done.failed) toast({ title: t("onboarding.failed", { name, reason: errorText(error) }), tone: "danger" });
       } catch (reason) {
         toast({ title: errorText(reason), tone: "danger" });
       }
     }
     setProgress(null);
-    if (installed > 0) toast({ title: t("onboarding.installed", { count: installed }), tone: "success" });
+    setInstalled(count);
     setChosen(new Set());
   };
 
@@ -312,7 +315,10 @@ export function Onboarding() {
             {t("onboarding.skip")}
           </Button>
           <span role="status" className="flex-1 text-xs text-fg-muted">
-            {busy && progress && t("marketplace.downloading", { done: progress.done, total: progress.total })}
+            {/* In the footer, not a toast: that would cover the button to go on. */}
+            {busy && progress
+              ? t("marketplace.downloading", { done: progress.done, total: progress.total })
+              : installed > 0 && t("onboarding.installed", { count: installed })}
           </span>
           <Button variant="secondary" onClick={() => setIndex(index - 1)} disabled={busy || index === 0}>
             {t("onboarding.back")}
