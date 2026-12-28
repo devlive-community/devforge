@@ -260,7 +260,8 @@ export async function slow(page: Page, ms: number): Promise<void> {
 /** Chooses an item of the main menu by its text. */
 export async function choose(page: Page, menu: string, item: string): Promise<void> {
   await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
-  await page.getByRole("menu").getByRole("menuitem").filter({ has: page.getByText(item, { exact: true }) }).click();
+  await page.getByRole("menu").first().waitFor();
+  await choosePath(page, item);
 }
 
 /** The items of the open menu, a submenu's as `Submenu > Item`, and which of them are off. */

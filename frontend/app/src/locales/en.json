@@ -926,7 +926,8 @@
     "new": "New",
     "vcs": "VCS",
     "ai": "AI",
-    "macros": "Macros"
+    "macros": "Macros",
+    "text": "Lines and Names"
   },
   "action": {
     "openProject": "Open…",
@@ -959,6 +960,11 @@
     "toggleComment": "Toggle Line Comment",
     "toggleBlockComment": "Toggle Block Comment",
     "duplicateLine": "Duplicate Line",
+    "joinLines": "Join Lines",
+    "sortLines": "Sort Lines",
+    "uniqueLines": "Remove Duplicate Lines",
+    "toggleCase": "Toggle Case",
+    "switchNaming": "Switch Naming Style",
     "deleteLine": "Delete Line",
     "moveLineUp": "Move Line Up",
     "moveLineDown": "Move Line Down",
@@ -2665,6 +2671,11 @@
       "toggleComment": "Toggle Line Comment",
       "toggleBlockComment": "Toggle Block Comment",
       "duplicateLine": "Duplicate Line",
+      "joinLines": "Join Lines",
+      "sortLines": "Sort Lines",
+      "uniqueLines": "Remove Duplicate Lines",
+      "toggleCase": "Toggle Case",
+      "switchNaming": "Switch Naming Style",
       "deleteLine": "Delete Line",
       "moveLineUp": "Move Line Up",
       "moveLineDown": "Move Line Down"

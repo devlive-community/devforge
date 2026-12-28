@@ -164,7 +164,7 @@ const FILE_COMMANDS: [(&str, &str); 10] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 63] = [
+const EDITOR_COMMANDS: [(&str, &str); 68] = [
     ("platform.editor.macroRecord", "macroRecord"),
     ("platform.editor.macroPlay", "macroPlay"),
     ("platform.editor.macros", "macros"),
@@ -198,6 +198,11 @@ const EDITOR_COMMANDS: [(&str, &str); 63] = [
     ("platform.editor.deleteLine", "deleteLine"),
     ("platform.editor.moveLineUp", "moveLineUp"),
     ("platform.editor.moveLineDown", "moveLineDown"),
+    ("platform.editor.joinLines", "joinLines"),
+    ("platform.editor.sortLines", "sortLines"),
+    ("platform.editor.uniqueLines", "uniqueLines"),
+    ("platform.editor.toggleCase", "toggleCase"),
+    ("platform.editor.switchNaming", "switchNaming"),
     ("platform.editor.fileStructure", "fileStructure"),
     ("platform.editor.toggleBookmark", "toggleBookmark"),
     ("platform.editor.reformatCode", "reformatCode"),
@@ -1195,7 +1200,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 55] = [
+    let groups: [(&str, Option<&str>, bool, &str); 56] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1250,6 +1255,12 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Edit.Find", None, false, "MainMenu.Edit"),
         ("Edit.Format", None, false, "MainMenu.Edit"),
         ("Edit.Compare", None, false, "MainMenu.Edit"),
+        (
+            "Edit.Text",
+            Some("menu.text"),
+            true,
+            "MainMenu.Edit@after:Edit.Line",
+        ),
         (
             "Edit.Ai",
             Some("menu.ai"),
@@ -1505,6 +1516,43 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("Alt+Shift+Down")
         .when("window.kind == 'project'")
         .in_group("Edit.Line"),
+        command(
+            "platform.joinLines",
+            "action.joinLines",
+            "platform.editor.joinLines",
+        )
+        .keys("Ctrl+Shift+J")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Text"),
+        command(
+            "platform.sortLines",
+            "action.sortLines",
+            "platform.editor.sortLines",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Edit.Text"),
+        command(
+            "platform.uniqueLines",
+            "action.uniqueLines",
+            "platform.editor.uniqueLines",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Edit.Text"),
+        command(
+            "platform.toggleCase",
+            "action.toggleCase",
+            "platform.editor.toggleCase",
+        )
+        .keys("CmdOrCtrl+Shift+U")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Text"),
+        command(
+            "platform.switchNaming",
+            "action.switchNaming",
+            "platform.editor.switchNaming",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Edit.Text"),
         command(
             "platform.quickFixes",
             "action.quickFixes",

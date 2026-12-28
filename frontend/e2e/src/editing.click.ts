@@ -251,3 +251,30 @@ test("lines are commented out, copied, moved and deleted", async () => {
     await app.close();
   }
 });
+
+test("lines are sorted and joined, and a name is written in another style", async () => {
+  const app = await open({ "a.txt": "userName\nb\na\nb\n" });
+  const { page } = app;
+  try {
+    await openFile(page, "a.txt");
+    const text = () => page.locator(".cm-content").evaluate((content) => [...content.querySelectorAll(".cm-line")].map((line) => line.textContent));
+    const pick = (name: string) => choose(page, "Edit", `Lines and Names > ${name}`);
+    await page.locator(".cm-line", { hasText: "userName" }).click();
+    await pick("Switch Naming Style");
+    await pick("Switch Naming Style");
+    await page.locator(".cm-line", { hasText: "user_name" }).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await pick("Sort Lines");
+    await page.waitForTimeout(100);
+    assert.deepEqual(await text(), ["a", "b", "b", "user_name", ""]);
+    await pick("Remove Duplicate Lines");
+    await page.waitForTimeout(100);
+    assert.deepEqual(await text(), ["a", "b", "user_name", ""]);
+    await page.locator(".cm-line").first().click();
+    await pick("Join Lines");
+    await page.waitForTimeout(100);
+    assert.deepEqual(await text(), ["a b", "user_name", ""]);
+  } finally {
+    await app.close();
+  }
+});

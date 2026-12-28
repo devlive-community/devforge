@@ -12,6 +12,8 @@ import { selectNextOccurrence } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
 import type { EditorView, KeyBinding } from "@codemirror/view";
 
+import { joinLines, sortLines, switchNaming, toggleCase, uniqueLines } from "./textTools.ts";
+
 /** How a language writes comments: before a line, and around text. */
 export interface CommentSigns {
   line: string | null;
@@ -36,6 +38,11 @@ const COMMANDS: Record<string, (view: EditorView) => boolean> = {
   moveLineUp,
   moveLineDown,
   selectNextOccurrence,
+  joinLines,
+  sortLines,
+  uniqueLines,
+  toggleCase,
+  switchNaming,
 };
 
 export function isLineCommand(command: string): boolean {

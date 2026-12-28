@@ -4,6 +4,8 @@ The editor supports tabs and splits. You can open a project file in a preview ta
 
 Open the current file’s structure with `Cmd/Ctrl+F12` by default and select an item to jump to it. When a file has an outline, breadcrumbs below the editor show the declarations the cursor is in; select one to jump to it. `Alt+Up` and `Alt+Down` expand and shrink the selection through the file’s structure.
 
+**Edit > Lines and Names** joins lines (`Ctrl+Shift+J`), sorts them (the other way when they are sorted already) and removes the ones that are there twice, in the whole file when nothing is selected. It also switches between capitals and small letters (`Cmd/Ctrl+Shift+U`), and writes the name at the cursor in the next style: camelCase, PascalCase, snake_case, SCREAMING_SNAKE_CASE, kebab-case.
+
 `Cmd/Ctrl+/` comments the selected lines out and in again, `Cmd/Ctrl+Shift+/` puts a comment around the selection. `Cmd/Ctrl+D` duplicates a line, `Cmd/Ctrl+Alt+D` deletes it, and `Alt+Shift+Up` and `Alt+Shift+Down` move it. The Edit menu has all of them, and the keymap settings change their keys.
 
 Where a language provider supports it, the **Navigate** menu jumps from the name at the cursor: **Declaration** (`Cmd/Ctrl+B`, `F12`, or `Cmd/Ctrl`-click) to where it is declared, **Implementations** (`Cmd/Ctrl+Alt+B`, or `Cmd/Ctrl+Alt`-click) to the classes that extend or implement a type and the methods that override a method, and **Type Declaration** (`Cmd/Ctrl+Shift+B`) to the declaration of its type. When a jump finds more than one place, pick one from the list. **Find Usages** (`Alt+F7`) lists every place the name's declaration is used, the declaration first; pick one to go there.

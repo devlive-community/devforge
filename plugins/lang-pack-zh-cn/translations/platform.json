@@ -926,7 +926,8 @@
     "new": "新建",
     "vcs": "VCS",
     "ai": "AI",
-    "macros": "宏"
+    "macros": "宏",
+    "text": "行与命名"
   },
   "action": {
     "openProject": "打开…",
@@ -959,6 +960,11 @@
     "toggleComment": "切换行注释",
     "toggleBlockComment": "切换块注释",
     "duplicateLine": "复制当前行",
+    "joinLines": "合并行",
+    "sortLines": "排序行",
+    "uniqueLines": "删除重复行",
+    "toggleCase": "切换大小写",
+    "switchNaming": "切换命名风格",
     "deleteLine": "删除当前行",
     "moveLineUp": "上移当前行",
     "moveLineDown": "下移当前行",
@@ -2665,6 +2671,11 @@
       "toggleComment": "切换行注释",
       "toggleBlockComment": "切换块注释",
       "duplicateLine": "复制当前行",
+      "joinLines": "合并行",
+      "sortLines": "排序行",
+      "uniqueLines": "删除重复行",
+      "toggleCase": "切换大小写",
+      "switchNaming": "切换命名风格",
       "deleteLine": "删除当前行",
       "moveLineUp": "上移当前行",
       "moveLineDown": "下移当前行"
