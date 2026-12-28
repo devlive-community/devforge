@@ -210,6 +210,10 @@ impl Fetch for HttpFetch {
         let response = self.downloads.downloader()?.send(&request, limit)?;
         match response.status {
             404 => Ok(None),
+            // An object store whose files may be read but not listed says 403 of a file it does
+            // not have, and the next root is asked for to learn whether there is one. Taking it
+            // as "none" trusts no more than a 404 does: the root held must still be valid.
+            403 if path.ends_with(".root.json") => Ok(None),
             200..=299 => Ok(Some(response.body)),
             status => Err(Error::new("download.http-status")
                 .with("status", status.to_string())

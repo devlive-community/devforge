@@ -9,7 +9,7 @@ use devforge_plugin_repository::{RepositoryEditor, RepositoryKeys, Texts};
 use devforge_plugin_sign::KeyPair;
 use serde_json::json;
 
-use super::{Marketplace, Official};
+use super::{Marketplace, Official, repository_fetch};
 use crate::downloads::Downloads;
 use crate::marketplace_service::{Service, tests::Fake};
 use crate::plugins::tests::fixture;
@@ -186,6 +186,25 @@ fn a_repository_that_cannot_be_read_is_reported() {
         Some("marketplace.root-unreadable")
     );
     assert!(marketplace.entries("", "en").is_empty());
+}
+
+/// Object stores say 403 of a file they do not have when their files may not be listed: a
+/// repository there has no newer root, and reads as any other.
+#[test]
+fn a_store_that_refuses_the_file_it_lacks_has_no_newer_root() {
+    let store = Fake::start(|request, _| {
+        let known = request.starts_with("GET /timestamp.json ");
+        let status = if known { "200 OK" } else { "403 Forbidden" };
+        (status.to_string(), b"{}".to_vec())
+    });
+    let dir = tempfile::tempdir().expect("settings");
+    let downloads = Arc::new(Downloads::new(settings_for(dir.path())));
+    let fetch = repository_fetch(&store.base, &downloads);
+    assert_eq!(fetch.fetch("2.root.json", 1024).expect("none"), None);
+    assert!(fetch.fetch("timestamp.json", 1024).expect("read").is_some());
+    // Of any other file the refusal is the trouble to tell of.
+    let error = fetch.fetch("targets.json", 1024).expect_err("refused");
+    assert_eq!(error.code(), "download.http-status");
 }
 
 /// Adds a package with `more` in its manifest.
