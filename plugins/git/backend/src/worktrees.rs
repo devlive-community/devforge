@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use devforge_base::path::{canonical, plain};
 use devforge_base::{Error, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -66,7 +67,7 @@ pub fn parse(output: &str) -> Vec<Worktree> {
 
 /// Whether both lead to the same folder, however they are written.
 fn same(a: &Path, b: &Path) -> bool {
-    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let real = |path: &Path| canonical(path).unwrap_or_else(|_| plain(path));
     a == b || real(a) == real(b)
 }
 
@@ -99,6 +100,9 @@ pub enum Wanted<'a> {
 
 /// Makes a working tree at `path`, whose folder must not exist or be empty.
 pub fn add(git: &Git, root: &Path, path: &Path, wanted: &Wanted<'_>) -> Result<Value> {
+    // Git makes no folder at a verbatim path of Windows.
+    let path = plain(path);
+    let path = path.as_path();
     let shown = path.to_string_lossy().into_owned();
     let invalid = || Error::new("git.worktree-path").with("path", shown.as_str());
     if !path.is_absolute() {
@@ -152,7 +156,7 @@ pub fn remove(git: &Git, root: &Path, path: &Path, force: bool) -> Result<()> {
     let shown = path.display().to_string();
     let error = |code: &'static str| Error::new(code).with("path", shown.as_str());
     let trees = all(git, root)?;
-    let tree = trees.iter().find(|tree| tree.path == path);
+    let tree = trees.iter().find(|tree| same(&tree.path, path));
     let tree = tree.ok_or_else(|| error("git.worktree-unknown"))?;
     if tree.main || tree.current {
         return Err(error("git.worktree-current"));

@@ -606,6 +606,8 @@ export default function define(sdk) {
       );
     }, []);
 
+    // Whether the error shown is that the log could not be read.
+    const unread = useRef(false);
     const loadLog = useCallback(() => {
       if (!root) return;
       const mine = ++asked.current;
@@ -621,9 +623,15 @@ export default function define(sdk) {
         (next) => {
           if (mine !== asked.current) return;
           setLog({ ...next, stashes });
-          setError(null);
+          // Only its own: a refresh must not take away why something else failed.
+          if (unread.current) setError(null);
+          unread.current = false;
         },
-        (failed) => mine === asked.current && setError(failure(failed)),
+        (failed) => {
+          if (mine !== asked.current) return;
+          unread.current = true;
+          setError(failure(failed));
+        },
       );
     }, [root, limit, scope, stashes, file, filter]);
 
@@ -722,6 +730,7 @@ export default function define(sdk) {
         setError(null);
         return true;
       } catch (failed) {
+        unread.current = false;
         setError(failure(failed));
         return false;
       } finally {
