@@ -148,6 +148,7 @@
   "auth.title": "为“{name}”登录",
   "auth.waiting": "请在浏览器中登录，完成后会自动发送请求",
   "auth.again": "重新打开页面",
+  "auth.unopened": "无法打开浏览器，请把下面的地址复制到浏览器中",
   "auth.forget": "清除 {count} 个令牌",
   "error.http-client.auth-unknown": "当前环境没有说明如何获取令牌“{name}”。请选择其他环境，或在 http-client.env.json 的 Security > Auth 下添加",
   "error.http-client.auth-missing": "令牌“{name}”缺少“{field}”",
