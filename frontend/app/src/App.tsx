@@ -2,6 +2,7 @@ import { Toaster } from "@devforge/ui";
 import { useTranslation } from "react-i18next";
 
 import { boot, type ProjectInfo } from "./boot.ts";
+import { ClipboardPopup } from "./clipboard/ClipboardPopup.tsx";
 import { CompareDialogs } from "./compare/CompareDialogs.tsx";
 import { DiffDialog } from "./diff/DiffDialog.tsx";
 import { MacrosDialog } from "./macros/MacrosDialog.tsx";
@@ -67,6 +68,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <FileDialogs />
       <SearchPopup />
       <VisitedPopup />
+      <ClipboardPopup />
       <FindInFiles />
       <FileStructure />
       <PlacePicker />

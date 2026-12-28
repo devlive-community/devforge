@@ -79,6 +79,10 @@ const VISITED_COMMANDS: [(&str, &str); 2] = [
     ("platform.visited.recentFiles", "recent"),
     ("platform.visited.bookmarks", "bookmarks"),
 ];
+/// Lists what was copied lately, to paste one of it.
+const CLIPBOARD_HISTORY: &str = "platform.clipboard.history";
+/// Tells a window to show what was copied lately.
+pub const CLIPBOARD_OPEN: &str = "clipboard/open";
 /// Lists the problems of the project of the window it runs for.
 const INSPECT_CODE: &str = "platform.inspection.run";
 /// Opens find in files in the window it runs for.
@@ -540,6 +544,18 @@ impl Menus {
                 Ok(Value::Null)
             })?;
         }
+        let clipboard_windows = Arc::clone(&windows);
+        commands.register(
+            CLIPBOARD_HISTORY,
+            &platform,
+            &scope,
+            None,
+            move |context, _| {
+                let window = window_of(context)?;
+                clipboard_windows.notify(&window, CLIPBOARD_OPEN, Value::Null);
+                Ok(Value::Null)
+            },
+        )?;
         let inspect_windows = Arc::clone(&windows);
         commands.register(INSPECT_CODE, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
@@ -2043,6 +2059,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         role("platform.paste", "action.paste", "paste")
             .in_group("Edit.Clipboard")
             .also_in(&["Editor.Popup.Clipboard"]),
+        command(
+            "platform.pasteFromHistory",
+            "action.pasteFromHistory",
+            CLIPBOARD_HISTORY,
+        )
+        .keys("CmdOrCtrl+Shift+V")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Clipboard"),
         command(
             "platform.closeOtherTabs",
             "action.closeOtherTabs",

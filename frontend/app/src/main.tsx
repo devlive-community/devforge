@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
 import { boot } from "./boot.ts";
+import { connectClipboard } from "./clipboard/store.ts";
 import { connectMenuRoles } from "./chrome/menu.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
@@ -105,6 +106,7 @@ if (root) {
     void connectRun();
     void connectDebug();
     void connectVisited();
+    void connectClipboard();
     void connectProblems();
   }
   createRoot(root).render(

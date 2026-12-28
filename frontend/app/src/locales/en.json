@@ -1035,6 +1035,7 @@
     "newScratch": "New Scratch File…",
     "scratches": "Scratch Files…",
     "compareWithFile": "Compare With File…",
+    "pasteFromHistory": "Paste from History…",
     "compareWithClipboard": "Compare With Clipboard",
     "compareWithFolder": "Compare With Folder…",
     "debugFile": "Debug Current File",
@@ -1696,6 +1697,15 @@
     "nothing": "Nothing found",
     "typeToSearch": "Type to search",
     "hint": "Tab switches · Shift Shift opens"
+  },
+  "clipboard": {
+    "title": "Copied lately",
+    "filter": "Type to narrow the list",
+    "empty": "Nothing was copied yet",
+    "nothing": "Nothing found",
+    "lines": "{count} lines",
+    "remove": "Remove from the list",
+    "noPlace": "Put the cursor where the text should go first"
   },
   "visited": {
     "recent": "Recent files",

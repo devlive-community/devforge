@@ -1035,6 +1035,7 @@
     "newScratch": "新建草稿文件…",
     "scratches": "草稿文件…",
     "compareWithFile": "与文件比较…",
+    "pasteFromHistory": "从历史中粘贴…",
     "compareWithClipboard": "与剪贴板比较",
     "compareWithFolder": "与文件夹比较…",
     "debugFile": "调试当前文件",
@@ -1696,6 +1697,15 @@
     "nothing": "没有找到",
     "typeToSearch": "输入以搜索",
     "hint": "Tab 切换 · 连按两次 Shift 打开"
+  },
+  "clipboard": {
+    "title": "最近复制的内容",
+    "filter": "输入文字筛选",
+    "empty": "还没有复制过内容",
+    "nothing": "没有找到",
+    "lines": "{count} 行",
+    "remove": "从列表中移除",
+    "noPlace": "请先把光标放到要粘贴的位置"
   },
   "visited": {
     "recent": "最近的文件",

@@ -22,6 +22,8 @@ Typing `(` or `,` in a call shows the parameters of the methods it may call, the
 
 **Navigate → Toggle Bookmark** (F11, or Cmd+Option+K on macOS) marks the cursor’s line by its line number, and **Navigate → Bookmarks** (Shift+F11, or Cmd+Option+Shift+K) lists every bookmark in the project. Bookmarks move with the code as you edit and are kept after you close the project. The marks need line numbers to be shown.
 
+**Edit > Paste from History** (Ctrl+Shift+V, Cmd+Shift+V on macOS) lists the last 50 texts you copied, with a preview. Type to narrow the list and press `Enter` to paste one at the cursor, in the editor, a text field, or a terminal. The list holds what was copied in DevForge and what was pasted into it from other applications, and all open projects share it. It is kept in memory only and is gone when DevForge closes; `Delete` takes a text off it.
+
 ## Compare files and keep scratch files
 
 **Edit > Compare With File** shows the active file beside another one with their differences marked; pick it from the recent files, by typing its name, or anywhere on disk. **Edit > Compare With Clipboard** compares it with the text you copied; if the clipboard cannot be read, paste the text into the window that opens. With text selected in the editor, only the selection is compared. Both are also in the menus of tabs and of files in the project view.
