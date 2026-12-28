@@ -378,6 +378,14 @@ JSON 和 YAML 文件会按各自的 schema 检查：不允许的键、缺少的�
 
 按住 Command 或 Ctrl 点击表示文件、文件夹或 `crates/*` 这类模式的值，会打开它指向的文件。对写了 `workspace = true` 的依赖，会跳转到工作区中的对应条目。
 
+## 按 schema 编辑 XML 文件
+
+如果 XML 文件通过 `xsi:schemaLocation` 或 `xsi:noNamespaceSchemaLocation` 指明了项目里的某个 XML schema（XSD），或者用到了其中声明的命名空间，DevForge 就按它补全。输入 `<` 后列出接下来可以写的元素，并带上必需的属性等你填写；属性和 schema 列出的取值也能补全。schema 不允许的元素、属性和值会标出来，缺少的也会提示。
+
+按住 ⌘（Windows 和 Linux 上是 Ctrl）点击名称，跳到它在 schema 里的声明；指针停在上面可以看到它的说明。在 schema 文件里，引用的类型、元素和组同样可以跳转。
+
+只使用项目里的 schema，不会联网下载。要用网上的 schema 检查文件，把它保存到项目里任意位置即可。文件没有语法错误后才会显示 schema 问题。正则、长度、数值范围、键约束和 DTD 不检查。
+
 ## 编辑 GraphQL 文件
 
 从市场安装 GraphQL 插件后，schema 会从项目中的 `.graphql`、`.graphqls` 和 `.gql` 文件读取，也可以来自保存下来的内省结果（文件名为 `schema.json`、`graphql.schema.json` 或 `introspection.json`）。插件按这份 schema 补全并检查字段、参数、值、变量和片段。没有 schema 时只检查文件本身。

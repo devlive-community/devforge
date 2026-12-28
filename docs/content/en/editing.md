@@ -378,6 +378,14 @@ By a file's schema it also checks values and completes keys and values, and show
 
 Command-click or Ctrl-click a value that names a file, a folder, or a pattern such as `crates/*` to open what it leads to. On a dependency with `workspace = true` it goes to the entry of the workspace.
 
+## Edit XML files by their schema
+
+When an XML file names an XML schema (XSD) that is among the project's files, through `xsi:schemaLocation` or `xsi:noNamespaceSchemaLocation`, or uses a namespace that one of them declares, DevForge completes the file by it. After `<` it offers the elements that can come next, with their required attributes to fill in. It also offers attributes and the values a schema lists. Elements, attributes, and values the schema does not allow are marked, as are those that are missing.
+
+Hold ⌘ (Ctrl on Windows and Linux) and click a name to go to its declaration in the schema. Rest the pointer on it to read its documentation. In a schema itself, the types, elements, and groups it refers to lead to their declarations the same way.
+
+Only schemas in the project are used; DevForge downloads none. To check a file by a schema from the web, save the schema anywhere in the project. Problems with the schema show once the file has no syntax errors. Patterns, lengths, number ranges, keys, and DTDs are not checked.
+
 ## Edit GraphQL files
 
 The GraphQL plugin, from the marketplace, reads the schema from the `.graphql`, `.graphqls`, and `.gql` files of the project, or from a saved introspection answer named `schema.json`, `graphql.schema.json`, or `introspection.json`. By that schema it completes and checks fields, arguments, values, variables, and fragments. Without a schema only the document itself is checked.
