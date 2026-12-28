@@ -94,3 +94,54 @@ fn a_project_keeps_its_latest_coverage() {
     history.forget_coverage(root).expect("forgotten");
     assert_eq!(history.coverage(root).expect("read"), None);
 }
+
+#[test]
+fn a_test_that_passes_and_fails_by_turns_is_known() {
+    let history = history();
+    let root = Path::new("/p");
+    let run = |at, tests: &[(&str, &str)]| {
+        history.add_ends(root, at, &ended(tests)).expect("added");
+    };
+    let all = ended(&[("mended", "passed"), ("turns", "passed"), ("new", "passed")]);
+    run(1, &[("mended", "failed"), ("turns", "passed")]);
+    run(2, &[("mended", "failed"), ("turns", "failed")]);
+    // What did not finish or was skipped is no end.
+    run(3, &[("turns", "aborted"), ("mended", "skipped")]);
+    assert!(history.unsteady(root, &all).expect("read").is_empty());
+    run(4, &[("mended", "passed"), ("turns", "passed")]);
+    assert_eq!(history.unsteady(root, &all).expect("read"), ["turns"]);
+
+    let ends = history.ends(root, &all[1]).expect("ends");
+    let told: Vec<_> = ends.iter().map(|end| (end.ended, end.passed)).collect();
+    assert_eq!(told, [(1, true), (2, false), (4, true)]);
+    assert!(
+        history
+            .ends(Path::new("/q"), &all[1])
+            .expect("ends")
+            .is_empty()
+    );
+
+    // Ten in a row that pass, and it is steady again; only the latest are kept.
+    for at in 5..50 {
+        run(at, &[("turns", "passed")]);
+    }
+    assert!(history.unsteady(root, &all).expect("read").is_empty());
+    let ends = history.ends(root, &all[1]).expect("ends");
+    assert_eq!((ends.len(), ends[0].ended), (30, 20));
+}
+
+#[test]
+fn cases_of_one_method_are_told_apart_and_ids_may_change() {
+    let history = history();
+    let root = Path::new("/p");
+    let mut nodes = ended(&[("a", "passed"), ("b", "failed")]);
+    for node in &mut nodes {
+        node.location = Some(json!({ "method": "m" }));
+    }
+    history.add_ends(root, 1, &nodes).expect("added");
+    nodes[0].id = "a, run by another configuration".into();
+    for (node, passed) in nodes.iter().zip([true, false]) {
+        let ends = history.ends(root, node).expect("ends");
+        assert_eq!(ends.iter().map(|e| e.passed).collect::<Vec<_>>(), [passed]);
+    }
+}

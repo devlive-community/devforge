@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { counts, durationText, failedIds, rows, upsertNode, type TestNode } from "./tests.ts";
+import { counts, durationText, failedIds, heights, rows, summary, upsertNode, type TestNode } from "./tests.ts";
 
 function node(id: string, parent: string | null, kind: "suite" | "test", status: TestNode["status"]): TestNode {
   return { id, parent, name: id, kind, status, millis: null, message: null, trace: null, expected: null, actual: null, location: null };
@@ -58,4 +58,18 @@ test("counts, failures to run again, and durations", () => {
   assert.equal(durationText(850), "850 ms");
   assert.equal(durationText(2400), "2.4 s");
   assert.equal(durationText(null), "");
+});
+
+test("the ends of a test come to how often it failed and its usual time", () => {
+  const ends = [
+    { ended: 1, passed: true, millis: 10 },
+    { ended: 2, passed: false, millis: 4000 },
+    { ended: 3, passed: true, millis: 30 },
+    { ended: 4, passed: true, millis: 20 },
+  ];
+  assert.deepEqual(summary(ends), { total: 4, failed: 1, usual: 20 });
+  assert.deepEqual(summary([{ ended: 1, passed: false, millis: null }]), { total: 1, failed: 1, usual: null });
+  assert.equal(heights(ends)[1], 1);
+  assert.ok(heights(ends).every((height) => height >= 0.3));
+  assert.deepEqual(heights([{ ended: 1, passed: true, millis: 0 }]), [0.3]);
 });

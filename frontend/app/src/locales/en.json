@@ -1963,6 +1963,10 @@
       "none": "No tests yet",
       "summary": "{passed} passed, {failed} failed, {skipped} skipped of {total}",
       "rerunFailed": "Run failed tests again",
+      "unsteady": "Passes and fails by turns",
+      "ends": "Earlier runs",
+      "endsSummary": "{failed} of the last {total} runs failed",
+      "usual": "usually {time}",
       "expected": "Expected",
       "actual": "Actual",
       "status": {

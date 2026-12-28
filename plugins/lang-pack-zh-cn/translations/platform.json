@@ -1937,6 +1937,10 @@
       "none": "还没有测试",
       "summary": "共 {total} 个：{passed} 个通过，{failed} 个失败，{skipped} 个跳过",
       "rerunFailed": "重新运行失败的测试",
+      "unsteady": "时而通过，时而失败",
+      "ends": "以往的运行",
+      "endsSummary": "最近 {total} 次运行中失败 {failed} 次",
+      "usual": "通常用时 {time}",
       "expected": "期望",
       "actual": "实际",
       "status": {

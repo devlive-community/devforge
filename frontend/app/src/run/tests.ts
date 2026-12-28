@@ -99,6 +99,26 @@ export function failedIds(nodes: TestNode[]): string[] {
   return nodes.filter((n) => n.kind === "test" && (n.status === "failed" || n.status === "aborted")).map((n) => n.id);
 }
 
+/** How a test ended once. */
+export interface TestEnd {
+  /** When, in milliseconds since 1970. */
+  ended: number;
+  passed: boolean;
+  millis: number | null;
+}
+
+/** What the ends of a test come to: how many failed, and how long it usually takes. */
+export function summary(ends: TestEnd[]): { total: number; failed: number; usual: number | null } {
+  const times = ends.flatMap((end) => (end.passed && end.millis !== null ? [end.millis] : [])).sort((a, b) => a - b);
+  return { total: ends.length, failed: ends.filter((end) => !end.passed).length, usual: times[times.length >> 1] ?? null };
+}
+
+/** How high the bar of each end is, of 1: by its time, and never too low to see or point at. */
+export function heights(ends: TestEnd[]): number[] {
+  const most = Math.max(1, ...ends.map((end) => end.millis ?? 0));
+  return ends.map((end) => 0.3 + (0.7 * (end.millis ?? 0)) / most);
+}
+
 /** A duration for people: `850 ms`, `2.4 s`. */
 export function durationText(millis: number | null): string {
   if (millis === null) return "";

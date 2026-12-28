@@ -78,6 +78,8 @@ JavaScript and TypeScript files run by Node.js can be debugged too, with conditi
 
 A JUnit configuration can run tests by class, method, package, or module. The run console presents a test tree. Open a test’s source, rerun a selection, or rerun failed tests.
 
+Choose a test to see how it ended in earlier runs, whichever configuration ran it: one bar for each of the last 30 runs, colored by result and as high as the run took long, with how often it failed and its usual time. A test that passes and fails by turns, whose result changed at least twice in its last 10 runs, is marked in the tree. Skipped and unfinished runs do not count.
+
 JUnit Platform supports JUnit 5 and 6, and can run JUnit 4 tests through the project’s Vintage engine.
 
 ## Run JMH benchmarks

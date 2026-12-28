@@ -110,6 +110,56 @@ test("a file's tests run, and the failed one says why", async () => {
   }
 });
 
+test("a test that passes and fails by turns is marked, with how it ended before", async () => {
+  const app = await open(
+    {
+      "turns.test.mjs": `import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { describe, test } from "node:test";
+
+describe("all", () => {
+  test("turns", () => {
+    if (existsSync("ran")) {
+      rmSync("ran");
+      throw new Error("this time not");
+    }
+    writeFileSync("ran", "");
+  });
+  test("steady", () => {});
+});
+`,
+    },
+    { settings },
+  );
+  const { page } = app;
+  const patient = { timeout: 60_000 };
+  try {
+    await page.getByRole("treeitem", { name: "turns.test.mjs" }).dblclick();
+    await page.locator(".cm-df-runPlace").first().waitFor(patient);
+    const tree = page.getByRole("tree", { name: "Tests" });
+    const ends = page.getByRole("list", { name: "Earlier runs" });
+    for (const [at, counted] of ["2 passed, 0 failed", "1 passed, 1 failed", "2 passed, 0 failed"].entries()) {
+      if (at === 0) {
+        await page.locator(".cm-df-runPlace").first().click();
+        await page.getByRole("menuitem", { name: /^Run “all”$/ }).click();
+      } else await page.getByRole("button", { name: "Run again", exact: true }).click();
+      await page.getByText(`${counted}, 0 skipped of 2`).waitFor(patient);
+      if (at < 2) continue;
+      await tree.getByRole("img", { name: "Passes and fails by turns" }).waitFor(patient);
+    }
+    await tree.getByRole("treeitem", { name: /turns/ }).last().click();
+    await page.getByText(/^1 of the last 3 runs failed/).waitFor();
+    assert.equal(await ends.getByRole("listitem").count(), 3);
+    await ends.getByRole("listitem", { name: /^Failed/ }).hover();
+    await page.getByRole("tooltip").getByText(/^Failed/).waitFor();
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "test-history.png") });
+    await tree.getByRole("treeitem", { name: /steady/ }).click();
+    await page.getByText(/^0 of the last 3 runs failed/).waitFor();
+    assert.equal(await tree.getByRole("img", { name: "Passes and fails by turns" }).count(), 1);
+  } finally {
+    await app.close();
+  }
+});
+
 test("a test stops at a breakpoint, steps and goes on", async () => {
   const app = await open(TESTS, { settings });
   const { page } = app;

@@ -1,5 +1,6 @@
 //! What a project's runs left behind for the next time it is opened: how its tests last ended,
-//! by run configuration, and the lines its latest run with coverage went through.
+//! by run configuration, how each test ended before, whatever ran it, and the lines its latest
+//! run with coverage went through.
 //!
 //! The page asks `run/pastTests` for the tests (see [`crate::executions`]); coverage answers as
 //! it does for a run of this session (see [`crate::coverage`]).
@@ -12,19 +13,30 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use devforge_base::Result;
 use devforge_store::rusqlite::{Connection, OptionalExtension, params};
 use devforge_store::{Migration, Store, sql_error};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::coverage::FileLines;
-use crate::test_events::Node;
+use crate::test_events::{Kind, Node, Status};
 
 /// Of how many run configurations of a project the tests are kept.
 const CONFIGURATIONS: u32 = 50;
 
+/// How many ends of a test are kept.
+const ENDS: u32 = 30;
+
+/// How many ends of all tests of a project are kept.
+const ENDS_OF_PROJECT: u32 = 200_000;
+
+/// Of how many of a test's latest ends its steadiness is told.
+const LATEST: u32 = 10;
+
 const NAMESPACE: &str = "run-history";
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: "CREATE TABLE tests (
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: "CREATE TABLE tests (
               project TEXT NOT NULL,
               name    TEXT NOT NULL,
               ended   INTEGER NOT NULL,
@@ -37,7 +49,29 @@ const MIGRATIONS: &[Migration] = &[Migration {
               started INTEGER NOT NULL,
               files   TEXT NOT NULL
           );",
-}];
+    },
+    Migration {
+        version: 2,
+        sql: "CREATE TABLE test_ends (
+              id      INTEGER PRIMARY KEY,
+              project TEXT NOT NULL,
+              test    TEXT NOT NULL,
+              ended   INTEGER NOT NULL,
+              passed  INTEGER NOT NULL,
+              millis  INTEGER
+          );
+          CREATE INDEX test_ends_by_test ON test_ends (project, test, id);",
+    },
+];
+
+/// How a test ended once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct End {
+    /// When, in milliseconds since 1970.
+    pub ended: i64,
+    pub passed: bool,
+    pub millis: Option<i64>,
+}
 
 /// The coverage a run left.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +88,21 @@ pub struct RunHistory {
 
 fn key(root: &Path) -> String {
     root.display().to_string()
+}
+
+/// What `node` is known by in every run, whichever configuration it is of: where its runner says
+/// it is, with its name as the cases of one method share a place; else its id.
+fn known_by(node: &Node) -> String {
+    match &node.location {
+        Some(place) if !place.is_null() => format!("{place} {}", node.name),
+        _ => node.id.clone(),
+    }
+}
+
+/// Whether a test passes and fails by turns: how it ended changed at least twice, so one that
+/// broke and was mended is not.
+fn by_turns(ends: &[bool]) -> bool {
+    ends.windows(2).filter(|pair| pair[0] != pair[1]).count() >= 2
 }
 
 /// What is kept of a test: where it is and how it ended, not what it said.
@@ -140,6 +189,95 @@ impl RunHistory {
             )
             .map(drop)
             .map_err(|e| sql_error(&e))
+        })
+    }
+
+    /// Adds how the tests of a run that ended at `ended` (milliseconds since 1970) did to what
+    /// is known of each. Those that were skipped or did not finish tell nothing.
+    pub fn add_ends(&self, root: &Path, ended: i64, nodes: &[Node]) -> Result<()> {
+        let project = key(root);
+        self.store.transaction(|db| {
+            let mut add = db
+                .prepare(
+                    "INSERT INTO test_ends (project, test, ended, passed, millis)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                )
+                .map_err(|e| sql_error(&e))?;
+            let mut forget = db
+                .prepare(
+                    "DELETE FROM test_ends WHERE project = ?1 AND test = ?2 AND id <=
+                     (SELECT id FROM test_ends WHERE project = ?1 AND test = ?2
+                      ORDER BY id DESC LIMIT 1 OFFSET ?3)",
+                )
+                .map_err(|e| sql_error(&e))?;
+            for node in nodes {
+                let passed = match (node.kind, node.status) {
+                    (Kind::Test, Status::Passed) => true,
+                    (Kind::Test, Status::Failed) => false,
+                    _ => continue,
+                };
+                let test = known_by(node);
+                let millis = node.millis.and_then(|millis| i64::try_from(millis).ok());
+                add.execute(params![project, test, ended, passed, millis])
+                    .map_err(|e| sql_error(&e))?;
+                forget
+                    .execute(params![project, test, ENDS])
+                    .map_err(|e| sql_error(&e))?;
+            }
+            db.execute(
+                "DELETE FROM test_ends WHERE project = ?1 AND id <=
+                 (SELECT id FROM test_ends WHERE project = ?1
+                  ORDER BY id DESC LIMIT 1 OFFSET ?2)",
+                params![project, ENDS_OF_PROJECT],
+            )
+            .map(drop)
+            .map_err(|e| sql_error(&e))
+        })
+    }
+
+    /// How the test `node` ended, the latest last.
+    pub fn ends(&self, root: &Path, node: &Node) -> Result<Vec<End>> {
+        self.store.with(|db| {
+            let mut statement = db
+                .prepare(
+                    "SELECT ended, passed, millis FROM test_ends
+                     WHERE project = ?1 AND test = ?2 ORDER BY id",
+                )
+                .map_err(|e| sql_error(&e))?;
+            statement
+                .query_map(params![key(root), known_by(node)], |row| {
+                    Ok(End {
+                        ended: row.get(0)?,
+                        passed: row.get(1)?,
+                        millis: row.get(2)?,
+                    })
+                })
+                .and_then(Iterator::collect)
+                .map_err(|e| sql_error(&e))
+        })
+    }
+
+    /// The ids of those of `nodes` that lately passed and failed by turns.
+    pub fn unsteady(&self, root: &Path, nodes: &[Node]) -> Result<Vec<String>> {
+        let project = key(root);
+        self.store.with(|db| {
+            let mut statement = db
+                .prepare(
+                    "SELECT passed FROM test_ends
+                     WHERE project = ?1 AND test = ?2 ORDER BY id DESC LIMIT ?3",
+                )
+                .map_err(|e| sql_error(&e))?;
+            let mut found = Vec::new();
+            for node in nodes.iter().filter(|node| node.kind == Kind::Test) {
+                let ends: Vec<bool> = statement
+                    .query_map(params![project, known_by(node), LATEST], |row| row.get(0))
+                    .and_then(Iterator::collect)
+                    .map_err(|e| sql_error(&e))?;
+                if by_turns(&ends) {
+                    found.push(node.id.clone());
+                }
+            }
+            Ok(found)
         })
     }
 

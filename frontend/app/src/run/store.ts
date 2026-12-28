@@ -20,7 +20,7 @@ import { connectLinks, forgetPlaces } from "./linkStore.ts";
 import { startedBy } from "./group.ts";
 import { EMPTY_OUTPUT, append, isActive, upsert, type BuildAction, type Execution, type Output, type RunMode, type Stream } from "./model.ts";
 import { lastResults, locationKey, type TestResult } from "./results.ts";
-import { upsertNode, type TestNode } from "./tests.ts";
+import { upsertNode, type TestEnd, type TestNode } from "./tests.ts";
 
 /** A run configuration type (`run/types`). */
 export interface RunType {
@@ -97,6 +97,8 @@ interface RunStore {
   outputs: Record<number, Output>;
   /** The tests of the executions that run tests, in the order they started. */
   tests: Record<number, TestNode[]>;
+  /** By execution, once it ended: the ids of its tests that pass and fail by turns. */
+  unsteady: Record<number, string[]>;
   /** The execution the console shows. */
   shown: number | null;
   /** Whether the configurations dialog is open, and the configuration it opens on. */
@@ -116,6 +118,7 @@ export const useRun = create<RunStore>()(() => ({
   executions: [],
   outputs: {},
   tests: {},
+  unsteady: {},
   shown: null,
   editing: { open: false, name: null },
   pasting: false,
@@ -409,14 +412,19 @@ export function onResults(listener: () => void): () => void {
   return () => resultListeners.delete(listener);
 }
 
+/** How test `test` of an execution ended, in this run and those before it, the latest last. */
+export const testEnds = (execution: number, test: string): Promise<TestEnd[]> => call<TestEnd[]>("run/testEnds", { execution, test });
+
 async function reload(): Promise<void> {
   const executions = await call<Execution[]>("run/executions").catch(() => []);
   const outputs: Record<number, Output> = {};
   const tests: Record<number, TestNode[]> = {};
+  const unsteady: Record<number, string[]> = {};
   for (const execution of executions) {
     if (execution.tests) {
-      const kept = await call<{ nodes: TestNode[] }>("run/tests", { execution: execution.id }).catch(() => undefined);
+      const kept = await call<{ nodes: TestNode[]; unsteady: string[] }>("run/tests", { execution: execution.id }).catch(() => undefined);
       tests[execution.id] = kept?.nodes ?? [];
+      unsteady[execution.id] = kept?.unsteady ?? [];
     }
     const kept = await call<{ chunks: { stream: Stream; text: string }[]; trimmed: boolean }>("run/output", {
       execution: execution.id,
@@ -429,7 +437,7 @@ async function reload(): Promise<void> {
     const notes = state.executions.filter((e) => e.note);
     for (const { id } of notes) outputs[id] = state.outputs[id] ?? EMPTY_OUTPUT;
     const all = [...notes, ...executions];
-    return { executions: all, outputs, tests, shown: all[all.length - 1]?.id ?? null };
+    return { executions: all, outputs, tests, unsteady, shown: all[all.length - 1]?.id ?? null };
   });
 }
 
@@ -509,6 +517,10 @@ export async function connectRun(): Promise<void> {
   client.subscribe("run/test", (params) => {
     const { execution, node } = params as { execution: number; node: TestNode };
     useRun.setState((state) => ({ tests: { ...state.tests, [execution]: upsertNode(state.tests[execution] ?? [], node) } }));
+  });
+  client.subscribe("run/unsteady", (params) => {
+    const { execution, tests } = params as { execution: number; tests: string[] };
+    useRun.setState((state) => ({ unsteady: { ...state.unsteady, [execution]: tests } }));
   });
   client.subscribe("run/command", (params) => {
     const { command } = params as { command: string };

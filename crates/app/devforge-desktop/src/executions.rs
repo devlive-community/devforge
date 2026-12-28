@@ -21,7 +21,10 @@
 //!
 //! An execution of a type that runs tests (see [`crate::test_events`]) keeps their tree:
 //! `run/test` (`{execution, node}`) tells the window of each change, `run/tests`
-//! (`{execution}` → `{nodes}`) gives the whole tree, `run/locate` (`{execution, location}` →
+//! (`{execution}` → `{nodes, unsteady}`) gives the whole tree and the ids of the tests that
+//! lately passed and failed by turns, which `run/unsteady` (`{execution, tests}`) tells once a
+//! run has ended; `run/testEnds` (`{execution, test}` → `[{ended, passed, millis?}]`) gives how
+//! one ended before (see [`crate::run_history`]), `run/locate` (`{execution, location}` →
 //! `{path, line?}`) asks the type's plugin where a test is written. `run/start` may name the
 //! tests to run (`tests`, their ids), such as the ones that failed.
 //!
@@ -108,6 +111,8 @@ pub const EXECUTION: &str = "run/execution";
 pub const OUTPUT: &str = "run/output";
 /// Sent to a window when a test of one of its executions changes.
 pub const TEST: &str = "run/test";
+/// Sent to a window with the tests of an ended execution that pass and fail by turns.
+pub const UNSTEADY: &str = "run/unsteady";
 /// How long a program being debugged may take to write that it is ready.
 pub const READY_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a type's code may take to say how to run a configuration: it may download what
@@ -518,6 +523,12 @@ struct PluginStartParams {
     configuration: Configuration,
     #[serde(default)]
     debug: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct TestParams {
+    execution: u64,
+    test: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1511,6 +1522,22 @@ impl Executions {
         if let Err(error) = history.keep_tests(&root, &execution.name, execution.partial, &nodes) {
             tracing::warn!(%error, "the results of tests are not kept");
         }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
+        let unsteady = history
+            .add_ends(&root, now, &nodes)
+            .and_then(|()| history.unsteady(&root, &nodes));
+        match unsteady {
+            Ok(tests) => {
+                self.windows.notify(
+                    &execution.window,
+                    UNSTEADY,
+                    json!({ "execution": execution.id, "tests": tests }),
+                );
+            }
+            Err(error) => tracing::warn!(%error, "how tests ended is not kept"),
+        }
     }
 
     /// What runs before each run.
@@ -2235,7 +2262,27 @@ impl Executions {
             .as_ref()
             .map(|tests| lock(tests).tree.nodes().to_vec())
             .unwrap_or_default();
-        Ok(json!({ "nodes": nodes }))
+        let history = self.history.get();
+        let root = self.shell.project_of(&execution.window);
+        let unsteady = match (history, root) {
+            (Some(history), Some(root)) => history.unsteady(&root, &nodes)?,
+            _ => Vec::new(),
+        };
+        Ok(json!({ "nodes": nodes, "unsteady": unsteady }))
+    }
+
+    /// How the test `test` of execution `id` ended, in this run and before.
+    fn test_ends(&self, id: u64, test: &str) -> Result<Value> {
+        let execution = self.get(id)?;
+        let node = execution.tests.as_ref().and_then(|tests| {
+            let tests = lock(tests);
+            tests.tree.nodes().iter().find(|n| n.id == test).cloned()
+        });
+        let root = self.shell.project_of(&execution.window);
+        let (Some(history), Some(root), Some(node)) = (self.history.get(), root, node) else {
+            return Ok(json!([]));
+        };
+        Ok(json!(history.ends(&root, &node)?))
     }
 
     /// Where the test at `location`, as execution `id`'s program reported it, is written:
@@ -2535,6 +2582,11 @@ impl Executions {
         router.request("run/tests", move |params, _context| {
             let params: ExecutionParams = from_value(params)?;
             this.tests(params.execution)
+        })?;
+        let this = Arc::clone(self);
+        router.request("run/testEnds", move |params, _context| {
+            let params: TestParams = from_value(params)?;
+            this.test_ends(params.execution, &params.test)
         })?;
         let this = Arc::clone(self);
         router.request("run/locate", move |params, _context| {
