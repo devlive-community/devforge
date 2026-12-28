@@ -302,8 +302,29 @@ pub fn offer(providers: &dyn Providers, requirement: &ProjectRequirement) -> Opt
 
 /// Gives `project` its toolchains: what it asks for, kind by kind. `detected` holds the kinds
 /// already detected in this run of the plugin; a kind with nothing installed for it is detected
-/// once and added there.
+/// once and added there. What is missing gets a download [`offer`]ed.
 pub fn check(
+    registry: &Registry,
+    providers: &dyn Providers,
+    project: &Path,
+    detected: &mut std::collections::BTreeSet<ToolchainKind>,
+) -> Result<Vec<Outcome>> {
+    let mut outcomes = assign(registry, providers, project, detected)?;
+    add_offers(providers, &mut outcomes);
+    Ok(outcomes)
+}
+
+/// Looks for a download of everything missing, which may ask servers.
+pub fn add_offers(providers: &dyn Providers, outcomes: &mut [Outcome]) {
+    for outcome in outcomes {
+        if let Outcome::Missing { requirement, offer } = outcome {
+            *offer = self::offer(providers, requirement);
+        }
+    }
+}
+
+/// The part of [`check`] that needs only this machine: what is missing has no offer yet.
+pub fn assign(
     registry: &Registry,
     providers: &dyn Providers,
     project: &Path,
@@ -350,10 +371,10 @@ pub fn check(
                     toolchain,
                 });
             }
-            None => {
-                let offer = offer(providers, &requirement);
-                outcomes.push(Outcome::Missing { requirement, offer });
-            }
+            None => outcomes.push(Outcome::Missing {
+                requirement,
+                offer: None,
+            }),
         }
     }
     Ok(outcomes)

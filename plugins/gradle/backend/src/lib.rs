@@ -630,6 +630,10 @@ fn toolchain_jdks(host: &Host, project: &Path) -> (Vec<PathBuf>, Option<PathBuf>
     let call =
         |method: &str, args: Value| host.call_service(TOOLCHAINS, method, args, TOOLCHAINS_TIMEOUT);
     let home = |value: &Value| value["home"].as_str().map(PathBuf::from);
+    // Asked first: it waits for a project that just opened, whose check finds the JDKs.
+    let bound = call("bound", json!({ "project": project, "kind": "jdk" }))
+        .ok()
+        .and_then(|bound| home(&bound));
     let known = call("list", json!({ "kind": "jdk" }))
         .ok()
         .and_then(|listed| listed.as_array().cloned())
@@ -638,9 +642,6 @@ fn toolchain_jdks(host: &Host, project: &Path) -> (Vec<PathBuf>, Option<PathBuf>
         .filter(|entry| entry["missing"] != json!(true))
         .filter_map(home)
         .collect();
-    let bound = call("bound", json!({ "project": project, "kind": "jdk" }))
-        .ok()
-        .and_then(|bound| home(&bound));
     (known, bound)
 }
 

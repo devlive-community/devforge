@@ -1,3 +1,6 @@
+use std::path::Path;
+use std::time::{Duration, Instant};
+
 use serde_json::json;
 
 use devforge_store::Store;
@@ -89,4 +92,35 @@ fn only_those_told_something_else_before_hear_of_a_change() {
     assert!(watch.outdated(&registry).is_empty());
     registry.choose("/p", &kind, None).expect("choose");
     assert_eq!(watch.outdated(&registry), told);
+}
+
+#[test]
+fn who_asks_for_a_project_waits_for_its_first_check_only() {
+    let watch = Watch::default();
+    let long = Duration::from_secs(20);
+    // Nothing goes on: no waiting.
+    let start = Instant::now();
+    watch.wait_checked("/work/app", long);
+    assert!(start.elapsed() < Duration::from_secs(5));
+
+    // Two windows opened it; the answer comes once both checks are done.
+    let first = watch.start_checking(Path::new("/work/app"));
+    let second = watch.start_checking(Path::new("/work/app"));
+    let start = Instant::now();
+    watch.wait_checked("/work/other", long);
+    assert!(start.elapsed() < Duration::from_secs(5), "another project");
+    let asking = {
+        let watch = watch.clone();
+        std::thread::spawn(move || watch.wait_checked("/work/app", long))
+    };
+    drop(first);
+    watch.wait_checked("/work/app", Duration::from_millis(50));
+    assert!(!asking.is_finished(), "the second still goes on");
+    drop(second);
+    asking.join().expect("answered");
+    assert!(start.elapsed() < long);
+
+    // A check that hangs holds nobody for longer than the limit.
+    let _hangs = watch.start_checking(Path::new("/work/app"));
+    watch.wait_checked("/work/app", Duration::from_millis(50));
 }

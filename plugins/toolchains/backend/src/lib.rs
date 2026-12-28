@@ -39,7 +39,7 @@
 //! - `chosen {project, kind}` → the `Toolchain` of `kind` the user chose for the project, or
 //!   `null`;
 //! - `bound {project, kind}` → the `Toolchain` of `kind` the project at `project` was given, or
-//!   `null`.
+//!   `null`; right after the project opened it answers once the project's first check is done.
 //!
 //! A plugin that asked `chosen` or `bound` is sent the note `{project, kind}` when a project uses
 //! another toolchain, for what it runs meanwhile, such as a language server, to follow.
@@ -72,6 +72,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::{
@@ -100,6 +101,9 @@ pub const DATABASE: &str = "toolchains.db";
 pub const REGISTRY_INTERFACE: &str = "devforge:toolchains/registry@1.0.0";
 /// The implementation of [`REGISTRY_INTERFACE`].
 pub const REGISTRY_IMPLEMENTATION: &str = "registry";
+
+/// How long `bound` waits for the first check of a project; less than its callers wait.
+const FIRST_CHECK: Duration = Duration::from_secs(8);
 
 /// The toolchains plugin as the IDE runs it; calls run at the same time.
 #[derive(Debug, Default)]
@@ -519,6 +523,9 @@ impl ToolchainsPlugin {
         }
         if matches!(call.method.as_str(), "chosen" | "bound") {
             let BoundParams { project, kind } = parse(call.args.clone())?;
+            if call.method == "bound" {
+                self.watch.wait_checked(&project, FIRST_CHECK);
+            }
             let plugin = &call.caller.plugin;
             self.watch
                 .asked(&*self.registry()?, plugin, &project, &kind);

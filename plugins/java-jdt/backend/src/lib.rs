@@ -144,6 +144,8 @@ impl JdtPlugin {
         let call = |method: &str, args: Value| {
             host.call_service(TOOLCHAINS, method, args, TOOLCHAINS_TIMEOUT)
         };
+        // Asked first: it waits for a project that just opened, whose check finds the JDKs.
+        let bound = call("bound", json!({ "project": root, "kind": "jdk" }))?;
         let listed = call("list", json!({ "kind": "jdk" }))?;
         let entries: Vec<&Value> = listed
             .as_array()
@@ -161,7 +163,6 @@ impl JdtPlugin {
                 })
             })
             .collect();
-        let bound = call("bound", json!({ "project": root, "kind": "jdk" }))?;
         let chosen = home(&bound).or_else(|| {
             entries
                 .iter()

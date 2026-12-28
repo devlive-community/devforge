@@ -11,11 +11,16 @@
 //! - **Choose…** opens the plugin's settings page (`toolchains`).
 //! - Closing the notice keeps it away from that window until the project opens again.
 //!
+//! Until the first check of a project that opened knows what this machine has for it, whoever
+//! asks for its toolchain waits ([`Watch::wait_checked`]): a program started right away would
+//! else run with another JDK than the project's.
+//!
 //! New toolchains (added, detected, installed) check the windows still missing one again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::Host;
@@ -51,12 +56,36 @@ struct State {
     detected: BTreeSet<ToolchainKind>,
     /// What plugins were told a project uses, for them to hear when that changes.
     answered: BTreeMap<(String, String, ToolchainKind), Option<ToolchainId>>,
+    /// Projects whose first check goes on, by how many windows opened them.
+    checking: BTreeMap<String, usize>,
 }
 
 /// The plugin's view of the open projects; shared with its background threads.
 #[derive(Debug, Default, Clone)]
 pub struct Watch {
     state: Arc<Mutex<State>>,
+    /// Told when a first check knows what the machine has.
+    checked: Arc<Condvar>,
+}
+
+/// A first check that goes on, until it is dropped.
+struct Checking {
+    watch: Watch,
+    project: String,
+}
+
+impl Drop for Checking {
+    fn drop(&mut self) {
+        let mut state = self.watch.state();
+        if let Some(count) = state.checking.get_mut(&self.project) {
+            *count -= 1;
+            if *count == 0 {
+                state.checking.remove(&self.project);
+            }
+        }
+        drop(state);
+        self.watch.checked.notify_all();
+    }
 }
 
 /// The providers, reached through the IDE.
@@ -139,6 +168,28 @@ impl Watch {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// The first check of `project` starts.
+    fn start_checking(&self, project: &Path) -> Checking {
+        let project = project.display().to_string();
+        *self.state().checking.entry(project.clone()).or_default() += 1;
+        Checking {
+            watch: self.clone(),
+            project,
+        }
+    }
+
+    /// Waits, at most `limit`, while the first check of `project` goes on.
+    pub fn wait_checked(&self, project: &str, limit: Duration) {
+        let waited = self
+            .checked
+            .wait_timeout_while(self.state(), limit, |state| {
+                state.checking.contains_key(project)
+            });
+        if waited.is_ok_and(|(_, waited)| waited.timed_out()) {
+            log("a project was not checked in time");
+        }
+    }
+
     /// `plugin` asked what `project` uses of `kind`, and hears when that changes.
     pub fn asked(&self, registry: &Registry, plugin: &str, project: &str, kind: &ToolchainKind) {
         let Ok(used) = used(registry, project, kind) else {
@@ -181,16 +232,17 @@ impl Watch {
     ) {
         {
             let mut state = self.state();
-            state.open.insert(window.to_string(), project);
+            state.open.insert(window.to_string(), project.clone());
             state.dismissed.retain(|(w, _)| w != window);
         }
         let Some(registry) = registry else {
             return;
         };
+        let first = self.start_checking(&project);
         let (watch, host, window) = (self.clone(), host.clone(), window.to_string());
         let started = std::thread::Builder::new()
             .name("toolchains-project".into())
-            .spawn(move || watch.check(&host, &registry, &window));
+            .spawn(move || watch.check_first(&host, &registry, &window, Some(first)));
         if let Err(error) = started {
             log(&format!("project check not started: {error}"));
         }
@@ -206,20 +258,27 @@ impl Watch {
 
     /// Checks the project of `window` and shows or takes away its notices.
     pub fn check(&self, host: &Host, registry: &Registry, window: &str) {
+        self.check_first(host, registry, window, None);
+    }
+
+    /// [`Self::check`]; `first` is let go as soon as the toolchains of this machine are given.
+    fn check_first(&self, host: &Host, registry: &Registry, window: &str, first: Option<Checking>) {
         let Some(project) = self.state().open.get(window).cloned() else {
             return;
         };
         let providers = HostProviders { host, registry };
         let mut detected = std::mem::take(&mut self.state().detected);
-        let outcomes = project::check(registry, &providers, &project, &mut detected);
+        let outcomes = project::assign(registry, &providers, &project, &mut detected);
         self.state().detected.extend(detected);
-        let outcomes = match outcomes {
+        drop(first);
+        let mut outcomes = match outcomes {
             Ok(outcomes) => outcomes,
             Err(error) => {
                 log(&format!("project check failed: {}", error.code()));
                 return;
             }
         };
+        project::add_offers(&providers, &mut outcomes);
         for outcome in outcomes {
             let kind = outcome.requirement().requirement.kind.clone();
             let key = (window.to_string(), kind.clone());
