@@ -75,6 +75,15 @@
     "new": "新建项目…"
   },
   "errors": {
+    "folders": {
+      "unreadable": "无法读取 {path}：{reason}",
+      "not-a-folder": "{path} 不是文件夹",
+      "same": "两边是同一个文件夹：{path}",
+      "cancelled": "比较已停止",
+      "not-compared": "请先重新比较这两个文件夹",
+      "unknown": "{path} 不在这个文件夹里",
+      "not-copied": "无法写入 {path}：{reason}"
+    },
     "scratches": {
       "unavailable": "没有可以存放草稿文件的位置",
       "unreadable": "无法列出草稿文件：{reason}",
@@ -1019,6 +1028,7 @@
     "scratches": "草稿文件…",
     "compareWithFile": "与文件比较…",
     "compareWithClipboard": "与剪贴板比较",
+    "compareWithFolder": "与文件夹比较…",
     "debugFile": "调试当前文件",
     "license": "管理许可证…",
     "checkUpdates": "检查更新…",
@@ -1760,6 +1770,30 @@
     "clipboard": "剪贴板",
     "paste": "粘贴要比较的文字",
     "run": "比较"
+  },
+  "folders": {
+    "title": "比较文件夹",
+    "busy": "正在比较文件…",
+    "same": "两个文件夹里的文件相同",
+    "summary": "共 {compared} 个文件，{differing} 个不同",
+    "more": "只列出前 {count} 个文件",
+    "filter": "按路径筛选",
+    "noMatch": "没有匹配的文件",
+    "all": "包括依赖和构建输出",
+    "show": "显示",
+    "any": "所有不同",
+    "changed": "内容不同",
+    "left": "仅左侧有",
+    "right": "仅右侧有",
+    "open": "比较文件",
+    "toLeft": "复制到左侧",
+    "toRight": "复制到右侧",
+    "again": "重新比较",
+    "copyTitle": "复制 {count} 个文件",
+    "copyText": "复制到 {folder}。{replaced, plural, =0 {不会替换那里的文件。} other {会替换那里的 {replaced} 个文件，无法在这里撤销。}}",
+    "copy": "复制",
+    "copied": "已复制 {count} 个文件",
+    "files": "不同的文件"
   },
   "scratches": {
     "title": "草稿文件",

@@ -9,6 +9,7 @@ import { core } from "../dfp.ts";
 import { sendTyping } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
 import { isPicture } from "../preview/kinds.ts";
+import { useFolders } from "./folders.ts";
 
 export interface Candidate {
   path: string;
@@ -77,6 +78,17 @@ export async function compareWithClipboard(path: string, selected?: string): Pro
 function show(base: Base, other: DiffSide): void {
   closeCompare();
   showDiff({ title: i18next.t("compare.title", { name: base.name }), left: other, right: { title: base.title, text: base.text } });
+}
+
+/** Asks for the folder to compare `folder` with, and compares them. */
+export async function compareWithFolder(folder: string): Promise<void> {
+  try {
+    const client = await core();
+    const picked = await client?.request<{ path: string | null }>("shell/pickFolder", null);
+    if (picked?.path) useFolders.setState({ left: folder, right: picked.path });
+  } catch (reason) {
+    complain(reason);
+  }
 }
 
 export async function compareTo(path: string): Promise<void> {

@@ -8,6 +8,7 @@ import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
 import { openSettings } from "../settings/store.ts";
+import { sizeText } from "../sizes.ts";
 import { Marketplace, RevokedNotice, useMarket } from "./Marketplace.tsx";
 import { problemText } from "./problems.ts";
 
@@ -68,18 +69,6 @@ interface PackReview {
   missing: string[];
   /** Whether it is a pack, rather than a plugin that needs others. */
   pack: boolean;
-}
-
-/** A size in bytes, in the interface language. */
-export function sizeText(bytes: number): string {
-  const units = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return new Intl.NumberFormat(i18n.language, { style: "unit", unit: units[unit], unitDisplay: "short", maximumFractionDigits: 1 }).format(value);
 }
 
 const MEMBER_TONES = { installed: "neutral", available: "primary", incompatible: "danger", missing: "danger" } as const;

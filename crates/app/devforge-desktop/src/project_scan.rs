@@ -15,7 +15,7 @@ pub const MAX_ENTRIES: usize = 20_000;
 /// Folders deeper than this are not entered.
 pub const MAX_DEPTH: usize = 8;
 /// Folders never entered (besides hidden ones): dependencies and build output.
-const SKIPPED: &[&str] = &[
+pub const SKIPPED: &[&str] = &[
     "node_modules",
     "target",
     "build",

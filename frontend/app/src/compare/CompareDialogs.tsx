@@ -8,13 +8,18 @@ import { errorText } from "../errors.ts";
 import { decorationClass, decorationOf } from "../files/decorationIndex.ts";
 import { useDecorations } from "../files/decorations.ts";
 import { FilterPopup } from "../search/FilterPopup.tsx";
+import { FolderCompare } from "./FolderCompare.tsx";
 import { closeCompare, compareTo, compareToPicked, compareToText, useCompare, type Candidate } from "./store.ts";
 
 /** Asks what a file is compared with. */
 export function CompareDialogs() {
   const asking = useCompare((state) => state.asking);
-  if (asking === "file") return <FilePicker />;
-  return <PasteDialog open={asking === "text"} />;
+  return (
+    <>
+      <FolderCompare />
+      {asking === "file" ? <FilePicker /> : <PasteDialog open={asking === "text"} />}
+    </>
+  );
 }
 
 function FilePicker() {

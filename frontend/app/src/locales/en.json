@@ -75,6 +75,15 @@
     "new": "New Project…"
   },
   "errors": {
+    "folders": {
+      "unreadable": "{path} could not be read: {reason}",
+      "not-a-folder": "{path} is not a folder",
+      "same": "These are the same folder: {path}",
+      "cancelled": "The comparison was stopped",
+      "not-compared": "Compare the folders again first",
+      "unknown": "{path} is not in the folder",
+      "not-copied": "{path} could not be written: {reason}"
+    },
     "scratches": {
       "unavailable": "There is no place to keep scratch files",
       "unreadable": "The scratch files could not be listed: {reason}",
@@ -1019,6 +1028,7 @@
     "scratches": "Scratch Files…",
     "compareWithFile": "Compare With File…",
     "compareWithClipboard": "Compare With Clipboard",
+    "compareWithFolder": "Compare With Folder…",
     "debugFile": "Debug Current File",
     "license": "Manage License…",
     "checkUpdates": "Check for Updates…",
@@ -1760,6 +1770,30 @@
     "clipboard": "Clipboard",
     "paste": "Paste the text to compare with",
     "run": "Compare"
+  },
+  "folders": {
+    "title": "Compare folders",
+    "busy": "Comparing files…",
+    "same": "The files in both folders are the same",
+    "summary": "{differing, plural, one {# file differs} other {# files differ}} of {compared}",
+    "more": "Only the first {count} files are listed",
+    "filter": "Filter by path",
+    "noMatch": "No files match",
+    "all": "Include dependencies and build output",
+    "show": "Show",
+    "any": "All differences",
+    "changed": "Changed",
+    "left": "Only on the left",
+    "right": "Only on the right",
+    "open": "Compare Files",
+    "toLeft": "Copy to Left",
+    "toRight": "Copy to Right",
+    "again": "Compare Again",
+    "copyTitle": "{count, plural, one {Copy # file} other {Copy # files}}",
+    "copyText": "To {folder}. {replaced, plural, =0 {No file there is replaced.} one {# file there is replaced, which cannot be undone here.} other {# files there are replaced, which cannot be undone here.}}",
+    "copy": "Copy",
+    "copied": "{count, plural, one {# file copied} other {# files copied}}",
+    "files": "Files that differ"
   },
   "scratches": {
     "title": "Scratch files",

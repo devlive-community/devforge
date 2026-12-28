@@ -8,7 +8,8 @@ import { toast } from "@devforge/ui";
 import i18next from "i18next";
 import { create } from "zustand";
 
-import { compareWithClipboard, compareWithFile } from "../compare/store.ts";
+import { boot } from "../boot.ts";
+import { compareWithClipboard, compareWithFile, compareWithFolder } from "../compare/store.ts";
 import { core } from "../dfp.ts";
 import { playLast, showMacros, toggleRecording } from "../macros/store.ts";
 import { newScratch, showScratches } from "../scratches/store.ts";
@@ -501,6 +502,10 @@ export async function connectEditor(): Promise<void> {
       const selected = args?.path || args?.tab || itemPath ? undefined : activeCommands()?.selection()?.text;
       if (!path) toast({ title: i18next.t("editor.noEditor") });
       else void (command === "compareWithFile" ? compareWithFile(path, selected) : compareWithClipboard(path, selected));
+    } else if (command === "compareWithFolder") {
+      const view = boot().view;
+      const folder = typeof args?.item?.path === "string" ? args.item.path : view.kind === "project" ? view.project.path : null;
+      if (folder) void compareWithFolder(folder);
     } else if (command === "macroRecord") {
       void toggleRecording();
     } else if (command === "macroPlay") {

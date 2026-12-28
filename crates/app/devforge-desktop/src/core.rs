@@ -170,6 +170,7 @@ pub struct Core {
     find_in_files: Arc<FindInFiles>,
     inspection: Arc<crate::inspection::Inspection>,
     scratches: Arc<crate::scratches::Scratches>,
+    folder_comparisons: Arc<crate::folder_compare::FolderComparisons>,
     indexing: Arc<Indexing>,
     declared_indexes: Arc<DeclaredIndexes>,
     backends: Arc<Backends>,
@@ -748,6 +749,9 @@ impl Core {
         ));
         let told = Arc::clone(&windows);
         search.set_on_change(move || told.notify_all(crate::search::FILES_CHANGED, Value::Null));
+        let folder_comparisons = Arc::new(crate::folder_compare::FolderComparisons::new(
+            Arc::clone(&documents),
+        ));
         let scratches = Arc::new(crate::scratches::Scratches::new(
             Arc::clone(&documents),
             Arc::clone(projects.shell()),
@@ -1336,6 +1340,7 @@ impl Core {
             find_in_files,
             inspection,
             scratches,
+            folder_comparisons,
             indexing,
             declared_indexes,
             backends,
@@ -1625,6 +1630,7 @@ impl Core {
         self.find_in_files.serve(window, &mut router)?;
         self.inspection.serve(window, &mut router)?;
         self.scratches.serve(&mut router)?;
+        self.folder_comparisons.serve(window, &mut router)?;
         self.indexing.serve(window, &mut router)?;
         self.backends.serve(window, &mut router)?;
         self.notices.serve(window, &mut router)?;

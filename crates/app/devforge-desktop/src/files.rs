@@ -33,7 +33,23 @@ use crate::workspace::Workspaces;
 const FORBIDDEN: &[char] = &['<', '>', ':', '"', '|', '?', '*', '\0', '\\'];
 
 /// The largest picture a page is given.
-const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+
+/// The media type of the picture at `path`; `None` when its name is no picture's.
+pub fn picture_type(path: &Path) -> Option<&'static str> {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    Some(match extension.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "svg" => "image/svg+xml",
+        _ => return None,
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -310,18 +326,7 @@ impl Files {
     /// The picture at `path`: its media type and what it holds.
     pub fn image(&self, window: &str, path: &Path) -> Result<(&'static str, Vec<u8>)> {
         let unknown = || Error::new("files.not-an-image").with("path", path.display().to_string());
-        let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let media = match extension.to_ascii_lowercase().as_str() {
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "gif" => "image/gif",
-            "webp" => "image/webp",
-            "avif" => "image/avif",
-            "bmp" => "image/bmp",
-            "ico" => "image/x-icon",
-            "svg" => "image/svg+xml",
-            _ => return Err(unknown()),
-        };
+        let media = picture_type(path).ok_or_else(unknown)?;
         // A document names the picture: one naming a network share must not have it asked,
         // unless the project itself is on one.
         let shared = |p: &Path| {

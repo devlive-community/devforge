@@ -66,6 +66,7 @@ mod file_systems;
 mod file_templates;
 mod files;
 mod find_in_files;
+mod folder_compare;
 mod formatters;
 mod fuzzy;
 mod generators;

@@ -161,7 +161,7 @@ const FILE_COMMANDS: [(&str, &str); 7] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 62] = [
+const EDITOR_COMMANDS: [(&str, &str); 63] = [
     ("platform.editor.macroRecord", "macroRecord"),
     ("platform.editor.macroPlay", "macroPlay"),
     ("platform.editor.macros", "macros"),
@@ -172,6 +172,7 @@ const EDITOR_COMMANDS: [(&str, &str); 62] = [
         "platform.editor.compareWithClipboard",
         "compareWithClipboard",
     ),
+    ("platform.editor.compareWithFolder", "compareWithFolder"),
     ("platform.editor.newScratch", "newScratch"),
     ("platform.editor.scratches", "scratches"),
     ("platform.editor.closeTab", "closeTab"),
@@ -1364,6 +1365,15 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "EditorTab.Popup.Path",
             "ProjectView.Popup.Path",
         ]),
+        // The folder a context menu was opened on, else the project's.
+        command(
+            "platform.compareWithFolder",
+            "action.compareWithFolder",
+            "platform.editor.compareWithFolder",
+        )
+        .when("window.kind == 'project' && item.kind != 'file'")
+        .in_group("Edit.Compare")
+        .also_in(&["ProjectView.Popup.Path"]),
         command("platform.saveAll", "action.saveAll", SAVE_ALL)
             .keys("CmdOrCtrl+S")
             .when("window.kind == 'project'")
