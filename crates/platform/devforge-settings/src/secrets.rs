@@ -10,6 +10,8 @@ use std::fmt;
 use std::sync::{Mutex, MutexGuard};
 
 use devforge_base::{Error, PluginId, Result};
+#[cfg(all(unix, not(target_os = "macos")))]
+use keyring_core as keyring;
 
 /// Service name under which all entries are stored in the OS credential store.
 const SERVICE: &str = "org.devlive.devforge";
@@ -57,8 +59,21 @@ impl KeyringSecretStore {
     }
 
     fn entry(key: &SecretKey) -> Result<keyring::Entry> {
-        keyring::Entry::new(SERVICE, &key.account()).map_err(|err| keyring_error(key, &err))
+        open(&key.account()).map_err(|err| keyring_error(key, &err))
     }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn open(account: &str) -> keyring::Result<keyring::Entry> {
+    keyring::Entry::new(SERVICE, account)
+}
+
+/// Connects each time: the service may have been started again since. No collection is named, so
+/// an entry is found in whichever one it was saved.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open(account: &str) -> keyring::Result<keyring::Entry> {
+    use keyring::api::CredentialStoreApi as _;
+    zbus_secret_service_keyring_store::Store::new()?.build(SERVICE, account, None)
 }
 
 fn keyring_error(key: &SecretKey, error: &keyring::Error) -> Error {

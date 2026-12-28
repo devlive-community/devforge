@@ -22,7 +22,8 @@ keyring = { workspace = true, features = ["apple-native"] }
 keyring = { workspace = true, features = ["windows-native"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
-keyring = { workspace = true, features = ["async-secret-service", "async-io", "crypto-rust"] }
+keyring-core.workspace = true
+zbus-secret-service-keyring-store.workspace = true
 
 [lints]
 workspace = true
