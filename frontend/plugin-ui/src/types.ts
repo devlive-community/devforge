@@ -30,7 +30,7 @@ export type ViewNode =
   | { type: "toolbar"; items: ToolbarItem[] }
   | { type: "search"; target: string; placeholder?: string | null }
   | { type: "list"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
-  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; onDrop?: Invoke | null; contextMenu?: string | null; reveal?: string | null; empty?: string | null }
+  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; onDrop?: Invoke | null; multiple?: boolean; keys?: Record<string, Invoke>; contextMenu?: string | null; reveal?: string | null; empty?: string | null }
   | { type: "table"; id: string; source: Source; columns: ColumnSpec[]; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
   | { type: "empty"; title: string; description?: string | null; icon?: string | null; action?: string | null }
   | { type: "markdown"; text: string }
@@ -47,8 +47,10 @@ export interface ViewHost {
   page(node: string, parent: string | null, query: string, offset: number, limit: number): Promise<Page>;
   /** Runs a plugin command with the item it was chosen on. */
   invoke(command: string, item: Item): void;
-  /** Opens the context menu `menu` (a menu group) for `item` at a point; optional. */
-  contextMenu?(menu: string, item: Item, at: { x: number; y: number }): void;
+  /** Runs a plugin command with all the items selected, `item` the one the focus is on; optional. */
+  invokeAll?(command: string, item: Item, items: Item[]): void;
+  /** Opens the context menu `menu` (a menu group) for `item`, one of the selected `items`, at a point; optional. */
+  contextMenu?(menu: string, item: Item, at: { x: number; y: number }, items: Item[]): void;
   /** Runs `command` for `items` dragged onto `target`; optional. */
   drop?(command: string, items: Item[], target: Item): void;
   /**

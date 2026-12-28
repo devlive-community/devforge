@@ -5,10 +5,13 @@ import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 import { ItemIcon } from "./icons.tsx";
 import { isWithin, onReveal } from "./reveal.ts";
 import { openMatches } from "./searchTree.ts";
+import { NOTHING, pressed, range, toggled, type Selection } from "./selection.ts";
 import { keptTree } from "./treeState.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { field, type ColumnSpec, type Invoke, type Item, type ItemTemplate, type ViewHost } from "./types.ts";
+
+const mac = /Mac/.test(navigator.platform);
 
 /** Items fetched per request. */
 const PAGE = 200;
@@ -114,10 +117,12 @@ interface VirtualRowsProps {
   header?: ReactNode;
   /** Rows as wide as what they say, scrolled sideways, instead of as wide as the view. */
   wide?: boolean;
+  /** Several rows can be selected. */
+  multiple?: boolean;
   row: (index: number) => ReactNode;
 }
 
-function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, wide = false, row }: VirtualRowsProps) {
+function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, wide = false, multiple = false, row }: VirtualRowsProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // Only the rows in view are there: the widest seen so far keeps the width steady.
@@ -162,6 +167,7 @@ function VirtualRows({ count, label, role, active, onKeyDown, onEnd, header, wid
       ref={scroller}
       role={role}
       aria-label={label}
+      aria-multiselectable={multiple || undefined}
       tabIndex={0}
       onKeyDown={onKeyDown}
       className="min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
@@ -206,16 +212,16 @@ function contextHandler(
   host: ViewHost,
   menu: string | null | undefined,
   item: Item,
-  select: () => void,
+  select: () => Item[],
 ): ((event: MouseEvent<HTMLElement>) => void) | undefined {
   if (!menu || !host.contextMenu) return undefined;
   return (event) => {
     event.preventDefault();
-    select();
+    const items = select();
     const box = event.currentTarget.getBoundingClientRect();
     // From the keyboard there is no pointer: open by the item.
     const at = event.clientX !== 0 || event.clientY !== 0 ? { x: event.clientX, y: event.clientY } : { x: box.left + 16, y: box.bottom };
-    host.contextMenu?.(menu, item, at);
+    host.contextMenu?.(menu, item, at, items);
   };
 }
 
@@ -253,7 +259,10 @@ export function ListView({ host, id, query, refresh, item, onSelect, onActivate,
               if (onSelect) host.invoke(onSelect.command, entry);
             }}
             onDoubleClick={() => activate(index)}
-            onContextMenu={contextHandler(host, contextMenu, entry, () => rows.setActive(index))}
+            onContextMenu={contextHandler(host, contextMenu, entry, () => {
+              rows.setActive(index);
+              return [entry];
+            })}
           >
             {item.icon && <ItemIcon name={field(entry, item.icon)} />}
             <span className="truncate">{field(entry, item.text)}</span>
@@ -310,7 +319,10 @@ export function TableView({ host, id, query, refresh, columns, onSelect, onActiv
               if (onSelect) host.invoke(onSelect.command, entry);
             }}
             onDoubleClick={() => activate(index)}
-            onContextMenu={contextHandler(host, contextMenu, entry, () => rows.setActive(index))}
+            onContextMenu={contextHandler(host, contextMenu, entry, () => {
+              rows.setActive(index);
+              return [entry];
+            })}
           >
             {columns.map((column) => (
               <span key={column.field} role="gridcell" className="truncate pr-2">
@@ -339,10 +351,12 @@ export function TreeView({
   onSelect,
   onActivate,
   onDrop,
+  multiple = false,
+  keys = {},
   contextMenu,
   reveal,
   empty,
-}: CollectionProps & { item: ItemTemplate; onDrop?: Invoke | null | undefined; reveal?: string | null | undefined }) {
+}: CollectionProps & { item: ItemTemplate; onDrop?: Invoke | null | undefined; multiple?: boolean | undefined; keys?: Record<string, Invoke> | undefined; reveal?: string | null | undefined }) {
   const top = usePages(host, id, null, query, refresh);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [children, setChildren] = useState<ReadonlyMap<string, Item[]>>(new Map());
@@ -387,9 +401,10 @@ export function TreeView({
   const keyOf = (entry: Item) => String(entry.id ?? field(entry, item.text));
 
   // Dragging items onto a `droppable` one runs `onDrop`.
-  const dragged = useRef<Item | null>(null);
+  const dragged = useRef<Item[]>([]);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const dragging = Boolean(onDrop && host.drop);
+  const dropsHere = (row: TreeRow) => Boolean(row.item.droppable) && dragged.current.length > 0 && !dragged.current.some((entry) => keyOf(entry) === row.key);
 
   // Revealing a file: open the folders down to it, then select it once its row is there.
   const loaded = useRef({ top: top.items, children, query });
@@ -535,10 +550,62 @@ export function TreeView({
     else if (onActivate) host.invoke(onActivate.command, row.item);
   };
   const nav = useRows(rows.length, activate);
+
+  // Several rows selected: the one with the focus and the others.
+  const [selection, setSelection] = useState<Selection>(NOTHING);
+  const isSelected = (index: number) => index === nav.active || selection.others.has(rows[index]?.key ?? "");
+  const selectedItems = () => rows.filter((_, index) => isSelected(index)).map((row) => row.item);
+  const names = () => rows.map((row) => row.key);
+  const extend = (to: number) => {
+    const anchor = selection.anchor ?? rows[nav.active]?.key ?? null;
+    setSelection({ others: range(names(), anchor, to), anchor });
+    nav.setActive(to);
+  };
+  /** Selects the row at `index` alone unless it is one of those selected; the items selected then. */
+  const take = (index: number): Item[] => {
+    if (isSelected(index)) {
+      const items = selectedItems();
+      // The row left is still selected when the focus goes to another.
+      if (items.length > 1) setSelection((s) => ({ ...s, others: new Set([...s.others, rows[nav.active]?.key ?? ""]) }));
+      nav.setActive(index);
+      return items;
+    }
+    setSelection(NOTHING);
+    nav.setActive(index);
+    const row = rows[index];
+    return row ? [row.item] : [];
+  };
+  /** Keys that select several rows or run a command for them; whether `event` was one. */
+  const onSelectionKey = (event: KeyboardEvent): boolean => {
+    const row = rows[nav.active];
+    if (!row) return false;
+    const invoke = host.invokeAll ? pressed(keys, event, mac) : undefined;
+    if (invoke) {
+      if (!event.repeat) host.invokeAll?.(invoke.command, row.item, selectedItems());
+      return true;
+    }
+    if (!multiple) return false;
+    if (event.shiftKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      extend(Math.max(0, Math.min(rows.length - 1, nav.active + (event.key === "ArrowDown" ? 1 : -1))));
+      return true;
+    }
+    if (event.key.toLowerCase() === "a" && !event.shiftKey && !event.altKey && (mac ? event.metaKey : event.ctrlKey)) {
+      setSelection({ others: new Set(names()), anchor: row.key });
+      return true;
+    }
+    if (event.key === "Escape" && selection.others.size > 0) {
+      setSelection(NOTHING);
+      return true;
+    }
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) setSelection(NOTHING);
+    return false;
+  };
+
   useEffect(() => {
     if (selectKey === null) return;
     const index = rows.findIndex((row) => row.key === selectKey);
     if (index >= 0) {
+      setSelection(NOTHING);
       nav.setActive(index);
       setSelectKey(null);
     }
@@ -576,7 +643,12 @@ export function TreeView({
       wide
       active={nav.active}
       onEnd={top.more}
-      onKeyDown={(event) =>
+      multiple={multiple}
+      onKeyDown={(event) => {
+        if (onSelectionKey(event)) {
+          event.preventDefault();
+          return;
+        }
         nav.onKeyDown(event, (key, index) => {
           const row = rows[index];
           if (!row?.item.hasChildren) return false;
@@ -585,8 +657,8 @@ export function TreeView({
           else if (key === "ArrowLeft" && open) void toggle(row.item, false);
           else return false;
           return true;
-        })
-      }
+        });
+      }}
       row={(index) => {
         const row = rows[index] as TreeRow;
         const open = expanded.has(row.key);
@@ -596,19 +668,32 @@ export function TreeView({
             role="treeitem"
             aria-level={row.depth + 1}
             aria-expanded={parent ? open : undefined}
-            aria-selected={index === nav.active}
-            className={cn(rowClass(index === nav.active), dropOn === row.key && "ring-1 ring-inset ring-ring")}
+            aria-selected={isSelected(index)}
+            className={cn(rowClass(isSelected(index)), dropOn === row.key && "ring-1 ring-inset ring-ring")}
             style={{ paddingLeft: 8 + row.depth * 16 }}
-            onClick={() => {
+            onClick={(event) => {
+              // On a Mac, Control with a click is a right click.
+              if (multiple && (mac ? event.metaKey : event.ctrlKey)) {
+                const next = toggled(names(), selection, nav.active, index);
+                setSelection({ others: next.others, anchor: row.key });
+                nav.setActive(next.active);
+                return;
+              }
+              if (multiple && event.shiftKey) {
+                extend(index);
+                return;
+              }
+              setSelection(NOTHING);
               nav.setActive(index);
               if (onSelect) host.invoke(onSelect.command, row.item);
             }}
             onDoubleClick={() => activate(index)}
-            onContextMenu={contextHandler(host, contextMenu, row.item, () => nav.setActive(index))}
+            onContextMenu={contextHandler(host, contextMenu, row.item, () => take(index))}
             draggable={dragging || undefined}
             onDragStart={(event) => {
               if (!dragging) return;
-              dragged.current = row.item;
+              // A row that is not one of those selected goes alone.
+              dragged.current = isSelected(index) ? selectedItems() : [row.item];
               event.dataTransfer.effectAllowed = "copyMove";
               const path = reveal ? field(row.item, reveal) : "";
               // Where it is, for what takes files; as text, its name says too little.
@@ -616,12 +701,11 @@ export function TreeView({
               event.dataTransfer.setData("text/plain", path || field(row.item, item.text));
             }}
             onDragEnd={() => {
-              dragged.current = null;
+              dragged.current = [];
               setDropOn(null);
             }}
             onDragOver={(event) => {
-              const source = dragged.current;
-              if (!dragging || !source || !row.item.droppable || keyOf(source) === row.key) return;
+              if (!dragging || !dropsHere(row)) return;
               event.preventDefault();
               event.dataTransfer.dropEffect = "move";
               if (dropOn !== row.key) setDropOn(row.key);
@@ -630,12 +714,13 @@ export function TreeView({
               if (dropOn === row.key) setDropOn(null);
             }}
             onDrop={(event) => {
-              const source = dragged.current;
+              const sources = dragged.current;
+              const here = dropsHere(row);
               setDropOn(null);
-              dragged.current = null;
-              if (!source || !onDrop || !row.item.droppable || keyOf(source) === row.key) return;
+              dragged.current = [];
+              if (!onDrop || !here) return;
               event.preventDefault();
-              host.drop?.(onDrop.command, [source], row.item);
+              host.drop?.(onDrop.command, sources, row.item);
             }}
           >
             <span

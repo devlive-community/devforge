@@ -146,12 +146,15 @@ const SAVE_UNSENT: &str = "saveUnsent";
 pub const FILE_COMMAND: &str = "files/command";
 
 /// Commands the window's file dialogs carry out: (command id, what the page is told).
-const FILE_COMMANDS: [(&str, &str); 7] = [
+const FILE_COMMANDS: [(&str, &str); 10] = [
     ("platform.files.newFile", "newFile"),
     ("platform.files.newFolder", "newFolder"),
     ("platform.files.rename", "rename"),
     ("platform.files.delete", "delete"),
     ("platform.files.move", "move"),
+    ("platform.files.cut", "cut"),
+    ("platform.files.copy", "copy"),
+    ("platform.files.paste", "paste"),
     // Files dragged onto a folder: `{items, target}`.
     ("platform.files.drop", "drop"),
     ("platform.files.reveal", "reveal"),
@@ -2027,12 +2030,21 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .when("window.kind == 'project' && item.path")
         .in_group("ProjectView.Popup.New@after:platform.newFile"),
+        command("platform.cutFile", "action.cut", "platform.files.cut")
+            .when("window.kind == 'project' && item.path")
+            .in_group("ProjectView.Popup.Edit"),
+        command("platform.copyFile", "action.copy", "platform.files.copy")
+            .when("window.kind == 'project' && item.path")
+            .in_group("ProjectView.Popup.Edit"),
+        command("platform.pasteFile", "action.paste", "platform.files.paste")
+            .when("window.kind == 'project' && item.path && !item.several")
+            .in_group("ProjectView.Popup.Edit"),
         command(
             "platform.renameFile",
             "action.renameFile",
             "platform.files.rename",
         )
-        .when("window.kind == 'project' && item.path")
+        .when("window.kind == 'project' && item.path && !item.several")
         .in_group("ProjectView.Popup.Edit"),
         command(
             "platform.deleteFile",
@@ -2043,7 +2055,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .in_group("ProjectView.Popup.Edit"),
         // Through the file's language when it can (a Java class to another package).
         command("platform.moveFile", "action.move", "platform.files.move")
-            .when("window.kind == 'project' && item.path")
+            .when("window.kind == 'project' && item.path && !item.several")
             .in_group("ProjectView.Popup.Refactor"),
         command(
             "platform.revealFile",

@@ -2,6 +2,7 @@
 // the window `files/command {command, args: {item}}`; this asks for a name or a confirmation,
 // then calls `files/*`.
 
+import { isWithin } from "@devforge/plugin-ui";
 import { Button, ConfirmDialog, Input, Modal, toast } from "@devforge/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,7 @@ type Asked =
   | { kind: "rename"; item: FileItem }
   | { kind: "move"; item: FileItem }
   | { kind: "template"; folder: string; template: string }
-  | { kind: "delete"; item: FileItem };
+  | { kind: "delete"; items: FileItem[] };
 
 const useDialogs = create<{ asked: Asked | null; busy: boolean }>()(() => ({ asked: null, busy: false }));
 
@@ -64,6 +65,34 @@ async function dropInto(items: FileItem[], target: FileItem): Promise<void> {
   if (plain.length > 0) await call("files/move", { paths: plain, folder: target.path });
 }
 
+/** `items` without those inside a folder that is one of them too. */
+const outermost = (items: FileItem[]) => items.filter((item) => !items.some((other) => other !== item && isWithin(item.path, other.path)));
+
+/** What was last copied or cut in the project view, for pasting. */
+let kept: { items: FileItem[]; cut: boolean } | null = null;
+
+function keep(items: FileItem[], cut: boolean): void {
+  kept = { items, cut };
+  // Pasted into text, they are their paths.
+  void navigator.clipboard?.writeText(items.map((item) => item.path).join("\n")).catch(() => undefined);
+}
+
+/** Puts what was copied or cut into the folder `at` is or is in. */
+async function paste(at: FileItem): Promise<void> {
+  if (!kept) return;
+  const { items, cut } = kept;
+  // A folder pasted onto itself goes beside itself.
+  const into = at.kind === "dir" && !items.some((item) => item.path === at.path) ? at.path : folderOf(at.path);
+  if (cut) {
+    kept = null;
+    await dropInto(items, { path: into, kind: "dir" });
+    return;
+  }
+  const done = await call<{ paths: string[] }>("files/copy", { paths: items.map((item) => item.path), folder: into });
+  const [first] = done?.paths ?? [];
+  if (first && items.length === 1 && items[0]?.kind !== "dir") void openFile(first);
+}
+
 /** Follows `files/command` from the core. */
 export async function connectFileDialogs(): Promise<void> {
   const client = await core();
@@ -79,6 +108,7 @@ export async function connectFileDialogs(): Promise<void> {
     const item = args?.item;
     if (!item || typeof item.path !== "string") return;
     const dir = item.kind === "dir";
+    const items = outermost(args?.items?.length ? args.items : [item]);
     switch (command) {
       case "newFile":
       case "newFolder":
@@ -93,7 +123,14 @@ export async function connectFileDialogs(): Promise<void> {
         useDialogs.setState({ asked: { kind: "rename", item } });
         break;
       case "delete":
-        useDialogs.setState({ asked: { kind: "delete", item } });
+        useDialogs.setState({ asked: { kind: "delete", items } });
+        break;
+      case "cut":
+      case "copy":
+        keep(items, command === "cut");
+        break;
+      case "paste":
+        void paste(item);
         break;
       case "move":
         // A file its language can move (a Java class) goes through the move refactoring.
@@ -237,13 +274,14 @@ export function FileDialogs() {
   const busy = useDialogs((state) => state.busy);
   if (!asked) return null;
   if (asked.kind === "delete") {
-    const name = asked.item.name ?? nameOf(asked.item.path);
+    const [first] = asked.items;
+    const name = first ? (first.name ?? nameOf(first.path)) : "";
     return (
       <ConfirmDialog
         open
         onOpenChange={(open) => !open && close()}
-        title={t("files.deleteTitle", { count: 1, name })}
-        message={t("files.deleteBody", { folder: String(asked.item.kind === "dir") })}
+        title={t("files.deleteTitle", { count: asked.items.length, name })}
+        message={asked.items.length > 1 ? t("files.deleteSeveral") : t("files.deleteBody", { folder: String(first?.kind === "dir") })}
         confirmLabel={t("files.deleteApply")}
         cancelLabel={t("common.cancel")}
         closeLabel={t("common.close")}
@@ -251,7 +289,7 @@ export function FileDialogs() {
         busy={busy}
         onConfirm={() => {
           useDialogs.setState({ busy: true });
-          void call("files/trash", { paths: [asked.item.path] }).then((done) => {
+          void call("files/trash", { paths: asked.items.map((item) => item.path) }).then((done) => {
             if (done === undefined) useDialogs.setState({ busy: false });
             else close();
           });

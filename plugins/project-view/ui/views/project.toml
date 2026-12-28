@@ -21,3 +21,12 @@ onDrop = { command = "platform.files.drop" }
 # Select in Project View finds files by their path.
 reveal = "path"
 empty = "project.empty"
+# Several files at once, and the keys that act on them.
+multiple = true
+
+[children.keys]
+"Mod+x" = { command = "platform.files.cut" }
+"Mod+c" = { command = "platform.files.copy" }
+"Mod+v" = { command = "platform.files.paste" }
+"F2" = { command = "platform.files.rename" }
+"Delete" = { command = "platform.files.delete" }

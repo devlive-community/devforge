@@ -1,5 +1,6 @@
 // The project's tree: names longer than its window.
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -52,6 +53,61 @@ test("short names need no scrolling after the window was wide", async () => {
     const wide = await drag(200);
     const narrow = await drag(-150);
     assert.ok(Math.abs(wide - narrow - 150) < 3, `${wide} and then ${narrow}`);
+  } finally {
+    await app.close();
+  }
+});
+
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
+
+test("several files are selected, copied, cut, pasted and deleted together", async () => {
+  const app = await open({ "docs/readme.md": "# docs\n", "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n", "d.txt": "d\n" });
+  const { page } = app;
+  const row = (name: string) => page.getByRole("treeitem").filter({ hasText: new RegExp(`^${name.replace(".", "\\.")}$`) });
+  const there = (path: string) => existsSync(join(app.project, path));
+  const selected = () => page.getByRole("tree").locator('[aria-selected="true"]').allTextContents();
+  const until = async (what: string, done: () => boolean) => {
+    for (const end = Date.now() + 10_000; !done(); await page.waitForTimeout(50)) assert.ok(Date.now() < end, what);
+  };
+  try {
+    await row("a.txt").waitFor({ timeout: 30_000 });
+    await row("a.txt").click();
+    await row("c.txt").click({ modifiers: ["Shift"] });
+    assert.deepEqual(await selected(), ["a.txt", "b.txt", "c.txt"]);
+    await row("b.txt").click({ modifiers: [MOD] });
+    assert.deepEqual(await selected(), ["a.txt", "c.txt"]);
+
+    await page.keyboard.press(`${MOD}+c`);
+    await row("docs").click();
+    await page.keyboard.press(`${MOD}+v`);
+    await until("both are copied", () => there("docs/a.txt") && there("docs/c.txt"));
+    assert.ok(there("a.txt") && !there("docs/b.txt"));
+
+    // Beside itself a copy gets a name of its own, and is shown.
+    await row("a.txt").last().click();
+    await page.keyboard.press(`${MOD}+c`);
+    await page.keyboard.press(`${MOD}+v`);
+    await until("the copy is there", () => there("a-copy.txt"));
+    assert.equal(readFileSync(join(app.project, "a-copy.txt"), "utf8"), "a\n");
+    await page.getByRole("tab", { name: /a-copy\.txt/ }).waitFor();
+
+    await row("d.txt").click();
+    await page.keyboard.press(`${MOD}+x`);
+    await row("docs").click();
+    await page.keyboard.press(`${MOD}+v`);
+    await until("it moved", () => there("docs/d.txt") && !there("d.txt"));
+
+    // The menu acts on all that is selected, and asks once for all.
+    await row("b.txt").click();
+    await page.keyboard.press("Shift+ArrowDown");
+    assert.deepEqual(await selected(), ["b.txt", "c.txt"]);
+    await row("b.txt").click({ button: "right" });
+    assert.equal(await page.getByRole("menuitem", { name: "Rename…" }).count(), 0);
+    if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: join(process.env["CLICK_SHOTS"], "tree-several.png") });
+    await page.getByRole("menuitem", { name: "Delete…" }).click();
+    await page.getByText("Delete 2 items?").waitFor();
+    // The host of these tests has no trash.
+    await page.getByRole("button", { name: "Cancel" }).click();
   } finally {
     await app.close();
   }

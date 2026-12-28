@@ -289,3 +289,39 @@ fn pictures_of_the_project_alone_are_shown() {
     );
     assert_eq!(code(&f.root.join("README.md")), "files.not-an-image");
 }
+
+#[test]
+fn copies_go_into_a_folder_under_names_of_their_own() {
+    let f = fixture();
+    let readme = f.root.join("README.md");
+    let copied = f
+        .files
+        .copy_to(WINDOW, &[readme.clone(), f.root.join("src/app")], &f.root)
+        .expect("copy");
+    assert_eq!(copied, [f.root.join("README-copy.md"), f.root.join("app")]);
+    assert_eq!(
+        fs::read_to_string(f.root.join("app/Main.java")).expect("read"),
+        "class Main {}\n"
+    );
+    assert!(readme.exists() && f.root.join("src/app/Main.java").exists());
+    let again = f
+        .files
+        .copy_to(WINDOW, &[readme], &f.root)
+        .expect("copy again");
+    assert_eq!(again, [f.root.join("README-copy-2.md")]);
+}
+
+#[test]
+fn a_folder_is_not_copied_into_itself_nor_anything_beside_it() {
+    let f = fixture();
+    let error = f
+        .files
+        .copy_to(
+            WINDOW,
+            &[f.root.join("README.md"), f.root.join("src")],
+            &f.root.join("src/app"),
+        )
+        .expect_err("into itself");
+    assert_eq!(error.code(), "files.into-itself");
+    assert!(!f.root.join("src/app/README.md").exists());
+}

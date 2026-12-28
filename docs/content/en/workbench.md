@@ -48,6 +48,8 @@ The **CI Builds** tool window lists what GitHub Actions and GitLab CI ran for th
 
 The project view presents directories and files as a tree. A single click opens a preview, and double-clicking the tab pins it. Enabled plugins can contribute tool windows at the left, right, or bottom. Drag the splitters to resize panels or arrange editor tabs side by side or one above another.
 
+Select several files with Shift or Cmd/Ctrl and a click, or with Shift and the arrow keys, and drag, cut, copy or delete them together. Cut, copy and paste have their usual shortcuts there, F2 renames and Delete moves to the trash. A copy whose name is taken is called `name-copy`.
+
 Windows without a button at the edge are under **…** there, as are those that do not fit. Right-click a button to hide it, or choose which windows have one in **Settings → Appearance**.
 
 ## What search looks through

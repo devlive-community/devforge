@@ -567,6 +567,7 @@
       "not-a-file": "{path} is not a file.",
       "not-a-folder": "{path} is not a folder",
       "create-failed": "{path} could not be created: {reason}",
+      "copy-failed": "{path} could not be copied: {reason}",
       "move-failed": "{path} could not be moved: {reason}",
       "trash-failed": "Moving to the trash failed: {reason}"
     },
@@ -2210,6 +2211,7 @@
     "renameApply": "Rename",
     "deleteTitle": "{count, plural, one {Delete {name}?} other {Delete # items?}}",
     "deleteBody": "{folder, select, true {The folder and everything in it go} other {It goes}} to the trash, where you can get it back.",
+    "deleteSeveral": "They go to the trash, folders with everything in them. You can get them back from there.",
     "deleteApply": "Move to Trash",
     "move": "Move {name}",
     "moveHint": "To the folder, relative to the project; empty for the project folder",

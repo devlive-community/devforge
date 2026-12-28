@@ -113,6 +113,13 @@ pub enum ViewNode {
         /// `{items, target}`.
         #[serde(default)]
         on_drop: Option<Invoke>,
+        /// Several items can be selected; commands then get them as `items` beside `item`.
+        #[serde(default)]
+        multiple: bool,
+        /// Commands run for the selected items by a key pressed in the tree: `Delete`, `F2`, or
+        /// `Mod+c` with the system's main modifier.
+        #[serde(default)]
+        keys: std::collections::BTreeMap<String, Invoke>,
         /// The field of its items holding a file path: the tree takes part in Select in
         /// Project View, opening the folders down to a file and selecting it.
         #[serde(default)]

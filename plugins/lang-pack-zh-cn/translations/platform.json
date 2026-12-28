@@ -567,6 +567,7 @@
       "not-a-file": "{path} 不是文件。",
       "not-a-folder": "{path} 不是文件夹",
       "create-failed": "无法创建 {path}：{reason}",
+      "copy-failed": "无法复制 {path}：{reason}",
       "move-failed": "无法移动 {path}：{reason}",
       "trash-failed": "移到废纸篓失败：{reason}"
     },
@@ -2210,6 +2211,7 @@
     "renameApply": "重命名",
     "deleteTitle": "{count, plural, one {删除 {name}？} other {删除 # 项？}}",
     "deleteBody": "{folder, select, true {该文件夹及其中所有内容} other {它}}将移到废纸篓，之后仍可恢复。",
+    "deleteSeveral": "它们将移到废纸篓，文件夹连同其中所有内容；之后仍可恢复。",
     "deleteApply": "移到废纸篓",
     "move": "移动 {name}",
     "moveHint": "目标文件夹，相对于项目；留空表示项目根目录",

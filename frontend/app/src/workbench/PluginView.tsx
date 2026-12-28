@@ -63,15 +63,16 @@ export function PluginView({ window }: { window: string }) {
       page: (node, parent, query, offset, limit) =>
         call<Page>("views/data", { view: window, node, parent, query, offset, limit }),
       invoke: (command, item) => void call("commands/run", { command, args: { item } }).catch(report),
+      invokeAll: (command, item, items) => void call("commands/run", { command, args: { item, items } }).catch(report),
       runAction: (action) => void call("actions/run", { id: action }).catch(report),
       drop: (command, items, target) => void call("commands/run", { command, args: { items, target } }).catch(report),
       // Its plain fields are context keys (`item.kind`, `item.path`…) the menu's `when` sees.
-      contextMenu: (menu, item, at) => {
-        const context: Record<string, unknown> = {};
+      contextMenu: (menu, item, at, items) => {
+        const context: Record<string, unknown> = { "item.several": items.length > 1 };
         for (const [key, value] of Object.entries(item)) {
           if (value === null || ["string", "number", "boolean"].includes(typeof value)) context[`item.${key}`] = value;
         }
-        void openContextMenu(menu, at, { context, args: { item } });
+        void openContextMenu(menu, at, { context, args: { item, items } });
       },
       fileClass: (path) => decorationClass(currentDecoration(path)),
       onFileMarks: (listener) => useDecorations.subscribe((state, previous) => {

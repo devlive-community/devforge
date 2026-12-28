@@ -3,11 +3,13 @@
 //!
 //! Every path must lie inside the project of the window asking, and names are single file
 //! names (a new file's may have folders before it: `a/b/C.java`). Open documents follow their
-//! files when renamed or moved; files whose documents have unsaved changes are not trashed.
+//! files when renamed or moved; files whose documents have unsaved changes are neither trashed
+//! nor copied.
 //!
 //! Routes: `files/create {parent, name, kind}` → `{path}`; `files/createFromTemplate {parent,
 //! name, template}` → `{path, line, column}` (see [`crate::file_templates`]); `files/rename {path, name}` →
-//! `{path}`; `files/move {paths, folder}` → `{paths}`; `files/trash {paths}`;
+//! `{path}`; `files/move {paths, folder}` → `{paths}`; `files/copy {paths, folder}` → `{paths}`, a
+//! copy getting a name of its own where its name is taken; `files/trash {paths}`;
 //! `files/reveal {path}`; `files/image {path}` → `{type, data}` (base64), a picture of the
 //! project for a page to show.
 
@@ -267,6 +269,47 @@ impl Files {
         Ok(moved)
     }
 
+    /// Copies each of `paths` into the folder `folder`; one whose name is taken there gets a
+    /// name of its own (`a-copy.txt`).
+    pub fn copy_to(&self, window: &str, paths: &[PathBuf], folder: &Path) -> Result<Vec<PathBuf>> {
+        let (root, folder) = self.inside(window, folder)?;
+        if !folder.is_dir() {
+            return Err(Error::new("file.not-a-folder").with("path", folder.display().to_string()));
+        }
+        // All are checked first, so that nothing is copied when one cannot be.
+        let mut checked = Vec::new();
+        for path in paths {
+            let (_, path) = self.inside(window, path)?;
+            if path == root {
+                return Err(Error::new("files.project-root"));
+            }
+            if folder.starts_with(&path) {
+                return Err(
+                    Error::new("files.into-itself").with("path", path.display().to_string())
+                );
+            }
+            if let Some((file, _)) = self.open_under(&path).into_iter().find(|(_, dirty)| *dirty) {
+                return Err(Error::new("files.unsaved").with("path", file.display().to_string()));
+            }
+            checked.push(path);
+        }
+        let mut copied = Vec::new();
+        for path in checked {
+            let to = free_name(&folder, &path)?;
+            if let Err(error) = copy_tree(&path, &to) {
+                // `to` was made just now, so what is there is an unfinished copy.
+                let _ = if to.is_dir() {
+                    fs::remove_dir_all(&to)
+                } else {
+                    fs::remove_file(&to)
+                };
+                return Err(io("file.copy-failed", &path, &error));
+            }
+            copied.push(to);
+        }
+        Ok(copied)
+    }
+
     /// Moves `from` to `to` on disk, the open documents of its files following.
     fn relocate(&self, from: &Path, to: &Path) -> Result<()> {
         if to.exists() && !same_file_differently_cased(from, to) {
@@ -416,6 +459,12 @@ impl Files {
             to_value(&json!({ "paths": paths }))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/copy", move |params, _context| {
+            let params: MoveParams = from_value(params)?;
+            let paths = this.copy_to(&label, &params.paths, &params.folder)?;
+            to_value(&json!({ "paths": paths }))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("files/trash", move |params, _context| {
             let params: PathsParams = from_value(params)?;
             this.trash(&label, &params.paths)?;
@@ -435,6 +484,59 @@ impl Files {
         })?;
         Ok(())
     }
+}
+
+/// Where a copy of `path` goes in `folder`: under its own name, or with `-copy`, `-copy-2`, …
+/// before the extension while that is taken.
+fn free_name(folder: &Path, path: &Path) -> Result<PathBuf> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| Error::new("files.project-root"))?;
+    let taken = |to: &Path| to.symlink_metadata().is_ok();
+    let first = folder.join(name);
+    if !taken(&first) {
+        return Ok(first);
+    }
+    let name = name.to_string_lossy();
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if dot > 0 && !path.is_dir() => name.split_at(dot),
+        _ => (name.as_ref(), ""),
+    };
+    let mut count = 1;
+    loop {
+        let number = if count == 1 {
+            String::new()
+        } else {
+            format!("-{count}")
+        };
+        let to = folder.join(format!("{stem}-copy{number}{extension}"));
+        if !taken(&to) {
+            return Ok(to);
+        }
+        count += 1;
+    }
+}
+
+/// Copies the file or folder `from` to `to`, which is not there yet. Links stay links where
+/// the system lets everyone make them.
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    let kind = from.symlink_metadata()?.file_type();
+    if kind.is_dir() {
+        fs::create_dir(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        return Ok(());
+    }
+    #[cfg(unix)]
+    if kind.is_symlink() {
+        return std::os::unix::fs::symlink(fs::read_link(from)?, to);
+    }
+    if kind.is_file() || (kind.is_symlink() && from.is_file()) {
+        fs::copy(from, to)?;
+    }
+    Ok(())
 }
 
 /// `path` under `root` as `/`-separated segments.
