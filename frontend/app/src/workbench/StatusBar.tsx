@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { FileFormat } from "../editor/FileFormat.tsx";
 import { pluginText } from "../i18n.ts";
 import { IndexStatus } from "../indexing/IndexStatus.tsx";
+import { Notices } from "../notices/Notices.tsx";
 import { TasksIndicator } from "../tasks/TasksIndicator.tsx";
 import { PluginModule } from "./PluginModule.tsx";
 import type { StatusBarWidget } from "./types.ts";
@@ -39,6 +40,7 @@ export function StatusBar({ widgets }: { widgets: StatusBarWidget[] }) {
         {side("right")}
         <IndexStatus />
         <TasksIndicator />
+        <Notices />
       </div>
     </footer>
   );

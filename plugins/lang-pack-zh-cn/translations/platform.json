@@ -36,6 +36,16 @@
     "lossy": "文件中有内容无法按 {encoding} 读取，保存后这些内容会被替换。",
     "bom": "带 BOM"
   },
+  "notices": {
+    "title": "通知",
+    "unseen": "通知中有 {count} 个新问题",
+    "none": "还没有通知",
+    "clear": "全部清除",
+    "copy": "复制",
+    "copied": "已复制",
+    "forget": "从列表中移除",
+    "times": "{count} 次"
+  },
   "workbench": {
     "leftStripe": "左侧工具窗口",
     "rightStripe": "右侧工具窗口",

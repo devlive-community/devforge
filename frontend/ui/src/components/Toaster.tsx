@@ -7,14 +7,14 @@ import { toasts, type ToastTone } from "../toasts.ts";
 import { Button } from "./Button.tsx";
 import { IconButton } from "./IconButton.tsx";
 
-const icons: Record<ToastTone, typeof Info> = {
+export const toastIcons: Record<ToastTone, typeof Info> = {
   info: Info,
   success: CircleCheck,
   warning: TriangleAlert,
   danger: CircleAlert,
 };
 
-const toneText: Record<ToastTone, string> = {
+export const toastColors: Record<ToastTone, string> = {
   info: "text-info",
   success: "text-success",
   warning: "text-warning",
@@ -28,7 +28,7 @@ export function Toaster({ closeLabel }: { closeLabel: string }) {
   return createPortal(
     <div className="pointer-events-none fixed right-4 bottom-4 z-toast flex w-80 flex-col gap-2" aria-live="polite">
       {items.map((item) => {
-        const Icon = icons[item.tone];
+        const Icon = toastIcons[item.tone];
         return (
           <div
             key={item.id}
@@ -37,7 +37,7 @@ export function Toaster({ closeLabel }: { closeLabel: string }) {
             onMouseLeave={() => toasts.release(item.id)}
             className="pointer-events-auto flex animate-pop-in gap-2.5 rounded-popover bg-elevated p-3 shadow-popover"
           >
-            <Icon size={16} className={cn("mt-px shrink-0", toneText[item.tone])} />
+            <Icon size={16} className={cn("mt-px shrink-0", toastColors[item.tone])} />
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium text-fg [overflow-wrap:anywhere]">{item.title}</div>
               {/* Long words, such as addresses, wrap inside the toast. */}

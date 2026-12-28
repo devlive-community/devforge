@@ -164,6 +164,7 @@ function tellOf(kind: NoticeKind, id: number): void {
         openToolWindow((window) => window.builtin === "aiAgent");
         void openSession(id);
       },
+      lasting: true,
     },
   });
 }
@@ -316,7 +317,7 @@ export async function openSession(id: number | null): Promise<void> {
 export function setMode(mode: Mode): void {
   const { modes, autoProblem } = useAgent.getState();
   if (mode === "auto" && autoProblem) {
-    toast({ title: autoProblem, tone: "warning", action: { label: i18next.t("ai.acp.settings"), onClick: () => openSettings("ai#agent") } });
+    toast({ title: autoProblem, tone: "warning", action: { label: i18next.t("ai.acp.settings"), onClick: () => openSettings("ai#agent"), lasting: true } });
     return;
   }
   if (modes.some((m) => m.mode === mode && !m.available)) {

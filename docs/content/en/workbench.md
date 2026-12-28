@@ -60,6 +60,8 @@ The terminal plugin provides interactive sessions in the project window. Files a
 
 Long operations, including project imports and downloads, run as background tasks. Open the tasks panel from the status bar to see progress and task details. Tasks that can be cancelled offer a cancellation control.
 
+The bell in the status bar lists the notifications shown since the window opened, with the newest first. A red dot means that a warning or an error was shown since you last opened the list. You can copy a notification, and use its button where that still makes sense later, such as opening a settings page.
+
 ## Appearance, language, and recovery
 
 In Appearance settings, choose a theme, the interface language and the interface size. **Window › Zoom In**, **Zoom Out** and **Reset Zoom** change the size of everything in all windows. The bundled Simplified Chinese language pack supplies translations. Enable the hot-exit option to restore open files and their unsaved edits when reopening a project.

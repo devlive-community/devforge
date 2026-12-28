@@ -1,7 +1,7 @@
 import { deepEqual, equal } from "node:assert/strict";
 import { mock, test } from "node:test";
 
-import { MAX_TOASTS, ToastQueue } from "./toasts.ts";
+import { MAX_PAST, MAX_TOASTS, ToastQueue } from "./toasts.ts";
 
 test("shows, notifies and dismisses", () => {
   const queue = new ToastQueue();
@@ -46,4 +46,26 @@ test("goes away after its duration unless held", () => {
   } finally {
     mock.timers.reset();
   }
+});
+
+test("remembers what was shown, the same in a row once", () => {
+  const queue = new ToastQueue();
+  queue.dismiss(queue.show({ title: "Saved", duration: 0 }));
+  queue.show({ title: "Failed", tone: "danger", duration: 0 });
+  const again = queue.show({ title: "Failed", tone: "danger", duration: 0 });
+  queue.show({ title: "Failed", duration: 0 });
+  deepEqual(
+    queue.past().map(({ title, tone, times }) => [title, tone, times]),
+    [
+      ["Failed", "info", 1],
+      ["Failed", "danger", 2],
+      ["Saved", "info", 1],
+    ],
+  );
+  queue.forget(again);
+  equal(queue.past().length, 2);
+  for (let index = 0; index < MAX_PAST + 5; index += 1) queue.show({ title: `t${index}`, duration: 0 });
+  equal(queue.past().length, MAX_PAST);
+  queue.forget();
+  deepEqual(queue.past(), []);
 });

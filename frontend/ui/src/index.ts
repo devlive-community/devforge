@@ -3,7 +3,7 @@
 
 export { cn } from "./cn.ts";
 export { popupItem, popupMuted, popupPanel, popupSeparator } from "./popup.ts";
-export { toast, toasts, type ToastInput, type ToastTone } from "./toasts.ts";
+export { toast, toasts, type PastToast, type ToastInput, type ToastTone } from "./toasts.ts";
 
 export { Badge, type BadgeProps } from "./components/Badge.tsx";
 export {
@@ -52,5 +52,5 @@ export { Spinner } from "./components/Spinner.tsx";
 export { Switch, type SwitchProps } from "./components/Switch.tsx";
 export { Tabs, type TabItem, type TabsProps } from "./components/Tabs.tsx";
 export { Textarea, type TextareaProps } from "./components/Textarea.tsx";
-export { Toaster } from "./components/Toaster.tsx";
+export { Toaster, toastColors, toastIcons } from "./components/Toaster.tsx";
 export { Tooltip, type TooltipProps } from "./components/Tooltip.tsx";

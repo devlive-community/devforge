@@ -190,7 +190,7 @@ export async function connectUpdates(): Promise<void> {
       toast({
         title: i18n.t("update.availableToast", { version: release.version }),
         duration: 0,
-        action: { label: i18n.t("update.download"), onClick: () => void call("update/download").catch((reason) => toast({ title: errorText(reason), tone: "danger" })) },
+        action: { label: i18n.t("update.download"), onClick: () => void call("update/download").catch((reason) => toast({ title: errorText(reason), tone: "danger" })), lasting: true },
       });
     } else if (kind === "ready") {
       told = key;
@@ -198,7 +198,7 @@ export async function connectUpdates(): Promise<void> {
         title: i18n.t("update.readyToast", { version: release.version }),
         duration: 0,
         tone: "success",
-        action: { label: i18n.t("update.restart"), onClick: () => void call("update/restart").catch((reason) => toast({ title: errorText(reason), tone: "danger" })) },
+        action: { label: i18n.t("update.restart"), onClick: () => void call("update/restart").catch((reason) => toast({ title: errorText(reason), tone: "danger" })), lasting: true },
       });
     }
   });

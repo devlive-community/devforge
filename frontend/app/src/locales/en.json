@@ -36,6 +36,16 @@
     "lossy": "Some of the file cannot be read as {encoding}. Saving would replace it.",
     "bom": "with BOM"
   },
+  "notices": {
+    "title": "Notifications",
+    "unseen": "{count, plural, one {# new problem} other {# new problems}} in the notifications",
+    "none": "Nothing was shown yet",
+    "clear": "Clear all",
+    "copy": "Copy",
+    "copied": "Copied",
+    "forget": "Remove from the list",
+    "times": "{count} times"
+  },
   "workbench": {
     "leftStripe": "Left tool windows",
     "rightStripe": "Right tool windows",
