@@ -177,6 +177,10 @@ impl HotExit {
         }
         let _passing = lock(&self.passing);
         for document in self.documents.open_documents() {
+            // Its backup may be about to be put back.
+            if document.opening {
+                continue;
+            }
             let projects: Vec<String> = document
                 .windows
                 .iter()

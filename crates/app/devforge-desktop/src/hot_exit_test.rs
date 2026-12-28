@@ -233,3 +233,31 @@ fn a_views_state_is_kept_per_project_and_view() {
         .expect_err("too large");
     assert_eq!(error.code(), "views.state-too-large");
 }
+
+#[test]
+fn a_backup_is_not_dropped_while_its_document_is_opening() {
+    let store = Arc::new(Store::in_memory().expect("store"));
+    let (dir, file) = project();
+    let project_path = dir.path().to_string_lossy().into_owned();
+    let r = run(&store, dir.path());
+    let doc = r.documents.open("w1", &file).expect("open");
+    type_into(&r, doc.id, doc.version, "// draft\n");
+    r.hot_exit.flush();
+    r.documents.window_closed("w1");
+
+    // The next pass comes between the file being opened and its changes being put back.
+    let passing = Arc::downgrade(&r.hot_exit);
+    r.documents.on_opened(move |_, _| {
+        if let Some(hot_exit) = passing.upgrade() {
+            hot_exit.flush();
+        }
+    });
+    let again = r.documents.open("w1", &file).expect("open");
+    assert_eq!(again.text, "// draft\nclass Main {}\n");
+
+    // It is an ordinary document from then on: saved, its backup goes.
+    r.documents.save(again.id).expect("save");
+    r.hot_exit.flush();
+    let session = r.hot_exit.session(&project_path).expect("session");
+    assert!(session.unsaved.is_empty());
+}

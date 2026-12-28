@@ -117,6 +117,8 @@ struct Shadows {
     source: Option<String>,
     /// Documents each window opened, to release them when it closes.
     opened: HashMap<String, Vec<DocumentId>>,
+    /// Those being opened, whose unsaved changes may not have been put back yet.
+    opening: Vec<DocumentId>,
 }
 
 #[derive(Debug)]
@@ -143,6 +145,8 @@ pub struct OpenDocument {
     pub path: String,
     pub version: u64,
     pub dirty: bool,
+    /// Whether it is still being opened: that it has no unsaved changes means nothing yet.
+    pub opening: bool,
     /// The windows that have it open.
     pub windows: Vec<String>,
 }
@@ -422,12 +426,29 @@ impl Documents {
                 .entry(window.to_string())
                 .or_default()
                 .push(snapshot.id);
+            shadows.opening.push(snapshot.id);
             first
         };
-        for hook in lock(&self.opened.0).iter() {
-            hook(window, &snapshot);
+        let opened = self.opened_first(window, &snapshot, first);
+        let mut shadows = lock(&self.shadows);
+        let at = shadows.opening.iter().position(|id| *id == snapshot.id);
+        if let Some(at) = at {
+            shadows.opening.swap_remove(at);
         }
-        let document = self.described(&snapshot);
+        opened
+    }
+
+    /// Tells of `snapshot`, just opened, and puts back what is kept for it if it is the `first`.
+    fn opened_first(
+        &self,
+        window: &str,
+        snapshot: &DocumentSnapshot,
+        first: bool,
+    ) -> Result<DocumentInfo> {
+        for hook in lock(&self.opened.0).iter() {
+            hook(window, snapshot);
+        }
+        let document = self.described(snapshot);
         if first
             && !snapshot.dirty
             && let Some(restorer) = self.recovery.restorer.get()
@@ -464,11 +485,15 @@ impl Documents {
 
     /// Every open document.
     pub fn open_documents(&self) -> Vec<OpenDocument> {
-        let opened: Vec<(String, Vec<DocumentId>)> = lock(&self.shadows)
-            .opened
-            .iter()
-            .map(|(window, ids)| (window.clone(), ids.clone()))
-            .collect();
+        let (opened, opening) = {
+            let shadows = lock(&self.shadows);
+            let opened: Vec<(String, Vec<DocumentId>)> = shadows
+                .opened
+                .iter()
+                .map(|(window, ids)| (window.clone(), ids.clone()))
+                .collect();
+            (opened, shadows.opening.clone())
+        };
         let mut documents: Vec<OpenDocument> = Vec::new();
         for (window, ids) in opened {
             for id in ids {
@@ -487,6 +512,7 @@ impl Documents {
                     path,
                     version: snapshot.version,
                     dirty: snapshot.dirty,
+                    opening: opening.contains(&id),
                     windows: vec![window.clone()],
                 });
             }

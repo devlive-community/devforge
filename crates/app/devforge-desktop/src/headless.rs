@@ -93,10 +93,11 @@ impl Shell for NoShell {
         if !self.pages.remove(window) {
             return Err(unavailable());
         }
-        lock(&self.projects).remove(window);
+        // Its unsaved changes are kept for its project, which must still be known.
         if let Some(core) = self.core.get().and_then(Weak::upgrade) {
             core.window_closed(window);
         }
+        lock(&self.projects).remove(window);
         Ok(())
     }
 
