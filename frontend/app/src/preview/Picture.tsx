@@ -8,9 +8,15 @@ import { useTranslation } from "react-i18next";
 
 const [LEAST, MOST, STEP] = [0.05, 32, 1.25];
 /** Light and dark squares, so what is transparent can be told. */
-const SQUARES = {
+export const SQUARES = {
   backgroundImage: "repeating-conic-gradient(var(--df-active) 0 25%, transparent 0 50%)",
   backgroundSize: "16px 16px",
+};
+
+/** How large the picture `base64` writes is, for people. */
+export const pictureSize = (base64: string) => {
+  const bytes = (base64.length * 3) / 4;
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 };
 
 export function Picture({ url, name, detail }: { url: string; name: string; detail?: string }) {

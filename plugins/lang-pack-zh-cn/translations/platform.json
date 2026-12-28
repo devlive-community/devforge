@@ -518,7 +518,7 @@
       }
     },
     "diff": {
-      "invalid": "比较的内容缺少文本"
+      "invalid": "比较的内容不是两段文本，也不是两张图片"
     },
     "annotations": {
       "unknown": "没有这个注解器：{annotator}",
@@ -2077,7 +2077,19 @@
   "diff": {
     "title": "比较",
     "identical": "两侧内容相同",
-    "unchanged": "{count} 行未改动"
+    "unchanged": "{count} 行未改动",
+    "picture": {
+      "way": "比较方式",
+      "beside": "并排",
+      "swipe": "滑动",
+      "fade": "叠加",
+      "difference": "差异",
+      "part": "新图片显示的比例",
+      "before": "修改前的图片",
+      "after": "修改后的图片",
+      "none": "没有图片",
+      "unreadable": "无法显示这张图片"
+    }
   },
   "merge": {
     "title": "合并",

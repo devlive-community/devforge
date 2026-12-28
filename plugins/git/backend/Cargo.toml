@@ -17,6 +17,7 @@ name = "devforge-git"
 path = "src/main.rs"
 
 [dependencies]
+base64 = "0.23"
 devforge-base.workspace = true
 devforge-process-sdk.workspace = true
 regex.workspace = true

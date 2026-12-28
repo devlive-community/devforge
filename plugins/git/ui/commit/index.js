@@ -9,6 +9,9 @@
 // `stash {root, message, paths}`. The code says `changed {root}` after it wrote to a repository; the window also looks again every
 // few seconds while it is shown, and when the IDE window gets the focus.
 
+/** A side of a comparison: a text, or a picture that may not be there. */
+const sideOf = (given) => (typeof given === "string" ? { text: given } : { picture: given });
+
 export default function define(sdk) {
   const { React, ui } = sdk;
   const h = React.createElement;
@@ -620,8 +623,8 @@ export default function define(sdk) {
           setError(null);
           sdk.showDiff({
             title: sdk.t("commit.diff.title", { path: change.path }),
-            left: { title: sdk.t("commit.diff.head"), text: answer.before },
-            right: { title: sdk.t("commit.diff.now"), text: answer.after },
+            left: { title: sdk.t("commit.diff.head"), ...sideOf(answer.before) },
+            right: { title: sdk.t("commit.diff.now"), ...sideOf(answer.after) },
           });
         },
         (failed) => setError(failure(failed)),

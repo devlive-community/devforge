@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { crc32, deflateSync } from "node:zlib";
 
 import type { Page } from "playwright-core";
 
@@ -445,6 +446,71 @@ test("changes are copied as a patch, and it is applied after a look at it", asyn
     await toolWindow(page, "Git Log");
     await fromMenu(page, "Say goodbye", "Copy as Patch");
     await page.waitForFunction(async () => /Subject: \[PATCH\] Say goodbye[^]*\+goodbye/.test(await navigator.clipboard.readText()));
+  } finally {
+    await app.close();
+  }
+});
+
+/** A PNG file of `size` by `size` points in one color, with a white square of `hole` in it. */
+function png(size: number, [r, g, b]: [number, number, number], hole: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const ends = Buffer.alloc(8);
+    ends.writeUInt32BE(data.length, 0);
+    ends.writeUInt32BE(crc32(body), 4);
+    return Buffer.concat([ends.subarray(0, 4), body, ends.subarray(4)]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(size, 0);
+  head.writeUInt32BE(size, 4);
+  head.set([8, 2], 8);
+  const rows = Array.from({ length: size }, (_, y) => [0, ...Array.from({ length: size }, (_, x) => (x < hole && y < hole ? [255, 255, 255] : [r, g, b])).flat()]);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.from(rows.flat()))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("a picture is compared with the one committed", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    writeFileSync(join(project, "icon.png"), png(32, [220, 40, 40], 8));
+    git("add", "icon.png");
+    git("commit", "-q", "-m", "Draw an icon");
+    writeFileSync(join(project, "icon.png"), png(48, [40, 90, 220], 24));
+    await app.reload();
+    await toolWindow(page, "Commit");
+    const commit = page.getByRole("region", { name: "Commit", exact: true });
+    await commit.getByText("icon.png").dblclick();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText(/^32 × 32 · /).waitFor();
+    await dialog.getByText(/^48 × 48 · /).waitFor();
+    const shot = async (name: string) => {
+      if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, `pictures-${name}.png`) });
+    };
+    assert.equal(await dialog.getByRole("img").count(), 2);
+    await shot("beside");
+    await dialog.getByRole("tab", { name: "Swipe" }).click();
+    const part = dialog.getByRole("slider", { name: "How much of the new picture is shown" });
+    const box = await part.boundingBox();
+    if (!box) throw new Error("the slider has no place");
+    await page.mouse.click(box.x + box.width / 4, box.y + box.height / 2);
+    assert.equal(await part.getAttribute("aria-valuenow"), "25");
+    await shot("swipe");
+    await dialog.getByRole("tab", { name: "Overlay" }).click();
+    await part.focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await part.getAttribute("aria-valuenow"), "30");
+    await shot("overlay");
+    await dialog.getByRole("tab", { name: "Difference" }).click();
+    await part.waitFor({ state: "detached" });
+    await shot("difference");
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    // The commit that added it has nothing to compare it with.
+    await toolWindow(page, "Git Log");
+    await row(page, "Draw an icon").first().click();
+    await log(page).getByText("icon.png").dblclick();
+    await dialog.getByText("No picture").waitFor();
+    assert.ok(await dialog.getByRole("tab", { name: "Swipe" }).isDisabled());
   } finally {
     await app.close();
   }

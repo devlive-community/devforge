@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
@@ -57,16 +59,54 @@ pub fn text_of(path: &str, bytes: Vec<u8>) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// The changed file `path` in the last commit and now: `{path, state, before, after}`.
+/// The media type of the picture `path` names; `None` for a file that is none, or has a text.
+fn picture_type(path: &str) -> Option<&'static str> {
+    let ending = path.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match ending.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        _ => return None,
+    })
+}
+
+/// One side of a comparison of the file `path`, `bytes` being `None` where it is not there: its
+/// text, or `{type, data}` (base64) for a picture, `null` where there is none.
+pub fn side_of(path: &str, bytes: Option<Vec<u8>>) -> Result<Value> {
+    let Some(media) = picture_type(path) else {
+        return Ok(Value::String(bytes.map_or_else(
+            || Ok(String::new()),
+            |bytes| text_of(path, bytes),
+        )?));
+    };
+    match bytes {
+        None => Ok(Value::Null),
+        Some(bytes) if bytes.len() > MAX_COMPARED => {
+            Err(Error::new("git.too-large").with("path", path))
+        }
+        Some(bytes) => Ok(json!({ "type": media, "data": BASE64.encode(bytes) })),
+    }
+}
+
+/// The changed file `path` in the last commit and now: `{path, state, before, after}`, each as
+/// [`side_of`] gives it.
 pub fn compare(git: &Git, root: &Path, path: &str) -> Result<Value> {
     let status = status(git, root)?;
     let change = chosen(&status, &[path.to_string()])?[0];
     let before = if change.in_head() {
         let old = change.orig.as_deref().unwrap_or(&change.path);
         let spec = format!("HEAD:{old}");
-        text_of(old, git.run(root, &["cat-file", "blob", &spec], None)?)?
+        // A picture that was another kind of file, or the other way round, is what it is now.
+        side_of(
+            &change.path,
+            Some(git.run(root, &["cat-file", "blob", &spec], None)?),
+        )?
     } else {
-        String::new()
+        side_of(&change.path, None)?
     };
     let after = match file_in(root, &change.path) {
         Some(file) if file.is_file() => {
@@ -75,9 +115,9 @@ pub fn compare(git: &Git, root: &Path, path: &str) -> Result<Value> {
                     .with("path", change.path.clone())
                     .with("reason", e.to_string())
             })?;
-            text_of(&change.path, bytes)?
+            side_of(&change.path, Some(bytes))?
         }
-        _ => String::new(),
+        _ => side_of(&change.path, None)?,
     };
     Ok(json!({
         "path": change.path,

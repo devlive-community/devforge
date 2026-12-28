@@ -234,3 +234,32 @@ fn a_commit_names_the_issue_of_its_branch() {
         .expect("config");
     assert_eq!(issue_of(&git, root, "main"), None);
 }
+
+#[test]
+fn pictures_are_compared_as_pictures() {
+    let Some((temp, git)) = repository() else {
+        return;
+    };
+    let root = temp.path();
+    std::fs::write(root.join("new.PNG"), [137u8, 80, 0, 1]).expect("picture");
+    let compared = compare(&git, root, "new.PNG").expect("compare");
+    assert_eq!(compared["before"], Value::Null);
+    assert_eq!(
+        compared["after"],
+        json!({ "type": "image/png", "data": "iVAAAQ==" })
+    );
+    git.run(root, &["add", "-A"], None).expect("add");
+    git.run(root, &["commit", "-q", "-m", "picture"], None)
+        .expect("commit");
+    let at = crate::history::compare_at(&git, root, &head(&git, root), "new.PNG", None);
+    assert_eq!(at.expect("compare")["after"]["data"], "iVAAAQ==");
+    std::fs::remove_file(root.join("new.PNG")).expect("remove");
+    let gone = compare(&git, root, "new.PNG").expect("compare");
+    assert_eq!(gone["before"]["type"], "image/png");
+    assert_eq!(gone["after"], Value::Null);
+}
+
+fn head(git: &Git, root: &Path) -> String {
+    let head = git.text(root, &["rev-parse", "HEAD"], None).expect("head");
+    head.trim().to_string()
+}

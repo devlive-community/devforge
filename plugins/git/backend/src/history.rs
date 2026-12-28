@@ -390,12 +390,12 @@ pub fn details(git: &Git, root: &Path, hash: &str) -> Result<Value> {
     }))
 }
 
-/// The text of `path` at `revision`; empty when it is not there.
-fn blob(git: &Git, root: &Path, revision: &str, path: &str) -> Result<String> {
+/// What the file `path` held at `revision`; `None` when it is not there.
+fn blob(git: &Git, root: &Path, revision: &str, path: &str) -> Result<Option<Vec<u8>>> {
     let spec = format!("{revision}:{path}");
     match git.run(root, &["cat-file", "blob", &spec], None) {
-        Ok(bytes) => crate::ops::text_of(path, bytes),
-        Err(error) if error.code() == "git.failed" => Ok(String::new()),
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.code() == "git.failed" => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -418,10 +418,13 @@ pub fn compare_at(
     let before = if has_parent {
         blob(git, root, &parent, orig.unwrap_or(path))?
     } else {
-        String::new()
+        None
     };
     let after = blob(git, root, hash, path)?;
-    Ok(json!({ "before": before, "after": after }))
+    Ok(json!({
+        "before": crate::ops::side_of(path, before)?,
+        "after": crate::ops::side_of(path, after)?,
+    }))
 }
 
 #[cfg(test)]

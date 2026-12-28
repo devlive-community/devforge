@@ -16,3 +16,13 @@ test("titles default to empty", () => {
     right: { title: "Now", text: "b" },
   });
 });
+
+test("two pictures are compared, one of which may be missing", () => {
+  const picture = { type: "image/png", data: "iVBORw0KGgo=" };
+  const request = { title: "a.png", left: { title: "", picture: null }, right: { title: "Now", picture } };
+  assert.deepEqual(diffRequest(request), request);
+  assert.equal(diffRequest({ left: { picture: null }, right: { picture: null } }), null);
+  assert.equal(diffRequest({ left: { text: "a" }, right: { picture } }), null);
+  assert.equal(diffRequest({ left: { picture }, right: { picture: { type: "text/html", data: "" } } }), null);
+  assert.equal(diffRequest({ left: { picture }, right: { picture: { type: "image/png", data: '"onload' } } }), null);
+});

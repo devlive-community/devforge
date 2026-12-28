@@ -33,6 +33,12 @@ export interface BackendApi {
   on(topic: string, handler: (data: unknown) => void): () => void;
 }
 
+/**
+ * One side of a comparison: a text, or a picture as its media type and base64, `null` where there
+ * is none (hosts from 0.3.0).
+ */
+export type DiffSide = { title?: string; text: string } | { title?: string; picture: { type: string; data: string } | null };
+
 /** What a module gets from the host. */
 export interface PluginUiSdk {
   /** Version of this interface. */
@@ -56,9 +62,10 @@ export interface PluginUiSdk {
   backend: BackendApi;
   /**
    * Shows two texts side by side in a dialog with what changed between them marked: `left` as
-   * it was, `right` as it is. Throws `diff.invalid` when a side has no text.
+   * it was, `right` as it is, both texts or both pictures. Throws `diff.invalid` when they are
+   * neither.
    */
-  showDiff(request: { title?: string; left: { title?: string; text: string }; right: { title?: string; text: string } }): void;
+  showDiff(request: { title?: string; left: DiffSide; right: DiffSide }): void;
   /**
    * Opens the file at `path` in the editor, showing `at` (zero-based line, UTF-16 columns
    * `[from, to)`) when given.

@@ -44,6 +44,8 @@ A warning sign beside the encoding means that some of the file cannot be read in
 
 Pictures open in a tab of their own: PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO files up to 10 MB, inside the project. Zoom with the buttons, or with `Cmd/Ctrl` and the mouse wheel.
 
+Compare two versions of a picture where you compare other files: in the Commit and Git Log windows, or with **Edit > Compare With File**. **Side by side** shows both, **Swipe** uncovers one over the other as you drag, **Overlay** lets one show through, and **Difference** is black wherever they are the same. The size in points and in bytes of each stands above it.
+
 CSV and TSV files can show a table beside the text, and SVG files their drawing: click the eye at the top right of the editor. In a table, click a column’s name to order by it, type to filter, and click a row to go to its line. The table is for reading; change the values in the text.
 
 ## Colors

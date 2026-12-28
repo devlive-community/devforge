@@ -518,7 +518,7 @@
       }
     },
     "diff": {
-      "invalid": "The comparison has no text to show"
+      "invalid": "The comparison has neither two texts nor two pictures to show"
     },
     "annotations": {
       "unknown": "No such annotator: {annotator}",
@@ -2077,7 +2077,19 @@
   "diff": {
     "title": "Compare",
     "identical": "The two sides are the same",
-    "unchanged": "{count} unchanged lines"
+    "unchanged": "{count} unchanged lines",
+    "picture": {
+      "way": "How they are compared",
+      "beside": "Side by side",
+      "swipe": "Swipe",
+      "fade": "Overlay",
+      "difference": "Difference",
+      "part": "How much of the new picture is shown",
+      "before": "The picture before",
+      "after": "The picture after",
+      "none": "No picture",
+      "unreadable": "This picture cannot be shown"
+    }
   },
   "merge": {
     "title": "Merge",

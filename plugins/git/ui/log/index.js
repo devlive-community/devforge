@@ -23,6 +23,9 @@
 // {root, command}`, `bisectHalt` and `bisectEnd {root}` (bisect.rs); `bisected` tells that the
 // command has ended.
 
+/** A side of a comparison: a text, or a picture that may not be there. */
+const sideOf = (given) => (typeof given === "string" ? { text: given } : { picture: given });
+
 export default function define(sdk) {
   const { React, ui } = sdk;
   const h = React.createElement;
@@ -475,8 +478,8 @@ export default function define(sdk) {
           const short = commit.slice(0, 8);
           sdk.showDiff({
             title: file.path,
-            left: { title: sdk.t("log.diff.before", { commit: short }), text: answer.before },
-            right: { title: sdk.t("log.diff.after", { commit: short }), text: answer.after },
+            left: { title: sdk.t("log.diff.before", { commit: short }), ...sideOf(answer.before) },
+            right: { title: sdk.t("log.diff.after", { commit: short }), ...sideOf(answer.after) },
           });
         },
         (failed) => setError(failure(failed)),

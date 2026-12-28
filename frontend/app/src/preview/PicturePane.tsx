@@ -6,12 +6,7 @@ import { useEffect, useState } from "react";
 import { core } from "../dfp.ts";
 import type { Tab } from "../editor/layout.ts";
 import { errorText } from "../errors.ts";
-import { Picture } from "./Picture.tsx";
-
-const sizeOf = (base64: string) => {
-  const bytes = (base64.length * 3) / 4;
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-};
+import { Picture, pictureSize } from "./Picture.tsx";
 
 export function PicturePane({ tab, visible }: { tab: Tab; visible: boolean }) {
   const { path, name } = tab.document;
@@ -40,7 +35,7 @@ export function PicturePane({ tab, visible }: { tab: Tab; visible: boolean }) {
   return (
     <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !visible && "hidden")}>
       {found && !error ? (
-        <Picture url={`data:${found.type};base64,${found.data}`} name={name} detail={sizeOf(found.data)} />
+        <Picture url={`data:${found.type};base64,${found.data}`} name={name} detail={pictureSize(found.data)} />
       ) : (
         <div className="flex flex-1 items-center justify-center bg-bg">{error ? <Empty title={error} /> : <Spinner />}</div>
       )}
