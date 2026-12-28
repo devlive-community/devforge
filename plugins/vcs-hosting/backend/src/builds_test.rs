@@ -11,8 +11,8 @@ fn each_service_is_asked_at_its_addresses() {
     let github = api(Service::GitHub, "github.com");
     let url = |call: Result<Call>| call.expect("call").url;
     assert_eq!(
-        url(github.builds("o/r", Some("fix/a b"))),
-        "https://api.github.com/repos/o/r/actions/runs?per_page=50&branch=fix%2Fa%20b"
+        url(github.builds("o/r", Some(Of::Branch("fix/a b")))),
+        "https://api.github.com/repos/o/r/actions/runs?per_page=100&branch=fix%2Fa%20b"
     );
     assert_eq!(
         url(github.log("o/r", "7")),
@@ -25,7 +25,7 @@ fn each_service_is_asked_at_its_addresses() {
     let gitlab = api(Service::GitLab, "gitlab.com");
     assert_eq!(
         url(gitlab.builds("g/s/p", None)),
-        "https://gitlab.com/api/v4/projects/g%2Fs%2Fp/pipelines?per_page=50"
+        "https://gitlab.com/api/v4/projects/g%2Fs%2Fp/pipelines?per_page=100"
     );
     assert!(url(gitlab.jobs("g/p", "9")).ends_with("/pipelines/9/jobs?per_page=100"));
     assert!(url(gitlab.log("g/p", "3")).ends_with("/jobs/3/trace"));
@@ -124,4 +124,29 @@ fn only_the_end_of_a_long_log_is_kept() {
     assert!(cut);
     assert_eq!(lines.len(), MAX_LINES);
     assert_eq!(lines[0].text, "3");
+}
+
+#[test]
+fn the_builds_of_a_commit_are_told_together() {
+    let run = |id: u64, name: &str, sha: &str, conclusion: &str| json!({ "id": id, "name": name, "head_sha": sha, "event": "push", "status": "completed", "conclusion": conclusion });
+    let answer = json!({ "workflow_runs": [
+        run(4, "ci", "a", "success"),
+        run(3, "docs", "a", "skipped"),
+        run(2, "ci", "a", "failure"),
+        run(1, "ci", "b", "failure"),
+    ] });
+    let told = checks(builds(Service::GitHub, &answer));
+    let ids = |sha: &str| {
+        told[sha]
+            .builds
+            .iter()
+            .map(|b| b.id.clone())
+            .collect::<Vec<_>>()
+    };
+    // The older run of the same workflow no longer counts.
+    assert_eq!(
+        (told["a"].state, ids("a")),
+        ("success", vec!["4".into(), "3".into()])
+    );
+    assert_eq!((told["b"].state, ids("b")), ("failed", vec!["1".into()]));
 }

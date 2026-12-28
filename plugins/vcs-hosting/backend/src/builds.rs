@@ -2,11 +2,14 @@
 //! the jobs of one, a job's log, and starting the failed ones again or stopping a build.
 //! Gitee has no such API (`vcs-hosting.builds-unsupported`).
 
+use std::collections::BTreeMap;
+
 use devforge_base::{Error, Result};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::api::{Api, Call};
+use crate::places::Place;
 use crate::remote::{Service, encode};
 
 /// The most lines of a log the window shows: its end, where a failure is.
@@ -32,6 +35,20 @@ pub struct Build {
     pub updated: String,
 }
 
+/// What builds are asked for.
+#[derive(Debug, Clone, Copy)]
+pub enum Of<'a> {
+    Branch(&'a str),
+    Revision(&'a str),
+}
+
+/// How the builds of one commit went: together as their most telling state, and each one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Checks {
+    pub state: &'static str,
+    pub builds: Vec<Build>,
+}
+
 /// One job of a build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +71,17 @@ pub struct Line {
     pub text: String,
     /// `error`, `warning`, `group` (the heading of what follows) or empty.
     pub kind: &'static str,
+    /// The files of the project it names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<Place>,
+}
+
+fn line(text: impl Into<String>, kind: &'static str) -> Line {
+    Line {
+        text: text.into(),
+        kind,
+        places: Vec::new(),
+    }
 }
 
 /// The service's words for a state as `queued`, `running`, `success`, `failed`, `cancelled`,
@@ -105,17 +133,19 @@ impl Api {
         }
     }
 
-    /// The project's newest builds, of `branch` only when given.
-    pub fn builds(&self, project: &str, branch: Option<&str>) -> Result<Call> {
+    /// The project's newest builds, only those `of` a branch or a commit when given.
+    pub fn builds(&self, project: &str, of: Option<Of>) -> Result<Call> {
         let at = self.builds_url(project)?;
-        let (list, of) = match self.service {
-            Service::GitLab => ("pipelines", "ref"),
-            _ => ("runs", "branch"),
+        let (list, branch, revision) = match self.service {
+            Service::GitLab => ("pipelines", "ref", "sha"),
+            _ => ("runs", "branch", "head_sha"),
         };
-        let only = branch
-            .map(|b| format!("&{of}={}", encode(b)))
-            .unwrap_or_default();
-        Ok(self.call("GET", format!("{at}/{list}?per_page=50{only}"), None))
+        let only = match of {
+            Some(Of::Branch(name)) => format!("&{branch}={}", encode(name)),
+            Some(Of::Revision(hash)) => format!("&{revision}={}", encode(hash)),
+            None => String::new(),
+        };
+        Ok(self.call("GET", format!("{at}/{list}?per_page=100{only}"), None))
     }
 
     fn build_url(&self, project: &str, build: &str) -> Result<String> {
@@ -209,6 +239,38 @@ pub fn builds(service: Service, answer: &Value) -> Vec<Build> {
         .iter()
         .map(|value| build(service, value))
         .collect()
+}
+
+/// The builds of each commit among `builds`, newest first; of one that ran more than once for
+/// the same reason only the last counts.
+pub fn checks(builds: Vec<Build>) -> BTreeMap<String, Checks> {
+    let mut found: BTreeMap<String, Checks> = BTreeMap::new();
+    for build in builds {
+        let of = found
+            .entry(build.revision.clone())
+            .or_insert_with(|| Checks {
+                state: "skipped",
+                builds: Vec::new(),
+            });
+        let again = |b: &Build| b.name == build.name && b.event == build.event;
+        if !of.builds.iter().any(again) {
+            of.builds.push(build);
+        }
+    }
+    const TELLING: &[&str] = &[
+        "failed",
+        "running",
+        "queued",
+        "waiting",
+        "cancelled",
+        "success",
+        "skipped",
+    ];
+    for of in found.values_mut() {
+        let is = |state: &&&str| of.builds.iter().any(|b| b.state == **state);
+        of.state = TELLING.iter().find(is).copied().unwrap_or("skipped");
+    }
+    found
 }
 
 /// The jobs in the order they run.
@@ -315,15 +377,9 @@ pub fn lines(service: Service, log: &str) -> (Vec<Line>, bool) {
                 heading => heading.to_string(),
             };
             if !name.is_empty() {
-                found.push(Line {
-                    text: heading,
-                    kind: "group",
-                });
+                found.push(self::line(heading, "group"));
             } else if !shown.trim().is_empty() && !shown.starts_with("section_") {
-                found.push(Line {
-                    text: shown,
-                    kind: "",
-                });
+                found.push(self::line(shown, ""));
             }
             continue;
         }
@@ -344,7 +400,7 @@ pub fn lines(service: Service, log: &str) -> (Vec<Line>, bool) {
             None if shown.starts_with("ERROR: ") => (shown, "error"),
             None => (shown, ""),
         };
-        found.push(Line { text, kind });
+        found.push(self::line(text, kind));
     }
     let cut = found.len().saturating_sub(MAX_LINES);
     found.drain(..cut);

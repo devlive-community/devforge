@@ -287,6 +287,8 @@ pub struct Pull {
     /// The branch it brings in, and the one it goes into.
     pub source: String,
     pub target: String,
+    /// Its last commit, which builds are for.
+    pub revision: String,
     pub url: String,
     pub created: String,
     pub updated: String,
@@ -368,6 +370,11 @@ pub fn pull(service: Service, value: &Value) -> Pull {
             text(value, &["target_branch"])
         } else {
             text(value, &["base", "ref"])
+        },
+        revision: if gitlab {
+            text(value, &["sha"])
+        } else {
+            text(value, &["head", "sha"])
         },
         url: text(value, &[if gitlab { "web_url" } else { "html_url" }]),
         created: text(value, &["created_at"]),

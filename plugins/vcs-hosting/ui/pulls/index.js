@@ -6,8 +6,9 @@
 //
 // It asks the plugin's code (backend/src/lib.rs): `repositories`, `pulls {root, remote, all}`,
 // `pull {root, remote, number, rows}`, `review {..}`, `comment {.., body}`, `checkout {..}`, `links {root, remote,
-// path?}`, `signIn {root, remote, token}` and `signOut {root, remote}`.
+// path?}`, `checks {root, remote, revision?}`, `signIn {root, remote, token}` and `signOut {root, remote}`.
 
+import { defineBuild } from "./build.js";
 import { defineReview } from "./review.js";
 import { defineShared } from "./shared.js";
 
@@ -19,6 +20,30 @@ export default function define(sdk) {
   const shared = defineShared(sdk);
   const { failure, formatDate, keyOf, centered, muted, toolbar, prose, SignIn, Conversation } = shared;
   const { Files, Verdict, Merge } = defineReview(sdk, shared);
+  const { Dot, Build } = defineBuild(sdk, shared);
+
+  /** The builds of a pull request's last commit: one of them, chosen above when there are more. */
+  function Checks({ repository, checks, error, onChanged }) {
+    const [chosen, setChosen] = useState(null);
+    if (error) return h(ui.Empty, { title: error });
+    if (!checks) return h("div", { style: centered }, h(ui.Spinner, null));
+    if (checks.builds.length === 0) return h(ui.Empty, { title: sdk.t("pulls.noChecks") });
+    const build = checks.builds.find((b) => b.id === chosen) || checks.builds.find((b) => b.state === checks.state) || checks.builds[0];
+    return h(
+      "div",
+      { style: { display: "flex", flexDirection: "column", height: "100%" } },
+      checks.builds.length > 1
+        ? h(
+            "div",
+            { role: "listbox", "aria-label": sdk.t("pulls.checksOf"), style: { display: "flex", flexWrap: "wrap", gap: 4, padding: "6px 8px", borderBottom: "1px solid var(--df-border)", flexShrink: 0 } },
+            checks.builds.map((b) =>
+              h("div", { key: b.id, role: "option", "aria-selected": b === build, onClick: () => setChosen(b.id), style: { display: "flex", alignItems: "center", gap: 6, padding: "3px 8px", borderRadius: 6, fontSize: 12, cursor: "default", background: b === build ? "var(--df-active)" : undefined } }, h(Dot, { state: b.state }), b.name || `#${b.number}`),
+            ),
+          )
+        : null,
+      h("div", { style: { flex: 1, minHeight: 0 } }, h(Build, { key: build.id, repository, id: build.id, onChanged })),
+    );
+  }
   const STATE_TONE = { open: "success", merged: "primary", closed: "neutral" };
 
   function Detail({ repository, number, onChanged }) {
@@ -30,6 +55,8 @@ export default function define(sdk) {
     // The comments on lines and who approved: `null` until they are there.
     const [review, setReview] = useState(null);
     const [asking, setAsking] = useState(null);
+    const [checks, setChecks] = useState(null);
+    const [checksError, setChecksError] = useState(null);
     const [again, setAgain] = useState(0);
 
     useEffect(() => {
@@ -48,6 +75,24 @@ export default function define(sdk) {
         live = false;
       };
     }, [repository.root, repository.remote, repository.signedIn, number, again]);
+
+    const revision = detail && detail.pull.revision;
+    const loadChecks = useCallback(() => {
+      if (!revision) return undefined;
+      let live = true;
+      sdk.backend.call("checks", { root: repository.root, remote: repository.remote, revision }).then(
+        (answer) => {
+          if (!live) return;
+          setChecks(answer.checks[revision] || { state: null, builds: [] });
+          setChecksError(null);
+        },
+        (e) => live && setChecksError(failure(e)),
+      );
+      return () => {
+        live = false;
+      };
+    }, [repository.root, repository.remote, repository.signedIn, revision]);
+    useEffect(loadChecks, [loadChecks]);
 
     if (error) return h(ui.Empty, { title: error });
     if (!detail) return h("div", { style: centered }, h(ui.Spinner, null));
@@ -80,6 +125,7 @@ export default function define(sdk) {
         onReply: (thread, comment) => setThreads((all) => all.map((t) => (t.id === thread.id ? { ...t, comments: [...t.comments, comment] } : t))),
       });
     if (tab === "files") content = changes();
+    else if (tab === "checks") content = h(Checks, { repository, checks, error: checksError, onChanged: loadChecks });
     else if (tab === "conversation")
       content = h(Conversation, {
         method: "comment",
@@ -137,6 +183,7 @@ export default function define(sdk) {
           { value: "description", label: sdk.t("pulls.description") },
           { value: "files", label: detail.files ? sdk.t("pulls.files", { count: detail.files.length }) : sdk.t("pulls.filesUnknown") },
           { value: "conversation", label: detail.comments ? sdk.t("pulls.conversation", { count: comments.length }) : sdk.t("pulls.conversationUnknown") },
+          ...(repository.service === "gitee" ? [] : [{ value: "checks", label: sdk.t("pulls.checks"), icon: checks && checks.state ? h(Dot, { state: checks.state }) : undefined }]),
         ],
       }),
       h("div", { style: { flex: 1, minHeight: 0, overflow: "auto" } }, content),
@@ -154,6 +201,8 @@ export default function define(sdk) {
     const [signingIn, setSigningIn] = useState(false);
     const [notice, setNotice] = useState(null);
     const [reload, setReload] = useState(0);
+    // How the newest builds went, by commit; what fails here is told in the pull request itself.
+    const [checks, setChecks] = useState({});
 
     const loadRepositories = useCallback(() => {
       setError(null);
@@ -186,6 +235,19 @@ export default function define(sdk) {
         live = false;
       };
     }, [repository, all, reload]);
+
+    useEffect(() => {
+      setChecks({});
+      if (!repository || repository.service === "gitee") return undefined;
+      let live = true;
+      sdk.backend.call("checks", { root: repository.root, remote: repository.remote }).then(
+        (answer) => live && setChecks(answer.checks),
+        () => undefined,
+      );
+      return () => {
+        live = false;
+      };
+    }, [repository, reload]);
 
     // After a merge or a review: the list as it is now, without a spinner in between.
     const refreshQuietly = () =>
@@ -274,6 +336,7 @@ export default function define(sdk) {
           h(
             "div",
             { style: { display: "flex", alignItems: "center", gap: 6 } },
+            checks[pull.revision] ? h(Dot, { state: checks[pull.revision].state }) : null,
             h("span", { style: { flex: 1, minWidth: 0, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, pull.title),
             pull.draft ? h(ui.Badge, null, sdk.t("pulls.draft")) : null,
             pull.state !== "open" ? h(ui.Badge, { tone: STATE_TONE[pull.state] }, sdk.t(`pulls.state.${pull.state}`)) : null,

@@ -23,6 +23,9 @@
 //! - `comment` (`{root, remote, number, body}`) → the comment added;
 //! - `checkout` (`{root, remote, number}`) → `{branch}`: the pull request's commits as the
 //!   branch `pr/<n>` (`mr/<n>` on GitLab);
+//! - `checks` (`{root, remote, revision?}`) → `{checks: {<commit>: {state, builds}}}`: how the
+//!   newest builds went, or all those of a commit; `buildLog` tells the files a line names as
+//!   `places` (see [`places`]);
 //! - `issues` (`{root, remote, all, mine}`) → `{issues: [..]}`, open ones unless `all`, those
 //!   assigned to the user signed in with `mine`; `issue` (`{root, remote, number}`) → `{issue,
 //!   comments, commentsError, started}`, `started` the branch made for it, or null;
@@ -39,6 +42,7 @@ pub mod api;
 pub mod builds;
 pub mod git;
 pub mod issues;
+pub mod places;
 pub mod remote;
 pub mod reviews;
 
@@ -51,7 +55,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::api::{Api, Call, State};
+use crate::builds::Of;
 use crate::git::Git;
+use crate::places::Files;
 use crate::remote::{address, service_of};
 use crate::reviews::{Method, Place, Refs, Verdict};
 
@@ -299,6 +305,14 @@ struct BuildsArgs {
     /// Whether to list only those of the branch checked out.
     #[serde(default)]
     current: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChecksArgs {
+    #[serde(flatten)]
+    target: Target,
+    /// The commit to tell about; the newest builds, whatever they are for, without one.
+    revision: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -643,12 +657,23 @@ pub fn handle(
             let args: BuildsArgs = parse(params)?;
             let at = hosted(project, &args.target, git, host)?;
             let branch = git.branch(&at.root);
-            let of = branch.as_deref().filter(|_| args.current);
+            let of = branch.as_deref().filter(|_| args.current).map(Of::Branch);
             let answer = ask(host, &at.host, at.api.builds(&at.project, of)?)?;
             Ok(json!({
                 "builds": builds::builds(at.api.service, &answer),
                 "branch": branch,
             }))
+        }
+        "checks" => {
+            let args: ChecksArgs = parse(params)?;
+            let at = hosted(project, &args.target, git, host)?;
+            if at.api.service == crate::remote::Service::Gitee {
+                return Ok(json!({ "checks": {} }));
+            }
+            let of = args.revision.as_deref().map(Of::Revision);
+            let answer = ask(host, &at.host, at.api.builds(&at.project, of)?)?;
+            let found = builds::builds(at.api.service, &answer);
+            Ok(json!({ "checks": builds::checks(found) }))
         }
         "build" => {
             let args: BuildArgs = parse(params)?;
@@ -668,8 +693,14 @@ pub fn handle(
                 return Err(Error::new("vcs-hosting.log-sign-in").with("host", at.host.clone()));
             }
             let (log, end) = log_of(host, &at.host, &call)?;
-            let (lines, cut) = builds::lines(at.api.service, &log);
-            Ok(json!({ "lines": lines, "cut": cut || end }))
+            let (mut lines, cut) = builds::lines(at.api.service, &log);
+            // Without the list of files the log is shown as well, only nothing leads anywhere.
+            let kept = git.run(&at.root, &["ls-files", "-z"]).unwrap_or_default();
+            let files = Files::new(&at.project, kept.split('\0'));
+            for line in &mut lines {
+                line.places = files.places(&line.text);
+            }
+            Ok(json!({ "root": at.root, "lines": lines, "cut": cut || end }))
         }
         "buildAgain" | "buildStop" => {
             let args: BuildArgs = parse(params)?;

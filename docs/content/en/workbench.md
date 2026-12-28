@@ -20,7 +20,7 @@ To work on two branches at once, click the branch in the status bar and choose *
 
 ## Pull requests
 
-The **Pull Requests** tool window lists the pull requests of a repository on GitHub, GitLab or Gitee. **View changes…** shows the changed files; click a file to read its changes, and the plus sign beside a line to comment on that line. Comments of others appear below their lines, and you can reply there on GitHub and GitLab.
+The **Pull Requests** tool window lists the pull requests of a repository on GitHub, GitLab or Gitee. **View changes…** shows the changed files; click a file to read its changes, and the plus sign beside a line to comment on that line. Comments of others appear below their lines, and you can reply there on GitHub and GitLab. A dot before a pull request on GitHub or GitLab tells how the builds of its last commit went; its **Checks** tab shows them with their jobs and logs.
 
 **Review…** approves the pull request, or asks for changes on GitHub. **Merge…** offers the ways of merging the service has. If the service refuses, for example because a check still runs, the dialog tells you why. Sign in first to comment, review or merge.
 
@@ -42,7 +42,7 @@ After the line the cursor is on, the editor shows who last changed it, when, and
 
 ## CI builds
 
-The **CI Builds** tool window lists what GitHub Actions and GitLab CI ran for the repository, of the current branch unless you clear that. Choose a build to see its jobs and their logs: a failed job is shown first, at its first error. Signed in, you can run failed jobs again and stop a running build, and a running build is refreshed by itself. GitHub shows logs only to users who have signed in; Gitee offers no such interface.
+The **CI Builds** tool window lists what GitHub Actions and GitLab CI ran for the repository, of the current branch unless you clear that. Choose a build to see its jobs and their logs: a failed job is shown first, at its first error. Click a file of the project that the log names to open it at that line. Signed in, you can run failed jobs again and stop a running build, and a running build is refreshed by itself. GitHub shows logs only to users who have signed in; Gitee offers no such interface.
 
 ## Tool windows and the editor
 
