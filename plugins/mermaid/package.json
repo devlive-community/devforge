@@ -1,0 +1,15 @@
+{
+  "name": "@devforge/plugin-mermaid",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Development tooling of the Mermaid plugin; the plugin package is plugin.toml, locales/ and ui/",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "devDependencies": {
+    "mermaid": "13.0.0"
+  }
+}

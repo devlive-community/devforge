@@ -6,5 +6,6 @@ packages:
   - plugins/jupyter
   - plugins/hex
   - plugins/keymaps
+  - plugins/mermaid
   - plugins/tables
   - plugins/vim

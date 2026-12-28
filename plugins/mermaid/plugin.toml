@@ -1,0 +1,20 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.mermaid"
+name = "plugin.mermaid.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.3.0, <2.0.0"
+
+# The Mermaid diagrams of Markdown previews and AI answers, and Mermaid files, as pictures.
+[[extensions."org.devlive.devforge.platform.codeBlock"]]
+id = "mermaid"
+languages = ["mermaid"]
+extensions = [".mmd", ".mermaid"]
+module = "ui/mermaid/index.js"
+
+[permissions]
+ui = ["ui-module"]

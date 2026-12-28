@@ -30,6 +30,8 @@ Typing `(` or `,` in a call shows the parameters of the methods it may call, the
 
 In a Markdown file, the eye at the top right of the editor (or **Window > Preview Markdown**) shows the text as it reads, beside the editor. The preview follows what you type and scrolls with it. Links to headings and to files of the project work, and web addresses open in your browser. Pictures in the project are shown; pictures from the web are not loaded, and their description appears instead.
 
+Install the **Mermaid Diagrams** plugin from the marketplace to see `mermaid` code blocks as diagrams, here and in what the AI answers. A diagram follows what you type and the theme. When it cannot be drawn, the reason is shown below the last picture. Files that end in `.mmd` or `.mermaid` have a preview of their own, with buttons to enlarge it.
+
 ## Encoding and line separators
 
 The status bar shows how the file in front is stored: its line separators (LF, CRLF, or CR) and its encoding. Files that are not UTF-8 are read as GBK when they look like Chinese text, and as windows-1252 otherwise. Saving keeps the file as it was stored.
