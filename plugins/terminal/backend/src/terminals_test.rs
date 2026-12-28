@@ -23,6 +23,7 @@ fn terminals(program: &str, args: &[&str]) -> (Terminals, Events) {
     let command = ShellCommand {
         program: program.into(),
         args: args.iter().map(ToString::to_string).collect(),
+        ..ShellCommand::default()
     };
     (Terminals::with_emit(command, emit), events)
 }
@@ -63,7 +64,7 @@ fn runs_in_the_folder_and_reports_the_exit_code() {
     let folder = tempfile::tempdir().expect("folder");
     let (terminals, events) = terminals("/bin/sh", &["-c", "pwd; printf \"$TERM\"; exit 3"]);
     let info = terminals
-        .create("w1", Some(folder.path().to_path_buf()), 80, 24)
+        .create("w1", Some(folder.path().to_path_buf()), 80, 24, None)
         .expect("create");
     assert_eq!(info.title, "sh");
     // A fast machine may have seen the shell end before the terminal was handed back.
@@ -86,7 +87,10 @@ fn runs_in_the_folder_and_reports_the_exit_code() {
 #[test]
 fn a_replay_holds_what_was_produced() {
     let (terminals, events) = terminals("/bin/sh", &["-c", "printf one"]);
-    let id = terminals.create("w1", None, 80, 24).expect("create").id;
+    let id = terminals
+        .create("w1", None, 80, 24, None)
+        .expect("create")
+        .id;
     wait(&events, |events| exited(events).is_some());
     let replay = terminals.replay("w1", id).expect("replay");
     let text = String::from_utf8(STANDARD.decode(&replay.data).expect("base64")).expect("utf-8");
@@ -98,7 +102,10 @@ fn a_replay_holds_what_was_produced() {
 #[test]
 fn takes_input_and_stops_when_closed() {
     let (terminals, events) = terminals("/bin/cat", &[]);
-    let id = terminals.create("w1", None, 80, 24).expect("create").id;
+    let id = terminals
+        .create("w1", None, 80, 24, None)
+        .expect("create")
+        .id;
     terminals.write("w1", id, "ping\n").expect("write");
     terminals.resize("w1", id, 120, 40).expect("resize");
     // The terminal echoes what was typed, then cat prints it.
@@ -117,6 +124,7 @@ fn another_program_opens_in_a_terminal_of_its_own() {
     let command = ShellCommand {
         program: "/bin/echo".into(),
         args: vec!["from a container".into()],
+        ..ShellCommand::default()
     };
     let info = terminals
         .open("w1", &command, "web-1".into(), None)
@@ -137,7 +145,10 @@ fn another_program_opens_in_a_terminal_of_its_own() {
 #[test]
 fn terminals_belong_to_their_window() {
     let (terminals, _events) = terminals("/bin/cat", &[]);
-    let id = terminals.create("w1", None, 80, 24).expect("create").id;
+    let id = terminals
+        .create("w1", None, 80, 24, None)
+        .expect("create")
+        .id;
     assert!(terminals.list("w2").is_empty());
     let error = terminals.write("w2", id, "x").expect_err("other window");
     assert_eq!(error.code(), "pty.unknown");
@@ -152,7 +163,9 @@ fn terminals_belong_to_their_window() {
 #[test]
 fn a_missing_program_cannot_start() {
     let (terminals, _events) = terminals("/no/such/shell", &[]);
-    let error = terminals.create("w1", None, 80, 24).expect_err("missing");
+    let error = terminals
+        .create("w1", None, 80, 24, None)
+        .expect_err("missing");
     assert_eq!(error.code(), "pty.spawn-failed");
 }
 
@@ -165,7 +178,10 @@ fn the_scrollback_keeps_the_latest_output() {
             "i=0; while [ $i -lt 9000 ]; do printf '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde\\n'; i=$((i+1)); done; printf END",
         ],
     );
-    let id = terminals.create("w1", None, 80, 24).expect("create").id;
+    let id = terminals
+        .create("w1", None, 80, 24, None)
+        .expect("create")
+        .id;
     wait(&events, |events| exited(events).is_some());
     let replay = terminals.replay("w1", id).expect("replay");
     let bytes = STANDARD.decode(&replay.data).expect("base64");
@@ -189,7 +205,10 @@ fn the_latest_is_the_terminal_of_the_project_that_said_something_last() {
     let (terminals, events) = terminals("/bin/cat", &[]);
     let open = |dir: &tempfile::TempDir| {
         let cwd = Some(dir.path().to_path_buf());
-        terminals.create("w1", cwd, 80, 24).expect("create").id
+        terminals
+            .create("w1", cwd, 80, 24, None)
+            .expect("create")
+            .id
     };
     let (first, _second, elsewhere) = (open(&project), open(&project), open(&other));
     let say = |id: u64, word: &str| {

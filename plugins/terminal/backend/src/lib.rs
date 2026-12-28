@@ -32,6 +32,7 @@ use crate::plain::last_lines;
 
 /// The lines of a terminal `@terminal` brings at most.
 const CONTEXT_LINES: usize = 200;
+const SHELL_INTEGRATION: &str = "terminal.shellIntegration";
 
 /// The terminal plugin as the IDE runs it.
 #[derive(Debug)]
@@ -156,7 +157,11 @@ impl Plugin for TerminalPlugin {
             "create" => {
                 let p: CreateParams = params(value)?;
                 let cwd = p.cwd.or_else(|| caller.project.clone());
-                to_value(terminals.create(window, cwd, p.cols, p.rows)?)
+                let known = host.settings(&[SHELL_INTEGRATION]).unwrap_or_default();
+                let scripts = std::env::var_os("DEVFORGE_PLUGIN_DATA")
+                    .filter(|_| known.get(SHELL_INTEGRATION) != Some(&Value::Bool(false)))
+                    .map(|data| Path::new(&data).join("shell"));
+                to_value(terminals.create(window, cwd, p.cols, p.rows, scripts.as_deref())?)
             }
             "list" => to_value(terminals.list(window)),
             "replay" => {
@@ -193,6 +198,7 @@ impl Plugin for TerminalPlugin {
             let command = ShellCommand {
                 program: p.program,
                 args: p.args,
+                env: Vec::new(),
             };
             to_value(
                 self.terminals(host)

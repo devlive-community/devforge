@@ -89,3 +89,55 @@ test("a file named in the terminal opens at its line, and terminals stand side b
     await app.close();
   }
 });
+
+test("the terminal marks how commands ended, goes between them and follows the folder", async () => {
+  const app = await open({ "deep/inner/notes.txt": "one\ntwo\n" });
+  const { page } = app;
+  try {
+    await toolWindow(page, "Terminal");
+    const panel = page.getByRole("region", { name: "Terminal", exact: true });
+    const screens = panel.locator("[data-terminal]:visible");
+    const rows = screens.locator(".xterm-rows");
+    await rows.getByText(/\S/).first().waitFor();
+    const run = async (command: string) => {
+      await page.keyboard.type(command);
+      await page.keyboard.press("Enter");
+    };
+    await run("cd deep/inner");
+    await panel.getByRole("img", { name: "Succeeded" }).first().waitFor();
+    await run("(exit 3)");
+    const failed = panel.getByRole("img", { name: "Failed with code 3" });
+    await failed.waitFor();
+
+    // Named from the folder gone to.
+    await run("echo at ./no''tes.txt:2");
+    const line = rows.locator(":scope > div").filter({ hasText: /^at \.\/notes\.txt:2/ });
+    await line.waitFor();
+    const box = (await line.boundingBox())!;
+    await page.mouse.move(box.x + 60, box.y + box.height / 2);
+    await page.mouse.move(box.x + 70, box.y + box.height / 2);
+    await panel.locator(".xterm-cursor-pointer").first().waitFor();
+    await page.mouse.click(box.x + 70, box.y + box.height / 2);
+    await page.getByRole("tab", { name: "notes.txt" }).waitFor();
+
+    await screens.locator(".xterm-screen").click();
+    await run("seq 1 200");
+    await rows.getByText("200", { exact: true }).waitFor();
+    await failed.waitFor({ state: "hidden" });
+    await panel.getByRole("button", { name: "Previous Command" }).click();
+    await rows.locator(":scope > div").first().filter({ hasText: "seq 1 200" }).waitFor();
+    await panel.getByRole("button", { name: "Previous Command" }).click();
+    await rows.locator(":scope > div").first().filter({ hasText: "echo at" }).waitFor();
+    await panel.getByRole("button", { name: "Next Command" }).click();
+    await rows.locator(":scope > div").first().filter({ hasText: "seq 1 200" }).waitFor();
+
+    // One beside it starts in the same folder.
+    await panel.getByRole("button", { name: "Split Terminal" }).click();
+    const right = screens.nth(1);
+    await right.locator(".xterm-rows").getByText(/\S/).first().waitFor();
+    await run("ls");
+    await right.getByText("notes.txt").first().waitFor();
+  } finally {
+    await app.close();
+  }
+});

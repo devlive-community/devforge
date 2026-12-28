@@ -37,3 +37,12 @@ id = "terminal"
 mention = "terminal"
 title = "terminal.context"
 impl = "context"
+
+[settings]
+
+[[settings.properties]]
+key = "shellIntegration"
+type = "boolean"
+default = true
+title = "settings.shellIntegration"
+description = "settings.shellIntegration.hint"

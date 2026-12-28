@@ -181,21 +181,22 @@ impl Terminals {
             .ok_or_else(|| Error::new("pty.unknown").with("pty", id.to_string()))
     }
 
-    /// Starts the shell for `window` in `cwd` if it is a folder, else in the home folder.
+    /// Starts the shell for `window` in `cwd` if it is a folder, else in the home folder. With
+    /// `scripts`, a folder to keep them in, it tells the panel about its commands (see
+    /// [`ShellCommand::integrated`]).
     pub fn create(
         &self,
         window: &str,
         cwd: Option<PathBuf>,
         cols: u16,
         rows: u16,
+        scripts: Option<&Path>,
     ) -> Result<TerminalInfo> {
-        self.start(
-            window,
-            &self.command,
-            self.command.title(),
-            cwd,
-            (cols, rows),
-        )
+        let command = scripts.map_or_else(
+            || self.command.clone(),
+            |folder| self.command.integrated(folder),
+        );
+        self.start(window, &command, self.command.title(), cwd, (cols, rows))
     }
 
     /// Starts `command` for `window` in a terminal called `title`, and tells the panel about it
@@ -235,6 +236,9 @@ impl Terminals {
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         command.env("TERM_PROGRAM", "DevForge");
+        for (name, value) in &shell.env {
+            command.env(name, value);
+        }
         // Apps started from the desktop often have no locale; shells then mangle UTF-8.
         if std::env::var_os("LANG").is_none() && !cfg!(windows) {
             command.env("LANG", "en_US.UTF-8");

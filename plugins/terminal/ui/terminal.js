@@ -12,6 +12,7 @@
 import { FitAddon } from "./vendor/addon-fit.mjs";
 import { Terminal } from "./vendor/xterm.mjs";
 import { lineAt, rangeOf } from "./links.js";
+import { followShell } from "./marks.js";
 import { NO_TABS, add as addTabs, focus, remove, resize, split, tabOf } from "./tabs.js";
 import { terminalTheme } from "./theme.js";
 
@@ -83,6 +84,8 @@ function icon(React, path) {
 const PLUS = "M12 5v14M5 12h14";
 const CLOSE = "M18 6 6 18M6 6l12 12";
 const SPLIT = "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 4v16";
+const UP = "m18 15-6-6-6 6";
+const DOWN = "m6 9 6 6 6-6";
 const PROMPT = "m4 17 6-6-6-6M12 19h8";
 
 /** @param {PluginUiSdk} sdk */
@@ -100,6 +103,9 @@ export default function define(sdk) {
     return text === key ? t("error.unknown", { code }) : text;
   };
   const report = (/** @type {unknown} */ reason) => ui["toast"]({ title: describe(reason), tone: "danger" });
+
+  /** The commands of each terminal shown, to go through. @type {Map<number, ReturnType<typeof followShell>>} */
+  const shells = new Map();
 
   /** A new terminal, in a tab of its own or to the right of the one `beside`. @param {number | null} [beside] */
   async function newTerminal(beside = null) {
@@ -171,11 +177,29 @@ export default function define(sdk) {
         theme: terminalTheme(root()),
         // Prompts made for a dark screen stay readable on a light one.
         minimumContrastRatio: 4.5,
+        // For the marks beside commands.
+        allowProposedApi: true,
       });
       const fit = new FitAddon();
       terminal.loadAddon(fit);
       terminal.open(parent);
       term.current = terminal;
+      const start = info.cwd;
+      const shell = followShell(terminal, {
+        title: (code) => (code === 0 ? t("terminal.succeeded") : t("terminal.failed", { code })),
+        // A terminal beside this one starts where this one is.
+        onFolder: (cwd) => store.set((state) => ({ terminals: state.terminals.map((known) => (known.id === id && known.cwd !== cwd ? { ...known, cwd } : known)) })),
+      });
+      shells.set(id, shell);
+      terminal.attachCustomKeyEventHandler((event) => {
+        const up = event.key === "ArrowUp";
+        const jump = (event.metaKey !== event.ctrlKey) && !event.altKey && !event.shiftKey && (up || event.key === "ArrowDown");
+        // A program with a screen of its own gets its keys.
+        if (!jump || terminal.buffer.active.type !== "normal" || !shell.any()) return true;
+        event.preventDefault();
+        if (event.type === "keydown") shell.go(up ? -1 : 1);
+        return false;
+      });
 
       // Output: the kept scrollback, then live output from where it ended, until the shell
       // ends. Events that arrive before the replay wait for it.
@@ -272,7 +296,7 @@ export default function define(sdk) {
         provideLinks(y, callback) {
           const { text, cells } = lineAt(terminal.buffer.active, y);
           if (text === "") return callback(undefined);
-          sdk.linksIn(text, info.cwd).then(
+          sdk.linksIn(text, shell.folderAt(y - 1) ?? start).then(
             (links) =>
               callback(
                 links.flatMap(({ start, end, open }) => {
@@ -308,6 +332,7 @@ export default function define(sdk) {
         parent.removeEventListener("focusin", used);
         linked.dispose();
         typing.dispose();
+        shells.delete(id);
         terminal.dispose();
         term.current = null;
       };
@@ -468,6 +493,9 @@ export default function define(sdk) {
         h(ui["IconButton"], { size: "sm", label: t("terminal.new"), icon: icon(React, PLUS), onClick: () => void newTerminal() }),
         active !== null &&
           h(ui["IconButton"], { size: "sm", label: t("terminal.split"), icon: icon(React, SPLIT), onClick: () => void newTerminal(active) }),
+        active !== null && h("span", { style: { flex: 1 } }),
+        active !== null && h(ui["IconButton"], { size: "sm", label: t("terminal.previous"), icon: icon(React, UP), onClick: () => shells.get(active)?.go(-1) }),
+        active !== null && h(ui["IconButton"], { size: "sm", label: t("terminal.next"), icon: icon(React, DOWN), onClick: () => shells.get(active)?.go(1) }),
       ),
       body,
     );

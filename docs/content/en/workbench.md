@@ -64,6 +64,8 @@ Search Everywhere, Find in Files and the code indexes cover the project’s own 
 
 The terminal plugin provides interactive sessions in the project window. Files and web addresses in a terminal's output open with a click; while a program such as an editor uses the mouse itself, hold `Cmd` or `Ctrl`. The split button beside the tabs opens another terminal to the right, and the border between them can be dragged.
 
+In zsh, bash, and fish, a green or red bar beside a command says how it ended; rest the mouse on it to read the exit code. `Cmd+Up` and `Cmd+Down` (`Ctrl+Up` and `Ctrl+Down` on Windows and Linux) or the arrows on the right go to the command before and after. File names are found from the folder a command ran in, and a split terminal starts in the folder of the one beside it. Your own shell configuration is read as usual. To do without, turn off **Follow the shell** in the settings of the Terminal plugin and open a new terminal.
+
 Long operations, including project imports and downloads, run as background tasks. Open the tasks panel from the status bar to see progress and task details. Tasks that can be cancelled offer a cancellation control.
 
 The bell in the status bar lists the notifications shown since the window opened, with the newest first. A red dot means that a warning or an error was shown since you last opened the list. You can copy a notification, and use its button where that still makes sense later, such as opening a settings page.
