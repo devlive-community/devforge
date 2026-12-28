@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isMarkdown, pathFrom } from "./paths.ts";
+import { isMarkdown, pathFrom, pictureMarkdown } from "./paths.ts";
 
 test("addresses lead from the document's folder, or the project's", () => {
   const from = (address: string) => pathFrom("/w/shop/docs/guide.md", "/w/shop", address);
@@ -14,4 +14,9 @@ test("addresses lead from the document's folder, or the project's", () => {
   }
   assert.equal(pathFrom("C:\\w\\docs\\a.md", "C:\\w", "../b.png"), "C:/w/b.png");
   assert.ok(isMarkdown("/w/README.MD") && !isMarkdown("/w/cmd"));
+});
+
+test("a picture is written so that its address holds", () => {
+  assert.deepEqual(pictureMarkdown("images/My Cat (1).png", ""), { text: "![](images/My%20Cat%20%281%29.png)", cursor: 2 });
+  assert.deepEqual(pictureMarkdown("images/a.png", "A [x]"), { text: "![A  x](images/a.png)", cursor: 21 });
 });

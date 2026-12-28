@@ -572,6 +572,7 @@
       "trash-failed": "移到废纸篓失败：{reason}"
     },
     "files": {
+      "picture-invalid": "只能放入不超过 {limit} MB 的图片",
       "not-an-image": "{path} 不是可以显示的图片",
       "no-project": "此窗口没有打开项目",
       "outside-project": "{path} 不在项目中",

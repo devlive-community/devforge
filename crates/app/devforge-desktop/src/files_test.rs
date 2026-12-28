@@ -291,6 +291,37 @@ fn pictures_of_the_project_alone_are_shown() {
 }
 
 #[test]
+fn a_picture_for_a_document_is_saved_beside_it() {
+    let f = fixture();
+    let readme = f.root.join("README.md");
+    let save = |document: &Path, name: &str| f.files.save_picture(WINDOW, document, name, &[1, 2]);
+    assert_eq!(
+        save(&readme, "image.png").expect("save"),
+        "images/README.png"
+    );
+    assert_eq!(
+        save(&readme, "image.png").expect("save"),
+        "images/README-2.png"
+    );
+    assert_eq!(
+        save(&readme, "My Cat.jpg").expect("save"),
+        "images/My Cat.jpg"
+    );
+    assert_eq!(
+        std::fs::read(f.root.join("images/README.png")).expect("read"),
+        [1, 2]
+    );
+    // Where the others are.
+    std::fs::create_dir_all(f.root.join("docs/assets")).expect("folder");
+    let guide = f.root.join("docs/guide.md");
+    std::fs::write(&guide, "").expect("write");
+    assert_eq!(save(&guide, "image.gif").expect("save"), "assets/guide.gif");
+    let code = |name: &str| save(&guide, name).expect_err("refused").code().to_string();
+    assert_eq!(code("run.sh"), "files.picture-invalid");
+    assert_eq!(code("../../x.png"), "file.name-invalid");
+}
+
+#[test]
 fn copies_go_into_a_folder_under_names_of_their_own() {
     let f = fixture();
     let readme = f.root.join("README.md");

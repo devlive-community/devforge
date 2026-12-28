@@ -25,3 +25,11 @@ export function pathFrom(path: string, project: string, address: string): string
   }
   return start + parts.join("/");
 }
+
+/** The picture at `path`, called `alt`, as a document has it, and where its name is typed. */
+export function pictureMarkdown(path: string, alt: string): { text: string; cursor: number } {
+  const address = path.split("/").map((part) => encodeURIComponent(part).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"))).join("/");
+  const name = alt.replace(/[[\]\r\n]+/g, " ").trim();
+  const text = `![${name}](${address})`;
+  return { text, cursor: name === "" ? 2 : text.length };
+}

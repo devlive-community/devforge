@@ -11,10 +11,12 @@
 //! `{path}`; `files/move {paths, folder}` → `{paths}`; `files/copy {paths, folder}` → `{paths}`, a
 //! copy getting a name of its own where its name is taken; `files/trash {paths}`;
 //! `files/reveal {path}`; `files/image {path}` → `{type, data}` (base64), a picture of the
-//! project for a page to show.
+//! project for a page to show; `files/savePicture {document, name, data}` → `{path}`, a picture
+//! put into a document: saved in a folder beside it, `path` relative to the document.
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -36,6 +38,9 @@ const FORBIDDEN: &[char] = &['<', '>', ':', '"', '|', '?', '*', '\0', '\\'];
 
 /// The largest picture a page is given.
 pub const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+
+/// Where the pictures of a document are looked for beside it; the first is made for them.
+const PICTURE_FOLDERS: [&str; 5] = ["images", "image", "img", "assets", "pictures"];
 
 /// The media type of the picture at `path`; `None` when its name is no picture's.
 pub fn picture_type(path: &Path) -> Option<&'static str> {
@@ -395,6 +400,69 @@ impl Files {
         Ok((media, bytes))
     }
 
+    /// Saves the picture `bytes` for `document`, in the folder beside it that has pictures
+    /// already, or in `images`. It is called `name`, or after the document when that says
+    /// nothing. Returns its path from the document's folder.
+    pub fn save_picture(
+        &self,
+        window: &str,
+        document: &Path,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<String> {
+        let invalid =
+            || Error::new("files.picture-invalid").with("limit", MAX_IMAGE_BYTES / (1024 * 1024));
+        let (root, document) = self.inside(window, document)?;
+        let too_large = u64::try_from(bytes.len()).is_ok_and(|size| size > MAX_IMAGE_BYTES);
+        if picture_type(Path::new(name)).is_none() || bytes.is_empty() || too_large {
+            return Err(invalid());
+        }
+        let beside = document.parent().unwrap_or(&root).to_path_buf();
+        let kept = PICTURE_FOLDERS
+            .iter()
+            .map(|folder| beside.join(folder))
+            .find(|folder| folder.is_dir());
+        let folder = kept.unwrap_or_else(|| beside.join(PICTURE_FOLDERS[0]));
+        // A folder that is a link may lead out of the project.
+        if folder.exists() {
+            self.inside(window, &folder)?;
+        }
+        fs::create_dir_all(&folder).map_err(|e| io("file.create-failed", &folder, &e))?;
+        let (stem, extension) = name.rsplit_once('.').ok_or_else(invalid)?;
+        // What browsers call a picture that was never a file.
+        let stem = if stem == "image" {
+            document
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        } else {
+            stem.to_string()
+        };
+        let mut number = 1;
+        let path = loop {
+            let name = match number {
+                1 => format!("{stem}.{extension}"),
+                n => format!("{stem}-{n}.{extension}"),
+            };
+            let name = segments(&name, false)?.concat();
+            let path = folder.join(name);
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            {
+                Ok(mut file) => {
+                    file.write_all(bytes)
+                        .map_err(|e| io("file.create-failed", &path, &e))?;
+                    break path;
+                }
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => number += 1,
+                Err(e) => return Err(io("file.create-failed", &path, &e)),
+            }
+        };
+        Ok(relative(&beside, &path))
+    }
+
     /// Shows `path` in the system's file manager.
     pub fn reveal(&self, window: &str, path: &Path) -> Result<()> {
         let (_, path) = self.inside(window, path)?;
@@ -478,6 +546,23 @@ impl Files {
             let params: PathParams = from_value(params)?;
             let (media, bytes) = this.image(&label, &params.path)?;
             Ok(json!({ "type": media, "data": BASE64.encode(bytes) }))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/savePicture", move |params, _context| {
+            #[derive(Deserialize)]
+            struct Params {
+                document: PathBuf,
+                name: String,
+                data: String,
+            }
+            let params: Params = from_value(params)?;
+            let bytes = BASE64.decode(&params.data).map_err(|e| {
+                Error::new("file.unreadable")
+                    .with("path", params.name.as_str())
+                    .with("reason", e.to_string())
+            })?;
+            let path = this.save_picture(&label, &params.document, &params.name, &bytes)?;
+            Ok(json!({ "path": path }))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("files/reveal", move |params, _context| {

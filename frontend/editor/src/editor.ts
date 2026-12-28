@@ -37,6 +37,7 @@ import {
   toggleBreakpoint,
 } from "./breakpoints.ts";
 import { macroGroup, macroRecorder, noteChange, noteCommand, noteUndo } from "./macro.ts";
+import { pastedPictures } from "./pictures.ts";
 import { type Bookmark, bookmarks, currentBookmarks, sameBookmarks, setBookmarks, toggleBookmark } from "./bookmarks.ts";
 import { DecorationLayers, admission, decorations } from "./decorations.ts";
 import {
@@ -164,6 +165,8 @@ export interface EditorOptions {
   onError?: (reason: unknown) => void;
   /** Gets a key pressed in the text before the editor acts on it; true when it was for it. */
   onKey?: (event: KeyboardEvent) => boolean;
+  /** Keeps a pasted picture; resolves with what stands for it in the text, `cursor` in it. */
+  onPastePicture?: ((picture: File, selected: string) => Promise<{ text: string; cursor: number } | null>) | undefined;
   /** The document's language servers, if the page reaches them. */
   language?: LanguageProvider;
   /** Text suggested at the cursor, if the page asks plugins for it. */
@@ -547,6 +550,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     macroRecorder(),
     options.language ? language(options.language, sync, options.onError ?? (() => {})) : [],
     options.inline && !options.readOnly ? inlineCompletion(options.inline, options.onError ?? (() => {})) : [],
+    options.onPastePicture && !options.readOnly ? pastedPictures(options.onPastePicture, options.onError ?? (() => {})) : [],
     // Before the editor's own keys, and after a plugin's and those of an open list.
     options.onKey ? Prec.high(EditorView.domEventHandlers({ keydown: options.onKey })) : [],
     keymap.of([

@@ -572,6 +572,7 @@
       "trash-failed": "Moving to the trash failed: {reason}"
     },
     "files": {
+      "picture-invalid": "Only a picture of up to {limit} MB can be put in",
       "not-an-image": "{path} is not a picture that can be shown",
       "no-project": "This window has no project",
       "outside-project": "{path} is outside the project",

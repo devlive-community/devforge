@@ -44,6 +44,8 @@ import type { Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
 import { windowKey } from "../keymap/connect.ts";
 import { MarkdownPreview } from "../markdown/MarkdownPreview.tsx";
+import { isMarkdown, pictureMarkdown } from "../markdown/paths.ts";
+import { savePicture } from "../markdown/pictures.ts";
 import { useDrawnFile } from "../markdown/blocks.ts";
 import { BlockPreview } from "../preview/BlockPreview.tsx";
 import { DrawingPreview } from "../preview/DrawingPreview.tsx";
@@ -292,6 +294,12 @@ export function EditorPane({
       onError: (reason) => toast({ title: errorText(reason), tone: "danger" }),
       onPath: setPath,
       onKey: windowKey,
+      onPastePicture: isMarkdown(tab.document.path)
+        ? async (picture, selected) => {
+            const path = await savePicture(tab.document.path, picture);
+            return path === null ? null : pictureMarkdown(path, selected);
+          }
+        : undefined,
       inline: {
         enabled: () => useSettings.getState().values["editor.inlineSuggestions"] !== false,
         settled: () => settled(created.sync),
