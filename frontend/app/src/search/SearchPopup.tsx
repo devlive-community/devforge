@@ -57,6 +57,8 @@ export async function connectSearch(): Promise<void> {
     },
     true,
   );
+  // Shift held for a click, twice, is choosing a range.
+  for (const type of ["pointerdown", "wheel"]) window.addEventListener(type, (event) => press(type, event.timeStamp, false), { capture: true, passive: true });
   const client = await core();
   // Goto class, file or symbol opens on its tab; search everywhere keeps the last one.
   client?.subscribe("search/open", (params) => {

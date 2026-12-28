@@ -3,6 +3,13 @@ import { test } from "node:test";
 
 import { doubleShiftDetector } from "./doubleShift.ts";
 
+test("clicks between the presses are no double press", () => {
+  const press = doubleShiftDetector(350);
+  press("Shift", 0, false);
+  press("pointerdown", 50, false);
+  assert.equal(press("Shift", 200, false), false);
+});
+
 test("two quick Shift presses fire once", () => {
   const press = doubleShiftDetector(350);
   assert.equal(press("Shift", 0, false), false);
