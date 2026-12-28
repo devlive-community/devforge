@@ -76,6 +76,7 @@ export function sdkFor(plugin: string): PluginUiSdk {
     pickFile: () => call<{ path: string | null }>("shell/pickFile", null).then((answer) => answer.path),
     pickFolder: () => call<{ path: string | null }>("shell/pickFolder", null).then((answer) => answer.path),
     saveFile: (name) => call<{ path: string | null }>("shell/saveFile", { name }).then((answer) => answer.path),
+    saveText: (name, text) => call<{ path: string | null }>("shell/saveText", { name, text }).then((answer) => answer.path),
     saveFiles: async () => {
       await sendTyping();
       await call("commands/run", { command: "platform.file.saveAll", args: null });

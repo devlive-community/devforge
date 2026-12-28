@@ -103,6 +103,8 @@ export interface PluginUiSdk {
    * path, or null when they cancel. The plugin's code writes the file.
    */
   saveFile(name: string): Promise<string | null>;
+  /** As `saveFile`, and writes `text` there. Absent on hosts before 0.3.0. */
+  saveText?(name: string, text: string): Promise<string | null>;
   /**
    * Saves every file with unsaved changes, what was typed just now included. For before
    * something reads or replaces the files on disk; rejects when one could not be saved.
