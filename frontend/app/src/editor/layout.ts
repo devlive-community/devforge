@@ -5,7 +5,7 @@
 // A preview tab shows a file in passing: opening another file in preview replaces it, and it
 // becomes a normal tab once edited or opened for good.
 
-import type { DocumentInfo } from "@devforge/editor";
+import type { DocumentInfo, TextFormat } from "@devforge/editor";
 
 export interface Tab {
   key: string;
@@ -122,6 +122,18 @@ export function relocateDocument(layout: EditorLayout, documentId: number, path:
     }),
   );
   return changed ? { ...layout, groups } : layout;
+}
+
+/** `layout` with document `documentId` stored as `format`. */
+export function reformatDocument(layout: EditorLayout, documentId: number, format: TextFormat, lossy: boolean): EditorLayout {
+  const groups = Object.fromEntries(
+    Object.entries(layout.groups).map(([id, group]) => {
+      if (!group.tabs.some((tab) => tab.document.id === documentId)) return [id, group];
+      const tabs = group.tabs.map((tab) => (tab.document.id === documentId ? { ...tab, document: { ...tab.document, format, lossy } } : tab));
+      return [id, { ...group, tabs }];
+    }),
+  );
+  return { ...layout, groups };
 }
 
 /** Removes the group `id` from the tree, its sibling taking the parent's place. */

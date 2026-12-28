@@ -18,10 +18,11 @@ use devforge_core::{
 use devforge_ext::{MessageBus, Scope};
 use devforge_protocol::{Endpoint, Router};
 use devforge_text::{TextBuffer, TextEdit, TextRange, TextSize};
-use devforge_vfs::{Scheme, Vfs, VfsChangeSet, VfsPath, decode_text};
+use devforge_vfs::{Scheme, TextFormat, Vfs, VfsChangeSet, VfsPath, decode_text, told_by_bytes};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::file_formats::{ChosenEncodings, Conversion, FORMAT};
 use crate::file_systems::View;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::text_diff::text_edits;
@@ -35,8 +36,8 @@ pub const MOVED: &str = "document/moved";
 /// Tells windows the file of a document was deleted.
 pub const DELETED: &str = "document/deleted";
 
-/// Used when a file's bytes are not valid in its detected encoding.
-const FALLBACK_ENCODING: &str = "windows-1252";
+/// How files that are not UTF-8 are read: as what their bytes look like.
+const FALLBACK_ENCODING: &str = devforge_vfs::GUESS;
 
 /// One replacement, in UTF-16 offsets of the text before the change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +60,8 @@ pub struct DocumentInfo {
     pub dirty: bool,
     /// Some bytes could not be decoded; saving would replace them.
     pub lossy: bool,
+    /// How the file is stored.
+    pub format: TextFormat,
     /// A file of a plugin's file system (see [`crate::file_systems`]): it cannot be changed.
     pub readonly: bool,
     /// The ways to show the file, when it is one of several views of the same file.
@@ -135,6 +138,7 @@ pub struct Documents {
     closed: ClosedHooks,
     saved: SavedHooks,
     recovery: Recovery,
+    encodings: std::sync::OnceLock<ChosenEncodings>,
     _scope: Arc<Scope>,
 }
 
@@ -273,6 +277,7 @@ fn info(snapshot: &DocumentSnapshot) -> DocumentInfo {
         text: snapshot.text.to_string(),
         dirty: snapshot.dirty,
         lossy: snapshot.lossy,
+        format: snapshot.format.clone(),
         readonly: read_only(&snapshot.path),
         views: Vec::new(),
     }
@@ -343,6 +348,7 @@ impl Documents {
             closed: ClosedHooks::default(),
             saved: SavedHooks::default(),
             recovery: Recovery::default(),
+            encodings: std::sync::OnceLock::new(),
             _scope: scope,
         })
     }
@@ -409,7 +415,8 @@ impl Documents {
             .get()
             .and_then(|redirect| redirect(&path))
             .unwrap_or(path);
-        let snapshot = self.manager.open(&path, FALLBACK_ENCODING)?;
+        let chosen = self.encodings.get().and_then(|kept| kept.get(&path));
+        let snapshot = self.manager.open_as(&path, chosen, FALLBACK_ENCODING)?;
         let first = {
             let mut shadows = lock(&self.shadows);
             // One only borrowed (see `borrow_file`) has not taken its unsaved changes yet.
@@ -534,15 +541,16 @@ impl Documents {
             if snapshot.dirty {
                 continue;
             }
-            let Ok(bytes) = self.vfs().read(path) else {
+            let Ok(on_disk) = self.manager.on_disk(id, FALLBACK_ENCODING) else {
                 continue;
             };
-            let on_disk = decode_text(&bytes, FALLBACK_ENCODING);
-            if on_disk.text == snapshot.text.to_string() {
+            if on_disk.text == snapshot.text.to_string() && on_disk.format == snapshot.format {
                 continue;
             }
             if let Err(error) = self.manager.reload(id, false, FALLBACK_ENCODING) {
                 tracing::debug!(code = error.code(), %path, "an open file was not reloaded");
+            } else if on_disk.format != snapshot.format {
+                self.tell_format(id);
             }
         }
     }
@@ -672,6 +680,61 @@ impl Documents {
             return Ok(());
         }
         self.manager.redo(id)
+    }
+
+    /// Remembers the encodings users choose in `chosen`.
+    pub fn set_encodings(&self, chosen: ChosenEncodings) {
+        let _ = self.encodings.set(chosen);
+    }
+
+    fn tell_format(&self, id: DocumentId) {
+        if let Some(snapshot) = self.manager.snapshot(id) {
+            let told = json!({ "id": id, "format": snapshot.format, "lossy": snapshot.lossy });
+            self.listeners.notify(FORMAT, told);
+        }
+    }
+
+    /// Reads the file of document `id` again as `encoding`, and always from now on.
+    pub fn reopen_as(&self, id: DocumentId, encoding: &str) -> Result<()> {
+        let _editing = lock(&self.editing);
+        self.manager.reopen_as(id, encoding)?;
+        self.tell_format(id);
+        match (self.encodings.get(), self.manager.snapshot(id)) {
+            (Some(kept), Some(snapshot)) => kept.set(&snapshot.path, encoding),
+            _ => Ok(()),
+        }
+    }
+
+    /// Saves document `id` stored as `conversion` says; when that fails it is as before.
+    pub fn convert(&self, id: DocumentId, conversion: &Conversion) -> Result<()> {
+        let snapshot = self
+            .manager
+            .snapshot(id)
+            .ok_or_else(|| Error::new("document.unknown").with("document", id.to_string()))?;
+        refuse_read_only(&snapshot)?;
+        let mut format = snapshot.format;
+        if let Some(encoding) = &conversion.encoding {
+            format.encoding.clone_from(encoding);
+            // UTF-16 is not told from other bytes without its mark.
+            format.bom = encoding.to_uppercase().starts_with("UTF-16");
+        }
+        format.bom = conversion.bom.unwrap_or(format.bom);
+        format.line_separator = conversion.line_separator.unwrap_or(format.line_separator);
+        let (told, encoding) = (told_by_bytes(&format), format.encoding.clone());
+        let before = self.manager.set_format(id, format)?;
+        if let Err(error) = self.save(id) {
+            let _ = self.manager.set_format(id, before);
+            return Err(error);
+        }
+        self.tell_format(id);
+        let Some(kept) = self.encodings.get() else {
+            return Ok(());
+        };
+        if told {
+            kept.forget(&snapshot.path)
+        } else {
+            kept.set(&snapshot.path, &encoding)
+        }
     }
 
     pub fn save(&self, id: DocumentId) -> Result<()> {
@@ -863,6 +926,7 @@ impl Documents {
             to_value(&this.open_requested(&label, &params.path)?)
         })?;
         crate::binary_files::serve(router)?;
+        crate::file_formats::serve(self, router)?;
         let this = Arc::clone(self);
         router.request("document/text", move |params, _context| {
             let params: OpenParams = from_value(params)?;

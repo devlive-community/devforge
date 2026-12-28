@@ -15,7 +15,10 @@ mod watch;
 
 pub use archive::ArchiveFileSystem;
 pub use devforge_base::FileId;
-pub use encoding::{DecodedText, LineSeparator, TextFormat, decode_text, encode_text};
+pub use encoding::{
+    DecodedText, GUESS, LineSeparator, TextFormat, decode_text, decode_text_as, encode_text,
+    told_by_bytes,
+};
 pub use file_table::FileTable;
 pub use local::LocalFileSystem;
 pub use path::{Scheme, VfsPath};

@@ -20,6 +20,22 @@
     "close": "Close",
     "cancel": "Cancel"
   },
+  "fileFormat": {
+    "encoding": "Encoding: {encoding}",
+    "lineSeparator": "Line separator: {separator}",
+    "choose": "File encoding",
+    "chooseSeparator": "Line separators",
+    "search": "Find an encoding",
+    "none": "No such encoding",
+    "reopen": "Read again as",
+    "convert": "Convert to",
+    "reopenHint": "Shows the file as this encoding; nothing is written.",
+    "convertHint": "Saves the file in this encoding, with its unsaved changes.",
+    "separatorHint": "Saves the file with these line separators, with its unsaved changes.",
+    "dirty": "Save or undo the changes first: reading the file again would lose them.",
+    "lossy": "Some of the file cannot be read as {encoding}. Saving would replace it.",
+    "bom": "with BOM"
+  },
   "workbench": {
     "leftStripe": "Left tool windows",
     "rightStripe": "Right tool windows",

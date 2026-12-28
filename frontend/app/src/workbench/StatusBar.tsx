@@ -1,6 +1,7 @@
 import { Tooltip } from "@devforge/ui";
 import { useTranslation } from "react-i18next";
 
+import { FileFormat } from "../editor/FileFormat.tsx";
 import { pluginText } from "../i18n.ts";
 import { IndexStatus } from "../indexing/IndexStatus.tsx";
 import { TasksIndicator } from "../tasks/TasksIndicator.tsx";
@@ -34,6 +35,7 @@ export function StatusBar({ widgets }: { widgets: StatusBarWidget[] }) {
     >
       <div className="flex min-w-0 items-center gap-1">{side("left")}</div>
       <div className="flex min-w-0 items-center gap-1">
+        <FileFormat />
         {side("right")}
         <IndexStatus />
         <TasksIndicator />

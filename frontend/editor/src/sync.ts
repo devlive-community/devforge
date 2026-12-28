@@ -29,6 +29,14 @@ export interface ChangedParams {
   dirty: boolean;
 }
 
+/** How a text file is stored. */
+export interface TextFormat {
+  /** Its WHATWG name, such as `UTF-8` or `GBK`. */
+  encoding: string;
+  bom: boolean;
+  lineSeparator: "lf" | "crLf" | "cr";
+}
+
 export interface DocumentInfo {
   id: number;
   path: string;
@@ -37,6 +45,8 @@ export interface DocumentInfo {
   text: string;
   dirty: boolean;
   lossy: boolean;
+  /** How the file is stored; missing for what is not text. */
+  format?: TextFormat;
   /** A file of a plugin's file system, such as decompiled source: it cannot be changed. */
   readonly: boolean;
   /** The ways to show the file (its source, its bytecode...) when there are several. */

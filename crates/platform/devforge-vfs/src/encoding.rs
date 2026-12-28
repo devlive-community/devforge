@@ -5,7 +5,7 @@
 //! format on save, so opening and saving a file never changes its bytes unexpectedly. Files with
 //! mixed line endings are saved with their dominant separator.
 
-use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
+use encoding_rs::{Encoding, GBK, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
 use serde::{Deserialize, Serialize};
 
 use devforge_base::{Error, Result};
@@ -58,18 +58,76 @@ pub struct DecodedText {
     pub lossy: bool,
 }
 
+/// The fallback encoding that has [`decode_text`] tell from the bytes: GBK for Chinese text,
+/// else windows-1252.
+pub const GUESS: &str = "guess";
+
+/// The encoding of `bytes`, which are not UTF-8: GBK when nearly all that is not ASCII are
+/// pairs of common Chinese characters and punctuation, else windows-1252, which takes any bytes.
+fn guess(bytes: &[u8]) -> &'static Encoding {
+    let (mut common, mut other) = (0_usize, 0_usize);
+    let mut rest = bytes;
+    while let Some((&first, after)) = rest.split_first() {
+        rest = after;
+        if first < 0x80 {
+            continue;
+        }
+        match after.first() {
+            Some(&second) if second >= 0xA1 && matches!(first, 0xA1..=0xA3 | 0xB0..=0xF7) => {
+                common += 1;
+                rest = &after[1..];
+            }
+            // The other characters of GBK, and accented letters before plain ones.
+            Some(&second) if second >= 0x40 => {
+                other += 1;
+                rest = &after[1..];
+            }
+            _ => other += 1,
+        }
+    }
+    if common > 0 && common >= other * 9 && GBK.decode_without_bom_handling(bytes).1.eq(&false) {
+        GBK
+    } else {
+        WINDOWS_1252
+    }
+}
+
 /// Decodes file bytes. Without a BOM, valid UTF-8 wins; otherwise `fallback_encoding` (a WHATWG
-/// label such as `gbk`) is used, defaulting to UTF-8 when the label is unknown.
+/// label such as `gbk`, or [`GUESS`]) is used, defaulting to UTF-8 when the label is unknown.
 pub fn decode_text(bytes: &[u8], fallback_encoding: &str) -> DecodedText {
     let (encoding, bom, body) = match Encoding::for_bom(bytes) {
         Some((encoding, bom_len)) => (encoding, true, &bytes[bom_len..]),
         None if std::str::from_utf8(bytes).is_ok() => (UTF_8, false, bytes),
+        None if fallback_encoding == GUESS => (guess(bytes), false, bytes),
         None => (
             Encoding::for_label(fallback_encoding.as_bytes()).unwrap_or(UTF_8),
             false,
             bytes,
         ),
     };
+    decoded(encoding, bom, body)
+}
+
+/// Whether [`decode_text`] finds text stored as `format` to be that by itself: UTF-8, or what
+/// begins with a byte order mark.
+pub fn told_by_bytes(format: &TextFormat) -> bool {
+    format.bom || Encoding::for_label(format.encoding.as_bytes()) == Some(UTF_8)
+}
+
+/// Decodes file bytes as `encoding` (a WHATWG label) whatever they look like; a BOM of that
+/// encoding is left out. `vfs.encoding.unknown` when there is no such encoding.
+pub fn decode_text_as(bytes: &[u8], encoding: &str) -> Result<DecodedText> {
+    let known = Encoding::for_label(encoding.as_bytes())
+        .ok_or_else(|| Error::new("vfs.encoding.unknown").with("encoding", encoding))?;
+    let bom = Encoding::for_bom(bytes).filter(|(found, _)| *found == known);
+    Ok(decoded(
+        known,
+        bom.is_some(),
+        &bytes[bom.map_or(0, |(_, length)| length)..],
+    ))
+}
+
+fn decoded(encoding: &'static Encoding, bom: bool, body: &[u8]) -> DecodedText {
     let (decoded, lossy) = encoding.decode_without_bom_handling(body);
     let line_separator = dominant_separator(&decoded);
     DecodedText {

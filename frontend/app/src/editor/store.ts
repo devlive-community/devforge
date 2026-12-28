@@ -2,7 +2,7 @@
 // routing of the core's document notifications to every editor showing a document.
 
 import { undoRefactoring } from "../refactor/store.ts";
-import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams, MacroStep, OutlineNode } from "@devforge/editor";
+import type { ChangedParams, DecorationLayers, DocumentInfo, DocumentSync, LayerParams, MacroStep, OutlineNode, TextFormat } from "@devforge/editor";
 import type { DfpError } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
 import i18next from "i18next";
@@ -36,6 +36,7 @@ import {
   open,
   pin,
   pinDocument,
+  reformatDocument,
   relocateDocument,
   setRatio,
   split,
@@ -119,7 +120,7 @@ function update(change: (layout: EditorLayout) => EditorLayout): void {
   useEditor.setState((state) => ({ layout: change(state.layout) }));
 }
 
-async function request<T>(method: string, params: unknown): Promise<T | undefined> {
+export async function request<T>(method: string, params: unknown): Promise<T | undefined> {
   const client = await core();
   if (!client) return undefined;
   try {
@@ -546,6 +547,11 @@ export async function connectEditor(): Promise<void> {
   client.subscribe("document/moved", (params) => {
     const { id, path, name } = params as { id: number; path: string; name: string };
     useEditor.setState((state) => ({ layout: relocateDocument(state.layout, id, path, name) }));
+  });
+  // A document is stored another way: read as another encoding, or converted.
+  client.subscribe("document/format", (params) => {
+    const { id, format, lossy } = params as { id: number; format: TextFormat; lossy: boolean };
+    useEditor.setState((state) => ({ layout: reformatDocument(state.layout, id, format, lossy) }));
   });
   client.subscribe("decorations/changed", (params) => {
     const layer = params as LayerParams;

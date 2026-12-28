@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use devforge_base::{Error, Result};
 use devforge_ext::{MessageBus, Topic};
 use devforge_text::{TextBuffer, TextEdit, TextRange, TextSize};
-use devforge_vfs::{TextFormat, Vfs, VfsPath, decode_text};
+use devforge_vfs::{
+    DecodedText, TextFormat, Vfs, VfsPath, decode_text, decode_text_as, encode_text, told_by_bytes,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::undo::{UndoManager, UndoableAction};
@@ -71,6 +73,15 @@ struct Document {
     format: TextFormat,
     lossy: bool,
     open_count: usize,
+    /// The encoding the user chose to read the file as; none when it is detected.
+    encoding: Option<String>,
+}
+
+/// `bytes` as the encoding the user chose, else as the one they are found to have.
+fn decoded(bytes: &[u8], chosen: Option<&str>, fallback: &str) -> DecodedText {
+    chosen
+        .and_then(|encoding| decode_text_as(bytes, encoding).ok())
+        .unwrap_or_else(|| decode_text(bytes, fallback))
 }
 
 impl Document {
@@ -130,6 +141,16 @@ impl DocumentManager {
     /// Opens `path` (or returns the already open document, counting the extra open).
     /// Undecodable bytes fall back to `fallback_encoding`.
     pub fn open(&self, path: &VfsPath, fallback_encoding: &str) -> Result<DocumentSnapshot> {
+        self.open_as(path, None, fallback_encoding)
+    }
+
+    /// Opens `path` as [`open`](Self::open) does, read as the encoding `chosen` when there is one.
+    pub fn open_as(
+        &self,
+        path: &VfsPath,
+        chosen: Option<String>,
+        fallback_encoding: &str,
+    ) -> Result<DocumentSnapshot> {
         {
             let mut state = self.lock();
             if let Some(id) = state.by_path.get(path).copied()
@@ -140,7 +161,7 @@ impl DocumentManager {
             }
         }
         let bytes = self.vfs.read(path)?;
-        let decoded = decode_text(&bytes, fallback_encoding);
+        let decoded = decoded(&bytes, chosen.as_deref(), fallback_encoding);
         let mut state = self.lock();
         // Another caller may have opened it while the file was being read.
         if let Some(id) = state.by_path.get(path).copied()
@@ -159,6 +180,7 @@ impl DocumentManager {
             format: decoded.format,
             lossy: decoded.lossy,
             open_count: 1,
+            encoding: chosen,
         };
         let snapshot = document.snapshot(id);
         state.documents.insert(id, document);
@@ -272,15 +294,15 @@ impl DocumentManager {
     /// Replaces the text with the file's current content (after an external change). A dirty
     /// document is only reloaded with `force`; undo history is cleared either way.
     pub fn reload(&self, id: DocumentId, force: bool, fallback_encoding: &str) -> Result<u64> {
-        let path = {
+        let (path, chosen) = {
             let state = self.lock();
             let document = state.documents.get(&id).ok_or_else(|| unknown(id))?;
             if document.version != document.saved_version && !force {
                 return Err(Error::new("document.dirty").with("document", id.to_string()));
             }
-            document.path.clone()
+            (document.path.clone(), document.encoding.clone())
         };
-        let decoded = decode_text(&self.vfs.read(&path)?, fallback_encoding);
+        let decoded = decoded(&self.vfs.read(&path)?, chosen.as_deref(), fallback_encoding);
         let current = self.snapshot(id).ok_or_else(|| unknown(id))?;
         let edit = TextEdit::replace(TextRange::up_to(current.text.len()), decoded.text);
         let (version, _) = self.apply(id, None, &[edit], EditOrigin::Reload)?;
@@ -291,6 +313,53 @@ impl DocumentManager {
         }
         self.undo.clear(&id.to_string());
         Ok(version)
+    }
+
+    /// The text and format of the file on disk, read as [`reload`](Self::reload) would.
+    pub fn on_disk(&self, id: DocumentId, fallback_encoding: &str) -> Result<DecodedText> {
+        let (path, chosen) = {
+            let state = self.lock();
+            let document = state.documents.get(&id).ok_or_else(|| unknown(id))?;
+            (document.path.clone(), document.encoding.clone())
+        };
+        let bytes = self.vfs.read(&path)?;
+        Ok(decoded(&bytes, chosen.as_deref(), fallback_encoding))
+    }
+
+    /// Reads the file again as `encoding`, which later reloads keep to. Refused with
+    /// `document.dirty` while there are unsaved changes.
+    pub fn reopen_as(&self, id: DocumentId, encoding: &str) -> Result<u64> {
+        let path = {
+            let state = self.lock();
+            let document = state.documents.get(&id).ok_or_else(|| unknown(id))?;
+            document.path.clone()
+        };
+        // An unknown encoding fails here, before anything changes.
+        decode_text_as(&self.vfs.read(&path)?, encoding)?;
+        let before = {
+            let mut state = self.lock();
+            let document = state.documents.get_mut(&id).ok_or_else(|| unknown(id))?;
+            if document.version != document.saved_version {
+                return Err(Error::new("document.dirty").with("document", id.to_string()));
+            }
+            document.encoding.replace(encoding.to_string())
+        };
+        self.reload(id, false, encoding).inspect_err(|_| {
+            if let Some(document) = self.lock().documents.get_mut(&id) {
+                document.encoding = before;
+            }
+        })
+    }
+
+    /// Has the document saved as `format` from now on; `vfs.encoding.unmappable` when that
+    /// cannot hold its text. Nothing is written yet. Returns the format it had.
+    pub fn set_format(&self, id: DocumentId, format: TextFormat) -> Result<TextFormat> {
+        let mut state = self.lock();
+        let document = state.documents.get_mut(&id).ok_or_else(|| unknown(id))?;
+        encode_text(&document.text.to_string(), &format)?;
+        // Read again it is read as what it is stored as now, unless its bytes tell that.
+        document.encoding = (!told_by_bytes(&format)).then(|| format.encoding.clone());
+        Ok(std::mem::replace(&mut document.format, format))
     }
 
     /// Releases one open; the document is dropped when the last one closes. Unsaved changes

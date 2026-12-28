@@ -20,6 +20,22 @@
     "close": "关闭",
     "cancel": "取消"
   },
+  "fileFormat": {
+    "encoding": "编码：{encoding}",
+    "lineSeparator": "换行符：{separator}",
+    "choose": "文件编码",
+    "chooseSeparator": "换行符",
+    "search": "查找编码",
+    "none": "没有这种编码",
+    "reopen": "重新读取为",
+    "convert": "转换为",
+    "reopenHint": "按这种编码显示文件，不写入任何内容。",
+    "convertHint": "用这种编码保存文件，未保存的修改也一起保存。",
+    "separatorHint": "用这种换行符保存文件，未保存的修改也一起保存。",
+    "dirty": "请先保存或撤销修改：重新读取文件会丢失这些修改。",
+    "lossy": "文件中有内容无法按 {encoding} 读取，保存后这些内容会被替换。",
+    "bom": "带 BOM"
+  },
   "workbench": {
     "leftStripe": "左侧工具窗口",
     "rightStripe": "右侧工具窗口",

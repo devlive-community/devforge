@@ -61,6 +61,7 @@ mod executions;
 mod file_checkers;
 mod file_decorations;
 mod file_editors;
+mod file_formats;
 mod file_systems;
 mod file_templates;
 mod files;

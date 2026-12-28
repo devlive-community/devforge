@@ -30,6 +30,16 @@ Typing `(` or `,` in a call shows the parameters of the methods it may call, the
 
 In a Markdown file, the eye at the top right of the editor (or **Window > Preview Markdown**) shows the text as it reads, beside the editor. The preview follows what you type and scrolls with it. Links to headings and to files of the project work, and web addresses open in your browser. Pictures in the project are shown; pictures from the web are not loaded, and their description appears instead.
 
+## Encoding and line separators
+
+The status bar shows how the file in front is stored: its line separators (LF, CRLF, or CR) and its encoding. Files that are not UTF-8 are read as GBK when they look like Chinese text, and as windows-1252 otherwise. Saving keeps the file as it was stored.
+
+- Select the encoding, then **Read again as**, when the text looks wrong. Nothing is written, and DevForge remembers the choice for the file. Save or undo your changes first.
+- **Convert to** saves the file in another encoding. If that encoding cannot hold some of the characters, the file stays as it is and DevForge tells you.
+- Select the line separators to save the file with others.
+
+A warning sign beside the encoding means that some of the file cannot be read in it, and that saving would replace those parts.
+
 ## Pictures, tables, and drawings
 
 Pictures open in a tab of their own: PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO files up to 10 MB, inside the project. Zoom with the buttons, or with `Cmd/Ctrl` and the mouse wheel.

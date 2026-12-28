@@ -26,6 +26,7 @@ use crate::editor_keys::EditorKeys;
 use crate::executions::Executions;
 use crate::file_checkers::{FileCheckers, with_params};
 use crate::file_editors::FileEditors;
+use crate::file_formats::ChosenEncodings;
 use crate::file_systems::FileSystems;
 use crate::files::Files;
 use crate::find_in_files::FindInFiles;
@@ -211,6 +212,7 @@ impl Core {
                 .map(|systems| systems.views_of(path))
                 .unwrap_or_default()
         });
+        documents.set_encodings(ChosenEncodings::new(Arc::clone(&store))?);
         // Unsaved changes outlive the application.
         let hot_exit = HotExit::new(
             Arc::clone(&store),

@@ -9,6 +9,7 @@ export type {
   DocumentView,
   SyncChannel,
   SyncView,
+  TextFormat,
 } from "./sync.ts";
 export {
   DEFAULT_OPTIONS,
