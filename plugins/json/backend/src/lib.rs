@@ -1,7 +1,10 @@
 //! The JSON plugin's code. It contributes the extension `json` (implementation `json`) to the
 //! platform's point `org.devlive.devforge.platform.languageStructure`, whose `analyze`
 //! (`{path, version, text}`) answers what the editor shows of the file from its syntax tree
-//! (see [`devforge_json_ide`]), checked against the file's schema (see [`devforge_json_schema`]).
+//! (see [`devforge_json_ide`]), checked against the file's schema (see [`devforge_json_schema`]),
+//! and to `languageService`: completion and hover from the schema, and where a `$ref` leads.
+
+pub mod service;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -66,6 +69,8 @@ struct AnalyzeArgs {
     #[serde(default)]
     path: String,
     text: String,
+    #[serde(default)]
+    offset: usize,
     /// A piece of JSON in a file of another language.
     #[serde(default)]
     injected: bool,
@@ -80,7 +85,11 @@ impl Plugin for JsonPlugin {
         args: Value,
     ) -> Result<Value> {
         match (implementation, method) {
-            ("json", "analyze") => {
+            ("json", "format") => {
+                let indent = indent(&cx.settings(&[INDENT_SIZE])?);
+                format(args, indent)
+            }
+            ("json", _) => {
                 let loader = self.loader.get_or_init(|| {
                     let cache = std::env::var_os("DEVFORGE_PLUGIN_DATA")
                         .map(|data| PathBuf::from(data).join("schemas"));
@@ -90,17 +99,51 @@ impl Plugin for JsonPlugin {
                     .settings(&["json.schemas", "json.schemaDownload"])
                     .map(|values| Settings::from_values(&values, "json"))
                     .unwrap_or_default();
-                analyze(loader, &settings, args)
-            }
-            ("json", "format") => {
-                let indent = indent(&cx.settings(&[INDENT_SIZE])?);
-                format(args, indent)
+                match method {
+                    "analyze" => analyze(loader, &settings, args),
+                    _ => serve(loader, &settings, method, args),
+                }
             }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),
         }
     }
+}
+
+/// `completion`, `hover` and `definition` of the language service, asked with `{path, text,
+/// offset}`.
+pub fn serve(
+    loader: &Arc<Loader>,
+    settings: &Settings,
+    method: &str,
+    args: Value,
+) -> Result<Value> {
+    let AnalyzeArgs {
+        path, text, offset, ..
+    } = serde_json::from_value(args)
+        .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
+    let asked = service::Asked {
+        loader,
+        settings,
+        path: &path,
+        text: &text,
+        offset,
+    };
+    Ok(match method {
+        "completion" => json!({ "items": service::complete(&asked) }),
+        "hover" => match service::hover(&asked) {
+            Some((markdown, span)) => {
+                json!({ "markdown": markdown, "start": span.start, "end": span.end })
+            }
+            None => Value::Null,
+        },
+        "definition" => devforge_json_ide::place::reference(&text, offset)
+            .map(|at| json!({ "path": path, "start": at.start, "end": at.end }))
+            .into_iter()
+            .collect(),
+        _ => return Err(Error::new("plugin.extension.unsupported").with("method", method)),
+    })
 }
 
 /// `analyze` of the structure point: `{path, text, injected?}` (the version is not needed) to
@@ -111,6 +154,7 @@ pub fn analyze(loader: &Arc<Loader>, settings: &Settings, args: Value) -> Result
         path,
         text,
         injected,
+        ..
     } = serde_json::from_value(args)
         .map_err(|error| Error::new("plugin.params.invalid").with("reason", error.to_string()))?;
     serde_json::to_value(structure(loader, settings, &path, &text, injected))

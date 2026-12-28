@@ -257,6 +257,30 @@ fn references_reach_definitions_ids_anchors_and_other_documents() {
 }
 
 #[test]
+fn what_no_part_of_a_schema_knows_is_not_evaluated() {
+    let schema = json!({
+        "$defs": { "base": { "properties": { "image": { "type": "string" } } } },
+        "allOf": [{ "$ref": "#/$defs/base" }],
+        "anyOf": [
+            { "required": ["build"], "properties": { "build": {}, "args": {} } },
+            { "properties": { "image": {} } },
+        ],
+        "patternProperties": { "^x-": {} },
+        "unevaluatedProperties": false,
+    });
+    let given = json!({ "image": "a", "x-mine": 1, "args": 2 });
+    assert_eq!(
+        problems(schema.clone(), given),
+        ["$.args#key json.schema.property-not-allowed name=args"]
+    );
+    let given = json!({ "image": "a", "build": ".", "args": 2 });
+    assert!(problems(schema, given).is_empty());
+    // A part that is not loaded may know the rest.
+    let far = json!({ "$ref": "https://other.example/far.json", "unevaluatedProperties": false });
+    assert!(problems(far, json!({ "a": 1 })).is_empty());
+}
+
+#[test]
 fn deprecation_is_information() {
     let mut set = SchemaSet::new();
     set.insert(

@@ -10,6 +10,7 @@ homepage.workspace = true
 publish.workspace = true
 
 [dependencies]
+devforge-json-schema.workspace = true
 devforge-parser-kit.workspace = true
 devforge-syntax.workspace = true
 devforge-yaml-parser.workspace = true

@@ -18,10 +18,14 @@ path = "src/main.rs"
 
 [dependencies]
 devforge-base.workspace = true
+devforge-json-schema.workspace = true
 devforge-process-sdk.workspace = true
 devforge-yaml-ide.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

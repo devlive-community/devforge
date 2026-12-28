@@ -323,6 +323,14 @@ The Protocol Buffers plugin, from the marketplace, colors `.proto` files, comple
 
 Types under `google/protobuf` are found when `protoc` is installed. An import that is not in the project, such as one a build tool brings, is marked but its types are not checked.
 
+## Edit JSON and YAML files
+
+JSON and YAML files are checked by their schema: keys that are not allowed, missing keys, and wrong values are marked. Keys and values are completed as you type, and pointing at a key shows what it is for. Schemas for `package.json`, GitHub Actions workflows, Compose files, and other common files come from [schemastore.org](https://www.schemastore.org); turn this off with **Download schemas** in the plugin's settings.
+
+To choose a schema yourself, write `"$schema": "./my.schema.json"` in a JSON file, begin a YAML file with `# yaml-language-server: $schema=./my.schema.json`, or add the file to **Schemas** in the settings.
+
+Command-click or Ctrl-click a YAML alias (`*name`) to go to its anchor, or a `$ref` that begins with `#/` in a JSON file to go to what it names.
+
 ## Edit TOML files
 
 The TOML plugin, from the marketplace, colors and folds `.toml` files and lock files such as `Cargo.lock`, lists their tables in the outline, and marks syntax errors and keys that are given twice.

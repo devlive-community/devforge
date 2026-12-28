@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use devforge_json_schema::{Instance, Kind as Given, Property, Span, Step};
+use devforge_json_schema::{Instance, Kind as Given, Property, Span};
 
 use crate::parse::{Document, Entry, Key, Kind, Problem, Value};
 
@@ -243,29 +243,6 @@ fn place<'a>(root: &'a mut Map, array: bool, keys: &[Key], header: Span) -> Opti
             *how = How::Header;
             Some(map)
         }
-        _ => None,
-    }
-}
-
-/// The value at `path` in `root`.
-pub fn follow<'a>(root: &'a Instance, path: &[Step]) -> Option<&'a Instance> {
-    path.iter()
-        .try_fold(root, |at, step| match (step, &at.kind) {
-            (Step::Key(name), Given::Object(properties)) => {
-                Some(&properties.iter().find(|p| p.key == *name)?.value)
-            }
-            (Step::Item(index), Given::Array(items)) => items.get(*index),
-            _ => None,
-        })
-}
-
-/// The property the last step of `path` names.
-pub fn property<'a>(root: &'a Instance, path: &[Step]) -> Option<&'a Property> {
-    let (Step::Key(name), before) = path.split_last()? else {
-        return None;
-    };
-    match &follow(root, before)?.kind {
-        Given::Object(properties) => properties.iter().find(|p| p.key == *name),
         _ => None,
     }
 }

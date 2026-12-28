@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use regex::Regex;
 use serde_json::{Map, Value};
 
-use crate::instance::{Instance, Kind, Span, number_value};
+use crate::instance::{Instance, Kind, Property, Span, number_value};
 use crate::set::SchemaSet;
 use crate::url::{resolve, split_fragment};
 
@@ -286,6 +286,105 @@ impl<'a> Validator<'a> {
             _ => {}
         }
         self.combinators(map, base, instance, refs, out);
+        if let (Some(schema), Kind::Object(properties)) =
+            (map.get("unevaluatedProperties"), &instance.kind)
+            && schema != &Value::Bool(true)
+        {
+            self.unevaluated(map, schema, base, instance, properties, refs, out);
+        }
+    }
+
+    /// `unevaluatedProperties`: like `additionalProperties`, but knowing also what the schemas
+    /// this one is made of say.
+    #[allow(clippy::too_many_arguments)]
+    fn unevaluated(
+        &self,
+        map: &'a Map<String, Value>,
+        schema: &'a Value,
+        base: &str,
+        instance: &Instance,
+        properties: &[Property],
+        refs: usize,
+        out: &mut Vec<Problem>,
+    ) {
+        let mut known = BTreeSet::new();
+        if !self.evaluated(map, base, instance, properties, refs, &mut known) {
+            return;
+        }
+        for property in properties {
+            if known.contains(&property.key) {
+                continue;
+            }
+            if schema == &Value::Bool(false) {
+                out.push(problem(
+                    property.key_span,
+                    "json.schema.property-not-allowed",
+                    vec![("name", property.key.clone())],
+                ));
+            } else {
+                self.check(schema, base, &property.value, refs, out);
+            }
+        }
+    }
+
+    /// Adds the properties `map` says something of to `known`. Whether that is all it says:
+    /// not when it takes any other property, or refers to a schema that is not there.
+    fn evaluated(
+        &self,
+        map: &'a Map<String, Value>,
+        base: &str,
+        instance: &Instance,
+        properties: &[Property],
+        refs: usize,
+        known: &mut BTreeSet<String>,
+    ) -> bool {
+        if map.contains_key("additionalProperties") || refs >= MAX_REFS {
+            return false;
+        }
+        let declared = map.get("properties").and_then(Value::as_object);
+        known.extend(declared.into_iter().flat_map(|d| d.keys().cloned()));
+        let patterns = map.get("patternProperties").and_then(Value::as_object);
+        for source in patterns.into_iter().flat_map(Map::keys) {
+            let Some(pattern) = self.pattern(source) else {
+                return false;
+            };
+            let taken = properties.iter().filter(|p| pattern.is_match(&p.key));
+            known.extend(taken.map(|p| p.key.clone()));
+        }
+        // What applies to the same value, with the base its references are resolved by.
+        let mut parts: Vec<(&'a Value, String, usize)> = Vec::new();
+        if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
+            let Some((schema, base)) = self.set.lookup(&resolve(base, reference)) else {
+                return false;
+            };
+            parts.push((schema, base, refs + 1));
+        }
+        let accepts = |schema: &'a Value| self.trial(schema, base, instance, refs).is_empty();
+        let mut here: Vec<&'a Value> = Vec::new();
+        let list = |key: &str| map.get(key).and_then(Value::as_array).into_iter().flatten();
+        here.extend(list("allOf"));
+        here.extend(list("anyOf").chain(list("oneOf")).filter(|s| accepts(s)));
+        if let Some(condition) = map.get("if") {
+            if accepts(condition) {
+                here.push(condition);
+                here.extend(map.get("then"));
+            } else {
+                here.extend(map.get("else"));
+            }
+        }
+        let dependent = map.get("dependentSchemas").and_then(Value::as_object);
+        for (name, schema) in dependent.into_iter().flatten() {
+            if properties.iter().any(|p| p.key == *name) {
+                here.push(schema);
+            }
+        }
+        parts.extend(here.into_iter().map(|s| (s, base.to_string(), refs)));
+        parts.into_iter().all(|(schema, base, refs)| {
+            schema.as_object().is_none_or(|part| {
+                !part.contains_key("unevaluatedProperties")
+                    && self.evaluated(part, &base, instance, properties, refs, known)
+            })
+        })
     }
 
     fn deprecation(&self, map: &Map<String, Value>, instance: &Instance, out: &mut Vec<Problem>) {

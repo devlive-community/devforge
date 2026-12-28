@@ -3,14 +3,13 @@
 
 use std::sync::Arc;
 
-use devforge_json_schema::{Instance, Loader, Outcome, Settings, Severity, Span, Status, validate};
+use devforge_json_schema::{
+    Chosen, Instance, Loader, Outcome, Settings, Severity, Span, Status, validate,
+};
 
 use crate::parse::{Document, Entry, Key, Kind, Value, parse};
 use crate::shown::{self, OutlineNode, Structure, diagnostic};
 use crate::tree::build;
-
-/// How many rounds of loading the schemas a schema refers to one answer may take.
-const MAX_ROUNDS: usize = 4;
 
 /// A file with its value.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,52 +40,15 @@ fn declared(text: &str, document: &Document) -> Option<(String, Span)> {
     (!url.is_empty()).then(|| (url.to_string(), Span::new(start, start + url.len())))
 }
 
-/// The schema of a file, if it has one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Schema {
-    pub url: String,
-    pub status: Status,
-    /// Where the file itself names it.
-    pub at: Option<Span>,
-}
-
-impl Schema {
-    pub fn of(
-        loader: &Arc<Loader>,
-        settings: &Settings,
-        path: &str,
-        text: &str,
-        document: &Document,
-    ) -> Option<Self> {
-        let declared = declared(text, document);
-        let url = declared.as_ref().map(|(url, _)| url.as_str());
-        let url = loader.choose(path, url, settings)?;
-        let status = loader.ensure(&url, settings.download);
-        let at = declared.map(|(_, at)| at);
-        Some(Self { url, status, at })
-    }
-
-    /// Asks `question` of the schemas loaded, and again with those it found missing, as long
-    /// as they are there at once. It answers with what is missing.
-    pub fn ask<T>(
-        &self,
-        loader: &Arc<Loader>,
-        settings: &Settings,
-        question: impl Fn(&devforge_json_schema::SchemaSet, &str) -> (T, Vec<String>),
-    ) -> Option<T> {
-        if self.status != Status::Ready {
-            return None;
-        }
-        for round in 1.. {
-            let (answer, missing) = question(&loader.state().set, &self.url);
-            let ready = |url: &&String| loader.ensure(url, settings.download) == Status::Ready;
-            let loaded = missing.iter().filter(ready).count();
-            if loaded == 0 || round >= MAX_ROUNDS {
-                return Some(answer);
-            }
-        }
-        None
-    }
+/// The schema of the file at `path`, if it has one.
+pub fn schema(
+    loader: &Arc<Loader>,
+    settings: &Settings,
+    path: &str,
+    text: &str,
+    document: &Document,
+) -> Option<Chosen> {
+    Chosen::of(loader, settings, path, declared(text, document))
 }
 
 /// `[a.b]` as it is written, without quotes that are not needed.
@@ -217,7 +179,7 @@ pub fn analyze(loader: &Arc<Loader>, settings: &Settings, path: &str, text: &str
         diagnostic(text, problem.span, severity, problem.key, name.collect())
     });
     let mut diagnostics: Vec<_> = problems.collect();
-    if let Some(schema) = Schema::of(loader, settings, path, text, &document) {
+    if let Some(schema) = schema(loader, settings, path, text, &document) {
         let outcome = schema.ask(loader, settings, |set, url| {
             let Outcome { problems, missing } = validate(set, url, &root);
             (problems, missing)

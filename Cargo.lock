@@ -2642,16 +2642,19 @@ name = "devforge-yaml-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-json-schema",
  "devforge-process-sdk",
  "devforge-yaml-ide",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
 name = "devforge-yaml-ide"
 version = "0.1.0"
 dependencies = [
+ "devforge-json-schema",
  "devforge-parser-kit",
  "devforge-syntax",
  "devforge-yaml-parser",

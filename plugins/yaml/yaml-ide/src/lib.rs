@@ -19,6 +19,8 @@ pub use crate::injection::{Injection, Injector};
 
 pub mod format;
 mod injection;
+mod instance;
+pub mod place;
 
 /// The longest text shown for a value in the outline.
 const DETAIL_MAX: usize = 80;
@@ -217,6 +219,22 @@ fn style(token: &SyntaxToken) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+/// The values of the file's documents, for a schema to check.
+pub fn documents(text: &str) -> Vec<devforge_json_schema::Instance> {
+    instance::documents(&devforge_yaml_parser::parse(text).syntax())
+}
+
+/// Whether `text`, written as a plain scalar, is read as that text anywhere in a file.
+pub fn is_plain_text(text: &str) -> bool {
+    let begins = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '/' | '$' | '(' | '^');
+    text.starts_with(begins)
+        && plain_style(text) == "string"
+        && !text.ends_with([':', ' '])
+        && !text.contains(": ")
+        && !text.contains(" #")
+        && !text.contains([',', '[', ']', '{', '}', '\n', '\r', '\t'])
 }
 
 /// What a plain scalar is, as YAML's core schema reads it.

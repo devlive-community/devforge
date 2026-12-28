@@ -1,6 +1,27 @@
 use serde_json::json;
 
-use super::analyze;
+use std::sync::Arc;
+
+use devforge_json_schema::{Loader, Remote, Settings};
+
+struct Offline;
+
+impl Remote for Offline {
+    fn fetch(&self, _: &str) -> Result<String, String> {
+        Err("no network".to_string())
+    }
+
+    fn changed(&self) {}
+
+    fn spawn(&self, job: Box<dyn FnOnce() + Send>) {
+        job();
+    }
+}
+
+fn analyze(args: serde_json::Value) -> devforge_base::Result<serde_json::Value> {
+    let loader = Arc::new(Loader::new(Arc::new(Offline), None));
+    super::answer(&loader, &Settings::default(), 2, "analyze", args)
+}
 
 #[test]
 fn analyze_answers_the_structure_of_the_text() {

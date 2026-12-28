@@ -10,6 +10,7 @@
 
 pub mod format;
 mod instance;
+pub mod place;
 mod text;
 
 use std::collections::{BTreeMap, HashSet};

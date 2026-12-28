@@ -3,15 +3,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use devforge_json_schema::suggest::{self, Spot, Writing, only};
 use devforge_json_schema::{
     About, Guide, Instance, Kind as Given, Loader, Settings, Span, Step, glob,
 };
-use serde_json::{Value as Json, json};
+use serde_json::Value as Json;
 
 use crate::parse::is_bare_key;
 use crate::place::{Place, What, at};
-use crate::structure::{Read, Schema, read};
-use crate::tree::{follow, property};
+use crate::structure::{Read, read, schema};
 
 /// How many folders one pattern such as `crates/*` may lead to.
 const MOST_FOUND: usize = 200;
@@ -45,7 +45,7 @@ impl Asked<'_> {
 
     fn guide<T>(&self, read: &Read, question: impl Fn(&Guide<'_>) -> T) -> Option<T> {
         let path = self.path.to_string_lossy();
-        let schema = Schema::of(self.loader, self.settings, &path, self.text, &read.document)?;
+        let schema = schema(self.loader, self.settings, &path, self.text, &read.document)?;
         schema.ask(self.loader, self.settings, |set, url| {
             let guide = Guide::new(set, url);
             let answer = question(&guide);
@@ -59,7 +59,7 @@ fn through_arrays(root: &Instance, path: Vec<Step>) -> Vec<Step> {
     let mut out = Vec::new();
     for step in path {
         out.push(step);
-        if let Some(Given::Array(items)) = follow(root, &out).map(|at| &at.kind) {
+        if let Some(Given::Array(items)) = root.follow(&out).map(|at| &at.kind) {
             out.push(Step::Item(items.len().saturating_sub(1)));
         }
     }
@@ -100,26 +100,38 @@ fn written(value: &Json) -> Option<String> {
     })
 }
 
-fn only(about: &About, name: &str) -> bool {
-    matches!(&about.types[..], [one] if one == name)
-}
+struct Toml;
 
-/// The snippet for the value of a new entry, with the caret where it is to be filled in.
-fn blank(about: &About) -> &'static str {
-    let listed = !about.values.is_empty();
-    if only(about, "string") && !listed {
-        "\"${1}\""
-    } else if only(about, "array") {
-        "[${1}]"
-    } else if only(about, "object") {
-        "\\{ ${1} \\}"
-    } else {
-        "${1}"
+impl Writing for Toml {
+    fn key(&self, name: &str) -> String {
+        key(name)
+    }
+
+    fn value(&self, value: &Json) -> Option<String> {
+        written(value)
+    }
+
+    fn entry(&self, written: &str, about: &About) -> String {
+        let blank = if only(about, "string") && about.values.is_empty() {
+            "\"${1}\""
+        } else if only(about, "array") {
+            "[${1}]"
+        } else if only(about, "object") {
+            "\\{ ${1} \\}"
+        } else {
+            "${1}"
+        };
+        format!("{written} = {blank}")
     }
 }
 
-fn documentation(about: &About) -> Option<String> {
-    about.description.clone().or_else(|| about.title.clone())
+fn spot<'a>(asked: &Asked<'a>, span: Span, followed: bool) -> Spot<'a> {
+    Spot {
+        span,
+        here: &asked.text[span.start..span.end],
+        followed,
+        after: "",
+    }
 }
 
 fn names(asked: &Asked<'_>, read: &Read, place: &Place) -> Vec<Json> {
@@ -127,8 +139,7 @@ fn names(asked: &Asked<'_>, read: &Read, place: &Place) -> Vec<Json> {
         return Vec::new();
     };
     let members = asked.guide(read, |guide| guide.members(&place.path));
-    let here = &asked.text[place.span.start..place.span.end];
-    let given = |name: &str| match follow(&read.root, &place.path).map(|at| &at.kind) {
+    let given = |name: &str| match read.root.follow(&place.path).map(|at| &at.kind) {
         Some(Given::Object(properties)) => properties
             .iter()
             .any(|p| p.key == name && p.key_span != place.span && header.is_none()),
@@ -143,36 +154,10 @@ fn names(asked: &Asked<'_>, read: &Read, place: &Place) -> Vec<Json> {
         header.is_none() || about.types.is_empty() || about.types.iter().any(|t| t == wanted)
     };
     let members = members.unwrap_or_default().into_iter();
-    let mut members: Vec<_> = members
+    let members: Vec<_> = members
         .filter(|member| fits(&member.about) && !given(&member.name))
         .collect();
-    // What has to be there first, what is on its way out last.
-    members.sort_by_key(|member| (member.about.deprecated, !member.required));
-    let item = |member: devforge_json_schema::Member| {
-        let name = key(&member.name);
-        let quoted = here.starts_with(['"', '\'']);
-        let mut item = json!({
-            "label": member.name, "kind": "property",
-            "start": place.span.start, "end": place.span.end,
-            "insert": name, "detail": member.about.types.join(" | "),
-            "deprecated": member.about.deprecated,
-        });
-        if quoted {
-            item["insert"] = json!(string(&member.name));
-            item["filter"] = json!(string(&member.name));
-        }
-        if !followed {
-            let name = item["insert"].as_str().unwrap_or_default();
-            let name = name.replace('{', "\\{").replace('}', "\\}");
-            item["insert"] = json!(format!("{name} = {}", blank(&member.about)));
-            item["snippet"] = json!(true);
-        }
-        if let Some(text) = documentation(&member.about) {
-            item["documentation"] = json!(text);
-        }
-        item
-    };
-    members.into_iter().map(item).collect()
+    suggest::names(members, spot(asked, place.span, followed), &Toml)
 }
 
 fn values(asked: &Asked<'_>, read: &Read, place: &Place) -> Vec<Json> {
@@ -180,28 +165,7 @@ fn values(asked: &Asked<'_>, read: &Read, place: &Place) -> Vec<Json> {
     let Some(about) = about.flatten() else {
         return Vec::new();
     };
-    let mut listed = about.values.clone();
-    if listed.is_empty() && about.types.iter().any(|name| name == "boolean") {
-        listed = vec![(json!(true), None), (json!(false), None)];
-    }
-    if let Some(default) = &about.default
-        && !listed.iter().any(|(value, _)| value == default)
-        && !matches!(default, Json::Array(_) | Json::Object(_))
-    {
-        listed.push((default.clone(), None));
-    }
-    let item = |(value, told): &(Json, Option<String>)| {
-        let label = written(value)?;
-        let mut item = json!({
-            "label": label, "kind": "value",
-            "start": place.span.start, "end": place.span.end,
-        });
-        if let Some(told) = told {
-            item["documentation"] = json!(told);
-        }
-        Some(item)
-    };
-    listed.iter().filter_map(item).collect()
+    suggest::values(&about, spot(asked, place.span, false), &Toml)
 }
 
 pub fn complete(asked: &Asked<'_>) -> Vec<Json> {
@@ -221,7 +185,7 @@ pub fn hover(asked: &Asked<'_>) -> Option<(String, Span)> {
         return None;
     }
     if matches!(place.what, What::Name { .. }) {
-        let found = follow(&read.root, &place.path)?;
+        let found = read.root.follow(&place.path)?;
         let Given::Object(properties) = &found.kind else {
             return None;
         };
@@ -232,34 +196,11 @@ pub fn hover(asked: &Asked<'_>) -> Option<(String, Span)> {
         place.path.push(Step::Key(name));
     }
     let about = asked.guide(&read, |guide| guide.about(&place.path))??;
-    let mut parts = Vec::new();
     let name = place.path.iter().rev().find_map(|step| match step {
-        Step::Key(name) => Some(name.clone()),
+        Step::Key(name) => Some(name),
         Step::Item(_) => None,
     })?;
-    let types = about.types.join(" | ");
-    parts.push(if types.is_empty() {
-        format!("`{name}`")
-    } else {
-        format!("`{name}`: {types}")
-    });
-    parts.extend(documentation(&about));
-    let listed: Vec<String> = about
-        .values
-        .iter()
-        .filter_map(|(value, told)| {
-            let value = format!("- `{}`", written(value)?);
-            Some(match told {
-                Some(told) => format!("{value}: {told}"),
-                None => value,
-            })
-        })
-        .collect();
-    if !listed.is_empty() {
-        parts.push(listed.join("\n"));
-    }
-    // A name alone says nothing the file does not.
-    (parts.len() > 1 || !types.is_empty()).then(|| (parts.join("\n\n"), place.span))
+    Some((suggest::describe(name, &about, &Toml)?, place.span))
 }
 
 /// The files a value of the file leads to.
@@ -273,7 +214,7 @@ pub fn definition(asked: &Asked<'_>) -> Vec<(PathBuf, Span)> {
             .into_iter()
             .collect();
     }
-    let value = follow(&read.root, &place.path).map(|at| &at.kind);
+    let value = read.root.follow(&place.path).map(|at| &at.kind);
     match value {
         Some(Given::String(text)) => {
             let files = files(asked.path, text).into_iter();
@@ -349,7 +290,7 @@ fn plain(path: &Path) -> PathBuf {
 fn of_workspace(path: &Path, place: &Place, read: &Read) -> Option<(PathBuf, Span)> {
     let mut steps = place.path.clone();
     if place.what != What::Value {
-        let found = follow(&read.root, &place.path)?;
+        let found = read.root.follow(&place.path)?;
         let Given::Object(properties) = &found.kind else {
             return None;
         };
@@ -362,7 +303,7 @@ fn of_workspace(path: &Path, place: &Place, read: &Read) -> Option<(PathBuf, Spa
     }
     let mut taken = steps.clone();
     taken.push(workspace);
-    if !matches!(follow(&read.root, &taken)?.kind, Given::Bool(true)) {
+    if !matches!(read.root.follow(&taken)?.kind, Given::Bool(true)) {
         return None;
     }
     let [.., Step::Key(table), Step::Key(name)] = &steps[..] else {
@@ -379,7 +320,7 @@ fn of_workspace(path: &Path, place: &Place, read: &Read) -> Option<(PathBuf, Spa
         let above = folder.join(file);
         let text = std::fs::read_to_string(&above).ok()?;
         let root = self::read(&text).root;
-        let span = property(&root, &wanted)?.key_span;
+        let span = root.property(&wanted)?.key_span;
         Some((above, span))
     })
 }

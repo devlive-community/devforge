@@ -323,6 +323,14 @@ Agent 使用 AI 设置里为它选择的模型。在输入框下方可以为单�
 
 安装了 `protoc` 时能找到 `google/protobuf` 下的类型。项目中没有的 import（例如由构建工具带来的）会有标注，但不检查其中的类型。
 
+## 编辑 JSON 和 YAML 文件
+
+JSON 和 YAML 文件会按各自的 schema 检查：不允许的键、缺少的键和错误的值会被标出。输入时会补全键和值，指向键时显示它的用途。`package.json`、GitHub Actions 工作流、Compose 文件等常见文件的 schema 来自 [schemastore.org](https://www.schemastore.org)，可以在插件设置里用**下载 schema** 关闭。
+
+如果要自己指定 schema，在 JSON 文件中写 `"$schema": "./my.schema.json"`，在 YAML 文件开头写 `# yaml-language-server: $schema=./my.schema.json`，或在设置的 **Schema** 中添加这个文件。
+
+按住 Command 或 Ctrl 点击 YAML 别名（`*name`）会跳转到它的锚点，点击 JSON 中以 `#/` 开头的 `$ref` 会跳转到它指向的内容。
+
 ## 编辑 TOML 文件
 
 从市场安装 TOML 插件后，`.toml` 文件和 `Cargo.lock` 等锁文件会着色和折叠，大纲里列出各个表，语法错误和重复的键会被标出。
