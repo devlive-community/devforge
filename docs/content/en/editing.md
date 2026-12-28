@@ -95,6 +95,16 @@ The narrow strip right of the text stands for the whole file. On its left edge i
 
 The Spelling plugin marks English words its dictionary does not have, in comments, Markdown, and text files, when a file is opened or saved. American and British spelling are both right. Names from the code, words in backticks, and addresses are left out. At a marked word, press `Alt+Enter` to choose a correction or add the word to your dictionary. **Settings > Plugins** lists your words and turns the check off.
 
+## Find and replace in a file
+
+**Edit > Find…** (`Cmd/Ctrl+F`) opens a bar above the text. What you type is found at once, starting from the cursor, and the bar says how many places there are and which one is selected. Selected text is filled in for you. The buttons in the field match case, whole words, or a regular expression.
+
+Press Enter for the next place and Shift+Enter for the previous one, or use **Edit > Find Next** and **Find Previous**, which also work after the bar is closed. Alt+Enter selects every place, so you can type in all of them. Escape closes the bar.
+
+**Edit > Replace…** (`Cmd/Ctrl+R`) adds a second field. Enter there replaces the selected place and goes on to the next; `Cmd/Ctrl+Enter` replaces all of them. With a regular expression, `$1` stands for the first group. More than 1,000 places are shown as `1000+`; in files over 5 million characters, places are not counted.
+
+**Navigate > Line…** (`Cmd+L` on macOS, `Ctrl+G` elsewhere) goes to a line, or to `line:column`.
+
 ## Search the project
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.
