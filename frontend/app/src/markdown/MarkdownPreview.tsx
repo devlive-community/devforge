@@ -1,4 +1,5 @@
 import { HEADING_PREFIX, documentMarkdownHtml, type Editor } from "@devforge/editor";
+import type { Drawing } from "@devforge/plugin-ui";
 import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -6,6 +7,7 @@ import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { PreviewPanel } from "../preview/PreviewPanel.tsx";
+import { drawBlocks } from "./blocks.ts";
 import { pathFrom } from "./paths.ts";
 
 /** How long typing must pause before the preview follows it. */
@@ -50,6 +52,9 @@ export function MarkdownPreview({ path, editor }: { path: string; editor: Editor
     // Pictures stay while the text changes around them.
     const pictures = new Map<string, Promise<string | null>>();
     const known = new Map<string, string>();
+    // Drawings too, until what is typed gives new ones.
+    const last = new Map<number, Drawing>();
+    let stopDrawing = () => {};
     const picture = (file: string) => {
       let asked = pictures.get(file);
       if (!asked) {
@@ -68,6 +73,7 @@ export function MarkdownPreview({ path, editor }: { path: string; editor: Editor
     const render = () => {
       const root = shown.current;
       if (!root) return;
+      stopDrawing();
       root.innerHTML = documentMarkdownHtml(editor.view.state.doc.toString());
       for (const image of root.querySelectorAll("img")) {
         const address = image.dataset.src ?? "";
@@ -77,6 +83,7 @@ export function MarkdownPreview({ path, editor }: { path: string; editor: Editor
         if (url) image.src = url;
         else if (file) void picture(file).then((found) => live && found && (image.src = found));
       }
+      stopDrawing = drawBlocks(root, { last, label: t("editor.preview.drawing") });
       follow(editor, root);
     };
     render();
@@ -89,8 +96,9 @@ export function MarkdownPreview({ path, editor }: { path: string; editor: Editor
       live = false;
       clearTimeout(timer);
       stop();
+      stopDrawing();
     };
-  }, [editor, path]);
+  }, [editor, path, t]);
 
   useEffect(() => {
     const { scrollDOM } = editor.view;

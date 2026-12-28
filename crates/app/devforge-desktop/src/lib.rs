@@ -42,6 +42,7 @@ mod binary_files;
 mod bridge;
 mod capability_routes;
 mod change_trackers;
+mod code_blocks;
 mod console_filters;
 mod core;
 mod coverage;

@@ -152,3 +152,9 @@ test("a document's blocks know their lines, and its headings their names", () =>
   assert.match(html, /<b>bold<\/b> <a href="https:\/\/example.com">/);
   assert.equal(headingName("快速 上手 (v2)"), "快速-上手-v2");
 });
+
+test("a block of code says its language", () => {
+  assert.match(renderDocumentMarkdown("```Mermaid theme=x\nA\n```"), /<code [^>]*data-language="mermaid"/);
+  assert.match(renderModelMarkdown("```mermaid\nA\n```"), /<code [^>]*data-language="mermaid"/);
+  assert.doesNotMatch(renderModelMarkdown("```\nA\n```"), /data-language/);
+});

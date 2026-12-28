@@ -6,6 +6,8 @@ import { modelMarkdownHtml } from "@devforge/editor";
 import { type KeyboardEvent, type MouseEvent, useLayoutEffect, useMemo, useRef } from "react";
 
 import { core } from "../dfp.ts";
+import i18n from "../i18n.ts";
+import { drawBlocks } from "../markdown/blocks.ts";
 import { partsOf, placeIn, type Place } from "./fileNames.ts";
 import { lookUp, openPlace, pathOf } from "./files.ts";
 
@@ -101,6 +103,10 @@ export function Markdown({ text }: { text: string }) {
       live = false;
       clearTimeout(timer);
     };
+  }, [html]);
+  useLayoutEffect(() => {
+    if (!shown.current) return;
+    return drawBlocks(shown.current, { rest: REST_MS, quiet: true, label: i18n.t("editor.preview.drawing") });
   }, [html]);
   return (
     <div

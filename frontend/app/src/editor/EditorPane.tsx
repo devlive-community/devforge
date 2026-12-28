@@ -44,6 +44,8 @@ import type { Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
 import { windowKey } from "../keymap/connect.ts";
 import { MarkdownPreview } from "../markdown/MarkdownPreview.tsx";
+import { useDrawnFile } from "../markdown/blocks.ts";
+import { BlockPreview } from "../preview/BlockPreview.tsx";
 import { DrawingPreview } from "../preview/DrawingPreview.tsx";
 import { previewKind } from "../preview/kinds.ts";
 import { TablePreview } from "../preview/TablePreview.tsx";
@@ -184,9 +186,14 @@ export function EditorPane({
   // The editor as the preview needs it, once it is there.
   const [shownEditor, setShownEditor] = useState<ReturnType<typeof createEditor> | null>(null);
   const [preview, setPreview] = useState(() => previewed.has(tab.document.path));
+  const drawn = useDrawnFile(tab.document.path);
+  const kind = previewKind(tab.document.path) ?? (drawn ? "block" : null);
+  // The menu's command runs in what was set up when the editor was made.
+  const kindNow = useRef(kind);
+  kindNow.current = kind;
   const togglePreview = () => {
     const file = tab.document.path;
-    if (!previewKind(file)) {
+    if (!kindNow.current) {
       toast({ title: i18next.t("editor.preview.none") });
       return;
     }
@@ -1369,7 +1376,6 @@ export function EditorPane({
     editor.current?.setOptions(editorOptions(values));
   }, [values]);
 
-  const kind = previewKind(tab.document.path);
   return (
     <div
       className={cn(
@@ -1382,6 +1388,9 @@ export function EditorPane({
         <div ref={host} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
         {preview && shownEditor && kind === "markdown" && <MarkdownPreview path={tab.document.path} editor={shownEditor} />}
         {preview && shownEditor && kind === "table" && <TablePreview editor={shownEditor} />}
+        {preview && shownEditor && kind === "block" && (
+          <BlockPreview path={tab.document.path} name={tab.document.name} editor={shownEditor} />
+        )}
         {preview && shownEditor && kind === "drawing" && <DrawingPreview name={tab.document.name} editor={shownEditor} />}
         {kind && (
           <div className="absolute top-2 right-4 z-10 rounded-control bg-surface">

@@ -178,6 +178,20 @@ export default function define(sdk) {
 // await file.bytes(from, length)      Uint8Array，最多 1 MiB；失败时的 Error 可以直接显示
 ```
 
+## 绘制代码块
+
+`codeBlock` 插件把某种语言的代码块画成图，用于 Markdown 预览和 AI 回答；写了 `extensions` 时也用于整个文件：
+
+```toml
+[[extensions."org.devlive.devforge.platform.codeBlock"]]
+id = "sample"
+languages = ["sample"]
+extensions = [".sample"]
+module = "ui/sample/index.js"
+```
+
+默认导出返回的是函数，而不是组件。它接收文本和 `{ dark }`，返回 `{ svg, width, height }`。文本有误时，用 `Error` 拒绝并在消息中说明原因。SVG 以图片方式显示，其中的内容不会运行或加载。
+
 ## 首次运行向导
 
 插件可以向首次启动时显示的向导添加步骤。步骤用与设置对话框相同的控件显示（任意插件的）设置，不需要编写界面代码。一个存在的设置都没有的步骤不会显示。

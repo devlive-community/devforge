@@ -1079,6 +1079,7 @@
     },
     "preview": {
       "title": "Preview",
+      "drawing": "Diagram",
       "show": "Show preview",
       "hide": "Hide preview",
       "resize": "Resize preview",

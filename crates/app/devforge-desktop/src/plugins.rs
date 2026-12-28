@@ -46,6 +46,7 @@ use crate::accounts::{ACCOUNT_POINT, Accounts, provider_def as account_def};
 use crate::annotations::{ANNOTATOR_POINT, Annotators, annotator_def};
 use crate::capability_routes::{CAPABILITY_ROUTE_POINT, route_def};
 use crate::change_trackers::{ChangeTrackers, TRACKER_POINT, tracker_def};
+use crate::code_blocks::{CODE_BLOCK_POINT, CodeBlockDef, CodeBlocks};
 use crate::console_filters::{CONSOLE_FILTER_POINT, ConsoleFilters, console_filter};
 use crate::coverage::{COVERAGE_POINT, measurer};
 use crate::debugger::{DEBUG_ADAPTER_POINT, DebugAdapters, adapter_def};
@@ -123,6 +124,7 @@ pub struct Targets {
     pub annotators: Arc<Annotators>,
     pub editor_keys: Arc<EditorKeys>,
     pub file_editors: Arc<FileEditors>,
+    pub code_blocks: Arc<CodeBlocks>,
     pub key_schemes: Arc<KeySchemes>,
     pub change_trackers: Arc<ChangeTrackers>,
     pub accounts: Arc<Accounts>,
@@ -1343,6 +1345,9 @@ impl Plugins {
                 .file_editors
                 .add(file_editor(manifest, payload)?);
         }
+        for payload in extensions(manifest, CODE_BLOCK_POINT) {
+            self.targets.code_blocks.add(code_block(manifest, payload)?);
+        }
         for payload in extensions(manifest, EDITOR_KEYS_POINT) {
             self.targets
                 .editor_keys
@@ -1433,6 +1438,7 @@ impl Plugins {
         self.targets.annotators.remove_plugin(plugin);
         self.targets.editor_keys.remove_plugin(plugin);
         self.targets.file_editors.remove_plugin(plugin);
+        self.targets.code_blocks.remove_plugin(plugin);
         self.targets.key_schemes.remove_plugin(plugin);
         self.targets.change_trackers.remove_plugin(plugin);
         self.targets.accounts.remove_plugin(plugin);
@@ -1710,6 +1716,24 @@ fn file_editor(manifest: &Manifest, payload: &Value) -> Result<FileEditorDef> {
         UI_MODULE_PERMISSION,
     )?;
     Ok(FileEditorDef {
+        plugin: plugin.clone(),
+        version: manifest.plugin.version.to_string(),
+        payload,
+    })
+}
+
+/// A `codeBlock` extension.
+fn code_block(manifest: &Manifest, payload: &Value) -> Result<CodeBlockDef> {
+    let plugin = manifest.id();
+    let payload: crate::code_blocks::Payload = serde_json::from_value(payload.clone())
+        .map_err(|e| invalid(plugin, CODE_BLOCK_POINT, e.to_string()))?;
+    check_ui_file(
+        manifest,
+        CODE_BLOCK_POINT,
+        &payload.module,
+        UI_MODULE_PERMISSION,
+    )?;
+    Ok(CodeBlockDef {
         plugin: plugin.clone(),
         version: manifest.plugin.version.to_string(),
         payload,

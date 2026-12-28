@@ -16,6 +16,7 @@ use crate::accounts::Accounts;
 use crate::annotations::Annotators;
 use crate::backends::{BackendEvents, BackendProviders, Backends};
 use crate::change_trackers::ChangeTrackers;
+use crate::code_blocks::CodeBlocks;
 use crate::console_filters::ConsoleFilters;
 use crate::debugger::{DebugAdapters, Debugger};
 use crate::declared_indexes::DeclaredIndexes;
@@ -143,6 +144,7 @@ pub struct Core {
     annotators: Arc<Annotators>,
     editor_keys: Arc<EditorKeys>,
     file_editors: Arc<FileEditors>,
+    code_blocks: Arc<CodeBlocks>,
     change_trackers: Arc<ChangeTrackers>,
     accounts: Arc<Accounts>,
     markers: Arc<Markers>,
@@ -417,6 +419,15 @@ impl Core {
                 }
             });
         }
+        let code_blocks = Arc::new(CodeBlocks::default());
+        {
+            let windows = Arc::downgrade(&windows);
+            code_blocks.on_change(move || {
+                if let Some(windows) = windows.upgrade() {
+                    windows.notify_all(crate::code_blocks::CHANGED, Value::Null);
+                }
+            });
+        }
         let editor_keys = Arc::new(EditorKeys::default());
         {
             let windows = Arc::downgrade(&windows);
@@ -474,6 +485,7 @@ impl Core {
             annotators: Arc::clone(&annotators),
             editor_keys: Arc::clone(&editor_keys),
             file_editors: Arc::clone(&file_editors),
+            code_blocks: Arc::clone(&code_blocks),
             key_schemes: Arc::clone(menus.schemes()),
             change_trackers: Arc::clone(&change_trackers),
             accounts: Arc::clone(&accounts),
@@ -1313,6 +1325,7 @@ impl Core {
             annotators,
             editor_keys,
             file_editors,
+            code_blocks,
             change_trackers,
             accounts,
             markers,
@@ -1600,6 +1613,7 @@ impl Core {
         self.annotators.serve(&self.documents, &mut router)?;
         self.editor_keys.serve(&self.settings, &mut router)?;
         self.file_editors.serve(&mut router)?;
+        self.code_blocks.serve(&mut router)?;
         self.change_trackers.serve(&self.documents, &mut router)?;
         self.accounts.serve(&mut router)?;
         self.markers.serve(&self.documents, &mut router)?;

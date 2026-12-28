@@ -152,7 +152,8 @@ pub struct Suggested {
 
 /// The extension points whose contributions say which files they are for: what a plugin that
 /// brings one of them does is to know the language, or to show the file.
-const FILE_POINTS: [&str; 3] = [
+const FILE_POINTS: [&str; 4] = [
+    crate::code_blocks::CODE_BLOCK_POINT,
     crate::languages::LANGUAGE_POINT,
     crate::file_editors::FILE_EDITOR_POINT,
     crate::structure::STRUCTURE_POINT,

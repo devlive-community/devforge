@@ -90,6 +90,16 @@ export function encodeHalfEncodedParens(markdown: string): string {
   return markdown.replace(/(\]\([^()\s]*%28)\)/g, "$1%29");
 }
 
+/** Has blocks of code say their language (`data-language`), as classes do not stay. */
+function nameLanguages(markdown: typeof reader): void {
+  markdown.core.ruler.push("languages", (state) => {
+    for (const token of state.tokens) {
+      const language = token.type === "fence" ? token.info.trim().split(/\s+/)[0] : "";
+      if (language) token.attrSet("data-language", language.toLowerCase());
+    }
+  });
+}
+
 /**
  * What a model writes is read as Markdown only: HTML in it is shown as text, never run or
  * laid out, and addresses written plainly become links.
@@ -100,6 +110,7 @@ const modelReader = new MarkdownIt({
   typographer: false,
 });
 modelReader.validateLink = reader.validateLink;
+nameLanguages(modelReader);
 
 /** The HTML of a model's `markdown`, not yet sanitized. */
 export function renderModelMarkdown(markdown: string): string {
@@ -114,6 +125,7 @@ const documentReader = new MarkdownIt({
 });
 documentReader.validateLink = reader.validateLink;
 documentReader.normalizeLink = reader.normalizeLink;
+nameLanguages(documentReader);
 
 /** The name a heading is linked by (`#getting-started`), as code hosts make it. */
 export function headingName(text: string): string {

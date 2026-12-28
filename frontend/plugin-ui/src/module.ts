@@ -187,6 +187,19 @@ export interface BinaryFile {
   bytes(from: number, length: number): Promise<Uint8Array>;
 }
 
+/** What a `codeBlock` module makes of a block's text: an SVG and its size in pixels. */
+export interface Drawing {
+  svg: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * What the `define` of a `codeBlock` module gives, instead of a component. It rejects with an
+ * `Error` whose message can be shown. The SVG is shown as a picture: nothing in it runs or loads.
+ */
+export type DrawBlock = (text: string, look: { dark: boolean }) => Promise<Drawing>;
+
 export type ModuleDefine = (sdk: PluginUiSdk) => ComponentType;
 
 /** Why a module could not be used. */

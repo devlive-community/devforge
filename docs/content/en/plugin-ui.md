@@ -178,6 +178,20 @@ For files that are not text, add `binary = true`; without `extensions` the edito
 // await file.bytes(from, length)      a Uint8Array of at most 1 MiB; fails with an Error to show
 ```
 
+## Draw blocks of code
+
+A `codeBlock` plugin draws code blocks of a language in Markdown previews and AI answers, and whole files if it names `extensions`:
+
+```toml
+[[extensions."org.devlive.devforge.platform.codeBlock"]]
+id = "sample"
+languages = ["sample"]
+extensions = [".sample"]
+module = "ui/sample/index.js"
+```
+
+The default export gives a function instead of a component. It takes the text and `{ dark }`, and resolves with `{ svg, width, height }`. Reject with an `Error` whose message says what is wrong with the text. The SVG is shown as a picture, so nothing in it runs or loads.
+
 ## The first-run wizard
 
 A plugin can add a step to the wizard shown on first start. A step shows settings (of any plugin) with the same controls as the settings dialog; it needs no UI code. Steps with no setting that exists are left out.

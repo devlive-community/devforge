@@ -1079,6 +1079,7 @@
     },
     "preview": {
       "title": "预览",
+      "drawing": "图表",
       "show": "显示预览",
       "hide": "隐藏预览",
       "resize": "调整预览宽度",

@@ -19,7 +19,8 @@ export const pictureSize = (base64: string) => {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 };
 
-export function Picture({ url, name, detail }: { url: string; name: string; detail?: string }) {
+/** `plain` is without the squares that tell what is transparent. */
+export function Picture({ url, name, detail, plain = false }: { url: string; name: string; detail?: string; plain?: boolean }) {
   const { t } = useTranslation();
   const room = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -75,7 +76,7 @@ export function Picture({ url, name, detail }: { url: string; name: string; deta
           alt={name}
           draggable={false}
           onLoad={({ currentTarget: image }) => setSize({ width: image.naturalWidth || 300, height: image.naturalHeight || 150 })}
-          style={{ ...SQUARES, ...(size ? { width: size.width * now, height: size.height * now } : { visibility: "hidden" }), imageRendering: now > 2 ? "pixelated" : "auto" }}
+          style={{ ...(plain ? {} : SQUARES), ...(size ? { width: size.width * now, height: size.height * now } : { visibility: "hidden" }), imageRendering: now > 2 ? "pixelated" : "auto" }}
           className="m-auto max-w-none shrink-0"
         />
       </div>
