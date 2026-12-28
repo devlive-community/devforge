@@ -10,6 +10,8 @@ New Project on the welcome screen makes a project from a template. Choose **Git 
 
 The **Git Log** tool window lists the commits. The menu of a commit can apply or revert it, start a branch, move the branch to it, or put a tag on it. A tag beside a commit can be pushed or deleted from the same menu.
 
+**Patch** in the Commit window saves the chosen files as a patch or copies it, new files included. In the Git Log window, a commit's menu does the same for that commit. To apply a patch, choose **Apply from File** or **Apply from Clipboard** there, or the same items in the VCS menu. DevForge shows each file with its changes and whether they fit. Clear the files you do not want. For files that do not fit, select **Merge the files that do not fit**: Git merges them if the repository has the version the patch was made from, and conflicts are left for you to resolve.
+
 **Edit Commits from Here** rewrites the branch from that commit on: change the order or the messages, join a commit to the one before it, or delete it. Commit or stash your changes first. If a commit no longer fits, resolve the conflict in the Commit window and continue, or abort to get the branch back as it was. Commits that are already on a remote then need a forced push.
 
 To work on two branches at once, click the branch in the status bar and choose **Working Trees…**. A working tree is another folder of the same repository with its own branch. Create one from a new or an existing branch, and it opens in its own window. **Remove** deletes the folder and keeps the branch; it asks first when there are changes you have not committed.

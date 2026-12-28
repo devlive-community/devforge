@@ -390,3 +390,62 @@ test("a commit with a password or an unwanted message is asked about first", asy
     await app.close();
   }
 });
+
+test("changes are copied as a patch, and it is applied after a look at it", async () => {
+  const { app, git } = await repository();
+  const { page, project } = app;
+  try {
+    // The clipboard of the test: a page may not read the real one.
+    await page.evaluate(() => {
+      let held = "";
+      Object.assign(navigator.clipboard, {
+        writeText: async (text: string) => void (held = text),
+        readText: async () => held,
+      });
+    });
+    const commit = page.getByRole("region", { name: "Commit", exact: true });
+    const patches = commit.getByRole("button", { name: "Patch", exact: true });
+    const item = (name: string) => page.getByRole("menu").getByRole("menuitem", { name });
+    writeFileSync(join(project, "a.txt"), "one\ntwo\nthree\n");
+    writeFileSync(join(project, "b.txt"), "farewell\n");
+    await toolWindow(page, "Commit");
+    await commit.getByRole("treeitem").filter({ hasText: "b.txt" }).waitFor();
+    await patches.click();
+    await item("Copy Chosen Files as Patch").click();
+    await page.getByText("Patch copied").waitFor();
+    git("checkout", "--", ".");
+    writeFileSync(join(project, "b.txt"), "so long\n");
+
+    await patches.click();
+    await item("Apply from Clipboard…").click();
+    const dialog = page.getByRole("dialog", { name: "Apply patch" });
+    const files = dialog.getByRole("listitem");
+    await files.filter({ hasText: "a.txt" }).filter({ hasText: "+1" }).waitFor();
+    await files.filter({ hasText: "b.txt" }).filter({ hasText: "Does not fit" }).waitFor();
+    await dialog.getByLabel("Changes to the file").getByText("+three").waitFor();
+    await files.filter({ hasText: "b.txt" }).getByRole("button").click();
+    await dialog.getByText("The file is not as the patch expects").waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "patch.png") });
+    const apply = dialog.getByRole("button", { name: "Apply" });
+    assert.equal(await apply.isDisabled(), true);
+    await files.filter({ hasText: "b.txt" }).getByRole("checkbox").click();
+    await apply.click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(readFileSync(join(project, "a.txt"), "utf8"), "one\ntwo\nthree\n");
+    assert.equal(readFileSync(join(project, "b.txt"), "utf8"), "so long\n");
+
+    // What is no patch can be put right by hand.
+    await page.evaluate(() => navigator.clipboard.writeText("hello"));
+    await choose(page, "VCS", "Apply Patch from Clipboard…");
+    const pasted = page.getByRole("dialog", { name: "Apply a pasted patch" });
+    await pasted.getByText("This is not a patch").waitFor();
+    await pasted.getByRole("button", { name: "Cancel" }).click();
+
+    // A commit is copied with its message.
+    await toolWindow(page, "Git Log");
+    await fromMenu(page, "Say goodbye", "Copy as Patch");
+    await page.waitForFunction(async () => /Subject: \[PATCH\] Say goodbye[^]*\+goodbye/.test(await navigator.clipboard.readText()));
+  } finally {
+    await app.close();
+  }
+});

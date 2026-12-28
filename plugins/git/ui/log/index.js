@@ -755,6 +755,21 @@ export default function define(sdk) {
       }
     };
 
+    /** The commit as a patch: written to a file, or copied. */
+    const makePatch = async (commit, copy) => {
+      try {
+        const name = commit.subject.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 50) || commit.hash.slice(0, 8);
+        const to = copy ? undefined : await sdk.saveFile(`${name}.patch`);
+        if (to === null) return;
+        const made = await sdk.backend.call("patch", { root, commit: commit.hash, to });
+        if (copy) await navigator.clipboard.writeText(made.text);
+        ui.toast({ tone: "success", title: sdk.t(copy ? "patch.copied" : "patch.saved") });
+        setError(null);
+      } catch (failed) {
+        setError(failure(failed));
+      }
+    };
+
     /** Opens the rebase dialog once it is known what it replays. */
     const askRebase = async (commit) => {
       try {
@@ -778,6 +793,8 @@ export default function define(sdk) {
       const merge = commit.parents.length > 1;
       return [
         entry("copy", () => navigator.clipboard && navigator.clipboard.writeText(commit.hash)),
+        entry("savePatch", () => void makePatch(commit, false)),
+        entry("copyPatch", () => void makePatch(commit, true)),
         { kind: "separator" },
         entry("cherryPick", () => void act("cherryPick", { commit: commit.hash }, sdk.t("log.picked", { commit: short })), merge),
         entry("revert", () => void act("revert", { commit: commit.hash }, sdk.t("log.reverted", { commit: short })), merge),

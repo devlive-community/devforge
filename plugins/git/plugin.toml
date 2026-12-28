@@ -215,6 +215,28 @@ text = "action.showStashes"
 when = "window.kind == 'project'"
 groups = ["MainMenu.Vcs"]
 
+# A patch of the files chosen in the commit window, and applying one after a look at it.
+[[actions]]
+id = "org.devlive.devforge.git.createPatch"
+command = "org.devlive.devforge.git.commit.createPatch"
+text = "action.createPatch"
+when = "window.kind == 'project'"
+groups = ["MainMenu.Vcs"]
+
+[[actions]]
+id = "org.devlive.devforge.git.applyPatch"
+command = "org.devlive.devforge.git.commit.applyPatch"
+text = "action.applyPatch"
+when = "window.kind == 'project'"
+groups = ["MainMenu.Vcs"]
+
+[[actions]]
+id = "org.devlive.devforge.git.pastePatch"
+command = "org.devlive.devforge.git.commit.pastePatch"
+text = "action.pastePatch"
+when = "window.kind == 'project'"
+groups = ["MainMenu.Vcs"]
+
 [settings]
 
 # How Update takes the upstream's commits into the branch.

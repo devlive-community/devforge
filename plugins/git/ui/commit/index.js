@@ -299,6 +299,138 @@ export default function define(sdk) {
     );
   }
 
+  const LINE_COLORS = { "+": "var(--df-success)", "-": "var(--df-danger)", "@": "var(--df-info)" };
+
+  /** What a patch does, file by file: the user chooses the files and applies them. */
+  function PatchDialog({ patch, repositories, onClose, onApplied }) {
+    const [root, setRoot] = useState(null);
+    const [view, setView] = useState(null);
+    const [chosen, setChosen] = useState(() => new Set());
+    const [at, setAt] = useState(0);
+    const [merge, setMerge] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+
+    const take = (next, where) => {
+      setView(next);
+      setRoot(where);
+      setChosen(new Set(next.files.flatMap((file, i) => (file.fits === "done" ? [] : [i]))));
+      setAt(0);
+      setMerge(false);
+      setError(null);
+    };
+    useEffect(() => {
+      if (patch) take(patch.view, patch.root);
+    }, [patch]);
+
+    const change = async (where) => {
+      setBusy(true);
+      try {
+        take(await sdk.backend.call("patchView", { root: where, source: patch.source }), where);
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setBusy(false);
+      }
+    };
+    const apply = async () => {
+      setBusy(true);
+      try {
+        // Else the editor would keep its own text over what the patch writes.
+        await sdk.saveFiles();
+        const answer = await sdk.backend.call("patchApply", { root, source: patch.source, files: [...chosen], merge });
+        ui.toast(answer.conflicts ? { tone: "warning", title: sdk.t("patch.conflicts") } : { tone: "success", title: sdk.t("patch.applied", { count: chosen.size }) });
+        onApplied();
+      } catch (failed) {
+        setError(failure(failed));
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    const files = view ? view.files : [];
+    const unfit = files.some((file, i) => file.fits === "no" && chosen.has(i));
+    const shown = files[at];
+    const toggle = (i) =>
+      setChosen((current) => {
+        const next = new Set(current);
+        if (!next.delete(i)) next.add(i);
+        return next;
+      });
+    return h(
+      ui.Modal,
+      {
+        open: patch !== null,
+        onOpenChange: (open) => !busy && !open && onClose(),
+        title: sdk.t("patch.title"),
+        closeLabel: sdk.t("commit.close"),
+        size: "lg",
+        busy,
+        footer: h(
+          React.Fragment,
+          null,
+          h("div", { style: { marginRight: "auto" } }, h(ui.Checkbox, { checked: merge, onCheckedChange: setMerge, disabled: busy || !unfit, label: sdk.t("patch.merge") })),
+          h(ui.Button, { disabled: busy, onClick: onClose }, sdk.t("commit.cancel")),
+          h(ui.Button, { variant: "primary", loading: busy, disabled: chosen.size === 0 || (unfit && !merge), onClick: () => void apply() }, sdk.t("patch.apply")),
+        ),
+      },
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: 8, height: 420, fontSize: 13 } },
+        repositories.length > 1
+          ? h(ui.Select, { "aria-label": sdk.t("patch.repository"), value: root, disabled: busy, onValueChange: (where) => void change(where), options: repositories.map((r) => ({ value: r.root, label: r.name })) })
+          : null,
+        error ? h(ui.Banner, { tone: "danger", closeLabel: sdk.t("commit.close"), onClose: () => setError(null) }, error) : null,
+        h(
+          "div",
+          { style: { display: "flex", flex: 1, minHeight: 0, border: "1px solid var(--df-border)", borderRadius: 6, overflow: "hidden" } },
+          h(
+            "div",
+            { role: "list", "aria-label": sdk.t("patch.files"), style: { width: 260, flexShrink: 0, overflow: "auto", borderRight: "1px solid var(--df-border)", padding: "4px 0" } },
+            files.map((file, i) => {
+              const { name, dir } = split(file.path);
+              return h(
+                "div",
+                { key: i, role: "listitem", style: { display: "flex", alignItems: "center", gap: 6, padding: "2px 8px", background: i === at ? "var(--df-active)" : "transparent" } },
+                h(ui.Checkbox, { checked: chosen.has(i), disabled: busy, onCheckedChange: () => toggle(i), "aria-label": file.path }),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    title: file.orig ? `${file.orig} → ${file.path}` : file.path,
+                    onClick: () => setAt(i),
+                    style: { display: "flex", flex: 1, minWidth: 0, alignItems: "baseline", gap: 6, border: "none", background: "none", padding: 0, font: "inherit", textAlign: "left", cursor: "default", whiteSpace: "nowrap" },
+                  },
+                  h("span", { style: { color: COLORS[file.state], textDecoration: file.state === "deleted" ? "line-through" : "none", overflow: "hidden", textOverflow: "ellipsis" } }, name),
+                  h("span", { style: { flex: 1, fontSize: 12, color: "var(--df-fg-subtle)", overflow: "hidden", textOverflow: "ellipsis" } }, dir),
+                  file.fits === "yes"
+                    ? h("span", { style: { fontSize: 12, color: "var(--df-fg-muted)" } }, `+${file.added} −${file.removed}`)
+                    : h("span", { style: { fontSize: 12, color: file.fits === "no" ? "var(--df-danger)" : "var(--df-fg-subtle)" } }, sdk.t(file.fits === "no" ? "patch.unfit" : "patch.done")),
+                ),
+              );
+            }),
+          ),
+          h(
+            "div",
+            { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column" } },
+            shown && shown.fits === "no"
+              ? h("div", { style: { padding: "6px 10px", fontSize: 12, color: "var(--df-danger)", borderBottom: "1px solid var(--df-border)", overflowWrap: "anywhere", userSelect: "text" } }, sdk.t("patch.reason", { reason: shown.reason || "" }))
+              : null,
+            h(
+              "pre",
+              { "aria-label": sdk.t("patch.preview"), tabIndex: 0, style: { flex: 1, minHeight: 0, margin: 0, padding: 10, overflow: "auto", fontFamily: "var(--font-mono)", fontSize: 12, lineHeight: 1.5, userSelect: "text", outline: "none" } },
+              shown
+                ? shown.binary
+                  ? sdk.t("patch.binary")
+                  : [...shown.text.split("\n").map((line, i) => h("div", { key: i, style: { color: LINE_COLORS[line[0]] || "var(--df-fg-muted)", minHeight: "1.5em" } }, line)), shown.cut ? h("div", { key: "cut", style: { color: "var(--df-fg-subtle)" } }, sdk.t("patch.cut")) : null]
+                : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   return function CommitWindow() {
     const [view, setView] = useState(null);
     const [error, setError] = useState(null);
@@ -319,6 +451,10 @@ export default function define(sdk) {
     const [stashing, setStashing] = useState(null);
     // What was found in the commit about to be made, and whether to push it; null while nothing.
     const [found, setFound] = useState(null);
+    // Where the menu of patches is open, the patch looked at, and the one being pasted.
+    const [patchMenu, setPatchMenu] = useState(null);
+    const [patch, setPatch] = useState(null);
+    const [pasting, setPasting] = useState(null);
     // The repository whose operation the user asked to abort.
     const [aborting, setAborting] = useState(null);
     // Files seen before: new ones get their box set (tracked changes checked, others not).
@@ -664,6 +800,60 @@ export default function define(sdk) {
       else setStashing("");
     };
 
+    /** The chosen files as a patch: written to a file, or copied. */
+    const makePatch = async (copy) => {
+      if (chosenCount === 0) return void ui.toast({ title: sdk.t("patch.nothing") });
+      try {
+        await sdk.saveFiles();
+        // Each repository has its own.
+        const texts = [];
+        for (const target of chosen) {
+          const several = chosen.length > 1 ? `${split(target.root.replace(/\\/g, "/")).name}-` : "";
+          const to = copy ? undefined : await sdk.saveFile(`${several}changes.patch`);
+          if (to === null) return;
+          const made = await sdk.backend.call("patch", { root: target.root, paths: target.paths, to });
+          if (copy) texts.push(made.text);
+        }
+        if (copy) await navigator.clipboard.writeText(texts.join(""));
+        ui.toast({ tone: "success", title: sdk.t(copy ? "patch.copied" : "patch.saved") });
+        setError(null);
+      } catch (failed) {
+        setError(failure(failed));
+      }
+    };
+
+    /** Shows what the patch of `source` does, in the first repository it fits. */
+    const lookAt = async (source) => {
+      setBusy(true);
+      try {
+        await sdk.saveFiles();
+        let best = null;
+        for (const { root } of view.repositories) {
+          const found = { root, source, view: await sdk.backend.call("patchView", { root, source }) };
+          const fit = found.view.files.filter((file) => file.fits !== "no").length;
+          if (!best || fit > best.fit) best = { ...found, fit };
+        }
+        setPasting(null);
+        setPatch(best);
+        setError(null);
+      } catch (failed) {
+        if (source.text === undefined) setError(failure(failed));
+        else setPasting({ text: source.text, error: failure(failed) });
+      } finally {
+        setBusy(false);
+      }
+    };
+    const patchFromFile = async () => {
+      const file = await sdk.pickFile();
+      if (file) await lookAt({ file });
+    };
+    const patchFromClipboard = async () => {
+      // Pasted by hand where the clipboard cannot be read.
+      const text = await navigator.clipboard.readText().catch(() => "");
+      if (text.trim() === "") setPasting({ text: "", error: null });
+      else await lookAt({ text });
+    };
+
     /** Puts the chosen files aside. */
     const stash = async () => {
       setBusy(true);
@@ -690,6 +880,9 @@ export default function define(sdk) {
         ["update", "pull"],
         ["push", "push"],
         ["stash", "stash"],
+        ["createPatch", "createPatch"],
+        ["applyPatch", "applyPatch"],
+        ["pastePatch", "pastePatch"],
       ].map(([command, method]) => sdk.onCommand(`org.devlive.devforge.git.commit.${command}`, () => setOrdered({ method })));
       return () => stops.forEach((stop) => stop && stop());
     }, []);
@@ -697,6 +890,10 @@ export default function define(sdk) {
       if (!ordered || !view) return;
       setOrdered(null);
       if (ordered.method === "stash") askStash();
+      else if (ordered.method === "createPatch") void makePatch(false);
+      else if (view.repositories.length === 0 && ordered.method.endsWith("Patch")) ui.toast({ title: sdk.t("commit.empty.title") });
+      else if (ordered.method === "applyPatch") void patchFromFile();
+      else if (ordered.method === "pastePatch") void patchFromClipboard();
       else void remoteOp(ordered.method);
     }, [ordered, view]);
 
@@ -784,6 +981,20 @@ export default function define(sdk) {
         : h(ui.Button, { size: "sm", variant: "ghost", disabled: !active || !active.change, onClick: () => compare(active) }, sdk.t("commit.compare")),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: chosenCount === 0 || busy, onClick: () => setConfirming(true) }, sdk.t("commit.rollback")),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: chosenCount === 0 || busy, onClick: askStash }, sdk.t("commit.stash")),
+      h(
+        ui.Button,
+        {
+          size: "sm",
+          variant: "ghost",
+          disabled: !view || view.repositories.length === 0 || busy,
+          "aria-haspopup": "menu",
+          onClick: (event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            setPatchMenu({ x: box.left, y: box.bottom });
+          },
+        },
+        sdk.t("patch.menu"),
+      ),
       h("span", { style: { width: 1, height: 16, background: "var(--df-border)", margin: "0 2px" } }),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !view || busy, onClick: () => void remoteOp("fetch") }, sdk.t("remote.fetch")),
       h(ui.Button, { size: "sm", variant: "ghost", disabled: !view || busy, onClick: () => void remoteOp("pull") }, sdk.t("remote.update")),
@@ -909,6 +1120,44 @@ export default function define(sdk) {
         busy,
         onConfirm: () => void rollback(),
       }),
+      patchMenu
+        ? h(ui.ContextMenu, {
+            at: patchMenu,
+            keyboard: true,
+            onClose: () => setPatchMenu(null),
+            entries: [
+              { kind: "item", id: "save", label: sdk.t("patch.save"), disabled: chosenCount === 0, onSelect: () => void makePatch(false) },
+              { kind: "item", id: "copy", label: sdk.t("patch.copy"), disabled: chosenCount === 0, onSelect: () => void makePatch(true) },
+              { kind: "separator" },
+              { kind: "item", id: "file", label: sdk.t("patch.fromFile"), onSelect: () => void patchFromFile() },
+              { kind: "item", id: "clipboard", label: sdk.t("patch.fromClipboard"), onSelect: () => void patchFromClipboard() },
+            ],
+          })
+        : null,
+      h(PatchDialog, { patch, repositories: view ? view.repositories : [], onClose: () => setPatch(null), onApplied: () => (setPatch(null), load()) }),
+      h(
+        ui.Modal,
+        {
+          open: pasting !== null,
+          onOpenChange: (open) => !busy && !open && setPasting(null),
+          title: sdk.t("patch.pasteTitle"),
+          closeLabel: sdk.t("commit.close"),
+          size: "md",
+          busy,
+          footer: h(
+            React.Fragment,
+            null,
+            h(ui.Button, { disabled: busy, onClick: () => setPasting(null) }, sdk.t("commit.cancel")),
+            h(ui.Button, { variant: "primary", loading: busy, disabled: !pasting || pasting.text.trim() === "", onClick: () => void lookAt({ text: pasting.text }) }, sdk.t("patch.next")),
+          ),
+        },
+        h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: 8 } },
+          h(ui.Textarea, { value: pasting ? pasting.text : "", onValueChange: (text) => setPasting({ text, error: null }), rows: 14, "aria-label": sdk.t("patch.paste"), placeholder: sdk.t("patch.paste"), disabled: busy }),
+          h("div", { role: "alert", style: { minHeight: 18, fontSize: 12, color: "var(--df-danger)" } }, pasting ? pasting.error : null),
+        ),
+      ),
       h(ReviewDialog, {
         found,
         busy,

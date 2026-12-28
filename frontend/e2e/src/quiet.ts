@@ -5,6 +5,7 @@ export const QUIET: Record<string, string> = {
   "Open…": "the system's dialog, which is cancelled",
   "Add Project to This Window…": "puts another project over this one; see projects.click.ts",
   "Open File…": "the system's dialog, which is cancelled",
+  "Apply Patch from File…": "the system's dialog, which is cancelled",
   "Import Settings…": "the system's dialog, which is cancelled",
   "Save All": "nothing is unsaved",
   Undo: "nothing was typed; see editing.click.ts",

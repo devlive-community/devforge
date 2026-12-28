@@ -68,6 +68,7 @@ pub mod git;
 pub mod history;
 pub mod marks;
 pub mod ops;
+pub mod patch;
 pub mod rebase;
 pub mod remotes;
 pub mod repos;
@@ -299,6 +300,29 @@ struct AnnotateArgs {
     path: PathBuf,
     #[serde(default)]
     text: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct PatchArgs {
+    root: PathBuf,
+    /// The commit to make one of; the changes of `paths` when there is none.
+    #[serde(default)]
+    commit: Option<String>,
+    #[serde(default)]
+    paths: Vec<String>,
+    /// The file to write; the text is answered when there is none.
+    #[serde(default)]
+    to: Option<PathBuf>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ApplyArgs {
+    root: PathBuf,
+    source: patch::Source,
+    #[serde(default)]
+    files: Vec<usize>,
+    #[serde(default)]
+    merge: bool,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -846,6 +870,37 @@ impl GitPlugin {
                         "pull" => remotes::pull(git, root, rebase, &auth),
                         _ => remotes::push(git, root, force, &auth),
                     }
+                })
+            }
+            "patch" => {
+                let PatchArgs {
+                    root,
+                    commit,
+                    paths,
+                    to,
+                } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                let git = self.git()?;
+                let made = match commit {
+                    Some(commit) => patch::of_commit(&git, &root, &commit)?,
+                    None => patch::of_changes(&git, &root, &paths, &scratch())?,
+                };
+                patch::give(made, to.as_deref())
+            }
+            "patchView" => {
+                let ApplyArgs { root, source, .. } = parse(params)?;
+                let root = Self::repository(project, &root)?;
+                patch::view(&self.git()?, &root, &source)
+            }
+            "patchApply" => {
+                let ApplyArgs {
+                    root,
+                    source,
+                    files,
+                    merge,
+                } = parse(params)?;
+                self.write(host, project, &root, |git, root| {
+                    patch::apply(git, root, &source, &files, merge)
                 })
             }
             "rollback" => {
