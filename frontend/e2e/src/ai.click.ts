@@ -1,12 +1,12 @@
 // The chat and the agent, answered by a model of the test's own on this computer.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { choose, open, openFile } from "./app.ts";
@@ -589,6 +589,11 @@ test("what the user has for every project counts, is remembered with approval an
     await editor.click();
     await page.keyboard.type("Answer briefly.");
     await page.keyboard.press("ControlOrMeta+s");
+    // The agent reads what is on the disk.
+    const home = join(dirname(app.project), "home");
+    const saved = () => readdirSync(home, { recursive: true, encoding: "utf8" }).some((path) => path.endsWith("AGENTS.md") && readFileSync(join(home, path), "utf8").includes("Answer briefly."));
+    for (let left = 100; left > 0 && !saved(); left -= 1) await page.waitForTimeout(100);
+    assert.ok(saved(), "the rules were not saved");
 
     await page.getByRole("button", { name: "AI Agent", exact: true }).click();
     const window = page.getByRole("region", { name: "AI Agent", exact: true });
