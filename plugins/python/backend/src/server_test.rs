@@ -36,7 +36,9 @@ fn the_users_server_comes_before_a_downloaded_one() {
     put(&entry);
     let answer = start("", &node).expect("ready").expect("there");
     assert_eq!(answer["command"], "/bin/node");
-    assert_eq!(answer["args"], json!([entry, "--stdio"]));
+    let started = answer["args"][0].as_str().expect("a path");
+    assert_eq!(Path::new(started), entry);
+    assert_eq!(answer["args"][1], "--stdio");
 }
 
 #[test]

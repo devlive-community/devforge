@@ -66,7 +66,13 @@ fn kernels_jupyter_was_told_about_are_found() {
         (ir.name.as_str(), ir.language.as_str(), ir.ready),
         ("R", "r", true)
     );
-    let script = format!("{}/a.R", dir.path().join("one/kernels/ir").display());
-    assert_eq!(ir.argv, ["R", "-f", script.as_str(), "{connection_file}"]);
+    assert_eq!(
+        Path::new(&ir.argv[2]),
+        dir.path().join("one/kernels/ir/a.R")
+    );
+    assert_eq!(
+        [&ir.argv[0], &ir.argv[1], &ir.argv[3]],
+        ["R", "-f", "{connection_file}"]
+    );
     assert_eq!(ir.env["A"], "1");
 }
