@@ -94,34 +94,46 @@ pub fn shell(line: &str) -> (&'static str, Vec<String>) {
     }
 }
 
-/// Without the user's `AutoRun`, and writing UTF-8. `cmd` ends at a line's end, so what lies on
-/// lines of their own is put on one.
+/// Without the user's `AutoRun`. `cmd` ends at a line's end, so what lies on lines of their own
+/// is put on one.
 fn cmd_arguments(line: &str) -> Vec<String> {
     let lines: Vec<&str> = line
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect();
-    let line = format!("chcp 65001 >nul & {}", lines.join(" & "));
-    vec!["/D".into(), "/S".into(), "/C".into(), line]
+    vec!["/D".into(), "/S".into(), "/C".into(), lines.join(" & ")]
 }
 
-/// What `cmd` is to be given as it is: between quotes, which `/S` takes away again, while those
-/// in the line stay as they are written. None for all other programs.
+/// Where [`UTF_8`] finds the line to run.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn verbatim(program: &OsStr, arguments: &[String]) -> Option<String> {
+const LINE: &str = "DEVFORGE_LINE";
+
+/// What `cmd` is to be given to run [`LINE`] with its output in UTF-8. A `cmd` writes in the code
+/// page it found when it started, so one sets it and has another run the line. `!` puts the line
+/// in only after the first has read its own, whose quotes and signs it thus never sees; `/S`
+/// takes the outer quotes away again. Both programs are named in full, as `cmd` would first look
+/// in the project's folder.
+#[cfg_attr(not(windows), allow(dead_code))]
+const UTF_8: &str = "/D /V:ON /S /C \"%SystemRoot%\\System32\\chcp.com 65001 >nul & \
+    %SystemRoot%\\System32\\cmd.exe /D /V:OFF /S /C \"!DEVFORGE_LINE!\"\"";
+
+/// The line in `arguments` when they are those of [`shell`] for `cmd`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn line_of<'a>(program: &OsStr, arguments: &'a [String]) -> Option<&'a str> {
     let [auto, strip, run, line] = arguments else {
         return None;
     };
     let shell = program == "cmd" && [auto, strip, run].map(String::as_str) == ["/D", "/S", "/C"];
-    shell.then(|| format!("/D /S /C \"{line}\""))
+    shell.then_some(line)
 }
 
 /// Gives `command` its `arguments`; those of [`shell`] as `cmd` reads them.
 pub fn give<'a>(command: &'a mut Command, arguments: &[String]) -> &'a mut Command {
     #[cfg(windows)]
-    if let Some(line) = verbatim(command.get_program(), arguments) {
-        return std::os::windows::process::CommandExt::raw_arg(command, line);
+    if let Some(line) = line_of(command.get_program(), arguments) {
+        command.env(LINE, line);
+        return std::os::windows::process::CommandExt::raw_arg(command, UTF_8);
     }
     command.args(arguments)
 }
