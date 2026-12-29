@@ -113,6 +113,14 @@ Press Enter for the next place and Shift+Enter for the previous one, or use **Ed
 
 **Navigate > Line…** (`Cmd+L` on macOS, `Ctrl+G` elsewhere) goes to a line, or to `line:column`.
 
+## Find and replace in files
+
+**Edit > Find in Files…** (`Cmd/Ctrl+Shift+F`) searches the project's files and starts with the text you selected. Choose where to search: the whole project, the open files, the files that are not committed, or one folder. A folder's context menu has **Find in Folder…**. A file mask such as `*.java, !*Test.java` narrows it further, and the clock button lists your last 30 searches.
+
+**Edit > Replace in Files…** (`Cmd/Ctrl+Shift+R`) replaces what is found. **Replace All…** first shows every change, file by file, and you can leave some out. After applying, **Undo** in the message or **Refactor > Undo Refactoring** takes it all back. Open files change in their editors and stay unsaved if they had unsaved changes; other files are written and keep their encoding and line ends. With a regular expression, `$1` is the first group, `$&` the whole match, and `\n` and `\t` a line break and a tab.
+
+Searches go line by line, so an expression cannot span lines. At most 5,000 places are found or replaced at once; files over 8 MB and files that are not UTF-8 are left out.
+
 ## Search the project
 
 Press Shift twice to search files, commands, and settings. Use `Cmd/Ctrl+Shift+F` for text search across project files. Apply a file mask or a regular expression when needed, then select a result to open the matching location.
