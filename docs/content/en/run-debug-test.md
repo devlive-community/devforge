@@ -6,6 +6,14 @@ Configurations live in `.devforge/run/`, one TOML file per configuration. You ca
 
 In a `package.json`, click the mark beside a script to run it. DevForge uses the package manager that `package.json` or the nearest lock file names (npm, pnpm, Yarn, or Bun), and npm otherwise. **Run Current File** runs a JavaScript or TypeScript file with Node.js; TypeScript files need Node.js 22.18 or later.
 
+## Run from the project view
+
+Right-click a file in the project view to run or debug what it has: its programs, such as a class with a `main` method, a Spring Boot application, or a script, and its tests as a whole. Where coverage is available, **Run … with Coverage** is there too. A file with several programs has a submenu for each.
+
+Right-click a folder to run the tests in it and in the folders below. This works for Java and Kotlin (the package that the tests share, or the whole module), Python, JavaScript and TypeScript, Go, Rust, PHP, Ruby, Lua, C# (one test project), and C and C++ (one CMake project). A folder without tests, or with tests of several Java modules, has no such item.
+
+Before anything starts, or is built first, DevForge checks that there is an SDK to run with. When there is none, a dialog says what is missing, and **Choose an SDK…** opens the settings where you add or choose one. A configuration that runs on another target uses what is there and is not checked.
+
 ## Have configurations work together
 
 Under **Run first**, choose other configurations: they run to their end, in order, before this one starts, such as
