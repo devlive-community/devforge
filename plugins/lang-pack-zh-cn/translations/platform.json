@@ -2218,6 +2218,16 @@
       "coverage": "运行“{name}”并统计覆盖率"
     },
     "noEditor": "先打开要运行的文件",
+    "modes": {
+      "run": "运行",
+      "debug": "调试",
+      "coverage": "运行并统计覆盖率"
+    },
+    "noSdk": {
+      "title": "没有可用的 SDK",
+      "choose": "选择 SDK…",
+      "cancel": "取消"
+    },
     "coverage": {
       "title": "覆盖率",
       "summary": "运行到 {percent}% 的代码行（{ran}/{lines}）",

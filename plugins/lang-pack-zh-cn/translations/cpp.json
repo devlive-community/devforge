@@ -37,6 +37,7 @@
   "run.test.flags": "CTest 选项",
   "run.test.flagsHint": "每行一个，例如 -LE 或 slow",
   "error.cpp.cmake-missing": "这台电脑上没有找到 CMake。请安装 CMake，或在设置中指定 cmake 程序",
+  "error.cpp.compiler-missing": "本机没有找到 C 或 C++ 编译器",
   "error.cpp.no-target": "请填写 CMake 目标或单个文件",
   "error.cpp.debug-one-test": "请选择一个测试进行调试：每个测试都是单独运行的程序",
   "error.cpp.test-not-found": "在项目文件中没有找到这个测试",

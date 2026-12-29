@@ -62,6 +62,7 @@
   "error.gradle.environment-invalid": "“{entry}”不是 NAME=value 的形式",
   "error.gradle.home-invalid": "{home} 不是 Gradle 主目录：其中没有 bin/gradle",
   "error.gradle.not-installed": "没有找到 Gradle：请为构建添加 Gradle Wrapper、安装 Gradle，或指定 Gradle 主目录",
+  "error.gradle.no-jdk": "Gradle {gradle} 需要 JDK {min} 到 {max}，本机没有符合的 JDK",
   "updates.title": "依赖更新",
   "updates.hint": "向 Maven 中央仓库查询构建文件里的依赖有没有新版本。中央仓库会看到这些依赖的名称。",
   "updates.check": "检查更新",
