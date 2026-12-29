@@ -905,6 +905,8 @@
       "answer-invalid": "MCP 服务的应答无法读取：{reason}"
     },
     "acp": {
+      "history-off": "未开启读取历史会话。请在 AI 设置中开启",
+      "history-unsupported": "此 Agent 不提供历史会话",
       "not-installed": "在这台电脑上没有找到 {agent}。请先安装，或在 AI 设置中指定它的程序",
       "agent-unknown": "未配置名为 {agent} 的外部 Agent",
       "config-invalid": "外部 Agent {agent} 的配置有误：{reason}",
@@ -1630,6 +1632,8 @@
       "claudeProgram": "Claude Code",
       "codexProgram": "Codex",
       "opencodeProgram": "OpenCode",
+      "agentHistory": "读取这些 Agent 的历史会话",
+      "agentHistoryHint": "列出您以前在当前项目中与这些 Agent 的会话（包括在 DevForge 之外的），可以在 Agent 窗口中接着聊。内容从各 Agent 在本机保存的位置读取。",
       "agentProgramHint": "Agent 窗口使用的本机程序：自动查找，也可以手动指定。它使用自己的账号和额度，并自行读取文件，因此 AI 忽略列表对它无效。",
       "agent": "Agent 窗口使用的 Agent",
       "externalAgents": "其他 Agent",
@@ -2743,6 +2747,11 @@
       "emptyHint": "在 AI 设置中添加服务；信任项目的 AI 策略后，也可在项目的 .devforge/mcp.json 中添加。"
     },
     "acp": {
+      "history": {
+        "open": "历史会话",
+        "allow": "允许读取历史会话…",
+        "none": "当前项目中没有历史会话"
+      },
       "own": "DevForge Agent",
       "agent": "Agent",
       "idle": "发送第一个任务后启动",
