@@ -220,6 +220,10 @@ pub trait Host {
         let _ = ending;
         Vec::new()
     }
+    /// The size to summarize the conversation from, when it is no longer that of the budget.
+    fn compact_at(&self) -> Option<u64> {
+        None
+    }
     /// Reports a step.
     fn note(&mut self, step: &Step);
     /// Whether the user stopped the run.
@@ -532,7 +536,8 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
     let mut usage = Usage::default();
     let mut turns = 0;
     let mut wrapping = false;
-    let mut compactor = Compactor::new(&request, budget.compact_at);
+    let mut room = budget.compact_at;
+    let mut compactor = Compactor::new(&request, room);
     let mut failures = Failures::default();
     let finish = |request: Request, compactor: Compactor, usage, turns, finish, error| Run {
         messages: request.messages,
@@ -545,6 +550,12 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
     loop {
         if host.cancelled() {
             return finish(request, compactor, usage, turns, Finish::Stopped, None);
+        }
+        // The compactor raises its own for a task that is long by itself: only a change counts.
+        let wished = host.compact_at().or(budget.compact_at);
+        if wished != room {
+            room = wished;
+            compactor.limit = wished;
         }
         // The last request must keep what it was told about the budget.
         if !wrapping

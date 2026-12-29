@@ -274,6 +274,17 @@ async function refreshRoutes(): Promise<void> {
   useAgent.setState({ routes });
 }
 
+/** How large a conversation may grow. */
+export interface Room {
+  context: number;
+  compactAt: number;
+}
+
+/** The room there is with the model of `route`, else of the settings. */
+export function roomOf(route: AiRoute | null): Promise<Room | null> {
+  return call<Room>("aiAgent/room", { workspace: workspace(), route }).catch(() => null);
+}
+
 export async function refreshSessions(): Promise<void> {
   void refreshWaiting();
   const sessions = await attempt<Session[]>("aiAgent/list", { workspace: workspace() });

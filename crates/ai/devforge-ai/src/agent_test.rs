@@ -70,6 +70,8 @@ struct Script {
     said: VecDeque<(usize, &'static str)>,
     /// The call during which the user stops the run.
     stopped_by: Option<&'static str>,
+    /// The size to summarize from the host tells, and the turn it does so from.
+    room: Option<(usize, u64)>,
     stopped: bool,
     /// The path whose calls fail.
     failing: Option<&'static str>,
@@ -78,6 +80,11 @@ struct Script {
 }
 
 impl Host for Script {
+    fn compact_at(&self) -> Option<u64> {
+        let (from, size) = self.room?;
+        (self.sent.len() >= from).then_some(size)
+    }
+
     fn send(&mut self, request: &Request) -> Result<Response> {
         self.sent.push(request.clone());
         self.answers.pop_front().unwrap_or_else(|| Ok(done("end")))
@@ -416,6 +423,21 @@ fn a_long_conversation_goes_on_from_a_summary() {
     // Two answers and the summary.
     assert_eq!(run.usage.input, 300);
     assert_eq!(run.turns, 2);
+}
+
+#[test]
+fn the_size_to_summarize_from_may_change_while_it_runs() {
+    let summaries = |room| {
+        let mut host = Script {
+            answers: reads(1),
+            room,
+            ..Script::default()
+        };
+        run(&mut host, task(), &[tool("read_file", Risk::Read)], SMALL);
+        host.summarized.len()
+    };
+    assert_eq!(summaries(None), 1);
+    assert_eq!(summaries(Some((1, 1_000_000))), 0);
 }
 
 #[test]

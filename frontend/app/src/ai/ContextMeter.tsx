@@ -1,18 +1,32 @@
 // How much of what the model takes in the session shown fills; choosing it opens where the size
-// is set.
+// is set. The size is the one that counts now: changing it counts for a task that runs, too.
 
 import { cn } from "@devforge/ui";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { openSettings } from "../settings/store.ts";
 import type { Step } from "./agentModel.ts";
+import { roomOf, useAgent, type Room } from "./agentStore.ts";
 import { contextOf } from "./trace.ts";
 
 export function ContextMeter({ steps }: { steps: readonly Step[] }) {
   const { t, i18n } = useTranslation();
-  const context = useMemo(() => contextOf(steps), [steps]);
-  if (!context) return null;
+  const { route, routes } = useAgent();
+  const [room, setRoom] = useState<Room | null>(null);
+  const last = useMemo(() => contextOf(steps), [steps]);
+  const told = last !== null;
+  // `routes` is read again whenever a setting of the AI changes.
+  useEffect(() => {
+    if (!told) return undefined;
+    let live = true;
+    void roomOf(route).then((now) => live && setRoom(now));
+    return () => {
+      live = false;
+    };
+  }, [told, route, routes]);
+  if (!last) return null;
+  const context = { used: last.used, size: room?.context ?? last.size, compactAt: room?.compactAt ?? last.compactAt };
   const short = new Intl.NumberFormat(i18n.language, { notation: "compact", maximumFractionDigits: 1 });
   const share = Math.min(1, context.used / context.size);
   return (

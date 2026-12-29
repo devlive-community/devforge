@@ -1566,6 +1566,39 @@ impl Agents {
     /// `ai.mode-unavailable` (`mode`), `ai.answer-running`, and the policy's and context's.
     pub fn start(self: &Arc<Self>, task: Task) -> Result<Value> {
         let text = task.text.trim().to_string();
+    fn takes(&self, route: &Route) -> Takes {
+        let models = self.ai.models(&route.provider).unwrap_or_default();
+        let model = models.into_iter().find(|m| m.id == route.model);
+        let (context, max_output) = model.map_or((128_000, 8_192), |m| (m.context, m.max_output));
+        Takes {
+            context,
+            max_tokens: max_output.min(ANSWER_TOKENS),
+        }
+    }
+
+    /// What the user chose now goes before what the service says.
+    fn room(&self, route: &Route, takes: Takes) -> Room {
+        use devforge_ai::compact::{limit, limit_of};
+        let own = self.egress.context_size(route);
+        Room {
+            context: own.unwrap_or(takes.context),
+            compact_at: match own {
+                Some(own) => limit_of(own, takes.max_tokens),
+                None => limit(takes.context, takes.max_tokens),
+            },
+        }
+    }
+
+    /// The room a conversation in `workspace` has with the model of `route`, else of the
+    /// settings. Errors: `ai.not-configured`.
+    pub fn room_of(&self, workspace: Option<&Path>, route: Option<Route>) -> Result<Room> {
+        let route = match route {
+            Some(route) => route,
+            None => self.route(workspace)?,
+        };
+        Ok(self.room(&route, self.takes(&route)))
+    }
+
         if text.is_empty() {
             return Err(Error::new("ai.question-empty"));
         }
@@ -1668,18 +1701,12 @@ impl Agents {
             .into_iter()
             .filter(|tool| tool.risk != Risk::Network || policy.web)
             .collect();
-        let (context, max_output) = self
-            .ai
-            .models(&route.provider)
-            .ok()
-            .and_then(|models| models.into_iter().find(|m| m.id == route.model))
-            .map_or((128_000, 8_192), |m| (m.context, m.max_output));
-        let max_tokens = max_output.min(ANSWER_TOKENS);
-        let own = self.egress.context_size(&route);
-        let compact_at = match own {
-            Some(own) => devforge_ai::compact::limit_of(own, max_tokens),
-            None => devforge_ai::compact::limit(context, max_tokens),
-        };
+        let takes = self.takes(&route);
+        let max_tokens = takes.max_tokens;
+        let Room {
+            context,
+            compact_at,
+        } = self.room(&route, takes);
         let budget = Budget {
             compact_at: Some(compact_at),
             ..BUDGET
@@ -1687,7 +1714,7 @@ impl Agents {
         let began = json!({
             "kind": "started",
             "model": route.model,
-            "context": own.unwrap_or(context),
+            "context": context,
             "compactAt": compact_at,
         });
         let prompt = match mode {
@@ -1741,6 +1768,7 @@ impl Agents {
             hooks: self.egress.hooks(),
             changed: BTreeSet::new(),
             unchecked: false,
+            takes,
             sent_back: 0,
         };
         self.record(session, &began);
@@ -1978,6 +2006,22 @@ struct RunHost {
     approval: Option<ApprovalPolicyDef>,
     terminal: Vec<String>,
     web: bool,
+/// What a model takes in and answers with, as its service says.
+#[derive(Debug, Clone, Copy)]
+struct Takes {
+    context: u64,
+    max_tokens: u32,
+}
+
+/// How large a conversation with a model may grow, as the user or its service says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Room {
+    pub context: u64,
+    /// The size it is summarized from.
+    pub compact_at: u64,
+}
+
     route: Route,
     token: CancellationToken,
     /// The files whose text went to the model, for the request log.
@@ -1987,6 +2031,7 @@ struct RunHost {
     rules: crate::ai_rules::Told,
     apart: bool,
     /// The user's commands that run along.
+    takes: Takes,
     hooks: Vec<crate::ai_hooks::Hook>,
     /// The files it changed, relative to the workspace.
     changed: BTreeSet<String>,
@@ -2307,6 +2352,10 @@ impl Host for RunHost {
         })
     }
 
+    fn compact_at(&self) -> Option<u64> {
+        Some(self.agents.room(&self.route, self.takes).compact_at)
+    }
+
     fn summarize(&mut self, request: &Request) -> Result<Response> {
         self.exchange(request, json!({ "summary": true }), &mut |_| {})
     }
@@ -2486,6 +2535,14 @@ struct FolderParams {
 }
 
 /// The `aiAgent/*` routes.
+#[derive(Debug, Deserialize)]
+struct RoomParams {
+    #[serde(default)]
+    workspace: Option<PathBuf>,
+    #[serde(default)]
+    route: Option<Route>,
+}
+
 pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
     let this = Arc::clone(agents);
     router.request("aiAgent/modes", move |params, _context| {
@@ -2549,6 +2606,11 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
         };
         to_value(&crate::ai_folder::look(
             params.workspace.as_deref(),
+    router.request("aiAgent/room", move |params, _context| {
+        let params: RoomParams = from_value(params)?;
+        to_value(&this.room_of(params.workspace.as_deref(), params.route)?)
+    })?;
+    let this = Arc::clone(agents);
             &folder,
         ))
     })?;

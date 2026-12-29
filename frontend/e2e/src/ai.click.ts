@@ -961,3 +961,10 @@ test("a task shows how long it runs, how full the context is and its trace", asy
     server.close();
   }
 });
+    // What is chosen counts at once, not only for the next task.
+    await size.fill("2m");
+    const settingsDialog = page.getByRole("dialog", { name: "Settings" });
+    await settingsDialog.locator("div.border-b", { hasText: "ai.contextSizes" }).getByRole("button", { name: "Save" }).click();
+    await settingsDialog.getByRole("button", { name: "Close" }).first().click();
+    await settingsDialog.waitFor({ state: "hidden" });
+    await window.getByText("Context: 1.3K of 2M").waitFor();
