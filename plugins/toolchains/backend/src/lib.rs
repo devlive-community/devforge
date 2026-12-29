@@ -24,11 +24,11 @@
 //! - `toolchains/install {kind, provider, package, name?, size?, dir?}` → `{task}`: installs the
 //!   package in the background (see [`install`]) as a cancellable task, into `dir` or
 //!   `~/.devforge/toolchains/<kind>`, and records it; `name` is what the task shows;
-//! - `toolchains/choices` → `{project, choices: {<kind>: {chosen, used}}}`: the ids of the
-//!   toolchains the user chose for the caller's project and of those it uses; `project` is null
-//!   without one;
+//! - `toolchains/choices` → `{project, choices: {<kind>: {chosen, used}}, kinds}`: the ids of the
+//!   toolchains the user chose for the caller's project and of those it uses, and the kinds it
+//!   has to do with, by its files; `project` is null without one;
 //! - `toolchains/choose {kind, id}`: the caller's project uses toolchain `id`, none for what it
-//!   asks for;
+//!   asks for; kept in the project's `.devforge/toolchains.toml` (see [`project_file`]);
 //! - `toolchains/project` → `{project, toolchains: [Outcome]}`: the toolchains the caller's
 //!   project asks for and gets (see [`project`]).
 //!
@@ -65,6 +65,7 @@ pub mod archive;
 pub mod install;
 pub mod model;
 pub mod project;
+pub mod project_file;
 pub mod registry;
 pub mod watch;
 
@@ -537,11 +538,11 @@ impl ToolchainsPlugin {
             }
             "chosen" => {
                 let BoundParams { project, kind } = parse(call.args.clone())?;
-                to_value(self.registry()?.chosen(&project, &kind)?)
+                to_value(project::chosen(&*self.registry()?, &project, &kind)?)
             }
             "bound" => {
                 let BoundParams { project, kind } = parse(call.args.clone())?;
-                to_value(self.registry()?.bound(&project, &kind)?)
+                to_value(project::bound(&*self.registry()?, &project, &kind)?)
             }
             "default" => {
                 let KindParams { kind } = parse(call.args.clone())?;
@@ -712,7 +713,7 @@ impl Plugin for ToolchainsPlugin {
     ) -> Result<Value> {
         if method == "toolchains/choices" {
             let Some(project) = &caller.project else {
-                return Ok(json!({ "project": null, "choices": {} }));
+                return Ok(json!({ "project": null, "choices": {}, "kinds": [] }));
             };
             let key = project.display().to_string();
             let registry = self.registry()?;
@@ -726,12 +727,17 @@ impl Plugin for ToolchainsPlugin {
                 choices.insert(
                     kind.to_string(),
                     json!({
-                        "chosen": id(registry.chosen(&key, &kind)?),
-                        "used": id(registry.bound(&key, &kind)?),
+                        "chosen": id(project::chosen(&registry, &key, &kind)?),
+                        "used": id(project::bound(&registry, &key, &kind)?),
                     }),
                 );
             }
-            return Ok(json!({ "project": project, "choices": choices }));
+            let providers = watch::HostProviders {
+                host,
+                registry: &registry,
+            };
+            let kinds = project::kinds(&providers, project)?;
+            return Ok(json!({ "project": project, "choices": choices, "kinds": kinds }));
         }
         if method == "toolchains/choose" {
             let project = caller
@@ -741,9 +747,11 @@ impl Plugin for ToolchainsPlugin {
             let ChooseParams { kind, id } = parse(params)?;
             let id = id.as_deref().map(ToolchainId::parse).transpose()?;
             let registry = self.shared_registry()?;
-            registry.choose(&project.display().to_string(), &kind, id.as_ref())?;
+            project::choose(&registry, project, &kind, id.as_ref())?;
             Self::changed(host, &kind);
-            self.watch.recheck(host, &registry);
+            // Without a choice it is given one again, for which its providers are asked.
+            self.watch
+                .checked_again(host, registry, &caller.window, &kind);
             return Ok(Value::Null);
         }
         if method == "toolchains/project" {

@@ -7,8 +7,12 @@
 //! 2. otherwise the first requirement a provider of the kind reads from the project's files
 //!    (`requirements {project}` → `{requirements: [ProjectRequirement]}`, strongest first).
 //!
-//! The one the user chose for the project is used whatever it asks for. Otherwise the toolchain
-//! the project had stays while it still meets the requirement. Otherwise the
+//! Only providers of what the project has are asked: those whose `files` (names, or endings such
+//! as `*.py`, in their contribution) it has one of, and those that name none. A project in one
+//! language has nothing to do with the SDKs of the others.
+//!
+//! The one the user chose for the project, kept in its file (see [`crate::project_file`]), is used
+//! whatever else it asks for. Otherwise the toolchain the project had stays while it still meets the requirement. Otherwise the
 //! closest installed one is given to it: the kind's default when it qualifies, else the lowest
 //! major version that does, newest build first, of the vendor the project prefers if one
 //! qualifies. Before deciding none is installed, the providers of the kind are
@@ -124,6 +128,8 @@ pub struct Provider {
     pub plugin: String,
     pub id: Option<String>,
     pub kind: ToolchainKind,
+    /// The files of a project it is for; empty for any project.
+    pub files: Vec<String>,
 }
 
 /// The check's way to the providers.
@@ -188,11 +194,115 @@ pub fn team_requirements(project: &Path) -> Result<Vec<ProjectRequirement>> {
         .collect()
 }
 
+/// The providers whose files `project` has, with how deep the nearest is, and those that name none.
+fn concerned(providers: &dyn Providers, project: &Path) -> Result<Vec<(Provider, Option<usize>)>> {
+    let all = providers.list()?;
+    let files: Vec<Vec<String>> = all.iter().map(|provider| provider.files.clone()).collect();
+    let depths = devforge_process_sdk::contents::matching(project, &files);
+    Ok(all
+        .into_iter()
+        .zip(depths)
+        .filter(|(provider, depth)| depth.is_some() || provider.files.is_empty())
+        .collect())
+}
+
+/// The kinds `project` has to do with: those of its files, what is nearest to its folder first,
+/// then those its own file names.
+pub fn kinds(providers: &dyn Providers, project: &Path) -> Result<Vec<ToolchainKind>> {
+    let mut near: Vec<(usize, ToolchainKind)> = concerned(providers, project)?
+        .into_iter()
+        .filter_map(|(provider, depth)| Some((depth?, provider.kind)))
+        .collect();
+    near.sort();
+    let mut kinds: Vec<ToolchainKind> = near.into_iter().map(|(_, kind)| kind).collect();
+    // A file that cannot be read is told about where it is used.
+    kinds.extend(
+        team_requirements(project)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|asked| asked.requirement.kind),
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    kinds.retain(|kind| seen.insert(kind.clone()));
+    Ok(kinds)
+}
+
+/// What the file of `project` asks for of `kind`; none when it cannot be read.
+fn filed(project: &str, kind: &ToolchainKind) -> Option<ProjectRequirement> {
+    team_requirements(Path::new(project))
+        .unwrap_or_default()
+        .into_iter()
+        .find(|asked| asked.requirement.kind == *kind)
+}
+
+/// The toolchain of `kind` the user chose for `project`, while it is there and the project's file
+/// still says so.
+pub fn chosen(
+    registry: &Registry,
+    project: &str,
+    kind: &ToolchainKind,
+) -> Result<Option<Toolchain>> {
+    let Some((toolchain, written)) = registry.chosen(project, kind)? else {
+        return Ok(None);
+    };
+    let holds = match filed(project, kind) {
+        // Still as it was written then, though what is in its folder may have been upgraded.
+        Some(asked) if written.as_deref() == Some(&asked.requirement.version.to_string()) => {
+            asked.requirement.vendor.is_none() || asked.requirement.vendor == toolchain.vendor
+        }
+        Some(asked) => asked.requirement.accepts(&toolchain, Arch::host()),
+        // One of before choices were kept in the project.
+        None => written.is_none(),
+    };
+    Ok(holds.then_some(toolchain))
+}
+
+/// The toolchain of `kind` that `project` uses: the one the user chose for it, else what its file
+/// asks for, else the one it was given.
+pub fn bound(
+    registry: &Registry,
+    project: &str,
+    kind: &ToolchainKind,
+) -> Result<Option<Toolchain>> {
+    if let Some(chosen) = chosen(registry, project, kind)? {
+        return Ok(Some(chosen));
+    }
+    let given = registry.given(project, kind)?;
+    match filed(project, kind) {
+        Some(asked) => match given {
+            Some(given) if asked.requirement.accepts(&given, Arch::host()) => Ok(Some(given)),
+            _ => best(registry, &asked),
+        },
+        None => Ok(given),
+    }
+}
+
+/// Makes `project` use `toolchain` of `kind`, and writes that to its file; none leaves it to what
+/// the project asks for again.
+pub fn choose(
+    registry: &Registry,
+    project: &Path,
+    kind: &ToolchainKind,
+    id: Option<&crate::model::ToolchainId>,
+) -> Result<()> {
+    let toolchain = match id {
+        Some(id) => Some(
+            registry
+                .get(id)?
+                .filter(|toolchain| toolchain.kind == *kind)
+                .ok_or_else(|| Error::new("toolchain.unknown").with("id", id.as_str()))?,
+        ),
+        None => None,
+    };
+    let filed = crate::project_file::write(project, kind, toolchain.as_ref())?;
+    registry.choose(&project.display().to_string(), kind, id, filed.as_deref())
+}
+
 /// What `project` asks for, one requirement per kind: the team's file first, then each
 /// kind's first provider that reads one. A provider failing to read is skipped.
 pub fn requirements(providers: &dyn Providers, project: &Path) -> Result<Vec<ProjectRequirement>> {
     let mut found = team_requirements(project)?;
-    for provider in providers.list()? {
+    for (provider, _) in concerned(providers, project)? {
         if found.iter().any(|r| r.requirement.kind == provider.kind) {
             continue;
         }
@@ -339,14 +449,14 @@ pub fn assign(
     for requirement in asked {
         let kind = requirement.requirement.kind.clone();
         // The user knows better than the project's files.
-        if let Some(toolchain) = registry.chosen(&key, &kind)? {
+        if let Some(toolchain) = chosen(registry, &key, &kind)? {
             outcomes.push(Outcome::Kept {
                 requirement,
                 toolchain,
             });
             continue;
         }
-        if let Some(toolchain) = registry.bound(&key, &kind)?
+        if let Some(toolchain) = registry.given(&key, &kind)?
             && requirement.requirement.accepts(&toolchain, Arch::host())
             && toolchain.home.exists()
         {

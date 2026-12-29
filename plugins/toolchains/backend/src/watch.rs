@@ -104,10 +104,13 @@ impl HostProviders<'_> {
             .filter(|p| p.callable)
             .filter_map(|p| {
                 let kind = ToolchainKind::new(p.data.get("kind")?.as_str()?).ok()?;
+                let files = p.data.get("files").and_then(Value::as_array);
+                let files = files.into_iter().flatten().filter_map(Value::as_str);
                 let provider = Provider {
                     plugin: p.plugin,
                     id: p.id,
                     kind,
+                    files: files.map(String::from).collect(),
                 };
                 Some((provider, p.data))
             })
@@ -305,6 +308,28 @@ impl Watch {
         self.tell(host, registry);
     }
 
+    /// Checks the project of `window` in the background after its choice of `kind` changed, and
+    /// tells the page and who asked for it.
+    pub fn checked_again(
+        &self,
+        host: &Host,
+        registry: Arc<Registry>,
+        window: &str,
+        kind: &ToolchainKind,
+    ) {
+        let (watch, host) = (self.clone(), host.clone());
+        let (window, kind) = (window.to_string(), kind.clone());
+        let started = std::thread::Builder::new()
+            .name("toolchains-choice".into())
+            .spawn(move || {
+                watch.check(&host, &registry, &window);
+                let _ = host.emit(None, crate::CHANGED, json!({ "kind": kind }));
+            });
+        if let Err(error) = started {
+            log(&format!("project check not started: {error}"));
+        }
+    }
+
     /// Checks again every window still missing a toolchain.
     pub fn recheck(&self, host: &Host, registry: &Registry) {
         let windows: BTreeSet<String> = self
@@ -337,7 +362,7 @@ impl Watch {
 
 /// The toolchain of `kind` for `project`: its own, else the default.
 fn used(registry: &Registry, project: &str, kind: &ToolchainKind) -> Result<Option<ToolchainId>> {
-    let used = match registry.bound(project, kind)? {
+    let used = match project::bound(registry, project, kind)? {
         Some(own) => Some(own),
         None => registry.default_of(kind)?,
     };
@@ -379,7 +404,7 @@ pub fn notice(
     if offer.is_some() {
         actions.push(json!({ "id": "download", "label": "notice.download", "primary": true }));
     }
-    actions.push(json!({ "id": "choose", "label": "notice.choose", "settings": SETTINGS_PAGE }));
+    actions.push(json!({ "id": "choose", "label": "notice.choose", "settings": format!("{SETTINGS_PAGE}#{kind}") }));
     json!({
         "id": notice_id(kind),
         "tone": "warning",

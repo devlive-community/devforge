@@ -83,6 +83,8 @@ test("only kinds a running plugin provides are shown", () => {
   // Gradle toolchains are still recorded, but its plugin is disabled: no provider, no tab.
   assert.deepEqual(shownKinds(providers), ["jdk", "maven"]);
   assert.deepEqual(shownKinds([]), []);
+  // What the project is made of comes first.
+  assert.deepEqual(shownKinds(providers, ["go", "maven"]), ["maven", "jdk"]);
 });
 
 test("a project chooses among the toolchains that are there, first what it asks for", () => {

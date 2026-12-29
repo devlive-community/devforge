@@ -7,6 +7,7 @@ pub mod run;
 pub mod runner;
 pub mod sdks;
 pub mod source;
+pub mod wanted;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -171,6 +172,33 @@ fn sdk(host: &Host, project: &Path) -> Value {
         return ask("default", json!({ "kind": KIND }));
     }
     own
+}
+
+/// What the project of `args` asks for that it does not get by itself.
+fn requirements(host: &Host, args: &Value) -> Value {
+    let project = Path::new(args["project"].as_str().unwrap_or_default());
+    let default = || {
+        host.call_service(
+            REGISTRY,
+            "default",
+            json!({ "kind": KIND }),
+            REGISTRY_TIMEOUT,
+        )
+        .unwrap_or_default()
+    };
+    devforge_native::wanted::answer(KIND, wanted::wanted(project), || {
+        let own = setting(host, OWN_CARGO);
+        let default = if own.is_empty() {
+            default()
+        } else {
+            Value::Null
+        };
+        let version = default["version"].as_str().map(String::from);
+        version.or_else(|| {
+            let cargo = RustPlugin::cargo(host, &Value::Null).ok()?;
+            sdk::version(&sdk::ask(&cargo, &["--version"])?)
+        })
+    })
 }
 
 /// The project of a note of the toolchains plugin that says it uses another SDK.
@@ -419,7 +447,7 @@ impl Plugin for RustPlugin {
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
             (SETTINGS, "detect") => Ok(detect(&args)),
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
-            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "requirements") => Ok(requirements(host, &args)),
             (SDK, "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk =

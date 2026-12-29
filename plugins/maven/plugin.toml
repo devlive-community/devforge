@@ -33,6 +33,8 @@ id = "maven"
 impl = "maven"
 kind = "maven"
 product = "Maven"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["pom.xml", "mvnw"]
 
 # Maven projects for the project model: read from the POM files alone (`import`), again when a
 # POM is saved; then the way Maven reads them (transitive dependencies, downloaded into the local

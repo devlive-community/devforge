@@ -58,6 +58,12 @@ const MIGRATIONS: &[Migration] = &[
                   PRIMARY KEY (project, kind)
               );",
     },
+    // The version written to the project's file with the choice: what was changed there since
+    // counts more than the choice.
+    Migration {
+        version: 4,
+        sql: "ALTER TABLE project_choices ADD COLUMN filed TEXT;",
+    },
 ];
 
 /// A toolchain as listed: with whether its folder is still there and whether it is its kind's
@@ -342,12 +348,14 @@ impl Registry {
     }
 
     /// Makes `project` use toolchain `id` of `kind` whatever it asks for; none leaves it to
-    /// what the project asks for again. Errors: `toolchain.unknown` (`id`).
+    /// what the project asks for again. `filed` is the version its file says for it now. Errors:
+    /// `toolchain.unknown` (`id`).
     pub fn choose(
         &self,
         project: &str,
         kind: &ToolchainKind,
         id: Option<&ToolchainId>,
+        filed: Option<&str>,
     ) -> Result<()> {
         if let Some(id) = id {
             let known = self.get(id)?.filter(|toolchain| toolchain.kind == *kind);
@@ -356,9 +364,9 @@ impl Registry {
         self.store.with(|connection| {
             match id {
                 Some(id) => connection.execute(
-                    "INSERT INTO project_choices (project, kind, id) VALUES (?1, ?2, ?3)
-                     ON CONFLICT (project, kind) DO UPDATE SET id = excluded.id",
-                    params![project, kind.as_str(), id.as_str()],
+                    "INSERT INTO project_choices (project, kind, id, filed) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (project, kind) DO UPDATE SET id = excluded.id, filed = excluded.filed",
+                    params![project, kind.as_str(), id.as_str(), filed],
                 ),
                 None => connection.execute(
                     "DELETE FROM project_choices WHERE project = ?1 AND kind = ?2",
@@ -370,29 +378,34 @@ impl Registry {
         Ok(())
     }
 
-    /// The toolchain of `kind` the user chose for `project`, while it is there.
-    pub fn chosen(&self, project: &str, kind: &ToolchainKind) -> Result<Option<Toolchain>> {
-        let id = self.store.with(|connection| {
+    /// The toolchain of `kind` last chosen for `project` on this computer, while it is there,
+    /// and the version written to the project's file then (see [`crate::project::chosen`]).
+    pub fn chosen(
+        &self,
+        project: &str,
+        kind: &ToolchainKind,
+    ) -> Result<Option<(Toolchain, Option<String>)>> {
+        let row = self.store.with(|connection| {
             connection
                 .query_row(
-                    "SELECT id FROM project_choices WHERE project = ?1 AND kind = ?2",
+                    "SELECT id, filed FROM project_choices WHERE project = ?1 AND kind = ?2",
                     params![project, kind.as_str()],
-                    |row| row.get::<_, String>(0),
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
                 )
                 .optional()
                 .map_err(|e| sql_error(&e))
         })?;
-        let Some(id) = id else { return Ok(None) };
+        let Some((id, filed)) = row else {
+            return Ok(None);
+        };
         let toolchain = self.get(&ToolchainId::parse(&id)?)?;
-        Ok(toolchain.filter(|toolchain| toolchain.home.is_dir()))
+        Ok(toolchain
+            .filter(|toolchain| toolchain.home.is_dir())
+            .map(|toolchain| (toolchain, filed)))
     }
 
-    /// The toolchain of `kind` that `project` uses, while it is known: the one the user chose
-    /// for it, else the one it was given.
-    pub fn bound(&self, project: &str, kind: &ToolchainKind) -> Result<Option<Toolchain>> {
-        if let Some(chosen) = self.chosen(project, kind)? {
-            return Ok(Some(chosen));
-        }
+    /// The toolchain of `kind` that `project` was given for what it asks for.
+    pub fn given(&self, project: &str, kind: &ToolchainKind) -> Result<Option<Toolchain>> {
         let id = self.store.with(|connection| {
             connection
                 .query_row(

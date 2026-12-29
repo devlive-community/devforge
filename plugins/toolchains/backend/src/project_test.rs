@@ -6,7 +6,7 @@ use devforge_base::{Error, Result};
 use devforge_store::Store;
 use serde_json::{Value, json};
 
-use super::{Outcome, PROJECT_FILE, Provider, Providers, check, offer, requirements};
+use super::{Outcome, PROJECT_FILE, Provider, Providers, check, kinds, offer, requirements};
 use crate::model::{Arch, Toolchain, ToolchainKind, ToolchainSource, Version};
 use crate::registry::Registry;
 
@@ -18,6 +18,8 @@ fn jdk() -> ToolchainKind {
 #[derive(Default)]
 struct Fake {
     answer: Value,
+    /// The files its providers are for.
+    files: Vec<String>,
     packages: Vec<Value>,
     /// What `detect` records, and where.
     found: RefCell<Vec<Toolchain>>,
@@ -33,11 +35,13 @@ impl Providers for Fake {
                 plugin: "org.example.broken".into(),
                 id: None,
                 kind: jdk(),
+                files: self.files.clone(),
             },
             Provider {
                 plugin: "org.example.jvm".into(),
                 id: Some("jdk".into()),
                 kind: jdk(),
+                files: self.files.clone(),
             },
         ])
     }
@@ -264,4 +268,24 @@ fn a_required_vendor_is_offered_only() {
         *fake.queries.borrow(),
         [json!({ "version": "21", "vendors": ["zulu"] })]
     );
+}
+
+#[test]
+fn only_providers_of_what_a_project_has_are_asked() {
+    let project = tempfile::tempdir().expect("temp");
+    let fake = Fake {
+        answer: answer("21", None),
+        files: vec!["*.java".into()],
+        ..Fake::default()
+    };
+    let asked = || {
+        requirements(&fake, project.path())
+            .expect("requirements")
+            .len()
+    };
+    let concerned = || kinds(&fake, project.path()).expect("kinds");
+    std::fs::write(project.path().join("main.py"), "").expect("write");
+    assert_eq!((asked(), concerned()), (0, vec![]));
+    std::fs::write(project.path().join("Main.java"), "").expect("write");
+    assert_eq!((asked(), concerned()), (1, vec![jdk()]));
 }

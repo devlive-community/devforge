@@ -6,7 +6,8 @@
 //! - [`sdk`] tells the toolchains plugin about the SDKs of a language, and which a project uses;
 //! - [`lldb`] stands between the IDE and LLDB's debug adapter, so that a program can be built
 //!   first and the adapter told then where it is;
-//! - [`tests`] tells the IDE's test tree about tests.
+//! - [`tests`] tells the IDE's test tree about tests;
+//! - [`wanted`] reads which version of a language a project asks for.
 //!
 //! It knows no language and no plugin.
 
@@ -15,3 +16,4 @@ pub mod lldb;
 pub mod programs;
 pub mod sdk;
 pub mod tests;
+pub mod wanted;

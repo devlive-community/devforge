@@ -23,6 +23,8 @@ id = "dotnet"
 impl = "sdk"
 kind = "dotnet"
 product = ".NET"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["*.cs", "*.csproj", "*.sln", "*.slnx", "global.json"]
 downloads = false
 
 # Started with a project that has one, to hear which windows show it: they offer to install the

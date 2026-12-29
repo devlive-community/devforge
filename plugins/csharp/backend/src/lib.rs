@@ -11,6 +11,7 @@ pub mod project;
 pub mod read;
 pub mod run;
 pub mod runner;
+pub mod wanted;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -151,6 +152,35 @@ fn setting(host: &Host, key: &str) -> String {
     let value = host.setting(key).ok().flatten();
     let text = value.as_ref().and_then(Value::as_str);
     text.unwrap_or_default().trim().to_string()
+}
+
+/// What the project of `args` asks for that it does not get by itself.
+fn requirements(host: &Host, args: &Value) -> Value {
+    let project = Path::new(args["project"].as_str().unwrap_or_default());
+    let default = || {
+        host.call_service(
+            REGISTRY,
+            "default",
+            json!({ "kind": KIND }),
+            REGISTRY_TIMEOUT,
+        )
+        .unwrap_or_default()
+    };
+    let wanted = wanted::wanted(project);
+    let range = wanted.as_ref().map(|wanted| wanted.range.clone());
+    devforge_native::wanted::answer(KIND, wanted, || {
+        let own = setting(host, OWN_DOTNET);
+        let default = if own.is_empty() {
+            default()
+        } else {
+            Value::Null
+        };
+        let dotnet = sdk::program(&default, DOTNET).or_else(|| programs::dotnet(&own).ok())?;
+        // One `dotnet` has several, and takes the one asked for.
+        let all = programs::versions(&dotnet);
+        let fits = |version: &&String| range.as_ref().is_some_and(|range| range.meets(version));
+        all.iter().find(fits).or(all.last()).cloned()
+    })
 }
 
 /// The `dotnet` the project at `project` uses: its own, else the one in the settings, else the
@@ -453,7 +483,7 @@ impl Plugin for CsharpPlugin {
             }
             ("settings", "detect") => Ok(detect(&args)),
             ("sdk", "detect") => Ok(sdk::answer(KIND, &programs::all(), &programs::describe)),
-            ("sdk", "requirements") => Ok(json!({ "requirements": [] })),
+            ("sdk", "requirements") => Ok(requirements(cx, &args)),
             ("sdk", "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk = chosen(Path::new(dir), &[DOTNET])

@@ -40,7 +40,7 @@ fn a_missing_jdk_notice_offers_its_download_and_the_settings_page() {
             },
             "actions": [
                 { "id": "download", "label": "notice.download", "primary": true },
-                { "id": "choose", "label": "notice.choose", "settings": "toolchains" },
+                { "id": "choose", "label": "notice.choose", "settings": "toolchains#jdk" },
             ],
         })
     );
@@ -83,14 +83,16 @@ fn only_those_told_something_else_before_hear_of_a_change() {
     watch.asked(&registry, "org.example.go", "/p", &kind);
     assert!(watch.outdated(&registry).is_empty());
 
-    registry.choose("/p", &kind, Some(&old)).expect("choose");
+    registry
+        .choose("/p", &kind, Some(&old), None)
+        .expect("choose");
     let told = [("org.example.go".to_string(), "/p".to_string(), kind.clone())];
     assert_eq!(watch.outdated(&registry), told);
     assert!(watch.outdated(&registry).is_empty(), "told once");
     // The default is nothing to a project with its own.
     registry.set_default(&new).expect("default");
     assert!(watch.outdated(&registry).is_empty());
-    registry.choose("/p", &kind, None).expect("choose");
+    registry.choose("/p", &kind, None, None).expect("choose");
     assert_eq!(watch.outdated(&registry), told);
 }
 

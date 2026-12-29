@@ -50,6 +50,8 @@ id = "gradle"
 impl = "gradle"
 kind = "gradle"
 product = "Gradle"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradlew"]
 
 # Gradle builds for the project model, as Gradle itself sees them: asked through its Tooling API
 # on the JVM Bridge sidecar in the background, again when a build file changes.

@@ -23,6 +23,8 @@ id = "ruby"
 impl = "sdk"
 kind = "ruby"
 product = "Ruby"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["*.rb", "*.gemspec", "Gemfile", "Rakefile", ".ruby-version"]
 downloads = false
 
 [[extensions."org.devlive.devforge.platform.language"]]

@@ -59,6 +59,7 @@
 //! calls [`serve_serial`], which takes one at a time, in order.
 
 pub mod askpass;
+pub mod contents;
 mod context;
 mod framing;
 mod jsonrpc;

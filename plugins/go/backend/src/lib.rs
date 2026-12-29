@@ -6,6 +6,7 @@ pub mod programs;
 pub mod run;
 pub mod runner;
 pub mod source;
+pub mod wanted;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -127,6 +128,38 @@ fn sdk(host: &Host, project: &Path) -> Value {
         return ask("default", json!({ "kind": KIND }));
     }
     own
+}
+
+/// What the project of `args` asks for that it does not get by itself.
+fn requirements(host: &Host, args: &Value) -> Value {
+    let project = Path::new(args["project"].as_str().unwrap_or_default());
+    let default = || {
+        host.call_service(
+            REGISTRY,
+            "default",
+            json!({ "kind": KIND }),
+            REGISTRY_TIMEOUT,
+        )
+        .unwrap_or_default()
+    };
+    let wanted = wanted::wanted(project);
+    let module = wanted
+        .as_ref()
+        .is_some_and(|wanted| wanted.detail.starts_with("go "));
+    let own = || {
+        let own = setting(host, OWN_GO);
+        let default = if own.is_empty() {
+            default()
+        } else {
+            Value::Null
+        };
+        let go = programs::go(&own, &variable).ok();
+        devforge_native::wanted::own(&default, go, &programs::describe)
+    };
+    if module && own().is_some_and(|version| wanted::gets_others(&version)) {
+        return json!({ "requirements": [] });
+    }
+    devforge_native::wanted::answer(KIND, wanted, own)
 }
 
 /// The project of a note of the toolchains plugin that says it uses another SDK.
@@ -417,7 +450,7 @@ impl Plugin for GoPlugin {
                 &programs::sdks(&variable),
                 &programs::describe,
             )),
-            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "requirements") => Ok(requirements(host, &args)),
             (SDK, "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk = chosen(Path::new(dir), &["go"]).and_then(|go| programs::describe(&go));

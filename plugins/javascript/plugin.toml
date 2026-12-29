@@ -23,6 +23,8 @@ id = "node"
 impl = "sdk"
 kind = "node"
 product = "Node.js"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["package.json", "*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx", "*.vue", ".nvmrc", ".node-version"]
 downloads = false
 
 # Started with a project that has packages, to hear which windows show it: they are asked

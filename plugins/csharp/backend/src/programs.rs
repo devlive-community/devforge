@@ -50,6 +50,13 @@ pub fn all() -> Vec<(&'static str, PathBuf)> {
     sdk::programs_in(&[DOTNET], &places)
 }
 
+/// The versions of the SDKs of the `dotnet` at `program`, the newest last.
+pub fn versions(program: &Path) -> Vec<String> {
+    let said = sdk::ask(program, &["--list-sdks"]).unwrap_or_default();
+    let versions = said.lines().filter_map(|line| line.split_once(" ["));
+    versions.map(|(version, _)| version.to_string()).collect()
+}
+
 /// The newest SDK of the `dotnet` at `program`, and the folder everything of it is in.
 pub fn newest(program: &Path) -> Option<(String, PathBuf)> {
     // `9.0.108 [/usr/share/dotnet/sdk]`, the newest last.

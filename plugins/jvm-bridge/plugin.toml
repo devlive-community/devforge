@@ -13,6 +13,11 @@ entry = "bin/{target}/devforge-jvm-bridge{exe}"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
+# Started with a project that has Java, to hear which windows show it: only they are asked which
+# runtime to use.
+[activation]
+on = ["workspaceContains:pom.xml", "workspaceContains:build.gradle", "workspaceContains:build.gradle.kts", "workspaceContains:**/*.java", "workspaceContains:**/*.kt"]
+
 # Plugins that depend on this one run their own Java code (a BridgeService in their jars) in a
 # sidecar on its runtime: `call` and `cancel` (see backend/src/service.rs).
 [[services]]

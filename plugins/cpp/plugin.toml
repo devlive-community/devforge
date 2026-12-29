@@ -24,6 +24,8 @@ id = "cpp"
 impl = "sdk"
 kind = "cpp"
 product = "C/C++"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["CMakeLists.txt", "*.c", "*.cc", "*.cpp", "*.cxx", "*.hpp"]
 downloads = false
 
 # Started with a project that has C or C++, to hear which windows show it: they are told when clangd is

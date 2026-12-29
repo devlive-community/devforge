@@ -10,6 +10,7 @@ pub mod programs;
 pub mod read;
 pub mod run;
 pub mod runner;
+pub mod wanted;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -111,6 +112,29 @@ fn setting(host: &Host, key: &str) -> String {
     let value = host.setting(key).ok().flatten();
     let text = value.as_ref().and_then(Value::as_str);
     text.unwrap_or_default().trim().to_string()
+}
+
+/// What the project of `args` asks for that it does not get by itself.
+fn requirements(host: &Host, args: &Value) -> Value {
+    let project = Path::new(args["project"].as_str().unwrap_or_default());
+    let default = || {
+        host.call_service(
+            REGISTRY,
+            "default",
+            json!({ "kind": KIND }),
+            REGISTRY_TIMEOUT,
+        )
+        .unwrap_or_default()
+    };
+    devforge_native::wanted::answer(KIND, wanted::wanted(project), || {
+        let own = setting(host, OWN_PHP);
+        let default = if own.is_empty() {
+            default()
+        } else {
+            Value::Null
+        };
+        devforge_native::wanted::own(&default, programs::php(&own).ok(), &programs::describe)
+    })
 }
 
 /// The PHP the project at `project` uses: its own, else the one in the settings, else the
@@ -223,7 +247,7 @@ impl Plugin for PhpPlugin {
             }
             ("settings", "detect") => Ok(detect(&args)),
             ("sdk", "detect") => Ok(sdk::answer(KIND, &programs::all(), &programs::describe)),
-            ("sdk", "requirements") => Ok(json!({ "requirements": [] })),
+            ("sdk", "requirements") => Ok(requirements(cx, &args)),
             ("sdk", "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk = chosen(Path::new(dir), &[programs::PHP])

@@ -435,8 +435,10 @@ export function SettingsDialog() {
     }
   }, [pages]);
 
-  const drawn = pages.find((page) => page.id === current && page.module);
-  const part = useSettings((state) => state.part);
+  const drawn = pages.find((page) => page.id === shown && page.module);
+  // `page#part` says it as well, for a button of a notice.
+  const asked = useSettings((state) => state.part);
+  const part = asked ?? (drawn ? (place?.group ?? null) : null);
   const given = useMemo(() => ({ part }), [part]);
 
   // Before the pages are known it is not known where one is shown.

@@ -17,7 +17,8 @@
  * @typedef {{ id: string, kind: string, vendor: string | null, version: string, arch: string, home: string,
  *   source: Source, features: string[], missing: boolean, default: boolean }} Entry
  * @typedef {{ plugin: string, id: string | null, kind: string, product?: string | null, downloads?: boolean }} Provider
- * @typedef {{ project: string | null, choices: Record<string, { chosen: string | null, used: string | null }> }} Choices
+ * @typedef {{ project: string | null, choices: Record<string, { chosen: string | null, used: string | null }>,
+ *   kinds: string[] }} Choices
  * @typedef {{ id: string, name: string }} Vendor
  * @typedef {{ major: number, support?: string, earlyAccess?: boolean }} Major
  * @typedef {{ id: string, vendor: string, vendorName?: string, version: string, arch: string, size?: number,
@@ -76,12 +77,15 @@ export function byKind(entries) {
 }
 
 /**
- * The kinds the page shows, in name order: those a running plugin provides. Toolchains of a kind
+ * The kinds the page shows: those a running plugin provides, first what the project has to do
+ * with (`own`, in its order), then the others by name. Toolchains of a kind
  * whose provider is disabled stay recorded, and show again once it is enabled.
  * @param {{ kind: string }[]} providers
+ * @param {string[]} own
  */
-export function shownKinds(providers) {
-  return [...new Set(providers.map((p) => p.kind))].sort();
+export function shownKinds(providers, own = []) {
+  const all = [...new Set(providers.map((p) => p.kind))].sort();
+  return [...own.filter((kind) => all.includes(kind)), ...all.filter((kind) => !own.includes(kind))];
 }
 
 /**
@@ -383,7 +387,7 @@ export default function define(sdk) {
     const [adding, setAdding] = React.useState(false);
     const [removing, setRemoving] = React.useState(/** @type {Entry | null} */ (null));
     const [tab, setTab] = React.useState(part);
-    const [own, setOwn] = React.useState(/** @type {Choices} */ ({ project: null, choices: {} }));
+    const [own, setOwn] = React.useState(/** @type {Choices} */ ({ project: null, choices: {}, kinds: [] }));
 
     const load = React.useCallback(async () => {
       try {
@@ -406,11 +410,18 @@ export default function define(sdk) {
       return backend.on("toolchains.changed", () => void load());
     }, [load]);
 
-    async function detect() {
+    /**
+     * Looks for the toolchains of `kind` on this machine.
+     * @param {string} kind
+     * @param {boolean} quietly says nothing when it went well: nobody asked for it
+     */
+    async function detect(kind, quietly = false) {
       setDetecting(true);
       try {
-        const done = /** @type {{ found: number, added: number, updated: number, problems: Problem[] }} */ (await backend.call("toolchains/detect", {}));
-        ui["toast"]({ title: t("detect.done", { found: done.found, added: done.added }), tone: done.problems.length ? "warning" : "success" });
+        const done = /** @type {{ found: number, added: number, updated: number, problems: Problem[] }} */ (await backend.call("toolchains/detect", { kind }));
+        if (!quietly) {
+          ui["toast"]({ title: t("detect.done", { kind: kindName(kind, providers), found: done.found, added: done.added }), tone: done.problems.length ? "warning" : "success" });
+        }
         for (const problem of done.problems.slice(0, 3)) report(problem.error);
         await load();
       } catch (reason) {
@@ -420,13 +431,18 @@ export default function define(sdk) {
       }
     }
 
-    // Come to choose one of a kind that none is known of: they are looked for at once.
-    const looked = React.useRef(false);
+    const kinds = shownKinds(providers, own.kinds);
+    const kind = tab !== null && kinds.includes(tab) ? tab : (kinds[0] ?? null);
+
+    // One of a kind the project has to do with, or that the user came for, and none is known:
+    // they are looked for at once.
+    const looked = React.useRef(/** @type {Set<string>} */ (new Set()));
     React.useEffect(() => {
-      if (!part || looked.current || entries === null || entries.some((entry) => entry.kind === part)) return;
-      looked.current = true;
-      void detect();
-    }, [entries]);
+      if (kind === null || entries === null || detecting || looked.current.has(kind)) return;
+      if (entries.some((entry) => entry.kind === kind) || (kind !== part && !own.kinds.includes(kind))) return;
+      looked.current.add(kind);
+      void detect(kind, true);
+    }, [entries, kind, detecting]);
 
     /** @param {string} kind */
     async function addFolder(kind) {
@@ -494,9 +510,7 @@ export default function define(sdk) {
       return h("div", { style: { display: "flex", flex: 1, alignItems: "center", justifyContent: "center" } }, h(ui["Spinner"], null));
     }
 
-    const kinds = shownKinds(providers);
     const groups = new Map(byKind(entries));
-    const kind = tab !== null && kinds.includes(tab) ? tab : (kinds[0] ?? null);
     const list = kind === null ? [] : (groups.get(kind) ?? []);
 
     return h(
@@ -511,8 +525,9 @@ export default function define(sdk) {
           h("h3", { style: { margin: 0, fontSize: 14, fontWeight: 600, color: "var(--df-fg)" } }, t("settings.toolchains")),
           h("p", { style: { ...text.muted, margin: "4px 0 0" } }, t("page.description")),
         ),
-        h(ui["Button"], { size: "sm", onClick: detect, loading: detecting }, t("action.detect")),
+        kind !== null && h(ui["Button"], { size: "sm", onClick: () => detect(kind), loading: detecting }, t("action.detect")),
       ),
+      part && !kinds.includes(part) && h("p", { role: "status", style: { ...text.muted, color: "var(--df-warning)", margin: 0, padding: "0 20px 8px" } }, t("empty.noProvider", { kind: kindName(part, providers) })),
       kind === null
         ? h(
             "div",
@@ -567,6 +582,7 @@ export default function define(sdk) {
                 downloadable(kind, providers) &&
                   h(ui["Button"], { size: "sm", variant: "ghost", onClick: () => openDownload(kind), loading: opening === kind }, t("action.download")),
               ),
+              own.project !== null && list.length > 0 && h("p", { style: { ...text.muted, margin: "0 0 4px" } }, t("project.kept")),
               list.length === 0
                 ? h("p", { style: { ...text.muted, padding: "10px 0" } }, t(downloadable(kind, providers) ? "empty.kind" : "empty.local", { kind: kindName(kind, providers) }))
                 : list.map((entry) => h(Row, { key: entry.id, entry, onDefault: () => makeDefault(entry), onRemove: () => setRemoving(entry) })),

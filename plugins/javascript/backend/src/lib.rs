@@ -13,6 +13,7 @@ pub mod sdks;
 pub mod server;
 pub mod testing;
 pub mod vue;
+pub mod wanted;
 pub mod worker;
 
 use std::collections::BTreeSet;
@@ -169,6 +170,23 @@ fn sdk(host: &Host, project: &Path) -> Value {
         return ask("default", json!({ "kind": KIND }));
     }
     own
+}
+
+/// What the project of `args` asks for that it does not get by itself.
+fn requirements(host: &Host, args: &Value) -> Value {
+    let project = Path::new(args["project"].as_str().unwrap_or_default());
+    let default = || {
+        host.call_service(
+            REGISTRY,
+            "default",
+            json!({ "kind": KIND }),
+            REGISTRY_TIMEOUT,
+        )
+        .unwrap_or_default()
+    };
+    devforge_native::wanted::answer(KIND, wanted::wanted(project), || {
+        devforge_native::wanted::own(&default(), run::on_path("node"), &sdks::describe)
+    })
 }
 
 /// The project of a note of the toolchains plugin that says it uses another SDK.
@@ -455,7 +473,7 @@ impl Plugin for JavaScriptPlugin {
                 Ok(answer)
             }
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
-            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "requirements") => Ok(requirements(host, &args)),
             (SDK, "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk = chosen(Path::new(dir), &["node"]).and_then(|node| sdks::describe(&node));

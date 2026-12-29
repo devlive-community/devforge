@@ -23,6 +23,8 @@ id = "lua"
 impl = "sdk"
 kind = "lua"
 product = "Lua"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["*.lua", "*.rockspec", ".lua-version"]
 downloads = false
 
 [[extensions."org.devlive.devforge.platform.language"]]

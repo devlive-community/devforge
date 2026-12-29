@@ -9,6 +9,7 @@ pub mod server;
 pub mod source;
 pub mod testing;
 pub mod tools;
+pub mod wanted;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -100,6 +101,20 @@ fn sdk(host: &Host, project: &Path) -> Value {
     let args = json!({ "project": project, "kind": KIND });
     host.call_service(REGISTRY, "bound", args, REGISTRY_TIMEOUT)
         .unwrap_or_default()
+}
+
+/// What the project of `args` asks for that it does not get by itself.
+fn requirements(host: &Host, args: &Value) -> Value {
+    let project = Path::new(args["project"].as_str().unwrap_or_default());
+    // Its environment was made with the one it is for.
+    if interpreter::environment(project, project).is_some() {
+        return json!({ "requirements": [] });
+    }
+    devforge_native::wanted::answer(KIND, wanted::wanted(project), || {
+        let own = text_setting(host, OWN_INTERPRETER);
+        let python = interpreter::choose(project, project, &own, &finder(host)).ok();
+        devforge_native::wanted::own(&Value::Null, python, &sdks::describe)
+    })
 }
 
 /// The project of a note of the toolchains plugin that says it uses another SDK.
@@ -328,7 +343,7 @@ impl Plugin for PythonPlugin {
             }
             (SETTINGS, "detect") => Ok(detect(&args)),
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
-            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "requirements") => Ok(requirements(host, &args)),
             (SDK, "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk =

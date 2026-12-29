@@ -22,6 +22,8 @@ id = "jdk"
 impl = "jdk"
 kind = "jdk"
 product = "JDK"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["*.java", "*.kt", "*.kts", "*.scala", "*.groovy", "pom.xml", "build.gradle", "settings.gradle", ".java-version", ".sdkmanrc"]
 
 # The catalog of downloadable JDKs, read through the IDE's network settings, and the vendors'
 # download hosts the catalog points at: the toolchains plugin downloads from those on this

@@ -257,7 +257,7 @@ fn a_project_keeps_one_toolchain_per_kind() {
     let jdk = ToolchainKind::new("jdk").expect("kind");
     assert!(
         f.registry
-            .bound("/work/app", &jdk)
+            .given("/work/app", &jdk)
             .expect("bound")
             .is_none()
     );
@@ -265,13 +265,13 @@ fn a_project_keeps_one_toolchain_per_kind() {
     f.registry.bind("/work/app", &new).expect("rebind");
     let bound = f
         .registry
-        .bound("/work/app", &jdk)
+        .given("/work/app", &jdk)
         .expect("bound")
         .expect("one");
     assert_eq!(bound.id, new);
     assert!(
         f.registry
-            .bound("/work/other", &jdk)
+            .given("/work/other", &jdk)
             .expect("bound")
             .is_none()
     );
@@ -279,7 +279,7 @@ fn a_project_keeps_one_toolchain_per_kind() {
     f.registry.remove(&new).expect("remove");
     assert!(
         f.registry
-            .bound("/work/app", &jdk)
+            .given("/work/app", &jdk)
             .expect("bound")
             .is_none()
     );
@@ -288,25 +288,11 @@ fn a_project_keeps_one_toolchain_per_kind() {
 }
 
 #[test]
-fn what_the_user_chose_for_a_project_goes_before_what_it_was_given() {
+fn a_choice_is_of_its_kind() {
     let f = fixture();
-    let given = f.add("jdk", Some("temurin"), "25", Arch::host());
     let chosen = f.add("jdk", Some("zulu"), "11.0.2", Arch::host());
-    let jdk = ToolchainKind::new("jdk").expect("kind");
-    let used = |project: &str| {
-        let bound = f.registry.bound(project, &jdk).expect("bound");
-        bound.map(|toolchain| toolchain.id)
-    };
-    f.registry.bind("/work/app", &given).expect("bind");
-    f.registry
-        .choose("/work/app", &jdk, Some(&chosen))
-        .expect("choose");
-    assert_eq!(used("/work/app"), Some(chosen.clone()));
-    assert_eq!(used("/work/other"), None);
-    f.registry.choose("/work/app", &jdk, None).expect("back");
-    assert_eq!(used("/work/app"), Some(given));
     let maven = ToolchainKind::new("maven").expect("kind");
-    let wrong = f.registry.choose("/work/app", &maven, Some(&chosen));
+    let wrong = f.registry.choose("/p", &maven, Some(&chosen), None);
     assert_eq!(wrong.expect_err("kind").code(), "toolchain.unknown");
 }
 
@@ -355,10 +341,12 @@ fn a_projects_choice_follows_an_upgrade_in_its_folder() {
     let node = |version: &str| toolchain("node", None, version, Arch::X64, &home);
     let old = f.registry.add(node("22.1.0")).expect("old").id;
     let kind = ToolchainKind::new("node").expect("kind");
-    f.registry.choose("/p", &kind, Some(&old)).expect("choose");
+    f.registry
+        .choose("/p", &kind, Some(&old), None)
+        .expect("choose");
     let new = f.registry.add(node("22.2.0")).expect("new").id;
     let chosen = f.registry.chosen("/p", &kind).expect("chosen");
-    assert_eq!(chosen.map(|toolchain| toolchain.id), Some(new));
+    assert_eq!(chosen.map(|(toolchain, _)| toolchain.id), Some(new));
 }
 
 #[test]
@@ -370,7 +358,7 @@ fn what_a_project_no_longer_asks_for_is_not_kept() {
     f.registry.bind("/p", &jdk).expect("bind");
     let kind = |name: &str| ToolchainKind::new(name).expect("kind");
     f.registry.keep_bound("/p", &[kind("jdk")]).expect("keep");
-    let bound = |name: &str| f.registry.bound("/p", &kind(name)).expect("bound");
+    let bound = |name: &str| f.registry.given("/p", &kind(name)).expect("bound");
     assert!(bound("go").is_none());
     assert!(bound("jdk").is_some());
 }

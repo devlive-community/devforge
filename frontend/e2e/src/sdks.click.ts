@@ -1,4 +1,6 @@
 // Every language's SDK is chosen for a project, from those really on this computer.
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -8,19 +10,20 @@ import { choose, open } from "./app.ts";
 
 const patient = { timeout: 90_000 };
 
-/** The toolchains page with what is on this computer. */
-async function detected(page: Page): Promise<Locator> {
+/** The toolchains page. */
+async function toolchains(page: Page): Promise<Locator> {
   await choose(page, "File", "Settings…");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("navigation").getByText("Toolchains", { exact: true }).click();
-  await settings.getByRole("button", { name: "Detect", exact: true }).click();
-  await page.getByText(/^Found \d+ toolchains/).waitFor(patient);
   return settings;
 }
 
 /** Chooses for the project the last of `kind` that `fits`, and answers its label. */
 async function chooseLast(page: Page, settings: Locator, kind: RegExp, fits: (label: string) => boolean): Promise<string | null> {
   await settings.getByRole("tab", { name: kind }).click(patient);
+  // Only of the kind that is shown.
+  await settings.getByRole("button", { name: "Detect", exact: true }).click(patient);
+  await page.getByText(/: found \d+, \d+ new$/).waitFor(patient);
   const uses = settings.getByRole("combobox", { name: "This project uses" });
   if ((await settings.getByText(/^No .* yet\./).count()) > 0) return null;
   await uses.click();
@@ -51,7 +54,7 @@ test("a Python program runs with the interpreter chosen for its project", async 
   const app = await open({ "which.py": which });
   const { page } = app;
   try {
-    const settings = await detected(page);
+    const settings = await toolchains(page);
     if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: join(process.env["CLICK_SHOTS"], "sdks.png") });
     // The oldest: not the one taken by itself where there is more than one.
     const chosen = await chooseLast(page, settings, /^Python/, (label) => /^3\.\d+\.\d+ /.test(label));
@@ -68,7 +71,7 @@ test("a JavaScript program runs with the Node.js chosen for its project", async 
   const app = await open({ "package.json": '{ "name": "which", "version": "1.0.0", "scripts": { "which": "node which.js" } }', "which.js": 'console.log("runs on", process.version);\n' });
   const { page } = app;
   try {
-    const settings = await detected(page);
+    const settings = await toolchains(page);
     const chosen = await chooseLast(page, settings, /^Node\.js/, () => true);
     if (!chosen) return t.skip("no Node.js on this machine");
     await settings.getByRole("button", { name: "Close" }).click();
@@ -84,7 +87,7 @@ test("a Go program runs with the SDK chosen for its project", async (t) => {
   const app = await open({ "go.mod": "module which\n\ngo 1.20\n", "main.go": main });
   const { page } = app;
   try {
-    const settings = await detected(page);
+    const settings = await toolchains(page);
     const chosen = await chooseLast(page, settings, /^Go(?!r)/, () => true);
     if (!chosen) return t.skip("no Go on this machine");
     await settings.getByRole("button", { name: "Close" }).click();
@@ -101,7 +104,7 @@ test("a Rust program is built with the toolchain chosen for its project", async 
   const app = await open({ "Cargo.toml": '[package]\nname = "which"\nversion = "0.1.0"\nedition = "2021"\n', "build.rs": build, "src/main.rs": main });
   const { page } = app;
   try {
-    const settings = await detected(page);
+    const settings = await toolchains(page);
     const chosen = await chooseLast(page, settings, /^Rust/, () => true);
     if (!chosen) return t.skip("no Rust on this machine");
     await settings.getByRole("button", { name: "Close" }).click();
@@ -118,13 +121,52 @@ test("a C++ program is built with the compiler chosen for its project", async (t
   const app = await open({ "main.cpp": main });
   const { page } = app;
   try {
-    const settings = await detected(page);
+    const settings = await toolchains(page);
     // Apple's is the one taken by itself on macOS.
     const chosen = await chooseLast(page, settings, /^C\/C\+\+/, (label) => !label.startsWith("Apple"));
     if (!chosen) return t.skip("no other compiler on this machine");
     await settings.getByRole("button", { name: "Close" }).click();
     await run(page, "main.cpp");
     await page.getByText(new RegExp(`compiled by .*${numbers(chosen).replaceAll(".", "\\.")}`)).first().waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the page shows the SDKs of the project's own language, and keeps the choice in the project", async (t) => {
+  const app = await open({ "main.py": "print(1)\n", "web/tool.js": "export {};\n" });
+  const { page } = app;
+  const file = join(app.project, ".devforge/toolchains.toml");
+  try {
+    const settings = await toolchains(page);
+    const tabs = settings.getByRole("tab");
+    await settings.getByRole("tab", { name: /^Python/, selected: true }).waitFor(patient);
+    // What is nearest to the project's folder first, and what it has nothing to do with after it.
+    assert.match((await tabs.allTextContents()).slice(0, 2).join(" "), /^Python.* Node\.js/);
+    // Looked for without being asked to, and only these.
+    const chosen = await chooseLast(page, settings, /^Python/, () => true);
+    if (!chosen) return t.skip("no Python on this machine");
+    assert.match((await settings.getByRole("tab", { name: /^JDK/ }).textContent()) ?? "", /^JDK\s*0$/);
+    assert.equal(readFileSync(file, "utf8"), `[python]\nversion = "${numbers(chosen)}"\n`);
+    if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: join(process.env["CLICK_SHOTS"], "sdks-python.png") });
+    await settings.getByRole("combobox", { name: "This project uses" }).click();
+    await page.getByRole("option").first().click();
+    await settings.getByRole("combobox", { name: "This project uses" }).getByText("Found automatically").waitFor();
+    assert.equal(existsSync(file), false);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a project that asks for a Python nobody has is told so, about Python only", async () => {
+  const app = await open({ "main.py": "print(1)\n", ".python-version": "3.99\n" });
+  const { page } = app;
+  try {
+    await page.getByText("This project needs Python 3.99 (.python-version), which is not on this machine.").waitFor(patient);
+    assert.equal(await page.getByText(/JDK|Java/).count(), 0);
+    await page.getByRole("button", { name: "Choose…" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: /^Python/, selected: true }).waitFor(patient);
   } finally {
     await app.close();
   }
