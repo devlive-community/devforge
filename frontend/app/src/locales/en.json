@@ -1340,13 +1340,13 @@
       "colors": "Show colors",
       "colorsHint": "A swatch before each color in style sheets, and before strings that are colors in other code; click one to choose another",
       "overview": "Mark places beside the scroll bar",
-      "overviewHint": "Shows where in the file its problems, uncommitted changes and search results are",
+      "overviewHint": "Shows where in the file its problems, uncommitted changes, notes such as TODO and search results are",
       "indentGuides": "Show indent guides",
       "indentGuidesHint": "Lines along each indented block, the one the cursor is in stronger",
       "bracketColors": "Color brackets by depth",
       "bracketColorsHint": "Both brackets of a pair have the same color; those in strings and comments stay plain",
-      "todoWords": "Words the TODO window lists",
-      "todoWordsHint": "Found as whole words, with the same upper and lower case"
+      "todoWords": "Words marked as notes",
+      "todoWordsHint": "Listed in the TODO window and colored in the text. Found as whole words, with the same upper and lower case"
     },
     "title": "Settings",
     "pageList": "Settings pages",

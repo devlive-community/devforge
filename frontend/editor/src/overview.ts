@@ -1,5 +1,6 @@
 // The strip right of the text that stands for the whole file: where its problems, the lines
-// changed since the file's base and what the search finds are. A click leads there.
+// changed since the file's base, its notes (TODO) and what the search finds are. A click leads
+// there.
 
 import { forEachDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
 import { getSearchQuery, searchPanelOpen, setSearchQuery } from "@codemirror/search";
@@ -7,6 +8,7 @@ import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 
 import { trackedChanges } from "./changeMarkers.ts";
+import { todoNotesOf } from "./todoNotes.ts";
 
 const WIDTH = 12;
 /** The least height of a mark, and how near a click must be to one, in pixels. */
@@ -19,7 +21,7 @@ const LONGEST = 5_000_000;
 const SEARCHED_AFTER = 120;
 
 /** The changes have a lane of their own; in the other, later kinds cover earlier ones. */
-const KINDS = ["added", "modified", "deleted", "search", "info", "warning", "error"] as const;
+const KINDS = ["added", "modified", "deleted", "note", "search", "info", "warning", "error"] as const;
 export type MarkKind = (typeof KINDS)[number];
 
 /** A stretch of the text that is marked. */
@@ -41,7 +43,7 @@ export function searchHits(state: EditorState): OverviewMark[] {
   return found;
 }
 
-/** The problems and changes of `state`. */
+/** The problems, changes and notes of `state`. */
 export function stateMarks(state: EditorState): OverviewMark[] {
   const found: OverviewMark[] = [];
   const { doc } = state;
@@ -50,6 +52,7 @@ export function stateMarks(state: EditorState): OverviewMark[] {
     const last = change.kind === "deleted" ? first : doc.line(Math.max(first.number, Math.min(change.to, doc.lines)));
     found.push({ kind: change.kind, from: first.from, to: change.kind === "deleted" ? first.from : last.to });
   }
+  for (const { from, to } of todoNotesOf(state)) found.push({ kind: "note", from, to });
   forEachDiagnostic(state, (problem, from, to) => {
     // Hints are no problems.
     if (problem.severity !== "hint") found.push({ kind: problem.severity, from, to });
@@ -121,7 +124,7 @@ class Overview {
   update(update: ViewUpdate): void {
     const { startState: before, state } = update;
     const told = update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setDiagnosticsEffect)));
-    if (update.docChanged || told || trackedChanges(before) !== trackedChanges(state)) {
+    if (update.docChanged || told || trackedChanges(before) !== trackedChanges(state) || todoNotesOf(before) !== todoNotesOf(state)) {
       this.marks = stateMarks(state);
       this.placed = "";
     }
@@ -209,6 +212,7 @@ const overviewTheme = EditorView.theme({
   ".cm-df-overview > .cm-df-overview-added": { left: "0", right: "auto", width: "3px", backgroundColor: "var(--df-success)" },
   ".cm-df-overview > .cm-df-overview-modified": { left: "0", right: "auto", width: "3px", backgroundColor: "var(--df-info)" },
   ".cm-df-overview > .cm-df-overview-deleted": { left: "0", right: "auto", width: "3px", backgroundColor: "var(--df-fg-subtle)" },
+  ".cm-df-overview > .cm-df-overview-note": { backgroundColor: "var(--df-fg-subtle)" },
   ".cm-df-overview > .cm-df-overview-search": { backgroundColor: "color-mix(in srgb, var(--df-primary) 55%, transparent)" },
   ".cm-df-overview > .cm-df-overview-info": { backgroundColor: "var(--df-info)" },
   ".cm-df-overview > .cm-df-overview-warning": { backgroundColor: "var(--df-warning)" },

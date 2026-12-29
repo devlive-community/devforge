@@ -5,6 +5,7 @@ import { DEFAULT_OPTIONS } from "@devforge/editor";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
+import { pattern } from "../todo/notes.ts";
 
 /** Settings this page applies itself. */
 const WATCHED = [
@@ -66,6 +67,7 @@ export function editorOptions(values: Record<string, unknown>): EditorOptionsVal
     overview: pick("overview", DEFAULT_OPTIONS.overview, isBoolean),
     indentGuides: pick("indentGuides", DEFAULT_OPTIONS.indentGuides, isBoolean),
     bracketColors: pick("bracketColors", DEFAULT_OPTIONS.bracketColors, isBoolean),
+    todoPattern: "editor.todoWords" in values ? (pattern(values["editor.todoWords"]) ?? "") : DEFAULT_OPTIONS.todoPattern,
   };
 }
 

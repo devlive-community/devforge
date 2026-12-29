@@ -81,6 +81,7 @@ import { type ColorSource, colorSource, colorSwatches } from "./colorSwatches.ts
 import { type SearchTexts, runSearchCommand, searchBar } from "./searchBar.ts";
 import { stickyLines } from "./stickyLines.ts";
 import { DocumentSync, type SyncChannel } from "./sync.ts";
+import { todoNotes } from "./todoNotes.ts";
 
 /** Marks transactions that come from the core, so they are not sent back. */
 const fromCore = Annotation.define<boolean>();
@@ -114,12 +115,14 @@ export interface EditorOptionsValues {
   stickyLines: boolean;
   /** Whether a swatch is before each color. */
   colors: boolean;
-  /** Whether problems, changes and search results are marked beside the scroll bar. */
+  /** Whether problems, changes, notes and search results are marked beside the scroll bar. */
   overview: boolean;
   /** Whether lines show how deep the text is indented. */
   indentGuides: boolean;
   /** Whether brackets are colored by how deep they are. */
   bracketColors: boolean;
+  /** The regular expression of the notes to mark (TODO, FIXME); empty for none. */
+  todoPattern: string;
 }
 
 export const DEFAULT_OPTIONS: EditorOptionsValues = {
@@ -134,6 +137,7 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   overview: true,
   indentGuides: true,
   bracketColors: true,
+  todoPattern: "\\bTODO\\b|\\bFIXME\\b",
 };
 
 /** The extensions for a set of editor settings; `tabs` for a file indented with tabs whatever they say. */
@@ -150,6 +154,7 @@ export function optionExtensions(options: EditorOptionsValues, tabs = false): Ex
     options.overview ? overview() : [],
     options.indentGuides ? indentGuides() : [],
     options.bracketColors ? bracketColors() : [],
+    todoNotes(options.todoPattern),
   ];
 }
 
