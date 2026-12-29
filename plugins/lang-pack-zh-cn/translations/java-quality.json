@@ -19,5 +19,6 @@
   "settings.spotbugs": "SpotBugs",
   "settings.spotbugs.hint": "在编译后的类中查找缺陷；“检查项目”会先构建项目。项目文件夹中 spotbugs-exclude.xml 列出的内容不检查。",
   "settings.openFiles": "检查打开的文件",
-  "settings.openFiles.hint": "打开和保存 Java 文件时，也按为项目选定的 Checkstyle 和 PMD 规则检查。先运行一次“检查项目”下载这些工具后才会开始。"
+  "settings.openFiles.hint": "打开和保存 Java 文件时，也按为项目选定的 Checkstyle 和 PMD 规则检查。先运行一次“检查项目”下载这些工具后才会开始。",
+  "download.tool": "检查项目的 Java 代码"
 }

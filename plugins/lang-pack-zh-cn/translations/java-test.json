@@ -77,5 +77,6 @@
   "error.java-test.benchmark-not-found": "项目源码中没有类 {class}",
   "error.java-test.no-jmh": "这个模块没有使用 JMH：请在依赖中添加 org.openjdk.jmh:jmh-core，并把 jmh-generator-annprocess 设为注解处理器",
   "error.java-test.benchmarks-not-generated": "构建没有生成基准测试代码。请在编译器中把 jmh-generator-annprocess 设为注解处理器（从 JDK 23 起，只放在类路径上不会生效），然后重新构建项目",
-  "error.java-test.benchmarks-folder": "无法在 {path} 保存基准测试结果：{reason}"
+  "error.java-test.benchmarks-folder": "无法在 {path} 保存基准测试结果：{reason}",
+  "download.launcher": "运行项目的 JUnit 测试"
 }

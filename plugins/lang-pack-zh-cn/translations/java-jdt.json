@@ -11,5 +11,7 @@
   "error.jdt.io": "无法准备 Java 语言服务器（{reason}）",
   "error.jdt.runtime-too-old": "Java 语言服务器需要 Java {needed} 或更高版本，但它的运行时是 Java {version}",
   "error.jdt.classfile-invalid": "{path} 不是 Java 语言服务器的类",
-  "error.jdt.classfile-unavailable": "Java 语言服务器没有返回 {path} 的内容"
+  "error.jdt.classfile-unavailable": "Java 语言服务器没有返回 {path} 的内容",
+  "download.server": "理解 Java 代码：补全、检查、跳转到定义和重构",
+  "download.bundle": "为 Java 语言服务器增加功能，例如调试 Java"
 }

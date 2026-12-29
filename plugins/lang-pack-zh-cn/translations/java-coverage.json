@@ -8,5 +8,6 @@
   "error.coverage.launch": "这次运行不是直接启动 Java，无法统计覆盖率",
   "error.coverage.no-data": "程序没有记录覆盖率。它需要自己结束，或者只停止一次，不能被强制结束。",
   "error.coverage.report": "无法读取程序记录的内容（{reason}）",
-  "task.download": "正在下载 {tool}"
+  "task.download": "正在下载 {tool}",
+  "download.tool": "统计程序或测试运行了哪些代码"
 }

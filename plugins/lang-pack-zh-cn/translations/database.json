@@ -350,5 +350,6 @@
   "chart.first": "只画前 {count, number} 行",
   "chart.summary": "{value}，按{label}。用方向键查看数值",
   "chart.none": "没有数值列",
-  "chart.noneHint": "图表需要一列全是数字的数据"
+  "chart.noneHint": "图表需要一列全是数字的数据",
+  "download.driver": "连接这种类型的数据库"
 }

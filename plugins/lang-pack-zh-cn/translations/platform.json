@@ -315,6 +315,9 @@
       "checksum-invalid": "{algorithm} 校验值 {checksum} 无效",
       "checksum-mismatch": "下载的文件已损坏或被修改：{algorithm} 校验值不匹配",
       "size-mismatch": "下载的文件大小为 {actual} 字节，应为 {expected} 字节",
+      "declined": "{name} 没有下载：你选择了暂不下载。重新执行需要它的操作时会再次询问",
+      "not-allowed": "需要 {name}，但“设置 › 网络”不允许下载第三方组件",
+      "unasked": "{name} 没有下载：当时没有打开的窗口可以询问",
       "io": "无法写入文件 {path}（{reason}）",
       "network": "从 {url} 下载失败（{reason}）",
       "incomplete": "从 {url} 的下载在 {actual}/{expected} 字节处中断",
@@ -1493,6 +1496,13 @@
       "mirrorRules": "自定义镜像规则",
       "mirrorRulesHint": "JSON 列表，每项包含 \"from\"（URL 前缀）和 \"to\"（替换地址），例如内部 Nexus 或 Artifactory；对所有下载优先尝试",
       "mirrorsOnly": "仅使用镜像",
+      "downloads": {
+        "title": "第三方组件",
+        "hint": "语言服务器、调试器等程序不包含在安装包中，第一次用到时才下载",
+        "ask": "下载前询问",
+        "always": "直接下载，不询问",
+        "never": "不下载"
+      },
       "mirrorsOnlyHint": "永不从原始地址下载；没有匹配规则的下载会失败",
       "rateLimit": "下载限速（KB/s）",
       "rateLimitHint": "0 表示不限速",
@@ -1844,6 +1854,20 @@
     "notes": "新功能",
     "readyToast": "版本 {version} 已准备好",
     "availableToast": "有新版本 {version}"
+  },
+  "downloads": {
+    "title": "需要下载{count, plural, other { # 个组件}}",
+    "by": "“{plugin}”需要用到。它不包含在安装包中，你同意后才会下载。",
+    "more": "详细信息",
+    "version": "版本",
+    "from": "来源",
+    "license": "许可证",
+    "unknown": "未注明",
+    "sizeUnknown": "大小未知",
+    "always": "以后不再询问，需要时直接下载",
+    "own": "使用本机已有的…",
+    "no": "暂不",
+    "yes": "下载"
   },
   "telemetry": {
     "question": {

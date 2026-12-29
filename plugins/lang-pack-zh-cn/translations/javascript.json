@@ -85,5 +85,6 @@
   "template.tsconfig": "tsconfig.json",
   "template.npmignore": ".npmignore",
   "template.prettierignore": ".prettierignore",
-  "template.eslintignore": ".eslintignore"
+  "template.eslintignore": ".eslintignore",
+  "download.typescript": "理解 JavaScript 和 TypeScript 代码：补全、检查和跳转到定义"
 }

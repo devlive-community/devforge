@@ -55,5 +55,7 @@
   "error.python.io": "无法写入文件：{reason}",
   "template.file": "Python 文件…",
   "template.test": "Python 测试…",
-  "template.package": "Python 包文件"
+  "template.package": "Python 包文件",
+  "download.pyright": "理解 Python 代码：补全、检查和跳转到定义",
+  "download.debugpy": "调试 Python 程序和测试"
 }
