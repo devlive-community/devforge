@@ -1,7 +1,7 @@
 // The Agent window working with agents installed on this computer: stand-ins that speak as Claude
 // Code and Codex do.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -19,6 +19,7 @@ const lines = (hear) => createInterface({ input: process.stdin }).on("line", (l)
 const CLAUDE = `#!/usr/bin/env node
 ${LINES}
 if (process.argv[2] !== "-p") process.exit(2);
+const resumed = process.argv.includes("--resume");
 const said = (text) => say({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } });
 const result = (more) => say({ type: "result", subtype: "success", is_error: false, result: "", ...more });
 let turn = 0;
@@ -29,6 +30,7 @@ lines((m) => {
     return say({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["stopped"] });
   }
   if (m.type !== "user") return;
+  if (resumed) return result(said("Going on with " + process.argv.at(-1)));
   turn += 1;
   if (turn === 2) return said("Thinking for long");
   if (turn === 3) return result({ is_error: true, result: "Out of credits" });
@@ -56,6 +58,11 @@ lines((m) => {
   const note = (method, params) => say({ method, params: { threadId: "th", turnId: "tu", ...params } });
   if (m.method === "initialize") return answer({ userAgent: "x" });
   if (m.method === "account/read") return answer({ account: { type: "chatgpt" }, requiresOpenaiAuth: true });
+  if (m.method === "thread/list") return answer({ data: [{ id: "old", name: null, preview: "Count the tests", updatedAt: 1700000000 }] });
+  if (m.method === "thread/resume") {
+    const items = [{ type: "userMessage", id: "a", content: [{ type: "text", text: "Count the tests" }] }, { type: "agentMessage", id: "b", text: "There are twelve." }];
+    return answer({ thread: { id: m.params.threadId, turns: [{ id: "t0", items }] } });
+  }
   if (m.method === "thread/start") return answer({ thread: { id: "th" } });
   if (m.method === "turn/start") {
     answer({ turn: { id: "tu", status: "inProgress", items: [] } });
@@ -82,11 +89,20 @@ test("installed agents work in the project, ask, and their changes can be taken 
     chmodSync(file, 0o755);
     return file;
   };
+  // Never the conversations of whoever runs this.
+  process.env.CLAUDE_CONFIG_DIR = join(programs, "config");
   const app = await open(
     { "a.txt": "one\n" },
     { settings: { "ai.claudeProgram": program("claude", CLAUDE), "ai.codexProgram": program("codex", CODEX) } },
   );
   const { page, project } = app;
+  const kept = join(programs, "config/projects", project.replace(/[^a-zA-Z0-9]/g, "-"));
+  mkdirSync(kept, { recursive: true });
+  const told = [
+    { type: "user", message: { role: "user", content: "Tidy the readme" } },
+    { type: "assistant", uuid: "u", message: { model: "m", content: [{ type: "text", text: "It is tidy now." }] } },
+  ];
+  writeFileSync(join(kept, "11-22.jsonl"), told.map((line) => `${JSON.stringify(line)}\n`).join(""));
   try {
     await page.getByRole("button", { name: "AI Agent", exact: true }).click();
     const choose = async (name: string) => {
@@ -136,6 +152,24 @@ test("installed agents work in the project, ask, and their changes can be taken 
     // The other one's talk is still there.
     await choose("Claude Code");
     await page.getByText("All set.").waitFor();
+
+    // What was said before is read only once that is allowed.
+    const history = page.getByRole("button", { name: "Earlier conversations" });
+    await history.click();
+    await page.getByRole("menuitem", { name: "Allow reading earlier conversations…" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.locator("div.border-b", { hasText: "ai.agentHistory" }).getByRole("switch").click();
+    await settings.getByRole("button", { name: "Close" }).click();
+    await settings.waitFor({ state: "hidden" });
+    await history.click();
+    await page.getByRole("menuitem", { name: "Tidy the readme" }).click();
+    await page.getByText("It is tidy now.").waitFor();
+    await send("And now?");
+    await page.getByText("Going on with 11-22").waitFor();
+    await choose("Codex");
+    await history.click();
+    await page.getByRole("menuitem", { name: "Count the tests" }).click();
+    await page.getByText("There are twelve.").waitFor();
   } finally {
     await app.close();
     rmSync(programs, { recursive: true, force: true });

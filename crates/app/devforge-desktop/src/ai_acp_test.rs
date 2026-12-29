@@ -91,10 +91,17 @@ fn an_agent_reads_asks_and_writes_through_the_ide() {
 
     assert_eq!(agents.agents().last().expect("agent").id, "fake");
     assert_eq!(
-        agents.start("none", &root).expect_err("unknown").code(),
+        agents
+            .start("none", &root, None)
+            .expect_err("unknown")
+            .code(),
         "acp.agent-unknown"
     );
-    let started = agents.start("fake", &root).expect("start");
+    assert_eq!(
+        agents.history("fake", &root).expect_err("off").code(),
+        "acp.history-off"
+    );
+    let started = agents.start("fake", &root, None).expect("start");
     assert_eq!(started.agent_info["name"], "fake");
     let live = agents.session(started.session).expect("live");
 

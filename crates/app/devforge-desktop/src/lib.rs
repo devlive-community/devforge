@@ -23,6 +23,7 @@ mod ai_egress;
 pub mod ai_eval;
 mod ai_extras;
 mod ai_folder;
+mod ai_history;
 mod ai_hooks;
 mod ai_ide_tools;
 mod ai_installed;

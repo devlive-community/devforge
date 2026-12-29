@@ -42,7 +42,7 @@ use crate::ai_installed::{PROGRAMS, Speaks};
 use crate::ai_paths::{Place, place};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::SettingsService;
-use crate::{ai_claude, ai_codex};
+use crate::{ai_claude, ai_codex, ai_history};
 
 pub const AGENTS: &str = "ai.externalAgents";
 const SETUP_TIMEOUT: Duration = Duration::from_secs(120);
@@ -112,6 +112,8 @@ struct Live {
     stopped: AtomicBool,
     /// The files each running call changes, by the call's id.
     before: Mutex<HashMap<String, Vec<Before>>>,
+    /// What the agent tells of an earlier conversation while it is taken up again.
+    replay: Mutex<Option<Vec<Value>>>,
     workspace: PathBuf,
     peer: Peer,
     /// The agent's id of the session, once made.
@@ -184,6 +186,26 @@ pub struct Started {
     /// The agent's own name and version, as it gave them.
     pub agent_info: Value,
     pub modes: Value,
+    /// What was said and done before, of a conversation taken up again.
+    pub history: Vec<Value>,
+}
+
+/// What the IDE says of itself to agents of the Agent Client Protocol.
+fn acp_client() -> Value {
+    json!({
+        "protocolVersion": acp::PROTOCOL_VERSION,
+        "clientCapabilities": {
+            "fs": { "readTextFile": true, "writeTextFile": true },
+            "terminal": false
+        },
+        "clientInfo": { "name": "DevForge", "version": env!("CARGO_PKG_VERSION") },
+    })
+}
+
+fn codex_client() -> Value {
+    json!({ "clientInfo": {
+        "name": "devforge", "title": "DevForge", "version": env!("CARGO_PKG_VERSION")
+    } })
 }
 
 fn rpc_error(error: &Error) -> (i64, String) {
@@ -307,12 +329,75 @@ impl ExternalAgents {
             .ok_or_else(|| Error::new("acp.session-unknown"))
     }
 
-    /// Starts agent `agent` in `workspace` and opens a session with it.
-    pub fn start(self: &Arc<Self>, agent: &str, workspace: &Path) -> Result<Started> {
+    /// Fails unless the user lets the agents' earlier conversations be read.
+    fn history_allowed(&self) -> Result<()> {
+        let on = self.settings.settings().get(ai_history::SETTING);
+        if on == Some(Value::Bool(true)) {
+            Ok(())
+        } else {
+            Err(Error::new("acp.history-off"))
+        }
+    }
+
+    /// The earlier conversations with `agent` in `workspace`, the latest first.
+    pub fn history(&self, agent: &str, workspace: &Path) -> Result<Vec<ai_history::Talk>> {
+        self.history_allowed()?;
         if !self.egress.policy(Some(workspace))?.enabled {
             return Err(Error::new("ai.disabled"));
         }
         let (launch, speaks) = self.launch(agent, workspace)?;
+        if speaks == Speaks::Claude {
+            let folder = ai_history::claude_folder(workspace);
+            return Ok(folder
+                .map(|f| ai_history::claude_talks(&f))
+                .unwrap_or_default());
+        }
+        // Asked for by a program that runs only for this.
+        let peer = Peer::start(&launch, Arc::new(|_: &Peer, _| {}))?;
+        let none = CancellationToken::new();
+        let ask =
+            |method: &str, params: Value| peer.request(method, params, Some(SETUP_TIMEOUT), &none);
+        let found = if speaks == Speaks::Codex {
+            ask("initialize", codex_client()).and_then(|_| {
+                peer.notify("initialized", json!({}))?;
+                let list = json!({ "cwd": workspace, "limit": ai_history::LISTED });
+                Ok(ai_history::codex_talks(&ask("thread/list", list)?))
+            })
+        } else {
+            ask("initialize", acp_client()).and_then(|init| {
+                let can = &init["agentCapabilities"];
+                if can["loadSession"] != true || can["sessionCapabilities"]["list"].is_null() {
+                    return Err(Error::new("acp.history-unsupported"));
+                }
+                let list = ask("session/list", json!({ "cwd": workspace }))?;
+                Ok(ai_history::acp_talks(&list))
+            })
+        };
+        peer.stop();
+        found
+    }
+
+    /// Starts agent `agent` in `workspace` and opens a session with it, or takes up again the
+    /// conversation `resume`.
+    pub fn start(
+        self: &Arc<Self>,
+        agent: &str,
+        workspace: &Path,
+        resume: Option<&str>,
+    ) -> Result<Started> {
+        if !self.egress.policy(Some(workspace))?.enabled {
+            return Err(Error::new("ai.disabled"));
+        }
+        let (mut launch, speaks) = self.launch(agent, workspace)?;
+        if let Some(id) = resume {
+            self.history_allowed()?;
+            if speaks == Speaks::Claude {
+                if !ai_history::is_id(id) {
+                    return Err(Error::new("acp.session-unknown"));
+                }
+                launch.args.extend(["--resume".into(), id.into()]);
+            }
+        }
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let this: Weak<Self> = Arc::downgrade(self);
         let handler = move |peer: &Peer, incoming: Incoming| {
@@ -327,6 +412,7 @@ impl ExternalAgents {
             turn: Mutex::default(),
             stopped: AtomicBool::new(false),
             before: Mutex::default(),
+            replay: Mutex::new(resume.map(|_| Vec::new())),
             workspace: workspace.to_path_buf(),
             peer: peer.clone(),
             remote: Mutex::new(None),
@@ -337,10 +423,17 @@ impl ExternalAgents {
         });
         lock(&self.live).insert(id, Arc::clone(&live));
         let opened = match speaks {
-            Speaks::Acp => self.open(agent, &live),
+            Speaks::Acp => self.open(agent, &live, resume),
             // It says what it is with its first turn.
-            Speaks::Claude => Ok((Value::Null, Value::Null)),
-            Speaks::Codex => self.open_codex(&live),
+            Speaks::Claude => {
+                if let Some(id) = resume
+                    && let Some(folder) = ai_history::claude_folder(workspace)
+                {
+                    *lock(&live.replay) = Some(ai_history::claude_updates(&folder, id));
+                }
+                Ok((Value::Null, Value::Null))
+            }
+            Speaks::Codex => self.open_codex(&live, resume),
         };
         match opened {
             Ok((agent_info, modes)) => Ok(Started {
@@ -348,6 +441,7 @@ impl ExternalAgents {
                 agent: agent.to_string(),
                 agent_info,
                 modes,
+                history: lock(&live.replay).take().unwrap_or_default(),
             }),
             Err(error) => {
                 lock(&self.live).remove(&id);
@@ -358,31 +452,26 @@ impl ExternalAgents {
     }
 
     /// Initializes the connection and makes the agent's session.
-    fn open(&self, agent: &str, live: &Live) -> Result<(Value, Value)> {
+    fn open(&self, agent: &str, live: &Live, resume: Option<&str>) -> Result<(Value, Value)> {
         let none = CancellationToken::new();
-        let init = live.peer.request(
-            "initialize",
-            json!({
-                "protocolVersion": acp::PROTOCOL_VERSION,
-                "clientCapabilities": {
-                    "fs": { "readTextFile": true, "writeTextFile": true },
-                    "terminal": false
-                },
-                "clientInfo": { "name": "DevForge", "version": env!("CARGO_PKG_VERSION") },
-            }),
-            Some(SETUP_TIMEOUT),
-            &none,
-        )?;
+        let init = live
+            .peer
+            .request("initialize", acp_client(), Some(SETUP_TIMEOUT), &none)?;
         let version = init["protocolVersion"].as_u64().unwrap_or(0);
         if version != acp::PROTOCOL_VERSION {
             return Err(Error::new("acp.version-unsupported").with("version", version));
         }
-        let made = live.peer.request(
-            "session/new",
-            json!({ "cwd": live.workspace, "mcpServers": [] }),
-            Some(SETUP_TIMEOUT),
-            &none,
-        );
+        let mut session = json!({ "cwd": live.workspace, "mcpServers": [] });
+        let method = match resume {
+            Some(id) => {
+                session["sessionId"] = id.into();
+                "session/load"
+            }
+            None => "session/new",
+        };
+        let made = live
+            .peer
+            .request(method, session, Some(SETUP_TIMEOUT), &none);
         let made = match made {
             Ok(made) => made,
             Err(error) if error.param("code").map(ToString::to_string) == Some("-32000".into()) => {
@@ -392,24 +481,20 @@ impl ExternalAgents {
         };
         let remote = made["sessionId"]
             .as_str()
+            .or(resume)
             .ok_or_else(|| Error::new("acp.error").with("reason", "no session id"))?;
         *lock(&live.remote) = Some(remote.to_string());
         Ok((init["agentInfo"].clone(), made["modes"].clone()))
     }
 
     /// Initializes Codex's app server and starts a thread, with the user's own configuration.
-    fn open_codex(&self, live: &Live) -> Result<(Value, Value)> {
+    fn open_codex(&self, live: &Live, resume: Option<&str>) -> Result<(Value, Value)> {
         let none = CancellationToken::new();
         let ask = |method: &str, params: Value| {
             live.peer
                 .request(method, params, Some(SETUP_TIMEOUT), &none)
         };
-        ask(
-            "initialize",
-            json!({ "clientInfo": {
-                "name": "devforge", "title": "DevForge", "version": env!("CARGO_PKG_VERSION")
-            } }),
-        )?;
+        ask("initialize", codex_client())?;
         live.peer.notify("initialized", json!({}))?;
         let account = ask("account/read", json!({}))?;
         if account["requiresOpenaiAuth"] == true && account["account"].is_null() {
@@ -420,7 +505,16 @@ impl ExternalAgents {
             start["sandbox"] = "read-only".into();
             start["approvalPolicy"] = "never".into();
         }
-        let made = ask("thread/start", start)?;
+        let made = match resume {
+            Some(id) => {
+                start["threadId"] = id.into();
+                ask("thread/resume", start)?
+            }
+            None => ask("thread/start", start)?,
+        };
+        if resume.is_some() {
+            *lock(&live.replay) = Some(ai_history::codex_updates(&made["thread"]));
+        }
         let thread = made["thread"]["id"]
             .as_str()
             .ok_or_else(|| Error::new("acp.error").with("reason", "no thread id"))?;
@@ -755,6 +849,10 @@ impl ExternalAgents {
                 if live.speaks == Speaks::Codex {
                     self.codex(id, &live, &method, &params);
                 } else if method == "session/update" {
+                    if let Some(replay) = lock(&live.replay).as_mut() {
+                        replay.push(params["update"].clone());
+                        return;
+                    }
                     self.listeners.notify(
                         "aiAcp/update",
                         json!({ "session": id, "update": params["update"] }),
@@ -910,6 +1008,8 @@ impl ExternalAgents {
 struct StartParams {
     agent: String,
     workspace: PathBuf,
+    #[serde(default)]
+    resume: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -940,7 +1040,12 @@ pub fn serve(agents: &Arc<ExternalAgents>, router: &mut Router) -> Result<()> {
     let this = Arc::clone(agents);
     router.request("aiAcp/start", move |params, _context| {
         let params: StartParams = from_value(params)?;
-        to_value(&this.start(&params.agent, &params.workspace)?)
+        to_value(&this.start(&params.agent, &params.workspace, params.resume.as_deref())?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAcp/history", move |params, _context| {
+        let params: StartParams = from_value(params)?;
+        to_value(&this.history(&params.agent, &params.workspace)?)
     })?;
     let this = Arc::clone(agents);
     router.request("aiAcp/prompt", move |params, _context| {

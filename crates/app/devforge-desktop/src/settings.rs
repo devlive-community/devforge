@@ -666,6 +666,12 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.opencodeProgram",
                         "description": "settings.ai.agentProgramHint", "x-order": 10
                     },
+                    // Whether what was said with them before is read (ai_history.rs).
+                    "agentHistory": {
+                        "type": "boolean", "default": false, "x-group": "tools",
+                        "title": "settings.ai.agentHistory",
+                        "description": "settings.ai.agentHistoryHint", "x-order": 11
+                    },
                     // Which agent the Agent window works with: "" for the IDE's own.
                     "agent": {
                         "type": "string", "default": "", "x-hidden": true, "x-group": "tools",
@@ -687,7 +693,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": {},
                         "x-group": "tools",
                         "title": "settings.ai.externalAgents",
-                        "description": "settings.ai.externalAgentsHint", "x-order": 11
+                        "description": "settings.ai.externalAgentsHint", "x-order": 12
                     }
                 }
             }),

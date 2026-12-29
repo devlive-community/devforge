@@ -905,6 +905,8 @@
       "answer-invalid": "The MCP server gave an answer that could not be read: {reason}"
     },
     "acp": {
+      "history-off": "Reading earlier conversations is off. Turn it on in the AI settings",
+      "history-unsupported": "This agent does not give its earlier conversations",
       "not-installed": "{agent} was not found on this computer. Install it, or choose its program in the AI settings",
       "agent-unknown": "No external agent named {agent} is set up",
       "config-invalid": "The external agent {agent} is not set up right: {reason}",
@@ -1630,6 +1632,8 @@
       "claudeProgram": "Claude Code",
       "codexProgram": "Codex",
       "opencodeProgram": "OpenCode",
+      "agentHistory": "Read the agents’ earlier conversations",
+      "agentHistoryHint": "Lists what you said with these agents in this project before, also outside DevForge, to take it up again in the Agent window. They are read from where each agent keeps them on this computer.",
       "agentProgramHint": "The program on this computer the Agent window works with: found by itself, or the one you choose. It uses its own account and quota, and reads files by itself, so the AI ignore list does not hold for it.",
       "agent": "Agent in the Agent window",
       "externalAgents": "Other agents",
@@ -2743,6 +2747,11 @@
       "emptyHint": "Add servers in the AI settings, or in .devforge/mcp.json of the project once you trust its AI policy."
     },
     "acp": {
+      "history": {
+        "open": "Earlier conversations",
+        "allow": "Allow reading earlier conversations…",
+        "none": "No earlier conversations in this project"
+      },
       "own": "DevForge Agent",
       "agent": "Agent",
       "idle": "Starts with your first task",

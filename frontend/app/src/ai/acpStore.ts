@@ -116,17 +116,38 @@ export async function loadAcp(): Promise<void> {
 }
 
 /** Starts `agent` in the workspace; what was said before goes. */
-async function start(agent: string): Promise<number | null> {
+async function start(agent: string, resume?: string): Promise<number | null> {
   const root = workspace();
   if (root === null) return null;
   change(agent, () => ({ ...NONE, starting: true }));
-  const started = await attempt<{ session: number; agentInfo: { title?: string; name?: string } | null }>("aiAcp/start", { agent, workspace: root });
+  const started = await attempt<{ session: number; history: Update[]; agentInfo: { title?: string; name?: string } | null }>("aiAcp/start", { agent, workspace: root, resume });
   change(agent, () => ({
     starting: false,
     session: started?.session ?? null,
+    items: settle((started?.history ?? []).reduce(applyUpdate, [])),
     title: started?.agentInfo?.title ?? started?.agentInfo?.name ?? null,
   }));
   return started?.session ?? null;
+}
+
+/** An earlier conversation with an agent. */
+export interface Earlier {
+  id: string;
+  title: string;
+  /** Milliseconds since 1970, or a date in ISO 8601. */
+  updated: number | string | null;
+}
+
+/** The earlier conversations with `agent` in this project; undefined when they could not be read. */
+export async function earlierTalks(agent: string): Promise<Earlier[] | undefined> {
+  const root = workspace();
+  return root === null ? [] : attempt<Earlier[]>("aiAcp/history", { agent, workspace: root });
+}
+
+/** Ends what goes on with `agent` and takes up conversation `id` again. */
+export async function resumeAcp(agent: string, id: string): Promise<void> {
+  await stopAcp(agent);
+  await start(agent, id);
 }
 
 /** Sends `text` to `agent`, starting it first when it does not run. */

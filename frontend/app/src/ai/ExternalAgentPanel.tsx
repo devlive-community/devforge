@@ -2,13 +2,15 @@
 // does, the calls it asks about, and the files it changed, which can be taken back together.
 
 import { Badge, Button, ConfirmDialog, Empty, IconButton, ScrollArea, Spinner, Textarea, cn } from "@devforge/ui";
-import { Bot, FileDiff, Plus, RotateCcw, Send, Square } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Bot, FileDiff, History, Plus, RotateCcw, Send, Square } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import { openMenu } from "../chrome/contextMenu.tsx";
 import { showDiff } from "../diff/store.ts";
+import { openSettings, useSettings } from "../settings/store.ts";
 import type { Item, ToolContent } from "./acpModel.ts";
-import { answerAcp, cancelAcp, promptAcp, stopAcp, talkOf, undoAcp, useAcp, type Agent, type Permission } from "./acpStore.ts";
+import { answerAcp, cancelAcp, earlierTalks, promptAcp, resumeAcp, stopAcp, talkOf, undoAcp, useAcp, type Agent, type Permission } from "./acpStore.ts";
 import { Task } from "./AgentPanel.tsx";
 import { Prose } from "./ChatPanel.tsx";
 import { fileDrop } from "./files.ts";
@@ -121,7 +123,7 @@ function Transcript({ items }: { items: Item[] }) {
 }
 
 export function ExternalAgentPanel({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { session, starting, busy, items, permissions, changed } = useAcp((state) => talkOf(state, agent.id));
   const [text, setText] = useState("");
   const [undoing, setUndoing] = useState(false);
@@ -134,6 +136,32 @@ export function ExternalAgentPanel({ agent }: { agent: Agent }) {
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [items, permissions]);
+
+  const reads = useSettings((state) => state.values["ai.agentHistory"] === true);
+  const [listing, setListing] = useState(false);
+  const showEarlier = async (event: MouseEvent<HTMLElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const at = { x: box.left, y: box.bottom + 2 };
+    if (!reads) {
+      return openMenu(at, [{ kind: "item", id: "allow", label: t("ai.acp.history.allow"), onSelect: () => openSettings("ai#tools") }]);
+    }
+    setListing(true);
+    const found = await earlierTalks(agent.id);
+    setListing(false);
+    if (!found) return;
+    openMenu(
+      at,
+      found.length
+        ? found.map(({ id, title, updated }) => ({
+            kind: "item",
+            id,
+            label: title,
+            shortcut: updated === null ? undefined : new Date(updated).toLocaleDateString(i18n.language),
+            onSelect: () => void resumeAcp(agent.id, id),
+          }))
+        : [{ kind: "item", id: "none", label: t("ai.acp.history.none"), disabled: true, onSelect: () => {} }],
+    );
+  };
 
   const send = async () => {
     const task = text.trim();
@@ -156,6 +184,13 @@ export function ExternalAgentPanel({ agent }: { agent: Agent }) {
           icon={<RotateCcw size={14} />}
           disabled={takeable === 0 || busy}
           onClick={() => setUndoing(true)}
+        />
+        <IconButton
+          size="sm"
+          label={t("ai.acp.history.open")}
+          icon={listing ? <Spinner className="size-3" /> : <History size={14} />}
+          disabled={working || listing}
+          onClick={(event) => void showEarlier(event)}
         />
         <IconButton size="sm" label={t("ai.acp.stopSession")} icon={<Plus size={14} />} disabled={starting || (session === null && !items.length)} onClick={() => void stopAcp(agent.id)} />
       </div>

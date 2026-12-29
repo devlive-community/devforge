@@ -28,6 +28,7 @@ const WATCHED = [
   "editor.todoWords",
   "editor.fileTypes",
   "ai.agent",
+  "ai.agentHistory",
   "ai.claudeProgram",
   "ai.codexProgram",
   "ai.opencodeProgram",
