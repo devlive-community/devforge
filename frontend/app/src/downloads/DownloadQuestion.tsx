@@ -113,7 +113,7 @@ function Asking({ question }: { question: Question }) {
       open
       onOpenChange={(open) => !open && void answer(none)}
       title={t("downloads.title", { count: components.length })}
-      description={t("downloads.by", { plugin: pluginText(plugin, question.name) })}
+      description={t("downloads.by", { plugin: pluginText(plugin, question.name), count: components.length })}
       closeLabel={t("common.close")}
       busy={busy}
       // A stray click or key is no answer.

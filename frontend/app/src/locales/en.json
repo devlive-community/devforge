@@ -1857,7 +1857,7 @@
   },
   "downloads": {
     "title": "Download {count, plural, one {a component} other {# components}}?",
-    "by": "Needed by “{plugin}”. It is not part of the application and is downloaded only if you agree.",
+    "by": "Needed by “{plugin}”. {count, plural, one {It is not part of the application and is} other {They are not part of the application and are}} downloaded only if you agree.",
     "more": "Details",
     "version": "Version",
     "from": "Source",

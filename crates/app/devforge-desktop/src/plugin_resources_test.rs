@@ -8,7 +8,7 @@ use devforge_plugin_manager::{Fetcher, resource_key};
 use devforge_plugin_manifest::Manifest;
 use serde_json::json;
 
-use super::{DownloadFetcher, PluginResources, platform};
+use super::{Component, DownloadFetcher, PluginResources, ResourceDecl, describe, platform};
 use crate::downloads::Downloads;
 use crate::settings::SettingsService;
 
@@ -113,4 +113,19 @@ fn bytes_come_through_the_downloader() {
         .map(|e| e.file_name())
         .collect();
     assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn a_component_without_a_name_is_told_by_its_file() {
+    let decl: ResourceDecl = serde_json::from_value(json!({
+        "id": "debug", "version": "1", "kind": "jar", "size": 1, "sha256": "00",
+        "url": "https://example.com/a/tool-1.jar",
+    }))
+    .expect("declaration");
+    assert_eq!(describe(&decl, Component::default()).name, "tool-1.jar");
+    let named = Component {
+        name: "Tool".into(),
+        ..Component::default()
+    };
+    assert_eq!(describe(&decl, named).name, "Tool");
 }

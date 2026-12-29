@@ -206,12 +206,12 @@ fn declared<'a>(manifest: &'a Manifest, id: &str) -> Result<&'a ResourceDecl> {
     })
 }
 
-/// `about` with what `decl` says.
+/// `about` with what `decl` says; without a name the file's, as its id means nothing to users.
 fn describe(decl: &ResourceDecl, about: Component) -> Component {
     Component {
         name: Some(about.name)
             .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| decl.id.clone()),
+            .unwrap_or_else(|| decl.url.rsplit('/').next().unwrap_or(&decl.id).to_string()),
         version: Some(decl.version.clone()),
         license: decl.license.clone(),
         urls: vec![decl.url.clone()],
