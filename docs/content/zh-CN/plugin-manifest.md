@@ -92,6 +92,8 @@ extension = "java"
 body = "public class $NAME$ {\n    $END$\n}\n"
 ```
 
+也可以用 `file` 代替 `extension` 给出完整的文件名：`$NAME$_test.go`，或者 `Dockerfile`，后者新建时不再询问名称。`append = true` 会把缺少的行加到已存在的固定名称文件中。`icon` 是内置图标的名称，`group` 把条目放进你用 `actionGroup` 扩展点声明的菜单组，例如 `ProjectView.Popup.New.Languages` 下的子菜单。`body` 中还会填入 `$PACKAGE$`、`$FOLDER$` 和 `$DATE$`，`#if ($PACKAGE$)…#end` 只在有包名时保留。
+
 动作、设置和服务有各自的表：
 
 ```toml

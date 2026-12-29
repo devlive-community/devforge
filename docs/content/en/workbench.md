@@ -50,6 +50,12 @@ After the line the cursor is on, the editor shows who last changed it, when, and
 
 The **CI Builds** tool window lists what GitHub Actions and GitLab CI ran for the repository, of the current branch unless you clear that. Choose a build to see its jobs and their logs: a failed job is shown first, at its first error. Click a file of the project that the log names to open it at that line. Signed in, you can run failed jobs again and stop a running build, and a running build is refreshed by itself. GitHub shows logs only to users who have signed in; Gitee offers no such interface.
 
+## The project view
+
+**+** in its title bar makes a file in the selected folder, and so does **New** in the menu of a folder. Every plugin offers the files it is for: classes and tests of its language, a Dockerfile, a `.gitignore` for Java or Node.js, and so on. Type in the field at the top to find one. Choosing a second kind of `.gitignore` adds the rules that are missing to the file that is there. Add your own kinds of files under **Settings > Templates**.
+
+The other buttons select the file you are editing, open everything below the selected folder, and close all folders. **Options** beside them has the file you are editing always selected, shows or hides folders the project leaves out, shows sizes and dates, gives packages that only hold another package one row, and changes the order.
+
 ## Tool windows and the editor
 
 The project view presents directories and files as a tree. A single click opens a preview, and double-clicking the tab pins it. Enabled plugins can contribute tool windows at the left, right, or bottom. Drag the splitters to resize panels or arrange editor tabs side by side or one above another.

@@ -92,6 +92,8 @@ extension = "java"
 body = "public class $NAME$ {\n    $END$\n}\n"
 ```
 
+Instead of `extension`, `file` gives the whole name: `$NAME$_test.go`, or `Dockerfile`, which is then made without asking for a name. `append = true` adds the missing lines to a file of a fixed name that exists already. `icon` names a built-in icon, and `group` puts the entry in a menu group you declare with the `actionGroup` point, such as a submenu of `ProjectView.Popup.New.Languages`. In `body`, `$PACKAGE$`, `$FOLDER$` and `$DATE$` are filled in too, and `#if ($PACKAGE$)…#end` stays only when there is a package.
+
 Actions, settings, and services have their own tables:
 
 ```toml
