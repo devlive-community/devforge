@@ -126,7 +126,9 @@ Click the mark beside the first statement of a script to run it, or beside a tes
 
 ## C# and .NET
 
-Click the mark beside `Main` or the first top-level statement to run the project of the file with `dotnet run`. Marks beside test classes and methods run xUnit, NUnit, and MSTest tests with `dotnet test`; the tree is filled in when the run is over. Run needs a `.csproj` in the folder of the file or above it. C# cannot be debugged yet.
+Click the mark beside `Main` or the first top-level statement to run the project of the file with `dotnet run`. Marks beside test classes and methods run xUnit, NUnit, and MSTest tests with `dotnet test`; the tree is filled in when the run is over. Run needs a `.csproj` in the folder of the file or above it.
+
+Debugging uses [netcoredbg](https://github.com/Samsung/netcoredbg): the one on the `PATH` or in **Settings → C# → Debugger**, or one that DevForge downloads once you agree. A program is built with `dotnet build` and debugged with the arguments and variables of its first launch profile; this needs the .NET SDK 8 or later. A debugged program cannot read from the console, and its exit code is always shown as 0. The tests of one project can be debugged at a time.
 
 ## Ruby and Lua
 

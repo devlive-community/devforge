@@ -122,7 +122,9 @@ Kotlin 插件自带调试器，需要本机有 JDK 17 或更高版本，不会�
 
 ## C# 与 .NET
 
-点击 `Main` 或第一条顶级语句旁的标记，会用 `dotnet run` 运行文件所属的项目。测试类和测试方法旁的标记用 `dotnet test` 运行 xUnit、NUnit 和 MSTest 测试，运行结束后显示测试树。运行需要文件所在文件夹或上级文件夹里有 `.csproj`。目前还不能调试 C#。
+点击 `Main` 或第一条顶级语句旁的标记，会用 `dotnet run` 运行文件所属的项目。测试类和测试方法旁的标记用 `dotnet test` 运行 xUnit、NUnit 和 MSTest 测试，运行结束后显示测试树。运行需要文件所在文件夹或上级文件夹里有 `.csproj`。
+
+调试使用 [netcoredbg](https://github.com/Samsung/netcoredbg)：优先用 `PATH` 中的，或**设置 → C# → 调试器**里指定的；都没有时，经您同意后由 DevForge 下载。程序先用 `dotnet build` 构建，再按第一个启动配置中的参数和环境变量调试，需要 .NET SDK 8 或更高版本。被调试的程序不能从控制台读取输入，退出代码总是显示为 0。一次只能调试一个项目的测试。
 
 ## Ruby 与 Lua
 
