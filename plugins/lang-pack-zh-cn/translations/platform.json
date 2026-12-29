@@ -905,6 +905,7 @@
       "answer-invalid": "MCP 服务的应答无法读取：{reason}"
     },
     "acp": {
+      "not-installed": "在这台电脑上没有找到 {agent}。请先安装，或在 AI 设置中指定它的程序",
       "agent-unknown": "未配置名为 {agent} 的外部 Agent",
       "config-invalid": "外部 Agent {agent} 的配置有误：{reason}",
       "version-unsupported": "外部 Agent 使用的协议版本 {version} 不受 DevForge 支持",
@@ -1626,8 +1627,13 @@
         "files": "适用的文件",
         "filesExample": "文件，如 *.ts web/（留空为全部）"
       },
-      "externalAgents": "外部 Agent",
-      "externalAgentsHint": "外部 Agent 窗口可启动的编码 Agent，每个写在其名称下：支持 Agent Client Protocol 的命令，以及 args 和 env。"
+      "claudeProgram": "Claude Code",
+      "codexProgram": "Codex",
+      "opencodeProgram": "OpenCode",
+      "agentProgramHint": "Agent 窗口使用的本机程序：自动查找，也可以手动指定。它使用自己的账号和额度，并自行读取文件，因此 AI 忽略列表对它无效。",
+      "agent": "Agent 窗口使用的 Agent",
+      "externalAgents": "其他 Agent",
+      "externalAgentsHint": "Agent 窗口中可用的其他 Agent，每个写在其名称下：支持 Agent Client Protocol 的命令，以及 args 和 env。"
     },
     "sync": {
       "title": "设置同步",
@@ -2045,8 +2051,7 @@
     "problems": "问题",
     "debug": "调试",
     "aiChat": "AI 对话",
-    "aiAgent": "AI Agent",
-    "aiExternalAgent": "外部 Agent"
+    "aiAgent": "AI Agent"
   },
   "run": {
     "paste": {
@@ -2738,15 +2743,25 @@
       "emptyHint": "在 AI 设置中添加服务；信任项目的 AI 策略后，也可在项目的 .devforge/mcp.json 中添加。"
     },
     "acp": {
+      "own": "DevForge Agent",
+      "agent": "Agent",
+      "idle": "发送第一个任务后启动",
+      "working": "工作中",
+      "ready": "就绪",
+      "starting": "正在启动 {name}…",
+      "lost": "以下改动无法在这里撤销：{files}",
+      "option": {
+        "allow_once": "允许",
+        "allow_always": "始终允许",
+        "reject_once": "拒绝",
+        "reject_always": "始终拒绝"
+      },
       "changeTitle": "外部 Agent 的修改",
-      "emptyTitle": "外部 Agent",
-      "emptyHint": "在工作区中启动你配置的编码 Agent。它使用自己的模型；它对文件的修改经由 IDE 完成，可以撤回。",
-      "noAgents": "尚未配置外部 Agent。请在 AI 设置中添加：通过 Agent Client Protocol 启动它的命令。",
-      "start": "启动",
+      "emptyHint": "使用本机安装的 {name}，以及您在其中的账号和配置，在当前项目中工作。它用编辑工具修改的文件可以撤销，通过命令修改的不能撤销。",
       "settings": "AI 设置",
       "placeholder": "要让 Agent 做什么？（Ctrl+Enter 发送）",
       "task": "任务",
-      "stopSession": "结束会话",
+      "stopSession": "新会话",
       "undo": "撤回 {count} 个修改的文件",
       "undoTitle": "撤回 Agent 的修改？",
       "undoHint": "本次会话中 Agent 修改的 {count} 个文件将恢复原状。",
