@@ -352,6 +352,12 @@ When you start a task while another one is changing the project, and a plugin of
 
 While DevForge is in the background, the system tells you when the agent is done, ended early or waits for your approval. On macOS this takes the installed application and your permission, which macOS asks for the first time; the icon in the Dock bounces in any case. On Linux it takes `notify-send`. On Windows the button in the taskbar flashes. You can turn it off under **Settings → AI**.
 
+### Questions of the agent
+
+When what you want is open in a way that changes the result, the agent asks before it works. Choose one of the answers, or write your own; some questions take several. **Skip** leaves it to the agent, which says at the end what it assumed. While DevForge is in the background, the system tells you that the agent waits.
+
+Claude Code and Codex ask on the same card. Tasks in the background ask nothing, as nobody is there to answer.
+
 ### Use agents installed on your computer
 
 The list at the top of the Agent window has DevForge's own agent and those installed on this computer: **Claude Code**, **Codex** and **OpenCode**. Choose one and give it a task; it starts in the project with your account and settings there. It asks before it acts, as far as its own settings say so. **Take back** undoes what it changed with its edit tools; what it changed with commands cannot be taken back.
