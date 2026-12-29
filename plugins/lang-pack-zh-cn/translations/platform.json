@@ -2790,6 +2790,21 @@
         "told": "以下命令运行失败，已告知 Agent：",
         "stopped": "已停止"
       },
+      "goal": {
+        "open": "命令成功才算完成",
+        "command": "必须成功的命令",
+        "example": "直到此命令成功为止，例如 npm test",
+        "remove": "不使用命令",
+        "notApart": "另一个 Agent 正在修改此项目，因此这个任务会在单独的副本中进行，而副本中不支持以命令作为完成条件。请等另一个任务结束，或移除命令。",
+        "states": {
+          "running": "正在运行，第 {round} 次，最多 {rounds} 次…",
+          "met": "已成功",
+          "failed": "失败，Agent 继续处理（第 {round} 次，最多 {rounds} 次）",
+          "unchanged": "仍然失败，且 Agent 没有再做更改",
+          "given-up": "尝试 {rounds} 次后仍然失败",
+          "stopped": "已停止"
+        }
+      },
       "summarizing": "会话较长，正在整理摘要…",
       "summarized": "Agent 从这里起依据上文的摘要继续",
       "modeOff": "{mode}（去设置中开启…）",
