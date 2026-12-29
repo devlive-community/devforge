@@ -2476,6 +2476,15 @@
     "noticeHint": "把此通知上传到许可证门户，即可把席位释放给其他机器。"
   },
   "ai": {
+    "pace": {
+      "speed": "{speed} token/秒",
+      "about": "约 {speed}",
+      "first": "首个 token {seconds} 秒",
+      "cached": "缓存命中 {share}",
+      "cachedHint": "输入中有多少来自服务的缓存",
+      "hint": "速率按第一个到最后一个 token 的时间计算。如果服务计入了思考内容却不返回，速率会偏高。缓存命中率以服务返回的用量为准。",
+      "liveHint": "按已收到的文字估算，准确的 token 数在结束时由服务给出"
+    },
     "mentions": {
       "file": "文件",
       "list": "可以提及的内容",
