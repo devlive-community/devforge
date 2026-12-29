@@ -1857,7 +1857,7 @@
   },
   "downloads": {
     "title": "需要下载{count, plural, other { # 个组件}}",
-    "by": "“{plugin}”需要用到。它不包含在安装包中，你同意后才会下载。",
+    "by": "“{plugin}”需要用到。{count, plural, one {它} other {它们}}不包含在安装包中，你同意后才会下载。",
     "more": "详细信息",
     "version": "版本",
     "from": "来源",
