@@ -151,6 +151,14 @@ The **Developer Tools** window at the right has five tools. They work on this co
 - **Cron** tells what each field of a cron expression takes and when it runs next, as crontab, Spring, or Quartz reads it. The three differ: in Quartz, Sunday is 1, and in crontab a day fits when either the day of the month or the day of the week does.
 - **JWT** shows the header, the payload, and the times of a JSON Web Token, and whether it has expired. It does not check the signature.
 
+## Project analysis
+
+The **Project Analysis** window at the right reads the project on this computer and sends nothing. Hidden folders, dependencies, and build output such as `target` and `node_modules` are left out.
+
+- **Lines** counts files and lines of code, comments, and blank lines by language and by folder. Click a folder to go into it. A line with both code and a comment counts as code; lock files and minified files are not counted.
+- **Licenses** groups the dependencies of Maven, Gradle, npm, and Cargo projects by license, with those that state none first. It reads what each dependency says about itself, so install the dependencies first. Double-click one to open the file that says so, or choose **Export…** for a CSV file. The list helps you check licenses; it is not legal advice.
+- **Packages** shows which Java and Kotlin packages use each other and lists the circles. Open a use to see the imports behind it, and double-click one to go there. A class written with its full name and no import is not seen.
+
 ## Macros and focus mode
 
 Choose **Edit > Macros > Start or Stop Recording**, wait for the red mark in the title bar, and work in the editor with the keyboard. Choose it again, or click the mark, to stop. **Play Last Macro** repeats the keys at the cursor, and **Macros…** plays a macro up to 1000 times, or keeps it under a name for all your projects. One undo takes back everything a macro did.
