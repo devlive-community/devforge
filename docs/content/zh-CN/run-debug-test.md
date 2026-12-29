@@ -126,7 +126,9 @@ Kotlin 插件自带调试器，需要本机有 JDK 17 或更高版本，不会�
 
 ## Ruby 与 Lua
 
-点击文件第一条语句旁的标记可运行该文件。测试旁的标记可运行 Ruby 的 Minitest、test-unit 和 RSpec 测试，以及 Lua 的 [busted](https://lunarmodules.github.io/busted/) 测试。DevForge 根据文件判断 Ruby 测试使用的框架，您也可以在配置中选择。存在 `Gemfile` 时，Ruby 通过 Bundler 运行，除非您选中**不使用 Bundler**。busted 取自项目的 `lua_modules`、`PATH`，或 LuaRocks 为您安装的位置。目前还不能调试 Ruby 和 Lua。
+点击文件第一条语句旁的标记可运行该文件。测试旁的标记可运行 Ruby 的 Minitest、test-unit 和 RSpec 测试，以及 Lua 的 [busted](https://lunarmodules.github.io/busted/) 测试。DevForge 根据文件判断 Ruby 测试使用的框架，您也可以在配置中选择。存在 `Gemfile` 时，Ruby 通过 Bundler 运行，除非您选中**不使用 Bundler**。busted 取自项目的 `lua_modules`、`PATH`，或 LuaRocks 为您安装的位置。
+
+同样的标记也可以调试程序或测试。两个插件都自带调试器，不需要安装或下载任何东西，支持条件断点、日志断点、单步和修改变量。Ruby 需要 2.6 或更高版本，还可以在每次抛出异常时停下；单步会跳过 gem 和 Ruby 自带的文件。Lua 支持 5.1 到 5.4 以及 LuaJIT；调试期间 LuaJIT 不做编译。Lua 程序处于等待时（例如 `os.execute`），要等它继续运行才能暂停。被调试的程序另外启动的 Ruby 或 Lua 程序不会被调试。
 
 ## Rust
 

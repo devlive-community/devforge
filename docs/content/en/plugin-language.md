@@ -100,6 +100,8 @@ type = "toy"
 impl = "adapter"
 ```
 
+`debug` gets what `launch` gets and answers `{request, arguments, launch, waitFor?}`: how to start the program so that it waits for a debugger, and what it writes when it is ready. `adapter` answers how to start the debug adapter, `{command, args?}`, or where one listens, `{host, port}`. If your language can stop and look into itself, as Ruby and Lua can, the crate `devforge-native` has an adapter (`line_adapter`) that talks to a small script in the program, so you need not write the protocol yourself.
+
 ## The SDK of a language
 
 A plugin with code can let the user choose an SDK for each project in Settings → Toolchains. Depend on `org.devlive.devforge.toolchains` and contribute a provider:

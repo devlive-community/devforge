@@ -100,6 +100,8 @@ type = "toy"
 impl = "adapter"
 ```
 
+`debug` 的参数与 `launch` 相同，返回 `{request, arguments, launch, waitFor?}`：如何启动程序并让它等待调试器，以及它准备好时输出的内容。`adapter` 返回如何启动调试适配器 `{command, args?}`，或它监听的位置 `{host, port}`。如果语言自身能够停下并查看内部状态（如 Ruby 和 Lua），可以使用 crate `devforge-native` 中的适配器（`line_adapter`），它与程序中的一小段脚本通信，不需要自己实现协议。
+
 ## 语言的 SDK
 
 带代码的插件可以让用户在「设置 → 工具链」中为每个项目选择 SDK。先依赖 `org.devlive.devforge.toolchains`，再贡献一个提供者：

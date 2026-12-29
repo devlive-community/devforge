@@ -130,7 +130,9 @@ Click the mark beside `Main` or the first top-level statement to run the project
 
 ## Ruby and Lua
 
-Click the mark beside the first statement of a file to run it. Marks beside tests run Minitest, test-unit, and RSpec tests of Ruby, and [busted](https://lunarmodules.github.io/busted/) tests of Lua. DevForge tells the framework of a Ruby test by its file; you can choose one in the configuration. When there is a `Gemfile`, Ruby runs with Bundler unless you select **Without Bundler**. busted is taken from `lua_modules` of the project, the `PATH`, or where LuaRocks installs it for you. Ruby and Lua cannot be debugged yet.
+Click the mark beside the first statement of a file to run it. Marks beside tests run Minitest, test-unit, and RSpec tests of Ruby, and [busted](https://lunarmodules.github.io/busted/) tests of Lua. DevForge tells the framework of a Ruby test by its file; you can choose one in the configuration. When there is a `Gemfile`, Ruby runs with Bundler unless you select **Without Bundler**. busted is taken from `lua_modules` of the project, the `PATH`, or where LuaRocks installs it for you.
+
+The same marks debug a program or its tests. Both plugins bring their own debugger, which needs nothing installed or downloaded, with conditions, log messages, stepping, and changing variables. Ruby 2.6 or later can also stop at every raised exception; steps skip gems and Ruby’s own files. Lua 5.1 to 5.4 and LuaJIT work; LuaJIT compiles nothing while it is debugged. A Lua program that waits, such as in `os.execute`, pauses only when it goes on. A Ruby or Lua program that the debugged one starts is not debugged.
 
 ## Rust
 
