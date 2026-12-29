@@ -57,6 +57,8 @@ test("what something else wrote is not replaced, and the user is told", async ()
   try {
     await openFile(page, "a.txt");
     await page.keyboard.type(" mine");
+    // The core has it: before that, the file would be read anew and the text put into it.
+    await page.getByLabel("Modified").waitFor();
     writeFileSync(join(app.project, "a.txt"), "theirs\n");
     await page.getByPlaceholder("Search files").click();
     await page.getByText("a.txt was not saved automatically").waitFor();
