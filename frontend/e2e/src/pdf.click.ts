@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { open } from "./app.ts";
+import { open, openFile } from "./app.ts";
 import { type Asked, model, settings } from "./model.ts";
 
 const SPEC = `<style>section { break-after: page } p { width: 340px }</style>
@@ -113,6 +113,57 @@ test("the agent reads a PDF document, and is asked from its viewer", async () =>
     const last = JSON.stringify(seen[3]?.messages.at(-1));
     assert.match(last, /订单服务设计/);
     assert.match(last, /data:image\/png;base64/);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+test("a PDF document changed on disk is read anew in its place", async () => {
+  const app = await open({ "a.txt": "one\n" });
+  const { page, project } = app;
+  try {
+    const doc = await shown(page, project, "spec.pdf", SPEC);
+    await doc.locator(".df-pdf-text").getByText("订单服务设计").waitFor({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    const number = page.getByRole("textbox", { name: "Page" });
+    await number.fill("3");
+    await page.keyboard.press("Enter");
+    await doc.locator("[data-page='3'] .df-pdf-text").getByText("1200").waitFor();
+    const where = await doc.evaluate((box) => box.scrollTop);
+    writeFileSync(join(project, "spec.pdf"), await printed(page, SPEC.replace("1200", "4500").concat("<section><p>More</p></section>")));
+    await doc.locator("[data-page='3'] .df-pdf-text").getByText("4500").waitFor({ timeout: 10_000 });
+    await page.getByText("of 4", { exact: true }).waitFor();
+    assert.ok(Math.abs((await doc.evaluate((box) => box.scrollTop)) - where) < 3);
+    assert.equal(await page.getByRole("alert").count(), 0);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the text of a PDF document outside the project goes along to the Agent", async () => {
+  const seen: Asked[] = [];
+  const { server, url } = await model((asked) => {
+    seen.push(asked);
+    return { delta: { role: "assistant", content: "Read." }, finish: "stop" };
+  });
+  const app = await open({ "guide.md": "[Far](../far.pdf)\n" }, { settings: settings(url) });
+  const { page, project } = app;
+  try {
+    writeFileSync(join(project, "../far.pdf"), await printed(page, SPEC));
+    await openFile(page, "guide.md");
+    await page.getByRole("button", { name: "Show preview" }).click();
+    await page.getByRole("document", { name: "Preview" }).getByText("Far").click();
+    const doc = page.getByRole("document", { name: "far.pdf" });
+    await doc.locator(".df-pdf-text").getByText("订单服务设计").waitFor({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Ask the Agent" }).click();
+    await page.getByRole("button", { name: "Ask about the whole document" }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByText("far.pdf.txt").waitFor({ timeout: 15_000 });
+    await window.getByRole("textbox", { name: "Task" }).fill("What is the limit?");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    await window.getByText("Read.", { exact: true }).waitFor({ timeout: 30_000 });
+    assert.match(JSON.stringify(seen[0]?.messages), /=== Page 3 of 3 ===.{0,40}Limits.{0,10}每秒处理 1200 个请求/);
   } finally {
     await app.close();
     server.close();

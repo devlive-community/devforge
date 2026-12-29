@@ -149,7 +149,7 @@ export default function define(sdk) {
       h(ui.Button, { type: "submit", disabled: !text }, sdk.t("pdf.unlock")));
   }
 
-  function Pages({ pdf, file }) {
+  function Pages({ pdf, file, kept }) {
     const { doc } = pdf;
     const count = doc.numPages;
     const root = useRef(null);
@@ -157,12 +157,12 @@ export default function define(sdk) {
     const [sizes, setSizes] = useState(pdf.sizes);
     const [view, setView] = useState({ top: 0, width: 800, height: 600 });
     /** As large as the window is wide, or a share of the real size. */
-    const [zoom, setZoom] = useState("fit");
+    const [zoom, setZoom] = useState(kept.zoom ?? "fit");
     const [outline, setOutline] = useState([]);
-    const [listed, setListed] = useState(false);
+    const [listed, setListed] = useState(kept.listed ?? false);
     const [error, setError] = useState(null);
     const [typed, setTyped] = useState(null);
-    const [wanted, setWanted] = useState("");
+    const [wanted, setWanted] = useState(kept.wanted ?? "");
     /** What was searched last, all it found as `{page, hit}`, and which is shown. */
     const [search, setSearch] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -177,10 +177,12 @@ export default function define(sdk) {
     const page = pageAt(tops, view.top + view.height / 3);
 
     // The place looked at stays as pages turn out larger or the zoom changes.
-    const anchor = useRef(null);
+    const anchor = useRef(kept.anchor && kept.anchor.page < count ? kept.anchor : null);
+    // For the document as it is after it changed on disk.
+    Object.assign(kept, { zoom, listed, wanted });
     const keep = (top) => {
       const first = pageAt(tops, top);
-      anchor.current = { page: first, share: (top - tops[first]) / (sizes[first][1] * scale) };
+      kept.anchor = anchor.current = { page: first, share: (top - tops[first]) / (sizes[first][1] * scale) };
     };
     useLayoutEffect(() => {
       if (!anchor.current) return;
@@ -393,39 +395,49 @@ export default function define(sdk) {
       }, h("div", { style: { position: "relative", height, minWidth: widest * scale + 2 * GAP } }, drawnPages))));
   }
   const NONE = [];
+  let turns = 0;
 
   return function Viewer({ file }) {
     const [pdf, setPdf] = useState(null);
     const [problem, setProblem] = useState(null);
     const [asked, setAsked] = useState(null);
     const [attempt, setAttempt] = useState(0);
+    /** Where the user is in the document, and the password given, while the tab is open. */
+    const kept = useRef({}).current;
     useEffect(() => {
       let live = true;
-      let close;
       let wrong = 0;
-      setPdf(null);
       setProblem(null);
+      // What was shown stays until the changed document is open.
       openPdf(file, (again) => new Promise((give) => {
+        if (!again && kept.password) return give(kept.password);
         wrong += again ? 1 : 0;
-        if (live) setAsked({ wrong, give });
+        if (live) setAsked({ wrong, give: (password) => give((kept.password = password)) });
         else give(null);
       })).then(async (opened) => {
-        close = opened.close;
-        if (!live) return close();
-        setAsked(null);
-        const { width, height } = (await opened.doc.getPage(1)).getViewport({ scale: 1 });
-        if (live) setPdf({ ...opened, sizes: Array.from({ length: opened.doc.numPages }, () => [width, height]) });
+        let shown = false;
+        try {
+          if (!live) return;
+          setAsked(null);
+          const { width, height } = (await opened.doc.getPage(1)).getViewport({ scale: 1 });
+          if (!live) return;
+          shown = true;
+          setPdf({ ...opened, turn: `${++turns}`, sizes: Array.from({ length: opened.doc.numPages }, () => [width, height]) });
+        } finally {
+          if (!shown) opened.close();
+        }
       }).catch((reason) => {
         if (!live) return;
         setAsked(null);
+        setPdf(null);
         setProblem(why(sdk, reason));
       });
       return () => {
         live = false;
-        close?.();
       };
     }, [file, attempt]);
-    if (pdf) return h(Pages, { key: attempt, pdf, file });
+    useEffect(() => () => pdf?.close(), [pdf]);
+    if (pdf && !asked) return h(Pages, { key: pdf.turn, pdf, file, kept });
     return h("div", { style: { display: "flex", flex: 1, alignItems: "center", justifyContent: "center", padding: 24 } },
       problem
         ? h(ui.Empty, { title: problem, action: h(ui.Button, { onClick: () => setAttempt((n) => n + 1) }, sdk.t("pdf.again")) })
