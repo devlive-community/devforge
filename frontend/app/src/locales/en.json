@@ -2790,6 +2790,21 @@
         "told": "This command failed, which the agent was told:",
         "stopped": "stopped"
       },
+      "goal": {
+        "open": "Done only when a command succeeds",
+        "command": "Command that has to succeed",
+        "example": "Go on until this succeeds, e.g. npm test",
+        "remove": "Do without a command",
+        "notApart": "Another agent is changing this project, so this task would work in a copy of its own, where it cannot be held to a command. Wait for the other one, or remove the command.",
+        "states": {
+          "running": "running, try {round} of {rounds}…",
+          "met": "succeeded",
+          "failed": "failed, the agent goes on ({round} of {rounds})",
+          "unchanged": "still fails, and the agent changed nothing more",
+          "given-up": "still fails after {rounds} tries",
+          "stopped": "stopped"
+        }
+      },
       "summarizing": "The conversation is long: summarizing it…",
       "summarized": "The agent goes on from a summary of the conversation above",
       "modeOff": "{mode} (turn on in Settings…)",

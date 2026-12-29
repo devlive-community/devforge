@@ -1,7 +1,7 @@
 // The agent tool window: a session's tasks, each call the agent makes with what became of it,
 // the calls waiting for the user, plans to carry out and the review of what the session changed.
 
-import { Button, Checkbox, Empty, IconButton, ScrollArea, Select, Spinner, Textarea, cn, toast } from "@devforge/ui";
+import { Button, Checkbox, Empty, IconButton, Input, ScrollArea, Select, Spinner, Textarea, cn, toast } from "@devforge/ui";
 import {
   Bot,
   Check,
@@ -23,6 +23,7 @@ import {
   Trash2,
   X,
   ListTree,
+  Target,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -62,6 +63,7 @@ import {
   failedHooks,
   hooksOf,
   isContext,
+  goalOf,
   isNote,
   isSummary,
   modesListed,
@@ -549,6 +551,8 @@ export function AgentPanel() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [tracing, setTracing] = useState(false);
+  // The command that has to succeed before the task is done; null while none is asked for.
+  const [goal, setGoal] = useState<string | null>(null);
   const [pictures, setPictures] = useState<Picture[]>([]);
   const [texts, setTexts] = useState<AttachedText[]>([]);
   const [entries, setEntries] = useState<SlashEntry[]>([]);
@@ -561,6 +565,8 @@ export function AgentPanel() {
   const end = useRef<HTMLDivElement>(null);
   const busy = current !== null && running.includes(current);
   const session = sessions.find((s) => s.id === current);
+  const reaches = !busy && (mode === "edit" || mode === "auto");
+  const reached = goalOf(steps);
 
   useEffect(() => {
     void loadAgent();
@@ -650,10 +656,11 @@ export function AgentPanel() {
     // What the task mentions is gathered first, which can take a while.
     setSending(true);
     try {
-      if (await (busy ? sayMore(text, pictures, texts) : startTask(text, undefined, pictures, undefined, texts))) {
+      if (await (busy ? sayMore(text, pictures, texts) : startTask(text, undefined, pictures, undefined, texts, reaches ? (goal ?? "").trim() : ""))) {
         setText("");
         setPictures([]);
         setTexts([]);
+        setGoal((now) => now?.trim() || null);
       }
     } finally {
       setSending(false);
@@ -738,10 +745,35 @@ export function AgentPanel() {
           placeholder={t(busy ? "ai.agent.placeholderMore" : "ai.agent.placeholder")}
           aria-label={t("ai.agent.task")}
         />
+        {reaches && goal !== null ? (
+          <div className="flex items-center gap-1">
+            <Input
+              size="sm"
+              // Only when it was just opened: it comes back when a task ends, wherever the user is by then.
+              autoFocus={goal === ""}
+              value={goal}
+              onValueChange={setGoal}
+              placeholder={t("ai.agent.goal.example")}
+              aria-label={t("ai.agent.goal.command")}
+              className="min-w-0 flex-1 font-mono"
+            />
+            <IconButton size="sm" label={t("ai.agent.goal.remove")} icon={<X size={12} />} onClick={() => setGoal(null)} />
+          </div>
+        ) : null}
         <ModelChoice disabled={busy} />
         <ContextMeter steps={steps} />
         <div className="flex items-center gap-1.5">
           <PictureButton onFiles={(found) => void attach(found)} />
+          {reaches ? (
+            <IconButton
+              size="sm"
+              label={t("ai.agent.goal.open")}
+              icon={<Target size={14} />}
+              active={goal !== null}
+              aria-pressed={goal !== null}
+              onClick={() => setGoal((now) => (now === null ? "" : null))}
+            />
+          ) : null}
           <div className="mr-auto w-40 min-w-0">
             <Select
               size="sm"
@@ -828,6 +860,17 @@ export function AgentPanel() {
               <span className={cn("shrink-0", hook.state === "failed" && "text-danger")}>{t(`ai.agent.hook.${hook.state}`)}</span>
             </p>
           ))}
+          {reached ? (
+            <p role="status" className="flex items-center gap-2 text-xs text-fg-muted">
+              {reached.state === "running" ? <Spinner className="size-3" /> : <Target size={12} className="shrink-0" />}
+              <span className="min-w-0 truncate font-mono" title={reached.command}>
+                {reached.command}
+              </span>
+              <span className={cn("shrink-0", reached.state === "met" ? "text-success" : reached.state !== "running" && "text-danger")}>
+                {t(`ai.agent.goal.states.${reached.state}`, { round: reached.round, rounds: reached.rounds })}
+              </span>
+            </p>
+          ) : null}
           {busy && draft ? (
             <div className="flex flex-col gap-1 text-[13px] text-fg">
               {draftBlocks(draft)

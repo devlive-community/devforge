@@ -879,6 +879,44 @@ test("a check of the user's blocks a call before it runs, or has them asked", as
   }
 });
 
+test("a task goes on until the user's command succeeds", async () => {
+  const told: string[] = [];
+  const { server, url } = await model((request) => {
+    const results = request.messages.filter((message) => message.role === "tool").length;
+    told.splice(0, told.length, ...request.messages.map((message) => JSON.stringify(message.content)));
+    const again = told.some((text) => text.includes("The task is not done yet"));
+    // It ends too early; told so, it makes the file the command looks for.
+    if (!again || results > 0) return { delta: { role: "assistant", content: again ? "Now it is there." : "All done." }, finish: "stop" };
+    const input = JSON.stringify({ path: "made.txt", text: "made\n" });
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "c0", type: "function", function: { name: "create_file", arguments: input } }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "a.txt": "x\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("button", { name: "Done only when a command succeeds" }).click();
+    await window.getByRole("textbox", { name: "Command that has to succeed" }).fill("git hash-object made.txt");
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "goal-asked.png") });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Make it");
+    await box.press("Enter");
+    await window.getByText(/failed, the agent goes on \(1 of 10\)/).waitFor({ timeout: 30_000 });
+    await window.getByRole("button", { name: "Approve", exact: true }).click();
+    await window.getByText("Now it is there.").waitFor({ timeout: 30_000 });
+    await window.getByText("succeeded", { exact: true }).waitFor({ timeout: 30_000 });
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "goal-met.png") });
+    assert.equal(await readFile(join(app.project, "made.txt"), "utf8"), "made\n");
+    // It is there for the next task, and leaves the keys where they are.
+    const command = window.getByRole("textbox", { name: "Command that has to succeed" });
+    assert.equal(await command.inputValue(), "git hash-object made.txt");
+    assert.equal(await command.evaluate((field) => field === document.activeElement), false);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("the agent's commands write only in the project when they are confined", { skip: process.platform !== "darwin" }, async () => {
   const results: string[] = [];
   const outside = join(homedir(), `.devforge-click-${process.pid}`);

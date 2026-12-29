@@ -351,6 +351,8 @@ export async function startTask(
   /** The message it takes the place of, with all that came after it. */
   instead?: { message: number; undo: boolean },
   texts: AttachedText[] = [],
+  /** The command that has to succeed before the task is done. */
+  goal = "",
 ): Promise<boolean> {
   const root = workspace();
   if (!root) {
@@ -364,7 +366,13 @@ export async function startTask(
   const options = { mode, images, route: useAgent.getState().route, ...context };
   if (current === null && useBackground.getState().available) {
     const { running, sessions } = useAgent.getState();
-    const task = needsOwnCopy(mode, running, sessions, useBackground.getState().tasks) ? await startApart(text, options) : null;
+    const apart = needsOwnCopy(mode, running, sessions, useBackground.getState().tasks);
+    if (apart && goal) {
+      // A plugin starts those, which must not have commands run that nobody approved.
+      toast({ title: i18next.t("ai.agent.goal.notApart"), tone: "warning" });
+      return false;
+    }
+    const task = apart ? await startApart(text, options) : null;
     if (task) {
       await refreshSessions();
       if (task.session) await openSession(task.session);
@@ -377,6 +385,7 @@ export async function startTask(
     workspace: root,
     text,
     ...options,
+    ...(goal ? { goal } : {}),
     ...(instead ? { instead } : {}),
   });
   if (!started) return false;

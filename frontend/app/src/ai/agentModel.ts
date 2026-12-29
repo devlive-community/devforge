@@ -31,6 +31,15 @@ export interface Sub {
 }
 
 /** How one of the user's own commands (`ai.hooks`) went. */
+/** How the command that has to succeed before the task is done went (`ai_goal.rs`). */
+export interface GoalRun {
+  command: string;
+  state: "running" | "met" | "failed" | "unchanged" | "given-up" | "stopped";
+  /** How often it ran, and how often it may. */
+  round: number;
+  rounds: number;
+}
+
 export interface HookRun {
   command: string;
   state: "running" | "done" | "failed" | "stopped";
@@ -70,6 +79,7 @@ type StepKind =
   | { kind: "said"; text: string }
   | ({ kind: "sub"; id: string; index: number } & Sub)
   | ({ kind: "hook" } & HookRun)
+  | ({ kind: "goal" } & GoalRun)
   | ({ kind: "held"; id: string } & Held)
   | { kind: "wrapUp" }
   | { kind: "compacting" }
@@ -194,6 +204,11 @@ export function notRun(outcome: Outcome | undefined): boolean {
 /** Whether the user stopped a call while it ran: that is no failure of the call either. */
 export function interrupted(outcome: Outcome | undefined): boolean {
   return Boolean(outcome?.isError && outcome.content.startsWith("Stopped by the user while it ran."));
+}
+
+/** How the task's own command went last. */
+export function goalOf(steps: readonly Step[]): GoalRun | undefined {
+  return steps.flatMap((step) => (step.kind === "goal" ? [step] : [])).at(-1);
 }
 
 /** How each of the user's commands went last, in the order they first ran. */
@@ -345,15 +360,17 @@ export function summarizing(steps: readonly Step[]): boolean {
 
 // How crates/app/devforge-desktop/src/ai_hooks.rs starts it.
 const HOOK_FAILED = "A command the user has run after your work failed.";
+// How crates/app/devforge-desktop/src/ai_goal.rs does.
+const GOAL_FAILED = "The task is not done yet: the user wants this command to succeed first.";
 
 /** The failed commands and what they said, of a note that tells the agent; null for other notes. */
 export function failedHooks(note: string): string | null {
-  return note.startsWith(HOOK_FAILED) ? note.slice(note.indexOf("\n") + 1) : null;
+  return note.startsWith(HOOK_FAILED) || note.startsWith(GOAL_FAILED) ? note.slice(note.indexOf("\n") + 1) : null;
 }
 
 /** Text the platform adds to a user message: the budget's wrap-up, a rollback's note, a failed command's output. */
 export function isNote(text: string): boolean {
-  return text.startsWith("The budget of this task") || text.startsWith("The user took back") || text.startsWith(HOOK_FAILED);
+  return text.startsWith("The budget of this task") || text.startsWith("The user took back") || failedHooks(text) !== null;
 }
 
 export type Mode = "ask" | "plan" | "edit" | "auto";

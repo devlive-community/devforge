@@ -158,6 +158,7 @@ test("each command of the user's is told once, as it went last", () => {
   assert.deepEqual(hooksOf(steps), [{ command: "fmt", state: "running" }, { command: "test", state: "failed" }]);
   const note = "A command the user has run after your work failed. Put it right.\ntest\nExit code 1.";
   assert.equal(isNote(note), true);
+  assert.equal(isNote("The task is not done yet: the user wants this command to succeed first. Find out why\nnpm test"), true);
   assert.equal(failedHooks(note), "test\nExit code 1.");
   assert.equal(failedHooks("The user took back x"), null);
 });

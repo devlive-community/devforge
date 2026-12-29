@@ -454,6 +454,10 @@ pub struct Task {
     /// the editor, as the plugin shows them. Never read from a page's request.
     #[serde(skip)]
     pub apart: bool,
+    /// The command that has to succeed before the task is done (`ai_goal`). For the modes that
+    /// change files.
+    #[serde(default)]
+    pub goal: Option<String>,
 }
 
 /// The message a task takes the place of.
@@ -1887,6 +1891,9 @@ impl Agents {
             changed: BTreeSet::new(),
             unchecked: false,
             sent_back: 0,
+            goal: crate::ai_goal::Goal::new(
+                task.goal.as_deref().filter(|_| mode >= AgentMode::Edit),
+            ),
             seen: crate::ai_seen::Seen::default(),
         };
         self.record(session, &began);
@@ -2154,6 +2161,7 @@ struct RunHost {
     /// Whether files changed since the commands for the end of a task ran.
     unchecked: bool,
     sent_back: u32,
+    goal: crate::ai_goal::Goal,
     seen: crate::ai_seen::Seen,
 }
 
@@ -2356,6 +2364,7 @@ impl RunHost {
         self.rules.touch(&self.workspace, ignore, changed);
         self.changed.extend(files.iter().cloned());
         self.unchecked = true;
+        self.goal.touch();
     }
 
     /// Runs the user's commands for the end of a task, when files changed since they last ran;
@@ -2582,7 +2591,11 @@ impl Host for RunHost {
 
     fn run(&mut self, call: &Call) -> Outcome {
         let ran = carry(&self.asker(call), call);
-        self.settle(call, ran)
+        let outcome = self.settle(call, ran);
+        if call.risk == Risk::Execute {
+            self.goal.ran_command();
+        }
+        outcome
     }
 
     fn together(&self, call: &Call) -> bool {
@@ -2636,6 +2649,15 @@ impl Host for RunHost {
         };
         if ending && said.is_empty() {
             blocks.extend(self.after_task());
+            // What the user's other commands found comes first: it may change how this one ends.
+            if blocks.is_empty() {
+                let (agents, session) = (Arc::clone(&self.agents), self.session);
+                let mut tell = |step: &Value| agents.record(session, step);
+                let judged = self.goal.judge(&self.workspace, &self.token, &mut tell);
+                if let crate::ai_goal::Judged::GoOn(text) = judged {
+                    blocks.push(Block::text(text));
+                }
+            }
         }
         for said in said {
             self.note(&Step::Said { text: said.text });

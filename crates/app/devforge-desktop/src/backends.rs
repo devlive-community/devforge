@@ -920,6 +920,7 @@ fn agent_request(
                 instead: None,
                 images: options.images,
                 apart: true,
+                goal: None,
             })
         }
         _ => {

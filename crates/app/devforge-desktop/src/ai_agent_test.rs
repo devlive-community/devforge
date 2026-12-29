@@ -207,6 +207,7 @@ fn task(fixture: &Fixture, text: &str, mode: Option<AgentMode>) -> Task {
         instead: None,
         images: Vec::new(),
         apart: false,
+        goal: None,
     }
 }
 
@@ -814,6 +815,7 @@ fn runs_of_plugins_wait_for_approval_too_and_their_end_is_told() {
             .agents
             .start(Task {
                 apart: true,
+                goal: None,
                 ..task(&fixture, "call touch b.txt", None)
             })
             .expect("start"),
@@ -1213,6 +1215,7 @@ fn questions_wait_for_the_users_answers_in_every_mode() {
     // Nobody would see them in the background.
     let started = fixture.agents.start(Task {
         apart: true,
+        goal: None,
         ..task(&fixture, ask, None)
     });
     let id = session_of(&started.expect("start"));
@@ -1357,4 +1360,33 @@ fn going_back_before_a_call_takes_its_sub_agents_changes_along() {
     assert!(!fixture.project.path().join("one.txt").exists());
     let opened = fixture.agents.open(id).expect("open").to_string();
     assert!(!opened.contains("c1~0~"), "{opened}");
+}
+
+#[test]
+fn a_task_with_a_goal_goes_on_until_its_command_succeeds_or_nothing_changes() {
+    let fixture = configured();
+    let states = |mode, goal: &str| {
+        let started = fixture.agents.start(Task {
+            goal: Some(goal.into()),
+            ..task(&fixture, "look", Some(mode))
+        });
+        let id = session_of(&started.expect("start"));
+        assert_eq!(finished(&fixture, id), "done");
+        let opened = fixture.agents.open(id).expect("open");
+        let states: Vec<String> = opened["steps"]
+            .as_array()
+            .expect("steps")
+            .iter()
+            .filter(|step| step["kind"] == "goal")
+            .filter_map(|step| step["state"].as_str().map(String::from))
+            .collect();
+        (states, opened["messages"].to_string())
+    };
+    let (met, _) = states(AgentMode::Edit, "git --version");
+    assert_eq!(met, ["running", "met"]);
+    let (left, messages) = states(AgentMode::Edit, "echo broken && exit 3");
+    assert_eq!(left, ["running", "failed", "unchanged"]);
+    assert!(messages.contains(crate::ai_goal::NOT_YET) && messages.contains("broken"));
+    // One that only answers has nothing to reach.
+    assert!(states(AgentMode::Ask, "exit 3").0.is_empty());
 }

@@ -25,6 +25,7 @@ pub mod ai_eval;
 mod ai_extras;
 mod ai_folder;
 mod ai_gateway;
+mod ai_goal;
 mod ai_history;
 mod ai_hooks;
 mod ai_ide_tools;
