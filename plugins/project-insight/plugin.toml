@@ -1,0 +1,27 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.project-insight"
+name = "plugin.project-insight.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-project-insight{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# What the project's makefiles, justfiles and package.json files offer to run.
+
+# How many lines the project has, what its dependencies are licensed under, and which of its
+# packages use each other. Everything is read from this computer.
+[[extensions."org.devlive.devforge.platform.toolWindow"]]
+id = "insight"
+anchor = "right"
+title = "toolwindow.insight"
+icon = "gauge"
+module = "ui/insight/index.js"
+
+[permissions]
+ui = ["toolwindow", "ui-module"]
