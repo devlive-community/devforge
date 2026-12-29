@@ -7,8 +7,8 @@ use devforge_process_sdk::{SendRequest, Sent, StreamEnd, StreamPart, StreamReque
 use serde_json::{Value, json};
 
 use super::{
-    CUSTOM_FIM, CUSTOM_URL, CompatiblePlugin, Env, FimArgs, LOCAL_URL, StreamArgs, accounts,
-    answer, endpoint, fim, host_of,
+    CUSTOM_FIM, CUSTOM_URL, CompatiblePlugin, Env, FimArgs, LOCAL_URL, STEPFUN_BILLING, StreamArgs,
+    accounts, answer, endpoint, fim, host_of,
 };
 
 /// A request as sent: its address, body and headers.
@@ -351,4 +351,33 @@ fn stepfun_keys_are_checked_at_stepfun() {
         .expect("methods")["tokenPage"],
         "https://platform.stepfun.com/interface-key"
     );
+}
+
+#[test]
+fn the_step_plan_is_used_at_its_own_address_with_the_same_key() {
+    let mut fake = Fake {
+        status: 200,
+        body: json!({ "data": [] }).to_string(),
+        ..Fake::default()
+    };
+    let key = json!({ "host": "api.stepfun.com", "token": "k-step" });
+    accounts(&fake, "tokenSignIn", &key).expect("sign in");
+    let base = |fake: &Fake| endpoint(fake, "stepfun").expect("endpoint").base;
+    assert_eq!(base(&fake), "https://api.stepfun.com/v1");
+    fake.settings.insert(STEPFUN_BILLING.into(), json!("plan"));
+    assert_eq!(base(&fake), "https://api.stepfun.com/step_plan/v1");
+    // Signing in looks there too, and an own address stays as it is.
+    accounts(&fake, "tokenSignIn", &key).expect("sign in");
+    let sent = fake.sent.lock().expect("sent").last().cloned();
+    assert_eq!(
+        sent.expect("sent").0,
+        "https://api.stepfun.com/step_plan/v1/models"
+    );
+    fake.settings.insert(
+        CUSTOM_URL.into(),
+        json!("https://api.stepfun.com/step_plan/v1"),
+    );
+    let custom = endpoint(&fake, "custom").expect("custom");
+    assert_eq!(custom.base, "https://api.stepfun.com/step_plan/v1");
+    assert_eq!(custom.key.as_deref(), Some("k-step"));
 }

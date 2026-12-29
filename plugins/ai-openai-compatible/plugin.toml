@@ -123,6 +123,16 @@ default = "http://localhost:11434/v1"
 title = "settings.localUrl"
 description = "settings.localUrl.hint"
 
+# The Step Plan has an address of its own.
+[[settings.properties]]
+key = "stepfunBilling"
+type = "string"
+enum = ["usage", "plan"]
+x-enumTitles = ["settings.stepfunBilling.usage", "settings.stepfunBilling.plan"]
+default = "usage"
+title = "settings.stepfunBilling"
+description = "settings.stepfunBilling.hint"
+
 [[settings.properties]]
 key = "customUrl"
 type = "string"

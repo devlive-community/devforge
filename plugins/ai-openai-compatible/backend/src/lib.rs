@@ -26,6 +26,9 @@ use crate::wire::{Dialect, Reader};
 pub const LOCAL_URL: &str = "ai-openai-compatible.localUrl";
 pub const CUSTOM_URL: &str = "ai-openai-compatible.customUrl";
 pub const CUSTOM_FIM: &str = "ai-openai-compatible.customFim";
+pub const STEPFUN_BILLING: &str = "ai-openai-compatible.stepfunBilling";
+/// Where the Step Plan is used: what it includes does not count at the usual address.
+const STEP_PLAN: &str = "https://api.stepfun.com/step_plan/v1";
 /// The secret listing the hosts with a key.
 const HOSTS: &str = "hosts";
 /// The longest one answer may take, in milliseconds.
@@ -202,6 +205,18 @@ fn secret_name(host: &str) -> String {
     format!("key:{host}")
 }
 
+/// The address of `service`, as configured; none when it is not.
+fn base_of(env: &dyn Env, service: &Service) -> Option<String> {
+    match service.id {
+        "local" => text_setting(env, LOCAL_URL),
+        "custom" => text_setting(env, CUSTOM_URL),
+        "stepfun" if text_setting(env, STEPFUN_BILLING).as_deref() == Some("plan") => {
+            Some(STEP_PLAN.to_string())
+        }
+        _ => Some(service.base.to_string()),
+    }
+}
+
 /// The endpoint of the provider `id` (the provider's id as the plugin names it). Errors:
 /// `ai.provider-unknown`, `ai.not-configured` without an address, `ai.signed-out` without the
 /// key the service needs.
@@ -211,12 +226,8 @@ pub fn endpoint(env: &dyn Env, id: &str) -> Result<Endpoint> {
         .find(|s| s.id == id)
         .cloned()
         .ok_or_else(|| Error::new("ai.provider-unknown").with("provider", id))?;
-    let base = match service.id {
-        "local" => text_setting(env, LOCAL_URL),
-        "custom" => text_setting(env, CUSTOM_URL),
-        _ => Some(service.base.to_string()),
-    }
-    .ok_or_else(|| Error::new("ai.not-configured").with("role", id))?;
+    let base =
+        base_of(env, &service).ok_or_else(|| Error::new("ai.not-configured").with("role", id))?;
     let fim = match (service.id, service.fim) {
         ("custom", _) => env
             .setting(CUSTOM_FIM)
@@ -433,11 +444,7 @@ fn account(host: &str, key: &str) -> Value {
 /// The service whose address is on `host`, if one is.
 fn service_on(env: &dyn Env, host: &str) -> Option<Endpoint> {
     SERVICES.iter().find_map(|service| {
-        let base = match service.id {
-            "local" => text_setting(env, LOCAL_URL)?,
-            "custom" => text_setting(env, CUSTOM_URL)?,
-            _ => service.base.to_string(),
-        };
+        let base = base_of(env, service)?;
         (host_of(&base).as_deref() == Some(host)).then(|| Endpoint {
             service: service.clone(),
             base,
