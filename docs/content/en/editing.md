@@ -133,6 +133,14 @@ While you scroll, the first lines of the class and method you are in stay at the
 
 The narrow strip right of the text stands for the whole file. On its left edge it shows the lines you changed since the last commit; beside them it shows errors, warnings, and what the find bar finds. Click a mark to go to its place, or anywhere else on the strip to scroll there. **Settings > Editor > Mark places beside the scroll bar** turns it off.
 
+## Map of the file
+
+Turn on **Show a small map of the file** in **Settings > Editor** to see the shape of the whole file, in its colors, at the right. The marked part is what is in sight. Click elsewhere to go there, or drag to scroll. It is off at first, and hidden while the editor is narrow.
+
+## Copy code as a picture
+
+Select some lines and choose **Edit > Copy as Picture…**, or the same in the editor's context menu. Without a selection, the whole file is used. The picture has the colors of your theme; you can show or hide the file name, the line numbers, and the background. Then choose **Copy Picture** or **Save…**. A picture shows 200 lines at most, and lines longer than 120 characters wrap.
+
 ## Spelling
 
 The Spelling plugin marks English words its dictionary does not have, in comments, Markdown, and text files, when a file is opened or saved. American and British spelling are both right. Names from the code, words in backticks, and addresses are left out. At a marked word, press `Alt+Enter` to choose a correction or add the word to your dictionary. **Settings > Plugins** lists your words and turns the check off.
