@@ -9,6 +9,9 @@
 //! When the project's indexes are complete, the trigram index tells which files can hold a
 //! match at all and only those are read; files open in an editor and files the index does
 //! not know yet are always read. While the indexes are incomplete every file is read.
+//!
+//! `search/replacement` works the matches out as a change set, which the page shows and applies
+//! as it does a refactoring's (see [`crate::refactorings`]).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -18,6 +21,7 @@ use std::time::{Duration, Instant};
 use devforge_base::{CancellationToken, Error, Result};
 use devforge_index::TrigramQuery;
 use devforge_protocol::Router;
+use devforge_refactor::{ChangeSet, FileChange, Operation, TextChange};
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -57,6 +61,28 @@ pub struct FindQuery {
     pub directory: Option<String>,
     /// Leave out hidden folders and those of dependencies and build output.
     pub own_only: bool,
+    /// Absolute paths of the only files and folders to search; all of the project's without.
+    pub paths: Option<Vec<String>>,
+}
+
+/// What to put in the place of what is found.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ReplaceQuery {
+    #[serde(flatten)]
+    find: FindQuery,
+    /// With a regular expression, `$1` is a group, `$&` the match and `$$` a dollar sign;
+    /// `\n`, `\t` and `\\` are a line break, a tab and a backslash.
+    replacement: String,
+}
+
+/// The changes a replacement makes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Replacement {
+    pub change_set: ChangeSet,
+    /// There are more matches than are replaced at once.
+    pub limited: bool,
 }
 
 /// One line with matches.
@@ -253,6 +279,91 @@ pub fn find_in_text(matcher: &Matcher, text: &str, budget: usize) -> Vec<LineMat
     found
 }
 
+/// What `replacement` puts in the place of `found`.
+fn filled(replacement: &str, found: &regex::Captures<'_>) -> String {
+    let mut text = String::new();
+    let mut chars = replacement.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (c, chars.peek().copied()) {
+            ('$', Some('$')) => {
+                chars.next();
+                text.push('$');
+            }
+            ('$', Some('&')) => {
+                chars.next();
+                text.push_str(&found[0]);
+            }
+            ('$', Some(digit)) if digit.is_ascii_digit() => {
+                chars.next();
+                let mut group = digit.to_digit(10).unwrap_or(0) as usize;
+                // `$12` is the twelfth group when there is one, else the first and a 2.
+                if let Some(next) = chars.peek().and_then(|c| c.to_digit(10)) {
+                    let longer = group * 10 + next as usize;
+                    if group > 0 && longer < found.len() {
+                        group = longer;
+                        chars.next();
+                    }
+                }
+                if group < found.len() {
+                    text.push_str(found.get(group).map_or("", |m| m.as_str()));
+                } else {
+                    text.push('$');
+                    text.push(digit);
+                }
+            }
+            ('\\', Some(escaped @ ('n' | 't' | '\\'))) => {
+                chars.next();
+                text.push(match escaped {
+                    'n' => '\n',
+                    't' => '\t',
+                    _ => '\\',
+                });
+            }
+            _ => text.push(c),
+        }
+    }
+    text
+}
+
+/// The replacements of what `matcher` finds in `text`, at most `budget`.
+fn replace_in_text(
+    matcher: &Matcher,
+    text: &str,
+    query: &ReplaceQuery,
+    budget: usize,
+) -> Vec<TextChange> {
+    let mut changes = Vec::new();
+    let mut start = 0;
+    for raw in text.split_inclusive('\n') {
+        let line = raw.trim_end_matches(['\r', '\n']);
+        for found in matcher.0.captures_iter(line) {
+            if changes.len() == budget {
+                return changes;
+            }
+            let Some(hit) = found.get(0).filter(|hit| !hit.is_empty()) else {
+                continue;
+            };
+            let new = if query.find.regex {
+                filled(&query.replacement, &found)
+            } else {
+                query.replacement.clone()
+            };
+            if new != hit.as_str() {
+                changes.push(TextChange {
+                    id: String::new(),
+                    start: start + hit.start(),
+                    end: start + hit.end(),
+                    old: Some(hit.as_str().to_string()),
+                    text: new,
+                    category: devforge_refactor::Category::default(),
+                });
+            }
+        }
+        start += raw.len();
+    }
+    changes
+}
+
 /// The text of a file on disk, or `None` when it is too big, binary or not UTF-8.
 pub(crate) fn read_text(path: &Path) -> Option<String> {
     if std::fs::metadata(path).ok()?.len() > MAX_FILE_BYTES {
@@ -278,6 +389,95 @@ pub struct Scope<'a> {
     pub open_text: &'a dyn Fn(&Path) -> Option<String>,
 }
 
+/// `path` relative to `root` with `/`, empty for the root itself; `None` outside it.
+fn relative_to(root: &Path, path: &str) -> Option<String> {
+    let relative = Path::new(path).strip_prefix(root).ok()?;
+    Some(relative.to_string_lossy().replace('\\', "/"))
+}
+
+fn is_under(relative: &str, folder: &str) -> bool {
+    folder.is_empty()
+        || relative
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Hands `read` the files of `scope` that `query` is about, with their texts, until it gives
+/// `false`; gives `false` when `token` was cancelled.
+fn each_file(
+    scope: &Scope<'_>,
+    query: &FindQuery,
+    token: &CancellationToken,
+    read: &mut dyn FnMut(&str, &Path, &str) -> bool,
+) -> Result<bool> {
+    let mask = query.mask.as_deref().map(Mask::parse).unwrap_or_default();
+    let folder = match query.directory.as_deref().filter(|d| !d.is_empty()) {
+        Some(directory) => relative_to(scope.root, directory)
+            .ok_or_else(|| Error::new("search.directory.outside").with("path", directory))?,
+        None => String::new(),
+    };
+    let only: Option<Vec<String>> = query.paths.as_ref().map(|paths| {
+        paths
+            .iter()
+            .filter_map(|path| relative_to(scope.root, path))
+            .collect()
+    });
+    for (relative, name) in scope.files {
+        if token.is_cancelled() {
+            return Ok(false);
+        }
+        if !is_under(relative, &folder)
+            || !mask.fits(name)
+            || (query.own_only && !is_own(relative))
+            || only
+                .as_ref()
+                .is_some_and(|only| !only.iter().any(|path| is_under(relative, path)))
+        {
+            continue;
+        }
+        let path = scope.root.join(relative);
+        let Some(text) = (scope.open_text)(&path).or_else(|| read_text(&path)) else {
+            continue;
+        };
+        if !read(relative, &path, &text) {
+            break;
+        }
+    }
+    Ok(true)
+}
+
+/// The change set that replaces what `query` finds in `scope`.
+fn replacement(
+    scope: &Scope<'_>,
+    query: &ReplaceQuery,
+    token: &CancellationToken,
+) -> Result<Replacement> {
+    let mut result = Replacement {
+        change_set: ChangeSet::default(),
+        limited: false,
+    };
+    if query.find.query.is_empty() {
+        return Ok(result);
+    }
+    let matcher = Matcher::new(&query.find)?;
+    let mut left = MAX_MATCHES;
+    each_file(scope, &query.find, token, &mut |_, path, text| {
+        let edits = replace_in_text(&matcher, text, query, left);
+        left -= edits.len();
+        if !edits.is_empty() {
+            result.change_set.changes.push(FileChange {
+                id: String::new(),
+                path: path.to_path_buf(),
+                operation: Operation::Edit { edits },
+            });
+        }
+        left > 0
+    })?;
+    token.check()?;
+    result.limited = left == 0;
+    Ok(result)
+}
+
 /// Runs `query` over `scope`, handing found files to `emit` in batches.
 pub fn find(
     scope: &Scope<'_>,
@@ -290,42 +490,17 @@ pub fn find(
         return Ok(summary);
     }
     let matcher = Matcher::new(query)?;
-    let mask = query.mask.as_deref().map(Mask::parse).unwrap_or_default();
-    let prefix = match query.directory.as_deref().filter(|d| !d.is_empty()) {
-        Some(directory) => {
-            let relative = Path::new(directory)
-                .strip_prefix(scope.root)
-                .map_err(|_| Error::new("search.directory.outside").with("path", directory))?;
-            relative.to_string_lossy().replace('\\', "/")
-        }
-        None => String::new(),
-    };
     let mut batch = Vec::new();
     let mut sent = Instant::now();
-    for (relative, name) in scope.files {
-        if token.is_cancelled() {
-            summary.cancelled = true;
-            break;
-        }
-        let under = prefix.is_empty()
-            || relative
-                .strip_prefix(prefix.as_str())
-                .is_some_and(|rest| rest.starts_with('/'));
-        if !under || !mask.fits(name) || (query.own_only && !is_own(relative)) {
-            continue;
-        }
-        let path = scope.root.join(relative);
-        let Some(text) = (scope.open_text)(&path).or_else(|| read_text(&path)) else {
-            continue;
-        };
+    let done = each_file(scope, query, token, &mut |relative, path, text| {
         summary.searched += 1;
-        let lines = find_in_text(&matcher, &text, MAX_MATCHES - summary.matches);
+        let lines = find_in_text(&matcher, text, MAX_MATCHES - summary.matches);
         if !lines.is_empty() {
             summary.files += 1;
             summary.matches += lines.iter().map(|l| l.ranges.len()).sum::<usize>();
             batch.push(FileMatches {
                 path: path.display().to_string(),
-                relative: relative.clone(),
+                relative: relative.to_string(),
                 lines,
             });
         }
@@ -333,11 +508,10 @@ pub fn find(
             emit(std::mem::take(&mut batch));
             sent = Instant::now();
         }
-        if summary.matches >= MAX_MATCHES {
-            summary.limited = true;
-            break;
-        }
-    }
+        summary.limited = summary.matches >= MAX_MATCHES;
+        !summary.limited
+    })?;
+    summary.cancelled = !done;
     if !batch.is_empty() {
         emit(batch);
     }
@@ -418,6 +592,31 @@ impl FindInFiles {
             .flatten()
     }
 
+    /// Gives `act` the project of `window` with the files that can hold a match of `query`, open
+    /// ones read by `text`; `search.project.none` when it has none.
+    fn within<T>(
+        &self,
+        window: &str,
+        query: &FindQuery,
+        text: &dyn Fn(&Path) -> Option<String>,
+        act: impl FnOnce(&Scope<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let (root, files) = self
+            .search
+            .project_files(window)
+            .ok_or_else(|| Error::new("search.project.none"))?;
+        let narrowed = if query.query.is_empty() {
+            None
+        } else {
+            self.narrowed(&root, &files, query)
+        };
+        act(&Scope {
+            root: &root,
+            files: narrowed.as_deref().unwrap_or(&files),
+            open_text: text,
+        })
+    }
+
     /// Runs `query` in the project of `window`; `search.project.none` when it has none.
     pub fn run(
         &self,
@@ -426,26 +625,33 @@ impl FindInFiles {
         token: &CancellationToken,
         emit: &mut dyn FnMut(Vec<FileMatches>),
     ) -> Result<Summary> {
-        let (root, files) = self
-            .search
-            .project_files(window)
-            .ok_or_else(|| Error::new("search.project.none"))?;
-        let open_text = |path: &Path| self.documents.text_of(path);
-        let narrowed = if query.query.is_empty() {
-            None
-        } else {
-            self.narrowed(&root, &files, query)
+        let text = |path: &Path| self.documents.text_of(path);
+        self.within(window, query, &text, |scope| {
+            find(scope, query, token, emit)
+        })
+    }
+
+    /// The changes that replace what `query` finds in the project of `window`.
+    fn replace(
+        &self,
+        window: &str,
+        query: &ReplaceQuery,
+        token: &CancellationToken,
+    ) -> Result<Replacement> {
+        // The very text the change set is applied to: a byte order mark counts there.
+        let text = |path: &Path| {
+            self.documents
+                .text_of(path)
+                .or_else(|| read_text(path).and_then(|_| self.documents.disk_text(path)))
         };
-        let scope = Scope {
-            root: &root,
-            files: narrowed.as_deref().unwrap_or(&files),
-            open_text: &open_text,
-        };
-        find(&scope, query, token, emit)
+        self.within(window, &query.find, &text, |scope| {
+            replacement(scope, query, token)
+        })
     }
 
     /// Adds `search/findInFiles` for `window` to `router`: results stream as
-    /// `{files: FileMatches[]}` chunks, the answer is the [`Summary`].
+    /// `{files: FileMatches[]}` chunks, the answer is the [`Summary`]; and `search/replacement`,
+    /// which answers a [`Replacement`].
     pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("search/findInFiles", move |params, context| {
@@ -457,6 +663,11 @@ impl FindInFiles {
                 seq += 1;
             })?;
             to_value(&summary)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("search/replacement", move |params, context| {
+            let query: ReplaceQuery = from_value(params)?;
+            to_value(&this.replace(&label, &query, &context.token)?)
         })?;
         Ok(())
     }

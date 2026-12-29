@@ -3,7 +3,12 @@ use std::path::Path;
 
 use devforge_base::CancellationToken;
 
-use super::{FileMatches, FindQuery, MAX_MATCHES, Mask, Matcher, Scope, find, find_in_text};
+use devforge_refactor::Operation;
+
+use super::{
+    FileMatches, FindQuery, MAX_MATCHES, Mask, Matcher, ReplaceQuery, Scope, find, find_in_text,
+    replace_in_text, replacement,
+};
 use crate::search::index;
 
 fn query(text: &str) -> FindQuery {
@@ -174,6 +179,82 @@ fn searches_under_a_folder_only() {
     let error =
         find(&scope, &outside, &CancellationToken::new(), &mut |_| {}).expect_err("outside");
     assert_eq!(error.code(), "search.directory.outside");
+}
+
+#[test]
+fn only_the_files_and_folders_named_are_searched() {
+    let root = project(&[("a.txt", b"hit"), ("ab.txt", b"hit"), ("new/c.txt", b"hit")]);
+    let at = |name: &str| root.path().join(name).display().to_string();
+    let only = |paths: Vec<String>| {
+        let query = FindQuery {
+            paths: Some(paths),
+            ..query("hit")
+        };
+        run(root.path(), &query, &|_| None).0
+    };
+    let found = only(vec![at("a.txt"), at("new"), "/elsewhere/ab.txt".into()]);
+    assert_eq!(relatives(&found), ["a.txt", "new/c.txt"]);
+    assert!(only(Vec::new()).is_empty());
+}
+
+fn replaced(text: &str, find: FindQuery, with: &str) -> String {
+    let matcher = Matcher::new(&find).expect("matcher");
+    let query = ReplaceQuery {
+        find,
+        replacement: with.into(),
+    };
+    let mut new = text.to_string();
+    for change in replace_in_text(&matcher, text, &query, 100).iter().rev() {
+        assert_eq!(change.old.as_deref(), text.get(change.start..change.end));
+        new.replace_range(change.start..change.end, &change.text);
+    }
+    new
+}
+
+#[test]
+fn replacements_take_groups_from_an_expression_only() {
+    let regex = |text: &str| FindQuery {
+        regex: true,
+        ..query(text)
+    };
+    assert_eq!(
+        replaced("é a\r\nA", query("a"), "$1\\n"),
+        "é $1\\n\r\n$1\\n"
+    );
+    assert_eq!(
+        replaced("get(x)\nget(y)", regex(r"get\((\w)\)"), "$1.$&$$$2"),
+        "x.get(x)$$2\ny.get(y)$$2"
+    );
+    // Digits after a group are its own only when there is such a group.
+    assert_eq!(replaced("ab", regex("(a)(b)"), "$12"), "a2");
+    assert_eq!(replaced("a", regex("(a)"), r"\t$1\\n"), "\ta\\n");
+}
+
+#[test]
+fn a_replacement_is_a_change_of_each_file() {
+    let root = project(&[("a.txt", b"one two\none"), ("b.txt", b"two")]);
+    let files = index(root.path());
+    let scope = Scope {
+        root: root.path(),
+        files: &files,
+        open_text: &|_| None,
+    };
+    let replace = |with: &str| {
+        let query = ReplaceQuery {
+            find: query("one"),
+            replacement: with.into(),
+        };
+        replacement(&scope, &query, &CancellationToken::new()).expect("replacement")
+    };
+    let made = replace("1");
+    assert!(!made.limited);
+    let [change] = made.change_set.changes.as_slice() else {
+        panic!("one file: {made:?}");
+    };
+    assert_eq!(change.path, root.path().join("a.txt"));
+    assert!(matches!(&change.operation, Operation::Edit { edits } if edits.len() == 2));
+    // What is there already is no change.
+    assert!(replace("one").change_set.changes.is_empty());
 }
 
 #[test]

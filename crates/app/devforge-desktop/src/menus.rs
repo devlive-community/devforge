@@ -87,7 +87,9 @@ pub const CLIPBOARD_OPEN: &str = "clipboard/open";
 const INSPECT_CODE: &str = "platform.inspection.run";
 /// Opens find in files in the window it runs for.
 pub const FIND_IN_FILES: &str = "platform.search.findInFiles";
-/// Tells a window to show find in files.
+/// The same, to replace what is found.
+pub const REPLACE_IN_FILES: &str = "platform.search.replaceInFiles";
+/// Tells a window to show find in files (`{ "replace": bool, "args": … }`).
 pub const FIND_IN_FILES_OPEN: &str = "findInFiles/open";
 /// Opens the plugin manager of the window it runs for.
 pub const OPEN_PLUGINS: &str = "platform.plugins.open";
@@ -569,11 +571,18 @@ impl Menus {
             Ok(Value::Null)
         })?;
         let find_windows = Arc::clone(&windows);
-        commands.register(FIND_IN_FILES, &platform, &scope, None, move |context, _| {
-            let window = window_of(context)?;
-            find_windows.notify(&window, FIND_IN_FILES_OPEN, Value::Null);
-            Ok(Value::Null)
-        })?;
+        for (id, replace) in [(FIND_IN_FILES, false), (REPLACE_IN_FILES, true)] {
+            let windows = Arc::clone(&find_windows);
+            commands.register(id, &platform, &scope, None, move |context, args| {
+                let window = window_of(context)?;
+                windows.notify(
+                    &window,
+                    FIND_IN_FILES_OPEN,
+                    json!({ "replace": replace, "args": args }),
+                );
+                Ok(Value::Null)
+            })?;
+        }
         let plugins_windows = Arc::clone(&windows);
         commands.register(OPEN_PLUGINS, &platform, &scope, None, move |context, _| {
             let window = window_of(context)?;
@@ -1498,6 +1507,21 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             .keys("CmdOrCtrl+Shift+F")
             .when("window.kind == 'project'")
             .in_group("Edit.Find"),
+        command(
+            "platform.replaceInFiles",
+            "action.replaceInFiles",
+            REPLACE_IN_FILES,
+        )
+        .keys("CmdOrCtrl+Shift+R")
+        .when("window.kind == 'project'")
+        .in_group("Edit.Find"),
+        command(
+            "platform.findInFolder",
+            "action.findInFolder",
+            FIND_IN_FILES,
+        )
+        .when("window.kind == 'project' && item.kind == 'dir'")
+        .in_group("ProjectView.Popup.Path"),
         command(
             "platform.expandSelection",
             "action.expandSelection",

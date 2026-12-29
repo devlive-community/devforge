@@ -8,6 +8,7 @@
     "platform.gotoLine": ["Ctrl+G"],
     "platform.fileStructure": ["CmdOrCtrl+R"],
     "platform.gotoSymbol": ["CmdOrCtrl+Shift+R"],
+    "platform.replaceInFiles": [],
     "platform.newScratch": ["CmdOrCtrl+N"],
     "platform.openProject": {"mac": ["Cmd+O"], "other": []},
     "platform.openFile": {"mac": [], "other": ["Ctrl+O"]},

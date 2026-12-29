@@ -4,6 +4,7 @@
     "platform.gotoClass": ["CmdOrCtrl+Shift+T"],
     "platform.gotoFile": ["CmdOrCtrl+Shift+R"],
     "platform.reopenClosedTab": [],
+    "platform.replaceInFiles": [],
     "platform.fileStructure": ["CmdOrCtrl+O"],
     "platform.openProject": [],
     "platform.newFile": ["CmdOrCtrl+N"],
