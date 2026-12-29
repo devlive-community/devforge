@@ -71,6 +71,12 @@ CSV and TSV files can show a table beside the text, and SVG files their drawing:
 
 A swatch stands before each color: values in style sheets, `style` attributes, and in other code strings that are a color as a whole (`"#ff8800"`, `rgb(…)`, `hsl(…)`) and `Color(0xFFFF8800)` as Android writes it. Click it to choose another shade, hue, or opacity, or type a color. What you choose is written the way the old one was, and **HEX**, **RGB**, and **HSL** write it another way. Each choice is one step to undo. Turn swatches off with **Settings → Editor → Show colors**. Colors that must be worked out, such as `var(--main)` or `rgb(from …)`, have none.
 
+## Choose how files are opened
+
+When you open a file whose ending nothing knows, such as `a.a`, DevForge asks how: as **text**, as **another kind** of file (choose one, or type its ending, such as `.json`, for its colors and help), as **bytes**, or with the **system's program** for it. The answer is kept for all files with that ending. Files without an ending open as text.
+
+**Open With…** in the menu of a file or a tab changes it, also for the files that are open. **Settings › Editor › File types** lists the endings you chose for; remove one to be asked again. Programs and scripts are never opened with the system's program, which would run them.
+
 ## Files that are not text
 
 A file that is not text says so when you open it, and “Open as text” shows it anyway. With the **Hex Viewer** plugin from the marketplace it opens as its bytes instead, however large it is: go to an offset, search for text or bytes, and select bytes to read them as numbers or copy them. The viewer does not change the file.
@@ -395,7 +401,7 @@ In the AI Agent you can also drop pictures and text files of up to 256 KB from o
 
 Type `/` in the text box for what is asked often. Every project has `/explain`, `/fix`, `/init` (writes `AGENTS.md`), `/investigate` (has several agents look into it side by side), `/review`, and `/test`. Keep your own in the project; one of the same name takes the place of a built-in one:
 
-- A **command** is a file `commands/<name>.md` in the agent's folder. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words.
+- A **command** is a file `commands/<name>.md` in the agent's folder. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words. One in a folder has the folder in its name: `commands/git/commit.md` is `/git:commit`.
 - A **skill** is a file `skills/<name>/SKILL.md` there that explains how to do something, such as making a release. The agent is told what each skill is about and reads the one a task needs by itself; `/<name>` gives it one directly.
 - An **agent** is a file `agents/<name>.md` there that says how one kind of question is to be looked into, such as security or performance. The AI Agent has it answer such questions, several at the same time if need be, without your asking for it; `/<name> words` has it look into the words. It only reads. Files made for Claude Code work too: their `tools` and `model` lines are left aside.
 
